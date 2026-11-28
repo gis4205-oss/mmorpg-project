@@ -6,7 +6,7 @@
 - 기획/기술 명세서: [docs/SPEC.md](docs/SPEC.md)
 - 게임 데이터·수치: [docs/GAME_DATA.md](docs/GAME_DATA.md)
 - 개발 마일스톤·완료 기준: [docs/MILESTONES.md](docs/MILESTONES.md)
-- 현재 단계: **M0 개발 환경**
+- 현재 단계: **M1 혼자 걷기** (마을 광장·농장을 걸어 다니기)
 
 ## 구조
 
@@ -42,8 +42,17 @@ pnpm --filter @mmo/server db:generate
 pnpm dev
 ```
 
-브라우저에서 http://localhost:5173 을 열면 "서버 연결됨 · DB 정상", 게임 시각, 접속자 수가 보입니다.
-창을 하나 더 열면 접속자 수가 2명이 됩니다.
+브라우저에서 http://localhost:5173 을 열면 마을 광장에서 시작합니다. 왼쪽 위에 현재 맵, 게임 시각, 서버 연결 상태가 보입니다.
+서버가 꺼져 있어도 걷기는 됩니다 (M1은 클라이언트만으로 동작).
+
+## 조작
+
+| 키            | 동작                                               |
+| ------------- | -------------------------------------------------- |
+| 방향키 / WASD | 걷기 (대각선 가능)                                 |
+| F3            | FPS 표시 켜기/끄기 (개발 모드에서는 기본으로 켜짐) |
+
+광장 서쪽 길 끝의 문으로 나가면 내 농장, 농장 동쪽 길 끝으로 나가면 다시 광장입니다.
 
 ## 자주 쓰는 명령
 
@@ -57,8 +66,11 @@ pnpm dev
 | `pnpm build`                           | 운영용 빌드                                          |
 | `pnpm db:up` / `pnpm db:down`          | 로컬 DB 켜기 / 끄기                                  |
 | `pnpm --filter @mmo/server db:migrate` | 스키마 변경 후 새 마이그레이션 만들기                |
+| `pnpm gen:art`                         | 임시 도트(tiles.png, player.png) 다시 그리기         |
+| `pnpm gen:maps`                        | town·farm 맵 초안 다시 만들기 (Tiled 수정분 덮어씀!) |
 
 ## 참고
 
 - Windows에서는 프로젝트를 `C:\dev`처럼 **짧은 경로**에 두세요. 경로가 길면 260자 제한 때문에 빌드 도구(esbuild)가 실행되지 않습니다.
+- 그림·맵 파일과 출처는 [assets/CREDITS.md](assets/CREDITS.md)에 있습니다. 맵은 [Tiled](https://www.mapeditor.org/)로 `packages/client/public/assets/maps/*.json`을 열어 고칠 수 있습니다.
 - `.env`의 `WORLD_EPOCH`가 게임 속 1년차 봄 1일 06:00이 되는 실제 시각입니다.

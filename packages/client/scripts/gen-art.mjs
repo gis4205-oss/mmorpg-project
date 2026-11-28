@@ -1,0 +1,388 @@
+// 임시 도트 그림 생성기: tiles.png(16×16 타일 32칸), player.png(4방향 걷기)
+// 실행: pnpm gen:art   — 출력: packages/client/public/assets/
+// 나중에 진짜 에셋으로 바꿀 때는 같은 크기·같은 칸 순서로 PNG만 교체하면 됨.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Pixels, rng } from './lib/pixels.mjs';
+import { T, TILESET } from './lib/tiles.mjs';
+
+const OUT = join(dirname(fileURLToPath(import.meta.url)), '../public/assets');
+const S = TILESET.size;
+
+const C = {
+  grass: '#7fb069',
+  grassDark: '#6a9c58',
+  grassLight: '#93c47d',
+  path: '#d9bd8f',
+  pathDark: '#c6a676',
+  pathLight: '#e6cfa6',
+  stone: '#cfc7b8',
+  stoneDark: '#aea594',
+  stoneLight: '#e2dccf',
+  water: '#5aaad0',
+  waterDark: '#4a93bb',
+  waterLight: '#8fd0e8',
+  sand: '#eedca4',
+  sandDark: '#dcc68b',
+  soil: '#8c5d3f',
+  soilDark: '#734a31',
+  wood: '#b0825a',
+  woodDark: '#86603f',
+  woodLight: '#cba076',
+  wall: '#efe2c9',
+  wallDark: '#d4c2a2',
+  roof: '#cf6b5c',
+  roofDark: '#a9514a',
+  roofShade: '#7e3a35',
+  leaf: '#4f8f4d',
+  leafDark: '#3b713c',
+  leafLight: '#6aae5c',
+  trunk: '#7a5236',
+  glass: '#a8dcea',
+  red: '#d95b4b',
+  white: '#fbf6ea',
+  yellow: '#ffe38a',
+  pink: '#f4b6c8',
+  shadow: '#00000033',
+  ink: '#2b2233',
+};
+
+const sheet = new Pixels(TILESET.columns * S, TILESET.rows * S);
+
+/** 타일 번호(GID) 칸에 그리기. draw(p, rand)는 16×16 Pixels에 그림 */
+function tile(gid, draw, seed = gid) {
+  const p = new Pixels(S, S);
+  draw(p, rng(seed));
+  const i = gid - 1;
+  sheet.blit(p, (i % TILESET.columns) * S, Math.floor(i / TILESET.columns) * S);
+}
+
+function speckle(p, rand, base, dots, count) {
+  p.rect(0, 0, S, S, base);
+  for (let n = 0; n < count; n++)
+    p.set(Math.floor(rand() * S), Math.floor(rand() * S), dots[n % dots.length]);
+}
+
+const grass = (p, rand) => speckle(p, rand, C.grass, [C.grassDark, C.grassLight], 18);
+
+// ── 바닥 ───────────────────────────────────────────────
+tile(T.GRASS, grass);
+tile(T.GRASS_FLOWERS, (p, rand) => {
+  grass(p, rand);
+  for (const [x, y, c] of [
+    [3, 4, C.pink],
+    [11, 3, C.yellow],
+    [7, 10, C.white],
+    [13, 12, C.pink],
+    [2, 13, C.yellow],
+  ]) {
+    p.set(x, y, c);
+    p.set(x, y + 1, C.grassDark);
+  }
+});
+tile(T.GRASS_TUFT, (p, rand) => {
+  grass(p, rand);
+  for (const [x, y] of [
+    [3, 6],
+    [10, 11],
+  ]) {
+    p.set(x, y, C.grassDark);
+    p.set(x + 2, y, C.grassDark);
+    p.set(x + 1, y - 1, C.leafDark);
+    p.set(x + 1, y, C.leafDark);
+  }
+});
+tile(T.PATH, (p, rand) => speckle(p, rand, C.path, [C.pathDark, C.pathLight, C.pathDark], 22));
+tile(T.PLAZA, (p) => {
+  p.rect(0, 0, S, S, C.stone);
+  // 벽돌 줄눈 (윗줄과 아랫줄을 반 칸 엇갈림)
+  p.rect(0, 7, S, 1, C.stoneDark);
+  p.rect(0, 15, S, 1, C.stoneDark);
+  p.rect(7, 0, 1, 7, C.stoneDark);
+  p.rect(15, 8, 1, 7, C.stoneDark);
+  p.rect(1, 0, 5, 1, C.stoneLight);
+  p.rect(9, 8, 5, 1, C.stoneLight);
+});
+tile(T.WATER, (p, rand) => {
+  speckle(p, rand, C.water, [C.waterDark], 10);
+  p.rect(2, 4, 4, 1, C.waterLight);
+  p.rect(9, 10, 5, 1, C.waterLight);
+  p.rect(11, 2, 2, 1, C.waterLight);
+});
+tile(T.SAND, (p, rand) => speckle(p, rand, C.sand, [C.sandDark], 16));
+tile(T.SOIL, (p, rand) => {
+  speckle(p, rand, C.soil, [C.soilDark], 12);
+  for (const y of [3, 7, 11, 15]) p.rect(0, y, S, 1, C.soilDark);
+});
+
+// ── 건물 ───────────────────────────────────────────────
+const wall = (p) => {
+  p.rect(0, 0, S, S, C.wall);
+  for (const y of [4, 9, 14]) p.rect(0, y, S, 1, C.wallDark);
+  p.rect(0, 15, S, 1, C.woodDark);
+};
+tile(T.WALL, wall);
+tile(T.WINDOW, (p) => {
+  wall(p);
+  p.rect(3, 3, 10, 8, C.woodDark);
+  p.rect(4, 4, 8, 6, C.glass);
+  p.rect(7, 4, 1, 6, C.woodDark);
+  p.rect(4, 6, 8, 1, C.woodDark);
+  p.rect(5, 5, 1, 1, C.white);
+  p.rect(2, 11, 12, 1, C.wood);
+});
+tile(T.DOOR, (p) => {
+  wall(p);
+  p.rect(3, 2, 10, 14, C.woodDark);
+  p.rect(4, 3, 8, 13, C.wood);
+  p.rect(7, 3, 1, 13, C.woodDark);
+  p.set(10, 9, C.yellow);
+  p.rect(2, 15, 12, 1, C.stoneDark);
+});
+tile(T.ROOF, (p) => {
+  p.rect(0, 0, S, S, C.roof);
+  for (const y of [3, 7, 11, 15]) p.rect(0, y, S, 1, C.roofDark);
+  for (const [x, y] of [
+    [4, 0],
+    [12, 4],
+    [4, 8],
+    [12, 12],
+  ])
+    p.rect(x, y, 1, 3, C.roofDark);
+});
+tile(T.ROOF_EAVE, (p) => {
+  p.rect(0, 0, S, 10, C.roof);
+  for (const y of [3, 7]) p.rect(0, y, S, 1, C.roofDark);
+  p.rect(0, 10, S, 3, C.roofShade);
+  p.rect(0, 13, S, 3, C.wallDark);
+});
+
+// ── 나무·울타리 ────────────────────────────────────────
+tile(T.TREE_TOP, (p) => {
+  p.circle(8, 10, 8, C.leafDark);
+  p.circle(8, 9.5, 7, C.leaf);
+  p.circle(6, 7, 3, C.leafLight);
+  p.set(10, 5, C.leafLight);
+  p.set(11, 11, C.leafDark);
+  p.set(4, 12, C.leafDark);
+});
+tile(T.TREE_TRUNK, (p) => {
+  p.circle(8, -6, 9, C.leafDark);
+  p.circle(8, -6.5, 8, C.leaf);
+  p.rect(3, 13, 10, 2, C.shadow);
+  p.rect(6, 2, 4, 12, C.trunk);
+  p.rect(6, 2, 1, 12, C.woodDark);
+  p.rect(5, 12, 6, 2, C.trunk);
+});
+tile(T.FENCE, (p) => {
+  p.rect(0, 5, S, 2, C.wood);
+  p.rect(0, 10, S, 2, C.wood);
+  p.rect(0, 6, S, 1, C.woodDark);
+  p.rect(0, 11, S, 1, C.woodDark);
+  for (const x of [1, 12]) {
+    p.rect(x, 2, 3, 13, C.woodLight);
+    p.rect(x + 2, 2, 1, 13, C.woodDark);
+  }
+});
+
+// ── 분수 (2×2 타일) ────────────────────────────────────
+{
+  const f = new Pixels(32, 32);
+  f.circle(16, 17, 15, C.stoneDark);
+  f.circle(16, 16, 14, C.stone);
+  f.circle(16, 16, 11, C.waterDark);
+  f.circle(16, 15.5, 10, C.water);
+  f.rect(8, 11, 4, 1, C.waterLight);
+  f.rect(19, 21, 5, 1, C.waterLight);
+  f.circle(16, 16, 3.5, C.stoneDark);
+  f.circle(16, 15, 3, C.stone);
+  f.rect(15, 8, 2, 7, C.waterLight);
+  f.set(14, 9, C.white);
+  f.set(17, 10, C.white);
+  const parts = [
+    [T.FOUNTAIN_TL, 0, 0],
+    [T.FOUNTAIN_TR, 16, 0],
+    [T.FOUNTAIN_BL, 0, 16],
+    [T.FOUNTAIN_BR, 16, 16],
+  ];
+  for (const [gid, sx, sy] of parts) tile(gid, (p) => p.blit(f, 0, 0, { sx, sy, w: S, h: S }));
+}
+
+// ── 소품 ───────────────────────────────────────────────
+tile(T.BENCH, (p) => {
+  p.rect(1, 13, 14, 2, C.shadow);
+  p.rect(1, 4, 14, 3, C.wood);
+  p.rect(1, 6, 14, 1, C.woodDark);
+  p.rect(1, 8, 14, 3, C.woodLight);
+  p.rect(1, 10, 14, 1, C.woodDark);
+  p.rect(2, 11, 2, 3, C.woodDark);
+  p.rect(12, 11, 2, 3, C.woodDark);
+});
+tile(T.BUSH, (p) => {
+  p.rect(2, 13, 12, 2, C.shadow);
+  p.circle(8, 9, 7, C.leafDark);
+  p.circle(8, 8.5, 6, C.leaf);
+  p.circle(6, 6.5, 2.5, C.leafLight);
+  p.set(11, 9, C.pink);
+  p.set(5, 11, C.pink);
+});
+tile(T.ROCK, (p) => {
+  p.rect(2, 13, 12, 2, C.shadow);
+  p.circle(8, 10, 6, '#8d8a85');
+  p.circle(7.5, 9.5, 5, '#a9a6a0');
+  p.rect(5, 7, 3, 1, '#c8c5bf');
+});
+tile(T.BOARD, (p) => {
+  p.rect(2, 7, 2, 9, C.woodDark);
+  p.rect(12, 7, 2, 9, C.woodDark);
+  p.rect(1, 1, 14, 10, C.woodDark);
+  p.rect(2, 2, 12, 8, C.wood);
+  p.rect(3, 3, 4, 5, C.white);
+  p.rect(8, 4, 5, 3, C.yellow);
+  p.rect(9, 8, 3, 1, C.white);
+});
+tile(T.MAILBOX, (p) => {
+  p.rect(5, 13, 6, 2, C.shadow);
+  p.rect(7, 8, 2, 7, C.woodDark);
+  p.rect(3, 2, 10, 7, C.red);
+  p.rect(3, 2, 10, 1, '#f07a6a');
+  p.rect(5, 4, 6, 1, '#a8443a');
+  p.rect(12, 3, 1, 3, C.yellow);
+});
+tile(T.SIGN, (p) => {
+  p.rect(7, 7, 2, 9, C.woodDark);
+  p.rect(2, 2, 12, 7, C.woodDark);
+  p.rect(3, 3, 10, 5, C.woodLight);
+  p.rect(5, 5, 6, 1, C.woodDark);
+});
+tile(T.BIN, (p) => {
+  p.rect(1, 13, 14, 2, C.shadow);
+  p.rect(1, 5, 14, 9, C.woodDark);
+  p.rect(2, 6, 12, 7, C.wood);
+  p.rect(2, 9, 12, 1, C.woodDark);
+  p.rect(0, 3, 16, 3, C.woodLight);
+  p.rect(0, 5, 16, 1, C.woodDark);
+});
+tile(T.CHEST, (p) => {
+  p.rect(2, 13, 12, 2, C.shadow);
+  p.rect(2, 5, 12, 9, C.woodDark);
+  p.rect(3, 6, 10, 7, C.wood);
+  p.rect(2, 8, 12, 1, C.woodDark);
+  p.rect(7, 7, 2, 3, C.yellow);
+});
+tile(T.FLOWER_POT, (p) => {
+  p.rect(4, 13, 8, 2, C.shadow);
+  p.rect(4, 9, 8, 5, '#c07a4f');
+  p.rect(4, 9, 8, 1, '#a0613c');
+  p.circle(8, 6, 4, C.leaf);
+  p.set(6, 5, C.pink);
+  p.set(9, 4, C.yellow);
+  p.set(10, 7, C.pink);
+});
+tile(T.LAMP, (p) => {
+  p.rect(5, 14, 6, 2, C.shadow);
+  p.rect(7, 4, 2, 11, '#4a4a55');
+  p.rect(5, 14, 6, 1, '#4a4a55');
+  p.rect(5, 0, 6, 5, '#4a4a55');
+  p.rect(6, 1, 4, 3, C.yellow);
+});
+// 충돌 표시용 (Tiled에서만 보임, 게임에서는 숨김)
+tile(T.COLLIDE, (p) => {
+  p.rect(0, 0, S, S, '#ff3b3b55');
+  for (let i = 0; i < S; i++) {
+    p.set(i, i, '#ff3b3bcc');
+    p.set(S - 1 - i, i, '#ff3b3bcc');
+  }
+});
+
+// ── 플레이어: 16×16, 행 = 아래·왼쪽·오른쪽·위, 열 = 서기·걸음1·서기·걸음2 ──
+const P = {
+  hair: '#5b3a29',
+  hairLight: '#7a503a',
+  skin: '#f2c9a0',
+  eye: '#2b2233',
+  shirt: '#6fa8dc',
+  shirtDark: '#4f86b8',
+  pants: '#4a5a7a',
+  shoe: '#3b2a20',
+};
+
+/** step: 0 = 서기, 1 = 왼발 앞, -1 = 오른발 앞 */
+function drawFront(p, step, back) {
+  // 머리
+  p.rect(5, 1, 6, 6, back ? P.hair : P.skin);
+  p.rect(5, 1, 6, 2, P.hair);
+  p.rect(4, 2, 1, 4, P.hair);
+  p.rect(11, 2, 1, 4, P.hair);
+  p.rect(6, 1, 3, 1, P.hairLight);
+  if (!back) {
+    p.set(6, 4, P.eye);
+    p.set(9, 4, P.eye);
+  } else {
+    p.rect(5, 3, 6, 3, P.hair);
+  }
+  // 몸통·팔
+  p.rect(5, 7, 6, 5, P.shirt);
+  p.rect(5, 11, 6, 1, P.shirtDark);
+  const armY = (s) => 8 + (s === 0 ? 0 : s);
+  p.rect(4, armY(-step), 1, 3, P.shirtDark);
+  p.rect(11, armY(step), 1, 3, P.shirtDark);
+  p.set(4, armY(-step) + 3, P.skin);
+  p.set(11, armY(step) + 3, P.skin);
+  // 다리
+  const leftLen = step === 1 ? 2 : 3;
+  const rightLen = step === -1 ? 2 : 3;
+  p.rect(6, 12, 2, leftLen, P.pants);
+  p.rect(8, 12, 2, rightLen, P.pants);
+  p.rect(6, 12 + leftLen, 2, 1, P.shoe);
+  p.rect(8, 12 + rightLen, 2, 1, P.shoe);
+}
+
+/** 왼쪽을 보는 옆모습 */
+function drawSide(p, step) {
+  p.rect(5, 1, 6, 6, P.skin);
+  p.rect(5, 1, 6, 2, P.hair);
+  p.rect(8, 1, 3, 5, P.hair);
+  p.rect(6, 1, 3, 1, P.hairLight);
+  p.set(6, 4, P.eye);
+  p.rect(6, 7, 5, 5, P.shirt);
+  p.rect(6, 11, 5, 1, P.shirtDark);
+  // 팔: 걸을 때 앞뒤로 흔듦
+  p.rect(8 + step, 8, 2, 3, P.shirtDark);
+  p.set(8 + step, 11, P.skin);
+  if (step === 0) {
+    p.rect(7, 12, 3, 3, P.pants);
+    p.rect(6, 15, 4, 1, P.shoe);
+  } else {
+    p.rect(6, 12, 2, 3, P.pants);
+    p.rect(9, 12, 2, 3, P.pants);
+    p.rect(5, 15, 3, 1, P.shoe);
+    p.rect(9, 15, 3, 1, P.shoe);
+  }
+}
+
+const player = new Pixels(S * 4, S * 4);
+const steps = [0, 1, 0, -1];
+for (let col = 0; col < 4; col++) {
+  const s = steps[col];
+  const frames = [
+    { row: 0, draw: (p) => drawFront(p, s, false) },
+    { row: 1, draw: (p) => drawSide(p, s), flip: false },
+    { row: 2, draw: (p) => drawSide(p, s), flip: true },
+    { row: 3, draw: (p) => drawFront(p, s, true) },
+  ];
+  for (const f of frames) {
+    const p = new Pixels(S, S);
+    f.draw(p);
+    // 걸을 때 몸이 1px 올라감 (프레임 맨 윗줄은 비어 있어서 옆 칸을 침범하지 않음)
+    const bob = s === 0 ? 0 : -1;
+    player.blit(p, col * S, f.row * S + bob, { flipX: !!f.flip });
+  }
+}
+for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) player.outline(c * S, r * S, S, S, P.eye);
+
+mkdirSync(OUT, { recursive: true });
+writeFileSync(join(OUT, 'tiles.png'), sheet.toPng());
+writeFileSync(join(OUT, 'player.png'), player.toPng());
+console.log(`tiles.png (${sheet.w}×${sheet.h}), player.png (${player.w}×${player.h}) → ${OUT}`);
