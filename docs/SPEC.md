@@ -1,4 +1,4 @@
-# 게임 명세서 (초안 v0.2)
+# 게임 명세서 (초안 v0.3)
 
 > 작성일: 2026-11-28 · 상태: 초안 · 범위: 개인/학습용 프로토타입
 > `[결정 필요]` 표시는 아직 정하지 않은 항목입니다. 정해진 내용과 남은 항목은 10장에 정리했습니다.
@@ -9,7 +9,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 가제 | `[결정 필요]` (임시: *Project Meadow*) |
+| 가제 | `[결정 필요]` (임시: *Project Meadow*, 후보는 10.3) |
 | 배경 | 바닷가 섬마을 (해변·숲·언덕·등대가 있는 작은 섬) |
 | 장르 | 2D 도트 힐링 라이프 시뮬레이션 + 소규모 MMO |
 | 플랫폼 | 웹 브라우저 (PC 우선, 모바일 브라우저는 추후) |
@@ -183,17 +183,60 @@ mmorpg-project/
 
 ### 5.3 배포 환경 (보유 홈서버)
 
-| 장비 | 역할 (제안) |
-|---|---|
-| **Proxmox 미니 PC** | 게임 서버 운영. Debian VM(또는 LXC) 1대에 Docker Compose로 `server` + `PostgreSQL` 실행. 개발용/운영용 VM을 분리하면 스냅샷으로 쉽게 되돌릴 수 있음 |
-| **Synology DS918+** | 백업 저장소. PostgreSQL `pg_dump`를 매일 NAS 공유 폴더로 저장, Proxmox VM 백업(vzdump)도 NAS로. 원본 아트·맵 파일 보관 |
+#### 보유 장비
+| 장비 | 사양 | 현재 상태 |
+|---|---|---|
+| 미니 PC | AMD Ryzen 7 H 255 (8코어/16스레드), Radeon 780M, RAM 64GB, SSD 1TB | Proxmox VE, 다른 서비스 몇 개 운용 중 |
+| Synology DS918+ | Intel Celeron J3455, RAM 8GB(증설) | NAS 운용 중 |
+| 도메인 | `chillguy.co.kr` | Cloudflare DNS + Cloudflare Tunnel 사용 중 |
 
-- 클라이언트는 정적 파일(빌드 결과물)이라 게임 서버와 같은 VM에서 Nginx/Caddy로 함께 제공.
-- 개발은 각자 PC에서 `pnpm dev` + 로컬 Docker DB로 하고, 홈서버는 친구들과 테스트할 "공용 서버"로 사용.
-- 외부 접속 방법 `[결정 필요]`:
-  - **Cloudflare Tunnel** — 공유기 포트 개방 없이 도메인으로 공개. WebSocket 지원. 도메인 필요.
-  - **Tailscale** — 초대한 사람만 접속하는 비공개 네트워크. 지인 테스트에 가장 안전하고 간단.
-  - **공유기 포트포워딩 + DDNS** (Synology DDNS 활용 가능) — 가장 직접적이지만 집 IP가 노출됨.
+프로토타입 목표(동시 접속 수십~수백 명)에는 미니 PC 사양이 충분히 넉넉합니다. 게임 서버 1개 프로세스는 CPU 1~2코어, RAM 1GB 안쪽이면 충분할 것으로 예상합니다.
+
+#### 역할 분담
+| 장비 | 역할 |
+|---|---|
+| **Proxmox 미니 PC** | 게임 운영. 새 VM 1대 `mmo-prod`에서 Docker Compose로 `caddy`(정적 파일·리버스 프록시) + `server`(Colyseus) + `postgres` 실행 |
+| **Synology DS918+** | 백업과 보관. DB 덤프·VM 백업 저장, 원본 아트(.aseprite)·맵(.tmx) 보관 |
+| **Cloudflare** | 외부 공개. 기존 터널에 게임용 호스트 이름만 추가 (공유기 포트 개방 없음, 집 IP 비노출) |
+
+#### 게임 서버 VM (권장 초기값)
+| 항목 | 값 |
+|---|---|
+| OS | Debian 12 (Docker 설치) |
+| vCPU / RAM / 디스크 | 4 / 8GB / 64GB |
+| 네트워크 | 내부 IP 고정, 외부 포트 개방 없음 |
+| 이유 | 이미 운용 중인 다른 서비스와 분리. 업데이트 전 Proxmox 스냅샷을 찍어 두면 문제 시 바로 되돌림 |
+
+필요하면 같은 사양으로 `mmo-dev` VM을 하나 더 만들어 테스트용 서버로 씁니다.
+
+#### 외부 접속 (Cloudflare Tunnel로 확정)
+```
+ 플레이어 브라우저
+     │  https://game.chillguy.co.kr      (게임 화면 + WebSocket)
+     ▼
+ Cloudflare ──(기존 터널)──► cloudflared ──► mmo-prod VM :80 (Caddy)
+                                                ├─ /       → 클라이언트 정적 파일
+                                                ├─ /api/*  → server (로그인 등)
+                                                └─ /ws     → server (Colyseus WebSocket)
+```
+- 호스트 이름 하나(`game.chillguy.co.kr`)로 화면·API·WebSocket을 모두 제공 → 쿠키·CORS 설정이 단순해짐.
+- Cloudflare는 WebSocket을 기본 지원. 연결이 한동안 조용하면 끊길 수 있으므로 Colyseus의 주기적 ping(기본 동작)을 유지.
+- 서버가 보는 접속 IP는 Cloudflare 것이므로, 로그인 시도 제한 등은 `CF-Connecting-IP` 헤더로 실제 IP를 판단.
+- 테스트 서버(`dev.chillguy.co.kr`)는 **Cloudflare Access**로 초대한 이메일만 들어오게 막아 둠. 공개 전까지는 운영 서버도 같은 방식으로 막을 수 있음.
+
+#### 백업 (NAS)
+| 대상 | 방법 | 주기 · 보관 |
+|---|---|---|
+| PostgreSQL | VM의 cron이 `pg_dump` → NAS 공유 폴더(NFS)로 저장 | 매일, 14일 보관 |
+| 게임 서버 VM | Proxmox 백업(vzdump) → NAS를 NFS 저장소로 등록 | 매주, 4개 보관 |
+| 원본 아트·맵 | NAS 폴더 + Git 레포 | 작업할 때마다 |
+
+- 복구 연습: M3(계정·저장) 완료 시 백업에서 DB를 실제로 한 번 복구해 봄.
+
+#### 개발 흐름
+- 개발은 각자 PC에서 `pnpm dev` + 로컬 Docker DB.
+- 배포는 처음엔 수동: VM에서 `git pull` → `docker compose up -d --build`.
+- 익숙해지면 GitHub Actions로 이미지를 빌드하고 VM에서 받아 실행하는 자동 배포 검토 (범위 밖).
 
 ---
 
@@ -279,18 +322,32 @@ Contribution(townProjectId, characterId, amount)
 | 5 | 농장 형태 | 개인 농장 (플레이어별 인스턴스, 친구 초대) | 3.1 |
 | 6 | 아트 | 무료 에셋으로 시작, 추후 자체 도트로 교체 | 4장 |
 | 7 | 로그인 | 아이디 + 비밀번호 | 6장, 8장 |
+| 8 | 배포·외부 접속 | Proxmox VM + Cloudflare Tunnel (`game.chillguy.co.kr`), 백업은 NAS | 5.3 |
 
 ### 10.2 남은 항목
 
 | # | 질문 | 비고 |
 |---|---|---|
-| 1 | 게임 제목 | 섬마을 분위기에 맞춰 나중에 결정 |
+| 1 | 게임 제목 | 10.3 후보 중 선택 |
 | 2 | 계절 길이 | 28일(실제 약 2.3일)이 적당한지 플레이테스트 후 조정 |
 | 3 | 사용할 무료 에셋 | M1 시작 전에 후보 고르고 라이선스 확인 |
-| 4 | 홈서버 외부 접속 방법 | Cloudflare Tunnel / Tailscale / 포트포워딩 (5.3 참고). M2 이후 결정 |
+
+### 10.3 게임 제목 후보
+
+| # | 한국어 | 영어 | 뜻과 느낌 |
+|---|---|---|---|
+| 1 | **쉼표섬** (추천) | Comma Isle | 바쁜 일상 사이의 쉼표. 힐링이라는 정체성이 이름에 바로 드러남 |
+| 2 | 느린섬 | Slowtide Island | 서두르지 않는 섬. "조급함 없음" 원칙과 맞닿음 |
+| 3 | 물결마을 | Ripple Village | 파도와, 함께 사는 사람들 사이에 퍼지는 잔잔한 영향 |
+| 4 | 소금바람 | Saltbreeze | 바닷바람이 부는 섬마을의 공기. 감성적이고 짧음 |
+| 5 | 칠링 아일랜드 | Chilling Island | 도메인 `chillguy.co.kr`과 이어지는 가벼운 이름 |
+
+- 정하기 전에 같은 이름의 게임·상표가 있는지 검색으로 확인 (특히 영어 이름).
+- 제목이 정해지면 서브도메인을 제목에 맞출 수도 있음 (예: `comma.chillguy.co.kr`).
 
 ---
 
 ## 변경 이력
 - v0.1 (2026-11-28): 초안 작성
 - v0.2 (2026-11-28): 결정 사항 7개 반영 (세계관, 게임 시간, 기력, 네트워크, 농장 형태, 아트, 로그인), 홈서버 배포 환경(5.3) 추가
+- v0.3 (2026-11-28): 실제 장비 사양 반영, 배포 구성·Cloudflare Tunnel·NAS 백업 상세화, 게임 제목 후보(10.3) 추가
