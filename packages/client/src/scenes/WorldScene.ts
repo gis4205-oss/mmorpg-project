@@ -141,6 +141,8 @@ export class WorldScene extends Phaser.Scene {
   }[] = [];
   private target!: Phaser.GameObjects.Rectangle;
   private lastToolAt = 0;
+  /** 마우스가 게임 화면 위에서 움직였으면 true → 마우스 아래 칸을 겨냥. 걷기 키를 누르면 false(바라보는 칸) */
+  private aiming = false;
   private lastBits = 0;
   private seq = 0;
   private pending: MoveMessage[] = [];
@@ -212,7 +214,7 @@ export class WorldScene extends Phaser.Scene {
       d: K.D,
     }) as Record<KeyName, Phaser.Input.Keyboard.Key>;
 
-    // 농장: 칸 그리기, 도구 (1~4 고르기, 스페이스 = 바라보는 칸, 클릭 = 그 칸)
+    // 농장: 칸 그리기, 도구가 닿을 칸 테두리 (마우스 아래 칸 또는 바라보는 칸)
     this.farmView = new FarmView(this);
     this.createUi();
     this.target = this.add
@@ -242,14 +244,18 @@ export class WorldScene extends Phaser.Scene {
     });
     kb.on('keydown-I', () => this.inv.toggleBag());
     kb.on('keydown-E', () => this.interact());
+    // 스페이스 = 테두리로 보이는 칸, 클릭 = 누른 칸 (닿는 거리면 테두리 칸과 같음)
     kb.on('keydown-SPACE', () => {
-      const t = this.facingTile();
+      const t = this.targetTile();
       this.useTool(t.x, t.y);
     });
+    this.input.on(Phaser.Input.Events.POINTER_MOVE, () => (this.aiming = true));
+    this.input.on(Phaser.Input.Events.GAME_OUT, () => (this.aiming = false));
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
       if (!pointer.leftButtonDown()) return;
-      const w = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-      this.useTool(Math.floor(w.x / TILE_SIZE), Math.floor(w.y / TILE_SIZE));
+      this.aiming = true;
+      const t = this.pointerTile(pointer);
+      this.useTool(t.x, t.y);
     });
     // HUD의 개발 명령 입력창에서 보낸 명령
     const onDev = (command: string) => this.room?.send(MESSAGE.dev, { command });
@@ -321,6 +327,7 @@ export class WorldScene extends Phaser.Scene {
       );
       this.curr = { x: r.x, y: r.y };
       if (r.facing) this.facing = r.facing;
+      if (bits !== 0) this.aiming = false;
       this.moving = r.moving;
       if (this.room) {
         const msg: MoveMessage = { seq: ++this.seq, input: bits };
@@ -510,12 +517,28 @@ export class WorldScene extends Phaser.Scene {
     return { x: t.x + d[0]!, y: t.y + d[1]! };
   }
 
-  /** 농장에서 바라보는 칸을 테두리로 표시 */
+  /** 마우스 포인터 아래 칸 (카메라가 움직여도 맞게 매번 계산) */
+  private pointerTile(pointer = this.input.activePointer) {
+    const w = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+    return { x: Math.floor(w.x / TILE_SIZE), y: Math.floor(w.y / TILE_SIZE) };
+  }
+
+  /** 도구가 닿을 칸: 마우스로 겨냥 중이고 닿는 거리면 마우스 아래 칸, 아니면 바라보는 칸 */
+  private targetTile() {
+    if (this.aiming) {
+      const p = this.pointerTile();
+      const me = this.myTile();
+      if (inToolRange(me.x, me.y, p.x, p.y)) return p;
+    }
+    return this.facingTile();
+  }
+
+  /** 농장에서 도구가 닿을 칸을 테두리로 표시 */
   private updateTarget() {
     const show = this.mapId === 'farm' && this.ready && !this.leaving;
     this.target.setVisible(show);
     if (!show) return;
-    const t = this.facingTile();
+    const t = this.targetTile();
     this.target.setPosition(t.x * TILE_SIZE + TILE_SIZE / 2, t.y * TILE_SIZE + TILE_SIZE / 2);
   }
 
