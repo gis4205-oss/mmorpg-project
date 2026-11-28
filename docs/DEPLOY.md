@@ -23,9 +23,47 @@
 
 ---
 
+## 0. 지금 실제로 올라가 있는 구성 (2026-11-28 설치)
+
+아래 1~6장의 일반 안내와 달리, 실제 홈서버에는 이렇게 설치되어 있습니다.
+
+| 항목                      | 값                                                                                                                                       |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Proxmox 본체              | `pve-k12` (192.168.0.30)                                                                                                                 |
+| 게임 VM                   | **105 `mmo-prod`**, Debian 13 클라우드 이미지 + cloud-init, 4 vCPU / 8GB / 64GB, 부팅 시 자동 시작                                       |
+| VM 주소·사용자            | 192.168.0.60 (고정), 사용자 `mmo` (SSH 키 로그인만)                                                                                      |
+| 코드 위치                 | `/opt/mmo` — GitHub에서 받지 않고 개발 PC에서 `git push prod`로 보냄 (배포 키 없음)                                                      |
+| 비밀값                    | `/opt/mmo/.env` (권한 600, VM 안에서 생성, 어디에도 복사하지 않음)                                                                       |
+| DB 매일 백업              | Proxmox 본체 cron 04:30 → `/usr/local/bin/mmo-db-backup.sh` → NAS `proxmox-backup/mmo-db/`, 14일 보관, 로그 `/var/log/mmo-db-backup.log` |
+| VM 매주 백업              | Proxmox 백업 작업 `backup-vm105-mmo-prod`, 일요일 03:00, `nas-backup`, 최근 4개                                                          |
+| 이전 VM 104 `mmorpg-test` | 지우기 전 백업: `nas-backup`의 `vzdump-qemu-104-2026_11_28-22_09_47.vma.zst`                                                             |
+
+NAS의 NFS 공유는 Proxmox 본체(192.168.0.30)만 허용되어 있어서, VM이 직접 NAS에 쓰지 않고 **Proxmox 본체가 VM에서 백업을 받아 NAS에 저장**합니다. 본체의 백업용 키(`/root/.ssh/mmo_backup`)는 VM에서 `pg_dump` 한 가지만 실행할 수 있게 제한되어 있습니다 (`~mmo/.ssh/authorized_keys`의 `command=`).
+
+### 업데이트 (개발 PC에서)
+
+```powershell
+git push prod feat/m3-accounts:main   # 배포할 브랜치를 VM의 main으로 (병합 후에는 main:main)
+ssh mmo@192.168.0.60 "cd /opt/mmo && docker compose up -d --build"
+```
+
+`prod` 원격과 접속 키는 개발 PC의 이 레포에 설정되어 있습니다 (`git remote -v`).
+
+### 복구 (Proxmox 본체에서)
+
+```sh
+ls -t /mnt/pve/nas-backup/mmo-db/          # 복구할 파일 고르기
+# 아래는 개발 PC처럼 VM에 접속할 수 있는 곳에서 실행 (본체의 백업 키는 pg_dump만 가능)
+ssh root@192.168.0.30 "cat /mnt/pve/nas-backup/mmo-db/mmo-<날짜>.dump" |   ssh mmo@192.168.0.60 "cd /opt/mmo && docker compose stop server && docker compose exec -T postgres pg_restore -U mmo -d mmo --clean --if-exists --no-owner && docker compose start server"
+```
+
+2026-11-28에 이 방법으로 실제 복구 연습을 했습니다: 확인용 계정 → NAS 백업 → DB 완전 삭제(로그인 401) → 복구 → 로그인 200.
+
+---
+
 ## 1. VM 만들기 (Proxmox)
 
-1. Debian 12 ISO로 VM 생성: 이름 `mmo-prod`, **vCPU 4 / RAM 8GB / 디스크 64GB**, 네트워크는 기존 브리지(vmbr0).
+1. Debian 12/13 ISO로 VM 생성: 이름 `mmo-prod`, **vCPU 4 / RAM 8GB / 디스크 64GB**, 네트워크는 기존 브리지(vmbr0).
 2. 설치할 때 SSH 서버만 선택 (데스크톱 환경 X).
 3. 공유기 DHCP 예약이나 VM 안의 고정 IP로 **내부 IP를 고정**합니다. 아래에서는 예시로 `192.168.0.50`이라고 씁니다.
 4. 외부 포트 개방은 하지 않습니다. 밖에서는 Cloudflare Tunnel로만 들어옵니다.
