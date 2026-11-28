@@ -44,10 +44,10 @@ NAS의 NFS 공유는 Proxmox 본체(192.168.0.30)만 허용되어 있어서, VM�
 
 ```powershell
 git push prod feat/m3-accounts:main   # 배포할 브랜치를 VM의 main으로 (병합 후에는 main:main)
-ssh mmo@192.168.0.60 "cd /opt/mmo && docker compose up -d --build"
+ssh -i $HOME.sshcodex_pve_ed25519 mmo@192.168.0.60 "cd /opt/mmo && docker compose up -d --build"
 ```
 
-`prod` 원격과 접속 키는 개발 PC의 이 레포에 설정되어 있습니다 (`git remote -v`).
+`prod` 원격과 접속 키(`codex_pve_ed25519`)는 개발 PC의 이 레포 설정에 들어 있습니다 (`git remote -v`, `git config core.sshCommand`).
 
 ### 복구 (Proxmox 본체에서)
 
