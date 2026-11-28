@@ -9,6 +9,7 @@ import {
   type NoticeMessage,
   type UseToolMessage,
 } from '@mmo/shared';
+import { addItem, type Inventory } from '@mmo/shared';
 import type { MapState } from '../src/rooms/MapRoom.ts';
 import { WorldClock, runDevCommand } from '../src/worldClock.ts';
 import { bootTestServer } from './helpers.ts';
@@ -51,8 +52,33 @@ describe('농장', () => {
   const me = (room: Room) => state(room).players.get(room.sessionId)!;
   const tile = (room: Room, x = SOIL.x, y = SOIL.y) => state(room).tiles.get(tileKey(x, y));
 
-  /** 도구 사용 후 서버 처리를 기다림 (쿨다운 200ms보다 길게) */
-  async function use(room: Room, msg: UseToolMessage) {
+  /** 시작 인벤토리: 0 괭이, 1 물뿌리개, 2 낫, 3 시금치 씨앗 15개 */
+  const SLOT = { hoe: 0, water: 1, sickle: 2, seed: 3 } as const;
+  type Act = {
+    tool: keyof typeof SLOT | 'slot';
+    x: number;
+    y: number;
+    crop?: string;
+    slot?: number;
+  };
+
+  /** 서버 쪽 인벤토리에 아이템을 넣고 그 칸 번호를 돌려줌 (상점이 없는 농장 테스트용) */
+  function give(room: Room, itemId: string, qty = 5): number {
+    const server = t.colyseus.getRoomById(room.roomId)! as unknown as {
+      sims: Map<string, { eco: { inventory: Inventory } }>;
+    };
+    const sim = server.sims.get(room.sessionId)!;
+    const r = addItem(sim.eco.inventory, itemId, qty);
+    sim.eco.inventory = r.inventory;
+    return r.changed[0]!;
+  }
+
+  /** 도구 사용 후 서버 처리를 기다림 (쿨다운 200ms보다 길게). 씨앗은 crop의 씨앗을 넣어서 그 칸으로 */
+  async function use(room: Room, act: Act) {
+    let slot = act.tool === 'slot' ? act.slot! : SLOT[act.tool];
+    if (act.tool === 'seed' && act.crop && act.crop !== 'spinach')
+      slot = give(room, `${act.crop}_seed`);
+    const msg: UseToolMessage = { slot, x: act.x, y: act.y };
     room.send(MESSAGE.useTool, msg);
     await new Promise((r) => setTimeout(r, 230));
   }
@@ -85,8 +111,8 @@ describe('농장', () => {
     await use(room, { tool: 'hoe', ...SOIL });
     await use(room, { tool: 'seed', ...SOIL, crop: 'pumpkin' });
     expect(notices.at(-1)!.text).toContain('계절');
-    room.send(MESSAGE.useTool, { tool: 'hoe', x: 21, y: 18 });
-    room.send(MESSAGE.useTool, { tool: 'hoe', x: 22, y: 18 });
+    room.send(MESSAGE.useTool, { slot: SLOT.hoe, x: 21, y: 18 });
+    room.send(MESSAGE.useTool, { slot: SLOT.hoe, x: 22, y: 18 });
     await new Promise((r) => setTimeout(r, 100));
     expect(tile(room, 21, 18)).toBeDefined();
     expect(tile(room, 22, 18)).toBeUndefined();
@@ -190,7 +216,7 @@ describe('농장', () => {
     sdk.auth.token = u.token;
     const room = await sdk.joinOrCreate('town', {});
     const got = new Promise<NoticeMessage>((r) => room.onMessage(MESSAGE.notice, r));
-    room.send(MESSAGE.useTool, { tool: 'hoe', x: 29, y: 22 });
+    room.send(MESSAGE.useTool, { slot: 0, x: 29, y: 22 });
     expect((await got).kind).toBe('error');
     await room.leave();
   });

@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { Callbacks, type Room } from '@colyseus/sdk';
 import {
   CLOSE_CODE,
+  INTERACT_RANGE,
   MAP_LAYERS,
   MESSAGE,
   PROTOCOL_VERSION,
@@ -21,13 +22,17 @@ import {
   tileCenter,
   toGameTime,
   walkSpeedFor,
+  type BuyMessage,
   type ClockMessage,
+  type InventoryMessage,
+  type InventoryUpdateMessage,
   type Facing,
   type MapId,
   type MapInfo,
   type MoveInput,
   type MoveMessage,
   type NoticeMessage,
+  type SellMessage,
   type SessionInfo,
   type UseToolMessage,
   type Vec,
@@ -36,7 +41,8 @@ import { DIRECTIONS, idleFrame, walkAnim } from './PreloadScene.ts';
 import { joinMap, type MapConnection, type NetStatus } from '../network.ts';
 import { logout, showMessage } from '../ui/auth.ts';
 import { FarmView, type FarmTileState } from '../world/farmView.ts';
-import { ToolBelt } from '../world/tools.ts';
+import { InventoryUI } from '../ui/inventory.ts';
+import { TradePanel, type TradeMode } from '../ui/trade.ts';
 
 export interface WorldData {
   map: MapId;
@@ -124,7 +130,15 @@ export class WorldScene extends Phaser.Scene {
   private session!: SessionInfo;
   // 농장
   private farmView!: FarmView;
-  private tools!: ToolBelt;
+  private inv!: InventoryUI;
+  private trade!: TradePanel;
+  /** 상호작용 지점 (잡화점 주인·출하함)과 머리 위 "E" 안내 */
+  private spots: {
+    mode: TradeMode;
+    tileX: number;
+    tileY: number;
+    hint: Phaser.GameObjects.Text;
+  }[] = [];
   private target!: Phaser.GameObjects.Rectangle;
   private lastToolAt = 0;
   private lastBits = 0;
@@ -200,21 +214,34 @@ export class WorldScene extends Phaser.Scene {
 
     // 농장: 칸 그리기, 도구 (1~4 고르기, 스페이스 = 바라보는 칸, 클릭 = 그 칸)
     this.farmView = new FarmView(this);
-    this.tools = new ToolBelt(() => this.gameTime().season);
+    this.createUi();
     this.target = this.add
       .rectangle(0, 0, TILE_SIZE, TILE_SIZE)
       .setStrokeStyle(1, 0xffffff, 0.8)
       .setDepth(0.4)
       .setVisible(false);
-    this.registry.set('hotbar', this.tools.state());
     const kb = this.input.keyboard!;
-    const toolKeys = ['ONE', 'TWO', 'THREE', 'FOUR'];
+    // 1~0: 툴바 칸, I: 가방, E: 잡화점 주인·출하함
+    const toolKeys = [
+      'ONE',
+      'TWO',
+      'THREE',
+      'FOUR',
+      'FIVE',
+      'SIX',
+      'SEVEN',
+      'EIGHT',
+      'NINE',
+      'ZERO',
+    ];
     toolKeys.forEach((name, i) => {
       kb.on('keydown-' + name, () => {
-        this.tools.select(i);
-        this.registry.set('hotbar', this.tools.state());
+        this.inv.select(i);
+        this.registry.set('selectedSlot', i);
       });
     });
+    kb.on('keydown-I', () => this.inv.toggleBag());
+    kb.on('keydown-E', () => this.interact());
     kb.on('keydown-SPACE', () => {
       const t = this.facingTile();
       this.useTool(t.x, t.y);
@@ -276,6 +303,7 @@ export class WorldScene extends Phaser.Scene {
 
     this.renderRemotes(performance.now() - INTERP_DELAY_MS);
     this.updateTarget();
+    this.updateSpots();
   }
 
   private fixedTick() {
@@ -366,11 +394,14 @@ export class WorldScene extends Phaser.Scene {
     $.onRemove('tiles', (t: FarmTileState) => this.farmView.remove(t.x, t.y));
     const onWorld = () => {
       this.registry.set('world', { day: state.day, weather: state.weather } satisfies WorldStatus);
-      this.registry.set('hotbar', this.tools.state());
     };
     $.listen('day', onWorld, true);
     $.listen('weather', onWorld, true);
     room.onMessage(MESSAGE.notice, (n: NoticeMessage) => this.game.events.emit('notice', n));
+    room.onMessage(MESSAGE.inventory, (m: InventoryMessage) => this.inv.setFull(m));
+    room.onMessage(MESSAGE.inventoryUpdate, (m: InventoryUpdateMessage) => this.inv.applyUpdate(m));
+    // 핸들러를 등록한 뒤 인벤토리를 요청 (입장 직후 서버가 보낸 것은 놓쳤을 수 있음)
+    room.send(MESSAGE.inventory);
     room.onMessage(MESSAGE.clock, (c: ClockMessage) => {
       this.registry.set('clock', {
         worldEpochMs: welcome.worldEpochMs,
@@ -391,8 +422,70 @@ export class WorldScene extends Phaser.Scene {
     });
   }
 
+  /** 인벤토리·상점 창(HTML)과 잡화점 주인·출하함 */
+  private createUi() {
+    this.inv = new InventoryUI((from, to) => this.room?.send(MESSAGE.moveItem, { from, to }));
+    this.inv.select((this.registry.get('selectedSlot') as number | undefined) ?? 0);
+    const req = () => crypto.randomUUID();
+    this.trade = new TradePanel(this.inv, {
+      buy: (itemId, quantity) =>
+        this.room?.send(MESSAGE.buy, { req: req(), itemId, quantity } satisfies BuyMessage),
+      sell: (slot, quantity) =>
+        this.room?.send(MESSAGE.sell, { req: req(), slot, quantity } satisfies SellMessage),
+      ship: (slot, quantity) =>
+        this.room?.send(MESSAGE.ship, { req: req(), slot, quantity } satisfies SellMessage),
+    });
+    this.inv.onChange = () => this.trade.refresh();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.inv.destroy();
+      this.trade.destroy();
+    });
+
+    this.spots = [];
+    const shop = this.info.points.npc_shop;
+    if (shop) {
+      const c = tileCenter(shop);
+      this.add.sprite(c.x, c.y - FEET_DY, 'player', idleFrame(3, 'down')).setDepth(c.y);
+      this.nameLabel('잡화점 주인', '#ffe38a')
+        .setPosition(c.x, c.y - FEET_DY - 9)
+        .setDepth(100000);
+      this.spots.push({ mode: 'shop', ...shop, hint: this.hint(c.x, c.y - FEET_DY - 17) });
+    }
+    const bin = this.info.points.shipping_bin;
+    if (bin) {
+      const c = tileCenter(bin);
+      this.spots.push({ mode: 'bin', ...bin, hint: this.hint(c.x, c.y - 10) });
+    }
+  }
+
+  private hint(x: number, y: number) {
+    return this.nameLabel('E', '#ffffff').setPosition(x, y).setDepth(100001).setVisible(false);
+  }
+
+  /** 지금 서 있는 곳에서 닿는 상호작용 지점 */
+  private nearSpot() {
+    const me = this.myTile();
+    return this.spots.find(
+      (p) => Math.max(Math.abs(p.tileX - me.x), Math.abs(p.tileY - me.y)) <= INTERACT_RANGE,
+    );
+  }
+
+  private interact() {
+    if (this.trade.mode) return this.trade.close();
+    const spot = this.nearSpot();
+    if (spot && this.room) this.trade.open(spot.mode, this.gameTime().season);
+  }
+
+  /** "E" 안내 표시, 멀어지면 상점 창 닫기 */
+  private updateSpots() {
+    const near = this.ready ? this.nearSpot() : undefined;
+    for (const p of this.spots) p.hint.setVisible(p === near && !this.trade.mode);
+    if (this.trade.mode && near?.mode !== this.trade.mode) this.trade.close();
+  }
+
   private updateMe(p: PlayerState) {
     this.energy = p.energy;
+    this.inv.setMe(p.energy, p.water);
     const prev = this.registry.get('me') as MeStatus | undefined;
     if (prev?.energy !== p.energy || prev?.water !== p.water) {
       this.registry.set('me', { energy: p.energy, water: p.water } satisfies MeStatus);
@@ -438,9 +531,7 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     this.lastToolAt = now;
-    const hotbar = this.tools.state();
-    const msg: UseToolMessage = { tool: hotbar.tool, x, y };
-    if (hotbar.tool === 'seed') msg.crop = hotbar.crop;
+    const msg: UseToolMessage = { slot: this.inv.selected, x, y };
     this.room.send(MESSAGE.useTool, msg);
     // 도구를 쓰는 쪽을 바라보게
     const dx = x - me.x;

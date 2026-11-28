@@ -67,6 +67,16 @@ export function readSpawn(objects: TiledObject[]): TilePoint {
   return { tileX: Math.floor(s.x / TILE_SIZE), tileY: Math.floor(s.y / TILE_SIZE) };
 }
 
+/** 포털·spawn이 아닌 이름 붙은 오브젝트의 타일 좌표 (예: npc_shop, shipping_bin) */
+export function readPoints(objects: TiledObject[]): Record<string, TilePoint> {
+  const points: Record<string, TilePoint> = {};
+  for (const o of objects) {
+    if (o.name === 'spawn' || prop(o, 'target_map') !== undefined) continue;
+    points[o.name] = { tileX: Math.floor(o.x / TILE_SIZE), tileY: Math.floor(o.y / TILE_SIZE) };
+  }
+  return points;
+}
+
 /** 창 크기에 맞는 정수 배율 (기준 480 × 270을 최대한 크게, 최소 1) */
 export function pixelZoom(width: number, height: number, baseW: number, baseH: number): number {
   return Math.max(1, Math.floor(Math.min(width / baseW, height / baseH)));

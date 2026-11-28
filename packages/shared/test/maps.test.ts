@@ -125,3 +125,12 @@ it('town ↔ farm 왕복하면 처음 문 앞으로 돌아온다', () => {
   );
   expect(dist).toBeLessThanOrEqual(3);
 });
+
+it('잡화점 주인·출하함 지점이 있고, 주인은 걸을 수 있는 칸 옆', async () => {
+  const { mapInfo, tileBlocked } = await import('../src/world/collision.ts');
+  const town = mapInfo('town');
+  const farm = mapInfo('farm');
+  expect(town.points.npc_shop).toEqual({ tileX: 18, tileY: 11 });
+  expect(farm.points.shipping_bin).toEqual({ tileX: 14, tileY: 7 });
+  expect(tileBlocked(town.grid, 18, 11)).toBe(false);
+});

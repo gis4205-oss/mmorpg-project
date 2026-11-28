@@ -100,6 +100,37 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
     await store.saveFarm(a.id, tiles.slice(0, 1));
     expect(await store.loadFarm(a.id)).toEqual(tiles.slice(0, 1));
 
+    // 골드·인벤토리·출하함 + 골드 기록을 한 번에
+    const inventory = Array.from({ length: 24 }, () => null) as ({
+      itemId: string;
+      quantity: number;
+    } | null)[];
+    inventory[0] = { itemId: 'hoe', quantity: 1 };
+    inventory[5] = { itemId: 'spinach_seed', quantity: 12 };
+    await store.saveEconomy(c.id, { gold: 500, inventoryReady: true, inventory, shipping: [] }, [
+      { reason: 'start', delta: 500, balance: 500 },
+    ]);
+    await store.saveEconomy(
+      c.id,
+      {
+        gold: 460,
+        inventoryReady: true,
+        inventory,
+        shipping: [{ itemId: 'spinach', quantity: 3, day: 9 }],
+      },
+      [{ reason: 'buy', delta: -40, balance: 460, detail: 'spinach_seed x2' }],
+    );
+    const eco = await store.loadEconomy(c.id);
+    expect(eco).toMatchObject({
+      gold: 460,
+      inventoryReady: true,
+      shipping: [{ itemId: 'spinach', quantity: 3, day: 9 }],
+    });
+    expect(eco.inventory[5]).toEqual({ itemId: 'spinach_seed', quantity: 12 });
+    expect(eco.inventory[1]).toBeNull();
+    const logs = await store.goldLogs(c.id);
+    expect(logs.reduce((sum, l) => sum + l.delta, 0)).toBe(eco.gold);
+
     await store.touchLogin(a.id);
     expect((await db!.account.findUnique({ where: { id: a.id } }))!.lastLoginAt).toBeInstanceOf(
       Date,

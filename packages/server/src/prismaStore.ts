@@ -1,7 +1,14 @@
 import { Prisma } from './generated/prisma/client.ts';
-import type { FarmTileRecord } from '@mmo/shared';
+import { emptyInventory, type FarmTileRecord } from '@mmo/shared';
 import type { Db } from './db.ts';
-import { DuplicateError, type CharacterRecord, type PositionUpdate, type Store } from './store.ts';
+import {
+  DuplicateError,
+  type CharacterRecord,
+  type Economy,
+  type GoldLogEntry,
+  type PositionUpdate,
+  type Store,
+} from './store.ts';
 
 /** Prisma 고유 제약 위반(P2002)을 DuplicateError로 바꿈 */
 function rethrowDuplicate(err: unknown, field: DuplicateError['field']): never {
@@ -87,5 +94,51 @@ export class PrismaStore implements Store {
       this.db.farmTile.deleteMany({ where: { ownerId } }),
       this.db.farmTile.createMany({ data: tiles.map((t) => ({ ownerId, ...t })) }),
     ]);
+  }
+
+  async loadEconomy(characterId: string): Promise<Economy> {
+    const c = await this.db.character.findUnique({
+      where: { id: characterId },
+      select: { gold: true, inventoryReady: true, inventory: true, shipping: true },
+    });
+    const inventory = emptyInventory();
+    for (const s of c?.inventory ?? []) {
+      if (s.slotIndex >= 0 && s.slotIndex < inventory.length) {
+        inventory[s.slotIndex] = { itemId: s.itemId, quantity: s.quantity };
+      }
+    }
+    return {
+      gold: c?.gold ?? 0,
+      inventoryReady: c?.inventoryReady ?? false,
+      inventory,
+      shipping: (c?.shipping ?? []).map(({ itemId, quantity, day }) => ({ itemId, quantity, day })),
+    };
+  }
+
+  async saveEconomy(characterId: string, e: Economy, logs: GoldLogEntry[]) {
+    const slots = e.inventory.flatMap((s, slotIndex) =>
+      s ? [{ characterId, slotIndex, itemId: s.itemId, quantity: s.quantity }] : [],
+    );
+    await this.db.$transaction([
+      this.db.character.update({
+        where: { id: characterId },
+        data: { gold: e.gold, inventoryReady: e.inventoryReady },
+      }),
+      this.db.inventorySlot.deleteMany({ where: { characterId } }),
+      this.db.inventorySlot.createMany({ data: slots }),
+      this.db.shippingItem.deleteMany({ where: { characterId } }),
+      this.db.shippingItem.createMany({ data: e.shipping.map((s) => ({ characterId, ...s })) }),
+      this.db.goldLog.createMany({ data: logs.map((l) => ({ characterId, ...l })) }),
+    ]);
+  }
+
+  async goldLogs(characterId: string): Promise<GoldLogEntry[]> {
+    const rows = await this.db.goldLog.findMany({ where: { characterId }, orderBy: { id: 'asc' } });
+    return rows.map((r) => ({
+      reason: r.reason as GoldLogEntry['reason'],
+      delta: r.delta,
+      balance: r.balance,
+      detail: r.detail ?? undefined,
+    }));
   }
 }

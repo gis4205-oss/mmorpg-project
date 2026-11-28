@@ -2,7 +2,7 @@
 import { TILE_SIZE, WALK_SPEED, type MapId } from '../constants.ts';
 import { velocityFromInput, type Facing, type MoveInput } from '../movement.ts';
 import { MAP_DATA, mapLayer, mapObjects, type TiledMap } from './maps.ts';
-import { readPortals, readSpawn, type Portal, type TilePoint } from './tiled.ts';
+import { readPoints, readPortals, readSpawn, type Portal, type TilePoint } from './tiled.ts';
 
 export interface Vec {
   x: number;
@@ -104,6 +104,8 @@ export interface MapInfo {
   grid: CollisionGrid;
   portals: Portal[];
   spawn: TilePoint;
+  /** objects 레이어의 이름 붙은 지점 (npc_shop, shipping_bin …) */
+  points: Record<string, TilePoint>;
   widthPx: number;
   heightPx: number;
 }
@@ -120,6 +122,7 @@ export function mapInfo(id: MapId): MapInfo {
       grid: collisionGrid(map),
       portals: readPortals(objects),
       spawn: readSpawn(objects),
+      points: readPoints(objects),
       widthPx: map.width * TILE_SIZE,
       heightPx: map.height * TILE_SIZE,
     };

@@ -1,0 +1,284 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { Client, type Room } from '@colyseus/sdk';
+import {
+  INVENTORY_SIZE,
+  MESSAGE,
+  START_GOLD,
+  addItem,
+  emptyInventory,
+  tileCenter,
+  type BuyMessage,
+  type Inventory,
+  type InventoryMessage,
+  type InventoryUpdateMessage,
+  type NoticeMessage,
+  type SellMessage,
+} from '@mmo/shared';
+import type { MapState } from '../src/rooms/MapRoom.ts';
+import { WorldClock } from '../src/worldClock.ts';
+import { bootTestServer } from './helpers.ts';
+
+const PORT = 2596;
+/** 잡화점 주인(18,11) 바로 아래 길 */
+const AT_SHOP = { map: 'town', ...tileCenter({ tileX: 17, tileY: 12 }) };
+/** 출하함(14,7) 바로 아래 */
+const AT_BIN = { map: 'farm', ...tileCenter({ tileX: 14, tileY: 8 }) };
+/** 경작지 입구 (20,17) */
+const AT_SOIL = { map: 'farm', ...tileCenter({ tileX: 20, tileY: 17 }) };
+
+type Booted = Awaited<ReturnType<typeof bootTestServer>>;
+
+interface Session {
+  room: Room;
+  gold: number;
+  slots: Inventory;
+  shipping: { itemId: string; quantity: number }[];
+  notices: NoticeMessage[];
+}
+
+describe('인벤토리·상점·출하함', () => {
+  let t: Booted;
+  let clock: WorldClock;
+  let n = 0;
+  let req = 0;
+
+  beforeAll(async () => {
+    // 봄 1일 07:00쯤
+    clock = new WorldClock(Date.now() - 60 * 5000);
+    t = await bootTestServer(PORT, { clock, devCommands: true, saveIntervalMs: 60_000 });
+  });
+  afterAll(async () => {
+    await t.colyseus.shutdown();
+  });
+
+  async function newUser(at = AT_SHOP) {
+    return t.makeUser(`trader${++n}`, at);
+  }
+
+  /** 저장된 위치를 바꿔서 다음 입장 때 거기서 시작하게 */
+  function moveTo(accountId: string, at: { map: string; x: number; y: number }) {
+    const c = [...t.store.characters.values()].find((x) => x.accountId === accountId)!;
+    Object.assign(c, { currentMap: at.map, x: at.x, y: at.y });
+  }
+
+  async function join(
+    u: Awaited<ReturnType<typeof newUser>>,
+    map: 'town' | 'farm',
+  ): Promise<Session> {
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const session: Session = { room: null!, gold: -1, slots: [], shipping: [], notices: [] };
+    const ready = new Promise<void>((resolve) => {
+      sdk.joinOrCreate(map, map === 'farm' ? { owner: u.account.id } : {}).then((room) => {
+        session.room = room;
+        room.onMessage(MESSAGE.clock, () => {});
+        room.onMessage(MESSAGE.notice, (m: NoticeMessage) => session.notices.push(m));
+        room.onMessage(MESSAGE.inventory, (m: InventoryMessage) => {
+          Object.assign(session, { gold: m.gold, slots: m.slots, shipping: m.shipping });
+          resolve();
+        });
+        room.onMessage(MESSAGE.inventoryUpdate, (m: InventoryUpdateMessage) => {
+          if (m.gold !== undefined) session.gold = m.gold;
+          for (const [i, s] of m.slots ?? []) session.slots[i] = s;
+          if (m.shipping) session.shipping = m.shipping;
+        });
+      });
+    });
+    await ready;
+    return session;
+  }
+
+  const send = async (s: Session, type: string, msg: object, wait = 120) => {
+    s.room.send(type, msg);
+    await new Promise((r) => setTimeout(r, wait));
+  };
+  const buy = (s: Session, itemId: string, quantity: number, r = `r${++req}`) =>
+    send(s, MESSAGE.buy, { req: r, itemId, quantity } satisfies BuyMessage);
+  const sell = (s: Session, slot: number, quantity: number, r = `r${++req}`) =>
+    send(s, MESSAGE.sell, { req: r, slot, quantity } satisfies SellMessage);
+
+  async function goldMatchesLog(accountId: string) {
+    const c = [...t.store.characters.values()].find((x) => x.accountId === accountId)!;
+    await vi.waitFor(async () => {
+      const eco = await t.store.loadEconomy(c.id);
+      const logs = await t.store.goldLogs(c.id);
+      expect(logs.reduce((sum, l) => sum + l.delta, 0)).toBe(eco.gold);
+    });
+  }
+
+  function serverSim(s: Session) {
+    const server = t.colyseus.getRoomById(s.room.roomId)! as unknown as {
+      sims: Map<string, { eco: { inventory: Inventory; gold: number } }>;
+    };
+    return server.sims.get(s.room.sessionId)!;
+  }
+
+  it('처음 접속하면 500G와 시작 아이템 (골드 기록에도 남음)', async () => {
+    const u = await newUser();
+    const s = await join(u, 'town');
+    expect(s.gold).toBe(START_GOLD);
+    expect(s.slots.slice(0, 4).map((x) => x?.itemId)).toEqual([
+      'hoe',
+      'watering_can',
+      'sickle',
+      'spinach_seed',
+    ]);
+    expect(s.slots).toHaveLength(INVENTORY_SIZE);
+    await s.room.leave();
+    // 다시 들어와도 또 받지 않음
+    const again = await join(u, 'town');
+    expect(again.gold).toBe(START_GOLD);
+    expect(again.slots[3]).toEqual({ itemId: 'spinach_seed', quantity: 15 });
+    await again.room.leave();
+    await goldMatchesLog(u.account.id);
+  });
+
+  it('한 바퀴: 500G로 씨앗 구매 → 심기 → 수확 → 판매 → 골드 증가 → 다시 구매', async () => {
+    const u = await newUser();
+    let town = await join(u, 'town');
+    await buy(town, 'spinach_seed', 5); // 100G
+    expect(town.gold).toBe(400);
+    expect(town.slots[3]).toEqual({ itemId: 'spinach_seed', quantity: 20 });
+    await town.room.leave();
+
+    moveTo(u.account.id, AT_SOIL);
+    const farm = await join(u, 'farm');
+    const act = (slot: number) => send(farm, MESSAGE.useTool, { slot, x: 20, y: 18 }, 230);
+    await act(0); // 괭이
+    await act(3); // 시금치 씨앗
+    expect(farm.slots[3]!.quantity).toBe(19);
+    for (let d = 0; d < 3; d++) {
+      clock.setWeather('sunny');
+      await act(1); // 물
+      clock.addDays(1);
+      await new Promise((r) => setTimeout(r, 120));
+    }
+    await act(2); // 낫으로 수확
+    const spinachSlot = farm.slots.findIndex((x) => x?.itemId === 'spinach');
+    expect(farm.slots[spinachSlot]).toEqual({ itemId: 'spinach', quantity: 1 });
+    await farm.room.leave();
+
+    moveTo(u.account.id, AT_SHOP);
+    town = await join(u, 'town');
+    await sell(town, spinachSlot, 1);
+    expect(town.gold).toBe(435);
+    await buy(town, 'spinach_seed', 1);
+    expect(town.gold).toBe(415);
+    await town.room.leave();
+    await goldMatchesLog(u.account.id);
+  });
+
+  it('같은 판매·구매 요청을 빠르게 여러 번 보내도 한 번만 처리', async () => {
+    const u = await newUser();
+    const s = await join(u, 'town');
+    const sim = serverSim(s);
+    sim.eco.inventory = addItem(sim.eco.inventory, 'potato', 10).inventory;
+    const slot = sim.eco.inventory.findIndex((x) => x?.itemId === 'potato');
+    for (let i = 0; i < 5; i++) s.room.send(MESSAGE.sell, { req: 'same-sell', slot, quantity: 1 });
+    for (let i = 0; i < 5; i++)
+      s.room.send(MESSAGE.buy, { req: 'same-buy', itemId: 'spinach_seed', quantity: 1 });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(s.gold).toBe(START_GOLD + 80 - 20);
+    expect(sim.eco.inventory[slot]).toEqual({ itemId: 'potato', quantity: 9 });
+    await s.room.leave();
+    await goldMatchesLog(u.account.id);
+  });
+
+  it('잡화점에서 멀면 사고팔 수 없고, 도구는 팔 수 없고, 골드가 모자라면 못 삼', async () => {
+    const u = await newUser({ map: 'town', ...tileCenter({ tileX: 29, tileY: 22 }) });
+    const far = await join(u, 'town');
+    await buy(far, 'spinach_seed', 1);
+    expect(far.gold).toBe(START_GOLD);
+    expect(far.notices.at(-1)!.text).toContain('가까이');
+    await far.room.leave();
+
+    moveTo(u.account.id, AT_SHOP);
+    const s = await join(u, 'town');
+    await sell(s, 0, 1); // 괭이
+    expect(s.notices.at(-1)!.text).toContain('팔 수 없는');
+    await buy(s, 'strawberry_seed', 7); // 560G > 500G
+    expect(s.gold).toBe(START_GOLD);
+    expect(s.notices.at(-1)!.text).toContain('모자라요');
+    await buy(s, 'pumpkin_seed', 1); // 가을 씨앗
+    expect(s.notices.at(-1)!.text).toContain('팔지 않는');
+    await s.room.leave();
+    await goldMatchesLog(u.account.id);
+  });
+
+  it('가방이 가득 차면 구매·수확이 막히고 아무것도 사라지지 않음', async () => {
+    const u = await newUser(AT_SOIL);
+    const farm = await join(u, 'farm');
+    const sim = serverSim(farm);
+    // 다 자란 시금치 한 칸 만들기
+    await send(farm, MESSAGE.useTool, { slot: 0, x: 20, y: 18 }, 230);
+    await send(farm, MESSAGE.useTool, { slot: 3, x: 20, y: 18 }, 230);
+    const tile = (farm.room.state as unknown as MapState).tiles;
+    const server = t.colyseus.getRoomById(farm.room.roomId)! as unknown as {
+      farm: Map<string, { growth: number }>;
+    };
+    server.farm.get('20,18')!.growth = 3;
+    // 가방을 꽉 채움
+    let inv: Inventory = emptyInventory();
+    inv[0] = { itemId: 'sickle', quantity: 1 };
+    for (let i = 1; i < INVENTORY_SIZE; i++) inv = addItem(inv, 'hoe', 1).inventory;
+    sim.eco.inventory = inv;
+    await send(farm, MESSAGE.useTool, { slot: 0, x: 20, y: 18 }, 230);
+    expect(farm.notices.at(-1)!.text).toContain('가득');
+    expect(server.farm.get('20,18')!.growth).toBe(3); // 작물 그대로
+    expect(tile).toBeDefined();
+    await farm.room.leave();
+
+    moveTo(u.account.id, AT_SHOP);
+    const town = await join(u, 'town');
+    const goldBefore = town.gold;
+    await buy(town, 'spinach_seed', 1);
+    expect(town.gold).toBe(goldBefore);
+    expect(town.notices.at(-1)!.text).toContain('자리가 없어요');
+    await town.room.leave();
+    await goldMatchesLog(u.account.id);
+  });
+
+  it('출하함에 넣은 작물은 다음 날 06:00에 골드로 (접속 중)', async () => {
+    const u = await newUser(AT_BIN);
+    const s = await join(u, 'farm');
+    const sim = serverSim(s);
+    sim.eco.inventory = addItem(sim.eco.inventory, 'spinach', 3).inventory;
+    const slot = sim.eco.inventory.findIndex((x) => x?.itemId === 'spinach');
+    await send(s, MESSAGE.ship, { req: `r${++req}`, slot, quantity: 3 } satisfies SellMessage);
+    expect(s.shipping).toEqual([{ itemId: 'spinach', quantity: 3 }]);
+    expect(s.gold).toBe(START_GOLD);
+    clock.addDays(1);
+    await vi.waitFor(() => expect(s.gold).toBe(START_GOLD + 105));
+    expect(s.shipping).toEqual([]);
+    expect(s.notices.some((x) => x.text.includes('출하 정산'))).toBe(true);
+    await s.room.leave();
+    await goldMatchesLog(u.account.id);
+  });
+
+  it('출하하고 로그아웃해도, 다음 날 다시 들어오면 정산됨', async () => {
+    const u = await newUser(AT_BIN);
+    const s = await join(u, 'farm');
+    const sim = serverSim(s);
+    sim.eco.inventory = addItem(sim.eco.inventory, 'potato', 2).inventory;
+    const slot = sim.eco.inventory.findIndex((x) => x?.itemId === 'potato');
+    await send(s, MESSAGE.ship, { req: `r${++req}`, slot, quantity: 2 } satisfies SellMessage);
+    await s.room.leave();
+    clock.addDays(1);
+    const again = await join(u, 'farm');
+    expect(again.gold).toBe(START_GOLD + 160);
+    await again.room.leave();
+    await goldMatchesLog(u.account.id);
+  });
+
+  it('칸 옮기기는 저장되어 다시 들어와도 그대로', async () => {
+    const u = await newUser();
+    const s = await join(u, 'town');
+    await send(s, MESSAGE.moveItem, { from: 3, to: 9 });
+    expect(s.slots[3]).toBeNull();
+    expect(s.slots[9]).toEqual({ itemId: 'spinach_seed', quantity: 15 });
+    await s.room.leave();
+    const again = await join(u, 'town');
+    expect(again.slots[9]).toEqual({ itemId: 'spinach_seed', quantity: 15 });
+    await again.room.leave();
+  });
+});

@@ -3,42 +3,58 @@ import { schema, t } from '@colyseus/schema';
 import {
   CLOSE_CODE,
   ENERGY_MAX,
+  INTERACT_RANGE,
+  START_GOLD,
+  START_ITEMS,
+  STACK_MAX,
   MESSAGE,
   PROTOCOL_VERSION,
   TICK_MS,
   TILE_GID,
   TILE_SIZE,
   TOOL_COOLDOWN_MS,
+  addItem,
   advanceTile,
   arrivalTile,
   boxBlocked,
   decodeInput,
   groundAt,
   inToolRange,
+  isRipe,
+  isSlotIndex,
   isMapId,
-  isTool,
   isWatered,
+  itemById,
   mapInfo,
+  moveSlot,
+  removeAt,
+  shopStock,
   stepMove,
   tileCenter,
   tileKey,
   useToolOn,
   walkSpeedFor,
+  type BuyMessage,
   type DevCommandMessage,
   type Facing,
   type FarmTileRecord,
+  type InventoryMessage,
+  type InventoryUpdateMessage,
   type JoinOptions,
   type MapId,
   type MapInfo,
+  type MoveItemMessage,
   type MoveMessage,
   type NoticeMessage,
+  type SellMessage,
+  type Tool,
   type UseToolMessage,
   type Vec,
   type WelcomeMessage,
 } from '@mmo/shared';
 import type { TokenClaims, TokenService } from '../auth/token.ts';
 import type { SessionRegistry } from '../sessions.ts';
-import type { CharacterRecord, PositionUpdate, Store } from '../store.ts';
+import type { CharacterRecord, Economy, GoldLogEntry, PositionUpdate, Store } from '../store.ts';
 import { runDevCommand, type WorldClock } from '../worldClock.ts';
 
 export const Player = schema(
@@ -125,7 +141,17 @@ interface Sim {
   lastToolAt: number;
   /** 기력을 마지막으로 채운 게임 날짜 */
   energyDay: number;
+  client: Client;
+  /** 골드·인벤토리·출하함 (메모리가 원본, DB에는 저장 큐로 순서대로) */
+  eco: Economy;
+  ecoDirty: boolean;
+  /** 이 플레이어의 저장을 차례대로 (늦게 끝난 저장이 새 값을 덮어쓰지 않게) */
+  saveChain: Promise<void>;
+  /** 처리한 돈 요청 번호 (중복 처리 방지) */
+  seenReqs: Set<string>;
 }
+
+const MAX_SEEN_REQS = 200;
 
 function isMoveMessage(m: unknown): m is MoveMessage {
   if (typeof m !== 'object' || m === null) return false;
@@ -135,14 +161,13 @@ function isMoveMessage(m: unknown): m is MoveMessage {
 
 function isUseToolMessage(m: unknown): m is UseToolMessage {
   if (typeof m !== 'object' || m === null) return false;
-  const { tool, x, y, crop } = m as Partial<UseToolMessage>;
-  return (
-    isTool(tool) &&
-    Number.isInteger(x) &&
-    Number.isInteger(y) &&
-    (crop === undefined || typeof crop === 'string')
-  );
+  const { slot, x, y } = m as Partial<UseToolMessage>;
+  return isSlotIndex(slot) && Number.isInteger(x) && Number.isInteger(y);
 }
+
+const isReq = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 64;
+const isQty = (v: unknown): v is number =>
+  Number.isInteger(v) && (v as number) >= 1 && (v as number) <= STACK_MAX;
 
 const FACINGS: readonly string[] = ['down', 'left', 'right', 'up'];
 const asFacing = (v: string): Facing => (FACINGS.includes(v) ? (v as Facing) : 'down');
@@ -211,6 +236,15 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (sim.queue.length < MAX_QUEUE) sim.queue.push(msg);
       });
       this.onMessage(MESSAGE.useTool, (client, msg: unknown) => this.handleTool(client, msg));
+      this.onMessage(MESSAGE.moveItem, (client, msg: unknown) => this.handleMoveItem(client, msg));
+      // 클라이언트가 화면 준비를 마치고 요청하면 인벤토리 전체를 다시 보냄 (입장 직후 보낸 것은 놓칠 수 있음)
+      this.onMessage(MESSAGE.inventory, (client) => {
+        const sim = this.sims.get(client.sessionId);
+        if (sim) this.sendInventory(sim);
+      });
+      this.onMessage(MESSAGE.buy, (client, msg: unknown) => this.handleBuy(client, msg));
+      this.onMessage(MESSAGE.sell, (client, msg: unknown) => this.handleSell(client, msg, 'sell'));
+      this.onMessage(MESSAGE.ship, (client, msg: unknown) => this.handleSell(client, msg, 'ship'));
       this.onMessage(MESSAGE.dev, (client, msg: unknown) => {
         if (!ctx.devCommands)
           return this.notice(client, '개발 서버에서만 쓸 수 있는 명령이에요.', 'error');
@@ -265,7 +299,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       player.energy = restored ? ENERGY_MAX : Math.max(0, Math.min(ENERGY_MAX, fresh.energy));
       player.water = Math.max(0, fresh.water);
       this.state.players.set(client.sessionId, player);
-      this.sims.set(client.sessionId, {
+      const sim: Sim = {
         accountId: claims.sub,
         characterId: fresh.id,
         queue: [],
@@ -275,7 +309,27 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         idleTicks: 0,
         lastToolAt: 0,
         energyDay: restored ? today : fresh.energyDay,
-      });
+        client,
+        eco: await ctx.store.loadEconomy(fresh.id),
+        ecoDirty: false,
+        saveChain: Promise.resolve(),
+        seenReqs: new Set(),
+      };
+      this.sims.set(client.sessionId, sim);
+      // 처음 접속: 시작 골드·아이템 (GAME_DATA.md 1장)
+      if (!sim.eco.inventoryReady) {
+        for (const item of START_ITEMS) {
+          sim.eco.inventory = addItem(sim.eco.inventory, item.itemId, item.quantity).inventory;
+        }
+        sim.eco.gold += START_GOLD;
+        sim.eco.inventoryReady = true;
+        await this.queueEconomySave(sim, [
+          { reason: 'start', delta: START_GOLD, balance: sim.eco.gold },
+        ]);
+      }
+      // 출하함에 어제 넣어 둔 것 정산 (접속하지 않은 동안 지난 날 포함)
+      await this.settleShipping(sim, today);
+      this.sendInventory(sim);
       // 맵을 옮겼으면 바로 저장 (서버가 곧 꺼져도 새 맵에서 시작하도록)
       if (fresh.currentMap !== mapId || restored) await this.savePlayers([client.sessionId]);
     }
@@ -284,6 +338,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const sim = this.sims.get(client.sessionId);
       if (sim) {
         await this.savePlayers([client.sessionId]);
+        await sim.saveChain;
         ctx.sessions.release(sim.accountId, client.sessionId);
       }
       this.state.players.delete(client.sessionId);
@@ -341,6 +396,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
             p.energy = ENERGY_MAX;
             sim.energyDay = today;
           }
+          void this.settleShipping(sim, today);
         }
         for (const [key, rec] of this.farm)
           this.farm.set(key, advanceTile(rec, today, clock.weather));
@@ -388,18 +444,31 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
 
       const px = Math.floor(player.x / TILE_SIZE);
       const py = Math.floor(player.y / TILE_SIZE);
-      if (!inToolRange(px, py, msg.x, msg.y))
+      if (!inToolRange(px, py, msg.x, msg.y)) {
         return this.notice(client, '너무 멀어요. 2칸 안으로 다가가세요.', 'error');
+      }
 
       this.checkDay();
       const key = tileKey(msg.x, msg.y);
+      const current = this.farm.get(key);
+      const slot = sim.eco.inventory[msg.slot];
+      const item = itemById(slot?.itemId);
+      // 고른 칸의 아이템이 정하는 행동. 다 자란 작물은 무엇을 들고 있든 수확
+      let tool: Tool | null = item?.tool ?? (item?.kind === 'seed' ? 'seed' : null);
+      const ripe = !!current && isRipe(current);
+      if (!tool && ripe) tool = 'sickle';
+      if (!tool) return this.notice(client, '툴바에서 도구나 씨앗을 골라 주세요.', 'error');
+      if (ripe && !addItem(sim.eco.inventory, current.crop!, 1).ok) {
+        return this.notice(client, '가방이 가득 찼어요. 자리를 비우고 수확하세요.', 'error');
+      }
+
       const ground = groundAt(mapId, msg.x, msg.y);
       const result = useToolOn({
-        tool: msg.tool,
+        tool,
         x: msg.x,
         y: msg.y,
-        cropId: msg.crop,
-        tile: this.farm.get(key),
+        cropId: item?.kind === 'seed' ? item.crop : undefined,
+        tile: current,
         tillable: ground === TILE_GID.SOIL,
         waterSource: ground === TILE_GID.WATER,
         today: this.state.day,
@@ -420,8 +489,182 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         this.syncTile(result.tile);
         this.farmDirty = true;
       }
-      if (result.harvested) this.notice(client, `+1 ${result.harvested.name}`, 'harvest');
-      else if (result.message) this.notice(client, result.message, 'info');
+
+      // 인벤토리: 심었으면 씨앗 1개 빼고, 수확했으면 작물 1개 넣기
+      const changed: number[] = [];
+      if (result.harvested) {
+        const r = addItem(sim.eco.inventory, result.harvested.id, 1);
+        sim.eco.inventory = r.inventory;
+        changed.push(...r.changed);
+        this.notice(client, `+1 ${result.harvested.name}`, 'harvest');
+      } else if (tool === 'seed') {
+        sim.eco.inventory = removeAt(sim.eco.inventory, msg.slot, 1).inventory;
+        changed.push(msg.slot);
+      } else if (result.message) {
+        this.notice(client, result.message, 'info');
+      }
+      if (changed.length > 0) {
+        sim.ecoDirty = true;
+        this.sendUpdate(sim, { slots: changed });
+      }
+    }
+
+    // ── 인벤토리·상점·출하함 ─────────────────────────────
+
+    private handleMoveItem(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const { from, to } = (msg ?? {}) as Partial<MoveItemMessage>;
+      if (!sim || !isSlotIndex(from) || !isSlotIndex(to)) return;
+      sim.eco.inventory = moveSlot(sim.eco.inventory, from, to);
+      sim.ecoDirty = true;
+      this.sendUpdate(sim, { slots: [from, to] });
+    }
+
+    /** 같은 요청 번호면 true (이미 처리함) */
+    private seen(sim: Sim, req: string): boolean {
+      if (sim.seenReqs.has(req)) return true;
+      sim.seenReqs.add(req);
+      if (sim.seenReqs.size > MAX_SEEN_REQS) {
+        sim.seenReqs.delete(sim.seenReqs.values().next().value as string);
+      }
+      return false;
+    }
+
+    /** 이 맵의 이름 붙은 지점(npc_shop, shipping_bin) 근처인지 */
+    private near(client: Client, point: string): boolean {
+      const p = this.state.players.get(client.sessionId);
+      const target = this.info.points[point];
+      if (!p || !target) return false;
+      const px = Math.floor(p.x / TILE_SIZE);
+      const py = Math.floor(p.y / TILE_SIZE);
+      return Math.max(Math.abs(px - target.tileX), Math.abs(py - target.tileY)) <= INTERACT_RANGE;
+    }
+
+    private handleBuy(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<BuyMessage>;
+      if (!sim || !isReq(m.req) || !isQty(m.quantity) || typeof m.itemId !== 'string') return;
+      if (this.seen(sim, m.req)) return;
+      if (!this.near(client, 'npc_shop'))
+        return this.notice(client, '잡화점 주인 가까이에서 살 수 있어요.', 'error');
+      const item = shopStock(clock.time().season).find((i) => i.id === m.itemId);
+      if (!item?.buyPrice) return this.notice(client, '지금은 팔지 않는 물건이에요.', 'error');
+      const cost = item.buyPrice * m.quantity;
+      if (sim.eco.gold < cost)
+        return this.notice(client, `골드가 모자라요. (${cost}G 필요)`, 'error');
+      const added = addItem(sim.eco.inventory, item.id, m.quantity);
+      if (!added.ok) return this.notice(client, '가방에 자리가 없어요.', 'error');
+
+      sim.eco.inventory = added.inventory;
+      sim.eco.gold -= cost;
+      void this.queueEconomySave(sim, [
+        { reason: 'buy', delta: -cost, balance: sim.eco.gold, detail: `${item.id} x${m.quantity}` },
+      ]);
+      this.sendUpdate(sim, { slots: added.changed, gold: true });
+      this.notice(client, `${item.name} ${m.quantity}개를 샀어요. (-${cost}G)`, 'info');
+    }
+
+    /** 팔기(잡화점, 바로 골드) 또는 출하(출하함, 다음 날 06:00 정산) */
+    private handleSell(client: Client, msg: unknown, mode: 'sell' | 'ship') {
+      const sim = this.sims.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<SellMessage>;
+      if (!sim || !isReq(m.req) || !isSlotIndex(m.slot) || !isQty(m.quantity)) return;
+      if (this.seen(sim, m.req)) return;
+      const point = mode === 'sell' ? 'npc_shop' : 'shipping_bin';
+      if (!this.near(client, point)) {
+        return this.notice(
+          client,
+          mode === 'sell'
+            ? '잡화점 주인 가까이에서 팔 수 있어요.'
+            : '출하함 가까이에서 넣을 수 있어요.',
+          'error',
+        );
+      }
+      const slot = sim.eco.inventory[m.slot];
+      const item = itemById(slot?.itemId);
+      if (!slot || !item?.sellPrice) return this.notice(client, '팔 수 없는 물건이에요.', 'error');
+      const removed = removeAt(sim.eco.inventory, m.slot, m.quantity);
+      if (!removed.ok) return this.notice(client, '개수가 모자라요.', 'error');
+      sim.eco.inventory = removed.inventory;
+      const total = item.sellPrice * m.quantity;
+
+      if (mode === 'sell') {
+        sim.eco.gold += total;
+        void this.queueEconomySave(sim, [
+          {
+            reason: 'sell',
+            delta: total,
+            balance: sim.eco.gold,
+            detail: `${item.id} x${m.quantity}`,
+          },
+        ]);
+        this.sendUpdate(sim, { slots: [m.slot], gold: true });
+        this.notice(client, `${item.name} ${m.quantity}개를 팔았어요. (+${total}G)`, 'harvest');
+      } else {
+        const today = clock.today();
+        const same = sim.eco.shipping.find((e) => e.itemId === item.id && e.day === today);
+        if (same) same.quantity += m.quantity;
+        else sim.eco.shipping.push({ itemId: item.id, quantity: m.quantity, day: today });
+        void this.queueEconomySave(sim, []);
+        this.sendUpdate(sim, { slots: [m.slot], shipping: true });
+        this.notice(
+          client,
+          `${item.name} ${m.quantity}개를 출하함에 넣었어요. 내일 아침 ${total}G`,
+          'info',
+        );
+      }
+    }
+
+    /** 넣은 날보다 날짜가 지난 출하함 아이템을 골드로 */
+    private async settleShipping(sim: Sim, today: number) {
+      const due = sim.eco.shipping.filter((e) => e.day < today);
+      if (due.length === 0) return;
+      const total = due.reduce(
+        (sum, e) => sum + (itemById(e.itemId)?.sellPrice ?? 0) * e.quantity,
+        0,
+      );
+      sim.eco.shipping = sim.eco.shipping.filter((e) => e.day >= today);
+      sim.eco.gold += total;
+      const detail = due.map((e) => `${e.itemId} x${e.quantity}`).join(', ');
+      const save = this.queueEconomySave(sim, [
+        { reason: 'ship', delta: total, balance: sim.eco.gold, detail },
+      ]);
+      this.sendUpdate(sim, { gold: true, shipping: true });
+      this.notice(sim.client, `출하 정산: +${total}G`, 'harvest');
+      await save;
+    }
+
+    private sendInventory(sim: Sim) {
+      sim.client.send(MESSAGE.inventory, {
+        gold: sim.eco.gold,
+        slots: sim.eco.inventory,
+        shipping: sim.eco.shipping.map(({ itemId, quantity }) => ({ itemId, quantity })),
+      } satisfies InventoryMessage);
+    }
+
+    /** 바뀐 칸·골드·출하함만 보냄 (inventoryUpdate) */
+    private sendUpdate(sim: Sim, what: { slots?: number[]; gold?: boolean; shipping?: boolean }) {
+      const msg: InventoryUpdateMessage = {};
+      if (what.slots?.length) {
+        msg.slots = [...new Set(what.slots)].map((i) => [i, sim.eco.inventory[i] ?? null]);
+      }
+      if (what.gold) msg.gold = sim.eco.gold;
+      if (what.shipping)
+        msg.shipping = sim.eco.shipping.map(({ itemId, quantity }) => ({ itemId, quantity }));
+      sim.client.send(MESSAGE.inventoryUpdate, msg);
+    }
+
+    /** 지금 상태를 찍어서 저장 큐에 넣음. 같은 플레이어의 저장은 들어온 순서대로 실행 */
+    private queueEconomySave(sim: Sim, logs: GoldLogEntry[]): Promise<void> {
+      const snapshot = structuredClone(sim.eco);
+      sim.ecoDirty = false;
+      sim.saveChain = sim.saveChain
+        .then(() => ctx.store.saveEconomy(sim.characterId, snapshot, logs))
+        .catch((err: unknown) => {
+          sim.ecoDirty = true;
+          console.error(`[save] economy ${sim.characterId} 저장 실패`, err);
+        });
+      return sim.saveChain;
     }
 
     private notice(client: Client, text: string, kind: NoticeMessage['kind']) {
@@ -457,6 +700,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         const p = this.state.players.get(id);
         if (!sim || !p) continue;
         if (!force && !ctx.sessions.isActive(sim.accountId, id)) continue;
+        if (sim.ecoDirty) void this.queueEconomySave(sim, []);
         updates.push({
           characterId: sim.characterId,
           currentMap: mapId,
@@ -469,6 +713,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         });
       }
       if (updates.length === 0) return;
+      await Promise.all(sessionIds.map((id) => this.sims.get(id)?.saveChain));
       try {
         await ctx.store.savePositions(updates);
       } catch (err) {

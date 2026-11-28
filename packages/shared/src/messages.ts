@@ -1,5 +1,5 @@
 import type { MapId } from './constants.ts';
-import type { Tool } from './farm.ts';
+import type { Slot } from './items.ts';
 import type { GameTime } from './gameClock.ts';
 
 /**
@@ -22,15 +22,69 @@ export const MESSAGE = {
   notice: 'notice',
   /** 서버 → 클라이언트: 서버 시계가 바뀜 (개발 명령). ClockMessage */
   clock: 'clock',
+  /** 클라이언트 → 서버: 인벤토리 칸 옮기기 (MoveItemMessage) */
+  moveItem: 'moveItem',
+  /** 클라이언트 → 서버: 잡화점에서 사기 (BuyMessage) */
+  buy: 'buy',
+  /** 클라이언트 → 서버: 잡화점에 팔기 (SellMessage) */
+  sell: 'sell',
+  /** 클라이언트 → 서버: 출하함에 넣기 (ShipMessage) */
+  ship: 'ship',
+  /** 서버 → 클라이언트: 내 인벤토리 전체. 클라이언트가 같은 이름으로 요청하면 다시 보냄. InventoryMessage */
+  inventory: 'inventory',
+  /** 서버 → 클라이언트: 바뀐 칸·골드만. InventoryUpdateMessage */
+  inventoryUpdate: 'inventoryUpdate',
 } as const;
 
+/** 고른 칸의 아이템(도구·씨앗)으로 대상 칸에 행동. 다 자란 작물은 무엇을 들고 있든 수확 */
 export interface UseToolMessage {
-  tool: Tool;
+  /** 인벤토리 칸 번호 (툴바 0~9) */
+  slot: number;
   /** 대상 타일 좌표 */
   x: number;
   y: number;
-  /** 씨앗일 때 심을 작물 id */
-  crop?: string;
+}
+
+export interface MoveItemMessage {
+  from: number;
+  to: number;
+}
+
+/**
+ * 돈이 오가는 요청에는 클라이언트가 만든 요청 번호(req)를 붙임.
+ * 서버는 같은 번호를 두 번 처리하지 않음 → 같은 판매를 빠르게 여러 번 보내도 한 번만.
+ */
+export interface BuyMessage {
+  req: string;
+  itemId: string;
+  quantity: number;
+}
+
+export interface SellMessage {
+  req: string;
+  slot: number;
+  quantity: number;
+}
+
+export type ShipMessage = SellMessage;
+
+export interface ShippingEntry {
+  itemId: string;
+  quantity: number;
+}
+
+export interface InventoryMessage {
+  gold: number;
+  slots: (Slot | null)[];
+  /** 출하함에 넣어 둔 것 (다음 날 06:00 정산) */
+  shipping: ShippingEntry[];
+}
+
+export interface InventoryUpdateMessage {
+  gold?: number;
+  /** 바뀐 칸만: [칸 번호, 내용] */
+  slots?: [number, Slot | null][];
+  shipping?: ShippingEntry[];
 }
 
 export interface NoticeMessage {

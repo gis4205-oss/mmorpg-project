@@ -1,0 +1,201 @@
+// 인벤토리 화면 (HTML): 아래 툴바(1~0) + I로 여는 가방 24칸. 칸을 끌어다 놓으면 옮김
+// 원본은 서버. 여기서는 서버가 보낸 inventory / inventoryUpdate를 그대로 보여 주고, 옮기기 요청만 보냄
+import {
+  ENERGY_MAX,
+  INVENTORY_SIZE,
+  TOOLBAR_SIZE,
+  WATER_CAN_CAPACITY,
+  itemById,
+  type InventoryMessage,
+  type InventoryUpdateMessage,
+  type ShippingEntry,
+  type Slot,
+} from '@mmo/shared';
+import './inventory.css';
+
+const SHEET = {
+  ui: { url: 'assets/ui.png', cols: 8, rows: 1 },
+  crops: { url: 'assets/crops.png', cols: 4, rows: 13 },
+} as const;
+const ICON_PX = 32;
+
+/** 스프라이트 시트의 한 프레임을 size px로 */
+function frameStyle(el: HTMLElement, sheetKey: keyof typeof SHEET, frame: number, size: number) {
+  const sheet = SHEET[sheetKey];
+  const col = frame % sheet.cols;
+  const row = Math.floor(frame / sheet.cols);
+  el.style.backgroundImage = `url(${sheet.url})`;
+  el.style.backgroundSize = `${sheet.cols * size}px ${sheet.rows * size}px`;
+  el.style.backgroundPosition = `-${col * size}px -${row * size}px`;
+}
+
+/** 아이템 그림 한 칸 (2배). 씨앗은 씨앗 봉투 + 구석에 작은 작물 그림 */
+export function itemIcon(itemId: string | undefined): HTMLElement {
+  const el = document.createElement('div');
+  el.className = 'item-icon';
+  const def = itemById(itemId);
+  if (!def) return el;
+  if (def.kind === 'seed') {
+    frameStyle(el, 'ui', 2, ICON_PX);
+    const mini = document.createElement('div');
+    mini.className = 'item-icon-mini';
+    frameStyle(mini, 'crops', def.icon.frame + 3, ICON_PX / 2);
+    el.append(mini);
+  } else {
+    frameStyle(el, def.icon.sheet, def.icon.frame, ICON_PX);
+  }
+  return el;
+}
+
+export class InventoryUI {
+  gold = 0;
+  slots: (Slot | null)[] = Array.from({ length: INVENTORY_SIZE }, () => null);
+  shipping: ShippingEntry[] = [];
+  selected = 0;
+  /** 인벤토리 내용이 바뀔 때 (상점 창이 다시 그리려고) */
+  onChange: (() => void) | null = null;
+
+  private root: HTMLElement;
+  private toolbar: HTMLElement;
+  private bag: HTMLElement;
+  private bagGrid: HTMLElement;
+  private status: HTMLElement;
+  private energy = ENERGY_MAX;
+  private water = WATER_CAN_CAPACITY;
+
+  constructor(private onMove: (from: number, to: number) => void) {
+    this.root = document.createElement('div');
+    this.root.className = 'inv-root';
+    this.status = document.createElement('div');
+    this.status.className = 'inv-status';
+    this.toolbar = document.createElement('div');
+    this.toolbar.className = 'inv-toolbar';
+    this.bag = document.createElement('div');
+    this.bag.className = 'inv-bag';
+    this.bag.hidden = true;
+    const title = document.createElement('div');
+    title.className = 'inv-bag-title';
+    title.textContent = '가방 (I 닫기 · 끌어서 옮기기 · 앞 10칸 = 툴바)';
+    this.bagGrid = document.createElement('div');
+    this.bagGrid.className = 'inv-grid';
+    this.bag.append(title, this.bagGrid);
+    this.root.append(this.bag, this.status, this.toolbar);
+    document.body.append(this.root);
+    this.render();
+  }
+
+  destroy() {
+    this.root.remove();
+  }
+
+  setVisible(v: boolean) {
+    this.root.hidden = !v;
+  }
+
+  setFull(m: InventoryMessage) {
+    this.gold = m.gold;
+    this.slots = [...m.slots];
+    this.shipping = m.shipping;
+    this.render();
+  }
+
+  applyUpdate(m: InventoryUpdateMessage) {
+    if (m.gold !== undefined) this.gold = m.gold;
+    for (const [i, s] of m.slots ?? []) this.slots[i] = s;
+    if (m.shipping) this.shipping = m.shipping;
+    this.render();
+  }
+
+  setMe(energy: number, water: number) {
+    if (energy === this.energy && water === this.water) return;
+    this.energy = energy;
+    this.water = water;
+    this.renderStatus();
+  }
+
+  select(i: number) {
+    if (i < 0 || i >= TOOLBAR_SIZE) return;
+    this.selected = i;
+    this.render();
+  }
+
+  toggleBag() {
+    this.bag.hidden = !this.bag.hidden;
+  }
+
+  selectedItem() {
+    return this.slots[this.selected] ?? null;
+  }
+
+  private render() {
+    this.renderStatus();
+    this.toolbar.replaceChildren(
+      ...Array.from({ length: TOOLBAR_SIZE }, (_, i) => this.slotEl(i, String((i + 1) % 10))),
+    );
+    this.bagGrid.replaceChildren(
+      ...Array.from({ length: INVENTORY_SIZE }, (_, i) =>
+        this.slotEl(i, i < TOOLBAR_SIZE ? String((i + 1) % 10) : ''),
+      ),
+    );
+    this.onChange?.();
+  }
+
+  private renderStatus() {
+    const s = this.selectedItem();
+    const def = itemById(s?.itemId);
+    const pct = Math.round((this.energy / ENERGY_MAX) * 100);
+    this.status.innerHTML = '';
+    const gold = document.createElement('span');
+    gold.className = 'inv-gold';
+    gold.textContent = `${this.gold.toLocaleString()}G`;
+    const energy = document.createElement('span');
+    energy.className = 'inv-energy';
+    energy.title = `기력 ${this.energy}/${ENERGY_MAX}`;
+    const fill = document.createElement('i');
+    fill.style.width = `${pct}%`;
+    fill.dataset.level = this.energy > 30 ? 'ok' : this.energy > 0 ? 'low' : 'empty';
+    energy.append(fill);
+    const label = document.createElement('span');
+    label.className = 'inv-label';
+    label.textContent = def
+      ? def.tool === 'water'
+        ? `${def.name} ${this.water}/${WATER_CAN_CAPACITY}`
+        : def.name
+      : '빈 칸';
+    this.status.append(gold, energy, label);
+  }
+
+  private slotEl(i: number, key: string): HTMLElement {
+    const s = this.slots[i];
+    const el = document.createElement('div');
+    el.className = 'inv-slot';
+    if (i === this.selected) el.classList.add('selected');
+    el.dataset.index = String(i);
+    if (key) {
+      const k = document.createElement('span');
+      k.className = 'inv-key';
+      k.textContent = key;
+      el.append(k);
+    }
+    if (s) {
+      el.append(itemIcon(s.itemId));
+      el.title = `${itemById(s.itemId)?.name ?? s.itemId}${s.quantity > 1 ? ` ×${s.quantity}` : ''}`;
+      if (s.quantity > 1) {
+        const q = document.createElement('span');
+        q.className = 'inv-qty';
+        q.textContent = String(s.quantity);
+        el.append(q);
+      }
+      el.draggable = true;
+      el.addEventListener('dragstart', (e) => e.dataTransfer?.setData('text/plain', String(i)));
+    }
+    el.addEventListener('dragover', (e) => e.preventDefault());
+    el.addEventListener('drop', (e) => {
+      e.preventDefault();
+      const from = Number(e.dataTransfer?.getData('text/plain'));
+      if (Number.isInteger(from) && from !== i) this.onMove(from, i);
+    });
+    if (i < TOOLBAR_SIZE) el.addEventListener('click', () => this.select(i));
+    return el;
+  }
+}
