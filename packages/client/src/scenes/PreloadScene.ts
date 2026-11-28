@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { MAP_IDS } from '@mmo/shared';
+import { MAP_DATA, MAP_IDS } from '@mmo/shared';
 import type { WorldData } from './WorldScene.ts';
 
 export const DIRECTIONS = ['down', 'left', 'right', 'up'] as const;
@@ -13,7 +13,7 @@ export class PreloadScene extends Phaser.Scene {
   preload() {
     this.load.image('tiles', 'assets/tiles.png');
     this.load.spritesheet('player', 'assets/player.png', { frameWidth: 16, frameHeight: 16 });
-    for (const id of MAP_IDS) this.load.tilemapTiledJSON(id, `assets/maps/${id}.json`);
+    for (const id of MAP_IDS) this.load.tilemapTiledJSON(id, MAP_DATA[id]);
   }
 
   create() {

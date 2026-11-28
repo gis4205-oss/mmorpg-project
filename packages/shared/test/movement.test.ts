@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { velocityFromInput, type MoveInput } from '../src/movement.ts';
+import { decodeInput, encodeInput, velocityFromInput, type MoveInput } from '../src/movement.ts';
 
 const none: MoveInput = { up: false, down: false, left: false, right: false };
 
@@ -33,5 +33,11 @@ describe('velocityFromInput', () => {
     expect(velocityFromInput({ ...none, left: true, right: true }, 80).facing).toBeNull();
     const r = velocityFromInput({ up: true, down: true, left: true, right: false }, 80);
     expect(r).toEqual({ vx: -80, vy: 0, facing: 'left' });
+  });
+});
+
+describe('encodeInput / decodeInput', () => {
+  it('왕복하면 같은 값', () => {
+    for (let bits = 0; bits < 16; bits++) expect(encodeInput(decodeInput(bits))).toBe(bits);
   });
 });

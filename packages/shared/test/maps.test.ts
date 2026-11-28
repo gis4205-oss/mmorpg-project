@@ -1,25 +1,10 @@
 // 맵 파일 검사: 레이어 규칙, 크기, 포털 왕복, 길이 막혀 있지 않은지
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { MAP_IDS, MAP_LAYERS, TILE_SIZE, type MapId } from '@mmo/shared';
-import { readPortals, readSpawn, type Portal, type TiledObject } from '../src/world/tiled.ts';
+import { MAP_IDS, MAP_LAYERS, TILE_SIZE, type MapId } from '../src/constants.ts';
+import { MAP_DATA, type TiledMap } from '../src/world/maps.ts';
+import { readPortals, readSpawn, type Portal } from '../src/world/tiled.ts';
 
-interface TiledLayer {
-  name: string;
-  type: string;
-  data?: number[];
-  objects?: TiledObject[];
-}
-interface TiledMap {
-  width: number;
-  height: number;
-  layers: TiledLayer[];
-}
-
-const load = (id: MapId): TiledMap =>
-  JSON.parse(readFileSync(new URL(`../public/assets/maps/${id}.json`, import.meta.url), 'utf8'));
-
-const maps = Object.fromEntries(MAP_IDS.map((id) => [id, load(id)])) as Record<MapId, TiledMap>;
+const maps = MAP_DATA;
 
 /** docs/SPEC.md 3.1 */
 const SIZE: Record<MapId, [number, number]> = { town: [60, 40], farm: [40, 30] };

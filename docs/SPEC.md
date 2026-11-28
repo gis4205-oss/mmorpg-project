@@ -311,7 +311,7 @@ Contribution(townProjectId, characterId, amount)
 
 | 방향 | 메시지                                         | 내용                                    |
 | ---- | ---------------------------------------------- | --------------------------------------- |
-| C→S  | `move`                                         | 방향 입력 (dx, dy)                      |
+| C→S  | `move`                                         | 입력 번호 `seq` + 방향키 4비트 `input`  |
 | C→S  | `useTool`                                      | 도구 종류, 대상 타일 좌표               |
 | C→S  | `interact`                                     | 대상 오브젝트/NPC id                    |
 | C→S  | `chat`                                         | 채널, 텍스트                            |
