@@ -37,6 +37,21 @@
 | DB 매일 백업              | Proxmox 본체 cron 04:30 → `/usr/local/bin/mmo-db-backup.sh` → NAS `proxmox-backup/mmo-db/`, 14일 보관, 로그 `/var/log/mmo-db-backup.log` |
 | VM 매주 백업              | Proxmox 백업 작업 `backup-vm105-mmo-prod`, 일요일 03:00, `nas-backup`, 최근 4개                                                          |
 | 이전 VM 104 `mmorpg-test` | 지우기 전 백업: `nas-backup`의 `vzdump-qemu-104-2026_11_28-22_09_47.vma.zst`                                                             |
+| 외부 공개                 | **아직 안 함 (테스트 기간)**. 집 네트워크에서만 `http://192.168.0.60` 으로 접속. `game.chillguy.co.kr` DNS 없음                          |
+
+### 공개로 바꿀 때
+
+Cloudflare 대시보드 → Networking → **Tunnels** → `nas-tunnel` → **Routes** → Add route → **Published application**
+
+| 항목               | 값                        |
+| ------------------ | ------------------------- |
+| Subdomain / Domain | `game` / `chillguy.co.kr` |
+| Service URL        | `http://192.168.0.60:80`  |
+
+(같은 터널의 `chat.chillguy.co.kr`이 `http://192.168.0.35:8065`로 연결되어 있어서, 이 터널에서 집 내부 주소로 연결됩니다.)
+공개 전에 회원가입 횟수 제한을 추가하거나 Cloudflare Access로 접속할 사람을 제한하세요.
+
+> 테스트 기간 참고: 집 안에서 접속하면 Cloudflare 헤더가 없어서 서버가 모든 접속을 Caddy의 주소 하나로 봅니다. 그래서 누군가 비밀번호를 5번 틀리면 1분 동안 **모든 사람**의 로그인이 막힙니다. 공개(Cloudflare 경유) 후에는 사람마다 따로 계산됩니다.
 
 NAS의 NFS 공유는 Proxmox 본체(192.168.0.30)만 허용되어 있어서, VM이 직접 NAS에 쓰지 않고 **Proxmox 본체가 VM에서 백업을 받아 NAS에 저장**합니다. 본체의 백업용 키(`/root/.ssh/mmo_backup`)는 VM에서 `pg_dump` 한 가지만 실행할 수 있게 제한되어 있습니다 (`~mmo/.ssh/authorized_keys`의 `command=`).
 
