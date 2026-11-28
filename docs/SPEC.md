@@ -315,6 +315,8 @@ Contribution(townProjectId, characterId, amount)
 
 ## 9. 개발 마일스톤
 
+> 단계별 작업 목록과 완료 체크리스트, 예상 기간은 [MILESTONES.md](MILESTONES.md)에 있습니다.
+
 | 단계 | 목표 | 완료 기준 |
 |---|---|---|
 | **M0** 환경 | 모노레포, 빌드, Docker DB | `pnpm dev`로 클라·서버 동시 실행 |

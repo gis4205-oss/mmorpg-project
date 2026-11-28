@@ -5,4 +5,5 @@
 
 - 기획/기술 명세서: [docs/SPEC.md](docs/SPEC.md)
 - 게임 데이터·수치: [docs/GAME_DATA.md](docs/GAME_DATA.md)
+- 개발 마일스톤·완료 기준: [docs/MILESTONES.md](docs/MILESTONES.md)
 - 상태: 명세서 초안 작성 단계 (코드 없음)
