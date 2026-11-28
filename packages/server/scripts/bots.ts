@@ -1,6 +1,7 @@
-// 테스트 봇: 서버에 여러 명을 접속시켜 이리저리 걷게 함 (M2 부하 확인용)
+// 테스트 봇: 서버에 여러 명을 접속시켜 이리저리 걷게 함 (부하 확인용)
 // 사용: pnpm --filter @mmo/server bots [봇 수=30] [맵=town] [초=60]
-// 봇도 사람과 똑같이 이동 입력만 보내고, 위치는 서버가 계산함.
+// 봇도 사람처럼 가입·로그인해서 토큰으로 들어가고, 이동 입력만 보냄
+// (계정 bot01… / 비밀번호 botpassword — 개발 서버에서만 쓰세요)
 import { Client } from '@colyseus/sdk';
 import {
   DEFAULT_SERVER_PORT,
@@ -9,13 +10,16 @@ import {
   encodeInput,
   isMapId,
   type MoveMessage,
+  type SessionInfo,
 } from '@mmo/shared';
 
 const count = Number(process.argv[2] ?? 30);
 const map = process.argv[3] ?? 'town';
 const seconds = Number(process.argv[4] ?? 60);
-const url = process.env.SERVER_URL ?? `ws://localhost:${DEFAULT_SERVER_PORT}`;
+const url = process.env.SERVER_URL ?? `http://localhost:${DEFAULT_SERVER_PORT}`;
 if (!isMapId(map)) throw new Error(`알 수 없는 맵: ${map}`);
+// 운영처럼 /ws 뒤에 있으면 API는 그 앞 주소 (예: SERVER_URL=https://game.chillguy.co.kr/ws)
+const apiBase = url.replace(/^ws/, 'http').replace(/\/ws\/?$/, '');
 
 const DIRS = [
   { up: true },
@@ -31,10 +35,36 @@ const DIRS = [
 ];
 const none = { up: false, down: false, left: false, right: false };
 
+async function post<T>(path: string, body: unknown, token?: string) {
+  const res = await fetch(`${apiBase}/api${path}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  return { status: res.status, data: (await res.json()) as T };
+}
+
+/** 봇 계정 준비: 가입(이미 있으면 로그인) → 캐릭터가 없으면 만들기 */
+async function botSession(i: number): Promise<SessionInfo> {
+  const no = String(i + 1).padStart(2, '0');
+  const creds = { username: `bot${no}`, password: 'botpassword' };
+  let r = await post<SessionInfo>('/signup', creds);
+  if (r.status === 409) r = await post<SessionInfo>('/login', creds);
+  if (r.status >= 400) throw new Error(`bot${no} 로그인 실패: ${JSON.stringify(r.data)}`);
+  if (!r.data.character) await post('/character', { name: `봇${no}`, look: i % 4 }, r.data.token);
+  return r.data;
+}
+
 async function bot(i: number) {
+  const session = await botSession(i);
   const client = new Client(url);
-  const name = `봇${String(i + 1).padStart(2, '0')}`;
-  const room = await client.joinOrCreate(map, { name, owner: map === 'farm' ? 'bots' : undefined });
+  client.auth.token = session.token;
+  const room = await client.joinOrCreate(map, {
+    owner: map === 'farm' ? session.accountId : undefined,
+  });
   let seq = 0;
   let input = 0;
   let changeAt = 0;

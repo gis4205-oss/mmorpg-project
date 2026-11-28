@@ -1,23 +1,62 @@
 import { defineRoom, defineServer } from 'colyseus';
 import { WebSocketTransport } from '@colyseus/ws-transport';
-import { createMapRoom, type ServerContext } from './rooms/MapRoom.ts';
+import { apiRouter } from './api.ts';
+import { LoginLimiter } from './auth/limiter.ts';
+import { TokenService } from './auth/token.ts';
+import { createMapRoom } from './rooms/MapRoom.ts';
+import { SessionRegistry } from './sessions.ts';
+import type { Store } from './store.ts';
+import type { WelcomeMessage } from '@mmo/shared';
 
-export type AppOptions = ServerContext;
+export interface AppOptions {
+  worldEpochMs: number;
+  dbStatus: () => WelcomeMessage['db'];
+  store: Store;
+  jwtSecret: string;
+  trustCloudflare?: boolean;
+  /** 테스트에서 바꿀 수 있게 */
+  limiter?: LoginLimiter;
+  saveIntervalMs?: number;
+}
+
+/** 로그인 실패 5번 → 1분 잠금 (docs/SPEC.md 8장) */
+export const defaultLimiter = () =>
+  new LoginLimiter({ maxFailures: 5, windowMs: 15 * 60_000, lockMs: 60_000 });
 
 /** 서버 구성. index.ts(실행)와 테스트가 같이 사용 */
 export function createGameServer(options: AppOptions) {
-  return defineServer({
+  const tokens = new TokenService(options.jwtSecret);
+  const sessions = new SessionRegistry();
+  const ctx = {
+    worldEpochMs: options.worldEpochMs,
+    dbStatus: options.dbStatus,
+    store: options.store,
+    tokens,
+    sessions,
+    saveIntervalMs: options.saveIntervalMs,
+  };
+  const server = defineServer({
     // 기본 transport는 require로 불러와서 ESM에서 실패하므로 직접 지정
     transport: new WebSocketTransport(),
     rooms: {
       // 룸 이름 = 맵 id. town은 모두 함께, farm은 주인(owner)마다 따로
-      town: defineRoom(createMapRoom('town', options)),
-      farm: defineRoom(createMapRoom('farm', options)).filterBy(['owner']),
+      town: defineRoom(createMapRoom('town', ctx)),
+      farm: defineRoom(createMapRoom('farm', ctx)).filterBy(['owner']),
     },
     express: (app) => {
       app.get('/health', (_req, res) => {
-        res.json({ ok: true, db: options.dbStatus() });
+        res.json({ ok: true, db: options.dbStatus(), store: options.store.kind });
       });
+      app.use(
+        '/api',
+        apiRouter({
+          store: options.store,
+          tokens,
+          limiter: options.limiter ?? defaultLimiter(),
+          trustCloudflare: options.trustCloudflare ?? false,
+        }),
+      );
     },
   });
+  return { server, tokens, sessions };
 }

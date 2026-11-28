@@ -1,8 +1,13 @@
 import Phaser from 'phaser';
-import { MAP_DATA, MAP_IDS } from '@mmo/shared';
+import { LOOK_COUNT, MAP_DATA, MAP_IDS, type SessionInfo } from '@mmo/shared';
 import type { WorldData } from './WorldScene.ts';
 
 export const DIRECTIONS = ['down', 'left', 'right', 'up'] as const;
+
+export const walkAnim = (look: number, dir: string) => `walk-${look}-${dir}`;
+/** 서 있는 그림의 프레임 번호 */
+export const idleFrame = (look: number, dir: (typeof DIRECTIONS)[number]) =>
+  (look * 4 + DIRECTIONS.indexOf(dir)) * 4;
 
 /** 그림·맵을 모두 불러오고 걷기 애니메이션을 만든 뒤 월드 시작 */
 export class PreloadScene extends Phaser.Scene {
@@ -17,17 +22,22 @@ export class PreloadScene extends Phaser.Scene {
   }
 
   create() {
-    // player.png: 행 = 아래·왼쪽·오른쪽·위, 열 = 서기·걸음1·서기·걸음2
-    DIRECTIONS.forEach((dir, row) => {
-      this.anims.create({
-        key: `walk-${dir}`,
-        frames: this.anims.generateFrameNumbers('player', { start: row * 4, end: row * 4 + 3 }),
-        frameRate: 8,
-        repeat: -1,
+    // player.png: 외형마다 4줄(아래·왼쪽·오른쪽·위), 열 = 서기·걸음1·서기·걸음2
+    for (let look = 0; look < LOOK_COUNT; look++) {
+      DIRECTIONS.forEach((dir, row) => {
+        const start = (look * 4 + row) * 4;
+        this.anims.create({
+          key: walkAnim(look, dir),
+          frames: this.anims.generateFrameNumbers('player', { start, end: start + 3 }),
+          frameRate: 8,
+          repeat: -1,
+        });
       });
-    });
+    }
 
-    const start: WorldData = { map: 'town' };
+    // 로그인한 캐릭터가 마지막으로 있던 맵에서 시작 (정확한 위치는 서버가 알려 줌)
+    const session = this.registry.get('session') as SessionInfo;
+    const start: WorldData = { map: session.character?.currentMap ?? 'town' };
     this.scene.start('world', start);
     this.scene.launch('hud');
   }

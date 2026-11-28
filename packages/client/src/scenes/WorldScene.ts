@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { Callbacks, type Room } from '@colyseus/sdk';
 import {
+  CLOSE_CODE,
   MAP_LAYERS,
   MESSAGE,
   PROTOCOL_VERSION,
@@ -20,10 +21,12 @@ import {
   type MapInfo,
   type MoveInput,
   type MoveMessage,
+  type SessionInfo,
   type Vec,
 } from '@mmo/shared';
-import { DIRECTIONS } from './PreloadScene.ts';
-import { guest, joinMap, type MapConnection, type NetStatus } from '../network.ts';
+import { DIRECTIONS, idleFrame, walkAnim } from './PreloadScene.ts';
+import { joinMap, type MapConnection, type NetStatus } from '../network.ts';
+import { logout, showMessage } from '../ui/auth.ts';
 
 export interface WorldData {
   map: MapId;
@@ -35,6 +38,7 @@ export interface WorldData {
 /** 서버가 보내는 플레이어 상태 (packages/server/src/rooms/MapRoom.ts의 Player) */
 interface PlayerState {
   name: string;
+  look: number;
   x: number;
   y: number;
   facing: string;
@@ -63,6 +67,7 @@ interface Remote {
   snaps: Snapshot[];
   facing: Facing;
   moving: boolean;
+  look: number;
 }
 
 /** 이 화면에서 쓰는 상태 콜백만 (서버 스키마 클래스를 클라이언트에 두지 않으려고) */
@@ -87,11 +92,13 @@ export class WorldScene extends Phaser.Scene {
   private curr: Vec = { x: 0, y: 0 };
   private facing: Facing = 'down';
   private moving = false;
+  private look = 0;
+  private session!: SessionInfo;
   private lastBits = 0;
   private seq = 0;
   private pending: MoveMessage[] = [];
   private acc = 0;
-  /** 룸 입장(또는 실패) 전에는 움직이지 않음 → 서버와 시작 위치가 어긋나지 않게 */
+  /** 서버가 내 위치를 알려 주기 전(또는 연결 실패 전)에는 움직이지 않음 → 시작 위치가 어긋나지 않게 */
   private ready = false;
   private leaving = false;
   /** create가 불릴 때마다 증가. 이전 맵의 늦게 도착한 연결을 버리는 데 씀 */
@@ -129,6 +136,9 @@ export class WorldScene extends Phaser.Scene {
     map.createLayer('decor', tiles);
     // collision 레이어는 그리지 않음. 충돌 계산은 @mmo/shared의 stepMove가 함
 
+    this.session = this.registry.get('session') as SessionInfo;
+    this.look = this.session.character?.look ?? 0;
+    // 임시 시작 위치. 로그인 직후에는 서버가 저장된 위치를 알려 주면 그리로 옮김
     const start = tileCenter(arrivalTile(data.map, data.from));
     this.prev = { ...start };
     this.curr = { ...start };
@@ -138,9 +148,10 @@ export class WorldScene extends Phaser.Scene {
       start.x,
       start.y - FEET_DY,
       'player',
-      this.idleFrame(this.facing),
+      idleFrame(this.look, this.facing),
     );
-    this.label = this.nameLabel(guest().name, '#fff6c8');
+    this.sprite.setVisible(false);
+    this.label = this.nameLabel(this.session.character?.name ?? '', '#fff6c8').setVisible(false);
 
     const K = Phaser.Input.Keyboard.KeyCodes;
     this.keys = this.input.keyboard!.addKeys({
@@ -169,13 +180,15 @@ export class WorldScene extends Phaser.Scene {
 
     this.registry.set('map', data.map);
     this.setNet({ state: 'connecting', players: 0 });
-    joinMap(data.map, data.from).then(
+    joinMap(this.session, data.map, data.from).then(
       (conn) => this.attach(conn, generation),
       (err: unknown) => {
         if (generation !== this.generation) return;
-        console.warn('서버 연결 실패 → 오프라인으로 걷기', err);
+        // 토큰이 만료되었거나 계정이 없으면 다시 로그인
+        if ((err as { code?: number }).code === 401) return logout();
+        console.warn('서버 연결 실패 → 오프라인으로 걷기 (저장 안 됨)', err);
         this.setNet({ state: 'offline', players: 0 });
-        this.ready = true;
+        this.showSelf();
       },
     );
   }
@@ -193,7 +206,7 @@ export class WorldScene extends Phaser.Scene {
     const x = this.prev.x + (this.curr.x - this.prev.x) * alpha;
     const y = this.prev.y + (this.curr.y - this.prev.y) * alpha;
     this.place(this.sprite, this.label, x, y);
-    this.animate(this.sprite, this.facing, this.moving);
+    this.animate(this.sprite, this.look, this.facing, this.moving);
 
     this.renderRemotes(performance.now() - INTERP_DELAY_MS);
   }
@@ -241,7 +254,6 @@ export class WorldScene extends Phaser.Scene {
     if (welcome.protocolVersion !== PROTOCOL_VERSION) {
       void room.leave();
       this.setNet({ state: 'version', players: 0 });
-      this.ready = true;
       return;
     }
     this.room = room;
@@ -255,8 +267,13 @@ export class WorldScene extends Phaser.Scene {
     const $ = Callbacks.get(room) as unknown as PlayerCallbacks;
     $.onAdd('players', (p: PlayerState, id: string) => {
       if (id === me) {
+        // 처음 받은 위치로 바로 옮김 (로그인하면 저장된 위치에서 시작)
+        this.prev = { x: p.x, y: p.y };
+        this.curr = { x: p.x, y: p.y };
+        this.facing = asFacing(p.facing);
+        this.look = p.look;
         $.onChange(p, () => this.reconcile(p));
-        this.reconcile(p);
+        this.showSelf();
       } else {
         this.addRemote(id, p);
         $.onChange(p, () => this.pushSnapshot(id, p));
@@ -267,13 +284,23 @@ export class WorldScene extends Phaser.Scene {
       this.removeRemote(id);
       this.setNet({ players: this.remotes.size + 1 });
     });
-    room.onLeave(() => {
+    room.onLeave((code: number) => {
       if (this.room !== room) return;
       this.room = null;
       this.pending = [];
       for (const id of [...this.remotes.keys()]) this.removeRemote(id);
       this.setNet({ state: 'lost', players: 0 });
+      const message =
+        code === CLOSE_CODE.duplicateLogin
+          ? '다른 곳에서 같은 계정으로 접속해서 이 화면의 연결을 끊었습니다.'
+          : '서버와 연결이 끊겼습니다. 마지막 위치는 저장되어 있어요.';
+      void showMessage(message, '다시 접속').then(() => location.reload());
     });
+  }
+
+  private showSelf() {
+    this.sprite.setVisible(true);
+    this.label.setVisible(true);
     this.ready = true;
   }
 
@@ -297,9 +324,8 @@ export class WorldScene extends Phaser.Scene {
       p.x,
       p.y - FEET_DY,
       'player',
-      this.idleFrame(asFacing(p.facing)),
+      idleFrame(p.look, asFacing(p.facing)),
     );
-    sprite.setTint(0xe6f0ff);
     const label = this.nameLabel(p.name, '#ffffff');
     this.remotes.set(id, {
       sprite,
@@ -307,6 +333,7 @@ export class WorldScene extends Phaser.Scene {
       snaps: [{ t: performance.now(), x: p.x, y: p.y }],
       facing: asFacing(p.facing),
       moving: p.moving,
+      look: p.look,
     });
   }
 
@@ -351,7 +378,7 @@ export class WorldScene extends Phaser.Scene {
       // 오래된 스냅샷 정리 (보간에 필요한 2개는 남김)
       while (s.length > 2 && s[1]!.t < renderTime) s.shift();
       this.place(r.sprite, r.label, x, y);
-      this.animate(r.sprite, r.facing, r.moving);
+      this.animate(r.sprite, r.look, r.facing, r.moving);
     }
   }
 
@@ -367,16 +394,17 @@ export class WorldScene extends Phaser.Scene {
     label.setPosition(Math.round(x), Math.round(y - FEET_DY - 9)).setDepth(100000 + y);
   }
 
-  private animate(sprite: Phaser.GameObjects.Sprite, facing: Facing, moving: boolean) {
-    if (moving) sprite.anims.play(`walk-${facing}`, true);
+  private animate(
+    sprite: Phaser.GameObjects.Sprite,
+    look: number,
+    facing: Facing,
+    moving: boolean,
+  ) {
+    if (moving) sprite.anims.play(walkAnim(look, facing), true);
     else {
       sprite.anims.stop();
-      sprite.setFrame(this.idleFrame(facing));
+      sprite.setFrame(idleFrame(look, facing));
     }
-  }
-
-  private idleFrame(facing: Facing) {
-    return DIRECTIONS.indexOf(facing) * 4;
   }
 
   private nameLabel(text: string, color: string) {

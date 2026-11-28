@@ -20,7 +20,7 @@ const COLOR = {
 const STATUS: Record<NetStatus['state'], { text: string; color: string }> = {
   connecting: { text: '서버 연결 중…', color: COLOR.text },
   online: { text: '서버 연결됨', color: COLOR.text },
-  offline: { text: '오프라인 (서버 없음) · 혼자 걷기', color: COLOR.warn },
+  offline: { text: '오프라인 · 혼자 걷기 (저장 안 됨)', color: COLOR.warn },
   lost: { text: '서버와 연결이 끊겼습니다', color: COLOR.error },
   version: { text: '서버 버전이 다릅니다. 새로고침 해 주세요.', color: COLOR.error },
 };

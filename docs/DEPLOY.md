@@ -1,0 +1,182 @@
+# 운영 배포 가이드 (홈서버)
+
+[SPEC.md 5.3](SPEC.md)의 구성을 실제로 올리는 순서입니다. 처음 한 번은 위에서부터 차례대로 하고, 이후 업데이트는 [7. 업데이트](#7-업데이트)만 보면 됩니다.
+
+```
+플레이어 ─https─► Cloudflare ─(기존 터널)─► cloudflared ─http─► mmo-prod VM :80 (Caddy)
+                                                              ├─ /       화면 파일
+                                                              ├─ /api/*  server:2567 (로그인)
+                                                              └─ /ws/*   server:2567 (게임 접속)
+                                                       server ── postgres (같은 VM, Docker)
+매일 04:00 pg_dump ──► NAS (NFS)        매주 vzdump ──► NAS (Proxmox 백업 저장소)
+```
+
+| 파일                                     | 하는 일                                          |
+| ---------------------------------------- | ------------------------------------------------ |
+| `Dockerfile`                             | 서버·화면 이미지 빌드                            |
+| `docker-compose.yml`                     | postgres + migrate(테이블 갱신) + server + caddy |
+| `deploy/Caddyfile`                       | 화면 파일 제공, `/api`·`/ws`를 서버로 전달       |
+| `deploy/env.production.example`          | 운영 `.env` 견본                                 |
+| `deploy/backup.sh` / `deploy/restore.sh` | DB 백업 / 복구                                   |
+
+> 이 구성은 개발 PC의 Docker에서 그대로 띄워 확인했습니다: 가입·로그인, `/ws` 경유 게임 접속, `CF-Connecting-IP` 기준 로그인 제한, 백업 → DB 삭제 → 복구 후 로그인.
+
+---
+
+## 1. VM 만들기 (Proxmox)
+
+1. Debian 12 ISO로 VM 생성: 이름 `mmo-prod`, **vCPU 4 / RAM 8GB / 디스크 64GB**, 네트워크는 기존 브리지(vmbr0).
+2. 설치할 때 SSH 서버만 선택 (데스크톱 환경 X).
+3. 공유기 DHCP 예약이나 VM 안의 고정 IP로 **내부 IP를 고정**합니다. 아래에서는 예시로 `192.168.0.50`이라고 씁니다.
+4. 외부 포트 개방은 하지 않습니다. 밖에서는 Cloudflare Tunnel로만 들어옵니다.
+
+## 2. Docker 설치
+
+VM에 SSH로 접속해서 Docker 공식 저장소로 설치합니다.
+
+```sh
+sudo apt-get update && sudo apt-get install -y ca-certificates curl git nfs-common
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian $(. /etc/os-release && echo $VERSION_CODENAME) stable" \
+  | sudo tee /etc/apt/sources.list.d/docker.list
+sudo apt-get update && sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
+sudo usermod -aG docker $USER   # 다시 로그인하면 sudo 없이 docker 사용
+```
+
+## 3. 코드 받기와 설정
+
+레포가 Private이므로 VM용 **배포 키(읽기 전용)**를 씁니다.
+
+```sh
+ssh-keygen -t ed25519 -f ~/.ssh/mmo_deploy -N ''
+cat ~/.ssh/mmo_deploy.pub
+```
+
+GitHub 레포 → Settings → Deploy keys → Add deploy key에 위 공개키를 붙여 넣습니다 (Allow write access는 끔).
+
+```sh
+cat >> ~/.ssh/config <<'EOF'
+Host github-mmo
+  HostName github.com
+  IdentityFile ~/.ssh/mmo_deploy
+EOF
+sudo mkdir -p /opt/mmo && sudo chown $USER /opt/mmo
+git clone git@github-mmo:gis4205-oss/mmorpg-project.git /opt/mmo
+cd /opt/mmo
+cp deploy/env.production.example .env
+```
+
+`.env`를 열어 값을 채웁니다. 비밀값은 `openssl rand -hex 32`로 만들고, 아무 데도 공유하지 마세요.
+
+| 항목                | 값                                                                          |
+| ------------------- | --------------------------------------------------------------------------- |
+| `POSTGRES_PASSWORD` | `openssl rand -hex 24` 결과                                                 |
+| `JWT_SECRET`        | `openssl rand -hex 32` 결과                                                 |
+| `WORLD_EPOCH`       | 공개 시작일 (예: `2026-12-01T00:00:00+09:00`). **한 번 정하면 바꾸지 않기** |
+| 나머지              | 견본 그대로                                                                 |
+
+## 4. 처음 실행
+
+```sh
+cd /opt/mmo
+docker compose up -d --build     # 처음 빌드는 몇 분 걸림
+docker compose ps                # migrate는 Exited (0), 나머지는 running
+curl -s localhost/health         # {"ok":true,"db":"ok","store":"postgres"}
+```
+
+같은 집 네트워크의 PC 브라우저에서 `http://192.168.0.50`을 열어 가입·접속이 되는지 먼저 확인합니다.
+
+## 5. Cloudflare Tunnel에 연결
+
+기존 터널에 호스트 이름만 하나 추가합니다.
+
+**대시보드로 관리하는 터널이면** (Zero Trust → Networks → Tunnels → 기존 터널 → Public Hostname → Add)
+
+| 항목               | 값                         |
+| ------------------ | -------------------------- |
+| Subdomain / Domain | `game` / `chillguy.co.kr`  |
+| Service            | `HTTP` → `192.168.0.50:80` |
+
+**config.yml로 관리하는 터널이면** `ingress`의 마지막 `- service: http_status:404` 줄 **위에** 추가하고 cloudflared를 재시작합니다.
+
+```yaml
+- hostname: game.chillguy.co.kr
+  service: http://192.168.0.50:80
+```
+
+확인할 것:
+
+- cloudflared가 돌고 있는 기계에서 `curl http://192.168.0.50/health`가 되는지 (방화벽·VLAN 확인)
+- Cloudflare 대시보드 → SSL/TLS 모드는 기존 설정 그대로 두면 됩니다 (터널은 cloudflared가 암호화)
+- WebSocket은 Cloudflare가 기본으로 허용합니다
+
+마지막으로 **휴대폰 데이터망(와이파이 끔)**에서 `https://game.chillguy.co.kr`에 접속해 가입 → 캐릭터 만들기 → 걷기까지 해 봅니다.
+
+> 공개 전에 아는 사람만 들어오게 하려면 Zero Trust → Access → Applications에서 `game.chillguy.co.kr`에 이메일 허용 정책을 걸면 됩니다 (테스트 서버 `dev.chillguy.co.kr`도 같은 방식).
+
+## 6. NAS 백업
+
+### 6-1. NAS 공유 폴더 (NFS)
+
+1. DSM → 제어판 → 파일 서비스 → NFS 켜기.
+2. 공유 폴더 `mmo-backup` 만들기 → 편집 → NFS 권한 → 생성: 호스트 `192.168.0.50`, 읽기/쓰기, Squash는 "모든 사용자를 admin에 매핑".
+3. VM에서 마운트 (NAS IP는 예시 `192.168.0.10`):
+
+```sh
+sudo mkdir -p /mnt/nas/mmo-backup
+echo '192.168.0.10:/volume1/mmo-backup /mnt/nas/mmo-backup nfs defaults,_netdev,nofail 0 0' | sudo tee -a /etc/fstab
+sudo mount -a && df -h /mnt/nas/mmo-backup
+```
+
+### 6-2. DB 매일 백업 (14일 보관)
+
+```sh
+cd /opt/mmo && sh deploy/backup.sh      # 한 번 직접 실행해서 파일이 생기는지 확인
+crontab -e
+# 매일 04:00
+0 4 * * * cd /opt/mmo && sh deploy/backup.sh >> /var/log/mmo-backup.log 2>&1
+```
+
+`deploy/backup.sh`는 `.env`의 `BACKUP_DIR`, `BACKUP_KEEP_DAYS`를 읽습니다.
+
+### 6-3. VM 매주 백업 (4개 보관)
+
+1. Proxmox → Datacenter → Storage → Add → NFS: NAS의 다른 공유 폴더(예: `proxmox-backup`)를 Content `VZDump backup file`로 등록.
+2. Datacenter → Backup → Add: 대상 `mmo-prod`, 저장소 위에서 만든 것, 일정 `sun 03:00`, 모드 `Snapshot`, Retention `Keep Last = 4`.
+
+## 7. 업데이트
+
+```sh
+cd /opt/mmo
+# Proxmox에서 mmo-prod 스냅샷을 먼저 찍어 두면 문제 시 바로 되돌릴 수 있음
+git pull
+docker compose up -d --build
+docker compose logs -f server    # 오류 없는지 확인 (Ctrl+C로 빠져나옴)
+```
+
+서버가 종료 신호를 받으면 접속자 위치를 저장하고 꺼집니다. 갑자기 꺼져도 잃는 진행은 최대 30초입니다 (30초마다 자동 저장).
+
+## 8. 복구 연습 (M3 완료 기준)
+
+실제로 한 번 해 봐야 백업을 믿을 수 있습니다. 공개 전, 사람이 없을 때 하세요.
+
+```sh
+cd /opt/mmo
+sh deploy/backup.sh                                  # 1. 지금 상태 백업
+docker compose down -v                               # 2. ⚠ DB를 완전히 지움 (빈 DB 만들기)
+docker compose up -d                                 # 3. 빈 DB로 다시 시작 → 로그인 안 되는 것 확인
+sh deploy/restore.sh /mnt/nas/mmo-backup/mmo-<가장 최근>.dump   # 4. 복구
+```
+
+브라우저에서 원래 계정으로 로그인되고, 마지막 위치에서 시작하면 성공입니다.
+
+## 문제 해결
+
+| 증상                                                    | 확인할 것                                                                        |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `docker compose up`이 `.env에 ...를 넣어 주세요`로 멈춤 | `.env`에 `POSTGRES_PASSWORD`, `JWT_SECRET`이 있는지                              |
+| `migrate`가 실패                                        | `docker compose logs migrate`. DB 비밀번호에 특수문자가 있으면 hex 값으로 바꾸기 |
+| 화면은 뜨는데 "서버에 연결할 수 없습니다"               | `curl localhost/health`, `docker compose logs server`                            |
+| 로그인하면 바로 끊김                                    | 시계가 크게 틀린지(`timedatectl`), 같은 계정으로 다른 창에서 접속 중인지         |
+| 모든 사람의 로그인이 한꺼번에 막힘                      | `.env`의 `TRUST_PROXY=cloudflare`가 빠졌는지 (빠지면 모두 같은 IP로 보임)        |
