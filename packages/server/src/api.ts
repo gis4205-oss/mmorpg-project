@@ -6,6 +6,8 @@ import express, {
   type Response,
 } from 'express';
 import {
+  ENERGY_MAX,
+  WATER_CAN_CAPACITY,
   characterNameError,
   isLook,
   mapInfo,
@@ -149,6 +151,9 @@ export function apiRouter(deps: ApiDeps) {
         x: start.x,
         y: start.y,
         facing: 'down',
+        energy: ENERGY_MAX,
+        energyDay: -1,
+        water: WATER_CAN_CAPACITY,
       });
       res.status(201).json(toCharacterInfo(c));
     } catch (e) {

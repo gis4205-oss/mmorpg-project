@@ -30,7 +30,9 @@ const { server } = createGameServer({
   store: store!,
   jwtSecret: config.jwtSecret,
   trustCloudflare: config.trustCloudflare,
+  devCommands: config.devCommands,
 });
+if (config.devCommands) console.log('[dev] dev commands enabled (/time, /day, /season, /weather)');
 
 if (config.simulateLatencyMs > 0) {
   server.simulateLatency(config.simulateLatencyMs);

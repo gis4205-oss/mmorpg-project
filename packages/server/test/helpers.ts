@@ -34,6 +34,9 @@ export async function bootTestServer(port: number, overrides: Partial<AppOptions
       x: at.x,
       y: at.y,
       facing: 'left',
+      energy: 150,
+      energyDay: -1,
+      water: 40,
     });
     const token = await tokens.sign({ sub: account.id, username });
     return { account, character, token };

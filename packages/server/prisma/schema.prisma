@@ -25,6 +25,7 @@ model Account {
   createdAt    DateTime   @default(now())
   lastLoginAt  DateTime?
   character    Character?
+  farmTiles    FarmTile[]
 }
 
 /// 계정당 캐릭터 1명 (프로토타입)
@@ -41,6 +42,30 @@ model Character {
   x          Float
   y          Float
   facing     String   @default("down")
+  /// 기력 (최대 150). energyDay보다 게임 날짜가 지나면 다시 150
+  energy     Int      @default(150)
+  /// 기력을 마지막으로 채운 게임 날짜 (absoluteDay)
+  energyDay  Int      @default(-1)
+  /// 물뿌리개에 남은 물 (최대 40)
+  water      Int      @default(40)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+}
+
+/// 내 농장의 경작한 칸 (경작 안 한 칸은 행이 없음). 계산 규칙은 packages/shared/src/farm.ts
+model FarmTile {
+  ownerId    String
+  owner      Account @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  x          Int
+  y          Int
+  /// 심은 작물 id (없으면 빈 경작지)
+  crop       String?
+  growth     Int     @default(0)
+  /// 마지막으로 물 준 게임 날짜, 안 줬으면 -1
+  wateredDay Int     @default(-1)
+  withered   Boolean @default(false)
+  /// 이 칸을 마지막으로 계산한 게임 날짜
+  day        Int
+
+  @@id([ownerId, x, y])
 }

@@ -4,3 +4,6 @@ export * from './messages.ts';
 export * from './movement.ts';
 export * from './world/index.ts';
 export * from './auth.ts';
+export * from './data/crops.ts';
+export * from './weather.ts';
+export * from './farm.ts';

@@ -149,3 +149,20 @@
   background: #f4e9d8cc;
   cursor: pointer;
 }
+
+.dev-input {
+  position: fixed;
+  left: 50%;
+  top: 20%;
+  transform: translateX(-50%);
+  width: min(520px, calc(100% - 32px));
+  box-sizing: border-box;
+  z-index: 6;
+  font:
+    16px ui-monospace,
+    Consolas,
+    monospace;
+  padding: 8px 10px;
+  border: 2px solid #2b2233;
+  background: #fffaf0;
+}

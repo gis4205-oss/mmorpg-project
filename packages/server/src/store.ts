@@ -1,6 +1,6 @@
 // 계정·캐릭터 저장소. 운영은 PostgreSQL(PrismaStore), 테스트·DB 없는 개발은 MemoryStore
 import { randomUUID } from 'node:crypto';
-import type { MapId } from '@mmo/shared';
+import type { FarmTileRecord, MapId } from '@mmo/shared';
 
 export interface AccountRecord {
   id: string;
@@ -17,14 +17,22 @@ export interface CharacterRecord {
   x: number;
   y: number;
   facing: string;
+  energy: number;
+  /** 기력을 마지막으로 채운 게임 날짜 */
+  energyDay: number;
+  water: number;
 }
 
+/** 접속 중인 캐릭터의 저장 내용 (위치 + 기력·물) */
 export interface PositionUpdate {
   characterId: string;
   currentMap: MapId;
   x: number;
   y: number;
   facing: string;
+  energy: number;
+  energyDay: number;
+  water: number;
 }
 
 /** 이미 있는 아이디·이름으로 만들려고 할 때 */
@@ -43,12 +51,17 @@ export interface Store {
   createCharacter(data: Omit<CharacterRecord, 'id'>): Promise<CharacterRecord>;
   findCharacterByAccount(accountId: string): Promise<CharacterRecord | null>;
   savePositions(updates: PositionUpdate[]): Promise<void>;
+  /** 농장 주인(계정)의 경작한 칸 전부 */
+  loadFarm(ownerId: string): Promise<FarmTileRecord[]>;
+  /** 농장 칸 전부를 이 내용으로 바꿈 */
+  saveFarm(ownerId: string, tiles: FarmTileRecord[]): Promise<void>;
 }
 
 export class MemoryStore implements Store {
   readonly kind = 'memory';
   accounts = new Map<string, AccountRecord>();
   characters = new Map<string, CharacterRecord>();
+  farms = new Map<string, FarmTileRecord[]>();
   /** 테스트에서 저장 횟수를 확인하려고 */
   saves = 0;
 
@@ -93,7 +106,28 @@ export class MemoryStore implements Store {
     this.saves++;
     for (const u of updates) {
       const c = this.characters.get(u.characterId);
-      if (c) Object.assign(c, { currentMap: u.currentMap, x: u.x, y: u.y, facing: u.facing });
+      if (c) {
+        Object.assign(c, {
+          currentMap: u.currentMap,
+          x: u.x,
+          y: u.y,
+          facing: u.facing,
+          energy: u.energy,
+          energyDay: u.energyDay,
+          water: u.water,
+        });
+      }
     }
+  }
+
+  async loadFarm(ownerId: string) {
+    return (this.farms.get(ownerId) ?? []).map((t) => ({ ...t }));
+  }
+
+  async saveFarm(ownerId: string, tiles: FarmTileRecord[]) {
+    this.farms.set(
+      ownerId,
+      tiles.map((t) => ({ ...t })),
+    );
   }
 }

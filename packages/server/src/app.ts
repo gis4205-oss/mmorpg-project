@@ -6,6 +6,7 @@ import { TokenService } from './auth/token.ts';
 import { createMapRoom } from './rooms/MapRoom.ts';
 import { SessionRegistry } from './sessions.ts';
 import type { Store } from './store.ts';
+import { WorldClock } from './worldClock.ts';
 import type { WelcomeMessage } from '@mmo/shared';
 
 export interface AppOptions {
@@ -17,6 +18,10 @@ export interface AppOptions {
   /** 테스트에서 바꿀 수 있게 */
   limiter?: LoginLimiter;
   saveIntervalMs?: number;
+  /** /time 등 개발 명령 허용 (운영 false) */
+  devCommands?: boolean;
+  /** 테스트에서 시계를 직접 넘길 때 */
+  clock?: WorldClock;
 }
 
 /** 로그인 실패 5번 → 1분 잠금 (docs/SPEC.md 8장) */
@@ -27,8 +32,10 @@ export const defaultLimiter = () =>
 export function createGameServer(options: AppOptions) {
   const tokens = new TokenService(options.jwtSecret);
   const sessions = new SessionRegistry();
+  const clock = options.clock ?? new WorldClock(options.worldEpochMs);
   const ctx = {
-    worldEpochMs: options.worldEpochMs,
+    clock,
+    devCommands: options.devCommands ?? false,
     dbStatus: options.dbStatus,
     store: options.store,
     tokens,
@@ -58,5 +65,5 @@ export function createGameServer(options: AppOptions) {
       );
     },
   });
-  return { server, tokens, sessions };
+  return { server, tokens, sessions, clock };
 }

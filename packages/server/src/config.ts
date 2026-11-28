@@ -33,4 +33,6 @@ export const config = {
   jwtSecret: jwtSecret(),
   /** TRUST_PROXY=cloudflare 이면 CF-Connecting-IP 헤더를 실제 접속 IP로 씀 (로그인 시도 제한용) */
   trustCloudflare: process.env.TRUST_PROXY === 'cloudflare',
+  /** /time·/day 같은 개발 명령. 개발에서는 켜짐, 운영에서는 DEV_COMMANDS=1일 때만 */
+  devCommands: process.env.DEV_COMMANDS ? process.env.DEV_COMMANDS === '1' : !isProduction,
 };

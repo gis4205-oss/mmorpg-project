@@ -1,0 +1,255 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { Client, type Room } from '@colyseus/sdk';
+import {
+  DAYS_PER_SEASON,
+  ENERGY_MAX,
+  MESSAGE,
+  tileCenter,
+  tileKey,
+  type NoticeMessage,
+  type UseToolMessage,
+} from '@mmo/shared';
+import type { MapState } from '../src/rooms/MapRoom.ts';
+import { WorldClock, runDevCommand } from '../src/worldClock.ts';
+import { bootTestServer } from './helpers.ts';
+
+const PORT = 2597;
+/** 경작지 위쪽 울타리 입구 (20,17)에 서면 (19~22, 18~19) 흙이 2칸 안 */
+const NEAR_SOIL = { map: 'farm', ...tileCenter({ tileX: 20, tileY: 17 }) };
+const SOIL = { x: 20, y: 18 };
+/** 연못 옆 모래 (31,22) → 물 (32,22) */
+const NEAR_POND = { map: 'farm', ...tileCenter({ tileX: 31, tileY: 22 }) };
+
+type Booted = Awaited<ReturnType<typeof bootTestServer>>;
+
+describe('농장', () => {
+  let t: Booted;
+  let clock: WorldClock;
+  let n = 0;
+
+  beforeAll(async () => {
+    // 월드 첫날 07:00쯤에서 시작하는 시계 (개발 명령으로 앞당김)
+    clock = new WorldClock(Date.now() - 60 * 5000);
+    t = await bootTestServer(PORT, { clock, devCommands: true, saveIntervalMs: 60_000 });
+  });
+  afterAll(async () => {
+    await t.colyseus.shutdown();
+  });
+
+  async function enterFarm(at = NEAR_SOIL) {
+    const u = await t.makeUser(`farmer${++n}`, at);
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const room = await sdk.joinOrCreate('farm', { owner: u.account.id });
+    const notices: NoticeMessage[] = [];
+    room.onMessage(MESSAGE.notice, (m: NoticeMessage) => notices.push(m));
+    room.onMessage(MESSAGE.clock, () => {});
+    return { u, room, notices, sdk };
+  }
+
+  const state = (room: Room) => t.colyseus.getRoomById(room.roomId)!.state as MapState;
+  const me = (room: Room) => state(room).players.get(room.sessionId)!;
+  const tile = (room: Room, x = SOIL.x, y = SOIL.y) => state(room).tiles.get(tileKey(x, y));
+
+  /** 도구 사용 후 서버 처리를 기다림 (쿨다운 200ms보다 길게) */
+  async function use(room: Room, msg: UseToolMessage) {
+    room.send(MESSAGE.useTool, msg);
+    await new Promise((r) => setTimeout(r, 230));
+  }
+
+  it('괭이 → 씨앗 → 물, 기력·물 소모', async () => {
+    const { room } = await enterFarm();
+    await use(room, { tool: 'hoe', ...SOIL });
+    expect(tile(room)).toMatchObject({ crop: '', growth: 0 });
+    await use(room, { tool: 'seed', ...SOIL, crop: 'spinach' });
+    await use(room, { tool: 'water', ...SOIL });
+    expect(tile(room)).toMatchObject({ crop: 'spinach', watered: true });
+    expect(me(room).energy).toBe(ENERGY_MAX - 2 - 1);
+    expect(me(room).water).toBe(39);
+    await room.leave();
+  });
+
+  it('멀리 있는 칸에 도구를 쓰면 서버가 거부', async () => {
+    const { room, notices } = await enterFarm();
+    await use(room, { tool: 'hoe', x: 25, y: 24 });
+    expect(tile(room, 25, 24)).toBeUndefined();
+    expect(notices.at(-1)).toMatchObject({ kind: 'error' });
+    expect(notices.at(-1)!.text).toContain('멀어요');
+    await room.leave();
+  });
+
+  it('흙이 아닌 곳·계절이 아닌 씨앗은 거부, 쿨다운 안의 연속 사용은 무시', async () => {
+    const { room, notices } = await enterFarm();
+    await use(room, { tool: 'hoe', x: 20, y: 17 }); // 길
+    expect(notices.at(-1)!.text).toContain('갈 수 없어요');
+    await use(room, { tool: 'hoe', ...SOIL });
+    await use(room, { tool: 'seed', ...SOIL, crop: 'pumpkin' });
+    expect(notices.at(-1)!.text).toContain('계절');
+    room.send(MESSAGE.useTool, { tool: 'hoe', x: 21, y: 18 });
+    room.send(MESSAGE.useTool, { tool: 'hoe', x: 22, y: 18 });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(tile(room, 21, 18)).toBeDefined();
+    expect(tile(room, 22, 18)).toBeUndefined();
+    await room.leave();
+  });
+
+  it('시금치: 3일 물을 주면 수확, 물 안 준 날은 자라지 않음', async () => {
+    const { room, notices } = await enterFarm();
+    await use(room, { tool: 'hoe', ...SOIL });
+    await use(room, { tool: 'seed', ...SOIL, crop: 'spinach' });
+
+    clock.setWeather('sunny');
+    clock.addDays(1); // 물을 안 줌 → 그대로
+    await vi.waitFor(() => expect(tile(room)!.growth).toBe(0));
+    for (let day = 1; day <= 3; day++) {
+      clock.setWeather('sunny');
+      await use(room, { tool: 'water', ...SOIL });
+      clock.addDays(1);
+      await vi.waitFor(() => expect(tile(room)!.growth).toBe(day));
+    }
+    await use(room, { tool: 'sickle', ...SOIL });
+    expect(notices.at(-1)).toEqual({ text: '+1 시금치', kind: 'harvest' });
+    expect(tile(room)).toMatchObject({ crop: '', growth: 0 });
+    await room.leave();
+  });
+
+  it('비 오는 날은 물을 안 줘도 자람', async () => {
+    const { room } = await enterFarm();
+    await use(room, { tool: 'hoe', ...SOIL });
+    await use(room, { tool: 'seed', ...SOIL, crop: 'potato' });
+    clock.setWeather('rain');
+    await vi.waitFor(() => expect(tile(room)!.watered).toBe(true));
+    clock.addDays(1);
+    await vi.waitFor(() => expect(tile(room)!.growth).toBe(1));
+    await room.leave();
+  });
+
+  it('날이 바뀌면 기력 회복, 기력이 없으면 괭이질 못 함', async () => {
+    const { room, notices } = await enterFarm();
+    const server = t.colyseus.getRoomById(room.roomId)!;
+    (server.state as MapState).players.get(room.sessionId)!.energy = 1;
+    await use(room, { tool: 'hoe', ...SOIL });
+    expect(notices.at(-1)!.text).toContain('기력');
+    clock.addDays(1);
+    await vi.waitFor(() => expect(me(room).energy).toBe(ENERGY_MAX));
+    await room.leave();
+  });
+
+  it('연못에서 물뿌리개 채우기', async () => {
+    const { room } = await enterFarm(NEAR_POND);
+    const server = t.colyseus.getRoomById(room.roomId)!;
+    (server.state as MapState).players.get(room.sessionId)!.water = 0;
+    await use(room, { tool: 'water', x: 32, y: 22 });
+    expect(me(room).water).toBe(40);
+    await room.leave();
+  });
+
+  it('계절이 바뀌면 지난 계절 작물은 시든 덩굴, 낫으로 치움', async () => {
+    const { room } = await enterFarm();
+    // 지금 계절의 작물을 심어야 하므로 계절 첫날로 맞춤
+    clock.nextSeason();
+    const season = clock.time().season;
+    const crop = { spring: 'spinach', summer: 'tomato', autumn: 'carrot', winter: 'broccoli' }[
+      season
+    ];
+    await use(room, { tool: 'hoe', ...SOIL });
+    await use(room, { tool: 'seed', ...SOIL, crop });
+    clock.nextSeason();
+    await vi.waitFor(() => expect(tile(room)!.withered).toBe(true));
+    await use(room, { tool: 'sickle', ...SOIL });
+    expect(tile(room)).toMatchObject({ crop: '', withered: false });
+    await room.leave();
+  });
+
+  it('접속하지 않은 동안 지나간 날도 다시 들어오면 계산됨', async () => {
+    const first = await enterFarm();
+    const { room, u } = first;
+    clock.addDays(1);
+    clock.setWeather('sunny');
+    await use(room, { tool: 'hoe', ...SOIL });
+    await use(room, { tool: 'seed', ...SOIL, crop: cropNow() });
+    await use(room, { tool: 'water', ...SOIL });
+    const roomId = room.roomId;
+    await room.leave();
+    // 마지막 사람이 나가면 룸이 닫히면서 농장 저장
+    await vi.waitFor(() => expect(t.colyseus.getRoomById(roomId)).toBeFalsy());
+    await vi.waitFor(async () => expect(await t.store.loadFarm(u.account.id)).toHaveLength(1));
+
+    // 로그아웃한 동안 하루 지남 (어제 물 줬으니 1일 성장)
+    clock.addDays(1);
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const again = await sdk.joinOrCreate('farm', { owner: u.account.id });
+    expect(tile(again)!.growth).toBe(1);
+    await again.leave();
+  });
+
+  it('town에서는 도구를 못 씀', async () => {
+    const u = await t.makeUser(`farmer${++n}`);
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const room = await sdk.joinOrCreate('town', {});
+    const got = new Promise<NoticeMessage>((r) => room.onMessage(MESSAGE.notice, r));
+    room.send(MESSAGE.useTool, { tool: 'hoe', x: 29, y: 22 });
+    expect((await got).kind).toBe('error');
+    await room.leave();
+  });
+
+  it('개발 명령으로 시계가 바뀌면 접속자에게 알림', async () => {
+    const { room } = await enterFarm();
+    const got = new Promise<{ serverTimeMs: number }>((r) => room.onMessage(MESSAGE.clock, r));
+    const before = clock.today();
+    room.send(MESSAGE.dev, { command: '/day 2' });
+    expect((await got).serverTimeMs).toBeGreaterThan(Date.now());
+    await vi.waitFor(() => expect(state(room).day).toBe(before + 2));
+    await room.leave();
+  });
+
+  function cropNow() {
+    return { spring: 'spinach', summer: 'tomato', autumn: 'carrot', winter: 'broccoli' }[
+      clock.time().season
+    ];
+  }
+});
+
+describe('WorldClock', () => {
+  const make = () => {
+    let real = 1_000_000;
+    const clock = new WorldClock(real, () => real);
+    return { clock, advance: (ms: number) => (real += ms) };
+  };
+
+  it('/time은 오늘 안에서 시각만, /day는 다음 날 06:00, /season은 다음 계절 1일', () => {
+    const { clock } = make();
+    runDevCommand(clock, '/time 18:30');
+    expect(clock.time()).toMatchObject({ absoluteDay: 0, hour: 18, minute: 30 });
+    runDevCommand(clock, '/time 02:00');
+    expect(clock.time()).toMatchObject({ absoluteDay: 0, hour: 2 });
+    runDevCommand(clock, '/day');
+    expect(clock.time()).toMatchObject({ absoluteDay: 1, hour: 6 });
+    runDevCommand(clock, '/day 3');
+    expect(clock.today()).toBe(4);
+    runDevCommand(clock, '/season');
+    expect(clock.time()).toMatchObject({ absoluteDay: DAYS_PER_SEASON, season: 'summer', day: 1 });
+  });
+
+  it('/weather는 오늘 날씨만 바꿈, 잘못된 명령은 도움말', () => {
+    const { clock } = make();
+    runDevCommand(clock, '/day 5');
+    runDevCommand(clock, '/weather rain');
+    expect(clock.weather(5)).toBe('rain');
+    expect(runDevCommand(clock, '/weather snow')).toContain('사용법');
+    expect(runDevCommand(clock, '/time 25:00')).toContain('사용법');
+    expect(runDevCommand(clock, 'hello')).toContain('개발 명령');
+  });
+
+  it('바뀌면 알림', () => {
+    const { clock } = make();
+    let calls = 0;
+    const off = clock.onChange(() => calls++);
+    clock.addDays(1);
+    off();
+    clock.addDays(1);
+    expect(calls).toBe(1);
+  });
+});

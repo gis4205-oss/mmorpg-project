@@ -1,4 +1,5 @@
 import { Prisma } from './generated/prisma/client.ts';
+import type { FarmTileRecord } from '@mmo/shared';
 import type { Db } from './db.ts';
 import { DuplicateError, type CharacterRecord, type PositionUpdate, type Store } from './store.ts';
 
@@ -61,9 +62,30 @@ export class PrismaStore implements Store {
       updates.map((u) =>
         this.db.character.update({
           where: { id: u.characterId },
-          data: { currentMap: u.currentMap, x: u.x, y: u.y, facing: u.facing },
+          data: {
+            currentMap: u.currentMap,
+            x: u.x,
+            y: u.y,
+            facing: u.facing,
+            energy: u.energy,
+            energyDay: u.energyDay,
+            water: u.water,
+          },
         }),
       ),
     );
+  }
+
+  async loadFarm(ownerId: string): Promise<FarmTileRecord[]> {
+    const rows = await this.db.farmTile.findMany({ where: { ownerId } });
+    return rows.map(({ ownerId: _o, ...t }) => t);
+  }
+
+  async saveFarm(ownerId: string, tiles: FarmTileRecord[]) {
+    // 칸 수가 많지 않아서(최대 백여 칸) 통째로 바꿈
+    await this.db.$transaction([
+      this.db.farmTile.deleteMany({ where: { ownerId } }),
+      this.db.farmTile.createMany({ data: tiles.map((t) => ({ ownerId, ...t })) }),
+    ]);
   }
 }
