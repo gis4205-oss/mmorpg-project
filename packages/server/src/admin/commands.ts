@@ -2,6 +2,7 @@
 import {
   GM_COMMANDS,
   GM_GROUPS,
+  PLAYER_HELP,
   findItem,
   gmCommand,
   gmHelpLines,
@@ -21,6 +22,7 @@ export interface CommandContext {
 }
 
 const reply = (ok: boolean, lines: string[]): AdminResult => ({ ok, lines });
+const UNKNOWN = '모르는 명령이에요. /도움 으로 쓸 수 있는 것을 볼 수 있어요.';
 const usage = (name: string) => reply(false, gmHelpLines(gmCommand(name)!));
 
 function helpAll(): AdminResult {
@@ -56,15 +58,15 @@ export async function runGmCommand(
   c: CommandContext,
 ): Promise<AdminResult> {
   const parsed = parseGmCommand(input.slice(0, 300));
-  if (!parsed) return reply(false, ['모르는 명령이에요. /도움 으로 목록을 볼 수 있어요.']);
+  if (!parsed) return reply(false, [UNKNOWN]);
   const { def, args } = parsed;
   const gm = c.devMode || (await service.isGm(c.actor.accountId));
+  // 일반 플레이어: /도움은 플레이어 도움말, 운영자 명령은 없는 명령처럼 (있다는 것을 알리지 않음)
+  if (!gm) return def.name === '도움' ? reply(true, [...PLAYER_HELP]) : reply(false, [UNKNOWN]);
   if (def.name === '도움') {
-    if (!gm) return reply(false, ['운영자 명령은 운영자 계정만 쓸 수 있어요.']);
     const one = args[0] ? gmCommand(args[0]) : undefined;
     return one ? reply(true, gmHelpLines(one)) : helpAll();
   }
-  if (!gm) return reply(false, ['운영자만 쓸 수 있는 명령이에요.']);
 
   const name = args[0] ?? '';
   const rest = (from: number) => args.slice(from).join(' ');

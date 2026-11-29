@@ -231,7 +231,7 @@ $('login-form').addEventListener('submit', async (e) => {
   btn.disabled = true;
   $('login-error').textContent = '';
   try {
-    const r = await api('/api/login', {
+    const r = await api('/api/admin/login', {
       method: 'POST',
       body: { username: $('login-user').value, password: $('login-pass').value },
     });

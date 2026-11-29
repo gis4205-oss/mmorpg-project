@@ -14,6 +14,8 @@ export async function bootTestServer(port: number, overrides: Partial<AppOptions
     store,
     jwtSecret: TEST_SECRET,
     limiter: new LoginLimiter({ maxFailures: 5, windowMs: 60_000, lockMs: 400 }),
+    // 테스트는 한 IP에서 여러 번 가입함
+    signupLimiter: new LoginLimiter({ maxFailures: 10_000, windowMs: 60_000, lockMs: 400 }),
     ...overrides,
   });
   // boot()는 이미 만든 서버를 넘기면 port를 무시하고 2568만 쓰므로, 테스트 파일마다 다른 포트로 직접 listen
@@ -39,7 +41,9 @@ export async function bootTestServer(port: number, overrides: Partial<AppOptions
       water: 40,
     });
     const token = await tokens.sign({ sub: account.id, username });
-    return { account, character, token };
+    /** 웹 관리 페이지 전용 토큰 (관리 API는 이것만 받음) */
+    const adminToken = await tokens.sign({ sub: account.id, username }, 'admin');
+    return { account, character, token, adminToken };
   }
 
   return {

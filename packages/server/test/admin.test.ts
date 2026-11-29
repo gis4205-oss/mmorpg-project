@@ -133,8 +133,15 @@ describe('운영자 명령 (채팅)', () => {
 
   it('운영자가 아니면 쓸 수 없고, 운영자는 /도움으로 목록을 봄', async () => {
     const p = await join(await user());
-    expect(said(await cmd(p, '/지급 아무개 산딸기 1'))).toContain('운영자만');
-    expect(said(await cmd(p, '/도움'))).toContain('운영자 계정만');
+    // 일반 플레이어: 운영자 명령은 없는 명령처럼, /도움은 플레이어 도움말 (운영자 명령을 알리지 않음)
+    const denied = await cmd(p, '/지급 아무개 산딸기 1');
+    expect(said(denied)).toContain('모르는 명령');
+    expect(said(denied)).not.toContain('운영자');
+    const playerHelp = await cmd(p, '/도움');
+    expect(playerHelp.kind).toBe('info');
+    expect(said(playerHelp)).toContain('/귓 이름 내용');
+    expect(said(playerHelp)).not.toMatch(/운영자|\/지급/);
+    expect(said(await cmd(p, '/help'))).toContain('채팅 도움말');
     const g = await join(await gm());
     const help = said(await cmd(g, '/도움'));
     expect(help).toContain('[지급] /지급 /회수 /골드');
@@ -225,6 +232,14 @@ describe('운영자 명령 (채팅)', () => {
     sdk.auth.token = p.user.token;
     await expect(sdk.joinOrCreate('town', {})).rejects.toThrow(/차단/);
     expect(said(await cmd(g, `/차단해제 ${name}`))).toContain('풀었어요');
+    // 차단하면 예전 로그인 토큰은 모두 무효 → 풀린 뒤에도 다시 로그인해야 함
+    await expect(sdk.joinOrCreate('town', {})).rejects.toThrow(/다시 로그인/);
+    const account = await t.store.findAccount(p.user.account.id);
+    sdk.auth.token = await t.tokens.sign({
+      sub: p.user.account.id,
+      username: p.user.account.username,
+      tv: account!.tokenVersion,
+    });
     const again = await sdk.joinOrCreate('town', {});
     await again.leave();
     await g.room.leave();

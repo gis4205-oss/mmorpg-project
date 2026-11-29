@@ -451,6 +451,13 @@ export class PrismaStore implements Store {
     await this.db.account.update({ where: { id: accountId }, data: { role } });
   }
 
+  async bumpTokenVersion(accountId: string) {
+    await this.db.account.update({
+      where: { id: accountId },
+      data: { tokenVersion: { increment: 1 } },
+    });
+  }
+
   async setMute(accountId: string, until: Date | null) {
     await this.db.account.update({ where: { id: accountId }, data: { mutedUntil: until } });
   }

@@ -1,6 +1,8 @@
 /**
- * 로그인 실패 제한: 같은 접속 IP에서 실패가 maxFailures번 쌓이면 lockMs 동안 로그인 거부.
- * 실패 기록은 windowMs가 지나면 사라지고, 로그인에 성공하면 초기화. (서버 1대 기준, 메모리 보관)
+ * 실패 제한: 같은 키(IP 또는 계정)에서 실패가 maxFailures번 쌓이면 lockMs 동안 거부.
+ * 실패 기록은 windowMs가 지나면 사라짐. recordSuccess는 그 키만 초기화 —
+ * 로그인 API는 성공해도 IP 키는 지우지 않음 (내 계정으로 한 번 로그인해서 잠금을 피하지 못하게).
+ * (서버 1대 기준, 메모리 보관)
  */
 export interface LimiterOptions {
   maxFailures: number;

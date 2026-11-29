@@ -44,6 +44,8 @@ export interface AdminResult {
 /** 한 번에 줄 수 있는 아이템 수·골드 (오타로 너무 많이 주지 않게) */
 export const GIVE_MAX = 999;
 export const GOLD_MAX = 1_000_000;
+/** 운영자 한 명이 1분에 할 수 있는 변경 수 */
+export const ACTIONS_PER_MINUTE = 30;
 /** 영구 = 9999년 */
 const FOREVER = new Date('9999-01-01T00:00:00Z');
 export const CLOCK_STATE_KEY = 'worldClock';
@@ -103,7 +105,18 @@ export class AdminService {
   /** 운영자인지 (매번 DB에서 다시 읽음 → 역할을 빼면 바로 적용) */
   async isGm(accountId: string): Promise<boolean> {
     const a = await this.deps.store.findAccount(accountId);
-    return a?.role === 'gm';
+    // 차단된 계정은 운영자 권한도 없음 (토큰을 훔친 사람이 진짜 운영자를 차단해도 버티지 못하게)
+    return a?.role === 'gm' && !(a.bannedUntil && a.bannedUntil.getTime() > Date.now());
+  }
+
+  /** 운영자 한 명이 1분에 할 수 있는 변경 수 (토큰이 새어도 대량으로 찍어 내지 못하게) */
+  private recent = new Map<string, number[]>();
+  private rateLimited(accountId: string, now = Date.now()): boolean {
+    const list = (this.recent.get(accountId) ?? []).filter((t) => now - t < 60_000);
+    if (list.length >= ACTIONS_PER_MINUTE) return true;
+    list.push(now);
+    this.recent.set(accountId, list);
+    return false;
   }
 
   // ── 조회 (기록하지 않음) ─────────────────────────────
@@ -189,6 +202,8 @@ export class AdminService {
   ): Promise<AdminResult> {
     const done = await this.deps.store.findAdminActionByRequest(requestId);
     if (done) return ok(`이미 처리한 요청이에요 (#${done.id}).`, done.id);
+    if (actor.source !== 'cli' && this.rateLimited(actor.accountId))
+      return fail(`1분에 ${ACTIONS_PER_MINUTE}번까지 할 수 있어요. 잠시 뒤에 다시 해 주세요.`);
     const why = reason.trim().slice(0, 200) || '이유 없음';
     try {
       return await this.dispatch(actor, req, why, requestId);
@@ -465,6 +480,8 @@ export class AdminService {
   private async mute(actor: Actor, name: string, durationMs: number, reason: string, rid: string) {
     const t = await this.target(name);
     if (!t) return this.notFound(name);
+    if (t.role === 'gm')
+      return fail('운영자는 채팅 금지할 수 없어요. 먼저 운영자 역할을 해제하세요.');
     if (!(durationMs > 0)) return fail('시간을 적어 주세요 (예: 30분, 2시간, 3일, 영구).');
     const until = Number.isFinite(durationMs) ? new Date(Date.now() + durationMs) : FOREVER;
     await this.deps.store.setMute(t.accountId, until);
@@ -510,9 +527,12 @@ export class AdminService {
     const t = await this.target(name);
     if (!t) return this.notFound(name);
     if (t.accountId === actor.accountId) return fail('나 자신은 차단할 수 없어요.');
+    if (t.role === 'gm') return fail('운영자는 차단할 수 없어요. 먼저 운영자 역할을 해제하세요.');
     if (!(durationMs > 0)) return fail('시간을 적어 주세요 (예: 30분, 2시간, 3일, 영구).');
     const until = Number.isFinite(durationMs) ? new Date(Date.now() + durationMs) : FOREVER;
     await this.deps.store.setBan(t.accountId, until, reason);
+    // 이미 발급된 로그인 토큰도 모두 무효
+    await this.deps.store.bumpTokenVersion(t.accountId);
     this.deps.hub.get(t.accountId)?.apply({ kind: 'kick', code: CLOSE_CODE.banned, text: reason });
     const id = await this.record(
       actor,

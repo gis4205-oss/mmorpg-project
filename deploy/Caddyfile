@@ -2,6 +2,12 @@
 :80 {
 	encode zstd gzip
 
+	# Cloudflare가 붙이는 헤더는 cloudflared(터널)에서 온 요청에만 남김 (CLOUDFLARED_IP, docker-compose.yml).
+	# 집 네트워크의 다른 기기가 꾸며 보내면 지움 → 서버의 로그인 시도 제한을 IP를 바꿔 가며 피하지 못함
+	@notTunnel not remote_ip {$CLOUDFLARED_IP:127.0.0.1/32}
+	request_header @notTunnel -Cf-Connecting-IP
+	request_header @notTunnel -Cf-Access-Jwt-Assertion
+
 	# 로그인 API
 	handle /api/* {
 		reverse_proxy server:2567

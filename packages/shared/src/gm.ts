@@ -18,6 +18,15 @@ export interface GmCommandDef {
   open?: boolean;
 }
 
+/** 일반 플레이어의 /도움 (운영자 명령이 있다는 것은 알리지 않음) */
+export const PLAYER_HELP: readonly string[] = [
+  '채팅 도움말',
+  'Enter 채팅 쓰기 · Tab 근처 ↔ 전체',
+  '/귓 이름 내용 (또는 /w) 귓속말 · /r 내용 마지막 귓속말에 답장',
+  '조작: 방향키·WASD 걷기 · 1~0 도구 고르기 · 스페이스 사용 · E 말 걸기·열기',
+  'I 가방 · K 숙련도 · F 친구 · F8 의견 보내기',
+];
+
 export const GM_GROUPS: readonly GmGroup[] = ['조회', '지급', '이동', '관리', '월드'];
 
 export const GM_COMMANDS: readonly GmCommandDef[] = [
@@ -302,6 +311,7 @@ export const ADMIN_ACTIONS = [
   'announce',
   'project',
   'role',
+  'logout',
 ] as const;
 export type AdminActionKind = (typeof ADMIN_ACTIONS)[number];
 
@@ -326,6 +336,7 @@ export const ADMIN_ACTION_LABEL: Record<AdminActionKind, string> = {
   announce: '공지',
   project: '의뢰완료',
   role: '역할',
+  logout: '강제 로그아웃',
 };
 
 /** 되돌릴 수 있는 기록 종류 */

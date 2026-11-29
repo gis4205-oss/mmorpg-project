@@ -28,7 +28,9 @@ import {
   type Weather,
 } from '@mmo/shared';
 import { bearerToken } from '../api.ts';
-import type { TokenClaims, TokenService } from '../auth/token.ts';
+import { tokenCurrent, type TokenClaims, type TokenService } from '../auth/token.ts';
+import type { LoginGuard } from '../auth/loginGuard.ts';
+import { banMessage } from './ban.ts';
 import type { Store } from '../store.ts';
 import type { TownBoard } from '../townBoard.ts';
 import type { WorldClock } from '../worldClock.ts';
@@ -50,6 +52,8 @@ export interface AdminHttpDeps {
   board: TownBoard;
   version: string;
   cfAccess?: CfAccessConfig;
+  /** 로그인 시도 제한 (게임 로그인과 같은 것) */
+  guard: LoginGuard;
 }
 
 const startedAt = Date.now();
@@ -212,10 +216,35 @@ export function adminRouter(deps: AdminHttpDeps) {
   router.use(cfAccessGuard(deps.cfAccess, true));
   router.use(express.json({ limit: '8kb' }));
 
-  /** 로그인 + 운영자 역할 (요청마다 DB에서 다시 읽음) → res.locals.claims */
+  /**
+   * 관리 페이지 로그인: 게임과 같은 아이디·비밀번호, 같은 시도 제한.
+   * 운영자이고 차단되지 않았을 때만 관리 페이지 전용 토큰(12시간, 관리 API에서만 받음)을 줌.
+   * → 게임 화면의 7일짜리 토큰이 새어도 관리 API는 못 씀
+   */
+  router.post('/login', async (req, res) => {
+    const { username, password } = (req.body ?? {}) as Record<string, unknown>;
+    const r = await deps.guard.login(req, username, password);
+    if (!r.ok) {
+      if (r.retryAfterSec) res.setHeader('Retry-After', String(r.retryAfterSec));
+      return fail(res, r.status, r.error);
+    }
+    const ban = banMessage(r.account);
+    if (ban) return fail(res, 403, ban);
+    if (r.account.role !== 'gm') return fail(res, 403, '운영자 계정이 아니에요.');
+    const token = await tokens.sign(
+      { sub: r.account.id, username: r.account.username, tv: r.account.tokenVersion ?? 0 },
+      'admin',
+    );
+    console.log(`[admin] 관리 페이지 로그인: ${r.account.username} (${deps.guard.ip(req)})`);
+    res.json({ token });
+  });
+
+  /** 관리 페이지 토큰 + 지금 토큰 버전 + 운영자 역할 + 차단 아님 (요청마다 DB에서 다시 읽음) */
   const requireGm: RequestHandler = async (req, res, next) => {
-    const claims = await tokens.verify(bearerToken(req));
+    const claims = await tokens.verify(bearerToken(req), 'admin');
     if (!claims) return fail(res, 401, '다시 로그인해 주세요.');
+    const account = await store.findAccount(claims.sub);
+    if (!account || !tokenCurrent(claims, account)) return fail(res, 401, '다시 로그인해 주세요.');
     if (!(await adminService.isGm(claims.sub))) return fail(res, 403, '운영자 계정이 아니에요.');
     res.locals.claims = claims;
     next();

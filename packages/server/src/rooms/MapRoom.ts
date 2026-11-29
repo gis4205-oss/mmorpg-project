@@ -4,6 +4,7 @@ import type { AdminHub, LiveOp, LiveResult } from '../admin/hub.ts';
 import type { AdminService } from '../admin/service.ts';
 import { runGmCommand } from '../admin/commands.ts';
 import { banMessage } from '../admin/ban.ts';
+import { tokenCurrent } from '../auth/token.ts';
 import {
   CLOSE_CODE,
   CAST_ENERGY,
@@ -576,8 +577,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (!claims) throw new ServerError(401, '다시 로그인해 주세요.');
       const account = await ctx.store.findAccount(claims.sub);
       if (!account) throw new ServerError(401, '다시 로그인해 주세요.');
+      // 차단 안내가 먼저 (차단하면 토큰도 무효가 되지만, 이유를 알 수 있게)
       const ban = banMessage(account);
       if (ban) throw new ServerError(403, ban);
+      if (!tokenCurrent(claims, account)) throw new ServerError(401, '다시 로그인해 주세요.');
       if (mapId === 'deep_forest') {
         await ctx.board.ready;
         if (!ctx.board.isUnlocked('bridge'))
