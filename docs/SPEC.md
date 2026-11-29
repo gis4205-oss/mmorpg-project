@@ -284,7 +284,7 @@ mmorpg-project/
 #### 개발 흐름
 
 - 개발은 각자 PC에서 `pnpm dev` + 로컬 Docker DB.
-- 배포는 처음엔 수동: VM에서 `git pull` → `docker compose up -d --build`.
+- 배포는 처음엔 수동: VM에서 `git pull` → `docker compose up -d --build`. 단계별 안내는 [DEPLOY.md](DEPLOY.md).
 - 익숙해지면 GitHub Actions로 이미지를 빌드하고 VM에서 받아 실행하는 자동 배포 검토 (범위 밖).
 
 ---
@@ -293,8 +293,8 @@ mmorpg-project/
 
 ```
 Account     (id, username(unique), passwordHash, createdAt, lastLoginAt)
-Character   (id, accountId, name, appearance(json), gold, energy,
-             currentMap, x, y, createdAt)
+Character   (id, accountId(unique), name(unique), look, currentMap, x, y, facing,
+             createdAt, updatedAt)        ← M3 구현. gold·energy는 M4~M5에서 추가
 Skill       (characterId, type[farming|foraging|fishing|cooking], level, xp)
 InventorySlot (characterId, slotIndex, itemId, quantity)
 FarmTile    (characterId, x, y, state, cropId, growthStage, wateredToday, plantedDay)

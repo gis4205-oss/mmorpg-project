@@ -1,4 +1,4 @@
-// 데이터 모델은 docs/SPEC.md 6장 참고. 계정·캐릭터는 M3에서 추가.
+// 데이터 모델은 docs/SPEC.md 6장 참고.
 
 generator client {
   provider = "prisma-client"
@@ -14,4 +14,33 @@ model ServerBoot {
   id        Int      @id @default(autoincrement())
   version   String
   startedAt DateTime @default(now())
+}
+
+/// 로그인 계정 (아이디 + 비밀번호). 비밀번호는 argon2 해시만 저장
+model Account {
+  id           String     @id @default(uuid())
+  /// 4~16자 영문·숫자, 소문자로 저장
+  username     String     @unique
+  passwordHash String
+  createdAt    DateTime   @default(now())
+  lastLoginAt  DateTime?
+  character    Character?
+}
+
+/// 계정당 캐릭터 1명 (프로토타입)
+model Character {
+  id         String   @id @default(uuid())
+  accountId  String   @unique
+  account    Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  /// 머리 위 이름. 2~12자, 서버 전체에서 하나
+  name       String   @unique
+  /// 외형 프리셋 번호 (0~3)
+  look       Int      @default(0)
+  /// 마지막 위치 (발 위치, px). 30초마다 + 나갈 때 저장
+  currentMap String   @default("town")
+  x          Float
+  y          Float
+  facing     String   @default("down")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 }

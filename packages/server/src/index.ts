@@ -1,20 +1,35 @@
 import { config } from './config.ts';
 import { createGameServer } from './app.ts';
 import { checkDb, createDb } from './db.ts';
+import { PrismaStore } from './prismaStore.ts';
+import { MemoryStore, type Store } from './store.ts';
 
 let dbOk = false;
+let store: Store;
 
-if (!config.databaseUrl) {
-  console.warn('[db] DATABASE_URL is not set. Copy .env.example to .env (see README).');
-} else {
+if (config.databaseUrl) {
   const db = createDb(config.databaseUrl);
   dbOk = await checkDb(db, config.version);
+  store = new PrismaStore(db);
   if (dbOk) console.log('[db] connected to PostgreSQL');
 }
+if (!dbOk) {
+  if (config.isProduction) {
+    console.error('[db] PostgreSQL is required in production. Check DATABASE_URL.');
+    process.exit(1);
+  }
+  console.warn(
+    '[db] PostgreSQL unavailable → MEMORY store: accounts are lost on restart (see README)',
+  );
+  store = new MemoryStore();
+}
 
-const server = createGameServer({
+const { server } = createGameServer({
   worldEpochMs: config.worldEpochMs,
   dbStatus: () => (dbOk ? 'ok' : 'unavailable'),
+  store: store!,
+  jwtSecret: config.jwtSecret,
+  trustCloudflare: config.trustCloudflare,
 });
 
 if (config.simulateLatencyMs > 0) {

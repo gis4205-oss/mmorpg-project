@@ -6,7 +6,8 @@
 - 기획/기술 명세서: [docs/SPEC.md](docs/SPEC.md)
 - 게임 데이터·수치: [docs/GAME_DATA.md](docs/GAME_DATA.md)
 - 개발 마일스톤·완료 기준: [docs/MILESTONES.md](docs/MILESTONES.md)
-- 현재 단계: **M2 함께 걷기** (다른 플레이어가 보이고 같이 움직임)
+- 현재 단계: **M3 계정과 저장** (회원가입·로그인, 마지막 위치에서 다시 시작)
+- 운영 배포(홈서버): [docs/DEPLOY.md](docs/DEPLOY.md)
 
 ## 구조
 
@@ -42,9 +43,10 @@ pnpm --filter @mmo/server db:generate
 pnpm dev
 ```
 
-브라우저에서 http://localhost:5173 을 열면 마을 광장에서 시작합니다. 왼쪽 위에 현재 맵, 게임 시각, 서버 연결 상태가 보입니다.
-다른 브라우저 창에서 같은 주소를 열면 서로의 캐릭터가 보입니다. 같은 브라우저에서 다른 사람으로 들어가려면 주소 끝에 `?guest=2`처럼 붙이세요 (계정은 M3에서 생김).
-서버가 꺼져 있으면 "오프라인"으로 표시되고 혼자 걷기만 됩니다.
+브라우저에서 http://localhost:5173 을 열면 로그인 화면이 나옵니다. 가입 → 캐릭터 만들기(이름, 외형 4종) → 마을 광장에서 시작하고, 다음에 들어오면 마지막 위치에서 시작합니다.
+다른 사람으로 같이 테스트하려면 다른 브라우저(또는 시크릿 창)에서 다른 아이디로 가입하세요. 같은 계정으로 두 곳에서 접속하면 먼저 접속한 쪽이 끊깁니다.
+
+DB 없이 서버를 켜면(Docker 꺼짐) 계정을 메모리에만 저장하고, 서버를 다시 켜면 사라집니다 (콘솔에 경고 표시).
 
 ## 조작
 
@@ -57,19 +59,19 @@ pnpm dev
 
 ## 자주 쓰는 명령
 
-| 명령                                   | 하는 일                                              |
-| -------------------------------------- | ---------------------------------------------------- |
-| `pnpm dev`                             | 서버·클라이언트 개발 실행 (파일 저장 시 자동 재시작) |
-| `pnpm test`                            | 전체 테스트                                          |
-| `pnpm lint`                            | ESLint + Prettier 검사                               |
-| `pnpm format`                          | Prettier로 자동 정리                                 |
-| `pnpm typecheck`                       | 타입 검사                                            |
-| `pnpm build`                           | 운영용 빌드                                          |
-| `pnpm db:up` / `pnpm db:down`          | 로컬 DB 켜기 / 끄기                                  |
-| `pnpm --filter @mmo/server db:migrate` | 스키마 변경 후 새 마이그레이션 만들기                |
-| `pnpm --filter @mmo/server bots 30`    | 테스트 봇 30개 접속 (`bots [수] [맵] [초]`)          |
-| `pnpm gen:art`                         | 임시 도트(tiles.png, player.png) 다시 그리기         |
-| `pnpm gen:maps`                        | town·farm 맵 초안 다시 만들기 (Tiled 수정분 덮어씀!) |
+| 명령                                   | 하는 일                                                  |
+| -------------------------------------- | -------------------------------------------------------- |
+| `pnpm dev`                             | 서버·클라이언트 개발 실행 (파일 저장 시 자동 재시작)     |
+| `pnpm test`                            | 전체 테스트                                              |
+| `pnpm lint`                            | ESLint + Prettier 검사                                   |
+| `pnpm format`                          | Prettier로 자동 정리                                     |
+| `pnpm typecheck`                       | 타입 검사                                                |
+| `pnpm build`                           | 운영용 빌드                                              |
+| `pnpm db:up` / `pnpm db:down`          | 로컬 DB 켜기 / 끄기                                      |
+| `pnpm --filter @mmo/server db:migrate` | 스키마 변경 후 새 마이그레이션 만들기                    |
+| `pnpm --filter @mmo/server bots 30`    | 테스트 봇 30개 접속 (`bots [수] [맵] [초]`, 계정 bot01…) |
+| `pnpm gen:art`                         | 임시 도트(tiles.png, player.png) 다시 그리기             |
+| `pnpm gen:maps`                        | town·farm 맵 초안 다시 만들기 (Tiled 수정분 덮어씀!)     |
 
 ## 참고
 

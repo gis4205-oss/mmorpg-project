@@ -1,0 +1,56 @@
+# 운영 배포 (mmo-prod VM). 사용법은 docs/DEPLOY.md
+# 개발용 DB는 docker-compose.dev.yml (프로젝트 이름이 달라서 서로 섞이지 않음)
+name: mmo-prod
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mmo
+      POSTGRES_DB: mmo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env에 POSTGRES_PASSWORD를 넣어 주세요}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U mmo -d mmo']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # 서버를 켜기 전에 DB 테이블을 최신으로 (한 번 실행하고 끝남)
+  migrate:
+    build: { context: ., target: build }
+    command: ['pnpm', '--filter', '@mmo/server', 'db:deploy']
+    environment:
+      DATABASE_URL: postgresql://mmo:${POSTGRES_PASSWORD}@postgres:5432/mmo
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: 'no'
+
+  server:
+    build: { context: ., target: server }
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: '2567'
+      DATABASE_URL: postgresql://mmo:${POSTGRES_PASSWORD}@postgres:5432/mmo
+      JWT_SECRET: ${JWT_SECRET:?.env에 JWT_SECRET을 넣어 주세요}
+      WORLD_EPOCH: ${WORLD_EPOCH:-2026-11-01T00:00:00+09:00}
+      TRUST_PROXY: ${TRUST_PROXY:-cloudflare}
+      APP_VERSION: ${APP_VERSION:-prod}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    # 종료 신호를 받으면 접속자 위치를 저장하고 꺼지도록 여유를 줌
+    stop_grace_period: 20s
+
+  caddy:
+    build: { context: ., target: web }
+    restart: unless-stopped
+    ports:
+      - '${HTTP_PORT:-80}:80'
+    depends_on:
+      - server
+
+volumes:
+  pgdata:

@@ -17,15 +17,16 @@ export const MESSAGE = {
 
 /**
  * Colyseus 룸 이름 = 맵 id. town은 모두가 같은 룸, farm은 owner마다 따로 (개인 농장).
+ * 이름·외형은 서버가 DB의 캐릭터 정보로 정함.
  */
 export interface JoinOptions {
-  /** 머리 위 이름 (M3 전까지 임시 이름) */
-  name: string;
-  /** 어느 맵에서 포털을 타고 왔는지. 도착 위치는 서버가 이것으로 계산 */
+  /** 어느 맵에서 포털을 타고 왔는지. 없으면 저장된 위치에서 시작. 도착 위치는 서버가 계산 */
   from?: MapId;
-  /** farm 룸의 주인 (M3 전까지는 브라우저별 임시 id) */
+  /** farm 룸의 주인 계정 id (지금은 자기 농장만 들어갈 수 있음, 친구 방문은 M6) */
   owner?: string;
 }
+
+/** 입장할 때는 Colyseus auth 토큰(JWT)도 함께 보냄: client.auth.token = session.token */
 
 export interface MoveMessage {
   /** 클라이언트가 1씩 올리는 입력 번호. 서버는 처리한 마지막 번호를 player.seq로 돌려줌 */

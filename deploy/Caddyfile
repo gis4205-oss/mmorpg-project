@@ -1,0 +1,28 @@
+# Cloudflare Tunnel → 이 VM의 80번 포트 (HTTPS는 Cloudflare가 처리)
+:80 {
+	encode zstd gzip
+
+	# 로그인 API
+	handle /api/* {
+		reverse_proxy server:2567
+	}
+	handle /health {
+		reverse_proxy server:2567
+	}
+	# Colyseus (매치메이킹 HTTP + WebSocket). /ws 접두사를 떼고 넘김
+	handle_path /ws/* {
+		reverse_proxy server:2567
+	}
+	# 화면 파일
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}

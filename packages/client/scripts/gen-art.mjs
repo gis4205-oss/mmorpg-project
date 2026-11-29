@@ -296,7 +296,8 @@ tile(T.COLLIDE, (p) => {
   }
 });
 
-// ── 플레이어: 16×16, 행 = 아래·왼쪽·오른쪽·위, 열 = 서기·걸음1·서기·걸음2 ──
+// ── 플레이어: 16×16, 외형 4종 × (행 = 아래·왼쪽·오른쪽·위), 열 = 서기·걸음1·서기·걸음2 ──
+/** 지금 그리는 외형의 색 (아래 LOOKS로 바꿔 가며 그림) */
 const P = {
   hair: '#5b3a29',
   hairLight: '#7a503a',
@@ -307,6 +308,38 @@ const P = {
   pants: '#4a5a7a',
   shoe: '#3b2a20',
 };
+
+/** 외형 프리셋 (캐릭터 만들 때 고름). 순서 = look 번호 */
+const LOOKS = [
+  {
+    hair: '#5b3a29',
+    hairLight: '#7a503a',
+    shirt: '#6fa8dc',
+    shirtDark: '#4f86b8',
+    pants: '#4a5a7a',
+  },
+  {
+    hair: '#2e2a33',
+    hairLight: '#4a4552',
+    shirt: '#7fbf7a',
+    shirtDark: '#5c9a58',
+    pants: '#5a4a3a',
+  },
+  {
+    hair: '#e0b85a',
+    hairLight: '#f2d488',
+    shirt: '#e07a6e',
+    shirtDark: '#bf5a50',
+    pants: '#3f5f6f',
+  },
+  {
+    hair: '#b0563e',
+    hairLight: '#d0785c',
+    shirt: '#f0d070',
+    shirtDark: '#c9a84a',
+    pants: '#6a5a8a',
+  },
+];
 
 /** step: 0 = 서기, 1 = 왼발 앞, -1 = 오른발 앞 */
 function drawFront(p, step, back) {
@@ -362,25 +395,29 @@ function drawSide(p, step) {
   }
 }
 
-const player = new Pixels(S * 4, S * 4);
+const player = new Pixels(S * 4, S * 4 * LOOKS.length);
 const steps = [0, 1, 0, -1];
-for (let col = 0; col < 4; col++) {
-  const s = steps[col];
-  const frames = [
-    { row: 0, draw: (p) => drawFront(p, s, false) },
-    { row: 1, draw: (p) => drawSide(p, s), flip: false },
-    { row: 2, draw: (p) => drawSide(p, s), flip: true },
-    { row: 3, draw: (p) => drawFront(p, s, true) },
-  ];
-  for (const f of frames) {
-    const p = new Pixels(S, S);
-    f.draw(p);
-    // 걸을 때 몸이 1px 올라감 (프레임 맨 윗줄은 비어 있어서 옆 칸을 침범하지 않음)
-    const bob = s === 0 ? 0 : -1;
-    player.blit(p, col * S, f.row * S + bob, { flipX: !!f.flip });
+LOOKS.forEach((look, li) => {
+  Object.assign(P, look);
+  for (let col = 0; col < 4; col++) {
+    const s = steps[col];
+    const frames = [
+      { row: 0, draw: (p) => drawFront(p, s, false) },
+      { row: 1, draw: (p) => drawSide(p, s), flip: false },
+      { row: 2, draw: (p) => drawSide(p, s), flip: true },
+      { row: 3, draw: (p) => drawFront(p, s, true) },
+    ];
+    for (const f of frames) {
+      const p = new Pixels(S, S);
+      f.draw(p);
+      // 걸을 때 몸이 1px 올라감 (프레임 맨 윗줄은 비어 있어서 옆 칸을 침범하지 않음)
+      const bob = s === 0 ? 0 : -1;
+      player.blit(p, col * S, (li * 4 + f.row) * S + bob, { flipX: !!f.flip });
+    }
   }
-}
-for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) player.outline(c * S, r * S, S, S, P.eye);
+});
+for (let r = 0; r < 4 * LOOKS.length; r++)
+  for (let c = 0; c < 4; c++) player.outline(c * S, r * S, S, S, P.eye);
 
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, 'tiles.png'), sheet.toPng());
