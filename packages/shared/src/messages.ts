@@ -114,6 +114,18 @@ export const MESSAGE = {
   bagQuest: 'bagQuest',
   /** 클라이언트 → 서버: 플레이테스트 의견 (FeedbackMessage). 서버가 notice로 답함 */
   feedback: 'feedback',
+  /** C→S: 우편함 열기 (받은 편지를 모두 읽음으로). 서버가 mail로 답함 */
+  mailOpen: 'mailOpen',
+  /** C→S: 편지 보내기 (MailSendMessage) */
+  mailSend: 'mailSend',
+  /** C→S: 편지에 든 물건·골드 받기 (MailClaimMessage) */
+  mailClaim: 'mailClaim',
+  /** C→S: 편지 지우기 (MailDeleteMessage, 받을 것이 남았으면 거부) */
+  mailDelete: 'mailDelete',
+  /** S→C: 받은 편지 목록 (MailMessage) */
+  mail: 'mail',
+  /** S→C: 안 읽은 편지 수 (MailboxMessage). 접속할 때와 새 편지가 왔을 때 */
+  mailbox: 'mailbox',
 } as const;
 
 /** 고른 칸의 아이템(도구·씨앗)으로 대상 칸에 행동. 다 자란 작물은 무엇을 들고 있든 수확 */
@@ -466,4 +478,47 @@ export interface FeedbackMessage {
   text: string;
   /** 브라우저·화면 크기·fps (버그 재현용, 200자까지) */
   client?: string;
+}
+
+/** 받은 편지 하나 */
+export interface MailInfo {
+  id: number;
+  from: string;
+  text: string;
+  itemId?: string;
+  quantity: number;
+  gold: number;
+  /** 보낸 시각 (ms) */
+  sentAt: number;
+  /** 물건·골드를 받았음 */
+  claimed: boolean;
+}
+
+/** 편지 보내기. 물건은 가방 slot에서 quantity개, 골드는 gold (둘 다 없어도 됨) */
+export interface MailSendMessage {
+  req: string;
+  to: string;
+  text: string;
+  slot?: number;
+  quantity?: number;
+  gold?: number;
+}
+
+export interface MailClaimMessage {
+  req: string;
+  id: number;
+}
+
+export interface MailDeleteMessage {
+  id: number;
+}
+
+/** 받은 편지 (최근 것부터). sent: 내가 보낸 편지가 저장됨 (쓰던 편지 비우기) */
+export interface MailMessage {
+  letters?: MailInfo[];
+  sent?: boolean;
+}
+
+export interface MailboxMessage {
+  unread: number;
 }

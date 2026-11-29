@@ -10,7 +10,13 @@ import { TownBoard } from './townBoard.ts';
 import { FarmEvents } from './farms.ts';
 import type { Store } from './store.ts';
 import { WorldClock } from './worldClock.ts';
-import { FeedbackLimiter, TOWN_PROJECTS, scaleProjects, type WelcomeMessage } from '@mmo/shared';
+import {
+  FeedbackLimiter,
+  MailLimiter,
+  TOWN_PROJECTS,
+  scaleProjects,
+  type WelcomeMessage,
+} from '@mmo/shared';
 
 export interface AppOptions {
   worldEpochMs: number;
@@ -62,6 +68,8 @@ export function createGameServer(options: AppOptions) {
     rand: options.rand ?? Math.random,
     saveIntervalMs: options.saveIntervalMs,
     feedback: new FeedbackLimiter(),
+    mail: new MailLimiter(),
+    mailClaims: new Set<number>(),
     version: options.version ?? 'dev',
   };
   const server = defineServer({

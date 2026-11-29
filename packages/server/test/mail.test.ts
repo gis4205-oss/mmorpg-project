@@ -1,0 +1,228 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { Client, type Room } from '@colyseus/sdk';
+import {
+  MAIL_POSTAGE,
+  MESSAGE,
+  addItem,
+  countItem,
+  emptyBag,
+  emptyInventory,
+  emptySkills,
+  tileCenter,
+  type Inventory,
+  type InventoryMessage,
+  type InventoryUpdateMessage,
+  type MailInfo,
+  type MailMessage,
+  type MailboxMessage,
+  type NoticeMessage,
+} from '@mmo/shared';
+import type { MemoryStore } from '../src/store.ts';
+import { bootTestServer } from './helpers.ts';
+
+const PORT = 2615;
+const AT_MAILBOX = { map: 'town', ...tileCenter({ tileX: 25, tileY: 17 }) };
+const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
+
+type Booted = Awaited<ReturnType<typeof bootTestServer>>;
+type User = Awaited<ReturnType<Booted['makeUser']>>;
+
+interface Session {
+  room: Room;
+  slots: Inventory;
+  gold: number;
+  letters: MailInfo[] | null;
+  unread: number | null;
+  sent: number;
+  notices: NoticeMessage[];
+}
+
+describe('우편함', () => {
+  let t: Booted;
+  let req = 0;
+  let n = 0;
+
+  beforeAll(async () => {
+    t = await bootTestServer(PORT);
+  });
+  afterAll(async () => {
+    await t.colyseus.shutdown();
+  });
+
+  async function user(items: [string, number][], gold: number, at = AT_MAILBOX) {
+    const u = await t.makeUser(`ml${++n}`, at);
+    let inventory = emptyInventory();
+    for (const [id, q] of items) inventory = addItem(inventory, id, q).inventory;
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        gold,
+        inventoryReady: true,
+        inventory,
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: [],
+        bag: emptyBag(),
+      },
+      [],
+    );
+    return u;
+  }
+
+  async function join(u: User): Promise<Session> {
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const room = await sdk.joinOrCreate('town', {});
+    const s: Session = {
+      room,
+      slots: [],
+      gold: 0,
+      letters: null,
+      unread: null,
+      sent: 0,
+      notices: [],
+    };
+    for (const type of [MESSAGE.clock, MESSAGE.skills, MESSAGE.gathered, MESSAGE.projects])
+      room.onMessage(type, () => {});
+    room.onMessage(MESSAGE.inventory, (m: InventoryMessage) => {
+      s.slots = [...m.slots];
+      s.gold = m.gold;
+    });
+    room.onMessage(MESSAGE.inventoryUpdate, (m: InventoryUpdateMessage) => {
+      for (const [i, slot] of m.slots ?? []) s.slots[i] = slot;
+      if (m.gold !== undefined) s.gold = m.gold;
+    });
+    room.onMessage(MESSAGE.mail, (m: MailMessage) => {
+      if (m.letters) s.letters = m.letters;
+      if (m.sent) s.sent++;
+    });
+    room.onMessage(MESSAGE.mailbox, (m: MailboxMessage) => (s.unread = m.unread));
+    room.onMessage(MESSAGE.notice, (m: NoticeMessage) => s.notices.push(m));
+    room.send(MESSAGE.inventory);
+    await vi.waitFor(() => expect(s.unread).not.toBeNull());
+    return s;
+  }
+
+  const slotOf = (s: Session, id: string) => s.slots.findIndex((x) => x?.itemId === id);
+  const last = (s: Session) => s.notices.at(-1)?.text ?? '';
+  const mails = () => (t.store as MemoryStore).mail;
+
+  it('접속하지 않은 사람에게 물건·골드를 넣어 보내고, 다음 접속 때 받음 (한 번만)', async () => {
+    const a = await user([['wild_berry', 8]], 500);
+    const b = await user([], 0);
+    const sa = await join(a);
+    sa.room.send(MESSAGE.mailSend, {
+      req: `m${++req}`,
+      to: b.character.name.toUpperCase(),
+      text: '산딸기 나눠요!',
+      slot: slotOf(sa, 'wild_berry'),
+      quantity: 5,
+      gold: 100,
+    });
+    await vi.waitFor(() => expect(sa.sent).toBe(1));
+    expect(sa.gold).toBe(500 - MAIL_POSTAGE - 100);
+    expect(countItem(sa.slots, 'wild_berry')).toBe(3);
+    expect(last(sa)).toContain('보냈어요');
+    const logs = await t.store.goldLogs(a.character.id);
+    expect(logs.at(-1)).toMatchObject({ reason: 'mail', delta: -110 });
+
+    const sb = await join(b);
+    expect(sb.unread).toBe(1);
+    sb.room.send(MESSAGE.mailOpen);
+    await vi.waitFor(() => expect(sb.letters).toHaveLength(1));
+    expect(sb.unread).toBe(0);
+    const letter = sb.letters![0]!;
+    expect(letter).toMatchObject({ from: a.character.name, text: '산딸기 나눠요!', gold: 100 });
+    // 받을 것이 남았으면 지울 수 없음
+    sb.room.send(MESSAGE.mailDelete, { id: letter.id });
+    await wait();
+    expect(last(sb)).toContain('받은 뒤에');
+    // 같은 편지를 두 번 받으려 해도 한 번만
+    sb.room.send(MESSAGE.mailClaim, { req: `m${++req}`, id: letter.id });
+    sb.room.send(MESSAGE.mailClaim, { req: `m${++req}`, id: letter.id });
+    await vi.waitFor(() => expect(sb.letters?.[0]?.claimed).toBe(true));
+    await wait();
+    expect(countItem(sb.slots, 'wild_berry')).toBe(5);
+    expect(sb.gold).toBe(100);
+    sb.room.send(MESSAGE.mailClaim, { req: `m${++req}`, id: letter.id });
+    await wait();
+    expect(last(sb)).toContain('받을 것이 없는');
+    expect(countItem(sb.slots, 'wild_berry')).toBe(5);
+    // 받은 뒤에는 지울 수 있음
+    sb.room.send(MESSAGE.mailDelete, { id: letter.id });
+    await vi.waitFor(() => expect(sb.letters).toHaveLength(0));
+    const eco = await t.store.loadEconomy(b.character.id);
+    expect(countItem(eco.inventory, 'wild_berry')).toBe(5);
+    expect(eco.gold).toBe(100);
+    await sa.room.leave();
+    await sb.room.leave();
+  });
+
+  it('접속해 있으면 깃발 알림이 바로 오고, 가방이 차 있으면 받지 못함 (편지는 그대로)', async () => {
+    const a = await user([['stone', 3]], 100);
+    const full: [string, number][] = Array.from({ length: 24 }, (_, i) => [
+      i % 2 ? 'wood' : 'pinecone',
+      99,
+    ]);
+    const b = await user(full, 0);
+    const sa = await join(a);
+    const sb = await join(b);
+    expect(sb.unread).toBe(0);
+    sa.room.send(MESSAGE.mailSend, {
+      req: `m${++req}`,
+      to: b.character.name,
+      text: '돌 받아',
+      slot: slotOf(sa, 'stone'),
+      quantity: 3,
+    });
+    await vi.waitFor(() => expect(sb.unread).toBe(1));
+    sb.room.send(MESSAGE.mailOpen);
+    await vi.waitFor(() => expect(sb.letters).toHaveLength(1));
+    sb.room.send(MESSAGE.mailClaim, { req: `m${++req}`, id: sb.letters![0]!.id });
+    await wait();
+    expect(last(sb)).toContain('자리가 없어요');
+    expect(mails().find((m) => m.id === sb.letters![0]!.id)?.claimedAt).toBeNull();
+    await sa.room.leave();
+    await sb.room.leave();
+  });
+
+  it('보낼 수 없는 경우: 도구, 골드 부족, 나 자신, 없는 이름, 우편함에서 멀리', async () => {
+    const other = await user([], 0);
+    // 보내기 간격 제한은 계정별이라 경우마다 다른 사람이 보냄
+    const tryOnce = async (items: [string, number][], gold: number, m: object, at = AT_MAILBOX) => {
+      const s = await join(await user(items, gold, at));
+      s.room.send(MESSAGE.mailSend, { req: `m${++req}`, text: '안녕', ...m });
+      await vi.waitFor(() => expect(last(s)).not.toBe(''));
+      await s.room.leave();
+      return { text: last(s), gold: s.gold, slots: s.slots };
+    };
+    const before = mails().length;
+    const tool = await tryOnce([['hoe', 1]], 500, {
+      to: other.character.name,
+      slot: 0,
+      quantity: 1,
+    });
+    expect(tool.text).toContain('도구');
+    expect(tool.gold).toBe(500);
+    const poor = await tryOnce([], 5, { to: other.character.name });
+    expect(poor.text).toContain('골드가 모자라요');
+    const ghost = await tryOnce([], 500, { to: '없는사람' });
+    expect(ghost.text).toContain('없어요');
+    const far = await tryOnce(
+      [],
+      500,
+      { to: other.character.name },
+      { map: 'town', ...tileCenter({ tileX: 40, tileY: 30 }) },
+    );
+    expect(far.text).toContain('우편함 가까이');
+    expect(mails()).toHaveLength(before);
+
+    const me = await user([], 500);
+    const sm = await join(me);
+    sm.room.send(MESSAGE.mailSend, { req: `m${++req}`, to: me.character.name, text: '나야' });
+    await vi.waitFor(() => expect(last(sm)).toContain('나에게는'));
+    await sm.room.leave();
+  });
+});

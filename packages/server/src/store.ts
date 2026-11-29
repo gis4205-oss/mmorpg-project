@@ -53,7 +53,17 @@ export interface ShippingRecord {
 }
 
 export interface GoldLogEntry {
-  reason: 'start' | 'buy' | 'sell' | 'ship' | 'trade' | 'gift' | 'project' | 'upgrade' | 'expand';
+  reason:
+    | 'start'
+    | 'buy'
+    | 'sell'
+    | 'ship'
+    | 'trade'
+    | 'gift'
+    | 'project'
+    | 'upgrade'
+    | 'expand'
+    | 'mail';
   delta: number;
   balance: number;
   detail?: string;
@@ -135,6 +145,24 @@ export interface ContributionSave {
   completeProject?: boolean;
 }
 
+/** 새 편지 */
+export interface MailNew {
+  toCharacterId: string;
+  fromCharacterId: string;
+  fromName: string;
+  text: string;
+  itemId?: string;
+  quantity: number;
+  gold: number;
+}
+
+export interface MailRecord extends MailNew {
+  id: number;
+  createdAt: Date;
+  readAt: Date | null;
+  claimedAt: Date | null;
+}
+
 /** 플레이테스트 의견 한 개 */
 export interface FeedbackRecord {
   accountId: string;
@@ -204,6 +232,19 @@ export interface Store {
   loadTownProjects(): Promise<TownProjectsRecord>;
   /** 기여 한 번 = 기여 합계 + 기여한 사람의 골드·가방 + (달성이면) 달성 기록을 한 트랜잭션으로 */
   saveContribution(c: ContributionSave, economy: EconomySave): Promise<void>;
+  /** 편지 보내기 = 편지 + 보낸 사람의 골드·가방을 한 트랜잭션으로 */
+  sendMail(mail: MailNew, sender: EconomySave): Promise<void>;
+  /** 받은 편지 (최근 것부터). markRead면 안 읽은 편지를 읽음으로 */
+  listMail(characterId: string, markRead?: boolean): Promise<MailRecord[]>;
+  countMail(characterId: string): Promise<{ total: number; unread: number }>;
+  getMail(id: number, characterId: string): Promise<MailRecord | null>;
+  /**
+   * 받기 = 받음 표시 + 받는 사람의 골드·가방을 한 트랜잭션으로.
+   * 이미 받았으면(또는 내 편지가 아니면) 아무것도 저장하지 않고 false
+   */
+  claimMail(id: number, characterId: string, receiver: EconomySave): Promise<boolean>;
+  /** 받을 것이 남지 않은 내 편지만 지움 */
+  deleteMail(id: number, characterId: string): Promise<boolean>;
   /** 플레이테스트 의견 저장 */
   addFeedback(f: FeedbackRecord): Promise<void>;
   /** 이 시각 이후 의견 (오래된 것부터) */
@@ -307,6 +348,60 @@ export class MemoryStore implements Store {
     if (!withDecor) next.decor = structuredClone(this.economies.get(characterId)?.decor ?? []);
     this.economies.set(characterId, next);
     this.logs.set(characterId, [...(this.logs.get(characterId) ?? []), ...logs]);
+  }
+
+  mail: MailRecord[] = [];
+
+  async sendMail(mail: MailNew, sender: EconomySave) {
+    await this.saveEconomy(sender.characterId, sender.economy, sender.logs, sender.withDecor);
+    this.mail.push({
+      ...mail,
+      id: this.mail.length + 1,
+      createdAt: new Date(),
+      readAt: null,
+      claimedAt: null,
+    });
+  }
+
+  async listMail(characterId: string, markRead = false) {
+    const mine = this.mail.filter((m) => m.toCharacterId === characterId).reverse();
+    if (markRead) for (const m of mine) m.readAt ??= new Date();
+    return mine.map((m) => ({ ...m }));
+  }
+
+  async countMail(characterId: string) {
+    const mine = this.mail.filter((m) => m.toCharacterId === characterId);
+    return { total: mine.length, unread: mine.filter((m) => !m.readAt).length };
+  }
+
+  async getMail(id: number, characterId: string) {
+    const m = this.mail.find((x) => x.id === id && x.toCharacterId === characterId);
+    return m ? { ...m } : null;
+  }
+
+  async claimMail(id: number, characterId: string, receiver: EconomySave) {
+    const m = this.mail.find((x) => x.id === id && x.toCharacterId === characterId);
+    if (!m || m.claimedAt) return false;
+    m.claimedAt = new Date();
+    await this.saveEconomy(
+      receiver.characterId,
+      receiver.economy,
+      receiver.logs,
+      receiver.withDecor,
+    );
+    return true;
+  }
+
+  async deleteMail(id: number, characterId: string) {
+    const i = this.mail.findIndex(
+      (x) =>
+        x.id === id &&
+        x.toCharacterId === characterId &&
+        (x.claimedAt || (!x.itemId && x.gold === 0)),
+    );
+    if (i < 0) return false;
+    this.mail.splice(i, 1);
+    return true;
   }
 
   feedback: FeedbackEntry[] = [];

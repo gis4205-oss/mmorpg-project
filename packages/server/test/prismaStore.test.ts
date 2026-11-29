@@ -438,4 +438,62 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
     ).toBe(false);
     await db!.feedback.deleteMany({ where: { accountId: `fb-${tag}` } });
   });
+
+  it('우편함: 보내기와 받기를 가방과 한 트랜잭션으로, 두 번 받기는 거부', async () => {
+    const mk = async (k: string) => {
+      const acc = await store.createAccount(`${k}${tag}`, 'x');
+      created.push(acc.id);
+      return store.createCharacter({
+        accountId: acc.id,
+        name: `${k.toUpperCase()}${tag}`,
+        look: 0,
+        currentMap: 'town',
+        x: 0,
+        y: 0,
+        facing: 'down',
+        energy: 150,
+        energyDay: -1,
+        water: 40,
+      });
+    };
+    const a = await mk('ma');
+    const b = await mk('mb');
+    const ea = await store.loadEconomy(a.id);
+    await store.sendMail(
+      {
+        toCharacterId: b.id,
+        fromCharacterId: a.id,
+        fromName: a.name,
+        text: '안녕',
+        itemId: 'wood',
+        quantity: 3,
+        gold: 20,
+      },
+      {
+        characterId: a.id,
+        economy: { ...ea, gold: 70 },
+        logs: [{ reason: 'mail', delta: -30, balance: 70 }],
+      },
+    );
+    expect((await store.loadEconomy(a.id)).gold).toBe(70);
+    expect(await store.countMail(b.id)).toEqual({ total: 1, unread: 1 });
+    const [m] = await store.listMail(b.id, true);
+    expect(m).toMatchObject({ fromName: a.name, itemId: 'wood', quantity: 3, gold: 20 });
+    expect(await store.countMail(b.id)).toEqual({ total: 1, unread: 0 });
+    expect(await store.deleteMail(m!.id, b.id)).toBe(false);
+
+    const eb = await store.loadEconomy(b.id);
+    const save = (gold: number) => ({
+      characterId: b.id,
+      economy: { ...eb, gold },
+      logs: [{ reason: 'mail' as const, delta: 20, balance: gold }],
+    });
+    expect(await store.claimMail(m!.id, b.id, save(20))).toBe(true);
+    // 두 번째 받기: 아무것도 저장하지 않음 (골드가 그대로 20)
+    expect(await store.claimMail(m!.id, b.id, save(40))).toBe(false);
+    expect((await store.loadEconomy(b.id)).gold).toBe(20);
+    expect(await store.claimMail(m!.id, a.id, save(40))).toBe(false);
+    expect(await store.deleteMail(m!.id, b.id)).toBe(true);
+    expect(await store.countMail(b.id)).toEqual({ total: 0, unread: 0 });
+  });
 });

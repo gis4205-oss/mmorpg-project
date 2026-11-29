@@ -20,8 +20,16 @@ import {
   type PositionUpdate,
   type Store,
   type FeedbackEntry,
+  type MailNew,
+  type MailRecord,
   type FeedbackRecord,
 } from './store.ts';
+
+/** 일반 클라이언트와 트랜잭션 안의 클라이언트 둘 다 */
+type Tx = Prisma.TransactionClient;
+
+type MailRow = Omit<MailRecord, 'itemId'> & { itemId: string | null };
+const toMail = (r: MailRow): MailRecord => ({ ...r, itemId: r.itemId ?? undefined });
 
 /** Prisma 고유 제약 위반(P2002)을 DuplicateError로 바꿈 */
 function rethrowDuplicate(err: unknown, field: DuplicateError['field']): never {
@@ -182,12 +190,12 @@ export class PrismaStore implements Store {
     );
   }
 
-  private economyOps(characterId: string, e: Economy, logs: GoldLogEntry[]) {
+  private economyOps(characterId: string, e: Economy, logs: GoldLogEntry[], db: Tx = this.db) {
     const slots = e.inventory.flatMap((s, slotIndex) =>
       s ? [{ characterId, slotIndex, itemId: s.itemId, quantity: s.quantity }] : [],
     );
     return [
-      this.db.character.update({
+      db.character.update({
         where: { id: characterId },
         data: {
           gold: e.gold,
@@ -203,23 +211,23 @@ export class PrismaStore implements Store {
           bagProgress: e.bag.progress,
         },
       }),
-      this.db.gatheredPoint.deleteMany({ where: { characterId } }),
-      this.db.gatheredPoint.createMany({
+      db.gatheredPoint.deleteMany({ where: { characterId } }),
+      db.gatheredPoint.createMany({
         data: Object.entries(e.gathered).map(([pointKey, day]) => ({ characterId, pointKey, day })),
       }),
-      this.db.inventorySlot.deleteMany({ where: { characterId } }),
-      this.db.inventorySlot.createMany({ data: slots }),
-      this.db.shippingItem.deleteMany({ where: { characterId } }),
-      this.db.shippingItem.createMany({ data: e.shipping.map((s) => ({ characterId, ...s })) }),
-      this.db.goldLog.createMany({ data: logs.map((l) => ({ characterId, ...l })) }),
+      db.inventorySlot.deleteMany({ where: { characterId } }),
+      db.inventorySlot.createMany({ data: slots }),
+      db.shippingItem.deleteMany({ where: { characterId } }),
+      db.shippingItem.createMany({ data: e.shipping.map((s) => ({ characterId, ...s })) }),
+      db.goldLog.createMany({ data: logs.map((l) => ({ characterId, ...l })) }),
     ];
   }
 
   /** 꾸미기·상자 전부를 이 내용으로 (수백 개 이하) */
-  private decorOps(characterId: string, decor: DecorRecord[]) {
+  private decorOps(characterId: string, decor: DecorRecord[], db: Tx = this.db) {
     return [
-      this.db.farmDecor.deleteMany({ where: { characterId } }),
-      this.db.farmDecor.createMany({
+      db.farmDecor.deleteMany({ where: { characterId } }),
+      db.farmDecor.createMany({
         data: decor.map((d) => ({
           characterId,
           x: d.x,
@@ -322,6 +330,66 @@ export class PrismaStore implements Store {
       }),
       ...this.economyOps(e.characterId, e.economy, e.logs),
     ]);
+  }
+
+  async sendMail(mail: MailNew, s: EconomySave) {
+    await this.db.$transaction([
+      this.db.mail.create({ data: { ...mail, itemId: mail.itemId ?? null } }),
+      ...this.economyOps(s.characterId, s.economy, s.logs),
+      ...(s.withDecor ? this.decorOps(s.characterId, s.economy.decor) : []),
+    ]);
+  }
+
+  async listMail(characterId: string, markRead = false): Promise<MailRecord[]> {
+    const rows = await this.db.mail.findMany({
+      where: { toCharacterId: characterId },
+      orderBy: { id: 'desc' },
+    });
+    if (markRead && rows.some((r) => !r.readAt)) {
+      await this.db.mail.updateMany({
+        where: { toCharacterId: characterId, readAt: null },
+        data: { readAt: new Date() },
+      });
+    }
+    return rows.map(toMail);
+  }
+
+  async countMail(characterId: string) {
+    const [total, unread] = await Promise.all([
+      this.db.mail.count({ where: { toCharacterId: characterId } }),
+      this.db.mail.count({ where: { toCharacterId: characterId, readAt: null } }),
+    ]);
+    return { total, unread };
+  }
+
+  async getMail(id: number, characterId: string) {
+    const r = await this.db.mail.findFirst({ where: { id, toCharacterId: characterId } });
+    return r ? toMail(r) : null;
+  }
+
+  async claimMail(id: number, characterId: string, s: EconomySave) {
+    // 받음 표시가 실제로 바뀐 경우에만 가방을 저장 (두 번 받기 방지). 아니면 되돌림
+    return this.db.$transaction(async (tx) => {
+      const marked = await tx.mail.updateMany({
+        where: { id, toCharacterId: characterId, claimedAt: null },
+        data: { claimedAt: new Date() },
+      });
+      if (marked.count !== 1) return false;
+      for (const op of this.economyOps(s.characterId, s.economy, s.logs, tx)) await op;
+      if (s.withDecor) for (const op of this.decorOps(s.characterId, s.economy.decor, tx)) await op;
+      return true;
+    });
+  }
+
+  async deleteMail(id: number, characterId: string) {
+    const r = await this.db.mail.deleteMany({
+      where: {
+        id,
+        toCharacterId: characterId,
+        OR: [{ claimedAt: { not: null } }, { itemId: null, gold: 0 }],
+      },
+    });
+    return r.count === 1;
   }
 
   async addFeedback(f: FeedbackRecord) {
