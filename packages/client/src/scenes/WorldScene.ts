@@ -16,6 +16,9 @@ import {
   arrivalTile,
   decodeInput,
   emoteIndex,
+  gatherAvailableIn,
+  gatherFrame,
+  gatherKind,
   isWeekend,
   encodeInput,
   groundAt,
@@ -30,6 +33,10 @@ import {
   walkSpeedFor,
   type BuyMessage,
   type ContributeMessage,
+  type GatherHitMessage,
+  type GatheredMessage,
+  type GatherPoint,
+  type SkillsMessage,
   type ProjectsMessage,
   type ClockMessage,
   type EmoteId,
@@ -54,6 +61,7 @@ import { InventoryUI } from '../ui/inventory.ts';
 import { TradePanel, type TradeMode } from '../ui/trade.ts';
 import type { SocialUI } from '../ui/social.ts';
 import { BoardPanel } from '../ui/board.ts';
+import { SkillsPanel } from '../ui/skills.ts';
 
 export interface WorldData {
   map: MapId;
@@ -74,6 +82,7 @@ interface PlayerState {
   moving: boolean;
   seq: number;
   energy: number;
+  energyMax: number;
   water: number;
 }
 
@@ -151,10 +160,18 @@ export class WorldScene extends Phaser.Scene {
   private trade!: TradePanel;
   /** 상호작용 지점 (잡화점 주인·출하함)과 머리 위 "E" 안내 */
   private board!: BoardPanel;
+  private skills!: SkillsPanel;
+  /** 채집 지점 그림 (이름 → 그림), 오늘 이미 채집한 지점 */
+  private nodes = new Map<string, { point: GatherPoint; sprite: Phaser.GameObjects.Sprite }>();
+  private gathered = new Set<string>();
+  /** 깊은숲 문 안내를 너무 자주 띄우지 않게 */
+  private gateNoticeAt = 0;
   /** 마을 의뢰 해금 (market 등) — 장터 노점·떠돌이 상인 표시 */
   private unlocks: string[] = [];
   private market: Phaser.GameObjects.GameObject[] = [];
   private merchant: Phaser.GameObjects.GameObject[] = [];
+  /** 마을 의뢰 3 "광장 꽃밭 가꾸기" 달성 후 광장 화분 */
+  private flowers: Phaser.GameObjects.Image[] = [];
   private spots: {
     mode: TradeMode | 'board';
     tileX: number;
@@ -284,9 +301,12 @@ export class WorldScene extends Phaser.Scene {
       });
     });
     kb.on('keydown-I', () => this.inv.toggleBag());
+    kb.on('keydown-K', () => this.skills.toggle());
     kb.on('keydown-E', () => this.interact());
     // 스페이스·클릭 모두 같은 칸: 내가 서 있는 칸 (테두리로 표시)
     const act = () => {
+      const node = this.gatherTarget();
+      if (node) return this.gather(node);
       const t = this.targetTile();
       this.useTool(t.x, t.y);
     };
@@ -396,7 +416,19 @@ export class WorldScene extends Phaser.Scene {
     this.lastBits = bits;
 
     const portal = portalAt(this.info.portals, this.curr);
-    if (portal) this.travel({ map: portal.targetMap, from: this.mapId, facing: this.facing });
+    if (portal?.targetMap === 'deep_forest' && !this.unlocks.includes('bridge')) {
+      // 다리가 끊겨 있음 (마을 의뢰 2 "숲 다리 수리")
+      const now = performance.now();
+      if (now - this.gateNoticeAt > 4000) {
+        this.gateNoticeAt = now;
+        this.game.events.emit('notice', {
+          text: '다리가 끊겨 있어요. 마을 의뢰 "숲 다리 수리"를 함께 채우면 건널 수 있어요.',
+          kind: 'error',
+        } satisfies NoticeMessage);
+      }
+    } else if (portal) {
+      this.travel({ map: portal.targetMap, from: this.mapId, facing: this.facing });
+    }
   }
 
   private readInput(): MoveInput {
@@ -459,6 +491,7 @@ export class WorldScene extends Phaser.Scene {
     $.onRemove('tiles', (t: FarmTileState) => this.farmView.remove(t.x, t.y));
     const onWorld = () => {
       this.registry.set('world', { day: state.day, weather: state.weather } satisfies WorldStatus);
+      this.refreshNodes();
     };
     $.listen('day', onWorld, true);
     $.listen('weather', onWorld, true);
@@ -490,6 +523,14 @@ export class WorldScene extends Phaser.Scene {
     });
     room.onMessage(MESSAGE.inventory, (m: InventoryMessage) => this.inv.setFull(m));
     room.onMessage(MESSAGE.projects, (m: ProjectsMessage) => this.onProjects(m));
+    room.onMessage(MESSAGE.gathered, (m: GatheredMessage) => this.onGathered(m));
+    room.onMessage(MESSAGE.gatherHit, (m: GatherHitMessage) => this.onGatherHit(m));
+    room.onMessage(MESSAGE.skills, (m: SkillsMessage) => {
+      this.skills.set(m.xp);
+      this.trade.refresh();
+    });
+    room.send(MESSAGE.gathered);
+    room.send(MESSAGE.skills);
     room.send(MESSAGE.projects);
     room.onMessage(MESSAGE.inventoryUpdate, (m: InventoryUpdateMessage) => this.inv.applyUpdate(m));
     // 핸들러를 등록한 뒤 인벤토리를 요청 (입장 직후 서버가 보낸 것은 놓쳤을 수 있음)
@@ -520,19 +561,25 @@ export class WorldScene extends Phaser.Scene {
     this.inv = new InventoryUI((from, to) => this.room?.send(MESSAGE.moveItem, { from, to }));
     this.inv.select((this.registry.get('selectedSlot') as number | undefined) ?? 0);
     const req = () => crypto.randomUUID();
-    this.trade = new TradePanel(this.inv, {
-      buy: (itemId, quantity, merchant) =>
-        this.room?.send(MESSAGE.buy, {
-          req: req(),
-          itemId,
-          quantity,
-          ...(merchant ? { shop: 'merchant' as const } : {}),
-        } satisfies BuyMessage),
-      sell: (slot, quantity) =>
-        this.room?.send(MESSAGE.sell, { req: req(), slot, quantity } satisfies SellMessage),
-      ship: (slot, quantity) =>
-        this.room?.send(MESSAGE.ship, { req: req(), slot, quantity } satisfies SellMessage),
-    });
+    this.trade = new TradePanel(
+      this.inv,
+      {
+        buy: (itemId, quantity, merchant) =>
+          this.room?.send(MESSAGE.buy, {
+            req: req(),
+            itemId,
+            quantity,
+            ...(merchant ? { shop: 'merchant' as const } : {}),
+          } satisfies BuyMessage),
+        sell: (slot, quantity) =>
+          this.room?.send(MESSAGE.sell, { req: req(), slot, quantity } satisfies SellMessage),
+        ship: (slot, quantity) =>
+          this.room?.send(MESSAGE.ship, { req: req(), slot, quantity } satisfies SellMessage),
+      },
+      () => this.skills?.xp.farming ?? 0,
+    );
+    this.skills = new SkillsPanel();
+    this.createNodes();
     this.board = new BoardPanel(this.inv, (slot, quantity) =>
       this.room?.send(MESSAGE.contribute, {
         req: req(),
@@ -549,6 +596,7 @@ export class WorldScene extends Phaser.Scene {
       this.inv.destroy();
       this.trade.destroy();
       this.board.destroy();
+      this.skills.destroy();
     });
 
     this.spots = [];
@@ -589,6 +637,25 @@ export class WorldScene extends Phaser.Scene {
           .setDepth(100000)
           .setVisible(false),
       );
+    }
+    this.flowers = [];
+    if (this.mapId === 'town') {
+      for (const [x, y] of [
+        [23, 14],
+        [36, 14],
+        [23, 25],
+        [36, 25],
+        [27, 16],
+        [32, 16],
+        [26, 21],
+        [33, 21],
+      ]) {
+        const c = tileCenter({ tileX: x!, tileY: y! });
+        // tiles.png 29번(화분) = 프레임 28
+        this.flowers.push(
+          this.add.image(c.x, c.y, 'tilesheet', 28).setDepth(c.y).setVisible(false),
+        );
+      }
     }
     const trader = this.info.points.npc_merchant;
     if (trader) {
@@ -655,6 +722,8 @@ export class WorldScene extends Phaser.Scene {
     const here = this.merchantHere();
     for (const o of this.market) (o as Phaser.GameObjects.Image).setVisible(open);
     for (const o of this.merchant) (o as Phaser.GameObjects.Image).setVisible(here);
+    const bloom = this.unlocks.includes('flowers');
+    for (const o of this.flowers) o.setVisible(bloom);
   }
 
   /** 게시판 내용 (기여가 생기면 서버가 모두에게 보냄) */
@@ -665,7 +734,7 @@ export class WorldScene extends Phaser.Scene {
 
   private updateMe(p: PlayerState) {
     this.energy = p.energy;
-    this.inv.setMe(p.energy, p.water);
+    this.inv.setMe(p.energy, p.water, p.energyMax || 150);
     const prev = this.registry.get('me') as MeStatus | undefined;
     if (prev?.energy !== p.energy || prev?.water !== p.water) {
       this.registry.set('me', { energy: p.energy, water: p.water } satisfies MeStatus);
@@ -702,13 +771,86 @@ export class WorldScene extends Phaser.Scene {
     return water ? front : this.myTile();
   }
 
-  /** 농장에서 도구가 닿을 칸을 테두리로 표시 */
+  /** 도구가 닿을 칸을 테두리로 표시 (농장, 또는 채집할 수 있는 지점 앞) */
   private updateTarget() {
-    const show = this.mapId === 'farm' && this.ready && !this.leaving;
+    const node = this.ready && !this.leaving ? this.gatherTarget() : undefined;
+    const show = (this.mapId === 'farm' || !!node) && this.ready && !this.leaving;
     this.target.setVisible(show);
     if (!show) return;
-    const t = this.targetTile();
+    const t = node ? { x: node.tileX, y: node.tileY } : this.targetTile();
     this.target.setPosition(t.x * TILE_SIZE + TILE_SIZE / 2, t.y * TILE_SIZE + TILE_SIZE / 2);
+  }
+
+  // ── 채집 ───────────────────────────────────────────────
+
+  /** 채집 지점 그림 (플레이어마다 따로: 내가 오늘 채집했으면 그루터기·숨김) */
+  private createNodes() {
+    this.nodes = new Map();
+    this.gathered = new Set();
+    for (const point of this.info.gather) {
+      const kind = gatherKind(point.kind);
+      if (!kind) continue;
+      const c = tileCenter(point);
+      const sprite = this.add
+        .sprite(c.x, c.y + TILE_SIZE / 2, 'nodes', kind.frame)
+        .setOrigin(0.5, 1)
+        .setDepth(c.y + 7);
+      this.nodes.set(point.id, { point, sprite });
+    }
+    this.refreshNodes();
+  }
+
+  private refreshNodes() {
+    const season = this.gameTime().season;
+    for (const [id, { point, sprite }] of this.nodes) {
+      const kind = gatherKind(point.kind)!;
+      const done = this.gathered.has(id);
+      const empty = done || !gatherAvailableIn(kind, season);
+      if (empty && kind.emptyFrame === undefined) sprite.setVisible(false);
+      else sprite.setVisible(true).setFrame(empty ? kind.emptyFrame! : gatherFrame(kind, season));
+    }
+  }
+
+  /** 지금 채집할 수 있는 지점: 바라보는 칸 먼저, 그다음 서 있는 칸 */
+  private gatherTarget(): GatherPoint | undefined {
+    if (this.nodes.size === 0) return undefined;
+    const season = this.gameTime().season;
+    const ok = (t: { x: number; y: number }) =>
+      [...this.nodes.values()].find(
+        ({ point }) =>
+          point.tileX === t.x &&
+          point.tileY === t.y &&
+          !this.gathered.has(point.id) &&
+          gatherAvailableIn(gatherKind(point.kind)!, season),
+      )?.point;
+    return ok(this.facingTile()) ?? ok(this.myTile());
+  }
+
+  private gather(point: GatherPoint) {
+    if (!this.room || this.leaving) return;
+    const now = performance.now();
+    if (now - this.lastToolAt < TOOL_COOLDOWN_MS) return;
+    this.lastToolAt = now;
+    this.room.send(MESSAGE.gather, { pointId: point.id, slot: this.inv.selected });
+  }
+
+  private onGathered(m: GatheredMessage) {
+    if (m.reset) this.gathered = new Set(m.pointIds);
+    else for (const id of m.pointIds) this.gathered.add(id);
+    this.refreshNodes();
+  }
+
+  /** 도끼·곡괭이로 한 번 침: 살짝 흔들기 */
+  private onGatherHit(m: GatherHitMessage) {
+    const node = this.nodes.get(m.pointId);
+    if (!node) return;
+    this.tweens.add({
+      targets: node.sprite,
+      x: node.sprite.x + 1,
+      duration: 40,
+      yoyo: true,
+      repeat: 2,
+    });
   }
 
   /** 도구 사용 요청. 결과(칸·기력)는 서버 상태로 돌아옴 */

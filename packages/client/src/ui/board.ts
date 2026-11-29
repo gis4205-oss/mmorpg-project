@@ -123,7 +123,7 @@ export class BoardPanel {
       mine.className = 'board-mine';
       mine.textContent = g.available
         ? `내 기여 ${d.mine[i] ?? 0}`
-        : '이 재료는 채집이 생기면(다음 업데이트) 모을 수 있어요.';
+        : '이 재료는 다음 업데이트(낚시)에서 모을 수 있어요.';
       row.append(label, bar, mine);
       box.append(row);
     });

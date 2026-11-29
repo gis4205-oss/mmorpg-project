@@ -71,10 +71,24 @@ export function readSpawn(objects: TiledObject[]): TilePoint {
 export function readPoints(objects: TiledObject[]): Record<string, TilePoint> {
   const points: Record<string, TilePoint> = {};
   for (const o of objects) {
-    if (o.name === 'spawn' || prop(o, 'target_map') !== undefined) continue;
+    if (o.name === 'spawn' || o.type === 'gather' || prop(o, 'target_map') !== undefined) continue;
     points[o.name] = { tileX: Math.floor(o.x / TILE_SIZE), tileY: Math.floor(o.y / TILE_SIZE) };
   }
   return points;
+}
+
+/** 채집 지점 (type gather, kind 속성) */
+export function readGatherPoints(
+  objects: TiledObject[],
+): { id: string; kind: string; tileX: number; tileY: number }[] {
+  return objects.flatMap((o) => {
+    if (o.type !== 'gather') return [];
+    const kind = prop(o, 'kind');
+    if (typeof kind !== 'string') throw new Error(`채집 지점 "${o.name}"에 kind가 없음`);
+    return [
+      { id: o.name, kind, tileX: Math.floor(o.x / TILE_SIZE), tileY: Math.floor(o.y / TILE_SIZE) },
+    ];
+  });
 }
 
 /** 창 크기에 맞는 정수 배율 (기준 480 × 270을 최대한 크게, 최소 1) */

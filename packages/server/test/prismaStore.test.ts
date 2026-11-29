@@ -1,3 +1,4 @@
+import { emptySkills } from '@mmo/shared';
 // 실제 PostgreSQL로 PrismaStore 확인. DATABASE_URL에 연결되지 않으면 건너뜀
 // (로컬: pnpm db:up 후 실행, CI: postgres 서비스 사용)
 import { afterAll, describe, expect, it } from 'vitest';
@@ -108,9 +109,18 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
     } | null)[];
     inventory[0] = { itemId: 'hoe', quantity: 1 };
     inventory[5] = { itemId: 'spinach_seed', quantity: 12 };
-    await store.saveEconomy(c.id, { gold: 500, inventoryReady: true, inventory, shipping: [] }, [
-      { reason: 'start', delta: 500, balance: 500 },
-    ]);
+    await store.saveEconomy(
+      c.id,
+      {
+        gold: 500,
+        inventoryReady: true,
+        inventory,
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+      },
+      [{ reason: 'start', delta: 500, balance: 500 }],
+    );
     await store.saveEconomy(
       c.id,
       {
@@ -118,6 +128,8 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
         inventoryReady: true,
         inventory,
         shipping: [{ itemId: 'spinach', quantity: 3, day: 9 }],
+        skills: emptySkills(),
+        gathered: {},
       },
       [{ reason: 'buy', delta: -40, balance: 460, detail: 'spinach_seed x2' }],
     );
@@ -190,12 +202,26 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
     await store.saveEconomies([
       {
         characterId: a.ch.id,
-        economy: { gold: 10, inventoryReady: true, inventory: inv(null), shipping: [] },
+        economy: {
+          gold: 10,
+          inventoryReady: true,
+          inventory: inv(null),
+          shipping: [],
+          skills: emptySkills(),
+          gathered: {},
+        },
         logs: [{ reason: 'trade', delta: 10, balance: 10 }],
       },
       {
         characterId: b.ch.id,
-        economy: { gold: 0, inventoryReady: true, inventory: inv('potato'), shipping: [] },
+        economy: {
+          gold: 0,
+          inventoryReady: true,
+          inventory: inv('potato'),
+          shipping: [],
+          skills: emptySkills(),
+          gathered: {},
+        },
         logs: [],
       },
     ]);
@@ -225,7 +251,14 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
     const inventory = Array.from({ length: 24 }, () => null);
     const economy = (gold: number) => ({
       characterId: ch.id,
-      economy: { gold, inventoryReady: true, inventory, shipping: [] },
+      economy: {
+        gold,
+        inventoryReady: true,
+        inventory,
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+      },
       logs: [{ reason: 'project' as const, delta: 10, balance: gold }],
     });
     await store.saveContribution(
@@ -242,5 +275,37 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
       { projectId, characterId: ch.id, name: ch.name, goalIndex: 0, amount: 5 },
     ]);
     expect((await store.loadEconomy(ch.id)).gold).toBe(20);
+  });
+
+  it('숙련도 XP와 오늘 채집한 지점을 경제와 함께 저장', async () => {
+    const acc = await store.createAccount(`s${tag}`, 'x');
+    created.push(acc.id);
+    const ch = await store.createCharacter({
+      accountId: acc.id,
+      name: `S${tag}`,
+      look: 0,
+      currentMap: 'town',
+      x: 0,
+      y: 0,
+      facing: 'down',
+      energy: 150,
+      energyDay: -1,
+      water: 40,
+    });
+    const before = await store.loadEconomy(ch.id);
+    expect(before.skills).toEqual(emptySkills());
+    expect(before.gathered).toEqual({});
+    await store.saveEconomy(
+      ch.id,
+      {
+        ...before,
+        skills: { farming: 120, foraging: 30, fishing: 0, cooking: 5 },
+        gathered: { 'forest:g1': 7, 'hill:g3': 7 },
+      },
+      [],
+    );
+    const after = await store.loadEconomy(ch.id);
+    expect(after.skills).toEqual({ farming: 120, foraging: 30, fishing: 0, cooking: 5 });
+    expect(after.gathered).toEqual({ 'forest:g1': 7, 'hill:g3': 7 });
   });
 });

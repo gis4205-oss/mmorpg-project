@@ -1,3 +1,4 @@
+import { emptySkills } from '@mmo/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
@@ -62,7 +63,14 @@ describe('마을 의뢰', () => {
     for (const [id, q] of items) inventory = addItem(inventory, id, q).inventory;
     await t.store.saveEconomy(
       u.character.id,
-      { gold: 100, inventoryReady: true, inventory, shipping: [] },
+      {
+        gold: 100,
+        inventoryReady: true,
+        inventory,
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+      },
       [{ reason: 'start', delta: 100, balance: 100 }],
     );
     return u;
@@ -110,7 +118,8 @@ describe('마을 의뢰', () => {
       current: 0,
       available: true,
     });
-    expect(s.board?.projects[1]?.goals[0]?.available).toBe(false); // 나무는 M8부터
+    expect(s.board?.projects[1]?.goals[0]?.available).toBe(true); // 나무는 M8 채집으로
+    expect(s.board?.projects[3]?.goals[2]?.available).toBe(false); // 생선은 낚시(M8-2)부터
     expect(s.board?.unlocks).toEqual([]);
     await s.room.leave();
   });

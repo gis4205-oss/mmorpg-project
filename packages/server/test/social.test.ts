@@ -1,3 +1,4 @@
+import { emptySkills } from '@mmo/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
@@ -69,7 +70,7 @@ describe('소셜: 채팅·친구·농장 방문·거래·선물', () => {
     for (const [id, q] of items) inventory = addItem(inventory, id, q).inventory;
     await t.store.saveEconomy(
       u.character.id,
-      { gold, inventoryReady: true, inventory, shipping: [] },
+      { gold, inventoryReady: true, inventory, shipping: [], skills: emptySkills(), gathered: {} },
       [{ reason: 'start', delta: gold, balance: gold }],
     );
     return u;

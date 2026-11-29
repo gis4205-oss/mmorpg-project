@@ -735,6 +735,244 @@ const props = new Pixels(48, 32);
   p.outline(0, 0, 48, 32, '#1b2430');
 }
 
+// ── 채집물·채집 도구 아이콘: items.png (16×16, 8열 × 2줄) ──
+// 순서 = packages/shared/src/items.ts의 FORAGE 순서, 13 도끼, 14 곡괭이
+const items = new Pixels(S * 8, S * 2);
+const itemIconAt = (i, draw) => {
+  const p = new Pixels(S, S);
+  draw(p);
+  p.outline(0, 0, S, S, '#1b2430');
+  items.blit(p, (i % 8) * S, Math.floor(i / 8) * S);
+};
+const WOOD = '#9a6a3c';
+const WOOD_D = '#6a4428';
+const STONE = '#9aa3ad';
+const STONE_D = '#6b7480';
+// 0 나뭇가지
+itemIconAt(0, (p) => {
+  for (let i = 0; i < 9; i++) p.rect(3 + i, 11 - i, 2, 1, WOOD_D);
+  p.rect(7, 7, 1, 3, WOOD_D);
+  p.rect(8, 9, 3, 1, WOOD_D);
+});
+// 1 나무 (통나무)
+itemIconAt(1, (p) => {
+  p.rect(2, 6, 12, 6, WOOD);
+  p.rect(2, 6, 12, 1, '#b8844f');
+  p.rect(2, 11, 12, 1, WOOD_D);
+  p.circle(12, 9, 3, '#d9b07a');
+  p.circle(12, 9, 1, WOOD_D);
+});
+// 2 산딸기
+itemIconAt(2, (p) => {
+  for (const [x, y] of [
+    [5, 7],
+    [9, 6],
+    [7, 10],
+    [11, 10],
+  ])
+    p.circle(x, y, 2, '#c8324a');
+  p.set(5, 6, '#ff8aa0');
+  p.set(9, 5, '#ff8aa0');
+  p.rect(7, 2, 3, 2, '#5fa84a');
+});
+// 3 숲버섯
+itemIconAt(3, (p) => {
+  p.rect(3, 4, 10, 4, '#b8643c');
+  p.rect(4, 3, 8, 1, '#b8643c');
+  p.set(5, 5, '#f4e9d8');
+  p.set(9, 4, '#f4e9d8');
+  p.rect(6, 8, 4, 6, '#f4e9d8');
+});
+// 4 솔방울
+itemIconAt(4, (p) => {
+  p.rect(5, 3, 6, 10, '#8a5a34');
+  p.rect(4, 5, 8, 6, '#8a5a34');
+  for (const y of [5, 8, 11]) p.rect(5, y, 6, 1, '#5a3a20');
+});
+// 5 조개
+itemIconAt(5, (p) => {
+  p.rect(3, 6, 10, 6, '#f2d2b0');
+  p.rect(4, 5, 8, 1, '#f2d2b0');
+  for (const x of [5, 8, 11]) p.rect(x, 6, 1, 6, '#c89a7a');
+});
+// 6 해초
+itemIconAt(6, (p) => {
+  for (const x of [5, 8, 11])
+    for (let y = 3; y < 14; y++) p.set(x + (y % 4 < 2 ? 0 : 1), y, '#3f8f5a');
+});
+// 7 소라
+itemIconAt(7, (p) => {
+  p.rect(4, 4, 8, 8, '#f0b8a0');
+  p.rect(6, 2, 4, 2, '#f0b8a0');
+  p.rect(5, 6, 6, 1, '#c8786a');
+  p.rect(5, 9, 6, 1, '#c8786a');
+  p.rect(3, 12, 6, 2, '#f8e0d0');
+});
+// 8 들꽃
+itemIconAt(8, (p) => {
+  p.rect(7, 7, 2, 7, '#5fa84a');
+  for (const [x, y] of [
+    [7, 3],
+    [5, 5],
+    [9, 5],
+    [7, 6],
+  ])
+    p.rect(x, y, 2, 2, '#f2a7d0');
+  p.rect(7, 5, 2, 1, '#ffd24a');
+});
+// 9 돌
+itemIconAt(9, (p) => {
+  p.rect(3, 6, 10, 7, STONE);
+  p.rect(5, 4, 6, 2, STONE);
+  p.rect(3, 12, 10, 1, STONE_D);
+  p.set(6, 6, '#c9d0d8');
+});
+// 10 구리 광석
+itemIconAt(10, (p) => {
+  p.rect(3, 6, 10, 7, STONE_D);
+  p.rect(5, 4, 6, 2, STONE_D);
+  for (const [x, y] of [
+    [5, 7],
+    [9, 6],
+    [7, 10],
+    [11, 10],
+  ])
+    p.rect(x, y, 2, 2, '#e08a4a');
+});
+// 11 이끼꽃
+itemIconAt(11, (p) => {
+  p.rect(3, 10, 10, 4, '#4f8f3e');
+  p.circle(8, 6, 3, '#9fe0ff');
+  p.circle(8, 6, 1, '#ffffff');
+  p.rect(8, 8, 1, 3, '#4f8f3e');
+});
+// 12 고목
+itemIconAt(12, (p) => {
+  p.rect(2, 6, 12, 6, '#5a4030');
+  p.rect(2, 6, 12, 1, '#7a5a40');
+  p.circle(12, 9, 3, '#a88a60');
+  p.circle(12, 9, 1, '#4a3020');
+  p.set(5, 8, '#8fd066');
+  p.set(8, 10, '#8fd066');
+});
+// 13 도끼
+itemIconAt(13, (p) => {
+  p.rect(7, 4, 2, 11, WOOD);
+  p.rect(8, 2, 5, 5, STONE);
+  p.rect(12, 2, 1, 5, '#dfe6ee');
+});
+// 14 곡괭이
+itemIconAt(14, (p) => {
+  p.rect(7, 4, 2, 11, WOOD);
+  p.rect(2, 3, 12, 2, STONE);
+  p.rect(2, 5, 2, 2, STONE);
+  p.rect(12, 5, 2, 2, STONE);
+});
+
+// ── 채집 지점 그림: nodes.png (16×32, 8열 × 2줄) ──
+// 0 나뭇가지 더미, 1 덤불(산딸기), 2 덤불(버섯), 3 덤불(솔방울), 4 나무, 5 바위, 6 구리 광맥,
+// 7 조개 자리, 8 해초, 9 들꽃, 10 고목, 11 이끼꽃, 12 그루터기, 13 돌 부스러기
+const nodes = new Pixels(S * 8, S * 4);
+const node = (i, draw) => {
+  const p = new Pixels(S, S * 2);
+  draw(p);
+  nodes.blit(p, (i % 8) * S, Math.floor(i / 8) * S * 2);
+};
+const shrub = (p, dots) => {
+  p.rect(2, 22, 12, 9, '#3f8f3e');
+  p.rect(3, 20, 10, 2, '#4f9f4e');
+  p.rect(2, 30, 12, 1, '#2f6f2e');
+  for (const [x, y, c] of dots) p.rect(x, y, 2, 2, c);
+};
+node(0, (p) => {
+  for (let i = 0; i < 8; i++) p.rect(3 + i, 30 - Math.floor(i / 2), 2, 1, WOOD_D);
+  p.rect(5, 27, 7, 1, WOOD);
+});
+node(1, (p) =>
+  shrub(p, [
+    [4, 23, '#c8324a'],
+    [9, 22, '#c8324a'],
+    [7, 27, '#c8324a'],
+  ]),
+);
+node(2, (p) =>
+  shrub(p, [
+    [4, 28, '#b8643c'],
+    [10, 27, '#b8643c'],
+  ]),
+);
+node(3, (p) =>
+  shrub(p, [
+    [5, 24, '#8a5a34'],
+    [9, 27, '#8a5a34'],
+  ]),
+);
+// 나무: 잎 + 줄기 (16×32)
+const treeArt = (p, leaf, leafD, bark) => {
+  p.rect(6, 22, 4, 10, bark);
+  p.circle(8, 12, 7, leaf);
+  p.rect(2, 12, 12, 6, leaf);
+  p.rect(3, 18, 10, 2, leafD);
+  p.set(5, 9, '#8fd066');
+  p.set(10, 11, '#8fd066');
+};
+node(4, (p) => treeArt(p, '#3f8f3e', '#2f6f2e', WOOD));
+const rockArt = (p, spots) => {
+  p.rect(2, 22, 12, 9, STONE);
+  p.rect(4, 20, 8, 2, STONE);
+  p.rect(2, 30, 12, 1, STONE_D);
+  p.rect(5, 22, 3, 1, '#c9d0d8');
+  for (const [x, y] of spots) p.rect(x, y, 2, 2, '#e08a4a');
+};
+node(5, (p) => rockArt(p, []));
+node(6, (p) =>
+  rockArt(p, [
+    [4, 24],
+    [9, 23],
+    [7, 27],
+    [11, 27],
+  ]),
+);
+node(7, (p) => {
+  p.rect(4, 27, 8, 4, '#d9c7a0');
+  p.rect(5, 26, 6, 1, '#f2d2b0');
+  p.rect(7, 27, 1, 3, '#c89a7a');
+  p.rect(10, 27, 1, 3, '#c89a7a');
+});
+node(8, (p) => {
+  for (const x of [4, 8, 11])
+    for (let y = 22; y < 31; y++) p.set(x + (y % 4 < 2 ? 0 : 1), y, '#3f8f5a');
+});
+node(9, (p) => {
+  for (const [x, y, c] of [
+    [3, 25, '#f2a7d0'],
+    [8, 23, '#ffd24a'],
+    [11, 26, '#9fc8ff'],
+  ]) {
+    p.rect(x + 1, y + 2, 1, 31 - y - 2, '#5fa84a');
+    p.rect(x, y, 3, 3, c);
+  }
+});
+node(10, (p) => treeArt(p, '#2f5f3a', '#1f4f2a', '#5a4030'));
+node(11, (p) => {
+  p.rect(3, 27, 10, 4, '#4f8f3e');
+  p.circle(8, 23, 3, '#9fe0ff');
+  p.circle(8, 23, 1, '#ffffff');
+});
+node(12, (p) => {
+  p.rect(5, 26, 6, 5, WOOD);
+  p.rect(5, 26, 6, 1, '#d9b07a');
+  p.rect(4, 30, 8, 1, WOOD_D);
+});
+node(13, (p) => {
+  for (const [x, y] of [
+    [4, 28],
+    [8, 29],
+    [11, 27],
+  ])
+    p.rect(x, y, 3, 2, STONE);
+});
+
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, 'tiles.png'), sheet.toPng());
 writeFileSync(join(OUT, 'player.png'), player.toPng());
@@ -742,6 +980,8 @@ writeFileSync(join(OUT, 'crops.png'), crops.toPng());
 writeFileSync(join(OUT, 'ui.png'), ui.toPng());
 writeFileSync(join(OUT, 'emotes.png'), emotes.toPng());
 writeFileSync(join(OUT, 'props.png'), props.toPng());
+writeFileSync(join(OUT, 'items.png'), items.toPng());
+writeFileSync(join(OUT, 'nodes.png'), nodes.toPng());
 console.log(
-  `tiles.png, player.png, crops.png (${crops.w}×${crops.h}), ui.png, emotes.png, props.png → ${OUT}`,
+  `tiles.png, player.png, crops.png (${crops.w}×${crops.h}), ui.png, emotes.png, props.png, items.png, nodes.png → ${OUT}`,
 );

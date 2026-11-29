@@ -16,6 +16,7 @@ import './inventory.css';
 const SHEET = {
   ui: { url: 'assets/ui.png', cols: 8, rows: 1 },
   crops: { url: 'assets/crops.png', cols: 4, rows: 13 },
+  items: { url: 'assets/items.png', cols: 8, rows: 2 },
 } as const;
 const ICON_PX = 32;
 
@@ -61,6 +62,7 @@ export class InventoryUI {
   private bagGrid: HTMLElement;
   private status: HTMLElement;
   private energy = ENERGY_MAX;
+  private energyMax = ENERGY_MAX;
   private water = WATER_CAN_CAPACITY;
 
   constructor(private onMove: (from: number, to: number) => void) {
@@ -75,7 +77,7 @@ export class InventoryUI {
     this.bag.hidden = true;
     const title = document.createElement('div');
     title.className = 'inv-bag-title';
-    title.textContent = '가방 (I 닫기 · 끌어서 옮기기 · 앞 10칸 = 툴바)';
+    title.textContent = '가방 (I 닫기 · 끌어서 옮기기 · 앞 10칸 = 툴바 · K 숙련도)';
     this.bagGrid = document.createElement('div');
     this.bagGrid.className = 'inv-grid';
     this.bag.append(title, this.bagGrid);
@@ -106,10 +108,11 @@ export class InventoryUI {
     this.render();
   }
 
-  setMe(energy: number, water: number) {
-    if (energy === this.energy && water === this.water) return;
+  setMe(energy: number, water: number, energyMax = ENERGY_MAX) {
+    if (energy === this.energy && water === this.water && energyMax === this.energyMax) return;
     this.energy = energy;
     this.water = water;
+    this.energyMax = energyMax;
     this.renderStatus();
   }
 
@@ -143,14 +146,14 @@ export class InventoryUI {
   private renderStatus() {
     const s = this.selectedItem();
     const def = itemById(s?.itemId);
-    const pct = Math.round((this.energy / ENERGY_MAX) * 100);
+    const pct = Math.round((this.energy / this.energyMax) * 100);
     this.status.innerHTML = '';
     const gold = document.createElement('span');
     gold.className = 'inv-gold';
     gold.textContent = `${this.gold.toLocaleString()}G`;
     const energy = document.createElement('span');
     energy.className = 'inv-energy';
-    energy.title = `기력 ${this.energy}/${ENERGY_MAX}`;
+    energy.title = `기력 ${this.energy}/${this.energyMax}`;
     const fill = document.createElement('i');
     fill.style.width = `${pct}%`;
     fill.dataset.level = this.energy > 30 ? 'ok' : this.energy > 0 ? 'low' : 'empty';

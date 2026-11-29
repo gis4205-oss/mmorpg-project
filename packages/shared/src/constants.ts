@@ -1,5 +1,5 @@
 /** 클라이언트·서버가 같은 값을 쓰는 상수 */
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 8;
 
 export const DEFAULT_SERVER_PORT = 2567;
 export const DEFAULT_CLIENT_PORT = 5173;
@@ -13,7 +13,7 @@ export const VIEW_HEIGHT = 270;
 export const WALK_SPEED = 80;
 
 /** 구현된 맵 id. 맵 파일은 packages/client/public/assets/maps/<id>.json */
-export const MAP_IDS = ['town', 'farm'] as const;
+export const MAP_IDS = ['town', 'farm', 'forest', 'deep_forest', 'beach', 'hill'] as const;
 export type MapId = (typeof MAP_IDS)[number];
 export const isMapId = (v: unknown): v is MapId => MAP_IDS.includes(v as MapId);
 
@@ -23,6 +23,10 @@ export const MAP_LAYERS = ['ground', 'decor', 'collision', 'objects'] as const;
 export const MAP_NAMES: Record<MapId, string> = {
   town: '마을 광장',
   farm: '내 농장',
+  forest: '바람숲',
+  deep_forest: '깊은숲',
+  beach: '조개해변',
+  hill: '등대언덕',
 };
 
 /** 서버 시뮬레이션·상태 전송 주기 (20Hz). 클라이언트 예측도 같은 간격으로 계산 */

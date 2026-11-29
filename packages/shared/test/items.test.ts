@@ -7,6 +7,7 @@ import {
   itemById,
   moveSlot,
   removeAt,
+  lockedSeeds,
   shopStock,
   type Inventory,
 } from '../src/items.ts';
@@ -25,12 +26,22 @@ describe('아이템', () => {
     expect(itemById('hoe')!.sellPrice).toBeUndefined();
   });
 
-  it('잡화점은 이번 계절 씨앗만', () => {
+  it('잡화점: 이번 계절 씨앗 + 도끼·곡괭이, 고급 씨앗(딸기)은 농사 Lv2부터', () => {
     expect(shopStock('spring').map((i) => i.id)).toEqual([
       'spinach_seed',
       'potato_seed',
-      'strawberry_seed',
+      'axe',
+      'pickaxe',
     ]);
+    expect(shopStock('spring', 100).map((i) => i.id)).toEqual([
+      'spinach_seed',
+      'potato_seed',
+      'strawberry_seed',
+      'axe',
+      'pickaxe',
+    ]);
+    expect(lockedSeeds('spring', 0).map((i) => i.id)).toEqual(['strawberry_seed']);
+    expect(lockedSeeds('spring', 100)).toEqual([]);
   });
 });
 

@@ -32,6 +32,7 @@ export class TownBoard {
   /** 의뢰 id → 캐릭터 id → { 이름, 목표별 기여 } */
   private players = new Map<string, Map<string, { name: string; goals: number[] }>>();
   private completed = new Set<string>();
+  private unlockListeners = new Set<(unlock: string) => void>();
   private readonly store: Store;
   private readonly social: SocialHub;
   readonly defs: readonly TownProjectDef[];
@@ -155,8 +156,15 @@ export class TownBoard {
     this.social.forEach((p) => p.send(MESSAGE.projects, this.view(p.characterId)));
   }
 
-  /** 의뢰 달성: 모두에게 알림 */
+  /** 해금이 켜질 때 (맵 룸이 기력 최대치 등을 바로 바꾸려고). 끄는 함수를 돌려줌 */
+  onUnlock(fn: (unlock: string) => void): () => void {
+    this.unlockListeners.add(fn);
+    return () => this.unlockListeners.delete(fn);
+  }
+
+  /** 의뢰 달성: 모두에게 알림 + 해금 알림 */
   announce(project: TownProjectDef) {
+    for (const fn of this.unlockListeners) fn(project.unlock);
     const notice: NoticeMessage = {
       text: `마을 의뢰 "${project.name}" 달성! ${project.unlockText}`,
       kind: 'town',

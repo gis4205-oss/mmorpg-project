@@ -103,7 +103,17 @@ export class PrismaStore implements Store {
   async loadEconomy(characterId: string): Promise<Economy> {
     const c = await this.db.character.findUnique({
       where: { id: characterId },
-      select: { gold: true, inventoryReady: true, inventory: true, shipping: true },
+      select: {
+        gold: true,
+        inventoryReady: true,
+        inventory: true,
+        shipping: true,
+        gathered: true,
+        farmingXp: true,
+        foragingXp: true,
+        fishingXp: true,
+        cookingXp: true,
+      },
     });
     const inventory = emptyInventory();
     for (const s of c?.inventory ?? []) {
@@ -116,6 +126,13 @@ export class PrismaStore implements Store {
       inventoryReady: c?.inventoryReady ?? false,
       inventory,
       shipping: (c?.shipping ?? []).map(({ itemId, quantity, day }) => ({ itemId, quantity, day })),
+      skills: {
+        farming: c?.farmingXp ?? 0,
+        foraging: c?.foragingXp ?? 0,
+        fishing: c?.fishingXp ?? 0,
+        cooking: c?.cookingXp ?? 0,
+      },
+      gathered: Object.fromEntries((c?.gathered ?? []).map((g) => [g.pointKey, g.day])),
     };
   }
 
@@ -137,7 +154,18 @@ export class PrismaStore implements Store {
     return [
       this.db.character.update({
         where: { id: characterId },
-        data: { gold: e.gold, inventoryReady: e.inventoryReady },
+        data: {
+          gold: e.gold,
+          inventoryReady: e.inventoryReady,
+          farmingXp: e.skills.farming,
+          foragingXp: e.skills.foraging,
+          fishingXp: e.skills.fishing,
+          cookingXp: e.skills.cooking,
+        },
+      }),
+      this.db.gatheredPoint.deleteMany({ where: { characterId } }),
+      this.db.gatheredPoint.createMany({
+        data: Object.entries(e.gathered).map(([pointKey, day]) => ({ characterId, pointKey, day })),
       }),
       this.db.inventorySlot.deleteMany({ where: { characterId } }),
       this.db.inventorySlot.createMany({ data: slots }),
