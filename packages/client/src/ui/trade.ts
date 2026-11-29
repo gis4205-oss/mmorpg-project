@@ -1,5 +1,12 @@
 // 잡화점(사기·팔기)·출하함(넣기)·떠돌이 상인(할인 사기) 창 (HTML). 실제 판정은 서버, 여기서는 요청만 보냄
-import { MERCHANT_PRICE_RATE, itemById, shopStock, type Season } from '@mmo/shared';
+import {
+  MERCHANT_PRICE_RATE,
+  PREMIUM_FARMING_LEVEL,
+  itemById,
+  lockedSeeds,
+  shopStock,
+  type Season,
+} from '@mmo/shared';
 import { itemIcon, type InventoryUI } from './inventory.ts';
 
 export type TradeMode = 'shop' | 'bin' | 'merchant';
@@ -18,6 +25,8 @@ export class TradePanel {
   constructor(
     private inv: InventoryUI,
     private actions: TradeActions,
+    /** 농사 숙련도 XP (고급 씨앗은 Lv2부터) */
+    private farmingXp: () => number = () => 0,
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel';
@@ -62,8 +71,11 @@ export class TradePanel {
 
     if (this.mode === 'shop' || this.mode === 'merchant') {
       const merchant = this.mode === 'merchant';
-      r.append(section(merchant ? '이번 계절 씨앗 (주말 20% 할인)' : '이번 계절 씨앗'));
-      for (const item of shopStock(this.season)) {
+      r.append(section(merchant ? '이번 계절 씨앗 (주말 20% 할인)' : '이번 계절 씨앗 · 도구'));
+      const stock = shopStock(this.season, this.farmingXp()).filter(
+        (i) => !merchant || i.kind === 'seed',
+      );
+      for (const item of stock) {
         const base = item.buyPrice ?? 0;
         const price = merchant ? Math.ceil(base * MERCHANT_PRICE_RATE) : base;
         r.append(
@@ -72,6 +84,9 @@ export class TradePanel {
             button('5개', () => this.actions.buy(item.id, 5, merchant), this.inv.gold < price * 5),
           ]),
         );
+      }
+      for (const item of lockedSeeds(this.season, this.farmingXp())) {
+        r.append(row(item.id, item.name, `농사 Lv${PREMIUM_FARMING_LEVEL}부터`, []));
       }
       if (merchant) return;
     }

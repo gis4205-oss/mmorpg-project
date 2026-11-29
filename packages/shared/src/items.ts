@@ -3,6 +3,8 @@
 import { CROPS, cropById, type Crop } from './data/crops.ts';
 import type { Tool } from './farm.ts';
 import type { Season } from './gameClock.ts';
+import type { GatherTool } from './gathering.ts';
+import { PREMIUM_FARMING_LEVEL, PREMIUM_GROW_DAYS, levelOf } from './skills.ts';
 
 export const INVENTORY_SIZE = 24;
 /** 숫자키 1~0으로 고르는 앞쪽 칸 수 */
@@ -10,14 +12,16 @@ export const TOOLBAR_SIZE = 10;
 export const STACK_MAX = 99;
 export const START_GOLD = 500;
 
-export type ItemKind = 'tool' | 'seed' | 'crop';
+export type ItemKind = 'tool' | 'seed' | 'crop' | 'forage';
 
 export interface ItemDef {
   id: string;
   name: string;
   kind: ItemKind;
-  /** 도구 아이템이면 어떤 도구인지 */
+  /** 농사 도구면 어떤 도구인지 */
   tool?: Tool;
+  /** 채집 도구면 (도끼·곡괭이) */
+  gatherTool?: GatherTool;
   /** 씨앗·작물이면 어떤 작물인지 */
   crop?: string;
   /** 잡화점 판매가 (없으면 상점에서 안 팜) */
@@ -25,8 +29,8 @@ export interface ItemDef {
   /** 매입가·출하가 (없으면 팔 수 없음) */
   sellPrice?: number;
   stack: number;
-  /** 그림: ui.png 또는 crops.png의 프레임 */
-  icon: { sheet: 'ui' | 'crops'; frame: number };
+  /** 그림: ui.png, crops.png, items.png의 프레임 */
+  icon: { sheet: 'ui' | 'crops' | 'items'; frame: number };
 }
 
 const TOOL_ITEMS: ItemDef[] = [
@@ -48,6 +52,53 @@ const TOOL_ITEMS: ItemDef[] = [
     icon: { sheet: 'ui', frame: 3 },
   },
 ];
+
+/** 채집 도구 (잡화점 300G, GAME_DATA.md 7장) */
+const GATHER_TOOL_ITEMS: ItemDef[] = [
+  {
+    id: 'axe',
+    name: '도끼',
+    kind: 'tool',
+    gatherTool: 'axe',
+    buyPrice: 300,
+    stack: 1,
+    icon: { sheet: 'items', frame: 13 },
+  },
+  {
+    id: 'pickaxe',
+    name: '곡괭이',
+    kind: 'tool',
+    gatherTool: 'pickaxe',
+    buyPrice: 300,
+    stack: 1,
+    icon: { sheet: 'items', frame: 14 },
+  },
+];
+
+/** 채집물 (GAME_DATA.md 4장). items.png 프레임 = 이 순서 */
+const FORAGE: [id: string, name: string, sellPrice: number][] = [
+  ['twig', '나뭇가지', 2],
+  ['wood', '나무', 5],
+  ['wild_berry', '산딸기', 15],
+  ['mushroom', '숲버섯', 25],
+  ['pinecone', '솔방울', 10],
+  ['clam', '조개', 20],
+  ['seaweed', '해초', 10],
+  ['conch', '소라', 40],
+  ['wildflower', '들꽃', 12],
+  ['stone', '돌', 2],
+  ['copper_ore', '구리 광석', 15],
+  ['moss_bloom', '이끼꽃', 60],
+  ['old_wood', '고목', 30],
+];
+const FORAGE_ITEMS: ItemDef[] = FORAGE.map(([id, name, sellPrice], frame) => ({
+  id,
+  name,
+  kind: 'forage',
+  sellPrice,
+  stack: STACK_MAX,
+  icon: { sheet: 'items', frame },
+}));
 
 /** crops.png: 1줄부터 작물, 열 0 = 씨앗, 3 = 다 자람 */
 const cropRow = (i: number) => (i + 1) * 4;
@@ -73,7 +124,13 @@ const CROP_ITEMS: ItemDef[] = CROPS.map((c, i) => ({
   icon: { sheet: 'crops', frame: cropRow(i) + 3 },
 }));
 
-export const ITEMS: readonly ItemDef[] = [...TOOL_ITEMS, ...SEED_ITEMS, ...CROP_ITEMS];
+export const ITEMS: readonly ItemDef[] = [
+  ...TOOL_ITEMS,
+  ...GATHER_TOOL_ITEMS,
+  ...SEED_ITEMS,
+  ...CROP_ITEMS,
+  ...FORAGE_ITEMS,
+];
 const byId = new Map(ITEMS.map((i) => [i.id, i]));
 export const itemById = (id: string | null | undefined): ItemDef | undefined =>
   id ? byId.get(id) : undefined;
@@ -81,9 +138,28 @@ export const itemById = (id: string | null | undefined): ItemDef | undefined =>
 export const seedItemId = (crop: Crop | string) =>
   `${typeof crop === 'string' ? crop : crop.id}_seed`;
 
-/** 잡화점에서 지금 파는 것: 이번 계절 씨앗 */
-export const shopStock = (season: Season): ItemDef[] =>
-  SEED_ITEMS.filter((s) => cropById(s.crop)?.season === season);
+/** 고급 씨앗 (성장일이 긴 작물) — 농사 Lv2부터 */
+export const isPremiumSeed = (item: ItemDef) =>
+  item.kind === 'seed' && (cropById(item.crop)?.growDays ?? 0) >= PREMIUM_GROW_DAYS;
+
+/**
+ * 잡화점에서 지금 파는 것: 이번 계절 씨앗 (고급 씨앗은 농사 Lv2부터) + 도끼·곡괭이.
+ * farmingXp를 넘기지 않으면 고급 씨앗은 빠짐
+ */
+export const shopStock = (season: Season, farmingXp = 0): ItemDef[] => [
+  ...SEED_ITEMS.filter(
+    (s) =>
+      cropById(s.crop)?.season === season &&
+      (!isPremiumSeed(s) || levelOf(farmingXp) >= PREMIUM_FARMING_LEVEL),
+  ),
+  ...GATHER_TOOL_ITEMS,
+];
+
+/** 이번 계절 씨앗 중 아직 잠긴 고급 씨앗 (상점에 "농사 Lv2" 안내) */
+export const lockedSeeds = (season: Season, farmingXp: number): ItemDef[] =>
+  levelOf(farmingXp) >= PREMIUM_FARMING_LEVEL
+    ? []
+    : SEED_ITEMS.filter((s) => cropById(s.crop)?.season === season && isPremiumSeed(s));
 
 /** 시작 아이템 (GAME_DATA.md 1장) */
 export const START_ITEMS: { itemId: string; quantity: number }[] = [

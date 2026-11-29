@@ -26,6 +26,8 @@ export interface AppOptions {
   clock?: WorldClock;
   /** 마을 의뢰 목표량 배율 (개발·테스트에서 줄여서 시험. 기본 1) */
   projectScale?: number;
+  /** 채집 확률 등에 쓰는 난수 (테스트에서 고정) */
+  rand?: () => number;
 }
 
 /** 로그인 실패 5번 → 1분 잠금 (docs/SPEC.md 8장) */
@@ -53,6 +55,7 @@ export function createGameServer(options: AppOptions) {
     sessions,
     social,
     board,
+    rand: options.rand ?? Math.random,
     saveIntervalMs: options.saveIntervalMs,
   };
   const server = defineServer({
@@ -62,6 +65,11 @@ export function createGameServer(options: AppOptions) {
       // 룸 이름 = 맵 id. town은 모두 함께, farm은 주인(owner)마다 따로
       town: defineRoom(createMapRoom('town', ctx)),
       farm: defineRoom(createMapRoom('farm', ctx)).filterBy(['owner']),
+      // M8: 공용 채집 지역 (채집 지점은 플레이어마다 따로 다시 생김)
+      forest: defineRoom(createMapRoom('forest', ctx)),
+      deep_forest: defineRoom(createMapRoom('deep_forest', ctx)),
+      beach: defineRoom(createMapRoom('beach', ctx)),
+      hill: defineRoom(createMapRoom('hill', ctx)),
     },
     express: (app) => {
       app.get('/health', (_req, res) => {

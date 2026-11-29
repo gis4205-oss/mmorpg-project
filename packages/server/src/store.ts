@@ -1,6 +1,13 @@
 // 계정·캐릭터 저장소. 운영은 PostgreSQL(PrismaStore), 테스트·DB 없는 개발은 MemoryStore
 import { randomUUID } from 'node:crypto';
-import { emptyInventory, type FarmTileRecord, type Inventory, type MapId } from '@mmo/shared';
+import {
+  emptyInventory,
+  emptySkills,
+  type FarmTileRecord,
+  type Inventory,
+  type MapId,
+  type SkillXp,
+} from '@mmo/shared';
 
 export interface AccountRecord {
   id: string;
@@ -49,13 +56,27 @@ export interface GoldLogEntry {
   detail?: string;
 }
 
-/** 캐릭터의 골드·인벤토리·출하함 (한 번에 읽고 한 번에 저장) */
+/** 캐릭터의 골드·인벤토리·출하함·숙련도·오늘 채집한 지점 (한 번에 읽고 한 번에 저장) */
 export interface Economy {
   gold: number;
   inventoryReady: boolean;
   inventory: Inventory;
   shipping: ShippingRecord[];
+  /** 숙련도 누적 XP */
+  skills: SkillXp;
+  /** "맵:지점" → 채집한 게임 날짜 */
+  gathered: Record<string, number>;
 }
+
+/** 새 캐릭터의 경제 */
+export const emptyEconomy = (): Economy => ({
+  gold: 0,
+  inventoryReady: false,
+  inventory: emptyInventory(),
+  shipping: [],
+  skills: emptySkills(),
+  gathered: {},
+});
 
 /** 한 캐릭터의 경제 저장 한 건 (거래·선물은 두 명을 한 트랜잭션으로) */
 export interface EconomySave {
@@ -229,8 +250,8 @@ export class MemoryStore implements Store {
 
   async loadEconomy(characterId: string): Promise<Economy> {
     const e = this.economies.get(characterId);
-    if (!e) return { gold: 0, inventoryReady: false, inventory: emptyInventory(), shipping: [] };
-    return structuredClone(e);
+    if (!e) return emptyEconomy();
+    return { ...emptyEconomy(), ...structuredClone(e) };
   }
 
   async saveEconomy(characterId: string, economy: Economy, logs: GoldLogEntry[]) {

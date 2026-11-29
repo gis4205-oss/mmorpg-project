@@ -2,6 +2,7 @@ import type { MapId } from './constants.ts';
 import type { Slot } from './items.ts';
 import type { GameTime } from './gameClock.ts';
 import type { ChatChannel, EmoteId, TradeOffer } from './social.ts';
+import type { SkillXp } from './skills.ts';
 
 /**
  * 메시지 이름.
@@ -71,6 +72,16 @@ export const MESSAGE = {
   projects: 'projects',
   /** C→S: 게시판지기 앞에서 기여 (ContributeMessage) */
   contribute: 'contribute',
+
+  // ── 채집·숙련도 (M8) ──
+  /** C→S: 채집 지점에서 채집 (GatherMessage). 도끼·곡괭이는 여러 번 */
+  gather: 'gather',
+  /** S→C: 도구로 한 번 쳤음 (GatherHitMessage) */
+  gatherHit: 'gatherHit',
+  /** 양방향: C→S 요청(내용 없음), S→C 이 맵에서 오늘 이미 채집한 지점 (GatheredMessage) */
+  gathered: 'gathered',
+  /** 양방향: C→S 요청(내용 없음), S→C 내 숙련도 경험치 (SkillsMessage) */
+  skills: 'skills',
 } as const;
 
 /** 고른 칸의 아이템(도구·씨앗)으로 대상 칸에 행동. 다 자란 작물은 무엇을 들고 있든 수확 */
@@ -300,4 +311,29 @@ export interface ContributeMessage {
   req: string;
   slot: number;
   quantity: number;
+}
+
+// ── 채집·숙련도 ─────────────────────────────────────────
+
+export interface GatherMessage {
+  /** 채집 지점 이름 (맵 objects의 gather) */
+  pointId: string;
+  /** 고른 툴바 칸 (도끼·곡괭이가 필요한 지점) */
+  slot: number;
+}
+
+export interface GatherHitMessage {
+  pointId: string;
+  hits: number;
+  need: number;
+}
+
+export interface GatheredMessage {
+  /** true면 이 맵의 전체 목록(새로 받음), 아니면 추가된 것만 */
+  reset: boolean;
+  pointIds: string[];
+}
+
+export interface SkillsMessage {
+  xp: SkillXp;
 }

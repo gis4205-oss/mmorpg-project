@@ -1,0 +1,103 @@
+{
+  "$comment": "채집 지점 종류 (docs/GAME_DATA.md 4장). 맵 objects 레이어의 gather 오브젝트가 kind로 가리킴. drops는 위에서부터 계절·확률이 맞는 첫 번째. hits = 도구로 몇 번 쳐야 하는지. 플레이어별로 06:00마다 다시 생김",
+  "kinds": [
+    {
+      "id": "twig",
+      "name": "나뭇가지",
+      "hits": 1,
+      "xp": 5,
+      "frame": 0,
+      "drops": [{ "itemId": "twig", "quantity": 2 }]
+    },
+    {
+      "id": "bush",
+      "name": "덤불",
+      "hits": 1,
+      "xp": 5,
+      "frame": 1,
+      "seasonFrames": { "autumn": 2, "winter": 3 },
+      "drops": [
+        { "itemId": "wild_berry", "quantity": 2, "seasons": ["spring", "summer"] },
+        { "itemId": "mushroom", "quantity": 1, "seasons": ["autumn"] },
+        { "itemId": "pinecone", "quantity": 2, "seasons": ["winter"] }
+      ]
+    },
+    {
+      "id": "tree",
+      "name": "나무",
+      "tool": "axe",
+      "hits": 3,
+      "xp": 5,
+      "frame": 4,
+      "emptyFrame": 12,
+      "drops": [{ "itemId": "wood", "quantity": 3 }]
+    },
+    {
+      "id": "rock",
+      "name": "바위",
+      "tool": "pickaxe",
+      "hits": 2,
+      "xp": 5,
+      "frame": 5,
+      "emptyFrame": 13,
+      "drops": [{ "itemId": "stone", "quantity": 3 }]
+    },
+    {
+      "id": "copper",
+      "name": "구리 광맥",
+      "tool": "pickaxe",
+      "hits": 2,
+      "xp": 5,
+      "frame": 6,
+      "emptyFrame": 13,
+      "drops": [{ "itemId": "copper_ore", "quantity": 2 }]
+    },
+    {
+      "id": "shell",
+      "name": "조개 자리",
+      "hits": 1,
+      "xp": 5,
+      "frame": 7,
+      "drops": [
+        { "itemId": "conch", "quantity": 1, "chance": 0.1, "rare": true },
+        { "itemId": "clam", "quantity": 1 }
+      ]
+    },
+    {
+      "id": "seaweed",
+      "name": "해초",
+      "hits": 1,
+      "xp": 5,
+      "frame": 8,
+      "drops": [{ "itemId": "seaweed", "quantity": 2 }]
+    },
+    {
+      "id": "flower",
+      "name": "들꽃",
+      "hits": 1,
+      "xp": 5,
+      "frame": 9,
+      "drops": [
+        { "itemId": "wildflower", "quantity": 2, "seasons": ["spring", "summer", "autumn"] }
+      ]
+    },
+    {
+      "id": "old_tree",
+      "name": "고목",
+      "tool": "axe",
+      "hits": 3,
+      "xp": 15,
+      "frame": 10,
+      "emptyFrame": 12,
+      "drops": [{ "itemId": "old_wood", "quantity": 1, "rare": true }]
+    },
+    {
+      "id": "moss",
+      "name": "이끼꽃",
+      "hits": 1,
+      "xp": 15,
+      "frame": 11,
+      "drops": [{ "itemId": "moss_bloom", "quantity": 1, "rare": true }]
+    }
+  ]
+}

@@ -7,7 +7,14 @@ import { readPortals, readSpawn, type Portal } from '../src/world/tiled.ts';
 const maps = MAP_DATA;
 
 /** docs/SPEC.md 3.1 */
-const SIZE: Record<MapId, [number, number]> = { town: [60, 40], farm: [40, 30] };
+const SIZE: Record<MapId, [number, number]> = {
+  town: [60, 40],
+  farm: [40, 30],
+  forest: [50, 40],
+  deep_forest: [40, 30],
+  beach: [60, 25],
+  hill: [40, 40],
+};
 
 const layer = (m: TiledMap, name: string) => {
   const l = m.layers.find((x) => x.name === name);

@@ -196,9 +196,11 @@ describe('인벤토리·상점·출하함', () => {
     const s = await join(u, 'town');
     await sell(s, 0, 1); // 괭이
     expect(s.notices.at(-1)!.text).toContain('팔 수 없는');
-    await buy(s, 'strawberry_seed', 7); // 560G > 500G
+    await buy(s, 'potato_seed', 13); // 520G > 500G
     expect(s.gold).toBe(START_GOLD);
     expect(s.notices.at(-1)!.text).toContain('모자라요');
+    await buy(s, 'strawberry_seed', 1); // 고급 씨앗은 농사 Lv2부터
+    expect(s.notices.at(-1)!.text).toContain('팔지 않는');
     await buy(s, 'pumpkin_seed', 1); // 가을 씨앗
     expect(s.notices.at(-1)!.text).toContain('팔지 않는');
     await s.room.leave();

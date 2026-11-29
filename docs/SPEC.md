@@ -295,7 +295,8 @@ mmorpg-project/
 Account     (id, username(unique), passwordHash, createdAt, lastLoginAt)
 Character   (id, accountId(unique), name(unique), look, currentMap, x, y, facing,
              createdAt, updatedAt)        ← M3 구현. gold·energy는 M4~M5에서 추가
-Skill       (characterId, type[farming|foraging|fishing|cooking], level, xp)
+Skill       → Character.farmingXp·foragingXp·fishingXp·cookingXp (M8-1, 레벨은 표로 계산)
+GatheredPoint (characterId, pointKey, day)  ← M8-1. 플레이어별 채집 리스폰
 InventorySlot (characterId, slotIndex, itemId, quantity)
 FarmTile    (characterId, x, y, state, cropId, growthStage, wateredToday, plantedDay)
 Friendship  (characterId, friendId, createdAt)   ← M6 구현. 한쪽 방향: 주인이 손님을 추가하면 손님이 주인 농장 방문 가능
@@ -323,6 +324,9 @@ Contribution(projectId, characterId, goalIndex, amount) ← 진행률 = 합계 (
 | C→S  | `gift`                                        | 선물 (요청 번호, 받는 사람, 칸, 개수)   |
 | C↔S  | `projects`                                    | 마을 의뢰 게시판 (진행률·내 기여·순위)  |
 | C→S  | `contribute`                                  | 기여 (요청 번호, 칸, 개수)              |
+| C→S  | `gather`                                      | 채집 (지점, 고른 칸)                    |
+| S→C  | `gatherHit` / `gathered`                      | 도구로 한 번 침 / 오늘 채집한 지점      |
+| C↔S  | `skills`                                      | 숙련도 경험치                           |
 | S→C  | (상태 동기화)                                 | 플레이어 위치·외형, 타일 상태, 오브젝트 |
 | S→C  | `inventoryUpdate`                             | 변경된 슬롯만                           |
 | S→C  | `clock`                                       | 게임 시각, 날짜, 계절, 날씨             |

@@ -17,8 +17,9 @@ describe('마을 의뢰', () => {
     expect(TOWN_PROJECTS.map((p) => p.id)).toEqual(['market', 'bridge', 'flowers', 'lighthouse']);
     expect(market.goals[0]).toMatchObject({ kind: 'crop', amount: 300 });
     expect(goalAvailable(market.goals[0]!)).toBe(true);
-    // 나무는 M8에서 생김
-    expect(goalAvailable(TOWN_PROJECTS[1]!.goals[0]!)).toBe(false);
+    // 나무는 M8 채집으로 생김, 생선(의뢰 4)은 낚시가 생기는 M8-2부터
+    expect(goalAvailable(TOWN_PROJECTS[1]!.goals[0]!)).toBe(true);
+    expect(goalAvailable(TOWN_PROJECTS[3]!.goals[2]!)).toBe(false);
   });
 
   it('작물은 받고, 씨앗·도구는 안 받음. 보상은 판매가의 120%', () => {

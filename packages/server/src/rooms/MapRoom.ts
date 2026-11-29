@@ -3,6 +3,8 @@ import { schema, t } from '@colyseus/schema';
 import {
   CLOSE_CODE,
   ChatLimiter,
+  GATHER_ENERGY,
+  SKILL_NAMES,
   EMOTE_COOLDOWN_MS,
   ENERGY_MAX,
   MAP_NAMES,
@@ -21,6 +23,13 @@ import {
   TILE_SIZE,
   TOOL_COOLDOWN_MS,
   addItem,
+  addXp,
+  gatherAvailableIn,
+  gatherKey,
+  gatherKind,
+  harvestDoubleChance,
+  rollGather,
+  sellPriceFor,
   advanceTile,
   arrivalTile,
   boxBlocked,
@@ -59,6 +68,10 @@ import {
   type DevCommandMessage,
   type EmoteMessage,
   type FriendAddMessage,
+  type GatherMessage,
+  type GatheredMessage,
+  type Skill,
+  type SkillsMessage,
   type FriendRemoveMessage,
   type GiftMessage,
   type TradeAnswerMessage,
@@ -109,6 +122,8 @@ export const Player = schema(
     /** 서버가 마지막으로 처리한 이동 입력 번호 (클라이언트 예측 보정용) */
     seq: t.number(),
     energy: t.uint8(),
+    /** 기력 최대치 (150, 마을 의뢰 "광장 꽃밭 가꾸기" 달성 후 160) */
+    energyMax: t.uint8(),
     /** 물뿌리개에 남은 물 */
     water: t.uint8(),
   },
@@ -155,6 +170,8 @@ export interface ServerContext {
   clock: WorldClock;
   social: SocialHub;
   board: TownBoard;
+  /** 0~1 난수 (채집 확률). 테스트에서 고정 */
+  rand: () => number;
   /** /time 같은 개발 명령 허용 (운영에서는 false) */
   devCommands: boolean;
   /** 자동 저장 간격 (기본 30초) */
@@ -195,6 +212,8 @@ interface Sim {
   name: string;
   chat: ChatLimiter;
   lastEmoteAt: number;
+  /** 도끼·곡괭이로 친 횟수 (지점 키 → 횟수, 저장 안 함) */
+  hits: Map<string, number>;
 }
 
 /** 1:1 거래 한 건. 내놓은 것은 "아이템 id + 개수" (칸이 아님 → 거래 중에 칸을 옮겨도 복사 안 됨) */
@@ -261,6 +280,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     private farmReady: Promise<void> = Promise.resolve();
     private farmDirty = false;
     private stopClock: (() => void) | null = null;
+    private stopUnlock: (() => void) | null = null;
     // 거래: sessionId → 거래 (양쪽 모두 같은 객체), 신청 "보낸>받는" → 만료 시각
     private trades = new Map<string, Trade>();
     private invites = new Map<string, number>();
@@ -278,6 +298,15 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       }
 
       // 개발 명령으로 시계가 바뀌면 모두에게 알리고 날짜·날씨를 바로 다시 계산
+      // 마을 의뢰 해금: 꽃밭 → 모두 기력 최대치 +10 (바로 적용)
+      this.stopUnlock = ctx.board.onUnlock((unlock) => {
+        if (unlock !== 'flowers') return;
+        const max = this.energyMax();
+        this.state.players.forEach((p) => {
+          p.energy = Math.min(max, p.energy + (max - p.energyMax));
+          p.energyMax = max;
+        });
+      });
       this.stopClock = clock.onChange(() => {
         this.broadcast(MESSAGE.clock, { serverTimeMs: clock.now() });
         this.checkDay(true);
@@ -339,6 +368,16 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onMessage(MESSAGE.contribute, (client, msg: unknown) =>
         this.handleContribute(client, msg),
       );
+      // 채집·숙련도
+      this.onMessage(MESSAGE.gather, (client, msg: unknown) => this.handleGather(client, msg));
+      this.onMessage(MESSAGE.gathered, (client) => {
+        const sim = this.sims.get(client.sessionId);
+        if (sim) this.sendGathered(sim);
+      });
+      this.onMessage(MESSAGE.skills, (client) => {
+        const sim = this.sims.get(client.sessionId);
+        if (sim) this.sendSkills(sim);
+      });
       this.onMessage(MESSAGE.dev, (client, msg: unknown) => {
         if (!ctx.devCommands)
           return this.notice(client, '개발 서버에서만 쓸 수 있는 명령이에요.', 'error');
@@ -355,6 +394,14 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     ) {
       const claims = await ctx.tokens.verify(context.token);
       if (!claims) throw new ServerError(401, '다시 로그인해 주세요.');
+      if (mapId === 'deep_forest') {
+        await ctx.board.ready;
+        if (!ctx.board.isUnlocked('bridge'))
+          throw new ServerError(
+            403,
+            '숲 다리가 아직 끊겨 있어요. 마을 의뢰 "숲 다리 수리"를 함께 채워 주세요.',
+          );
+      }
       if (mapId === 'farm') {
         if (typeof options.owner !== 'string') throw new ServerError(400, '농장 주인이 없어요.');
         // 내 농장, 또는 주인이 나를 친구로 추가해 준 농장
@@ -393,7 +440,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       player.seq = 0;
       // 날이 바뀌었으면 기력 전부 회복
       const restored = fresh.energyDay < today;
-      player.energy = restored ? ENERGY_MAX : Math.max(0, Math.min(ENERGY_MAX, fresh.energy));
+      const energyMax = this.energyMax();
+      player.energyMax = energyMax;
+      player.energy = restored ? energyMax : Math.max(0, Math.min(energyMax, fresh.energy));
       player.water = Math.max(0, fresh.water);
       this.state.players.set(client.sessionId, player);
       const sim: Sim = {
@@ -414,6 +463,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         name: fresh.name,
         chat: new ChatLimiter(),
         lastEmoteAt: 0,
+        hits: new Map(),
       };
       this.sims.set(client.sessionId, sim);
       ctx.social.register({
@@ -438,6 +488,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 출하함에 어제 넣어 둔 것 정산 (접속하지 않은 동안 지난 날 포함)
       await this.settleShipping(sim, today);
       this.sendInventory(sim);
+      this.sendSkills(sim);
+      this.sendGathered(sim);
       // 맵을 옮겼으면 바로 저장 (서버가 곧 꺼져도 새 맵에서 시작하도록)
       if (fresh.currentMap !== mapId || restored) await this.savePlayers([client.sessionId]);
     }
@@ -458,6 +510,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
 
     override async onDispose() {
       this.stopClock?.();
+      this.stopUnlock?.();
       await this.saveAll();
     }
 
@@ -504,10 +557,13 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         for (const [id, sim] of this.sims) {
           const p = this.state.players.get(id);
           if (p && sim.energyDay < today) {
-            p.energy = ENERGY_MAX;
+            p.energy = p.energyMax;
             sim.energyDay = today;
           }
           void this.settleShipping(sim, today);
+          // 채집 지점은 06:00에 다시 생김
+          sim.hits.clear();
+          this.sendGathered(sim);
         }
         for (const [key, rec] of this.farm)
           this.farm.set(key, advanceTile(rec, today, clock.weather));
@@ -611,10 +667,18 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 인벤토리: 심었으면 씨앗 1개 빼고, 수확했으면 작물 1개 넣기
       const changed: number[] = [];
       if (result.harvested) {
-        const r = addItem(sim.eco.inventory, result.harvested.id, 1);
+        // 농사 Lv5부터 5% 확률로 2개 (가방에 자리가 있을 때)
+        const extra = ctx.rand() < harvestDoubleChance(sim.eco.skills.farming) ? 1 : 0;
+        let got = 1 + extra;
+        let r = addItem(sim.eco.inventory, result.harvested.id, got);
+        if (!r.ok) {
+          got = 1;
+          r = addItem(sim.eco.inventory, result.harvested.id, 1);
+        }
         sim.eco.inventory = r.inventory;
         changed.push(...r.changed);
-        this.notice(client, `+1 ${result.harvested.name}`, 'harvest');
+        this.notice(client, `+${got} ${result.harvested.name}`, 'harvest');
+        this.gainXp(sim, 'farming', result.harvested.xp);
       } else if (tool === 'seed') {
         sim.eco.inventory = removeAt(sim.eco.inventory, msg.slot, 1).inventory;
         changed.push(msg.slot);
@@ -673,7 +737,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       } else if (!this.near(client, 'npc_shop')) {
         return this.notice(client, '잡화점 주인 가까이에서 살 수 있어요.', 'error');
       }
-      const item = shopStock(clock.time().season).find((i) => i.id === m.itemId);
+      const item = shopStock(clock.time().season, sim.eco.skills.farming).find(
+        (i) => i.id === m.itemId,
+      );
       if (!item?.buyPrice) return this.notice(client, '지금은 팔지 않는 물건이에요.', 'error');
       const unit = merchant ? Math.ceil(item.buyPrice * MERCHANT_PRICE_RATE) : item.buyPrice;
       const cost = unit * m.quantity;
@@ -718,7 +784,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const removed = removeAt(sim.eco.inventory, m.slot, m.quantity);
       if (!removed.ok) return this.notice(client, '개수가 모자라요.', 'error');
       sim.eco.inventory = removed.inventory;
-      const total = item.sellPrice * m.quantity;
+      const total = sellPriceFor(item.id, item.sellPrice, sim.eco.skills) * m.quantity;
 
       if (mode === 'sell') {
         sim.eco.gold += total;
@@ -752,7 +818,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const due = sim.eco.shipping.filter((e) => e.day < today);
       if (due.length === 0) return;
       const total = due.reduce(
-        (sum, e) => sum + (itemById(e.itemId)?.sellPrice ?? 0) * e.quantity,
+        (sum, e) =>
+          sum +
+          sellPriceFor(e.itemId, itemById(e.itemId)?.sellPrice ?? 0, sim.eco.skills) * e.quantity,
         0,
       );
       sim.eco.shipping = sim.eco.shipping.filter((e) => e.day >= today);
@@ -1179,6 +1247,113 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.sendUpdate(to, { slots: r.changedB });
       this.notice(client, `${to.name}님에게 ${what}을(를) 선물했어요.`, 'social');
       this.notice(to.client, `${sim.name}님이 ${what}을(를) 선물했어요!`, 'social');
+    }
+
+    // ── 채집·숙련도 ──────────────────────────────────────
+
+    /** 기력 최대치: 150, 꽃밭 의뢰 달성 후 +10 */
+    private energyMax() {
+      return ENERGY_MAX + (ctx.board.isUnlocked('flowers') ? 10 : 0);
+    }
+
+    /**
+     * 채집 지점에서 채집. 플레이어마다 따로 기억하므로 서로 뺏지 않음.
+     * 나무·바위는 도끼·곡괭이로 여러 번 (한 번에 기력 2), 다 치면 아이템과 채집 XP.
+     */
+    private handleGather(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const player = this.state.players.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<GatherMessage>;
+      if (!sim || !player || typeof m.pointId !== 'string' || !isSlotIndex(m.slot)) return;
+      const point = this.info.gather.find((p) => p.id === m.pointId);
+      const kind = gatherKind(point?.kind);
+      if (!point || !kind) return;
+
+      const now = Date.now();
+      if (now - sim.lastToolAt < TOOL_COOLDOWN_MS) return;
+      sim.lastToolAt = now;
+      const px = Math.floor(player.x / TILE_SIZE);
+      const py = Math.floor(player.y / TILE_SIZE);
+      if (Math.max(Math.abs(px - point.tileX), Math.abs(py - point.tileY)) > INTERACT_RANGE)
+        return this.notice(client, '너무 멀어요. 가까이 가서 채집하세요.', 'error');
+
+      this.checkDay();
+      const today = this.state.day;
+      const key = gatherKey(mapId, point.id);
+      if ((sim.eco.gathered[key] ?? -1) >= today)
+        return this.notice(client, '오늘은 이미 채집했어요. 내일 아침 6시에 다시 생겨요.', 'error');
+      const season = clock.time().season;
+      if (!gatherAvailableIn(kind, season))
+        return this.notice(client, `지금 계절에는 ${kind.name}에서 얻을 게 없어요.`, 'error');
+
+      if (kind.tool) {
+        const item = itemById(sim.eco.inventory[m.slot]?.itemId);
+        if (item?.gatherTool !== kind.tool) {
+          const need = kind.tool === 'axe' ? '도끼' : '곡괭이';
+          return this.notice(client, `${need}가 필요해요. 툴바에서 ${need}를 고르세요.`, 'error');
+        }
+        if (player.energy < GATHER_ENERGY)
+          return this.notice(client, '기력이 없어요. 내일 아침이면 회복돼요.', 'error');
+        player.energy -= GATHER_ENERGY;
+        const hits = (sim.hits.get(key) ?? 0) + 1;
+        if (hits < kind.hits) {
+          sim.hits.set(key, hits);
+          client.send(MESSAGE.gatherHit, { pointId: point.id, hits, need: kind.hits });
+          return;
+        }
+      }
+
+      const r = rollGather(kind, season, sim.eco.skills, ctx.rand);
+      if (!r) return;
+      const added = addItem(sim.eco.inventory, r.itemId, r.quantity);
+      if (!added.ok) {
+        // 마지막 한 번은 남겨 둠 (자리를 비우고 다시 치면 바로 얻음)
+        if (kind.tool) sim.hits.set(key, kind.hits - 1);
+        return this.notice(client, '가방이 가득 찼어요. 자리를 비우고 다시 채집하세요.', 'error');
+      }
+      sim.hits.delete(key);
+      sim.eco.inventory = added.inventory;
+      // 오늘 것만 남김 (지난 날 기록은 이미 다시 생겼으니 필요 없음)
+      sim.eco.gathered = Object.fromEntries(
+        Object.entries(sim.eco.gathered).filter(([, day]) => day >= today),
+      );
+      sim.eco.gathered[key] = today;
+      this.gainXp(sim, 'foraging', r.xp, false);
+      void this.queueEconomySave(sim, []);
+      this.sendUpdate(sim, { slots: added.changed });
+      client.send(MESSAGE.gathered, {
+        reset: false,
+        pointIds: [point.id],
+      } satisfies GatheredMessage);
+      const name = itemById(r.itemId)?.name ?? r.itemId;
+      const bonus = r.doubled ? ' (숙련도 덕분에 2배!)' : r.rare ? ' (희귀!)' : '';
+      this.notice(client, `+${r.quantity} ${name}${bonus}`, 'harvest');
+    }
+
+    /** 이 맵에서 오늘 이미 채집한 지점 (전체) */
+    private sendGathered(sim: Sim) {
+      const today = clock.today();
+      const prefix = `${mapId}:`;
+      const pointIds = Object.entries(sim.eco.gathered)
+        .filter(([k, day]) => k.startsWith(prefix) && day >= today)
+        .map(([k]) => k.slice(prefix.length));
+      sim.client.send(MESSAGE.gathered, { reset: true, pointIds } satisfies GatheredMessage);
+    }
+
+    private sendSkills(sim: Sim) {
+      sim.client.send(MESSAGE.skills, { xp: sim.eco.skills } satisfies SkillsMessage);
+    }
+
+    /** 숙련도 XP. 레벨이 오르면 알림 (보상은 바로 적용: 상점 목록·확률 등은 XP로 계산) */
+    private gainXp(sim: Sim, skill: Skill, amount: number, markDirty = true) {
+      if (amount <= 0) return;
+      const r = addXp(sim.eco.skills, skill, amount);
+      sim.eco.skills = r.xp;
+      if (markDirty) sim.ecoDirty = true;
+      this.sendSkills(sim);
+      if (r.levelUp) {
+        this.notice(sim.client, `${SKILL_NAMES[skill]} 숙련도 Lv${r.levelUp}!`, 'town');
+      }
     }
 
     // ── 마을 의뢰 ────────────────────────────────────────

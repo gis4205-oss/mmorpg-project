@@ -4,7 +4,8 @@
 //
 // 레이어 규칙 (docs/SPEC.md 3.1): ground / decor / collision / objects
 // - collision 레이어는 ground·decor에서 자동 계산 (막히는 타일 = tiles.mjs의 BLOCKING_*)
-// - objects: spawn(처음 위치), portal(target_map, target_x, target_y — 타일 좌표)
+// - objects: spawn(처음 위치), portal(target_map, target_x, target_y — 타일 좌표),
+//   point(이름 붙은 지점), gather(채집 지점: kind = packages/shared/data/gathering.json의 종류)
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -106,6 +107,56 @@ class MapBuilder {
       height: S,
       properties: [],
     });
+  }
+
+  /** 채집 지점 (지나갈 수 있음, 그림은 게임이 따로 그림). 이름은 맵 안에서 하나뿐 */
+  gather(kind, tx, ty) {
+    if (this.blockedAt(tx, ty)) throw new Error(`채집 지점이 막힌 칸 (${tx}, ${ty})`);
+    this.gatherCount = (this.gatherCount ?? 0) + 1;
+    this.objects.push({
+      name: `g${this.gatherCount}`,
+      type: 'gather',
+      x: tx * S,
+      y: ty * S,
+      width: S,
+      height: S,
+      properties: [{ name: 'kind', type: 'string', value: kind }],
+    });
+  }
+
+  blockedAt(x, y) {
+    const i = this.idx(x, y);
+    return BLOCKING_GROUND.has(this.ground[i]) || BLOCKING_DECOR.has(this.decor[i]);
+  }
+
+  /** area 안의 grounds 바닥 중 비어 있는 칸에 채집 지점 count개 (서로 붙지 않게) */
+  scatter(kind, count, seed, area, grounds = [T.GRASS, T.GRASS_FLOWERS, T.GRASS_TUFT]) {
+    let sd = seed;
+    const rand = () => (sd = (sd * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    const [ax, ay, aw, ah] = area;
+    const taken = (x, y) =>
+      this.objects.some(
+        (o) => Math.abs(o.x / S - x) <= 1 && Math.abs(o.y / S - y) <= 1 && o.type !== 'spawn',
+      ) ||
+      this.objects.some(
+        (o) =>
+          o.type === 'portal' &&
+          x >= o.x / S - 2 &&
+          x < (o.x + o.width) / S + 2 &&
+          y >= o.y / S - 2 &&
+          y < (o.y + o.height) / S + 2,
+      );
+    let placed = 0;
+    for (let tries = 0; placed < count && tries < count * 200; tries++) {
+      const x = ax + Math.floor(rand() * aw);
+      const y = ay + Math.floor(rand() * ah);
+      if (!grounds.includes(this.ground[this.idx(x, y)]) || this.decor[this.idx(x, y)] !== 0)
+        continue;
+      if (taken(x, y)) continue;
+      this.gather(kind, x, y);
+      placed++;
+    }
+    if (placed < count) throw new Error(`${kind} ${placed}/${count}개만 놓임`);
   }
 
   spawn(tx, ty) {
@@ -221,19 +272,15 @@ function town() {
   m.fillGround(29, 27, 2, 11, T.PATH); // 남쪽 → 조개해변 (M8)
   m.clearDecor(0, 19, 1, 2); // 서쪽 문 열기
 
-  // 아직 없는 지역으로 가는 길은 표지판 + 울타리로 막아 둠 (가장자리 나무는 그대로)
-  for (const [x, y] of [
-    [29, 2],
-    [30, 2],
-    [29, 37],
-    [30, 37],
-  ])
-    m.d(x, y, T.FENCE);
-  m.d(28, 3, T.SIGN);
-  m.d(28, 36, T.SIGN);
-  m.d(59, 19, T.FENCE);
-  m.d(59, 20, T.FENCE);
-  m.d(57, 18, T.SIGN);
+  // 북·동·남쪽 길 끝은 숲·언덕·해변으로 (가장자리 나무·덤불을 열어 문을 냄)
+  m.clearDecor(29, 0, 2, 2);
+  m.fillGround(29, 0, 2, 2, T.PATH);
+  m.clearDecor(29, 38, 2, 2);
+  m.fillGround(29, 38, 2, 2, T.PATH);
+  m.clearDecor(59, 19, 1, 2);
+  m.d(28, 3, T.SIGN); // "↑ 바람숲"
+  m.d(28, 36, T.SIGN); // "↓ 조개해변"
+  m.d(57, 18, T.SIGN); // "→ 등대언덕"
   m.d(2, 17, T.SIGN); // "← 내 농장"
 
   // 잡화점(서북)과 마을회관(동북)
@@ -297,6 +344,130 @@ function town() {
   m.point('market', 42, 22); // 빈 장터 자리 (의뢰 1 달성 후 노점)
   m.point('npc_merchant', 42, 23); // 떠돌이 상인 (장터 해금 후 주말)
   m.portal('to_farm', 0, 19, 1, 2, 'farm', 37, 15);
+  m.portal('to_forest', 29, 0, 2, 1, 'forest', 24, 36);
+  m.portal('to_beach', 29, 39, 2, 1, 'beach', 29, 3);
+  m.portal('to_hill', 59, 19, 1, 2, 'hill', 2, 20);
+  return m;
+}
+
+// ── 바람숲 forest (50 × 40): 나무·덤불·나뭇가지, 연못(낚시는 M8-2), 북쪽 개울의 끊어진 다리 → 깊은숲 ──
+function forest() {
+  const m = new MapBuilder(50, 40);
+  m.sprinkle(T.GRASS_TUFT, 120, 21);
+  m.sprinkle(T.GRASS_FLOWERS, 40, 23);
+  m.border();
+  // 남쪽 입구 → 가운데 → 북쪽 다리
+  m.clearDecor(24, 38, 2, 2);
+  m.fillGround(24, 8, 2, 32, T.PATH);
+  // 개울 (6~7줄) 위 다리 (24~25열): 의뢰 2 "숲 다리 수리" 전에는 건너도 깊은숲으로 못 감
+  m.fillGround(1, 6, 48, 2, T.WATER);
+  m.fillGround(24, 6, 2, 2, T.PATH);
+  m.fillGround(24, 2, 2, 4, T.PATH);
+  m.clearDecor(24, 0, 2, 2);
+  m.fillGround(24, 0, 2, 2, T.PATH);
+  m.d(23, 8, T.SIGN); // "끊어진 다리"
+  m.pond(33, 22, 7, 5);
+  // 장식용 큰 나무 (막힘)
+  for (const [x, y] of [
+    [5, 12],
+    [9, 30],
+    [14, 18],
+    [40, 12],
+    [44, 32],
+    [18, 34],
+    [31, 34],
+    [6, 22],
+  ])
+    m.tree(x, y);
+  m.scatter('tree', 16, 31, [2, 10, 46, 27]);
+  m.scatter('bush', 10, 37, [2, 10, 46, 27]);
+  m.scatter('twig', 8, 41, [2, 10, 46, 27]);
+  m.spawn(24, 36);
+  m.portal('to_town', 24, 39, 2, 1, 'town', 29, 3);
+  m.portal('to_deep_forest', 24, 0, 2, 1, 'deep_forest', 20, 26);
+  return m;
+}
+
+// ── 깊은숲 deep_forest (40 × 30, 의뢰 2 해금): 고목·이끼꽃 ──
+function deepForest() {
+  const m = new MapBuilder(40, 30);
+  m.sprinkle(T.GRASS_TUFT, 140, 51);
+  m.border();
+  m.clearDecor(20, 28, 2, 2);
+  m.fillGround(20, 14, 2, 16, T.PATH);
+  m.fillGround(12, 12, 18, 3, T.PATH); // 숲속 쉼터
+  m.d(14, 11, T.BENCH);
+  m.d(15, 11, T.BENCH);
+  m.d(27, 11, T.LAMP);
+  for (const [x, y] of [
+    [4, 8],
+    [8, 20],
+    [33, 7],
+    [35, 22],
+    [26, 24],
+    [12, 25],
+  ])
+    m.tree(x, y);
+  m.scatter('old_tree', 5, 61, [2, 3, 36, 23]);
+  m.scatter('moss', 6, 67, [2, 3, 36, 23]);
+  m.scatter('tree', 6, 71, [2, 3, 36, 23]);
+  m.spawn(20, 26);
+  m.portal('to_forest', 20, 29, 2, 1, 'forest', 24, 3);
+  return m;
+}
+
+// ── 조개해변 beach (60 × 25): 모래, 바다, 선착장, 조개·해초 ──
+function beach() {
+  const m = new MapBuilder(60, 25);
+  m.fillGround(0, 0, 60, 25, T.SAND);
+  m.fillGround(0, 0, 60, 4, T.GRASS);
+  m.sprinkle(T.GRASS_TUFT, 20, 81, [1, 1, 58, 2]);
+  m.fillGround(0, 17, 60, 8, T.WATER);
+  // 가장자리: 위는 나무, 옆은 덤불
+  for (let x = 0; x < 60; x++) if (x !== 29 && x !== 30) m.tree(x, 1);
+  for (let y = 2; y < 17; y++) {
+    m.d(0, y, T.BUSH);
+    m.d(59, y, T.BUSH);
+  }
+  m.fillGround(29, 0, 2, 5, T.PATH);
+  // 선착장 (물 위 길)
+  m.fillGround(40, 15, 3, 8, T.PATH);
+  m.d(39, 15, T.LAMP);
+  m.d(43, 15, T.LAMP);
+  m.d(27, 4, T.SIGN);
+  m.d(12, 9, T.ROCK);
+  m.d(50, 8, T.ROCK);
+  m.scatter('shell', 10, 91, [2, 10, 56, 6], [T.SAND]);
+  m.scatter('seaweed', 7, 97, [2, 14, 56, 3], [T.SAND]);
+  m.spawn(29, 3);
+  m.portal('to_town', 29, 0, 2, 1, 'town', 29, 36);
+  return m;
+}
+
+// ── 등대언덕 hill (40 × 40): 바위·구리 광맥·들꽃, 언덕 위 등대 ──
+function hill() {
+  const m = new MapBuilder(40, 40);
+  m.sprinkle(T.GRASS_FLOWERS, 90, 101);
+  m.sprinkle(T.GRASS_TUFT, 60, 103);
+  m.border();
+  m.clearDecor(0, 19, 1, 2);
+  m.fillGround(0, 19, 20, 2, T.PATH);
+  m.fillGround(19, 6, 2, 15, T.PATH);
+  // 등대 (북쪽 끝, 의뢰 4 "등대 복구")
+  m.building(17, 2, 6, 3, [1, 4]);
+  m.d(16, 6, T.SIGN);
+  for (const [x, y] of [
+    [30, 10],
+    [8, 32],
+    [33, 30],
+    [5, 8],
+  ])
+    m.tree(x, y);
+  m.scatter('rock', 10, 111, [2, 8, 36, 29]);
+  m.scatter('copper', 6, 113, [22, 8, 15, 29]);
+  m.scatter('flower', 10, 117, [2, 8, 36, 29], [T.GRASS, T.GRASS_FLOWERS, T.GRASS_TUFT]);
+  m.spawn(2, 20);
+  m.portal('to_town', 0, 19, 1, 2, 'town', 57, 19);
   return m;
 }
 
@@ -350,7 +521,14 @@ function farm() {
 }
 
 mkdirSync(OUT, { recursive: true });
-for (const [id, build] of Object.entries({ town, farm })) {
+for (const [id, build] of Object.entries({
+  town,
+  farm,
+  forest,
+  deep_forest: deepForest,
+  beach,
+  hill,
+})) {
   const m = build();
   writeFileSync(join(OUT, `${id}.json`), JSON.stringify(m.toTiled()));
   console.log(`${id}.json (${m.w}×${m.h}) → ${OUT}`);

@@ -10,3 +10,5 @@ export * from './farm.ts';
 export * from './items.ts';
 export * from './social.ts';
 export * from './townProjects.ts';
+export * from './skills.ts';
+export * from './gathering.ts';

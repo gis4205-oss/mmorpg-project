@@ -52,7 +52,13 @@ model Character {
   gold           Int      @default(0)
   /// 시작 아이템·골드를 받았는지 (처음 접속할 때 한 번)
   inventoryReady Boolean  @default(false)
+  /// 숙련도 누적 경험치 (레벨은 packages/shared/src/skills.ts의 표로 계산)
+  farmingXp      Int      @default(0)
+  foragingXp     Int      @default(0)
+  fishingXp      Int      @default(0)
+  cookingXp      Int      @default(0)
   inventory      InventorySlot[]
+  gathered       GatheredPoint[]
   shipping       ShippingItem[]
   goldLogs       GoldLog[]
   /// 내가 친구로 추가한 사람들
@@ -157,4 +163,16 @@ model Contribution {
 
   @@id([projectId, characterId, goalIndex])
   @@index([characterId])
+}
+
+/// 오늘 채집한 지점 (플레이어별 리스폰: day보다 게임 날짜가 지나면 다시 생김)
+model GatheredPoint {
+  characterId String
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  /// "맵:지점" (예: forest:g3)
+  pointKey    String
+  /// 채집한 게임 날짜 (absoluteDay)
+  day         Int
+
+  @@id([characterId, pointKey])
 }
