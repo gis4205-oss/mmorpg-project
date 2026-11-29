@@ -869,10 +869,11 @@ itemIconAt(14, (p) => {
   p.rect(12, 5, 2, 2, STONE);
 });
 
-// ── 채집 지점 그림: nodes.png (16×32, 8열 × 2줄) ──
+// ── 채집 지점 그림: nodes.png (16×32, 8열 × 3줄) ──
 // 0 나뭇가지 더미, 1 덤불(산딸기), 2 덤불(버섯), 3 덤불(솔방울), 4 나무, 5 바위, 6 구리 광맥,
-// 7 조개 자리, 8 해초, 9 들꽃, 10 고목, 11 이끼꽃, 12 그루터기, 13 돌 부스러기
-const nodes = new Pixels(S * 8, S * 4);
+// 7 조개 자리, 8 해초, 9 들꽃, 10 고목, 11 이끼꽃, 12 그루터기, 13 돌 부스러기,
+// 14 화덕, 15 작업대, 16 우편함, 17 우편함(편지 옴: 깃발)
+const nodes = new Pixels(S * 8, S * 6);
 const node = (i, draw) => {
   const p = new Pixels(S, S * 2);
   draw(p);
@@ -1094,6 +1095,24 @@ node(15, (p) => {
   p.rect(4, 18, 3, 3, STONE);
   p.rect(9, 19, 4, 2, COPPER);
 });
+
+// ── 우편함 (nodes.png 16번, 편지가 오면 17번: 깃발이 섬) ──
+const mailboxArt = (p, flag) => {
+  p.rect(7, 22, 2, 9, WOOD_D);
+  p.rect(6, 30, 4, 1, WOOD_D);
+  p.rect(3, 14, 10, 8, '#d9534f');
+  p.rect(3, 14, 10, 1, '#f08a7a');
+  p.rect(3, 21, 10, 1, '#9a2f2c');
+  p.rect(4, 16, 6, 1, '#2b2233');
+  if (flag) {
+    p.rect(13, 9, 1, 7, '#6b5d73');
+    p.rect(13, 9, 3, 3, '#ffd24a');
+  } else {
+    p.rect(13, 15, 3, 1, '#6b5d73');
+  }
+};
+node(16, (p) => mailboxArt(p, false));
+node(17, (p) => mailboxArt(p, true));
 
 // ── 꾸미기·보관 상자 ──
 // 그림: decor.png (16×16, 8열 × 3줄) 0~15 울타리 (이어진 방향: 위 1, 오른쪽 2, 아래 4, 왼쪽 8),

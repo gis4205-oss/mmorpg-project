@@ -39,6 +39,9 @@ import {
   type CollisionGrid,
   type ContributeMessage,
   type FeedbackMessage,
+  type MailMessage,
+  type MailboxMessage,
+  type MailSendMessage,
   type CraftMessage,
   type FishEndMessage,
   type FishResultMessage,
@@ -72,6 +75,7 @@ import { InventoryUI } from '../ui/inventory.ts';
 import { TradePanel, type TradeMode } from '../ui/trade.ts';
 import type { SocialUI } from '../ui/social.ts';
 import { FeedbackUI } from '../ui/feedback.ts';
+import { MailPanel } from '../ui/mail.ts';
 import { BoardPanel } from '../ui/board.ts';
 import { SkillsPanel } from '../ui/skills.ts';
 import { newReqId } from '../reqId.ts';
@@ -184,6 +188,9 @@ export class WorldScene extends Phaser.Scene {
   private craft!: CraftPanel;
   /** 보관 상자 창, 꾸미기 그림, 맵 충돌 + 꾸미기 (농장) */
   private chest!: ChestPanel;
+  private mail!: MailPanel;
+  /** 우편함 그림 (편지가 오면 깃발) */
+  private mailbox: Phaser.GameObjects.Sprite | null = null;
   private decorView!: DecorView;
   private grid!: CollisionGrid;
   private chestHint!: Phaser.GameObjects.Text;
@@ -211,7 +218,7 @@ export class WorldScene extends Phaser.Scene {
   /** 마을 의뢰 3 "광장 꽃밭 가꾸기" 달성 후 광장 화분 */
   private flowers: Phaser.GameObjects.Image[] = [];
   private spots: {
-    mode: TradeMode | 'board' | Station;
+    mode: TradeMode | 'board' | Station | 'mailbox';
     tileX: number;
     tileY: number;
     hint: Phaser.GameObjects.Text;
@@ -542,6 +549,11 @@ export class WorldScene extends Phaser.Scene {
     $.onAdd('decor', (d: DecorState) => this.decorView.set(d));
     $.onRemove('decor', (d: DecorState) => this.decorView.remove(d.x, d.y));
     room.onMessage(MESSAGE.chest, (m: ChestMessage) => this.chest.set(m));
+    room.onMessage(MESSAGE.mail, (m: MailMessage) => {
+      if (m.letters) this.mail.set(m.letters);
+      if (m.sent) this.mail.sent();
+    });
+    room.onMessage(MESSAGE.mailbox, (m: MailboxMessage) => this.onMailbox(m.unread));
     const onWorld = () => {
       this.registry.set('world', { day: state.day, weather: state.weather } satisfies WorldStatus);
       this.refreshNodes();
@@ -657,6 +669,18 @@ export class WorldScene extends Phaser.Scene {
         } satisfies FeedbackMessage),
       () => this.game.loop.actualFps,
     );
+    this.mail = new MailPanel(this.inv, {
+      send: (to, text, attach, gold) =>
+        this.room?.send(MESSAGE.mailSend, {
+          req: req(),
+          to,
+          text,
+          ...(attach ? { slot: attach.slot, quantity: attach.quantity } : {}),
+          ...(gold ? { gold } : {}),
+        } satisfies MailSendMessage),
+      claim: (id) => this.room?.send(MESSAGE.mailClaim, { req: req(), id }),
+      remove: (id) => this.room?.send(MESSAGE.mailDelete, { id }),
+    });
     this.chest = new ChestPanel(this.inv, (x, y, dir, slot) =>
       this.room?.send(MESSAGE.chestMove, { x, y, dir, slot } satisfies ChestMoveMessage),
     );
@@ -673,6 +697,7 @@ export class WorldScene extends Phaser.Scene {
       this.board.refresh();
       this.craft?.refresh();
       this.chest?.refresh();
+      this.mail?.refresh();
       this.social.inventoryChanged();
     };
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -684,6 +709,7 @@ export class WorldScene extends Phaser.Scene {
       this.craft.destroy();
       this.chest.destroy();
       this.feedback.destroy();
+      this.mail.destroy();
     });
 
     this.spots = [];
@@ -770,6 +796,21 @@ export class WorldScene extends Phaser.Scene {
         .setDepth(c.y + 7);
       this.spots.push({ mode: station, ...p, hint: this.hint(c.x, c.y - 18) });
     }
+    // 우편함 (광장): 편지가 오면 깃발이 섬
+    this.mailbox = null;
+    const post = this.info.points.mailbox;
+    if (post) {
+      const c = tileCenter(post);
+      const unread = (this.registry.get('mailUnread') as number | undefined) ?? 0;
+      this.mailbox = this.add
+        .sprite(c.x, c.y + TILE_SIZE / 2, 'nodes', unread > 0 ? 17 : 16)
+        .setOrigin(0.5, 1)
+        .setDepth(c.y + 7);
+      this.nameLabel('우편함', '#ffe38a')
+        .setPosition(c.x, c.y - 26)
+        .setDepth(100000);
+      this.spots.push({ mode: 'mailbox', ...post, hint: this.hint(c.x, c.y - 34) });
+    }
     // 등대 불빛 (의뢰 4 달성 후 밤에)
     this.lighthouse = null;
     const lh = this.info.points.lighthouse;
@@ -840,6 +881,7 @@ export class WorldScene extends Phaser.Scene {
     if (this.board.open) return this.board.close();
     if (this.craft.station) return this.craft.close();
     if (this.chest.at) return this.chest.close();
+    if (this.mail.open) return this.mail.close();
     const chest = this.nearChest();
     if (chest && this.room) {
       this.room.send(MESSAGE.chestOpen, { x: chest.x, y: chest.y });
@@ -852,6 +894,9 @@ export class WorldScene extends Phaser.Scene {
       this.room.send(MESSAGE.projects);
     } else if (spot.mode === 'stove' || spot.mode === 'workbench') {
       this.craft.open(spot.mode);
+    } else if (spot.mode === 'mailbox') {
+      this.mail.show();
+      this.room.send(MESSAGE.mailOpen);
     } else {
       this.trade.open(spot.mode, this.gameTime().season);
     }
@@ -860,7 +905,12 @@ export class WorldScene extends Phaser.Scene {
   /** "E" 안내 표시, 멀어지면 창 닫기, 해금·주말에 따라 장터·상인 보이기 */
   private updateSpots() {
     const near = this.ready ? this.nearSpot() : undefined;
-    const busy = !!this.trade.mode || this.board.open || !!this.craft.station || !!this.chest.at;
+    const busy =
+      !!this.trade.mode ||
+      this.board.open ||
+      !!this.craft.station ||
+      !!this.chest.at ||
+      this.mail.open;
     const chest = this.ready ? this.nearChest() : undefined;
     for (const p of this.spots) p.hint.setVisible(p === near && !busy && !chest);
     this.chestHint.setVisible(!!chest && !busy);
@@ -878,6 +928,7 @@ export class WorldScene extends Phaser.Scene {
     }
     if (this.trade.mode && near?.mode !== this.trade.mode) this.trade.close();
     if (this.board.open && near?.mode !== 'board') this.board.close();
+    if (this.mail.open && near?.mode !== 'mailbox') this.mail.close();
     if (this.craft.station && near?.mode !== this.craft.station) this.craft.close();
     const t = this.gameTime();
     this.lighthouse?.setVisible(
@@ -894,6 +945,18 @@ export class WorldScene extends Phaser.Scene {
     for (const o of this.merchant) (o as Phaser.GameObjects.Image).setVisible(here);
     const bloom = this.unlocks.includes('flowers');
     for (const o of this.flowers) o.setVisible(bloom);
+  }
+
+  /** 안 읽은 편지 수: 우편함 깃발, 새로 늘었으면 알림 (맵을 옮겨도 registry에 남음) */
+  private onMailbox(unread: number) {
+    const before = (this.registry.get('mailUnread') as number | undefined) ?? 0;
+    this.registry.set('mailUnread', unread);
+    this.mailbox?.setFrame(unread > 0 ? 17 : 16);
+    if (unread > before)
+      this.game.events.emit('notice', {
+        text: `편지가 ${unread}통 와 있어요. 광장 우편함에서 받아 보세요.`,
+        kind: 'social',
+      } satisfies NoticeMessage);
   }
 
   /** 게시판 내용 (기여가 생기면 서버가 모두에게 보냄) */

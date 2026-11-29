@@ -344,6 +344,7 @@ function town() {
   m.point('market', 42, 22); // 빈 장터 자리 (의뢰 1 달성 후 노점)
   m.point('npc_merchant', 42, 23); // 떠돌이 상인 (장터 해금 후 주말)
   m.point('workbench', 34, 16); // 공용 작업대 (요리·제작)
+  m.point('mailbox', 25, 16); // 우편함 (편지 보내기·받기)
   m.portal('to_farm', 0, 19, 1, 2, 'farm', 37, 15);
   m.portal('to_forest', 29, 0, 2, 1, 'forest', 24, 36);
   m.portal('to_beach', 29, 39, 2, 1, 'beach', 29, 3);

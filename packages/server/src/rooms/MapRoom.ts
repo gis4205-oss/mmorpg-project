@@ -10,6 +10,21 @@ import {
   isFeedbackKind,
   type FeedbackMessage,
   type FeedbackLimiter,
+  MAIL_GOLD_MAX,
+  MAIL_INBOX_MAX,
+  attachProblem,
+  cleanLetter,
+  describeAttachment,
+  hasAttachment,
+  mailCost,
+  type MailClaimMessage,
+  type MailDeleteMessage,
+  type MailInfo,
+  type MailLimiter,
+  type MailMessage,
+  type MailSendMessage,
+  type MailboxMessage,
+  type Inventory,
   giveToQuest,
   inBag,
   ticketProblem,
@@ -266,6 +281,10 @@ export interface ServerContext {
   feedback: FeedbackLimiter;
   /** 서버 버전 (의견에 같이 기록) */
   version: string;
+  /** 편지 보내기 제한 (계정별) */
+  mail: MailLimiter;
+  /** 지금 받는 중인 편지 id (같은 편지를 동시에 두 번 받지 않게) */
+  mailClaims: Set<number>;
 }
 
 /** 한 번에 쌓아 둘 수 있는 입력 수 (넘치면 버림) */
@@ -506,6 +525,19 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         this.handleBagTicket(client, msg),
       );
       this.onMessage(MESSAGE.bagQuest, (client, msg: unknown) => this.handleBagQuest(client, msg));
+      this.onMessage(MESSAGE.mailOpen, (client) => void this.handleMailOpen(client));
+      this.onMessage(
+        MESSAGE.mailSend,
+        (client, msg: unknown) => void this.handleMailSend(client, msg),
+      );
+      this.onMessage(
+        MESSAGE.mailClaim,
+        (client, msg: unknown) => void this.handleMailClaim(client, msg),
+      );
+      this.onMessage(
+        MESSAGE.mailDelete,
+        (client, msg: unknown) => void this.handleMailDelete(client, msg),
+      );
       this.onMessage(
         MESSAGE.feedback,
         (client, msg: unknown) => void this.handleFeedback(client, msg),
@@ -635,6 +667,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.grantTickets(sim);
       this.sendSkills(sim);
       this.sendGathered(sim);
+      void this.sendMailbox(sim);
       // 맵을 옮겼으면 바로 저장 (서버가 곧 꺼져도 새 맵에서 시작하도록)
       if (fresh.currentMap !== mapId || restored) await this.savePlayers([client.sessionId]);
     }
@@ -1284,6 +1317,245 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         });
       for (const [sim] of entries) sim.saveChain = chain;
       return chain;
+    }
+
+    // ── 우편함 ───────────────────────────────────────────
+
+    /** 안 읽은 편지 수 (우편함 깃발·접속 알림) */
+    private async sendMailbox(sim: Sim) {
+      try {
+        const { unread } = await ctx.store.countMail(sim.characterId);
+        sim.client.send(MESSAGE.mailbox, { unread } satisfies MailboxMessage);
+      } catch (err) {
+        console.error('[mail] count failed', err);
+      }
+    }
+
+    private async sendMail(sim: Sim, markRead = false) {
+      const rows = await ctx.store.listMail(sim.characterId, markRead);
+      const letters: MailInfo[] = rows.map((m) => ({
+        id: m.id,
+        from: m.fromName,
+        text: m.text,
+        ...(m.itemId ? { itemId: m.itemId } : {}),
+        quantity: m.quantity,
+        gold: m.gold,
+        sentAt: m.createdAt.getTime(),
+        claimed: !!m.claimedAt,
+      }));
+      sim.client.send(MESSAGE.mail, { letters } satisfies MailMessage);
+      if (markRead) sim.client.send(MESSAGE.mailbox, { unread: 0 } satisfies MailboxMessage);
+    }
+
+    /** 우편함 앞에서만 (이유를 알려 주고 false) */
+    private atMailbox(client: Client): boolean {
+      if (this.near(client, 'mailbox')) return true;
+      this.notice(client, '광장 우편함 가까이에서 할 수 있어요.', 'error');
+      return false;
+    }
+
+    /** 앞뒤 가방을 비교해 바뀐 칸 번호 */
+    private changedSlots(before: Inventory, after: Inventory): number[] {
+      return after.map((s, i) => (s === before[i] ? -1 : i)).filter((i) => i >= 0);
+    }
+
+    private async handleMailOpen(client: Client) {
+      const sim = this.sims.get(client.sessionId);
+      if (!sim || !this.atMailbox(client)) return;
+      await this.sendMail(sim, true).catch((err: unknown) => {
+        console.error('[mail] list failed', err);
+        this.notice(client, '우편함을 열지 못했어요. 잠시 뒤에 다시 해 주세요.', 'error');
+      });
+    }
+
+    /** 이름으로 편지 보내기: 우표 10G + 넣은 골드, 물건 한 묶음까지 */
+    private async handleMailSend(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<MailSendMessage>;
+      if (!sim || !isReq(m.req) || typeof m.to !== 'string') return;
+      const gold = m.gold ?? 0;
+      const withItem = m.slot !== undefined;
+      if (!Number.isInteger(gold) || gold < 0 || gold > MAIL_GOLD_MAX) return;
+      if (withItem && (!inBag(sim.eco.inventory, m.slot) || !isQty(m.quantity))) return;
+      if (this.seen(sim, m.req) || !this.atMailbox(client)) return;
+      const text = cleanLetter(m.text);
+      if (!text) return this.notice(client, '편지 내용을 적어 주세요.', 'error');
+      const name = m.to.trim().slice(0, NAME_MAX_LENGTH);
+      if (!name) return this.notice(client, '받는 사람 이름을 적어 주세요.', 'error');
+      const why = ctx.mail.check(sim.accountId, Date.now());
+      if (why) return this.notice(client, why, 'error');
+
+      let to: { id: string; name: string } | null;
+      let inbox: { total: number; unread: number };
+      try {
+        to = await ctx.store.findCharacterByName(name);
+        if (!to) return this.notice(client, `'${name}' 이름의 캐릭터가 없어요.`, 'error');
+        if (to.id === sim.characterId)
+          return this.notice(client, '나에게는 보낼 수 없어요.', 'error');
+        inbox = await ctx.store.countMail(to.id);
+      } catch (err) {
+        console.error('[mail] lookup failed', err);
+        return this.notice(client, '편지를 보내지 못했어요. 잠시 뒤에 다시 해 주세요.', 'error');
+      }
+      if (inbox.total >= MAIL_INBOX_MAX)
+        return this.notice(client, `${to.name}님의 우편함이 가득 찼어요.`, 'error');
+      // 기다리는 동안 나갔거나 가방·골드가 바뀌었을 수 있으니 지금 값으로 다시 확인
+      if (!this.sims.has(client.sessionId)) return;
+      const cost = mailCost(gold);
+      if (sim.eco.gold < cost)
+        return this.notice(client, `골드가 모자라요. (우표 포함 ${cost}G 필요)`, 'error');
+      let itemId: string | undefined;
+      let quantity = 0;
+      if (withItem) {
+        const slot = sim.eco.inventory[m.slot!];
+        const problem = attachProblem(itemById(slot?.itemId));
+        if (problem) return this.notice(client, problem, 'error');
+        if (slot!.quantity < m.quantity!) return this.notice(client, '개수가 모자라요.', 'error');
+        itemId = slot!.itemId;
+        quantity = m.quantity!;
+      }
+
+      const before = sim.eco.inventory;
+      if (itemId) sim.eco.inventory = removeAt(sim.eco.inventory, m.slot!, quantity).inventory;
+      sim.eco.gold -= cost;
+      const what = describeAttachment({ itemId, quantity, gold });
+      const logs: GoldLogEntry[] = [
+        {
+          reason: 'mail',
+          delta: -cost,
+          balance: sim.eco.gold,
+          detail: `${to.name}에게 편지${what ? `: ${what}` : ''}`,
+        },
+      ];
+      const withDecor = sim.decorDirty;
+      const sender: EconomySave = {
+        characterId: sim.characterId,
+        economy: structuredClone(sim.eco),
+        logs,
+        withDecor,
+      };
+      sim.ecoDirty = false;
+      sim.decorDirty = false;
+      const recipient = to;
+      sim.saveChain = sim.saveChain
+        .then(async () => {
+          await ctx.store.sendMail(
+            {
+              toCharacterId: recipient.id,
+              fromCharacterId: sim.characterId,
+              fromName: sim.name,
+              text,
+              itemId,
+              quantity,
+              gold,
+            },
+            sender,
+          );
+          this.notice(client, `${recipient.name}님에게 편지를 보냈어요. (-${cost}G)`, 'social');
+          client.send(MESSAGE.mail, { sent: true } satisfies MailMessage);
+          const on = ctx.social.online(recipient.id);
+          if (on) {
+            const { unread } = await ctx.store.countMail(recipient.id);
+            on.send(MESSAGE.mailbox, { unread } satisfies MailboxMessage);
+          }
+        })
+        .catch((err: unknown) => {
+          // 저장이 안 됐으면 보낸 것도 없던 일로 (물건·골드를 돌려줌)
+          console.error(`[mail] send ${sim.characterId} 실패`, err);
+          const prev = sim.eco.inventory;
+          if (itemId) sim.eco.inventory = addItem(sim.eco.inventory, itemId, quantity).inventory;
+          sim.eco.gold += cost;
+          sim.ecoDirty = true;
+          if (withDecor) sim.decorDirty = true;
+          this.sendUpdate(sim, { slots: this.changedSlots(prev, sim.eco.inventory), gold: true });
+          this.notice(client, '편지를 보내지 못했어요. 잠시 뒤에 다시 해 주세요.', 'error');
+        });
+      this.sendUpdate(sim, { slots: this.changedSlots(before, sim.eco.inventory), gold: true });
+    }
+
+    /** 편지에 든 물건·골드를 가방으로 */
+    private async handleMailClaim(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<MailClaimMessage>;
+      if (!sim || !isReq(m.req) || !Number.isInteger(m.id)) return;
+      const id = m.id!;
+      if (this.seen(sim, m.req) || !this.atMailbox(client) || ctx.mailClaims.has(id)) return;
+      ctx.mailClaims.add(id);
+      try {
+        const mail = await ctx.store.getMail(id, sim.characterId);
+        if (!mail || mail.claimedAt || !hasAttachment(mail))
+          return this.notice(client, '받을 것이 없는 편지예요.', 'error');
+        if (!this.sims.has(client.sessionId)) return;
+        const before = sim.eco.inventory;
+        if (mail.itemId && mail.quantity > 0) {
+          const r = addItem(before, mail.itemId, mail.quantity);
+          if (!r.ok) return this.notice(client, '가방에 자리가 없어요.', 'error');
+          sim.eco.inventory = r.inventory;
+        }
+        sim.eco.gold += mail.gold;
+        const what = describeAttachment(mail);
+        const logs: GoldLogEntry[] = [
+          {
+            reason: 'mail',
+            delta: mail.gold,
+            balance: sim.eco.gold,
+            detail: `${mail.fromName}의 편지: ${what}`,
+          },
+        ];
+        const withDecor = sim.decorDirty;
+        const receiver: EconomySave = {
+          characterId: sim.characterId,
+          economy: structuredClone(sim.eco),
+          logs,
+          withDecor,
+        };
+        sim.ecoDirty = false;
+        sim.decorDirty = false;
+        // 저장이 안 됐거나 이미 받은 편지면 가방에 넣은 것을 되돌림
+        const undo = () => {
+          const prev = sim.eco.inventory;
+          if (mail.itemId && mail.quantity > 0)
+            sim.eco.inventory = removeItem(sim.eco.inventory, mail.itemId, mail.quantity).inventory;
+          sim.eco.gold -= mail.gold;
+          sim.ecoDirty = true;
+          if (withDecor) sim.decorDirty = true;
+          this.sendUpdate(sim, { slots: this.changedSlots(prev, sim.eco.inventory), gold: true });
+        };
+        this.sendUpdate(sim, { slots: this.changedSlots(before, sim.eco.inventory), gold: true });
+        sim.saveChain = sim.saveChain
+          .then(async () => {
+            if (!(await ctx.store.claimMail(id, sim.characterId, receiver))) {
+              undo();
+              return this.notice(client, '이미 받은 편지예요.', 'error');
+            }
+            this.notice(client, `${what}을(를) 받았어요.`, 'harvest');
+            await this.sendMail(sim);
+          })
+          .catch((err: unknown) => {
+            console.error(`[mail] claim ${sim.characterId} 실패`, err);
+            undo();
+            this.notice(client, '받지 못했어요. 잠시 뒤에 다시 해 주세요.', 'error');
+          });
+        await sim.saveChain;
+      } catch (err) {
+        console.error('[mail] claim failed', err);
+        this.notice(client, '받지 못했어요. 잠시 뒤에 다시 해 주세요.', 'error');
+      } finally {
+        ctx.mailClaims.delete(id);
+      }
+    }
+
+    private async handleMailDelete(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<MailDeleteMessage>;
+      if (!sim || !Number.isInteger(m.id) || !this.atMailbox(client)) return;
+      try {
+        if (!(await ctx.store.deleteMail(m.id!, sim.characterId)))
+          return this.notice(client, '받을 것이 남은 편지는 받은 뒤에 지울 수 있어요.', 'error');
+        await this.sendMail(sim);
+      } catch (err) {
+        console.error('[mail] delete failed', err);
+      }
     }
 
     /** 플레이테스트 의견: 보낸 곳·게임 시각·버전을 붙여 DB에 */

@@ -304,6 +304,7 @@ TownProject (id, completedAt)                         ← M7 구현. 의뢰 내�
 Contribution(projectId, characterId, goalIndex, amount) ← 진행률 = 합계 (따로 세지 않음)
 Character.bagSize·bagTickets·bagQuestsDone·bagProgress ← 가방 확장
 FarmDecor   (characterId, x, y, kind, items)     ← 꾸미기·보관 상자. 가방과 한 트랜잭션으로 저장
+Mail        (toCharacterId, fromCharacterId, fromName, text, itemId, quantity, gold, readAt, claimedAt) ← 우편함
 Feedback    (accountId, characterName, kind, text, map, tileX, tileY, gameTime, appVersion, client) ← 플레이테스트 의견
 ```
 
@@ -313,35 +314,37 @@ Feedback    (accountId, characterName, kind, text, map, tileX, tileY, gameTime, 
 
 ## 7. 네트워크 메시지 (초안)
 
-| 방향 | 메시지                                        | 내용                                        |
-| ---- | --------------------------------------------- | ------------------------------------------- |
-| C→S  | `move`                                        | 입력 번호 `seq` + 방향키 4비트 `input`      |
-| C→S  | `useTool`                                     | 도구 종류, 대상 타일 좌표                   |
-| C→S  | `interact`                                    | 대상 오브젝트/NPC id                        |
-| C↔S  | `chat`                                        | 채널(near/all/whisper), 텍스트, 받는 이     |
-| C↔S  | `emote`                                       | 이모트 id (근처 사람에게)                   |
-| C↔S  | `friends` / `friendAdd` / `friendRemove`      | 친구 목록 요청·추가·삭제                    |
-| C→S  | `tradeRequest` / `tradeAnswer` / `tradeOffer` | 1:1 거래: 신청·수락·내 내용 전체            |
-| C→S  | `tradeConfirm` / `tradeCancel`                | 확인(양쪽 확인 시 서버가 한 번에 교환)      |
-| S→C  | `tradeInvite` / `tradeState` / `tradeClosed`  | 거래 신청 받음·창 내용·끝남                 |
-| C→S  | `gift`                                        | 선물 (요청 번호, 받는 사람, 칸, 개수)       |
-| C↔S  | `projects`                                    | 마을 의뢰 게시판 (진행률·내 기여·순위)      |
-| C→S  | `contribute`                                  | 기여 (요청 번호, 칸, 개수)                  |
-| C→S  | `gather`                                      | 채집 (지점, 고른 칸)                        |
-| S→C  | `gatherHit` / `gathered`                      | 도구로 한 번 침 / 오늘 채집한 지점          |
-| C↔S  | `skills`                                      | 숙련도 경험치                               |
-| C→S  | `fishCast` / `fishResult`                     | 낚싯대 던지기 / 미니게임 입력(누르고 뗀 틱) |
-| S→C  | `fishStart` / `fishEnd`                       | 입질 시간·시드 / 서버 판정 결과             |
-| C→S  | `craft` / `eat`                               | 요리·제작 / 음식 먹기                       |
-| C→S  | `upgrade` / `expand`                          | 도구 업그레이드 / 농장 확장                 |
-| C→S  | `chestOpen` / `chestMove`                     | 보관 상자 열기 / 가방 칸 ↔ 상자 칸          |
-| S→C  | `chest`                                       | 보관 상자 내용 (주인에게만)                 |
-| C→S  | `bagTicket` / `bagQuest`                      | 가방 확장권 쓰기 / 특수 의뢰에 내기         |
-| C→S  | `feedback`                                    | 플레이테스트 의견 (서버가 위치·시각을 붙임) |
-| S→C  | (상태 동기화)                                 | 플레이어 위치·외형, 타일 상태, 오브젝트     |
-| S→C  | `inventoryUpdate`                             | 변경된 슬롯만                               |
-| S→C  | `clock`                                       | 게임 시각, 날짜, 계절, 날씨                 |
-| S→C  | `notice`                                      | 시스템 알림 (의뢰 달성 등)                  |
+| 방향 | 메시지                                               | 내용                                        |
+| ---- | ---------------------------------------------------- | ------------------------------------------- |
+| C→S  | `move`                                               | 입력 번호 `seq` + 방향키 4비트 `input`      |
+| C→S  | `useTool`                                            | 도구 종류, 대상 타일 좌표                   |
+| C→S  | `interact`                                           | 대상 오브젝트/NPC id                        |
+| C↔S  | `chat`                                               | 채널(near/all/whisper), 텍스트, 받는 이     |
+| C↔S  | `emote`                                              | 이모트 id (근처 사람에게)                   |
+| C↔S  | `friends` / `friendAdd` / `friendRemove`             | 친구 목록 요청·추가·삭제                    |
+| C→S  | `tradeRequest` / `tradeAnswer` / `tradeOffer`        | 1:1 거래: 신청·수락·내 내용 전체            |
+| C→S  | `tradeConfirm` / `tradeCancel`                       | 확인(양쪽 확인 시 서버가 한 번에 교환)      |
+| S→C  | `tradeInvite` / `tradeState` / `tradeClosed`         | 거래 신청 받음·창 내용·끝남                 |
+| C→S  | `gift`                                               | 선물 (요청 번호, 받는 사람, 칸, 개수)       |
+| C↔S  | `projects`                                           | 마을 의뢰 게시판 (진행률·내 기여·순위)      |
+| C→S  | `contribute`                                         | 기여 (요청 번호, 칸, 개수)                  |
+| C→S  | `gather`                                             | 채집 (지점, 고른 칸)                        |
+| S→C  | `gatherHit` / `gathered`                             | 도구로 한 번 침 / 오늘 채집한 지점          |
+| C↔S  | `skills`                                             | 숙련도 경험치                               |
+| C→S  | `fishCast` / `fishResult`                            | 낚싯대 던지기 / 미니게임 입력(누르고 뗀 틱) |
+| S→C  | `fishStart` / `fishEnd`                              | 입질 시간·시드 / 서버 판정 결과             |
+| C→S  | `craft` / `eat`                                      | 요리·제작 / 음식 먹기                       |
+| C→S  | `upgrade` / `expand`                                 | 도구 업그레이드 / 농장 확장                 |
+| C→S  | `chestOpen` / `chestMove`                            | 보관 상자 열기 / 가방 칸 ↔ 상자 칸          |
+| S→C  | `chest`                                              | 보관 상자 내용 (주인에게만)                 |
+| C→S  | `bagTicket` / `bagQuest`                             | 가방 확장권 쓰기 / 특수 의뢰에 내기         |
+| C→S  | `mailOpen` / `mailSend` / `mailClaim` / `mailDelete` | 우편함 열기 / 편지 보내기 / 받기 / 지우기   |
+| S→C  | `mail` / `mailbox`                                   | 받은 편지 목록 / 안 읽은 편지 수            |
+| C→S  | `feedback`                                           | 플레이테스트 의견 (서버가 위치·시각을 붙임) |
+| S→C  | (상태 동기화)                                        | 플레이어 위치·외형, 타일 상태, 오브젝트     |
+| S→C  | `inventoryUpdate`                                    | 변경된 슬롯만                               |
+| S→C  | `clock`                                              | 게임 시각, 날짜, 계절, 날씨                 |
+| S→C  | `notice`                                             | 시스템 알림 (의뢰 달성 등)                  |
 
 ---
 

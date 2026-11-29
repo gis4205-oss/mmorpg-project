@@ -78,6 +78,7 @@ model Character {
   contributions  Contribution[]
   /// 내 농장에 놓은 꾸미기·보관 상자
   decor          FarmDecor[]
+  mail           Mail[]
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 }
@@ -225,4 +226,23 @@ model Feedback {
   createdAt     DateTime @default(now())
 
   @@index([createdAt])
+}
+
+/// 우편함 편지. 받는 사람을 지우면 같이 지워지고, 보낸 사람을 지워도 편지는 남음 (이름만 기록)
+model Mail {
+  id              Int       @id @default(autoincrement())
+  toCharacterId   String
+  to              Character @relation(fields: [toCharacterId], references: [id], onDelete: Cascade)
+  fromCharacterId String
+  fromName        String
+  text            String
+  /// 넣은 물건 (없으면 null, quantity 0)과 골드
+  itemId          String?
+  quantity        Int       @default(0)
+  gold            Int       @default(0)
+  createdAt       DateTime  @default(now())
+  readAt          DateTime?
+  claimedAt       DateTime?
+
+  @@index([toCharacterId])
 }

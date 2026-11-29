@@ -81,3 +81,112 @@
   opacity: 1;
   cursor: default;
 }
+
+/* 우편함 */
+.mail-panel {
+  width: min(410px, calc(100% - 32px));
+}
+
+.mail-panel .trade-head button {
+  margin-left: auto;
+}
+
+.mail-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.mail-tabs button.active {
+  background: #2b2233;
+  color: #f4e9d8;
+}
+
+.mail-letter {
+  border-top: 2px dashed #c9b89a;
+  padding: 6px 0;
+  font-size: 14px;
+}
+
+.mail-top,
+.mail-actions,
+.mail-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mail-when {
+  margin-left: auto;
+  font-size: 12px;
+  color: #6b5d73;
+}
+
+.mail-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 4px 0;
+}
+
+.mail-attach {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: #5a5060;
+}
+
+.mail-actions button:last-child {
+  margin-left: auto;
+}
+
+.mail-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.mail-form input,
+.mail-form textarea {
+  font: inherit;
+  padding: 4px 6px;
+  border: 2px solid #2b2233;
+  background: #fff;
+  color: #2b2233;
+}
+
+.mail-form textarea {
+  resize: vertical;
+}
+
+.mail-form .mail-when {
+  align-self: flex-end;
+}
+
+.mail-row input[type='number'] {
+  width: 84px;
+}
+
+.mail-foot {
+  justify-content: space-between;
+  font-size: 13px;
+}
+
+.mail-panel .inv-slot {
+  padding: 0;
+  min-width: 0;
+  background: #2b2233aa;
+  border: 2px solid #3a3340;
+  color: #fff;
+}
+
+.mail-panel .inv-slot.selected {
+  border-color: #ffd24a;
+}
+
+.mail-panel .inv-slot:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
