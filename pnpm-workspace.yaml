@@ -1,0 +1,11 @@
+packages:
+  - packages/*
+
+onlyBuiltDependencies:
+  - esbuild
+  - prisma
+  - '@prisma/engines'
+
+# 선택적 네이티브 가속 모듈. 없어도 동작함
+ignoredBuiltDependencies:
+  - msgpackr-extract

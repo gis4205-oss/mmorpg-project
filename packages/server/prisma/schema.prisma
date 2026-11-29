@@ -1,0 +1,17 @@
+// 데이터 모델은 docs/SPEC.md 6장 참고. 계정·캐릭터는 M3에서 추가.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// 서버가 켜질 때마다 한 줄 기록 (M0: DB 쓰기 확인용)
+model ServerBoot {
+  id        Int      @id @default(autoincrement())
+  version   String
+  startedAt DateTime @default(now())
+}
