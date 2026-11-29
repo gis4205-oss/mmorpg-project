@@ -5,6 +5,8 @@ import {
   DuplicateError,
   type CharacterRecord,
   type Economy,
+  type EconomySave,
+  type FriendRecord,
   type GoldLogEntry,
   type PositionUpdate,
   type Store,
@@ -116,10 +118,21 @@ export class PrismaStore implements Store {
   }
 
   async saveEconomy(characterId: string, e: Economy, logs: GoldLogEntry[]) {
+    await this.saveEconomies([{ characterId, economy: e, logs }]);
+  }
+
+  /** 여러 캐릭터를 한 트랜잭션으로 (거래·선물) */
+  async saveEconomies(saves: EconomySave[]) {
+    await this.db.$transaction(
+      saves.flatMap((s) => this.economyOps(s.characterId, s.economy, s.logs)),
+    );
+  }
+
+  private economyOps(characterId: string, e: Economy, logs: GoldLogEntry[]) {
     const slots = e.inventory.flatMap((s, slotIndex) =>
       s ? [{ characterId, slotIndex, itemId: s.itemId, quantity: s.quantity }] : [],
     );
-    await this.db.$transaction([
+    return [
       this.db.character.update({
         where: { id: characterId },
         data: { gold: e.gold, inventoryReady: e.inventoryReady },
@@ -129,7 +142,64 @@ export class PrismaStore implements Store {
       this.db.shippingItem.deleteMany({ where: { characterId } }),
       this.db.shippingItem.createMany({ data: e.shipping.map((s) => ({ characterId, ...s })) }),
       this.db.goldLog.createMany({ data: logs.map((l) => ({ characterId, ...l })) }),
+    ];
+  }
+
+  findCharacterByName(name: string) {
+    return this.db.character.findFirst({ where: { name: { equals: name, mode: 'insensitive' } } });
+  }
+
+  async addFriend(characterId: string, friendId: string) {
+    await this.db.friendship.upsert({
+      where: { characterId_friendId: { characterId, friendId } },
+      create: { characterId, friendId },
+      update: {},
+    });
+  }
+
+  async removeFriend(characterId: string, friendId: string) {
+    await this.db.friendship.deleteMany({ where: { characterId, friendId } });
+  }
+
+  async listFriends(characterId: string): Promise<FriendRecord[]> {
+    const pick = { select: { id: true, accountId: true, name: true } } as const;
+    const [mine, theirs] = await Promise.all([
+      this.db.friendship.findMany({ where: { characterId }, select: { friend: pick } }),
+      this.db.friendship.findMany({
+        where: { friendId: characterId },
+        select: { character: pick },
+      }),
     ]);
+    const byId = new Map<string, FriendRecord>();
+    const row = (c: { id: string; accountId: string; name: string }) =>
+      byId.get(c.id) ??
+      byId
+        .set(c.id, {
+          characterId: c.id,
+          accountId: c.accountId,
+          name: c.name,
+          added: false,
+          addedMe: false,
+        })
+        .get(c.id)!;
+    for (const { friend } of mine) row(friend).added = true;
+    for (const { character } of theirs) row(character).addedMe = true;
+    return [...byId.values()].sort((x, y) => x.name.localeCompare(y.name));
+  }
+
+  async friendedBy(characterId: string) {
+    const rows = await this.db.friendship.findMany({
+      where: { friendId: characterId },
+      select: { characterId: true },
+    });
+    return rows.map((r) => r.characterId);
+  }
+
+  async canVisitFarm(ownerAccountId: string, visitorAccountId: string) {
+    const n = await this.db.friendship.count({
+      where: { character: { accountId: ownerAccountId }, friend: { accountId: visitorAccountId } },
+    });
+    return n > 0;
   }
 
   async goldLogs(characterId: string): Promise<GoldLogEntry[]> {

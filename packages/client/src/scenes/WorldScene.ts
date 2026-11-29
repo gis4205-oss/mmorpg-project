@@ -4,6 +4,7 @@ import {
   CLOSE_CODE,
   INTERACT_RANGE,
   MAP_LAYERS,
+  MAP_NAMES,
   MESSAGE,
   PROTOCOL_VERSION,
   TICK_MS,
@@ -14,6 +15,7 @@ import {
   VIEW_WIDTH,
   arrivalTile,
   decodeInput,
+  emoteIndex,
   encodeInput,
   groundAt,
   inToolRange,
@@ -27,6 +29,7 @@ import {
   walkSpeedFor,
   type BuyMessage,
   type ClockMessage,
+  type EmoteId,
   type InventoryMessage,
   type InventoryUpdateMessage,
   type Facing,
@@ -46,12 +49,15 @@ import { logout, showMessage } from '../ui/auth.ts';
 import { FarmView, type FarmTileState } from '../world/farmView.ts';
 import { InventoryUI } from '../ui/inventory.ts';
 import { TradePanel, type TradeMode } from '../ui/trade.ts';
+import type { SocialUI } from '../ui/social.ts';
 
 export interface WorldData {
   map: MapId;
   /** 포털을 타고 온 맵. 도착 위치는 서버와 같은 규칙(arrivalTile)으로 계산 */
   from?: MapId;
   facing?: Facing;
+  /** farm: 주인 계정 id (없으면 내 농장). 친구 농장 방문 때 */
+  owner?: string;
 }
 
 /** 서버가 보내는 플레이어 상태 (packages/server/src/rooms/MapRoom.ts의 Player) */
@@ -81,6 +87,10 @@ export interface WorldStatus {
 
 /** 스프라이트 중심은 발 위치보다 5.5px 위 (16px 그림의 발밑 상자 중심) */
 const FEET_DY = 5.5;
+/** 말풍선이 떠 있는 시간 */
+const BUBBLE_MS = 5000;
+const EMOTE_MS = 2200;
+
 /** 다른 플레이어는 이만큼 과거 시점을 보간해서 그림 (서버 2틱 분량) */
 const INTERP_DELAY_MS = 100;
 /** 예측 위치와 서버 위치 차이가 이보다 크면 보간 없이 바로 맞춤 */
@@ -110,7 +120,7 @@ interface StateCallbacks {
   onRemove(prop: 'players', cb: (p: PlayerState, id: string) => void): () => void;
   onRemove(prop: 'tiles', cb: (t: FarmTileState, key: string) => void): () => void;
   onChange(instance: PlayerState | FarmTileState, cb: () => void): () => void;
-  listen(prop: 'day' | 'weather', cb: () => void, immediate?: boolean): () => void;
+  listen(prop: 'day' | 'weather' | 'ownerName', cb: () => void, immediate?: boolean): () => void;
 }
 
 const asFacing = (v: string): Facing =>
@@ -157,6 +167,21 @@ export class WorldScene extends Phaser.Scene {
   // 네트워크
   private room: Room | null = null;
   private remotes = new Map<string, Remote>();
+  private social!: SocialUI;
+  /** 지금 들어와 있는 농장의 주인 (없으면 내 농장 또는 마을) */
+  private owner: string | undefined;
+  /** 머리 위 말풍선·이모트 (sessionId → 그림, 사라질 시각) */
+  private bubbles = new Map<
+    string,
+    {
+      obj: Phaser.GameObjects.GameObject & {
+        setPosition(x: number, y: number): unknown;
+        setDepth(d: number): unknown;
+      };
+      until: number;
+      dy: number;
+    }[]
+  >();
 
   constructor() {
     super('world');
@@ -174,6 +199,12 @@ export class WorldScene extends Phaser.Scene {
     this.pending = [];
     this.room = null;
     this.remotes = new Map();
+    this.bubbles = new Map();
+    this.social = this.registry.get('social') as SocialUI;
+    this.owner =
+      data.map === 'farm' && data.owner !== this.registry.get('session')?.accountId
+        ? data.owner
+        : undefined;
 
     const map = this.make.tilemap({ key: data.map });
     const tiles = map.addTilesetImage('tiles', 'tiles');
@@ -251,14 +282,23 @@ export class WorldScene extends Phaser.Scene {
       this.useTool(t.x, t.y);
     };
     kb.on('keydown-SPACE', act);
-    this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
-      if (pointer.leftButtonDown()) act();
-    });
-    // HUD의 개발 명령 입력창에서 보낸 명령
-    const onDev = (command: string) => this.room?.send(MESSAGE.dev, { command });
-    this.game.events.on('dev-command', onDev);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
-      this.game.events.off('dev-command', onDev),
+    this.input.on(
+      Phaser.Input.Events.POINTER_DOWN,
+      (pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
+        // 다른 플레이어를 누르면 메뉴 (귓속말·친구·거래·선물), 아니면 도구
+        const target = over.find((o) => typeof o.getData('session') === 'string');
+        if (target) {
+          const rect = this.game.canvas.getBoundingClientRect();
+          this.social.openPlayerMenu(
+            target.getData('session') as string,
+            target.getData('name') as string,
+            rect.left + pointer.x + 8,
+            rect.top + pointer.y + 8,
+          );
+          return;
+        }
+        if (pointer.leftButtonDown()) act();
+      },
     );
 
     const cam = this.cameras.main;
@@ -269,19 +309,31 @@ export class WorldScene extends Phaser.Scene {
     this.scale.on(Phaser.Scale.Events.RESIZE, this.applyZoom, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off(Phaser.Scale.Events.RESIZE, this.applyZoom, this);
+      if (this.room) this.social.detach(this.room);
       void this.room?.leave();
       this.room = null;
     });
     cam.fadeIn(150);
 
     this.registry.set('map', data.map);
+    this.registry.set('mapLabel', MAP_NAMES[data.map]);
     this.setNet({ state: 'connecting', players: 0 });
-    joinMap(this.session, data.map, data.from).then(
+    joinMap(this.session, data.map, data.from, this.owner).then(
       (conn) => this.attach(conn, generation),
       (err: unknown) => {
         if (generation !== this.generation) return;
+        const code = (err as { code?: number }).code;
         // 토큰이 만료되었거나 계정이 없으면 다시 로그인
-        if ((err as { code?: number }).code === 401) return logout();
+        if (code === 401) return logout();
+        // 친구 농장에 못 들어가면 (친구 삭제 등) 마을로
+        if (this.owner && code === 403) {
+          this.game.events.emit('notice', {
+            text: (err as Error).message || '그 농장에는 들어갈 수 없어요.',
+            kind: 'error',
+          } satisfies NoticeMessage);
+          this.leaving = false;
+          return this.travel({ map: 'town' });
+        }
         console.warn('서버 연결 실패 → 오프라인으로 걷기 (저장 안 됨)', err);
         this.setNet({ state: 'offline', players: 0 });
         this.showSelf();
@@ -305,6 +357,7 @@ export class WorldScene extends Phaser.Scene {
     this.animate(this.sprite, this.look, this.facing, this.moving);
 
     this.renderRemotes(performance.now() - INTERP_DELAY_MS);
+    this.updateBubbles();
     this.updateTarget();
     this.updateSpots();
   }
@@ -400,7 +453,32 @@ export class WorldScene extends Phaser.Scene {
     };
     $.listen('day', onWorld, true);
     $.listen('weather', onWorld, true);
-    room.onMessage(MESSAGE.notice, (n: NoticeMessage) => this.game.events.emit('notice', n));
+    room.onMessage(MESSAGE.notice, (n: NoticeMessage) => {
+      this.game.events.emit('notice', n);
+      if (n.kind === 'social') this.social.chat.system(n.text);
+    });
+    // 친구 농장이면 "OO의 농장"
+    $.listen(
+      'ownerName',
+      () => {
+        const ownerName = (room.state as { ownerName?: string }).ownerName;
+        if (this.mapId === 'farm' && this.owner && ownerName) {
+          this.registry.set('mapLabel', `${ownerName}의 농장`);
+        }
+      },
+      true,
+    );
+    this.social.attach({
+      room,
+      bubble: (session, text) => this.showBubble(session, text),
+      emote: (session, id) => this.showEmote(session, id),
+      visitFarm: (friend) => {
+        if (this.leaving) return;
+        this.travel({ map: 'farm', from: 'town', owner: friend.accountId });
+      },
+      mine: () => ({ slots: this.inv.slots, gold: this.inv.gold, selected: this.inv.selected }),
+      dev: (command) => room.send(MESSAGE.dev, { command }),
+    });
     room.onMessage(MESSAGE.inventory, (m: InventoryMessage) => this.inv.setFull(m));
     room.onMessage(MESSAGE.inventoryUpdate, (m: InventoryUpdateMessage) => this.inv.applyUpdate(m));
     // 핸들러를 등록한 뒤 인벤토리를 요청 (입장 직후 서버가 보낸 것은 놓쳤을 수 있음)
@@ -413,6 +491,7 @@ export class WorldScene extends Phaser.Scene {
     });
     room.onLeave((code: number) => {
       if (this.room !== room) return;
+      this.social.detach(room);
       this.room = null;
       this.pending = [];
       for (const id of [...this.remotes.keys()]) this.removeRemote(id);
@@ -438,7 +517,10 @@ export class WorldScene extends Phaser.Scene {
       ship: (slot, quantity) =>
         this.room?.send(MESSAGE.ship, { req: req(), slot, quantity } satisfies SellMessage),
     });
-    this.inv.onChange = () => this.trade.refresh();
+    this.inv.onChange = () => {
+      this.trade.refresh();
+      this.social.inventoryChanged();
+    };
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.inv.destroy();
       this.trade.destroy();
@@ -585,6 +667,7 @@ export class WorldScene extends Phaser.Scene {
       'player',
       idleFrame(p.look, asFacing(p.facing)),
     );
+    sprite.setInteractive({ cursor: 'pointer' }).setData({ session: id, name: p.name });
     const label = this.nameLabel(p.name, '#ffffff');
     this.remotes.set(id, {
       sprite,
@@ -612,6 +695,8 @@ export class WorldScene extends Phaser.Scene {
     r.sprite.destroy();
     r.label.destroy();
     this.remotes.delete(id);
+    for (const b of this.bubbles.get(id) ?? []) b.obj.destroy();
+    this.bubbles.delete(id);
   }
 
   /** renderTime 시점의 위치를 앞뒤 스냅샷 사이 보간으로 구함 (순간이동 방지) */
@@ -678,6 +763,84 @@ export class WorldScene extends Phaser.Scene {
         resolution: Math.max(zoom, 2) * 2,
       })
       .setOrigin(0.5, 1);
+  }
+
+  /** sessionId의 머리 위치 (나 또는 다른 플레이어) */
+  private headOf(session: string): { x: number; y: number } | null {
+    if (session === this.room?.sessionId) return { x: this.sprite.x, y: this.sprite.y - 17 };
+    const r = this.remotes.get(session);
+    return r ? { x: r.sprite.x, y: r.sprite.y - 17 } : null;
+  }
+
+  /** 근처 채팅 말풍선 (5초) */
+  private showBubble(session: string, text: string) {
+    const zoom = this.cameras.main.zoom;
+    const t = this.add
+      .text(0, 0, text.length > 40 ? text.slice(0, 39) + '…' : text, {
+        fontFamily: 'sans-serif',
+        fontSize: '6px',
+        color: '#2b2233',
+        backgroundColor: '#fffaf0',
+        padding: { x: 3, y: 2 },
+        wordWrap: { width: 90, useAdvancedWrap: true },
+        resolution: Math.max(zoom, 2) * 2,
+      })
+      .setOrigin(0.5, 1);
+    this.addBubble(session, t, BUBBLE_MS, 2);
+  }
+
+  /** 이모트 아이콘 (잠깐 위로 튀어 오름) */
+  private showEmote(session: string, id: EmoteId) {
+    const frame = emoteIndex(id);
+    if (frame < 0) return;
+    const icon = this.add.image(0, 0, 'emotes', frame).setOrigin(0.5, 1);
+    this.addBubble(session, icon, EMOTE_MS, 0);
+    this.tweens.add({
+      targets: icon,
+      scale: { from: 0.4, to: 1 },
+      duration: 160,
+      ease: 'Back.Out',
+    });
+  }
+
+  private addBubble(
+    session: string,
+    obj: Phaser.GameObjects.Text | Phaser.GameObjects.Image,
+    ms: number,
+    dy: number,
+  ) {
+    // 같은 사람의 같은 종류(말풍선/이모트)는 새것으로 바꿈
+    const list = (this.bubbles.get(session) ?? []).filter((b) => {
+      const same = b.obj.type === obj.type;
+      if (same) b.obj.destroy();
+      return !same;
+    });
+    list.push({ obj, until: performance.now() + ms, dy });
+    this.bubbles.set(session, list);
+    this.updateBubbles();
+  }
+
+  private updateBubbles() {
+    const now = performance.now();
+    for (const [session, list] of this.bubbles) {
+      const head = this.headOf(session);
+      const alive = list.filter((b) => {
+        if (!head || now > b.until) {
+          b.obj.destroy();
+          return false;
+        }
+        return true;
+      });
+      // 이모트 위에 말풍선이 있으면 그 위로
+      let y = head ? head.y - 4 : 0;
+      for (const b of alive) {
+        b.obj.setPosition(Math.round(head!.x), Math.round(y - b.dy));
+        b.obj.setDepth(200000);
+        y -= (b.obj as unknown as { height: number }).height + 2;
+      }
+      if (alive.length > 0) this.bubbles.set(session, alive);
+      else this.bubbles.delete(session);
+    }
   }
 
   private travel(next: WorldData) {

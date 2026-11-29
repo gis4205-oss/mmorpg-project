@@ -136,4 +136,72 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
       Date,
     );
   });
+
+  it('친구: 한쪽 추가, 목록(서로 여부), 농장 방문 허락, 두 명 경제를 한 번에 저장', async () => {
+    const mk = async (k: string) => {
+      const acc = await store.createAccount(`f${tag}${k}`, 'x');
+      created.push(acc.id);
+      const ch = await store.createCharacter({
+        accountId: acc.id,
+        name: `F${tag}${k}`,
+        look: 0,
+        currentMap: 'town',
+        x: 0,
+        y: 0,
+        facing: 'down',
+        energy: 150,
+        energyDay: -1,
+        water: 40,
+      });
+      return { acc, ch };
+    };
+    const a = await mk('a');
+    const b = await mk('b');
+    expect((await store.findCharacterByName(`f${tag}a`))?.id).toBe(a.ch.id);
+
+    await store.addFriend(a.ch.id, b.ch.id);
+    await store.addFriend(a.ch.id, b.ch.id); // 두 번 해도 하나
+    expect(await store.listFriends(a.ch.id)).toEqual([
+      { characterId: b.ch.id, accountId: b.acc.id, name: b.ch.name, added: true, addedMe: false },
+    ]);
+    // b의 목록에도 a가 보임 (나를 추가한 사람)
+    expect(await store.listFriends(b.ch.id)).toMatchObject([
+      { characterId: a.ch.id, added: false, addedMe: true },
+    ]);
+    expect(await store.friendedBy(b.ch.id)).toEqual([a.ch.id]);
+    // a가 b를 추가했으니 b는 a의 농장에 갈 수 있음 (반대는 안 됨)
+    expect(await store.canVisitFarm(a.acc.id, b.acc.id)).toBe(true);
+    expect(await store.canVisitFarm(b.acc.id, a.acc.id)).toBe(false);
+
+    await store.addFriend(b.ch.id, a.ch.id);
+    expect((await store.listFriends(a.ch.id))[0]).toMatchObject({ added: true, addedMe: true });
+    await store.removeFriend(a.ch.id, b.ch.id);
+    expect(await store.canVisitFarm(a.acc.id, b.acc.id)).toBe(false);
+
+    const inv = (id: string | null) => {
+      const i = Array.from({ length: 24 }, () => null) as ({
+        itemId: string;
+        quantity: number;
+      } | null)[];
+      if (id) i[0] = { itemId: id, quantity: 3 };
+      return i;
+    };
+    await store.saveEconomies([
+      {
+        characterId: a.ch.id,
+        economy: { gold: 10, inventoryReady: true, inventory: inv(null), shipping: [] },
+        logs: [{ reason: 'trade', delta: 10, balance: 10 }],
+      },
+      {
+        characterId: b.ch.id,
+        economy: { gold: 0, inventoryReady: true, inventory: inv('potato'), shipping: [] },
+        logs: [],
+      },
+    ]);
+    expect((await store.loadEconomy(a.ch.id)).gold).toBe(10);
+    expect((await store.loadEconomy(b.ch.id)).inventory[0]).toEqual({
+      itemId: 'potato',
+      quantity: 3,
+    });
+  });
 });

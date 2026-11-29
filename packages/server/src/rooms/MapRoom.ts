@@ -2,7 +2,13 @@ import { Room, ServerError, type AuthContext, type Client } from 'colyseus';
 import { schema, t } from '@colyseus/schema';
 import {
   CLOSE_CODE,
+  ChatLimiter,
+  EMOTE_COOLDOWN_MS,
   ENERGY_MAX,
+  MAP_NAMES,
+  NAME_MAX_LENGTH,
+  TRADE_INVITE_MS,
+  TRADE_RANGE,
   INTERACT_RANGE,
   START_GOLD,
   START_ITEMS,
@@ -17,7 +23,17 @@ import {
   advanceTile,
   arrivalTile,
   boxBlocked,
+  canAfford,
+  cleanChat,
   decodeInput,
+  describeOffer,
+  emoteIndex,
+  emptyOffer,
+  exchange,
+  filterBadWords,
+  isChatChannel,
+  isNear,
+  validOffer,
   groundAt,
   inToolRange,
   isRipe,
@@ -35,7 +51,18 @@ import {
   useToolOn,
   walkSpeedFor,
   type BuyMessage,
+  type ChatMessage,
+  type ChatSendMessage,
   type DevCommandMessage,
+  type EmoteMessage,
+  type FriendAddMessage,
+  type FriendRemoveMessage,
+  type GiftMessage,
+  type TradeAnswerMessage,
+  type TradeClosedMessage,
+  type TradeOffer,
+  type TradeRequestMessage,
+  type TradeStateMessage,
   type Facing,
   type FarmTileRecord,
   type InventoryMessage,
@@ -54,7 +81,15 @@ import {
 } from '@mmo/shared';
 import type { TokenClaims, TokenService } from '../auth/token.ts';
 import type { SessionRegistry } from '../sessions.ts';
-import type { CharacterRecord, Economy, GoldLogEntry, PositionUpdate, Store } from '../store.ts';
+import type { SocialHub } from '../social.ts';
+import type {
+  CharacterRecord,
+  Economy,
+  EconomySave,
+  GoldLogEntry,
+  PositionUpdate,
+  Store,
+} from '../store.ts';
 import { runDevCommand, type WorldClock } from '../worldClock.ts';
 
 export const Player = schema(
@@ -101,6 +136,8 @@ export const MapState = schema(
     weather: t.string(),
     /** 농장 칸 (town은 비어 있음). 키 "x,y" */
     tiles: t.map(FarmTile),
+    /** 농장 주인 캐릭터 이름 (town은 빈 문자열). 손님 화면에 "OO의 농장" */
+    ownerName: t.string(),
   },
   'MapState',
 );
@@ -112,6 +149,7 @@ export interface ServerContext {
   tokens: TokenService;
   sessions: SessionRegistry;
   clock: WorldClock;
+  social: SocialHub;
   /** /time 같은 개발 명령 허용 (운영에서는 false) */
   devCommands: boolean;
   /** 자동 저장 간격 (기본 30초) */
@@ -149,6 +187,17 @@ interface Sim {
   saveChain: Promise<void>;
   /** 처리한 돈 요청 번호 (중복 처리 방지) */
   seenReqs: Set<string>;
+  name: string;
+  chat: ChatLimiter;
+  lastEmoteAt: number;
+}
+
+/** 1:1 거래 한 건. 내놓은 것은 "아이템 id + 개수" (칸이 아님 → 거래 중에 칸을 옮겨도 복사 안 됨) */
+interface Trade {
+  a: string;
+  b: string;
+  offers: Record<string, TradeOffer>;
+  confirmed: Record<string, boolean>;
 }
 
 const MAX_SEEN_REQS = 200;
@@ -207,6 +256,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     private farmReady: Promise<void> = Promise.resolve();
     private farmDirty = false;
     private stopClock: (() => void) | null = null;
+    // 거래: sessionId → 거래 (양쪽 모두 같은 객체), 신청 "보낸>받는" → 만료 시각
+    private trades = new Map<string, Trade>();
+    private invites = new Map<string, number>();
 
     override onCreate(options: Partial<JoinOptions> = {}) {
       this.setPatchRate(TICK_MS);
@@ -245,6 +297,33 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onMessage(MESSAGE.buy, (client, msg: unknown) => this.handleBuy(client, msg));
       this.onMessage(MESSAGE.sell, (client, msg: unknown) => this.handleSell(client, msg, 'sell'));
       this.onMessage(MESSAGE.ship, (client, msg: unknown) => this.handleSell(client, msg, 'ship'));
+      // 소셜
+      this.onMessage(MESSAGE.chat, (client, msg: unknown) => this.handleChat(client, msg));
+      this.onMessage(MESSAGE.emote, (client, msg: unknown) => this.handleEmote(client, msg));
+      this.onMessage(MESSAGE.friends, (client) => {
+        const sim = this.sims.get(client.sessionId);
+        if (sim) void ctx.social.pushFriends(sim.characterId);
+      });
+      this.onMessage(MESSAGE.friendAdd, (client, msg: unknown) => {
+        void this.handleFriendAdd(client, msg);
+      });
+      this.onMessage(MESSAGE.friendRemove, (client, msg: unknown) => {
+        void this.handleFriendRemove(client, msg);
+      });
+      this.onMessage(MESSAGE.tradeRequest, (client, msg: unknown) =>
+        this.handleTradeRequest(client, msg),
+      );
+      this.onMessage(MESSAGE.tradeAnswer, (client, msg: unknown) =>
+        this.handleTradeAnswer(client, msg),
+      );
+      this.onMessage(MESSAGE.tradeOffer, (client, msg: unknown) =>
+        this.handleTradeOffer(client, msg),
+      );
+      this.onMessage(MESSAGE.tradeConfirm, (client) => this.handleTradeConfirm(client));
+      this.onMessage(MESSAGE.tradeCancel, (client) =>
+        this.closeTrade(client.sessionId, '상대가 거래를 취소했어요.'),
+      );
+      this.onMessage(MESSAGE.gift, (client, msg: unknown) => this.handleGift(client, msg));
       this.onMessage(MESSAGE.dev, (client, msg: unknown) => {
         if (!ctx.devCommands)
           return this.notice(client, '개발 서버에서만 쓸 수 있는 명령이에요.', 'error');
@@ -261,9 +340,12 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     ) {
       const claims = await ctx.tokens.verify(context.token);
       if (!claims) throw new ServerError(401, '다시 로그인해 주세요.');
-      // 친구 농장 방문은 M6. 지금은 자기 농장만
-      if (mapId === 'farm' && options.owner !== claims.sub) {
-        throw new ServerError(403, '내 농장에만 들어갈 수 있습니다.');
+      if (mapId === 'farm') {
+        if (typeof options.owner !== 'string') throw new ServerError(400, '농장 주인이 없어요.');
+        // 내 농장, 또는 주인이 나를 친구로 추가해 준 농장
+        const ok =
+          options.owner === claims.sub || (await ctx.store.canVisitFarm(options.owner, claims.sub));
+        if (!ok) throw new ServerError(403, '나를 친구로 추가한 사람의 농장에만 갈 수 있어요.');
       }
       return claims;
     }
@@ -314,8 +396,19 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         ecoDirty: false,
         saveChain: Promise.resolve(),
         seenReqs: new Set(),
+        name: fresh.name,
+        chat: new ChatLimiter(),
+        lastEmoteAt: 0,
       };
       this.sims.set(client.sessionId, sim);
+      ctx.social.register({
+        accountId: claims.sub,
+        characterId: fresh.id,
+        name: fresh.name,
+        sessionId: client.sessionId,
+        where: this.where(),
+        send: (type, message) => client.send(type, message),
+      });
       // 처음 접속: 시작 골드·아이템 (GAME_DATA.md 1장)
       if (!sim.eco.inventoryReady) {
         for (const item of START_ITEMS) {
@@ -335,7 +428,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     }
 
     override async onLeave(client: Client) {
+      // 거래 도중 나가면 아무것도 교환하지 않고 끝냄
+      this.closeTrade(client.sessionId, '상대가 자리를 떠나서 거래가 취소됐어요.');
       const sim = this.sims.get(client.sessionId);
+      if (sim) ctx.social.unregister(sim.accountId, client.sessionId);
       if (sim) {
         await this.savePlayers([client.sessionId]);
         await sim.saveChain;
@@ -409,6 +505,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
 
     private async loadFarm(owner: string) {
       const today = clock.today();
+      this.state.ownerName = (await ctx.store.findCharacterByAccount(owner))?.name ?? '';
       let changed = false;
       for (const rec of await ctx.store.loadFarm(owner)) {
         const advanced = advanceTile(rec, today, clock.weather);
@@ -458,6 +555,12 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const ripe = !!current && isRipe(current);
       if (!tool && ripe) tool = 'sickle';
       if (!tool) return this.notice(client, '툴바에서 도구나 씨앗을 골라 주세요.', 'error');
+      // 친구 농장의 손님은 물주기만 (수확·갈기·심기는 주인만)
+      if (this.owner && sim.accountId !== this.owner) {
+        if (ripe) return this.notice(client, '수확은 농장 주인만 할 수 있어요.', 'error');
+        if (tool !== 'water')
+          return this.notice(client, '친구 농장에서는 물주기만 할 수 있어요.', 'error');
+      }
       if (ripe && !addItem(sim.eco.inventory, current.crop!, 1).ok) {
         return this.notice(client, '가방이 가득 찼어요. 자리를 비우고 수확하세요.', 'error');
       }
@@ -652,6 +755,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (what.shipping)
         msg.shipping = sim.eco.shipping.map(({ itemId, quantity }) => ({ itemId, quantity }));
       sim.client.send(MESSAGE.inventoryUpdate, msg);
+      // 거래 중에 가방·골드가 바뀌면 양쪽 확인을 풀고 다시 보여 줌
+      const trade = this.trades.get(sim.client.sessionId);
+      if (trade && (what.slots?.length || what.gold)) this.resetConfirms(trade);
     }
 
     /** 지금 상태를 찍어서 저장 큐에 넣음. 같은 플레이어의 저장은 들어온 순서대로 실행 */
@@ -667,8 +773,383 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       return sim.saveChain;
     }
 
+    /** 두 사람(거래·선물)을 한 트랜잭션으로. 두 사람의 이전 저장이 끝난 뒤에 실행 */
+    private queueEconomies(entries: [Sim, GoldLogEntry[]][]): Promise<void> {
+      const saves: EconomySave[] = entries.map(([sim, logs]) => {
+        sim.ecoDirty = false;
+        return { characterId: sim.characterId, economy: structuredClone(sim.eco), logs };
+      });
+      const chain = Promise.all(entries.map(([sim]) => sim.saveChain))
+        .then(() => ctx.store.saveEconomies(saves))
+        .catch((err: unknown) => {
+          for (const [sim] of entries) sim.ecoDirty = true;
+          console.error('[save] 거래·선물 저장 실패', err);
+        });
+      for (const [sim] of entries) sim.saveChain = chain;
+      return chain;
+    }
+
     private notice(client: Client, text: string, kind: NoticeMessage['kind']) {
       client.send(MESSAGE.notice, { text, kind } satisfies NoticeMessage);
+    }
+
+    // ── 소셜: 채팅·이모트·친구 ───────────────────────────
+
+    /** 친구 목록에 보일 "있는 곳" */
+    private where(): string {
+      return mapId === 'farm' ? `${this.state.ownerName || '누군가'}의 농장` : MAP_NAMES[mapId];
+    }
+
+    private handleChat(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const me = this.state.players.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<ChatSendMessage>;
+      if (!sim || !me || !isChatChannel(m.channel) || typeof m.text !== 'string') return;
+      const text = filterBadWords(cleanChat(m.text.slice(0, 500)));
+      if (!text) return;
+      const why = sim.chat.check(text, Date.now());
+      if (why) return this.notice(client, why, 'error');
+
+      if (m.channel === 'near') {
+        // 화면 안에 있는 사람(나 포함)에게만. 말풍선은 session으로 찾아서 띄움
+        const out: ChatMessage = {
+          channel: 'near',
+          from: sim.name,
+          text,
+          session: client.sessionId,
+        };
+        for (const [id, other] of this.sims) {
+          const p = this.state.players.get(id);
+          if (p && isNear(me, p)) other.client.send(MESSAGE.chat, out);
+        }
+      } else if (m.channel === 'all') {
+        ctx.social.broadcast(MESSAGE.chat, {
+          channel: 'all',
+          from: sim.name,
+          text,
+        } satisfies ChatMessage);
+      } else {
+        const to =
+          typeof m.to === 'string' ? ctx.social.byName(m.to.slice(0, NAME_MAX_LENGTH)) : undefined;
+        if (!to) return this.notice(client, '그 사람은 지금 접속해 있지 않아요.', 'error');
+        if (to.accountId === sim.accountId)
+          return this.notice(client, '나에게는 귓속말할 수 없어요.', 'error');
+        to.send(MESSAGE.chat, { channel: 'whisper', from: sim.name, text } satisfies ChatMessage);
+        client.send(MESSAGE.chat, {
+          channel: 'whisper',
+          from: sim.name,
+          text,
+          to: to.name,
+        } satisfies ChatMessage);
+      }
+    }
+
+    private handleEmote(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const me = this.state.players.get(client.sessionId);
+      const id = (msg as { id?: unknown } | null)?.id;
+      if (!sim || !me || emoteIndex(id) < 0) return;
+      const now = Date.now();
+      if (now - sim.lastEmoteAt < EMOTE_COOLDOWN_MS) return;
+      sim.lastEmoteAt = now;
+      const out = { session: client.sessionId, id } as EmoteMessage;
+      for (const [sid, other] of this.sims) {
+        const p = this.state.players.get(sid);
+        if (p && isNear(me, p)) other.client.send(MESSAGE.emote, out);
+      }
+    }
+
+    private async handleFriendAdd(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const name = (msg as Partial<FriendAddMessage> | null)?.name;
+      if (!sim || typeof name !== 'string') return;
+      const trimmed = name.trim().slice(0, NAME_MAX_LENGTH);
+      if (!trimmed) return;
+      try {
+        const target = await ctx.store.findCharacterByName(trimmed);
+        if (!target) return this.notice(client, `'${trimmed}' 이름의 캐릭터가 없어요.`, 'error');
+        if (target.id === sim.characterId)
+          return this.notice(client, '나 자신은 추가할 수 없어요.', 'error');
+        await ctx.store.addFriend(sim.characterId, target.id);
+        this.notice(client, `${target.name}님을 친구로 추가했어요.`, 'social');
+        ctx.social.notice(
+          target.id,
+          `${sim.name}님이 나를 친구로 추가했어요. 이제 ${sim.name}님의 농장에 놀러 갈 수 있어요.`,
+        );
+        await Promise.all([
+          ctx.social.pushFriends(sim.characterId),
+          ctx.social.pushFriends(target.id),
+        ]);
+      } catch (err) {
+        console.error('[social] 친구 추가 실패', err);
+        this.notice(client, '친구를 추가하지 못했어요. 잠시 뒤에 다시 해 주세요.', 'error');
+      }
+    }
+
+    private async handleFriendRemove(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const id = (msg as Partial<FriendRemoveMessage> | null)?.characterId;
+      if (!sim || typeof id !== 'string' || id.length > 64) return;
+      try {
+        await ctx.store.removeFriend(sim.characterId, id);
+        await Promise.all([ctx.social.pushFriends(sim.characterId), ctx.social.pushFriends(id)]);
+      } catch (err) {
+        console.error('[social] 친구 삭제 실패', err);
+      }
+    }
+
+    // ── 소셜: 거래·선물 ──────────────────────────────────
+
+    /** 같은 맵에서 TRADE_RANGE칸 안 */
+    private closeEnough(a: string, b: string): boolean {
+      const pa = this.state.players.get(a);
+      const pb = this.state.players.get(b);
+      if (!pa || !pb) return false;
+      const dx = Math.abs(Math.floor(pa.x / TILE_SIZE) - Math.floor(pb.x / TILE_SIZE));
+      const dy = Math.abs(Math.floor(pa.y / TILE_SIZE) - Math.floor(pb.y / TILE_SIZE));
+      return Math.max(dx, dy) <= TRADE_RANGE;
+    }
+
+    private handleTradeRequest(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const target = (msg as Partial<TradeRequestMessage> | null)?.target;
+      if (!sim || typeof target !== 'string') return;
+      const other = this.sims.get(target);
+      if (!other || target === client.sessionId)
+        return this.notice(client, '거래할 사람이 없어요.', 'error');
+      if (this.trades.has(client.sessionId))
+        return this.notice(client, '이미 거래 중이에요.', 'error');
+      if (this.trades.has(target))
+        return this.notice(client, `${other.name}님은 다른 사람과 거래 중이에요.`, 'error');
+      if (!this.closeEnough(client.sessionId, target))
+        return this.notice(client, `${TRADE_RANGE}칸 안으로 다가가서 신청하세요.`, 'error');
+      this.invites.set(`${client.sessionId}>${target}`, Date.now() + TRADE_INVITE_MS);
+      other.client.send(MESSAGE.tradeInvite, { from: client.sessionId, name: sim.name });
+      this.notice(client, `${other.name}님에게 거래를 신청했어요.`, 'social');
+    }
+
+    private handleTradeAnswer(client: Client, msg: unknown) {
+      const m = (msg ?? {}) as Partial<TradeAnswerMessage>;
+      if (typeof m.from !== 'string') return;
+      const key = `${m.from}>${client.sessionId}`;
+      const expires = this.invites.get(key);
+      this.invites.delete(key);
+      const me = this.sims.get(client.sessionId);
+      const from = this.sims.get(m.from);
+      if (!me || !from || !expires || expires < Date.now())
+        return this.notice(client, '거래 신청이 사라졌어요.', 'error');
+      if (!m.accept) return this.notice(from.client, `${me.name}님이 거래를 거절했어요.`, 'social');
+      if (this.trades.has(m.from) || this.trades.has(client.sessionId))
+        return this.notice(client, '이미 거래 중이에요.', 'error');
+      if (!this.closeEnough(m.from, client.sessionId))
+        return this.notice(client, '너무 멀어서 거래를 시작할 수 없어요.', 'error');
+      const trade: Trade = {
+        a: m.from,
+        b: client.sessionId,
+        offers: { [m.from]: emptyOffer(), [client.sessionId]: emptyOffer() },
+        confirmed: { [m.from]: false, [client.sessionId]: false },
+      };
+      this.trades.set(trade.a, trade);
+      this.trades.set(trade.b, trade);
+      this.sendTrade(trade);
+    }
+
+    private handleTradeOffer(client: Client, msg: unknown) {
+      const trade = this.trades.get(client.sessionId);
+      const sim = this.sims.get(client.sessionId);
+      if (!trade || !sim) return;
+      if (!validOffer(msg)) return this.notice(client, '올릴 수 없는 내용이에요.', 'error');
+      const offer: TradeOffer = {
+        items: msg.items.map(({ itemId, quantity }) => ({ itemId, quantity })),
+        gold: msg.gold,
+      };
+      const short = canAfford(sim.eco.inventory, sim.eco.gold, offer);
+      if (short) {
+        this.notice(client, short, 'error');
+        return this.sendTrade(trade);
+      }
+      trade.offers[client.sessionId] = offer;
+      this.resetConfirms(trade);
+    }
+
+    private handleTradeConfirm(client: Client) {
+      const trade = this.trades.get(client.sessionId);
+      if (!trade) return;
+      trade.confirmed[client.sessionId] = true;
+      if (!trade.confirmed[trade.a] || !trade.confirmed[trade.b]) return this.sendTrade(trade);
+
+      // 양쪽 다 확인 → 서버가 지금 가진 것으로 다시 확인하고 한 번에 교환
+      const a = this.sims.get(trade.a);
+      const b = this.sims.get(trade.b);
+      if (!a || !b)
+        return this.closeTrade(client.sessionId, '상대가 자리를 떠나서 거래가 취소됐어요.');
+      const offerA = trade.offers[trade.a]!;
+      const offerB = trade.offers[trade.b]!;
+      const r = exchange(
+        { inventory: a.eco.inventory, gold: a.eco.gold },
+        offerA,
+        { inventory: b.eco.inventory, gold: b.eco.gold },
+        offerB,
+      );
+      if (!r.ok) {
+        for (const s of [a, b]) this.notice(s.client, `거래 실패: ${r.reason}`, 'error');
+        trade.confirmed[trade.a] = false;
+        trade.confirmed[trade.b] = false;
+        return this.sendTrade(trade);
+      }
+      // 먼저 거래를 닫고(확인 풀기 훅이 다시 안 돌게) 적용
+      this.trades.delete(trade.a);
+      this.trades.delete(trade.b);
+      const goldA = a.eco.gold;
+      const goldB = b.eco.gold;
+      a.eco.inventory = r.a.inventory;
+      a.eco.gold = r.a.gold;
+      b.eco.inventory = r.b.inventory;
+      b.eco.gold = r.b.gold;
+      const detail = (gave: TradeOffer, got: TradeOffer, partner: Sim) =>
+        `${partner.name}와 거래: 줌 ${describeOffer(gave)} / 받음 ${describeOffer(got)}`.slice(
+          0,
+          190,
+        );
+      void this.queueEconomies([
+        [
+          a,
+          [
+            {
+              reason: 'trade',
+              delta: a.eco.gold - goldA,
+              balance: a.eco.gold,
+              detail: detail(offerA, offerB, b),
+            },
+          ],
+        ],
+        [
+          b,
+          [
+            {
+              reason: 'trade',
+              delta: b.eco.gold - goldB,
+              balance: b.eco.gold,
+              detail: detail(offerB, offerA, a),
+            },
+          ],
+        ],
+      ]);
+      this.sendUpdate(a, { slots: r.changedA, gold: true });
+      this.sendUpdate(b, { slots: r.changedB, gold: true });
+      const closed = { done: true, reason: '거래 완료!' } satisfies TradeClosedMessage;
+      a.client.send(MESSAGE.tradeClosed, closed);
+      b.client.send(MESSAGE.tradeClosed, closed);
+      this.notice(a.client, `${b.name}님과 거래했어요. 받음: ${describeOffer(offerB)}`, 'social');
+      this.notice(b.client, `${a.name}님과 거래했어요. 받음: ${describeOffer(offerA)}`, 'social');
+    }
+
+    /** 거래 내용이 바뀜 → 양쪽 확인 풀기 */
+    private resetConfirms(trade: Trade) {
+      trade.confirmed[trade.a] = false;
+      trade.confirmed[trade.b] = false;
+      this.sendTrade(trade);
+    }
+
+    private sendTrade(trade: Trade) {
+      for (const [me, them] of [
+        [trade.a, trade.b],
+        [trade.b, trade.a],
+      ] as const) {
+        const sim = this.sims.get(me);
+        if (!sim) continue;
+        sim.client.send(MESSAGE.tradeState, {
+          partner: this.sims.get(them)?.name ?? '',
+          mine: trade.offers[me]!,
+          theirs: trade.offers[them]!,
+          myConfirm: trade.confirmed[me]!,
+          theirConfirm: trade.confirmed[them]!,
+        } satisfies TradeStateMessage);
+      }
+    }
+
+    /** 거래 끝내기 (아무것도 교환하지 않음). reason은 상대에게 보여 줄 말 */
+    private closeTrade(sessionId: string, reason: string) {
+      const trade = this.trades.get(sessionId);
+      if (!trade) return;
+      this.trades.delete(trade.a);
+      this.trades.delete(trade.b);
+      for (const id of [trade.a, trade.b]) {
+        const msg: TradeClosedMessage = {
+          done: false,
+          reason: id === sessionId ? '거래를 그만뒀어요.' : reason,
+        };
+        this.sims.get(id)?.client.send(MESSAGE.tradeClosed, msg);
+      }
+    }
+
+    private handleGift(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<GiftMessage>;
+      if (
+        !sim ||
+        !isReq(m.req) ||
+        typeof m.target !== 'string' ||
+        !isSlotIndex(m.slot) ||
+        !isQty(m.quantity)
+      )
+        return;
+      if (this.seen(sim, m.req)) return;
+      const to = this.sims.get(m.target);
+      if (!to || m.target === client.sessionId)
+        return this.notice(client, '선물할 사람이 없어요.', 'error');
+      if (!this.closeEnough(client.sessionId, m.target))
+        return this.notice(client, `${TRADE_RANGE}칸 안으로 다가가서 주세요.`, 'error');
+      const slot = sim.eco.inventory[m.slot];
+      const item = itemById(slot?.itemId);
+      if (!slot || !item) return this.notice(client, '선물할 물건을 골라 주세요.', 'error');
+      if (item.kind === 'tool') return this.notice(client, '도구는 선물할 수 없어요.', 'error');
+      if (slot.quantity < m.quantity) return this.notice(client, '개수가 모자라요.', 'error');
+      const gift: TradeOffer = { items: [{ itemId: item.id, quantity: m.quantity }], gold: 0 };
+      const r = exchange(
+        { inventory: sim.eco.inventory, gold: sim.eco.gold },
+        gift,
+        { inventory: to.eco.inventory, gold: to.eco.gold },
+        emptyOffer(),
+      );
+      if (!r.ok) {
+        return this.notice(
+          client,
+          r.who === 'b' ? `${to.name}님의 가방에 자리가 없어요.` : r.reason,
+          'error',
+        );
+      }
+      sim.eco.inventory = r.a.inventory;
+      to.eco.inventory = r.b.inventory;
+      const what = describeOffer(gift);
+      void this.queueEconomies([
+        [
+          sim,
+          [
+            {
+              reason: 'gift',
+              delta: 0,
+              balance: sim.eco.gold,
+              detail: `${to.name}에게 선물: ${what}`,
+            },
+          ],
+        ],
+        [
+          to,
+          [
+            {
+              reason: 'gift',
+              delta: 0,
+              balance: to.eco.gold,
+              detail: `${sim.name}의 선물: ${what}`,
+            },
+          ],
+        ],
+      ]);
+      this.sendUpdate(sim, { slots: r.changedA });
+      this.sendUpdate(to, { slots: r.changedB });
+      this.notice(client, `${to.name}님에게 ${what}을(를) 선물했어요.`, 'social');
+      this.notice(to.client, `${sim.name}님이 ${what}을(를) 선물했어요!`, 'social');
     }
 
     // ── 저장 ─────────────────────────────────────────────

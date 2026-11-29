@@ -20,6 +20,7 @@ const COLOR = {
   warn: '#ffd88a',
   error: '#ffb4a8',
   harvest: '#ffe38a',
+  social: '#ffc8ec',
 };
 
 const STATUS: Record<NetStatus['state'], { text: string; color: string }> = {
@@ -46,7 +47,7 @@ function nightAlpha(hour: number, minute: number): number {
 /**
  * 화면 위 정보 (확대하지 않은 카메라 → 글자가 선명함).
  * WorldScene이 registry('net', 'clock', 'world', 'me', 'hotbar')에 넣어 준 값을 그림.
- * F3: FPS 표시, Enter: 개발 명령 입력 (/time 18:00, /day, /season, /weather rain)
+ * F3: FPS 표시. 채팅·개발 명령 입력은 HTML 채팅창(ui/chat.ts)
  */
 export class HudScene extends Phaser.Scene {
   private night!: Phaser.GameObjects.Rectangle;
@@ -55,7 +56,6 @@ export class HudScene extends Phaser.Scene {
   private fps!: Phaser.GameObjects.Text;
   private toasts: Phaser.GameObjects.Text[] = [];
   private zoom = 1;
-  private devInput: HTMLInputElement | null = null;
 
   constructor() {
     super('hud');
@@ -74,7 +74,6 @@ export class HudScene extends Phaser.Scene {
 
     const kb = this.input.keyboard!;
     kb.on('keydown-F3', () => this.fps.setVisible(!this.fps.visible));
-    kb.on('keydown-ENTER', () => this.openDevInput());
 
     const onNotice = (n: NoticeMessage) => this.toast(n);
     this.game.events.on('notice', onNotice);
@@ -91,7 +90,8 @@ export class HudScene extends Phaser.Scene {
       { worldEpochMs: number; clockOffsetMs: number } | undefined;
     const world = this.registry.get('world') as WorldStatus | undefined;
 
-    const parts = [isMapId(map) ? MAP_NAMES[map] : ''];
+    const label = this.registry.get('mapLabel') as string | undefined;
+    const parts = [label ?? (isMapId(map) ? MAP_NAMES[map] : '')];
     if (clock) {
       const t = toGameTime(Date.now() + clock.clockOffsetMs, clock.worldEpochMs);
       const weather = world ? ` · ${WEATHER_LABEL[world.weather as Weather] ?? ''}` : '';
@@ -115,7 +115,13 @@ export class HudScene extends Phaser.Scene {
 
   private toast(n: NoticeMessage) {
     const color =
-      n.kind === 'error' ? COLOR.error : n.kind === 'harvest' ? COLOR.harvest : COLOR.text;
+      n.kind === 'error'
+        ? COLOR.error
+        : n.kind === 'harvest'
+          ? COLOR.harvest
+          : n.kind === 'social'
+            ? COLOR.social
+            : COLOR.text;
     const z = this.zoom;
     const text = this.add
       .text(0, 0, n.text, { color, fontSize: `${this.fontSize()}px` })
@@ -172,41 +178,5 @@ export class HudScene extends Phaser.Scene {
       t.setFontSize(size).setPosition(width / 2, y);
       y -= t.height + 2 * this.zoom;
     }
-  }
-
-  /** 개발 명령 입력창 (HTML). 열려 있는 동안 게임 키 입력은 멈춤 */
-  private openDevInput() {
-    if (this.devInput) return;
-    const world = this.scene.get('world');
-    const input = Object.assign(document.createElement('input'), {
-      className: 'dev-input',
-      placeholder: '/time 18:00 · /day · /season · /weather rain  (Esc 닫기)',
-      maxLength: 100,
-    });
-    document.body.append(input);
-    this.devInput = input;
-    world.input.keyboard!.enabled = false;
-    this.input.keyboard!.enabled = false;
-    world.input.keyboard!.disableGlobalCapture();
-    const close = () => {
-      if (!this.devInput) return;
-      this.devInput = null;
-      input.remove();
-      world.input.keyboard!.enabled = true;
-      this.input.keyboard!.enabled = true;
-      world.input.keyboard!.enableGlobalCapture();
-      world.input.keyboard?.resetKeys();
-    };
-    input.addEventListener('keydown', (e) => {
-      e.stopPropagation();
-      if (e.key === 'Escape') close();
-      if (e.key === 'Enter') {
-        const command = input.value.trim();
-        if (command) this.game.events.emit('dev-command', command);
-        close();
-      }
-    });
-    input.addEventListener('blur', close);
-    input.focus();
   }
 }

@@ -1,0 +1,121 @@
+// 친구 창 (HTML, F키): 이름으로 추가, 목록(접속 여부·있는 곳), 귓속말·농장 방문·삭제
+import { NAME_MAX_LENGTH, type FriendInfo } from '@mmo/shared';
+
+export interface FriendActions {
+  refresh(): void;
+  add(name: string): void;
+  remove(characterId: string): void;
+  whisper(name: string): void;
+  visit(friend: FriendInfo): void;
+}
+
+export class FriendsUI {
+  private root: HTMLElement;
+  private list: FriendInfo[] = [];
+
+  constructor(private actions: FriendActions) {
+    this.root = document.createElement('div');
+    this.root.className = 'friends-panel';
+    this.root.hidden = true;
+    document.body.append(this.root);
+  }
+
+  get open() {
+    return !this.root.hidden;
+  }
+
+  toggle() {
+    this.root.hidden = !this.root.hidden;
+    if (this.open) {
+      this.render();
+      this.actions.refresh();
+    }
+  }
+
+  close() {
+    this.root.hidden = true;
+  }
+
+  destroy() {
+    this.root.remove();
+  }
+
+  set(list: FriendInfo[]) {
+    this.list = list;
+    if (this.open) this.render();
+  }
+
+  private render() {
+    const r = this.root;
+    r.replaceChildren();
+    const head = document.createElement('div');
+    head.className = 'friends-head';
+    const title = document.createElement('strong');
+    title.textContent = '친구';
+    head.append(
+      title,
+      btn('닫기 (F)', () => this.close()),
+    );
+
+    const form = document.createElement('form');
+    form.className = 'friends-add';
+    const input = Object.assign(document.createElement('input'), {
+      placeholder: '캐릭터 이름',
+      maxLength: NAME_MAX_LENGTH,
+    });
+    input.addEventListener('keydown', (e) => e.stopPropagation());
+    form.append(
+      input,
+      btn('추가', () => {}, 'submit'),
+    );
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = input.value.trim();
+      if (name) this.actions.add(name);
+      input.value = '';
+    });
+
+    const help = document.createElement('div');
+    help.className = 'friends-help';
+    help.textContent = '내가 친구로 추가한 사람은 내 농장에 놀러 와서 물을 줄 수 있어요.';
+    r.append(head, form, help);
+
+    if (this.list.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'friends-empty';
+      empty.textContent = '아직 친구가 없어요.';
+      r.append(empty);
+    }
+    // 접속한 사람 먼저
+    const sorted = [...this.list].sort((a, b) => Number(b.online) - Number(a.online));
+    for (const f of sorted) {
+      const row = document.createElement('div');
+      row.className = 'friend-row';
+      row.dataset.online = String(f.online);
+      const name = document.createElement('div');
+      name.className = 'friend-name';
+      name.textContent = f.name;
+      const sub = document.createElement('div');
+      sub.className = 'friend-sub';
+      const rel = f.added && f.addedMe ? '서로 친구' : f.added ? '내가 추가함' : '나를 추가함';
+      sub.textContent = `${f.online ? (f.where ?? '접속 중') : '접속 안 함'} · ${rel}`;
+      const acts = document.createElement('div');
+      acts.className = 'friend-actions';
+      if (f.online) acts.append(btn('귓속말', () => this.actions.whisper(f.name)));
+      if (f.addedMe) acts.append(btn('농장 방문', () => this.actions.visit(f)));
+      if (!f.added) acts.append(btn('친구 추가', () => this.actions.add(f.name)));
+      else acts.append(btn('삭제', () => this.actions.remove(f.characterId)));
+      row.append(name, sub, acts);
+      r.append(row);
+    }
+  }
+}
+
+function btn(text: string, onClick: () => void, type: 'button' | 'submit' = 'button') {
+  const b = document.createElement('button');
+  b.type = type;
+  b.className = 'social-btn';
+  b.textContent = text;
+  if (type === 'button') b.addEventListener('click', onClick);
+  return b;
+}

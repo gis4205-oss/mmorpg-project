@@ -43,7 +43,7 @@ export interface ShippingRecord {
 }
 
 export interface GoldLogEntry {
-  reason: 'start' | 'buy' | 'sell' | 'ship';
+  reason: 'start' | 'buy' | 'sell' | 'ship' | 'trade' | 'gift';
   delta: number;
   balance: number;
   detail?: string;
@@ -55,6 +55,24 @@ export interface Economy {
   inventoryReady: boolean;
   inventory: Inventory;
   shipping: ShippingRecord[];
+}
+
+/** 한 캐릭터의 경제 저장 한 건 (거래·선물은 두 명을 한 트랜잭션으로) */
+export interface EconomySave {
+  characterId: string;
+  economy: Economy;
+  logs: GoldLogEntry[];
+}
+
+/** 친구 목록 한 줄 */
+export interface FriendRecord {
+  characterId: string;
+  accountId: string;
+  name: string;
+  /** 내가 추가함 */
+  added: boolean;
+  /** 상대가 나를 추가함 (상대 농장 방문 가능) */
+  addedMe: boolean;
 }
 
 /** 이미 있는 아이디·이름으로 만들려고 할 때 */
@@ -84,6 +102,19 @@ export interface Store {
    */
   saveEconomy(characterId: string, economy: Economy, logs: GoldLogEntry[]): Promise<void>;
   goldLogs(characterId: string): Promise<GoldLogEntry[]>;
+  /** 여러 캐릭터의 경제를 한 트랜잭션으로 (거래·선물: 한쪽만 저장되는 일이 없게) */
+  saveEconomies(saves: EconomySave[]): Promise<void>;
+  /** 이름으로 캐릭터 찾기 (대소문자 구분 없음) */
+  findCharacterByName(name: string): Promise<CharacterRecord | null>;
+  /** characterId가 friendId를 친구로 추가 (이미 있으면 그대로) */
+  addFriend(characterId: string, friendId: string): Promise<void>;
+  removeFriend(characterId: string, friendId: string): Promise<void>;
+  /** 내가 추가했거나 나를 추가한 사람들 (이름순) */
+  listFriends(characterId: string): Promise<FriendRecord[]>;
+  /** 나를 친구로 추가한 캐릭터 id들 */
+  friendedBy(characterId: string): Promise<string[]>;
+  /** 농장 방문 허락: 주인(계정)이 손님(계정)을 친구로 추가했는지 */
+  canVisitFarm(ownerAccountId: string, visitorAccountId: string): Promise<boolean>;
 }
 
 export class MemoryStore implements Store {
@@ -93,6 +124,8 @@ export class MemoryStore implements Store {
   farms = new Map<string, FarmTileRecord[]>();
   economies = new Map<string, Economy>();
   logs = new Map<string, GoldLogEntry[]>();
+  /** "내 id→친구 id" */
+  friendships = new Set<string>();
   /** 테스트에서 저장 횟수를 확인하려고 */
   saves = 0;
 
@@ -175,5 +208,59 @@ export class MemoryStore implements Store {
 
   async goldLogs(characterId: string) {
     return [...(this.logs.get(characterId) ?? [])];
+  }
+
+  async saveEconomies(saves: EconomySave[]) {
+    for (const s of saves) await this.saveEconomy(s.characterId, s.economy, s.logs);
+  }
+
+  async findCharacterByName(name: string) {
+    const c = [...this.characters.values()].find(
+      (x) => x.name.toLowerCase() === name.toLowerCase(),
+    );
+    return c ? { ...c } : null;
+  }
+
+  async addFriend(characterId: string, friendId: string) {
+    this.friendships.add(`${characterId}→${friendId}`);
+  }
+
+  async removeFriend(characterId: string, friendId: string) {
+    this.friendships.delete(`${characterId}→${friendId}`);
+  }
+
+  async listFriends(characterId: string): Promise<FriendRecord[]> {
+    const ids = new Set<string>();
+    for (const key of this.friendships) {
+      const [from, to] = key.split('→') as [string, string];
+      if (from === characterId) ids.add(to);
+      if (to === characterId) ids.add(from);
+    }
+    const out: FriendRecord[] = [];
+    for (const id of ids) {
+      const c = this.characters.get(id);
+      if (!c) continue;
+      out.push({
+        characterId: c.id,
+        accountId: c.accountId,
+        name: c.name,
+        added: this.friendships.has(`${characterId}→${id}`),
+        addedMe: this.friendships.has(`${id}→${characterId}`),
+      });
+    }
+    return out.sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async friendedBy(characterId: string) {
+    return [...this.friendships]
+      .map((k) => k.split('→'))
+      .filter(([, to]) => to === characterId)
+      .map(([from]) => from!);
+  }
+
+  async canVisitFarm(ownerAccountId: string, visitorAccountId: string) {
+    const owner = await this.findCharacterByAccount(ownerAccountId);
+    const visitor = await this.findCharacterByAccount(visitorAccountId);
+    return !!owner && !!visitor && this.friendships.has(`${owner.id}→${visitor.id}`);
   }
 }

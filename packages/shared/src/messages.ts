@@ -1,6 +1,7 @@
 import type { MapId } from './constants.ts';
 import type { Slot } from './items.ts';
 import type { GameTime } from './gameClock.ts';
+import type { ChatChannel, EmoteId, TradeOffer } from './social.ts';
 
 /**
  * 메시지 이름.
@@ -34,6 +35,36 @@ export const MESSAGE = {
   inventory: 'inventory',
   /** 서버 → 클라이언트: 바뀐 칸·골드만. InventoryUpdateMessage */
   inventoryUpdate: 'inventoryUpdate',
+
+  // ── 소셜 (M6) ──
+  /** 양방향: 채팅. C→S ChatSendMessage, S→C ChatMessage */
+  chat: 'chat',
+  /** 양방향: 이모트. C→S EmoteSendMessage, S→C EmoteMessage (근처 사람에게) */
+  emote: 'emote',
+  /** 양방향: C→S 친구 목록 요청(내용 없음), S→C FriendsMessage */
+  friends: 'friends',
+  /** C→S: 이름으로 친구 추가 (FriendAddMessage) */
+  friendAdd: 'friendAdd',
+  /** C→S: 친구 삭제 (FriendRemoveMessage) */
+  friendRemove: 'friendRemove',
+  /** C→S: 같은 맵의 사람에게 거래 신청 (TradeRequestMessage) */
+  tradeRequest: 'tradeRequest',
+  /** S→C: 거래 신청이 왔음 (TradeInviteMessage) */
+  tradeInvite: 'tradeInvite',
+  /** C→S: 거래 신청에 답 (TradeAnswerMessage) */
+  tradeAnswer: 'tradeAnswer',
+  /** C→S: 내가 올린 내용 전체를 바꿈 (TradeOfferMessage). 바뀌면 양쪽 확인이 풀림 */
+  tradeOffer: 'tradeOffer',
+  /** C→S: 확인. 양쪽 다 확인하면 서버가 한 번에 교환 */
+  tradeConfirm: 'tradeConfirm',
+  /** C→S: 거래 취소 */
+  tradeCancel: 'tradeCancel',
+  /** S→C: 거래 창 내용 (TradeStateMessage) */
+  tradeState: 'tradeState',
+  /** S→C: 거래가 끝남 (TradeClosedMessage) */
+  tradeClosed: 'tradeClosed',
+  /** C→S: 같은 맵의 사람에게 선물 (GiftMessage) */
+  gift: 'gift',
 } as const;
 
 /** 고른 칸의 아이템(도구·씨앗)으로 대상 칸에 행동. 다 자란 작물은 무엇을 들고 있든 수확 */
@@ -89,7 +120,101 @@ export interface InventoryUpdateMessage {
 
 export interface NoticeMessage {
   text: string;
-  kind: 'info' | 'error' | 'harvest';
+  kind: 'info' | 'error' | 'harvest' | 'social';
+}
+
+// ── 소셜 ────────────────────────────────────────────────
+
+export interface ChatSendMessage {
+  channel: ChatChannel;
+  text: string;
+  /** 귓속말 받을 캐릭터 이름 */
+  to?: string;
+}
+
+export interface ChatMessage {
+  channel: ChatChannel;
+  /** 보낸 사람 이름 */
+  from: string;
+  text: string;
+  /** 근처 채팅: 말풍선을 띄울 보낸 사람의 sessionId */
+  session?: string;
+  /** 귓속말: 받는 사람 이름 (내가 보낸 귓속말을 내 창에 보여 줄 때) */
+  to?: string;
+}
+
+export interface EmoteSendMessage {
+  id: EmoteId;
+}
+
+export interface EmoteMessage {
+  session: string;
+  id: EmoteId;
+}
+
+export interface FriendInfo {
+  characterId: string;
+  /** 농장 방문 때 쓰는 주인 계정 id */
+  accountId: string;
+  name: string;
+  online: boolean;
+  /** 접속 중이면 있는 곳 ("마을 광장", "OO의 농장") */
+  where?: string;
+  /** 내가 친구로 추가했음 */
+  added: boolean;
+  /** 상대가 나를 친구로 추가했음 → 상대 농장에 놀러 갈 수 있음 */
+  addedMe: boolean;
+}
+
+export interface FriendsMessage {
+  friends: FriendInfo[];
+}
+
+export interface FriendAddMessage {
+  name: string;
+}
+
+export interface FriendRemoveMessage {
+  characterId: string;
+}
+
+export interface TradeRequestMessage {
+  /** 거래할 상대의 sessionId (같은 맵) */
+  target: string;
+}
+
+export interface TradeInviteMessage {
+  from: string;
+  name: string;
+}
+
+export interface TradeAnswerMessage {
+  from: string;
+  accept: boolean;
+}
+
+export type TradeOfferMessage = TradeOffer;
+
+export interface TradeStateMessage {
+  partner: string;
+  mine: TradeOffer;
+  theirs: TradeOffer;
+  myConfirm: boolean;
+  theirConfirm: boolean;
+}
+
+export interface TradeClosedMessage {
+  /** true면 교환 완료, false면 취소 */
+  done: boolean;
+  reason: string;
+}
+
+export interface GiftMessage {
+  req: string;
+  /** 받을 사람 sessionId (같은 맵) */
+  target: string;
+  slot: number;
+  quantity: number;
 }
 
 export interface ClockMessage {
@@ -107,7 +232,7 @@ export interface DevCommandMessage {
 export interface JoinOptions {
   /** 어느 맵에서 포털을 타고 왔는지. 없으면 저장된 위치에서 시작. 도착 위치는 서버가 계산 */
   from?: MapId;
-  /** farm 룸의 주인 계정 id (지금은 자기 농장만 들어갈 수 있음, 친구 방문은 M6) */
+  /** farm 룸의 주인 계정 id. 내 농장이거나, 주인이 나를 친구로 추가했으면 들어갈 수 있음 */
   owner?: string;
 }
 

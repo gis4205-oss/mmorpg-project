@@ -8,3 +8,4 @@ export * from './data/crops.ts';
 export * from './weather.ts';
 export * from './farm.ts';
 export * from './items.ts';
+export * from './social.ts';

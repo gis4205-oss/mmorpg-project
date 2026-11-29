@@ -3,6 +3,7 @@ import { PreloadScene } from './scenes/PreloadScene.ts';
 import { WorldScene } from './scenes/WorldScene.ts';
 import { HudScene } from './scenes/HudScene.ts';
 import { authenticate, logout } from './ui/auth.ts';
+import { SocialUI } from './ui/social.ts';
 
 // 1) 로그인·캐릭터 만들기 (HTML 화면) → 2) 게임 시작
 const session = await authenticate();
@@ -14,6 +15,9 @@ const logoutButton = Object.assign(document.createElement('button'), {
 });
 logoutButton.addEventListener('click', logout);
 document.body.append(logoutButton);
+
+// 채팅·친구·거래 화면 (맵을 옮겨도 그대로)
+const social = new SocialUI();
 
 // 캔버스는 창 크기 그대로(RESIZE) 두고, 월드 카메라만 정수배 확대 → 창 크기를 바꿔도 픽셀이 선명함.
 // 기준 해상도 480 × 270 (16px 타일 30 × 17칸), docs/SPEC.md 3.1
@@ -27,8 +31,33 @@ const game = new Phaser.Game({
   // 순서 = 그리는 순서. HUD가 맨 위
   scene: [PreloadScene, WorldScene, HudScene],
   callbacks: {
-    preBoot: (g) => g.registry.set('session', session),
+    preBoot: (g) => {
+      g.registry.set('session', session);
+      g.registry.set('social', social);
+    },
   },
+});
+
+// HTML 입력칸(채팅·친구 이름·거래 개수)에 글을 쓰는 동안은 게임 키(이동·도구)를 멈춤
+const isField = (el: EventTarget | null) =>
+  el instanceof HTMLElement && !!el.closest('input, textarea, select');
+const setTyping = (typing: boolean) => {
+  for (const scene of game.scene.getScenes(true)) {
+    const kb = scene.input.keyboard;
+    if (!kb) continue;
+    kb.enabled = !typing;
+    if (typing) kb.disableGlobalCapture();
+    else {
+      kb.enableGlobalCapture();
+      kb.resetKeys();
+    }
+  }
+};
+document.addEventListener('focusin', (e) => {
+  if (isField(e.target)) setTyping(true);
+});
+document.addEventListener('focusout', (e) => {
+  if (isField(e.target) && !isField(e.relatedTarget)) setTyping(false);
 });
 
 // 개발 중 브라우저 콘솔에서 상태를 확인할 수 있게 (빌드에는 포함 안 됨)

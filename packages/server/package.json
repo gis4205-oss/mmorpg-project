@@ -12,7 +12,8 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:generate": "prisma generate",
-    "bots": "node --import tsx scripts/bots.ts"
+    "bots": "node --import tsx scripts/bots.ts",
+    "peer": "node --import tsx scripts/peer.ts"
   },
   "dependencies": {
     "@colyseus/schema": "^5.0.52",
