@@ -13,7 +13,12 @@
 	handle_path /ws/* {
 		reverse_proxy server:2567
 	}
-	# 화면 파일
+	# 화면 파일. 이름에 해시가 붙은 js·css는 오래 저장, 나머지(index.html·그림·맵)는 매번 새 버전인지 확인
+	# (업데이트 뒤 브라우저가 옛 화면·그림을 쓰지 않게)
+	@hashed path_regexp ^/assets/.+-[A-Za-z0-9_-]{8}\.(js|css)$
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+	@unhashed not path_regexp ^/assets/.+-[A-Za-z0-9_-]{8}\.(js|css)$
+	header @unhashed Cache-Control "no-cache"
 	handle {
 		root * /srv
 		try_files {path} /index.html

@@ -1,6 +1,8 @@
 // 아이템 목록과 인벤토리 규칙 (docs/SPEC.md 3.6~3.7, docs/GAME_DATA.md 1장)
 // 서버가 판정하고 클라이언트는 표시·안내에 같은 함수를 씀
 import { CROPS, cropById, type Crop } from './data/crops.ts';
+import fishData from '../data/fish.json' with { type: 'json' };
+import recipeData from '../data/recipes.json' with { type: 'json' };
 import type { Tool } from './farm.ts';
 import type { Season } from './gameClock.ts';
 import type { GatherTool } from './gathering.ts';
@@ -12,7 +14,8 @@ export const TOOLBAR_SIZE = 10;
 export const STACK_MAX = 99;
 export const START_GOLD = 500;
 
-export type ItemKind = 'tool' | 'seed' | 'crop' | 'forage';
+export type ItemKind = 'tool' | 'seed' | 'crop' | 'forage' | 'fish' | 'food' | 'craft';
+export type FishGrade = 'common' | 'fine' | 'rare';
 
 export interface ItemDef {
   id: string;
@@ -22,6 +25,20 @@ export interface ItemDef {
   tool?: Tool;
   /** 채집 도구면 (도끼·곡괭이) */
   gatherTool?: GatherTool;
+  /** 낚싯대 */
+  rod?: boolean;
+  /** 구리 도구: 괭이·물뿌리개가 한 번에 닿는 칸 수 (앞으로) */
+  area?: number;
+  /** 구리 물뿌리개 용량 */
+  capacity?: number;
+  /** 구리 도끼·곡괭이: 덜 쳐도 되는 횟수 */
+  power?: number;
+  /** 낚싯대 게이지 보너스 (0.1 = +10%) */
+  gauge?: number;
+  /** 물고기 등급 */
+  grade?: FishGrade;
+  /** 음식: 먹으면 회복하는 기력 */
+  energy?: number;
   /** 씨앗·작물이면 어떤 작물인지 */
   crop?: string;
   /** 잡화점 판매가 (없으면 상점에서 안 팜) */
@@ -72,6 +89,107 @@ const GATHER_TOOL_ITEMS: ItemDef[] = [
     buyPrice: 300,
     stack: 1,
     icon: { sheet: 'items', frame: 14 },
+  },
+  {
+    id: 'fishing_rod',
+    name: '낚싯대',
+    kind: 'tool',
+    rod: true,
+    buyPrice: 400,
+    stack: 1,
+    icon: { sheet: 'items', frame: 15 },
+  },
+];
+
+/** 구리 도구 (잡화점 업그레이드로만, GAME_DATA.md 7장) */
+const UPGRADED_TOOLS: ItemDef[] = [
+  {
+    id: 'copper_watering_can',
+    name: '구리 물뿌리개',
+    kind: 'tool',
+    tool: 'water',
+    area: 3,
+    capacity: 80,
+    stack: 1,
+    icon: { sheet: 'items', frame: 32 },
+  },
+  {
+    id: 'copper_hoe',
+    name: '구리 괭이',
+    kind: 'tool',
+    tool: 'hoe',
+    area: 3,
+    stack: 1,
+    icon: { sheet: 'items', frame: 33 },
+  },
+  {
+    id: 'copper_axe',
+    name: '구리 도끼',
+    kind: 'tool',
+    gatherTool: 'axe',
+    power: 1,
+    stack: 1,
+    icon: { sheet: 'items', frame: 34 },
+  },
+  {
+    id: 'copper_pickaxe',
+    name: '구리 곡괭이',
+    kind: 'tool',
+    gatherTool: 'pickaxe',
+    power: 1,
+    stack: 1,
+    icon: { sheet: 'items', frame: 35 },
+  },
+  {
+    id: 'good_rod',
+    name: '좋은 낚싯대',
+    kind: 'tool',
+    rod: true,
+    gauge: 0.1,
+    stack: 1,
+    icon: { sheet: 'items', frame: 36 },
+  },
+];
+
+/** 물고기 (GAME_DATA.md 5장). items.png 16번부터 */
+const FISH_ITEMS: ItemDef[] = fishData.fish.map((f, i) => ({
+  id: f.id,
+  name: f.name,
+  kind: 'fish',
+  grade: f.grade as FishGrade,
+  sellPrice: f.sellPrice,
+  stack: STACK_MAX,
+  icon: { sheet: 'items', frame: 16 + i },
+}));
+
+/** 음식 (GAME_DATA.md 8장). items.png 24번부터 */
+const FOOD_ITEMS: ItemDef[] = recipeData.foods.map((f, i) => ({
+  id: f.id,
+  name: f.name,
+  kind: 'food',
+  energy: f.energy,
+  sellPrice: f.sellPrice,
+  stack: STACK_MAX,
+  icon: { sheet: 'items', frame: 24 + i },
+}));
+
+/** 제작품 (GAME_DATA.md 9장): 미끼(낚시 게이지 +5%, 1회용), 스프링클러(옆 4칸 매일 물) */
+const CRAFT_ITEMS: ItemDef[] = [
+  {
+    id: 'bait',
+    name: '미끼',
+    kind: 'craft',
+    sellPrice: 5,
+    stack: STACK_MAX,
+    icon: { sheet: 'items', frame: 30 },
+  },
+  {
+    id: 'sprinkler',
+    name: '스프링클러',
+    kind: 'craft',
+    sellPrice: 100,
+    stack: STACK_MAX,
+    icon: { sheet: 'items', frame: 31 },
   },
 ];
 
@@ -130,6 +248,10 @@ export const ITEMS: readonly ItemDef[] = [
   ...SEED_ITEMS,
   ...CROP_ITEMS,
   ...FORAGE_ITEMS,
+  ...UPGRADED_TOOLS,
+  ...FISH_ITEMS,
+  ...FOOD_ITEMS,
+  ...CRAFT_ITEMS,
 ];
 const byId = new Map(ITEMS.map((i) => [i.id, i]));
 export const itemById = (id: string | null | undefined): ItemDef | undefined =>

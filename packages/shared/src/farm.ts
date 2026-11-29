@@ -39,6 +39,24 @@ export interface FarmTileRecord {
   withered: boolean;
   /** 이 칸을 마지막으로 계산한 게임 날짜 */
   day: number;
+  /** 스프링클러가 놓인 칸 (작물 대신, 옆 4칸에 매일 물) */
+  sprinkler?: boolean;
+}
+
+/** 스프링클러 옆 4칸 (위·아래·왼쪽·오른쪽)의 키 */
+export function sprinkledKeys(tiles: Iterable<FarmTileRecord>): Set<string> {
+  const keys = new Set<string>();
+  for (const t of tiles) {
+    if (!t.sprinkler) continue;
+    for (const [dx, dy] of [
+      [0, -1],
+      [0, 1],
+      [-1, 0],
+      [1, 0],
+    ])
+      keys.add(tileKey(t.x + dx!, t.y + dy!));
+  }
+  return keys;
 }
 
 export const tileKey = (x: number, y: number) => `${x},${y}`;
@@ -51,21 +69,31 @@ export function isRipe(t: Pick<FarmTileRecord, 'crop' | 'growth' | 'withered'>):
 }
 
 /** 오늘 물을 먹었는지 (직접 줬거나 비) */
-export const isWatered = (t: FarmTileRecord, today: number, weather: WeatherFn) =>
-  t.wateredDay === today || weather(today) === 'rain';
+export const isWatered = (
+  t: FarmTileRecord,
+  today: number,
+  weather: WeatherFn,
+  sprinkled = false,
+) => sprinkled || t.wateredDay === today || weather(today) === 'rain';
 
 /**
  * 06:00에 날이 바뀔 때마다 한 번씩 적용 (접속하지 않은 동안 지난 날도 한꺼번에 계산).
  * - 전날 물을 먹었으면(직접 또는 비) 1일 성장. 안 먹었으면 그대로 (죽지 않음)
  * - 새 계절에 맞지 않는 작물은 시든 덩굴이 됨
  */
-export function advanceTile(t: FarmTileRecord, today: number, weather: WeatherFn): FarmTileRecord {
+export function advanceTile(
+  t: FarmTileRecord,
+  today: number,
+  weather: WeatherFn,
+  /** 스프링클러 옆이면 매일 물을 먹음 */
+  sprinkled = false,
+): FarmTileRecord {
   if (today <= t.day) return t;
   const next = { ...t };
   for (let d = t.day; d < today; d++) {
     const crop = cropById(next.crop);
     if (!crop || next.withered) continue;
-    const watered = next.wateredDay === d || weather(d) === 'rain';
+    const watered = sprinkled || next.wateredDay === d || weather(d) === 'rain';
     if (watered && next.growth < crop.growDays) next.growth++;
     if (seasonOfDay(d + 1) !== crop.season) next.withered = true;
   }
@@ -99,6 +127,8 @@ export interface ToolContext {
   season: Season;
   energy: number;
   water: number;
+  /** 물뿌리개 용량 (구리 물뿌리개 80) */
+  capacity?: number;
 }
 
 export type ToolResult =
@@ -131,6 +161,11 @@ export function useToolOn(ctx: ToolContext): ToolResult {
     return { ok: true, tile: after, energyCost: 0, waterAfter: ctx.water, harvested: crop };
   }
 
+  if (tile?.sprinkler) {
+    if (tool === 'sickle')
+      return { ok: true, ...base, tile: null, message: '스프링클러를 거뒀어요.' };
+    return fail('스프링클러가 있어요. 낫으로 거둘 수 있어요.');
+  }
   if (cost > 0 && ctx.energy < cost) return fail('기력이 없어요. 내일 아침이면 회복돼요.');
 
   switch (tool) {
@@ -156,7 +191,7 @@ export function useToolOn(ctx: ToolContext): ToolResult {
           ok: true,
           tile: undefined,
           energyCost: 0,
-          waterAfter: WATER_CAN_CAPACITY,
+          waterAfter: ctx.capacity ?? WATER_CAN_CAPACITY,
           message: '물을 가득 채웠어요.',
         };
       }

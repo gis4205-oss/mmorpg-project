@@ -7,6 +7,7 @@ import { createMapRoom } from './rooms/MapRoom.ts';
 import { SessionRegistry } from './sessions.ts';
 import { SocialHub } from './social.ts';
 import { TownBoard } from './townBoard.ts';
+import { FarmEvents } from './farms.ts';
 import type { Store } from './store.ts';
 import { WorldClock } from './worldClock.ts';
 import { TOWN_PROJECTS, scaleProjects, type WelcomeMessage } from '@mmo/shared';
@@ -55,6 +56,7 @@ export function createGameServer(options: AppOptions) {
     sessions,
     social,
     board,
+    farms: new FarmEvents(),
     rand: options.rand ?? Math.random,
     saveIntervalMs: options.saveIntervalMs,
   };

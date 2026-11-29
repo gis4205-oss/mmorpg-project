@@ -12,3 +12,5 @@ export * from './social.ts';
 export * from './townProjects.ts';
 export * from './skills.ts';
 export * from './gathering.ts';
+export * from './fishing.ts';
+export * from './crafting.ts';

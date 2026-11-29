@@ -1,0 +1,85 @@
+/* 낚시 미니게임 */
+.fish-root {
+  position: fixed;
+  right: 24px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 5;
+  padding: 10px;
+  background: #f4e9d8;
+  border: 3px solid #2b2233;
+  box-shadow: 0 4px 0 #0006;
+  font-family: system-ui, 'Malgun Gothic', sans-serif;
+  color: #2b2233;
+  width: 170px;
+  box-sizing: border-box;
+}
+
+.fish-status {
+  font-size: 13px;
+  margin-bottom: 8px;
+  min-height: 34px;
+}
+
+.fish-row {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+
+.fish-gauge {
+  position: relative;
+  width: 34px;
+  height: 220px;
+  background: #3f6a8f;
+  border: 2px solid #2b2233;
+  overflow: hidden;
+}
+
+.fish-root[data-phase='wait'] .fish-gauge > * {
+  display: none;
+}
+
+.fish-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: #8fd066cc;
+  border-top: 2px solid #e2f4c0;
+  border-bottom: 2px solid #4f8f3e;
+}
+
+.fish-fish {
+  position: absolute;
+  left: 6px;
+  width: 22px;
+  height: 12px;
+  background-image: url('/assets/items.png');
+  background-size: 176px 110px;
+  background-position: -0px -44px;
+  image-rendering: pixelated;
+}
+
+.fish-progress {
+  position: relative;
+  width: 12px;
+  height: 220px;
+  background: #1b2430;
+  border: 2px solid #2b2233;
+}
+
+.fish-progress i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: #ffd24a;
+}
+
+.fish-root[data-phase='caught'] {
+  border-color: #4f8f3e;
+}
+
+.fish-root[data-phase='escaped'] {
+  border-color: #c05a6a;
+}

@@ -32,6 +32,7 @@ describe('아이템', () => {
       'potato_seed',
       'axe',
       'pickaxe',
+      'fishing_rod',
     ]);
     expect(shopStock('spring', 100).map((i) => i.id)).toEqual([
       'spinach_seed',
@@ -39,6 +40,7 @@ describe('아이템', () => {
       'strawberry_seed',
       'axe',
       'pickaxe',
+      'fishing_rod',
     ]);
     expect(lockedSeeds('spring', 0).map((i) => i.id)).toEqual(['strawberry_seed']);
     expect(lockedSeeds('spring', 100)).toEqual([]);

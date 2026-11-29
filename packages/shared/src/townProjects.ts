@@ -42,9 +42,9 @@ export function goalAccepts(goal: ProjectGoal, item: ItemDef | undefined): boole
   return !!goal.kind && goal.kind === item.kind;
 }
 
-/** 목표를 채울 수 있는 아이템이 게임에 있는지 (나무·돌 등은 M8에서 생김) */
+/** 목표를 채울 수 있는 아이템이 게임에 있는지 */
 export const goalAvailable = (goal: ProjectGoal) =>
-  goal.itemId ? !!itemById(goal.itemId) : goal.kind === 'crop';
+  goal.itemId ? !!itemById(goal.itemId) : goal.kind === 'crop' || goal.kind === 'fish';
 
 /** 진행 상황: 의뢰 id → 목표별 모인 양 */
 export type ProjectProgress = Record<string, number[]>;

@@ -16,7 +16,7 @@ import './inventory.css';
 const SHEET = {
   ui: { url: 'assets/ui.png', cols: 8, rows: 1 },
   crops: { url: 'assets/crops.png', cols: 4, rows: 13 },
-  items: { url: 'assets/items.png', cols: 8, rows: 2 },
+  items: { url: 'assets/items.png', cols: 8, rows: 5 },
 } as const;
 const ICON_PX = 32;
 
@@ -52,6 +52,8 @@ export class InventoryUI {
   gold = 0;
   slots: (Slot | null)[] = Array.from({ length: INVENTORY_SIZE }, () => null);
   shipping: ShippingEntry[] = [];
+  /** 내 농장 확장 단계 (잡화점 확장 표시) */
+  farmLevel = 0;
   selected = 0;
   /** 인벤토리 내용이 바뀔 때 (상점 창이 다시 그리려고) */
   onChange: (() => void) | null = null;
@@ -98,6 +100,7 @@ export class InventoryUI {
     this.gold = m.gold;
     this.slots = [...m.slots];
     this.shipping = m.shipping;
+    this.farmLevel = m.farmLevel ?? 0;
     this.render();
   }
 
@@ -105,6 +108,7 @@ export class InventoryUI {
     if (m.gold !== undefined) this.gold = m.gold;
     for (const [i, s] of m.slots ?? []) this.slots[i] = s;
     if (m.shipping) this.shipping = m.shipping;
+    if (m.farmLevel !== undefined) this.farmLevel = m.farmLevel;
     this.render();
   }
 

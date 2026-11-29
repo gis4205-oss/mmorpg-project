@@ -20,6 +20,7 @@ import {
 import { ChatUI } from './chat.ts';
 import { ExchangeUI } from './exchange.ts';
 import { FriendsUI } from './friends.ts';
+import { newReqId } from '../reqId.ts';
 import './social.css';
 
 /** 지금 맵 화면(WorldScene)이 소셜 화면에 빌려 주는 것 */
@@ -136,7 +137,7 @@ export class SocialUI {
     if (slot && def && def.kind !== 'tool') {
       const gift = (quantity: number) =>
         this.send(MESSAGE.gift, {
-          req: crypto.randomUUID(),
+          req: newReqId(),
           target: session,
           slot: selected,
           quantity,

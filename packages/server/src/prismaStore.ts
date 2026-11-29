@@ -89,14 +89,16 @@ export class PrismaStore implements Store {
 
   async loadFarm(ownerId: string): Promise<FarmTileRecord[]> {
     const rows = await this.db.farmTile.findMany({ where: { ownerId } });
-    return rows.map(({ ownerId: _o, ...t }) => t);
+    return rows.map(({ ownerId: _o, sprinkler, ...t }) => (sprinkler ? { ...t, sprinkler } : t));
   }
 
   async saveFarm(ownerId: string, tiles: FarmTileRecord[]) {
     // 칸 수가 많지 않아서(최대 백여 칸) 통째로 바꿈
     await this.db.$transaction([
       this.db.farmTile.deleteMany({ where: { ownerId } }),
-      this.db.farmTile.createMany({ data: tiles.map((t) => ({ ownerId, ...t })) }),
+      this.db.farmTile.createMany({
+        data: tiles.map((t) => ({ ownerId, ...t, sprinkler: t.sprinkler ?? false })),
+      }),
     ]);
   }
 
@@ -113,6 +115,7 @@ export class PrismaStore implements Store {
         foragingXp: true,
         fishingXp: true,
         cookingXp: true,
+        farmLevel: true,
       },
     });
     const inventory = emptyInventory();
@@ -133,6 +136,7 @@ export class PrismaStore implements Store {
         cooking: c?.cookingXp ?? 0,
       },
       gathered: Object.fromEntries((c?.gathered ?? []).map((g) => [g.pointKey, g.day])),
+      farmLevel: c?.farmLevel ?? 0,
     };
   }
 
@@ -161,6 +165,7 @@ export class PrismaStore implements Store {
           foragingXp: e.skills.foraging,
           fishingXp: e.skills.fishing,
           cookingXp: e.skills.cooking,
+          farmLevel: e.farmLevel,
         },
       }),
       this.db.gatheredPoint.deleteMany({ where: { characterId } }),

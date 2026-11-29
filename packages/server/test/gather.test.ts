@@ -80,6 +80,7 @@ describe('채집·숙련도', () => {
         shipping: [],
         skills: { ...emptySkills(), ...skills },
         gathered: {},
+        farmLevel: 0,
       },
       [{ reason: 'start', delta: gold, balance: gold }],
     );

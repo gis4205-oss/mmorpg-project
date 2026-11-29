@@ -735,9 +735,9 @@ const props = new Pixels(48, 32);
   p.outline(0, 0, 48, 32, '#1b2430');
 }
 
-// ── 채집물·채집 도구 아이콘: items.png (16×16, 8열 × 2줄) ──
+// ── 아이콘: items.png (16×16, 8열 × 5줄) ──
 // 순서 = packages/shared/src/items.ts의 FORAGE 순서, 13 도끼, 14 곡괭이
-const items = new Pixels(S * 8, S * 2);
+const items = new Pixels(S * 8, S * 5);
 const itemIconAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -971,6 +971,128 @@ node(13, (p) => {
     [11, 27],
   ])
     p.rect(x, y, 3, 2, STONE);
+});
+
+// ── M8-2 아이콘 (items.png 15번부터): 낚싯대, 물고기 8, 음식 6, 미끼, 스프링클러, 구리 도구 4, 좋은 낚싯대 ──
+const COPPER = '#d98a4a';
+const COPPER_L = '#f2b07a';
+const rodArt = (p, line) => {
+  for (let i = 0; i < 11; i++) p.set(3 + i, 13 - i, WOOD);
+  p.rect(12, 2, 1, 10, line);
+  p.rect(11, 12, 3, 2, '#e0605a');
+};
+itemIconAt(15, (p) => rodArt(p, '#dfe6ee'));
+const fishArt = (p, body, belly, fin) => {
+  p.rect(3, 6, 9, 5, body);
+  p.rect(4, 5, 7, 1, body);
+  p.rect(4, 11, 7, 1, belly);
+  p.rect(5, 9, 5, 2, belly);
+  p.rect(12, 5, 2, 2, fin);
+  p.rect(12, 9, 2, 2, fin);
+  p.rect(13, 7, 1, 2, fin);
+  p.set(5, 7, '#1b2430');
+};
+for (const [i, body, belly, fin] of [
+  [16, '#8a8a5a', '#c9c08a', '#6a6a3a'], // 붕어
+  [17, '#c8783a', '#f2c08a', '#a85a2a'], // 잉어
+  [18, '#ffd24a', '#fff0a0', '#e0a020'], // 금빛잉어
+  [19, '#6a8aa8', '#c9d6e2', '#4a6a88'], // 전갱이
+  [20, '#3a6a8a', '#dfe6ee', '#2a4a6a'], // 고등어
+  [21, '#e07a8a', '#f8c8d0', '#c05a6a'], // 도미
+  [22, '#9a7a5a', '#e0d0b0', '#7a5a3a'], // 넙치
+  [23, '#5a6ad0', '#c8d0ff', '#9fe0ff'], // 달빛가오리
+])
+  itemIconAt(i, (p) => fishArt(p, body, belly, fin));
+const bowl = (p, soup) => {
+  p.rect(2, 8, 12, 5, '#f4e9d8');
+  p.rect(3, 13, 10, 1, '#c9b8a0');
+  p.rect(3, 7, 10, 2, soup);
+};
+itemIconAt(24, (p) => {
+  p.rect(3, 6, 10, 7, '#c8904a');
+  p.rect(4, 5, 8, 1, '#c8904a');
+  p.rect(6, 4, 4, 2, '#fff3d6');
+  p.set(5, 8, '#8a5a2a');
+  p.set(10, 10, '#8a5a2a');
+});
+itemIconAt(25, (p) => bowl(p, '#3f8f5a'));
+itemIconAt(26, (p) => {
+  p.rect(4, 4, 8, 9, '#c8324a');
+  p.rect(4, 3, 8, 2, '#f4e9d8');
+  p.rect(5, 6, 2, 3, '#ff8aa0');
+});
+itemIconAt(27, (p) => {
+  p.rect(1, 11, 14, 2, '#f4e9d8');
+  fishArt(p, '#a8783a', '#e0b070', '#7a5a2a');
+});
+itemIconAt(28, (p) => {
+  bowl(p, '#b8643c');
+  p.set(5, 7, '#f4e9d8');
+  p.set(9, 8, '#f4e9d8');
+});
+itemIconAt(29, (p) => bowl(p, '#f29a3a'));
+// 미끼: 작은 지렁이 통
+itemIconAt(30, (p) => {
+  p.rect(4, 6, 8, 8, '#8a6a52');
+  p.rect(4, 5, 8, 1, '#a88a6a');
+  p.rect(6, 3, 1, 3, '#e08aa0');
+  p.rect(9, 2, 1, 4, '#e08aa0');
+});
+// 스프링클러
+itemIconAt(31, (p) => {
+  p.rect(6, 7, 4, 7, COPPER);
+  p.rect(3, 6, 10, 2, STONE);
+  p.rect(7, 4, 2, 2, COPPER_L);
+  for (const [x, y] of [
+    [2, 3],
+    [13, 3],
+    [4, 1],
+    [11, 1],
+  ])
+    p.set(x, y, '#6fa8dc');
+});
+// 구리 물뿌리개
+itemIconAt(32, (p) => {
+  p.rect(4, 7, 8, 6, COPPER);
+  p.rect(11, 8, 3, 2, COPPER);
+  p.rect(13, 6, 1, 2, COPPER);
+  p.rect(6, 5, 4, 2, COPPER_L);
+});
+// 구리 괭이 / 도끼 / 곡괭이 / 좋은 낚싯대
+itemIconAt(33, (p) => {
+  p.rect(7, 4, 2, 11, WOOD);
+  p.rect(3, 2, 8, 3, COPPER);
+  p.rect(3, 2, 2, 5, COPPER);
+});
+itemIconAt(34, (p) => {
+  p.rect(7, 4, 2, 11, WOOD);
+  p.rect(8, 2, 5, 5, COPPER);
+  p.rect(12, 2, 1, 5, COPPER_L);
+});
+itemIconAt(35, (p) => {
+  p.rect(7, 4, 2, 11, WOOD);
+  p.rect(2, 3, 12, 2, COPPER);
+  p.rect(2, 5, 2, 2, COPPER);
+  p.rect(12, 5, 2, 2, COPPER);
+});
+itemIconAt(36, (p) => rodArt(p, COPPER_L));
+
+// ── 화덕·작업대 (nodes.png 14·15번, 16×32) ──
+node(14, (p) => {
+  p.rect(2, 20, 12, 11, STONE_D);
+  p.rect(2, 20, 12, 2, STONE);
+  p.rect(5, 24, 6, 5, '#2b2233');
+  p.rect(6, 26, 4, 3, '#f29a3a');
+  p.rect(7, 25, 2, 1, '#ffd24a');
+  p.rect(10, 14, 2, 6, STONE_D);
+});
+node(15, (p) => {
+  p.rect(1, 21, 14, 3, WOOD);
+  p.rect(1, 21, 14, 1, '#b8844f');
+  p.rect(2, 24, 2, 7, WOOD_D);
+  p.rect(12, 24, 2, 7, WOOD_D);
+  p.rect(4, 18, 3, 3, STONE);
+  p.rect(9, 19, 4, 2, COPPER);
 });
 
 mkdirSync(OUT, { recursive: true });

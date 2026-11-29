@@ -10,6 +10,7 @@ export interface FarmTileState {
   growth: number;
   watered: boolean;
   withered: boolean;
+  sprinkler?: boolean;
 }
 
 // crops.png 프레임 번호 (4열): 0줄 = 흙·덩굴, 1줄부터 작물
@@ -39,6 +40,10 @@ export class FarmView {
       this.tiles.set(key, s);
     }
     s.soil.setFrame(t.watered ? FRAME.wet : FRAME.dry);
+    // 스프링클러: items.png 31번
+    if (t.sprinkler) s.plant.setTexture('itemsheet', 31).setVisible(true);
+    else if (s.plant.texture.key !== 'crops') s.plant.setTexture('crops', 0);
+    if (t.sprinkler) return;
     if (t.withered) s.plant.setFrame(FRAME.withered).setVisible(true);
     else if (t.crop)
       s.plant

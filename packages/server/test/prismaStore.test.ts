@@ -118,6 +118,7 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
         shipping: [],
         skills: emptySkills(),
         gathered: {},
+        farmLevel: 0,
       },
       [{ reason: 'start', delta: 500, balance: 500 }],
     );
@@ -130,6 +131,7 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
         shipping: [{ itemId: 'spinach', quantity: 3, day: 9 }],
         skills: emptySkills(),
         gathered: {},
+        farmLevel: 0,
       },
       [{ reason: 'buy', delta: -40, balance: 460, detail: 'spinach_seed x2' }],
     );
@@ -209,6 +211,7 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
           shipping: [],
           skills: emptySkills(),
           gathered: {},
+          farmLevel: 0,
         },
         logs: [{ reason: 'trade', delta: 10, balance: 10 }],
       },
@@ -221,6 +224,7 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
           shipping: [],
           skills: emptySkills(),
           gathered: {},
+          farmLevel: 0,
         },
         logs: [],
       },
@@ -258,6 +262,7 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
         shipping: [],
         skills: emptySkills(),
         gathered: {},
+        farmLevel: 0,
       },
       logs: [{ reason: 'project' as const, delta: 10, balance: gold }],
     });
@@ -301,11 +306,32 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
         ...before,
         skills: { farming: 120, foraging: 30, fishing: 0, cooking: 5 },
         gathered: { 'forest:g1': 7, 'hill:g3': 7 },
+        farmLevel: 2,
       },
       [],
     );
     const after = await store.loadEconomy(ch.id);
     expect(after.skills).toEqual({ farming: 120, foraging: 30, fishing: 0, cooking: 5 });
     expect(after.gathered).toEqual({ 'forest:g1': 7, 'hill:g3': 7 });
+    expect(after.farmLevel).toBe(2);
+
+    // 스프링클러 칸도 농장과 함께 저장
+    const tiles = [
+      {
+        x: 5,
+        y: 19,
+        crop: null,
+        growth: 0,
+        wateredDay: -1,
+        withered: false,
+        day: 7,
+        sprinkler: true,
+      },
+      { x: 5, y: 18, crop: 'potato', growth: 1, wateredDay: -1, withered: false, day: 7 },
+    ];
+    await store.saveFarm(acc.id, tiles);
+    const farm = await store.loadFarm(acc.id);
+    expect(farm.find((t) => t.y === 19)).toMatchObject({ sprinkler: true });
+    expect(farm.find((t) => t.y === 18)?.sprinkler).toBeUndefined();
   });
 });

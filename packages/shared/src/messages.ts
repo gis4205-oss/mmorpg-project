@@ -82,6 +82,24 @@ export const MESSAGE = {
   gathered: 'gathered',
   /** 양방향: C→S 요청(내용 없음), S→C 내 숙련도 경험치 (SkillsMessage) */
   skills: 'skills',
+
+  // ── 낚시·요리·제작·업그레이드 (M8-2) ──
+  /** C→S: 낚싯대 던지기 (FishCastMessage) */
+  fishCast: 'fishCast',
+  /** S→C: 입질까지 기다릴 시간과 미니게임 시드 (FishStartMessage) */
+  fishStart: 'fishStart',
+  /** C→S: 미니게임에서 누르고 뗀 틱들 (FishResultMessage). 서버가 다시 돌려서 판정 */
+  fishResult: 'fishResult',
+  /** S→C: 낚시 결과 (FishEndMessage) */
+  fishEnd: 'fishEnd',
+  /** C→S: 화덕·작업대에서 요리·제작 (CraftMessage) */
+  craft: 'craft',
+  /** C→S: 음식 먹기 (EatMessage) */
+  eat: 'eat',
+  /** C→S: 잡화점에서 도구 업그레이드 (UpgradeMessage) */
+  upgrade: 'upgrade',
+  /** C→S: 잡화점에서 농장 확장 (ExpandMessage) */
+  expand: 'expand',
 } as const;
 
 /** 고른 칸의 아이템(도구·씨앗)으로 대상 칸에 행동. 다 자란 작물은 무엇을 들고 있든 수확 */
@@ -128,6 +146,8 @@ export interface InventoryMessage {
   slots: (Slot | null)[];
   /** 출하함에 넣어 둔 것 (다음 날 06:00 정산) */
   shipping: ShippingEntry[];
+  /** 내 농장 확장 단계 */
+  farmLevel: number;
 }
 
 export interface InventoryUpdateMessage {
@@ -135,6 +155,7 @@ export interface InventoryUpdateMessage {
   /** 바뀐 칸만: [칸 번호, 내용] */
   slots?: [number, Slot | null][];
   shipping?: ShippingEntry[];
+  farmLevel?: number;
 }
 
 export interface NoticeMessage {
@@ -336,4 +357,56 @@ export interface GatheredMessage {
 
 export interface SkillsMessage {
   xp: SkillXp;
+}
+
+// ── 낚시·요리·제작·업그레이드 ───────────────────────────
+
+export interface FishCastMessage {
+  /** 낚싯대가 있는 툴바 칸 */
+  slot: number;
+  /** 던질 물 칸 */
+  x: number;
+  y: number;
+}
+
+export interface FishStartMessage {
+  castId: string;
+  /** 입질까지 (ms). 그 뒤에 미니게임 시작 */
+  biteMs: number;
+  seed: number;
+  speed: number;
+  bar: number;
+  /** 미끼를 썼는지 */
+  bait: boolean;
+}
+
+export interface FishResultMessage {
+  castId: string;
+  /** 누르기 시작·떼기가 일어난 틱 번호 (오름차순) */
+  toggles: number[];
+}
+
+export interface FishEndMessage {
+  caught: boolean;
+  itemId?: string;
+}
+
+export interface CraftMessage {
+  req: string;
+  recipeId: string;
+  quantity: number;
+}
+
+export interface EatMessage {
+  slot: number;
+}
+
+export interface UpgradeMessage {
+  req: string;
+  /** 업그레이드할 도구 id (watering_can 등) */
+  from: string;
+}
+
+export interface ExpandMessage {
+  req: string;
 }
