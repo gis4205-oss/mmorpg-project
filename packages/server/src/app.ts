@@ -2,6 +2,7 @@ import { defineRoom, defineServer } from 'colyseus';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { apiRouter } from './api.ts';
 import { LoginLimiter } from './auth/limiter.ts';
+import { LoginGuard, defaultAccountLimiter, defaultSignupLimiter } from './auth/loginGuard.ts';
 import { TokenService } from './auth/token.ts';
 import { createMapRoom } from './rooms/MapRoom.ts';
 import { SessionRegistry } from './sessions.ts';
@@ -28,8 +29,11 @@ export interface AppOptions {
   store: Store;
   jwtSecret: string;
   trustCloudflare?: boolean;
-  /** 테스트에서 바꿀 수 있게 */
+  /** 테스트에서 바꿀 수 있게 (IP별 로그인 실패 제한) */
   limiter?: LoginLimiter;
+  /** 계정별 로그인 실패 제한, 가입 제한 (테스트에서 바꿀 수 있게) */
+  accountLimiter?: LoginLimiter;
+  signupLimiter?: LoginLimiter;
   saveIntervalMs?: number;
   /** /time 등 개발 명령 허용 (운영 false) */
   devCommands?: boolean;
@@ -59,6 +63,13 @@ export function createGameServer(options: AppOptions) {
     social,
     scale === 1 ? TOWN_PROJECTS : scaleProjects(TOWN_PROJECTS, scale),
   );
+  const guard = new LoginGuard({
+    store: options.store,
+    ip: options.limiter ?? defaultLimiter(),
+    account: options.accountLimiter ?? defaultAccountLimiter(),
+    signup: options.signupLimiter ?? defaultSignupLimiter(),
+    behindProxy: options.trustCloudflare ?? false,
+  });
   const adminHub = new AdminHub();
   const adminService = new AdminService({
     store: options.store,
@@ -100,22 +111,18 @@ export function createGameServer(options: AppOptions) {
       hill: defineRoom(createMapRoom('hill', ctx)),
     },
     express: (app) => {
+      app.disable('x-powered-by');
       app.get('/health', (_req, res) => {
         res.json({ ok: true, db: options.dbStatus(), store: options.store.kind });
       });
       // 웹 관리 페이지 (/api보다 먼저: /api/admin/*는 여기서 끝남)
       const cfAccess = { teamDomain: config.cfAccessTeamDomain, aud: config.cfAccessAud };
-      app.use('/api/admin', adminRouter({ ...ctx, adminHub, cfAccess, version: ctx.version }));
-      app.use('/admin', adminPage(cfAccess));
       app.use(
-        '/api',
-        apiRouter({
-          store: options.store,
-          tokens,
-          limiter: options.limiter ?? defaultLimiter(),
-          trustCloudflare: options.trustCloudflare ?? false,
-        }),
+        '/api/admin',
+        adminRouter({ ...ctx, adminHub, cfAccess, guard, version: ctx.version }),
       );
+      app.use('/admin', adminPage(cfAccess));
+      app.use('/api', apiRouter({ store: options.store, tokens, guard }));
     },
   });
   return { server, tokens, sessions, clock, social, board, adminHub, adminService };

@@ -21,20 +21,17 @@ import {
   type CharacterInfo,
   type SessionInfo,
 } from '@mmo/shared';
-import type { LoginLimiter } from './auth/limiter.ts';
-import { hashPassword, verifyDummy, verifyPassword } from './auth/password.ts';
-import type { TokenClaims, TokenService } from './auth/token.ts';
+import type { LoginGuard } from './auth/loginGuard.ts';
+import { hashPassword } from './auth/password.ts';
+import { tokenCurrent, type TokenClaims, type TokenService } from './auth/token.ts';
 import { DuplicateError, type CharacterRecord, type Store } from './store.ts';
 
 export interface ApiDeps {
   store: Store;
   tokens: TokenService;
-  limiter: LoginLimiter;
-  /** Cloudflare 뒤에 있을 때만 true: CF-Connecting-IP 헤더를 실제 접속 IP로 믿음 */
-  trustCloudflare: boolean;
+  /** 로그인·가입 시도 제한 (IP·계정별) */
+  guard: LoginGuard;
 }
-
-const LOGIN_FAILED = '아이디 또는 비밀번호가 틀렸습니다.';
 
 export const toCharacterInfo = (c: CharacterRecord): CharacterInfo => ({
   name: c.name,
@@ -52,18 +49,12 @@ export function bearerToken(req: Request): string | null {
 }
 
 export function apiRouter(deps: ApiDeps) {
-  const { store, tokens, limiter } = deps;
+  const { store, tokens, guard } = deps;
   const router = express.Router();
 
   // CORS는 Colyseus가 모든 주소에 허용해 둠. 로그인은 쿠키가 아니라 Authorization 헤더의 토큰이라
   // 다른 사이트가 사용자 대신 요청할 수 없으므로 괜찮음 (토큰은 화면 코드만 가지고 있음)
   router.use(express.json({ limit: '4kb' }));
-
-  const clientIp = (req: Request) => {
-    const cf = req.headers['cf-connecting-ip'];
-    if (deps.trustCloudflare && typeof cf === 'string' && cf) return cf;
-    return req.socket.remoteAddress ?? 'unknown';
-  };
 
   const session = async (claims: TokenClaims, token?: string): Promise<SessionInfo> => {
     const character = await store.findCharacterByAccount(claims.sub);
@@ -79,7 +70,9 @@ export function apiRouter(deps: ApiDeps) {
   const requireAuth: RequestHandler = async (req, res, next) => {
     const token = bearerToken(req);
     const claims = await tokens.verify(token);
-    if (!claims || !(await store.findAccount(claims.sub))) {
+    const account = claims ? await store.findAccount(claims.sub) : null;
+    // 계정이 없거나, 토큰 버전이 바뀌었으면 (강제 로그아웃·운영자 해제·차단) 다시 로그인
+    if (!claims || !account || !tokenCurrent(claims, account)) {
       fail(res, 401, '다시 로그인해 주세요.');
       return;
     }
@@ -92,6 +85,12 @@ export function apiRouter(deps: ApiDeps) {
     const { username: rawName, password } = (req.body ?? {}) as Record<string, unknown>;
     const err = usernameError(rawName) ?? passwordError(password);
     if (err) return fail(res, 400, err);
+    const blocked = guard.signupBlocked(req);
+    if (blocked && !blocked.ok) {
+      res.setHeader('Retry-After', String(blocked.retryAfterSec ?? 60));
+      return fail(res, blocked.status, blocked.error);
+    }
+    guard.recordSignup(req);
     const username = normalizeUsername(rawName);
     try {
       const account = await store.createAccount(username, await hashPassword(password as string));
@@ -103,36 +102,27 @@ export function apiRouter(deps: ApiDeps) {
   });
 
   router.post('/login', async (req, res) => {
-    const ip = clientIp(req);
-    const locked = limiter.lockedFor(ip);
-    if (locked > 0) {
-      const retryAfterSec = Math.ceil(locked / 1000);
-      res.setHeader('Retry-After', String(retryAfterSec));
+    const { username: rawName, password } = (req.body ?? {}) as Record<string, unknown>;
+    const r = await guard.login(req, rawName, password);
+    if (!r.ok) {
+      if (r.retryAfterSec) res.setHeader('Retry-After', String(r.retryAfterSec));
       return fail(
         res,
-        429,
-        `로그인 시도가 너무 많습니다. ${retryAfterSec}초 뒤에 다시 시도해 주세요.`,
-        {
-          retryAfterSec,
-        },
+        r.status,
+        r.error,
+        r.retryAfterSec ? { retryAfterSec: r.retryAfterSec } : {},
       );
     }
-
-    const { username: rawName, password } = (req.body ?? {}) as Record<string, unknown>;
-    const username = normalizeUsername(rawName);
-    const account = usernameError(username) ? null : await store.findAccountByUsername(username);
-    const pw = typeof password === 'string' ? password.slice(0, 1024) : '';
-    const ok = account ? await verifyPassword(account.passwordHash, pw) : await verifyDummy(pw);
-    if (!account || !ok) {
-      limiter.recordFailure(ip);
-      return fail(res, 401, LOGIN_FAILED);
-    }
-
-    limiter.recordSuccess(ip);
-    const ban = banMessage(account);
+    const ban = banMessage(r.account);
     if (ban) return fail(res, 403, ban);
-    await store.touchLogin(account.id);
-    res.json(await session({ sub: account.id, username: account.username }));
+    await store.touchLogin(r.account.id);
+    res.json(
+      await session({
+        sub: r.account.id,
+        username: r.account.username,
+        tv: r.account.tokenVersion ?? 0,
+      }),
+    );
   });
 
   router.get('/me', requireAuth, async (_req, res) => {

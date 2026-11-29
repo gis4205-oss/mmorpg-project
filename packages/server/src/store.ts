@@ -21,6 +21,8 @@ export interface AccountRecord {
   mutedUntil?: Date | null;
   bannedUntil?: Date | null;
   banReason?: string | null;
+  /** 로그인 토큰 버전 (토큰의 tv와 같아야 유효) */
+  tokenVersion?: number;
 }
 
 /** 운영자 화면의 캐릭터 한 줄 */
@@ -306,6 +308,8 @@ export interface Store {
 
   // ── 운영자 도구 ──
   setRole(accountId: string, role: string): Promise<void>;
+  /** 이 계정의 로그인 토큰을 모두 무효로 (다음 요청부터 다시 로그인) */
+  bumpTokenVersion(accountId: string): Promise<void>;
   /** null이면 풀기 */
   setMute(accountId: string, until: Date | null): Promise<void>;
   setBan(accountId: string, until: Date | null, reason: string | null): Promise<void>;
@@ -493,6 +497,11 @@ export class MemoryStore implements Store {
   async setRole(accountId: string, role: string) {
     const a = this.accounts.get(accountId);
     if (a) a.role = role;
+  }
+
+  async bumpTokenVersion(accountId: string) {
+    const a = this.accounts.get(accountId);
+    if (a) a.tokenVersion = (a.tokenVersion ?? 0) + 1;
   }
 
   async setMute(accountId: string, until: Date | null) {

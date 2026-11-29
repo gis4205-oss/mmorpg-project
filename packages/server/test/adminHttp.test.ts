@@ -22,7 +22,7 @@ describe('웹 관리 페이지 (/admin, /api/admin)', () => {
 
   const get = (path: string, token?: string) =>
     fetch(`${t.url}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-  const post = (body: unknown, token = gm.token) =>
+  const post = (body: unknown, token = gm.adminToken) =>
     fetch(`${t.url}/api/admin/action`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -35,42 +35,42 @@ describe('웹 관리 페이지 (/admin, /api/admin)', () => {
   });
 
   it('운영자가 아니면 403', async () => {
-    const r = await get('/api/admin/status', player.token);
+    const r = await get('/api/admin/status', player.adminToken);
     expect(r.status).toBe(403);
     expect(((await r.json()) as { error: string }).error).toBe('운영자 계정이 아니에요.');
     expect(
       (
         await post(
           { requestId: 'aaaaaaaa-1', reason: 'x', request: { action: 'season' } },
-          player.token,
+          player.adminToken,
         )
       ).status,
     ).toBe(403);
   });
 
   it('운영자는 상태·캐릭터를 볼 수 있음', async () => {
-    const s = await get('/api/admin/status', gm.token);
+    const s = await get('/api/admin/status', gm.adminToken);
     expect(s.status).toBe(200);
     expect(s.headers.get('cache-control')).toBe('no-store');
     const status = (await s.json()) as { online: unknown[]; gameTime: string; weather: string };
     expect(status.online).toEqual([]);
     expect(status.gameTime).toContain('년차');
 
-    const list = (await (await get('/api/admin/characters?q=web', gm.token)).json()) as {
+    const list = (await (await get('/api/admin/characters?q=web', gm.adminToken)).json()) as {
       name: string;
     }[];
     expect(list.map((c) => c.name).sort()).toEqual(['webgm', 'webpc']);
 
-    const d = (await (await get('/api/admin/characters/webpc', gm.token)).json()) as {
+    const d = (await (await get('/api/admin/characters/webpc', gm.adminToken)).json()) as {
       name: string;
       online: boolean;
       gold: number;
     };
     expect(d).toMatchObject({ name: 'webpc', online: false });
-    expect((await get('/api/admin/characters/nobody', gm.token)).status).toBe(404);
+    expect((await get('/api/admin/characters/nobody', gm.adminToken)).status).toBe(404);
 
-    expect((await get('/api/admin/commands', gm.token)).status).toBe(200);
-    const items = (await (await get('/api/admin/items', gm.token)).json()) as { id: string }[];
+    expect((await get('/api/admin/commands', gm.adminToken)).status).toBe(200);
+    const items = (await (await get('/api/admin/items', gm.adminToken)).json()) as { id: string }[];
     expect(items.some((i) => i.id === seed.id)).toBe(true);
   });
 
@@ -100,7 +100,7 @@ describe('웹 관리 페이지 (/admin, /api/admin)', () => {
     expect(t.store.mail.filter((m) => m.toCharacterId === player.character.id)).toHaveLength(1);
     expect(t.store.adminActions.filter((a) => a.action === 'give')).toHaveLength(1);
 
-    const log = (await (await get('/api/admin/actions?target=webpc', gm.token)).json()) as {
+    const log = (await (await get('/api/admin/actions?target=webpc', gm.adminToken)).json()) as {
       id: number;
       revertible: boolean;
       text: string;

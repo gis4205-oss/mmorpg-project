@@ -293,7 +293,7 @@ mmorpg-project/
 
 ```
 Account     (id, username(unique), passwordHash, createdAt, lastLoginAt,
-             role(player|gm), mutedUntil, bannedUntil, banReason)   ← 운영자 도구. 영구 = 9999년
+             role(player|gm), mutedUntil, bannedUntil, banReason, tokenVersion)   ← 운영자 도구. 영구 = 9999년
 Character   (id, accountId(unique), name(unique), look, currentMap, x, y, facing,
              createdAt, updatedAt)        ← M3 구현. gold·energy는 M4~M5에서 추가
 Skill       → Character.farmingXp·foragingXp·fishingXp·cookingXp (M8-1, 레벨은 표로 계산)

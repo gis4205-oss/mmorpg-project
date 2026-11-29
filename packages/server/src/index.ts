@@ -52,6 +52,17 @@ try {
   console.error('[admin] 저장된 시계를 불러오지 못함', err);
 }
 
+// 웹 관리 페이지의 Cloudflare Access 확인 (공개 전 필수, docs/GM_GUIDE.md 6장)
+if (!!config.cfAccessTeamDomain !== !!config.cfAccessAud) {
+  console.error('[admin] CF_ACCESS_TEAM_DOMAIN과 CF_ACCESS_AUD는 둘 다 넣거나 둘 다 비워야 해요.');
+  if (config.isProduction) process.exit(1);
+}
+console.log(
+  config.cfAccessTeamDomain && config.cfAccessAud
+    ? `[admin] /admin: Cloudflare Access 확인 켜짐 (${config.cfAccessTeamDomain})`
+    : '[admin] /admin: Cloudflare Access 확인 꺼짐 (집 네트워크 전용일 때만 괜찮음)',
+);
+
 await server.listen(config.port);
 if (config.statsLogSec > 0) startStatsLog(() => sessions.size, config.statsLogSec);
 console.log(`[server] listening on ws://localhost:${config.port}`);

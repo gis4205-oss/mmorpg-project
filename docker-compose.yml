@@ -40,6 +40,9 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-cloudflare}
       APP_VERSION: ${APP_VERSION:-prod}
       STATS_LOG_SEC: ${STATS_LOG_SEC:-300}
+      # 공개 전: 웹 관리 페이지를 Cloudflare Access로 한 번 더 확인 (docs/GM_GUIDE.md 6장). 둘 다 넣거나 둘 다 비움
+      CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:-}
+      CF_ACCESS_AUD: ${CF_ACCESS_AUD:-}
     depends_on:
       migrate: { condition: service_completed_successfully }
     # 종료 신호를 받으면 접속자 위치를 저장하고 꺼지도록 여유를 줌
@@ -48,6 +51,10 @@ services:
   caddy:
     build: { context: ., target: web }
     restart: unless-stopped
+    environment:
+      # cloudflared(터널)가 이 VM에 접속하는 주소. 이 주소에서 온 요청만 Cloudflare 헤더(CF-Connecting-IP 등)를 믿음
+      # 비워 두면 아무도 믿지 않음 (집 네트워크에서 꾸민 헤더로 로그인 제한을 피하지 못하게)
+      CLOUDFLARED_IP: ${CLOUDFLARED_IP:-127.0.0.1/32}
     ports:
       - '${HTTP_PORT:-80}:80'
     depends_on:

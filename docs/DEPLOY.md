@@ -51,14 +51,18 @@ Cloudflare 대시보드 → Networking → **Tunnels** → `nas-tunnel` → **Ro
 
 (같은 터널의 `chat.chillguy.co.kr`이 `http://192.168.0.35:8065`로 연결되어 있어서, 이 터널에서 집 내부 주소로 연결됩니다.)
 공개 전에 회원가입 횟수 제한을 추가하거나 Cloudflare Access로 접속할 사람을 제한하세요.
-관리 페이지(`/admin`, `/api/admin`)는 공개 전에 꼭 Cloudflare Access로 막고, `.env`에 아래 두 값을 넣은 뒤 `docker compose up -d server`로 다시 시작합니다 (단계별 설명: [GM_GUIDE.md 6장](GM_GUIDE.md#6-공개-전-보안)).
+관리 페이지(`/admin`, `/api/admin`)는 공개 전에 꼭 Cloudflare Access로 막고, `.env`에 아래 세 값을 넣은 뒤 `docker compose up -d`로 다시 시작합니다 (단계별 설명: [GM_GUIDE.md 6장](GM_GUIDE.md#6-공개-전-보안)).
 
-| 항목                    | 값                                                     |
-| ----------------------- | ------------------------------------------------------ |
-| `CF_ACCESS_TEAM_DOMAIN` | Zero Trust 팀 주소 (예: `myteam.cloudflareaccess.com`) |
-| `CF_ACCESS_AUD`         | Access 애플리케이션의 AUD 태그                         |
+| 항목                    | 값                                                                                             |
+| ----------------------- | ---------------------------------------------------------------------------------------------- |
+| `CF_ACCESS_TEAM_DOMAIN` | Zero Trust 팀 주소 (예: `myteam.cloudflareaccess.com`)                                         |
+| `CF_ACCESS_AUD`         | Access 애플리케이션의 AUD 태그                                                                 |
+| `CLOUDFLARED_IP`        | cloudflared가 도는 기계의 집 안 주소 (예: `192.168.0.35/32`). 이 주소만 Cloudflare 헤더를 믿음 |
 
-두 값이 있으면 집 안 주소(`192.168.0.60/admin`)로는 관리 페이지에 들어갈 수 없습니다 (Cloudflare 헤더가 없어서).
+- 두 CF 값이 있으면 집 안 주소(`192.168.0.60/admin`)로는 관리 페이지에 들어갈 수 없습니다 (Cloudflare 헤더가 없어서). 하나만 넣으면 서버가 켜지지 않습니다.
+- `CLOUDFLARED_IP`가 없으면 Caddy가 모든 Cloudflare 헤더를 지웁니다. 집 네트워크 전용일 때는 이대로가 안전합니다 (꾸민 헤더로 로그인 제한을 피하지 못함).
+- 서버가 켜질 때 로그에 `[admin] /admin: Cloudflare Access 확인 켜짐/꺼짐`이 나옵니다.
+- 운영자 계정의 로그인을 모두 끊기: `docker compose run --rm -T migrate pnpm --silent --filter @mmo/server admin 로그아웃 <아이디>`
 
 > 테스트 기간 참고: 집 안에서 접속하면 Cloudflare 헤더가 없어서 서버가 모든 접속을 Caddy의 주소 하나로 봅니다. 그래서 누군가 비밀번호를 5번 틀리면 1분 동안 **모든 사람**의 로그인이 막힙니다. 공개(Cloudflare 경유) 후에는 사람마다 따로 계산됩니다.
 

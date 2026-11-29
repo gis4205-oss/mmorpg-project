@@ -10,16 +10,19 @@ import { describeAction } from '../src/admin/service.ts';
 const USAGE = [
   '사용법: pnpm --silent --filter @mmo/server admin <명령>',
   '  운영자 <아이디>   (grant)   운영자로 지정',
-  '  해제 <아이디>     (revoke)  운영자 역할 빼기',
+  '  해제 <아이디>     (revoke)  운영자 역할 빼기 (그 계정의 로그인도 모두 끊김)',
+  '  로그아웃 <아이디> (logout)  그 계정의 로그인 토큰을 모두 무효로 (비밀번호가 새었을 때)',
   '  목록              (list)    운영자 계정 목록',
   '  기록 [개수]       (log)     최근 운영자 기록 (기본 20개)',
 ].join('\n');
 
-const COMMANDS: Record<string, 'grant' | 'revoke' | 'list' | 'log'> = {
+const COMMANDS: Record<string, 'grant' | 'revoke' | 'logout' | 'list' | 'log'> = {
   운영자: 'grant',
   grant: 'grant',
   해제: 'revoke',
   revoke: 'revoke',
+  로그아웃: 'logout',
+  logout: 'logout',
   목록: 'list',
   list: 'list',
   기록: 'log',
@@ -33,7 +36,7 @@ if (!cmd) {
   console.error(USAGE);
   process.exit(1);
 }
-if ((cmd === 'grant' || cmd === 'revoke') && !arg) {
+if ((cmd === 'grant' || cmd === 'revoke' || cmd === 'logout') && !arg) {
   console.error('아이디를 적어 주세요.\n');
   console.error(USAGE);
   process.exit(1);
@@ -51,6 +54,8 @@ let code = 0;
 try {
   if (cmd === 'grant' || cmd === 'revoke') {
     code = await setRole(cmd === 'grant' ? 'gm' : 'player', arg!);
+  } else if (cmd === 'logout') {
+    code = await logout(arg!);
   } else if (cmd === 'list') {
     const gms = await db.account.findMany({
       where: { role: 'gm' },
@@ -81,6 +86,34 @@ try {
 }
 process.exit(code);
 
+/** 그 계정의 로그인 토큰을 모두 무효로 (다음 요청부터 다시 로그인) */
+async function logout(rawUsername: string): Promise<number> {
+  const username = normalizeUsername(rawUsername);
+  const account = await store.findAccountByUsername(username);
+  if (!account) {
+    console.error(`'${username}' 아이디의 계정이 없어요.`);
+    return 1;
+  }
+  await store.bumpTokenVersion(account.id);
+  const character = await store.findCharacterByAccount(account.id);
+  const id = await store.addAdminAction({
+    actorAccountId: 'cli',
+    actorName: 'cli',
+    source: 'cli',
+    action: 'logout',
+    targetAccountId: account.id,
+    targetName: character?.name ?? username,
+    params: {},
+    reason: '명령줄',
+    requestId: randomUUID(),
+    result: 'ok',
+  });
+  console.log(
+    `#${id} ${username}의 로그인을 모두 끊었어요. 접속 중이면 다음 맵 이동·재접속부터 다시 로그인해야 해요.`,
+  );
+  return 0;
+}
+
 async function setRole(role: Role, rawUsername: string): Promise<number> {
   const username = normalizeUsername(rawUsername);
   const account = await store.findAccountByUsername(username);
@@ -96,6 +129,8 @@ async function setRole(role: Role, rawUsername: string): Promise<number> {
     return 0;
   }
   await store.setRole(account.id, role);
+  // 운영자를 빼면 이미 받은 토큰(관리 페이지·게임)도 모두 무효
+  if (role === 'player') await store.bumpTokenVersion(account.id);
   const id = await store.addAdminAction({
     actorAccountId: 'cli',
     actorName: 'cli',
