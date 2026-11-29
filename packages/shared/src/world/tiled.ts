@@ -1,5 +1,5 @@
 // Tiled JSON의 objects 레이어 해석 (Phaser 없이도 쓰도록 순수 함수로 둠 → 테스트·서버 재사용)
-import { isMapId, TILE_SIZE, type MapId } from '@mmo/shared';
+import { isMapId, TILE_SIZE, type MapId } from '../constants.ts';
 
 export interface TiledProperty {
   name: string;

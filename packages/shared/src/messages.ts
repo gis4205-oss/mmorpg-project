@@ -1,3 +1,4 @@
+import type { MapId } from './constants.ts';
 import type { GameTime } from './gameClock.ts';
 
 /**
@@ -10,7 +11,28 @@ export const MESSAGE = {
   hello: 'hello',
   /** 서버 → 클라이언트: hello에 대한 답 */
   welcome: 'welcome',
+  /** 클라이언트 → 서버: 이동 입력 (MoveMessage). 위치는 보내지 않음 — 서버가 계산 */
+  move: 'move',
 } as const;
+
+/**
+ * Colyseus 룸 이름 = 맵 id. town은 모두가 같은 룸, farm은 owner마다 따로 (개인 농장).
+ */
+export interface JoinOptions {
+  /** 머리 위 이름 (M3 전까지 임시 이름) */
+  name: string;
+  /** 어느 맵에서 포털을 타고 왔는지. 도착 위치는 서버가 이것으로 계산 */
+  from?: MapId;
+  /** farm 룸의 주인 (M3 전까지는 브라우저별 임시 id) */
+  owner?: string;
+}
+
+export interface MoveMessage {
+  /** 클라이언트가 1씩 올리는 입력 번호. 서버는 처리한 마지막 번호를 player.seq로 돌려줌 */
+  seq: number;
+  /** 눌린 방향키 비트 (encodeInput 참고) */
+  input: number;
+}
 
 export interface WelcomeMessage {
   protocolVersion: number;

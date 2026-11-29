@@ -1,0 +1,141 @@
+// 이동·충돌 계산. 클라이언트(예측)와 서버(판정)가 같은 함수를 써서 결과가 똑같이 나옴
+import { TILE_SIZE, WALK_SPEED, type MapId } from '../constants.ts';
+import { velocityFromInput, type Facing, type MoveInput } from '../movement.ts';
+import { MAP_DATA, mapLayer, mapObjects, type TiledMap } from './maps.ts';
+import { readPortals, readSpawn, type Portal, type TilePoint } from './tiled.ts';
+
+export interface Vec {
+  x: number;
+  y: number;
+}
+
+/** 플레이어 위치 = 발밑 충돌 상자의 중심. 상자 크기 10 × 5px */
+export const PLAYER_BOX = { halfW: 5, halfH: 2.5 } as const;
+
+export interface CollisionGrid {
+  width: number;
+  height: number;
+  blocked: Uint8Array;
+}
+
+export function collisionGrid(map: TiledMap): CollisionGrid {
+  const data = mapLayer(map, 'collision').data ?? [];
+  return {
+    width: map.width,
+    height: map.height,
+    blocked: Uint8Array.from(data, (g) => (g ? 1 : 0)),
+  };
+}
+
+/** 타일이 막혔는지. 맵 밖은 막힘 */
+export function tileBlocked(grid: CollisionGrid, tx: number, ty: number): boolean {
+  if (tx < 0 || ty < 0 || tx >= grid.width || ty >= grid.height) return true;
+  return grid.blocked[ty * grid.width + tx] === 1;
+}
+
+/** (x, y) 중심 상자가 막힌 타일과 겹치는지. 상자 오른쪽·아래 끝이 타일 경계와 딱 맞으면 겹치지 않은 것으로 봄 */
+export function boxBlocked(grid: CollisionGrid, x: number, y: number): boolean {
+  const { halfW, halfH } = PLAYER_BOX;
+  const x0 = Math.floor((x - halfW) / TILE_SIZE);
+  const x1 = Math.ceil((x + halfW) / TILE_SIZE) - 1;
+  const y0 = Math.floor((y - halfH) / TILE_SIZE);
+  const y1 = Math.ceil((y + halfH) / TILE_SIZE) - 1;
+  for (let ty = y0; ty <= y1; ty++)
+    for (let tx = x0; tx <= x1; tx++) if (tileBlocked(grid, tx, ty)) return true;
+  return false;
+}
+
+export interface StepResult extends Vec {
+  facing: Facing | null;
+  moving: boolean;
+}
+
+/**
+ * 한 틱 이동. x축 → y축 순서로 따로 움직여서 벽에 비스듬히 부딪히면 벽을 따라 미끄러짐.
+ * 막히면 타일 경계에 딱 붙임. 한 틱 이동 거리는 타일 크기보다 작아야 함 (80px/s × 0.05s = 4px).
+ */
+export function stepMove(
+  grid: CollisionGrid,
+  pos: Vec,
+  input: MoveInput,
+  dtSec: number,
+  speed = WALK_SPEED,
+): StepResult {
+  const { vx, vy, facing } = velocityFromInput(input, speed);
+  const { halfW, halfH } = PLAYER_BOX;
+  let { x, y } = pos;
+
+  if (vx !== 0) {
+    const nx = x + vx * dtSec;
+    if (!boxBlocked(grid, nx, y)) x = nx;
+    else if (vx > 0) x = Math.ceil((nx + halfW) / TILE_SIZE - 1) * TILE_SIZE - halfW;
+    else x = Math.floor((nx - halfW) / TILE_SIZE + 1) * TILE_SIZE + halfW;
+  }
+  if (vy !== 0) {
+    const ny = y + vy * dtSec;
+    if (!boxBlocked(grid, x, ny)) y = ny;
+    else if (vy > 0) y = Math.ceil((ny + halfH) / TILE_SIZE - 1) * TILE_SIZE - halfH;
+    else y = Math.floor((ny - halfH) / TILE_SIZE + 1) * TILE_SIZE + halfH;
+  }
+  // 경계에 붙이는 계산이 원래 위치보다 뒤로 가면 제자리 (이미 붙어 있던 경우)
+  if (vx > 0 && x < pos.x) x = pos.x;
+  if (vx < 0 && x > pos.x) x = pos.x;
+  if (vy > 0 && y < pos.y) y = pos.y;
+  if (vy < 0 && y > pos.y) y = pos.y;
+  return { x, y, facing, moving: facing !== null };
+}
+
+/** 타일 중심 = 그 칸에 서 있을 때의 발 위치 */
+export const tileCenter = (t: TilePoint): Vec => ({
+  x: t.tileX * TILE_SIZE + TILE_SIZE / 2,
+  y: t.tileY * TILE_SIZE + TILE_SIZE / 2,
+});
+
+/** 발 위치가 들어가 있는 포털 */
+export function portalAt(portals: Portal[], pos: Vec): Portal | undefined {
+  return portals.find(
+    (p) => pos.x >= p.x && pos.x < p.x + p.width && pos.y >= p.y && pos.y < p.y + p.height,
+  );
+}
+
+/** 맵 하나에 필요한 계산용 데이터를 미리 만들어 둠 */
+export interface MapInfo {
+  id: MapId;
+  grid: CollisionGrid;
+  portals: Portal[];
+  spawn: TilePoint;
+  widthPx: number;
+  heightPx: number;
+}
+
+const cache = new Map<MapId, MapInfo>();
+
+export function mapInfo(id: MapId): MapInfo {
+  let info = cache.get(id);
+  if (!info) {
+    const map = MAP_DATA[id];
+    const objects = mapObjects(map);
+    info = {
+      id,
+      grid: collisionGrid(map),
+      portals: readPortals(objects),
+      spawn: readSpawn(objects),
+      widthPx: map.width * TILE_SIZE,
+      heightPx: map.height * TILE_SIZE,
+    };
+    cache.set(id, info);
+  }
+  return info;
+}
+
+/**
+ * `from` 맵에서 포털을 타고 `to` 맵에 들어왔을 때 서는 칸. 포털이 없으면 `to`의 spawn.
+ * 서버가 계산하므로 클라이언트가 도착 좌표를 마음대로 정할 수 없음.
+ */
+export function arrivalTile(to: MapId, from?: MapId): TilePoint {
+  if (from) {
+    const portal = mapInfo(from).portals.find((p) => p.targetMap === to);
+    if (portal) return { tileX: portal.targetX, tileY: portal.targetY };
+  }
+  return mapInfo(to).spawn;
+}

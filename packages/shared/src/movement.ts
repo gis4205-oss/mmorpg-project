@@ -28,3 +28,24 @@ export function velocityFromInput(input: MoveInput, speed: number): MoveResult {
   const facing: Facing = dx < 0 ? 'left' : dx > 0 ? 'right' : dy < 0 ? 'up' : 'down';
   return { vx: (dx / len) * speed, vy: (dy / len) * speed, facing };
 }
+
+const BIT = { up: 1, down: 2, left: 4, right: 8 } as const;
+
+/** 방향키 입력 → 4비트 숫자 (네트워크로 보낼 때) */
+export function encodeInput(input: MoveInput): number {
+  return (
+    (input.up ? BIT.up : 0) |
+    (input.down ? BIT.down : 0) |
+    (input.left ? BIT.left : 0) |
+    (input.right ? BIT.right : 0)
+  );
+}
+
+export function decodeInput(bits: number): MoveInput {
+  return {
+    up: (bits & BIT.up) !== 0,
+    down: (bits & BIT.down) !== 0,
+    left: (bits & BIT.left) !== 0,
+    right: (bits & BIT.right) !== 0,
+  };
+}

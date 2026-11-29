@@ -1,0 +1,33 @@
+// 맵 데이터 (Tiled JSON). 클라이언트는 그리기에, 서버는 충돌·스폰·포털 판정에 같은 파일을 씀
+import town from '../../maps/town.json' with { type: 'json' };
+import farm from '../../maps/farm.json' with { type: 'json' };
+import type { MapId } from '../constants.ts';
+import type { TiledObject } from './tiled.ts';
+
+export interface TiledLayer {
+  name: string;
+  type: string;
+  data?: number[];
+  objects?: TiledObject[];
+}
+
+export interface TiledMap {
+  width: number;
+  height: number;
+  tilewidth: number;
+  tileheight: number;
+  layers: TiledLayer[];
+}
+
+export const MAP_DATA: Record<MapId, TiledMap> = {
+  town: town as TiledMap,
+  farm: farm as TiledMap,
+};
+
+export function mapLayer(map: TiledMap, name: string): TiledLayer {
+  const layer = map.layers.find((l) => l.name === name);
+  if (!layer) throw new Error(`레이어 ${name}가 없음`);
+  return layer;
+}
+
+export const mapObjects = (map: TiledMap): TiledObject[] => mapLayer(map, 'objects').objects ?? [];

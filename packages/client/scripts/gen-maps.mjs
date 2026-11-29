@@ -1,5 +1,5 @@
 // town·farm 맵 초안을 Tiled JSON(.json)으로 생성. 실행: pnpm gen:maps
-// 출력: packages/client/public/assets/maps/<id>.json — Tiled에서 바로 열어 수정 가능.
+// 출력: packages/shared/maps/<id>.json (클라이언트·서버가 같은 파일 사용) — Tiled에서 바로 열어 수정 가능.
 // ⚠ Tiled에서 손으로 고친 뒤에 이 스크립트를 다시 돌리면 덮어써지므로, 손으로 고치기 시작하면 더 이상 실행하지 말 것.
 //
 // 레이어 규칙 (docs/SPEC.md 3.1): ground / decor / collision / objects
@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BLOCKING_DECOR, BLOCKING_GROUND, T, TILESET } from './lib/tiles.mjs';
 
-const OUT = join(dirname(fileURLToPath(import.meta.url)), '../public/assets/maps');
+const OUT = join(dirname(fileURLToPath(import.meta.url)), '../../shared/maps');
 const S = TILESET.size;
 
 class MapBuilder {
@@ -178,7 +178,7 @@ class MapBuilder {
         {
           firstgid: 1,
           name: TILESET.name,
-          image: '../tiles.png',
+          image: '../../client/public/assets/tiles.png',
           imagewidth: TILESET.columns * S,
           imageheight: TILESET.rows * S,
           columns: TILESET.columns,

@@ -1,14 +1,8 @@
 /** 클라이언트·서버가 같은 값을 쓰는 상수 */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 export const DEFAULT_SERVER_PORT = 2567;
 export const DEFAULT_CLIENT_PORT = 5173;
-
-/** Colyseus 룸 이름. M0에는 연결 확인용 lobby만 있음 */
-export const ROOMS = {
-  lobby: 'lobby',
-} as const;
-export type RoomName = (typeof ROOMS)[keyof typeof ROOMS];
 
 /** 타일 한 칸 크기(px)와 기준 해상도 (docs/SPEC.md 3.1) */
 export const TILE_SIZE = 16;
@@ -30,3 +24,9 @@ export const MAP_NAMES: Record<MapId, string> = {
   town: '마을 광장',
   farm: '내 농장',
 };
+
+/** 서버 시뮬레이션·상태 전송 주기 (20Hz). 클라이언트 예측도 같은 간격으로 계산 */
+export const TICK_MS = 50;
+
+/** 머리 위 이름 최대 길이 */
+export const NAME_MAX_LENGTH = 12;
