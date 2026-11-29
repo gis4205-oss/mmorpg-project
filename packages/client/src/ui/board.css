@@ -59,3 +59,25 @@
   color: #5a5060;
   padding: 2px 0;
 }
+
+/* 보관 상자 창: 가방과 같은 칸 모양 */
+.chest-panel {
+  width: min(410px, calc(100% - 32px));
+}
+
+.chest-grid {
+  margin: 4px 0 8px;
+}
+
+.chest-panel .inv-slot {
+  padding: 0;
+  min-width: 0;
+  background: #2b2233aa;
+  border: 2px solid #3a3340;
+  color: #fff;
+}
+
+.chest-panel .inv-slot:disabled {
+  opacity: 1;
+  cursor: default;
+}

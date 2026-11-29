@@ -1,5 +1,5 @@
 {
-  "$comment": "요리 6종·제작 2종 (docs/GAME_DATA.md 8~9장). options = 재료 조합 중 하나 (위에서부터). tag fish:common = 일반 물고기 아무거나. station: cook(화덕·작업대), craft(작업대). level = 필요한 숙련도",
+  "$comment": "요리 6종·제작 6종(미끼·스프링클러·꾸미기 4) (docs/GAME_DATA.md 8~9장). options = 재료 조합 중 하나 (위에서부터). tag fish:common = 일반 물고기 아무거나. station: cook(화덕·작업대), craft(작업대). level = 필요한 숙련도",
   "foods": [
     { "id": "baked_potato", "name": "감자구이", "energy": 30, "sellPrice": 120 },
     { "id": "seaweed_soup", "name": "해초국", "energy": 25, "sellPrice": 50 },
@@ -98,6 +98,52 @@
         ]
       ],
       "output": { "itemId": "sprinkler", "quantity": 1 }
+    },
+    {
+      "id": "fence",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [[{ "itemId": "wood", "quantity": 2 }]],
+      "output": { "itemId": "fence", "quantity": 1 }
+    },
+    {
+      "id": "stone_path",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [[{ "itemId": "stone", "quantity": 1 }]],
+      "output": { "itemId": "stone_path", "quantity": 1 }
+    },
+    {
+      "id": "flower_pot",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          { "itemId": "stone", "quantity": 5 },
+          { "itemId": "wildflower", "quantity": 1 }
+        ]
+      ],
+      "output": { "itemId": "flower_pot", "quantity": 1 }
+    },
+    {
+      "id": "chest",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          { "itemId": "wood", "quantity": 30 },
+          { "itemId": "stone", "quantity": 10 }
+        ]
+      ],
+      "output": { "itemId": "chest", "quantity": 1 }
     }
   ]
 }

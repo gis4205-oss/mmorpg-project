@@ -1,0 +1,101 @@
+// 보관 상자 창 (HTML). 내 농장의 상자 앞에서 E. 가방 칸을 누르면 상자로, 상자 칸을 누르면 가방으로 (통째로).
+// 원본은 서버: 서버가 보낸 chest 메시지와 가방을 그대로 보여 주고 옮기기 요청만 보냄
+import { CHEST_SIZE, INVENTORY_SIZE, itemById, type ChestMessage, type Slot } from '@mmo/shared';
+import { itemIcon, type InventoryUI } from './inventory.ts';
+import './board.css';
+
+export class ChestPanel {
+  private root: HTMLElement;
+  /** 열려 있는 상자 칸 (없으면 닫힘) */
+  at: { x: number; y: number } | null = null;
+  private items: (Slot | null)[] = Array.from({ length: CHEST_SIZE }, () => null);
+
+  constructor(
+    private inv: InventoryUI,
+    private move: (x: number, y: number, dir: 'put' | 'take', slot: number) => void,
+  ) {
+    this.root = document.createElement('div');
+    this.root.className = 'trade-panel board-panel chest-panel';
+    this.root.hidden = true;
+    document.body.append(this.root);
+  }
+
+  /** 서버가 상자 내용을 보냄 (열 때·옮길 때마다) */
+  set(m: ChestMessage) {
+    if (m.closed) return this.close();
+    this.at = { x: m.x, y: m.y };
+    this.items = m.items;
+    this.root.hidden = false;
+    this.render();
+  }
+
+  close() {
+    this.at = null;
+    this.root.hidden = true;
+  }
+
+  destroy() {
+    this.root.remove();
+  }
+
+  refresh() {
+    if (this.at) this.render();
+  }
+
+  private render() {
+    const r = this.root;
+    r.replaceChildren();
+    const head = document.createElement('div');
+    head.className = 'trade-head';
+    const title = document.createElement('strong');
+    const used = this.items.filter(Boolean).length;
+    title.textContent = `보관 상자 (${used}/${CHEST_SIZE})`;
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = '닫기 (E)';
+    close.addEventListener('click', () => this.close());
+    head.append(title, close);
+
+    const hint = document.createElement('div');
+    hint.className = 'trade-empty';
+    hint.textContent = '칸을 누르면 통째로 옮겨요. 가방 → 상자, 상자 → 가방';
+
+    r.append(
+      head,
+      this.section('상자', this.items, 'take'),
+      this.section('가방', this.inv.slots.slice(0, INVENTORY_SIZE), 'put'),
+      hint,
+    );
+  }
+
+  private section(label: string, slots: (Slot | null)[], dir: 'put' | 'take') {
+    const wrap = document.createElement('div');
+    const sec = document.createElement('div');
+    sec.className = 'trade-section';
+    sec.textContent = label;
+    const grid = document.createElement('div');
+    grid.className = 'inv-grid chest-grid';
+    slots.forEach((s, i) => {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'inv-slot';
+      el.disabled = !s;
+      if (s) {
+        el.title = `${itemById(s.itemId)?.name ?? s.itemId} ×${s.quantity}`;
+        el.append(itemIcon(s.itemId));
+        if (s.quantity > 1) {
+          const q = document.createElement('span');
+          q.className = 'inv-qty';
+          q.textContent = String(s.quantity);
+          el.append(q);
+        }
+        el.addEventListener('click', () => {
+          if (this.at) this.move(this.at.x, this.at.y, dir, i);
+        });
+      }
+      grid.append(el);
+    });
+    wrap.append(sec, grid);
+    return wrap;
+  }
+}

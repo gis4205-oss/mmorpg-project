@@ -735,9 +735,9 @@ const props = new Pixels(48, 32);
   p.outline(0, 0, 48, 32, '#1b2430');
 }
 
-// ── 아이콘: items.png (16×16, 8열 × 5줄) ──
+// ── 아이콘: items.png (16×16, 8열 × 6줄) ──
 // 순서 = packages/shared/src/items.ts의 FORAGE 순서, 13 도끼, 14 곡괭이
-const items = new Pixels(S * 8, S * 5);
+const items = new Pixels(S * 8, S * 6);
 const itemIconAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -1095,6 +1095,78 @@ node(15, (p) => {
   p.rect(9, 19, 4, 2, COPPER);
 });
 
+// ── 꾸미기·보관 상자 ──
+// 그림: decor.png (16×16, 8열 × 3줄) 0~15 울타리 (이어진 방향: 위 1, 오른쪽 2, 아래 4, 왼쪽 8),
+// 16 돌길, 17 화분, 18 보관 상자. 아이콘: items.png 37 울타리, 38 돌길, 39 화분, 40 상자
+const decor = new Pixels(S * 8, S * 3);
+const decorAt = (i, draw) => {
+  const p = new Pixels(S, S);
+  draw(p);
+  decor.blit(p, (i % 8) * S, Math.floor(i / 8) * S);
+};
+const FENCE = '#c8925a';
+const FENCE_L = '#e0b07a';
+const FENCE_D = '#7a5232';
+const fenceArt = (p, mask) => {
+  // 가로 막대 (왼쪽·오른쪽으로 이어짐)
+  const x0 = mask & 8 ? 0 : 6;
+  const x1 = mask & 2 ? 16 : 10;
+  if (mask & 10) {
+    p.rect(x0, 6, x1 - x0, 2, FENCE);
+    p.rect(x0, 10, x1 - x0, 2, FENCE);
+    p.rect(x0, 8, x1 - x0, 1, FENCE_D);
+    p.rect(x0, 12, x1 - x0, 1, FENCE_D);
+  }
+  // 세로 막대 (위·아래로 이어짐)
+  if (mask & 1) p.rect(7, 0, 2, 6, FENCE);
+  if (mask & 4) p.rect(7, 12, 2, 4, FENCE);
+  // 기둥
+  p.rect(6, 3, 4, 11, FENCE);
+  p.rect(6, 3, 4, 1, FENCE_L);
+  p.rect(9, 4, 1, 10, FENCE_D);
+  p.rect(6, 14, 4, 1, '#00000033');
+};
+for (let m = 0; m < 16; m++) decorAt(m, (p) => fenceArt(p, m));
+const pathArt = (p) => {
+  for (const [x, y, w, h] of [
+    [1, 1, 6, 5],
+    [8, 2, 7, 5],
+    [2, 8, 5, 6],
+    [8, 9, 6, 6],
+  ]) {
+    p.rect(x, y, w, h, STONE);
+    p.rect(x, y, w, 1, '#c4cbd2');
+    p.rect(x, y + h - 1, w, 1, STONE_D);
+  }
+};
+decorAt(16, pathArt);
+const potArt = (p) => {
+  p.rect(4, 9, 8, 6, '#c8644a');
+  p.rect(3, 8, 10, 2, '#e07a5a');
+  p.rect(5, 14, 6, 1, '#8a3a2a');
+  p.rect(7, 4, 2, 5, '#4f8f4d');
+  p.rect(4, 5, 3, 2, '#6aae5c');
+  p.rect(9, 3, 3, 2, '#6aae5c');
+  p.rect(6, 1, 4, 3, '#f4b6c8');
+  p.rect(7, 2, 2, 1, '#ffe38a');
+};
+decorAt(17, potArt);
+const chestArt = (p) => {
+  p.rect(1, 5, 14, 10, WOOD);
+  p.rect(1, 5, 14, 4, '#b8844f');
+  p.rect(1, 9, 14, 1, WOOD_D);
+  p.rect(1, 14, 14, 1, WOOD_D);
+  p.rect(1, 5, 1, 10, WOOD_D);
+  p.rect(14, 5, 1, 10, WOOD_D);
+  p.rect(7, 8, 2, 3, '#ffd24a');
+  p.rect(1, 15, 14, 1, '#00000033');
+};
+decorAt(18, chestArt);
+itemIconAt(37, (p) => fenceArt(p, 10));
+itemIconAt(38, pathArt);
+itemIconAt(39, potArt);
+itemIconAt(40, chestArt);
+
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, 'tiles.png'), sheet.toPng());
 writeFileSync(join(OUT, 'player.png'), player.toPng());
@@ -1104,6 +1176,7 @@ writeFileSync(join(OUT, 'emotes.png'), emotes.toPng());
 writeFileSync(join(OUT, 'props.png'), props.toPng());
 writeFileSync(join(OUT, 'items.png'), items.toPng());
 writeFileSync(join(OUT, 'nodes.png'), nodes.toPng());
+writeFileSync(join(OUT, 'decor.png'), decor.toPng());
 console.log(
-  `tiles.png, player.png, crops.png (${crops.w}×${crops.h}), ui.png, emotes.png, props.png, items.png, nodes.png → ${OUT}`,
+  `tiles.png, player.png, crops.png (${crops.w}×${crops.h}), ui.png, emotes.png, props.png, items.png, nodes.png, decor.png → ${OUT}`,
 );

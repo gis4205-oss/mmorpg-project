@@ -68,6 +68,8 @@ model Character {
   /// 나를 친구로 추가한 사람들
   friendedBy     Friendship[] @relation("friend")
   contributions  Contribution[]
+  /// 내 농장에 놓은 꾸미기·보관 상자
+  decor          FarmDecor[]
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 }
@@ -179,4 +181,19 @@ model GatheredPoint {
   day         Int
 
   @@id([characterId, pointKey])
+}
+
+/// 내 농장에 놓은 꾸미기·보관 상자 (울타리·돌길·화분·상자). 규칙은 packages/shared/src/decor.ts.
+/// 가방과 같은 트랜잭션으로 저장 (상자에 넣고 꺼낼 때 아이템이 복사되거나 사라지지 않게)
+model FarmDecor {
+  characterId String
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  x           Int
+  y           Int
+  /// fence | stone_path | flower_pot | chest
+  kind        String
+  /// 보관 상자 내용: [{ itemId, quantity } | null] (36칸)
+  items       Json?
+
+  @@id([characterId, x, y])
 }

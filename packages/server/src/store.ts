@@ -1,6 +1,7 @@
 // 계정·캐릭터 저장소. 운영은 PostgreSQL(PrismaStore), 테스트·DB 없는 개발은 MemoryStore
 import { randomUUID } from 'node:crypto';
 import {
+  type DecorRecord,
   emptyInventory,
   emptySkills,
   type FarmTileRecord,
@@ -68,6 +69,8 @@ export interface Economy {
   gathered: Record<string, number>;
   /** 농장 확장 단계 (0, 1, 2) */
   farmLevel: number;
+  /** 내 농장에 놓은 꾸미기·보관 상자 (decorDirty일 때만 저장) */
+  decor: DecorRecord[];
 }
 
 /** 새 캐릭터의 경제 */
@@ -79,6 +82,7 @@ export const emptyEconomy = (): Economy => ({
   skills: emptySkills(),
   gathered: {},
   farmLevel: 0,
+  decor: [],
 });
 
 /** 한 캐릭터의 경제 저장 한 건 (거래·선물은 두 명을 한 트랜잭션으로) */
@@ -86,6 +90,8 @@ export interface EconomySave {
   characterId: string;
   economy: Economy;
   logs: GoldLogEntry[];
+  /** 꾸미기·상자도 같이 저장 (농장 룸에서 바꿨을 때만) */
+  withDecor?: boolean;
 }
 
 /** 친구 목록 한 줄 */
@@ -149,7 +155,13 @@ export interface Store {
    * 골드·인벤토리·출하함과 골드 기록을 한 트랜잭션으로 저장.
    * 돈이 오간 직후 바로 부르므로, 서버가 꺼져도 골드와 기록이 어긋나거나 아이템이 되살아나지 않음.
    */
-  saveEconomy(characterId: string, economy: Economy, logs: GoldLogEntry[]): Promise<void>;
+  saveEconomy(
+    characterId: string,
+    economy: Economy,
+    logs: GoldLogEntry[],
+    /** 꾸미기·보관 상자까지 같은 트랜잭션으로 (아니면 DB의 꾸미기는 그대로) */
+    withDecor?: boolean,
+  ): Promise<void>;
   goldLogs(characterId: string): Promise<GoldLogEntry[]>;
   /** 여러 캐릭터의 경제를 한 트랜잭션으로 (거래·선물: 한쪽만 저장되는 일이 없게) */
   saveEconomies(saves: EconomySave[]): Promise<void>;
@@ -257,8 +269,15 @@ export class MemoryStore implements Store {
     return { ...emptyEconomy(), ...structuredClone(e) };
   }
 
-  async saveEconomy(characterId: string, economy: Economy, logs: GoldLogEntry[]) {
-    this.economies.set(characterId, structuredClone(economy));
+  async saveEconomy(
+    characterId: string,
+    economy: Economy,
+    logs: GoldLogEntry[],
+    withDecor = false,
+  ) {
+    const next = structuredClone(economy);
+    if (!withDecor) next.decor = structuredClone(this.economies.get(characterId)?.decor ?? []);
+    this.economies.set(characterId, next);
     this.logs.set(characterId, [...(this.logs.get(characterId) ?? []), ...logs]);
   }
 
@@ -267,7 +286,7 @@ export class MemoryStore implements Store {
   }
 
   async saveEconomies(saves: EconomySave[]) {
-    for (const s of saves) await this.saveEconomy(s.characterId, s.economy, s.logs);
+    for (const s of saves) await this.saveEconomy(s.characterId, s.economy, s.logs, s.withDecor);
   }
 
   async findCharacterByName(name: string) {

@@ -85,7 +85,7 @@ export class CraftPanel {
     if (this.station === 'stove') {
       const p = document.createElement('div');
       p.className = 'trade-empty';
-      p.textContent = '미끼·스프링클러 제작은 광장 작업대에서 할 수 있어요.';
+      p.textContent = '미끼·스프링클러·꾸미기 제작은 광장 작업대에서 할 수 있어요.';
       r.append(p);
     }
   }

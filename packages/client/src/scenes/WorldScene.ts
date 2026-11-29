@@ -34,6 +34,9 @@ import {
   toGameTime,
   walkSpeedFor,
   type BuyMessage,
+  type ChestMessage,
+  type ChestMoveMessage,
+  type CollisionGrid,
   type ContributeMessage,
   type CraftMessage,
   type FishEndMessage,
@@ -72,6 +75,8 @@ import { SkillsPanel } from '../ui/skills.ts';
 import { newReqId } from '../reqId.ts';
 import { FishingUI } from '../ui/fishing.ts';
 import { CraftPanel } from '../ui/craft.ts';
+import { ChestPanel } from '../ui/chest.ts';
+import { DecorView, type DecorState } from '../world/decorView.ts';
 
 export interface WorldData {
   map: MapId;
@@ -140,8 +145,10 @@ interface Remote {
 interface StateCallbacks {
   onAdd(prop: 'players', cb: (p: PlayerState, id: string) => void): () => void;
   onAdd(prop: 'tiles', cb: (t: FarmTileState, key: string) => void): () => void;
+  onAdd(prop: 'decor', cb: (d: DecorState, key: string) => void): () => void;
   onRemove(prop: 'players', cb: (p: PlayerState, id: string) => void): () => void;
   onRemove(prop: 'tiles', cb: (t: FarmTileState, key: string) => void): () => void;
+  onRemove(prop: 'decor', cb: (d: DecorState, key: string) => void): () => void;
   onChange(instance: PlayerState | FarmTileState, cb: () => void): () => void;
   listen(prop: 'day' | 'weather' | 'ownerName', cb: () => void, immediate?: boolean): () => void;
 }
@@ -173,6 +180,11 @@ export class WorldScene extends Phaser.Scene {
   private skills!: SkillsPanel;
   private fishingUi!: FishingUI;
   private craft!: CraftPanel;
+  /** 보관 상자 창, 꾸미기 그림, 맵 충돌 + 꾸미기 (농장) */
+  private chest!: ChestPanel;
+  private decorView!: DecorView;
+  private grid!: CollisionGrid;
+  private chestHint!: Phaser.GameObjects.Text;
   /** 지금 낚시 중 (입질 기다림 → 미니게임 → 서버 판정) */
   private fishing: {
     start: FishStartMessage;
@@ -241,6 +253,7 @@ export class WorldScene extends Phaser.Scene {
     this.mapId = data.map;
     const generation = ++this.generation;
     this.info = mapInfo(data.map);
+    this.grid = this.info.grid;
     this.ready = false;
     this.leaving = false;
     this.acc = 0;
@@ -299,6 +312,7 @@ export class WorldScene extends Phaser.Scene {
 
     // 농장: 칸 그리기, 도구가 닿을 칸 테두리 (서 있는 칸)
     this.farmView = new FarmView(this);
+    this.decorView = new DecorView(this, () => (this.grid = this.decorView.grid(this.info.grid)));
     this.createUi();
     this.target = this.add
       .rectangle(0, 0, TILE_SIZE, TILE_SIZE)
@@ -433,13 +447,7 @@ export class WorldScene extends Phaser.Scene {
     this.prev = { ...this.curr };
     // 키를 누르고 있을 때와, 손을 뗀 첫 틱(멈춤을 알리려고)만 계산·전송
     if (bits !== 0 || this.lastBits !== 0) {
-      const r = stepMove(
-        this.info.grid,
-        this.curr,
-        input,
-        TICK_MS / 1000,
-        walkSpeedFor(this.energy),
-      );
+      const r = stepMove(this.grid, this.curr, input, TICK_MS / 1000, walkSpeedFor(this.energy));
       this.curr = { x: r.x, y: r.y };
       if (r.facing) this.facing = r.facing;
       this.moving = r.moving;
@@ -526,6 +534,9 @@ export class WorldScene extends Phaser.Scene {
       $.onChange(t, () => this.farmView.set(t));
     });
     $.onRemove('tiles', (t: FarmTileState) => this.farmView.remove(t.x, t.y));
+    $.onAdd('decor', (d: DecorState) => this.decorView.set(d));
+    $.onRemove('decor', (d: DecorState) => this.decorView.remove(d.x, d.y));
+    room.onMessage(MESSAGE.chest, (m: ChestMessage) => this.chest.set(m));
     const onWorld = () => {
       this.registry.set('world', { day: state.day, weather: state.weather } satisfies WorldStatus);
       this.refreshNodes();
@@ -630,6 +641,9 @@ export class WorldScene extends Phaser.Scene {
         this.room?.send(MESSAGE.craft, { req: req(), recipeId, quantity } satisfies CraftMessage),
     );
     this.skills = new SkillsPanel();
+    this.chest = new ChestPanel(this.inv, (x, y, dir, slot) =>
+      this.room?.send(MESSAGE.chestMove, { x, y, dir, slot } satisfies ChestMoveMessage),
+    );
     this.createNodes();
     this.board = new BoardPanel(this.inv, (slot, quantity) =>
       this.room?.send(MESSAGE.contribute, {
@@ -642,6 +656,7 @@ export class WorldScene extends Phaser.Scene {
       this.trade.refresh();
       this.board.refresh();
       this.craft?.refresh();
+      this.chest?.refresh();
       this.social.inventoryChanged();
     };
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -651,6 +666,7 @@ export class WorldScene extends Phaser.Scene {
       this.skills.destroy();
       this.fishingUi.destroy();
       this.craft.destroy();
+      this.chest.destroy();
     });
 
     this.spots = [];
@@ -767,6 +783,7 @@ export class WorldScene extends Phaser.Scene {
       const c = tileCenter(bin);
       this.spots.push({ mode: 'bin', ...bin, hint: this.hint(c.x, c.y - 10) });
     }
+    this.chestHint = this.hint(0, 0);
   }
 
   private hint(x: number, y: number) {
@@ -788,10 +805,29 @@ export class WorldScene extends Phaser.Scene {
     );
   }
 
+  /** 내 농장에서 바라보는(없으면 바로 옆) 보관 상자 */
+  private nearChest() {
+    if (this.mapId !== 'farm' || this.owner) return undefined;
+    const chests = this.decorView.chests();
+    if (chests.length === 0) return undefined;
+    const front = this.facingTile();
+    const me = this.myTile();
+    return (
+      chests.find((c) => c.x === front.x && c.y === front.y) ??
+      chests.find((c) => Math.max(Math.abs(c.x - me.x), Math.abs(c.y - me.y)) <= 1)
+    );
+  }
+
   private interact() {
     if (this.trade.mode) return this.trade.close();
     if (this.board.open) return this.board.close();
     if (this.craft.station) return this.craft.close();
+    if (this.chest.at) return this.chest.close();
+    const chest = this.nearChest();
+    if (chest && this.room) {
+      this.room.send(MESSAGE.chestOpen, { x: chest.x, y: chest.y });
+      return;
+    }
     const spot = this.nearSpot();
     if (!spot || !this.room) return;
     if (spot.mode === 'board') {
@@ -807,8 +843,22 @@ export class WorldScene extends Phaser.Scene {
   /** "E" 안내 표시, 멀어지면 창 닫기, 해금·주말에 따라 장터·상인 보이기 */
   private updateSpots() {
     const near = this.ready ? this.nearSpot() : undefined;
-    const busy = !!this.trade.mode || this.board.open || !!this.craft.station;
-    for (const p of this.spots) p.hint.setVisible(p === near && !busy);
+    const busy = !!this.trade.mode || this.board.open || !!this.craft.station || !!this.chest.at;
+    const chest = this.ready ? this.nearChest() : undefined;
+    for (const p of this.spots) p.hint.setVisible(p === near && !busy && !chest);
+    this.chestHint.setVisible(!!chest && !busy);
+    if (chest) {
+      const c = tileCenter({ tileX: chest.x, tileY: chest.y });
+      this.chestHint.setPosition(c.x, c.y - 4);
+    }
+    // 상자에서 멀어지면 닫기 (서버는 2칸까지 허락)
+    const openChest = this.chest.at;
+    if (openChest) {
+      const me = this.myTile();
+      const far =
+        Math.max(Math.abs(openChest.x - me.x), Math.abs(openChest.y - me.y)) > INTERACT_RANGE;
+      if (far || this.decorView.at(openChest.x, openChest.y) !== 'chest') this.chest.close();
+    }
     if (this.trade.mode && near?.mode !== this.trade.mode) this.trade.close();
     if (this.board.open && near?.mode !== 'board') this.board.close();
     if (this.craft.station && near?.mode !== this.craft.station) this.craft.close();
@@ -864,11 +914,16 @@ export class WorldScene extends Phaser.Scene {
 
   /**
    * 도구가 닿을 칸 = 내가 서 있는 칸.
-   * 예외: 물뿌리개를 들고 연못을 바라보면 그 물 칸(물 채우기). 연못 안에는 설 수 없으니까
+   * 예외: 물뿌리개를 들고 연못을 바라보면 그 물 칸(물 채우기). 연못 안에는 설 수 없으니까.
+   * 꾸미기는 바라보는 앞 칸에 놓고, 낫을 들고 꾸미기를 바라보면 그 꾸미기를 거둠
    */
   private targetTile() {
     const front = this.facingTile();
     const held = itemById(this.inv.selectedItem()?.itemId);
+    if (this.mapId === 'farm') {
+      if (held?.kind === 'decor') return front;
+      if (held?.tool === 'sickle' && this.decorView.at(front.x, front.y)) return front;
+    }
     const water =
       (held?.tool === 'water' || !!held?.rod) &&
       groundAt(this.mapId, front.x, front.y) === TILE_GID.WATER;
@@ -1051,7 +1106,7 @@ export class WorldScene extends Phaser.Scene {
     let pos: Vec = { x: p.x, y: p.y };
     for (const m of this.pending)
       pos = stepMove(
-        this.info.grid,
+        this.grid,
         pos,
         decodeInput(m.input),
         TICK_MS / 1000,

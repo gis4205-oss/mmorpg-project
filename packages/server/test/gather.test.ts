@@ -81,6 +81,7 @@ describe('채집·숙련도', () => {
         skills: { ...emptySkills(), ...skills },
         gathered: {},
         farmLevel: 0,
+        decor: [],
       },
       [{ reason: 'start', delta: gold, balance: gold }],
     );

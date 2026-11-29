@@ -1,4 +1,4 @@
-import { emptySkills } from '@mmo/shared';
+import { emptyChest, emptySkills, type DecorRecord } from '@mmo/shared';
 // 실제 PostgreSQL로 PrismaStore 확인. DATABASE_URL에 연결되지 않으면 건너뜀
 // (로컬: pnpm db:up 후 실행, CI: postgres 서비스 사용)
 import { afterAll, describe, expect, it } from 'vitest';
@@ -119,6 +119,7 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
         skills: emptySkills(),
         gathered: {},
         farmLevel: 0,
+        decor: [],
       },
       [{ reason: 'start', delta: 500, balance: 500 }],
     );
@@ -132,6 +133,7 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
         skills: emptySkills(),
         gathered: {},
         farmLevel: 0,
+        decor: [],
       },
       [{ reason: 'buy', delta: -40, balance: 460, detail: 'spinach_seed x2' }],
     );
@@ -212,6 +214,7 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
           skills: emptySkills(),
           gathered: {},
           farmLevel: 0,
+          decor: [],
         },
         logs: [{ reason: 'trade', delta: 10, balance: 10 }],
       },
@@ -225,6 +228,7 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
           skills: emptySkills(),
           gathered: {},
           farmLevel: 0,
+          decor: [],
         },
         logs: [],
       },
@@ -263,6 +267,7 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
         skills: emptySkills(),
         gathered: {},
         farmLevel: 0,
+        decor: [],
       },
       logs: [{ reason: 'project' as const, delta: 10, balance: gold }],
     });
@@ -307,6 +312,7 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
         skills: { farming: 120, foraging: 30, fishing: 0, cooking: 5 },
         gathered: { 'forest:g1': 7, 'hill:g3': 7 },
         farmLevel: 2,
+        decor: [],
       },
       [],
     );
@@ -333,5 +339,42 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
     const farm = await store.loadFarm(acc.id);
     expect(farm.find((t) => t.y === 19)).toMatchObject({ sprinkler: true });
     expect(farm.find((t) => t.y === 18)?.sprinkler).toBeUndefined();
+  });
+
+  it('꾸미기·보관 상자: withDecor일 때만 가방과 같이 저장', async () => {
+    const acc = await store.createAccount(`d${tag}`, 'x');
+    created.push(acc.id);
+    const ch = await store.createCharacter({
+      accountId: acc.id,
+      name: `D${tag}`,
+      look: 0,
+      currentMap: 'farm',
+      x: 0,
+      y: 0,
+      facing: 'down',
+      energy: 150,
+      energyDay: -1,
+      water: 40,
+    });
+    const base = await store.loadEconomy(ch.id);
+    const items = emptyChest();
+    items[3] = { itemId: 'wood', quantity: 20 };
+    const decor: DecorRecord[] = [
+      { x: 19, y: 12, kind: 'fence' },
+      { x: 17, y: 12, kind: 'chest', items },
+    ];
+    await store.saveEconomy(ch.id, { ...base, decor }, [], true);
+    const saved = await store.loadEconomy(ch.id);
+    expect(saved.decor).toHaveLength(2);
+    expect(saved.decor.find((d) => d.kind === 'chest')?.items?.[3]).toEqual({
+      itemId: 'wood',
+      quantity: 20,
+    });
+    expect(saved.decor.find((d) => d.kind === 'fence')?.items).toBeUndefined();
+    // withDecor 없이 저장하면 (마을에서 사고팔기 등) 꾸미기는 그대로
+    await store.saveEconomy(ch.id, { ...saved, gold: 7, decor: [] }, []);
+    const kept = await store.loadEconomy(ch.id);
+    expect(kept.gold).toBe(7);
+    expect(kept.decor).toHaveLength(2);
   });
 });

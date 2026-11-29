@@ -14,7 +14,7 @@ export const TOOLBAR_SIZE = 10;
 export const STACK_MAX = 99;
 export const START_GOLD = 500;
 
-export type ItemKind = 'tool' | 'seed' | 'crop' | 'forage' | 'fish' | 'food' | 'craft';
+export type ItemKind = 'tool' | 'seed' | 'crop' | 'forage' | 'fish' | 'food' | 'craft' | 'decor';
 export type FishGrade = 'common' | 'fine' | 'rare';
 
 export interface ItemDef {
@@ -193,6 +193,23 @@ const CRAFT_ITEMS: ItemDef[] = [
   },
 ];
 
+/** 꾸미기·보관 상자 (GAME_DATA.md 9장): 작업대에서 만들어 내 농장에 놓음. items.png 37번부터 */
+const DECOR_ITEMS: ItemDef[] = (
+  [
+    ['fence', '나무 울타리', 3],
+    ['stone_path', '돌길', 1],
+    ['flower_pot', '화분', 25],
+    ['chest', '보관 상자', 120],
+  ] as const
+).map(([id, name, sellPrice], i) => ({
+  id,
+  name,
+  kind: 'decor',
+  sellPrice,
+  stack: STACK_MAX,
+  icon: { sheet: 'items', frame: 37 + i },
+}));
+
 /** 채집물 (GAME_DATA.md 4장). items.png 프레임 = 이 순서 */
 const FORAGE: [id: string, name: string, sellPrice: number][] = [
   ['twig', '나뭇가지', 2],
@@ -252,6 +269,7 @@ export const ITEMS: readonly ItemDef[] = [
   ...FISH_ITEMS,
   ...FOOD_ITEMS,
   ...CRAFT_ITEMS,
+  ...DECOR_ITEMS,
 ];
 const byId = new Map(ITEMS.map((i) => [i.id, i]));
 export const itemById = (id: string | null | undefined): ItemDef | undefined =>

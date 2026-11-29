@@ -71,6 +71,7 @@ describe('마을 의뢰', () => {
         skills: emptySkills(),
         gathered: {},
         farmLevel: 0,
+        decor: [],
       },
       [{ reason: 'start', delta: 100, balance: 100 }],
     );

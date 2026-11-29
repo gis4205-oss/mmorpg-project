@@ -16,7 +16,7 @@ import './inventory.css';
 const SHEET = {
   ui: { url: 'assets/ui.png', cols: 8, rows: 1 },
   crops: { url: 'assets/crops.png', cols: 4, rows: 13 },
-  items: { url: 'assets/items.png', cols: 8, rows: 5 },
+  items: { url: 'assets/items.png', cols: 8, rows: 6 },
 } as const;
 const ICON_PX = 32;
 
