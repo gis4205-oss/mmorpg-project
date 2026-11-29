@@ -15,3 +15,4 @@ export * from './gathering.ts';
 export * from './fishing.ts';
 export * from './crafting.ts';
 export * from './decor.ts';
+export * from './bag.ts';

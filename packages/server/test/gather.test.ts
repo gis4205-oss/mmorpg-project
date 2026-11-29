@@ -5,6 +5,7 @@ import {
   addItem,
   countItem,
   emptyInventory,
+  emptyBag,
   emptySkills,
   mapInfo,
   tileCenter,
@@ -82,6 +83,7 @@ describe('채집·숙련도', () => {
         gathered: {},
         farmLevel: 0,
         decor: [],
+        bag: emptyBag(),
       },
       [{ reason: 'start', delta: gold, balance: gold }],
     );

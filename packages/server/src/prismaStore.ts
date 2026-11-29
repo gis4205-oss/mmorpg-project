@@ -1,5 +1,6 @@
 import { Prisma } from './generated/prisma/client.ts';
 import {
+  cleanBag,
   cleanChest,
   emptyInventory,
   isDecorKind,
@@ -123,9 +124,21 @@ export class PrismaStore implements Store {
         cookingXp: true,
         farmLevel: true,
         decor: true,
+        bagSize: true,
+        bagTickets: true,
+        bagQuestsDone: true,
+        bagProgress: true,
       },
     });
+    const bag = cleanBag({
+      size: c?.bagSize,
+      tickets: c?.bagTickets,
+      questsDone: c?.bagQuestsDone,
+      progress: (c?.bagProgress ?? {}) as Record<string, number>,
+    });
+    // 가방 길이 = 지금 칸 수 (확장하면 늘어남)
     const inventory = emptyInventory();
+    while (inventory.length < bag.size) inventory.push(null);
     for (const s of c?.inventory ?? []) {
       if (s.slotIndex >= 0 && s.slotIndex < inventory.length) {
         inventory[s.slotIndex] = { itemId: s.itemId, quantity: s.quantity };
@@ -144,6 +157,7 @@ export class PrismaStore implements Store {
       },
       gathered: Object.fromEntries((c?.gathered ?? []).map((g) => [g.pointKey, g.day])),
       farmLevel: c?.farmLevel ?? 0,
+      bag,
       decor: (c?.decor ?? []).flatMap(({ x, y, kind, items }): DecorRecord[] =>
         isDecorKind(kind)
           ? [kind === 'chest' ? { x, y, kind, items: cleanChest(items) } : { x, y, kind }]
@@ -181,6 +195,10 @@ export class PrismaStore implements Store {
           fishingXp: e.skills.fishing,
           cookingXp: e.skills.cooking,
           farmLevel: e.farmLevel,
+          bagSize: e.bag.size,
+          bagTickets: e.bag.tickets,
+          bagQuestsDone: e.bag.questsDone,
+          bagProgress: e.bag.progress,
         },
       }),
       this.db.gatheredPoint.deleteMany({ where: { characterId } }),

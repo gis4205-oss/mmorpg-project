@@ -1166,6 +1166,17 @@ itemIconAt(37, (p) => fenceArt(p, 10));
 itemIconAt(38, pathArt);
 itemIconAt(39, potArt);
 itemIconAt(40, chestArt);
+// 41 가방 확장권: 노란 표 + 가방 그림
+itemIconAt(41, (p) => {
+  p.rect(1, 3, 14, 10, '#ffe38a');
+  p.rect(1, 3, 14, 1, '#fff3c0');
+  p.rect(1, 12, 14, 1, '#d9a83a');
+  for (const y of [5, 7, 9]) p.set(1, y, '#d9a83a');
+  for (const y of [5, 7, 9]) p.set(14, y, '#d9a83a');
+  p.rect(5, 6, 6, 5, '#b0825a');
+  p.rect(6, 5, 4, 1, '#86603f');
+  p.rect(7, 8, 2, 1, '#ffd24a');
+});
 
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, 'tiles.png'), sheet.toPng());

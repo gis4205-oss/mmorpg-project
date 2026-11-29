@@ -7,6 +7,7 @@ import {
   countItem,
   createCatch,
   emptyInventory,
+  emptyBag,
   emptySkills,
   tileCenter,
   type CatchParams,
@@ -97,6 +98,7 @@ describe('낚시·요리·제작·업그레이드·확장', () => {
         gathered: {},
         farmLevel: 0,
         decor: [],
+        bag: emptyBag(),
       },
       [{ reason: 'start', delta: gold, balance: gold }],
     );

@@ -29,6 +29,11 @@
   pointer-events: auto;
 }
 
+/* 가방을 열면 채팅창 위로 (가방이 넓어지면 아래 줄이 채팅에 가려져서) */
+.inv-root:has(.inv-bag:not([hidden])) {
+  z-index: 6;
+}
+
 .inv-toolbar,
 .inv-grid {
   display: grid;

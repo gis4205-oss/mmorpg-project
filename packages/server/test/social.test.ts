@@ -1,4 +1,4 @@
-import { emptySkills } from '@mmo/shared';
+import { emptyBag, emptySkills } from '@mmo/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
@@ -79,6 +79,7 @@ describe('소셜: 채팅·친구·농장 방문·거래·선물', () => {
         gathered: {},
         farmLevel: 0,
         decor: [],
+        bag: emptyBag(),
       },
       [{ reason: 'start', delta: gold, balance: gold }],
     );

@@ -1,4 +1,4 @@
-import { emptyChest, emptySkills, type DecorRecord } from '@mmo/shared';
+import { emptyBag, emptyChest, emptySkills, type DecorRecord } from '@mmo/shared';
 // 실제 PostgreSQL로 PrismaStore 확인. DATABASE_URL에 연결되지 않으면 건너뜀
 // (로컬: pnpm db:up 후 실행, CI: postgres 서비스 사용)
 import { afterAll, describe, expect, it } from 'vitest';
@@ -120,6 +120,7 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
         gathered: {},
         farmLevel: 0,
         decor: [],
+        bag: emptyBag(),
       },
       [{ reason: 'start', delta: 500, balance: 500 }],
     );
@@ -134,6 +135,7 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
         gathered: {},
         farmLevel: 0,
         decor: [],
+        bag: emptyBag(),
       },
       [{ reason: 'buy', delta: -40, balance: 460, detail: 'spinach_seed x2' }],
     );
@@ -215,6 +217,7 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
           gathered: {},
           farmLevel: 0,
           decor: [],
+          bag: emptyBag(),
         },
         logs: [{ reason: 'trade', delta: 10, balance: 10 }],
       },
@@ -229,6 +232,7 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
           gathered: {},
           farmLevel: 0,
           decor: [],
+          bag: emptyBag(),
         },
         logs: [],
       },
@@ -268,6 +272,7 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
         gathered: {},
         farmLevel: 0,
         decor: [],
+        bag: emptyBag(),
       },
       logs: [{ reason: 'project' as const, delta: 10, balance: gold }],
     });
@@ -313,6 +318,7 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
         gathered: { 'forest:g1': 7, 'hill:g3': 7 },
         farmLevel: 2,
         decor: [],
+        bag: emptyBag(),
       },
       [],
     );
@@ -376,5 +382,36 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
     const kept = await store.loadEconomy(ch.id);
     expect(kept.gold).toBe(7);
     expect(kept.decor).toHaveLength(2);
+  });
+
+  it('가방 확장: 칸 수만큼 가방을 읽고, 진행을 저장', async () => {
+    const acc = await store.createAccount(`b${tag}`, 'x');
+    created.push(acc.id);
+    const ch = await store.createCharacter({
+      accountId: acc.id,
+      name: `B${tag}`,
+      look: 0,
+      currentMap: 'town',
+      x: 0,
+      y: 0,
+      facing: 'down',
+      energy: 150,
+      energyDay: -1,
+      water: 40,
+    });
+    const base = await store.loadEconomy(ch.id);
+    expect(base.bag.size).toBe(24);
+    expect(base.inventory).toHaveLength(24);
+    const inventory = [...base.inventory, null, null, null, null, null, null];
+    inventory[29] = { itemId: 'wood', quantity: 5 };
+    await store.saveEconomy(
+      ch.id,
+      { ...base, inventory, bag: { size: 30, tickets: 3, questsDone: 0, progress: { wood: 7 } } },
+      [],
+    );
+    const after = await store.loadEconomy(ch.id);
+    expect(after.bag).toEqual({ size: 30, tickets: 3, questsDone: 0, progress: { wood: 7 } });
+    expect(after.inventory).toHaveLength(30);
+    expect(after.inventory[29]).toEqual({ itemId: 'wood', quantity: 5 });
   });
 });

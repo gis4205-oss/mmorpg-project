@@ -1,0 +1,5 @@
+-- AlterTable
+ALTER TABLE "Character" ADD COLUMN     "bagProgress" JSONB,
+ADD COLUMN     "bagQuestsDone" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN     "bagSize" INTEGER NOT NULL DEFAULT 24,
+ADD COLUMN     "bagTickets" INTEGER NOT NULL DEFAULT 0;

@@ -3,6 +3,15 @@ import { schema, t } from '@colyseus/schema';
 import {
   CLOSE_CODE,
   CAST_ENERGY,
+  BAG_TICKET_ID,
+  giveToQuest,
+  inBag,
+  ticketProblem,
+  ticketsEarned,
+  totalLevel,
+  widen,
+  type BagQuestMessage,
+  type BagTicketMessage,
   CHEST_SIZE,
   DECOR_BLOCKS,
   PLAYER_BOX,
@@ -483,6 +492,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onMessage(MESSAGE.chestOpen, (client, msg: unknown) =>
         this.handleChestOpen(client, msg),
       );
+      this.onMessage(MESSAGE.bagTicket, (client, msg: unknown) =>
+        this.handleBagTicket(client, msg),
+      );
+      this.onMessage(MESSAGE.bagQuest, (client, msg: unknown) => this.handleBagQuest(client, msg));
       this.onMessage(MESSAGE.chestMove, (client, msg: unknown) =>
         this.handleChestMove(client, msg),
       );
@@ -604,6 +617,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 출하함에 어제 넣어 둔 것 정산 (접속하지 않은 동안 지난 날 포함)
       await this.settleShipping(sim, today);
       this.sendInventory(sim);
+      // 이미 숙련도 합계가 넘었는데 못 받은 확장권 (기능이 생기기 전 레벨, 가방이 찼던 경우)
+      this.grantTickets(sim);
       this.sendSkills(sim);
       this.sendGathered(sim);
       // 맵을 옮겼으면 바로 저장 (서버가 곧 꺼져도 새 맵에서 시작하도록)
@@ -1046,7 +1061,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     private handleMoveItem(client: Client, msg: unknown) {
       const sim = this.sims.get(client.sessionId);
       const { from, to } = (msg ?? {}) as Partial<MoveItemMessage>;
-      if (!sim || !isSlotIndex(from) || !isSlotIndex(to)) return;
+      if (!sim || !inBag(sim.eco.inventory, from) || !inBag(sim.eco.inventory, to)) return;
       sim.eco.inventory = moveSlot(sim.eco.inventory, from, to);
       sim.ecoDirty = true;
       this.sendUpdate(sim, { slots: [from, to] });
@@ -1190,13 +1205,20 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         slots: sim.eco.inventory,
         shipping: sim.eco.shipping.map(({ itemId, quantity }) => ({ itemId, quantity })),
         farmLevel: sim.eco.farmLevel,
+        bag: sim.eco.bag,
       } satisfies InventoryMessage);
     }
 
     /** 바뀐 칸·골드·출하함만 보냄 (inventoryUpdate) */
     private sendUpdate(
       sim: Sim,
-      what: { slots?: number[]; gold?: boolean; shipping?: boolean; farm?: boolean },
+      what: {
+        slots?: number[];
+        gold?: boolean;
+        shipping?: boolean;
+        farm?: boolean;
+        bag?: boolean;
+      },
     ) {
       const msg: InventoryUpdateMessage = {};
       if (what.slots?.length) {
@@ -1204,6 +1226,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       }
       if (what.gold) msg.gold = sim.eco.gold;
       if (what.farm) msg.farmLevel = sim.eco.farmLevel;
+      if (what.bag) msg.bag = sim.eco.bag;
       if (what.shipping)
         msg.shipping = sim.eco.shipping.map(({ itemId, quantity }) => ({ itemId, quantity }));
       sim.client.send(MESSAGE.inventoryUpdate, msg);
@@ -1564,6 +1587,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const item = itemById(slot?.itemId);
       if (!slot || !item) return this.notice(client, '선물할 물건을 골라 주세요.', 'error');
       if (item.kind === 'tool') return this.notice(client, '도구는 선물할 수 없어요.', 'error');
+      if (item.bound) return this.notice(client, '남에게 줄 수 없는 물건이에요.', 'error');
       if (slot.quantity < m.quantity) return this.notice(client, '개수가 모자라요.', 'error');
       const gift: TradeOffer = { items: [{ itemId: item.id, quantity: m.quantity }], gold: 0 };
       const r = exchange(
@@ -1719,6 +1743,82 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.sendSkills(sim);
       if (r.levelUp) {
         this.notice(sim.client, `${SKILL_NAMES[skill]} 숙련도 Lv${r.levelUp}!`, 'town');
+        this.grantTickets(sim);
+      }
+    }
+
+    // ── 가방 확장 ─────────────────────────────────────────
+
+    /** 숙련도 합계가 8·12·16을 넘으면 가방 확장권 (가방이 차 있으면 자리가 생긴 뒤 다음 기회에) */
+    private grantTickets(sim: Sim) {
+      const earned = ticketsEarned(totalLevel(sim.eco.skills));
+      const changed: number[] = [];
+      while (sim.eco.bag.tickets < earned) {
+        const r = addItem(sim.eco.inventory, BAG_TICKET_ID, 1);
+        if (!r.ok) {
+          this.notice(
+            sim.client,
+            '가방 확장권을 받을 자리가 없어요. 한 칸을 비우면 다음에 레벨이 오르거나 다시 들어올 때 받아요.',
+            'error',
+          );
+          break;
+        }
+        sim.eco.inventory = r.inventory;
+        sim.eco.bag = { ...sim.eco.bag, tickets: sim.eco.bag.tickets + 1 };
+        changed.push(...r.changed);
+        this.notice(
+          sim.client,
+          `숙련도 합계 보상: 가방 확장권을 받았어요! 툴바에서 고르고 스페이스로 쓰면 가방 +2칸`,
+          'town',
+        );
+      }
+      if (changed.length > 0) {
+        void this.queueEconomySave(sim, []);
+        this.sendUpdate(sim, { slots: changed, bag: true });
+      }
+    }
+
+    /** 가방 확장권 쓰기: +2칸 */
+    private handleBagTicket(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const slot = (msg as Partial<BagTicketMessage> | null)?.slot;
+      if (!sim || !inBag(sim.eco.inventory, slot)) return;
+      if (sim.eco.inventory[slot]?.itemId !== BAG_TICKET_ID) return;
+      const problem = ticketProblem(sim.eco.bag);
+      if (problem) return this.notice(client, problem, 'error');
+      const used = removeAt(sim.eco.inventory, slot, 1).inventory;
+      const w = widen(used, sim.eco.bag);
+      sim.eco.inventory = w.inventory;
+      sim.eco.bag = w.bag;
+      void this.queueEconomySave(sim, []);
+      this.sendInventory(sim);
+      this.notice(client, `가방이 ${w.bag.size}칸이 됐어요!`, 'harvest');
+    }
+
+    /** 잡화점 주인 특수 의뢰에 내기 (끝내면 +2칸) */
+    private handleBagQuest(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<BagQuestMessage>;
+      if (!sim || !isReq(m.req) || typeof m.itemId !== 'string') return;
+      if (this.seen(sim, m.req)) return;
+      if (!this.near(client, 'npc_shop'))
+        return this.notice(client, '잡화점 주인에게 가까이 가세요.', 'error');
+      const before = sim.eco.bag.size;
+      const r = giveToQuest(sim.eco.bag, sim.eco.skills, sim.eco.inventory, m.itemId);
+      if (!r.ok) return this.notice(client, r.reason, 'error');
+      sim.eco.inventory = r.inventory;
+      sim.eco.bag = r.bag;
+      void this.queueEconomySave(sim, []);
+      if (r.bag.size > before) {
+        this.sendInventory(sim);
+        this.notice(client, `특수 의뢰 완료! 가방이 ${r.bag.size}칸이 됐어요.`, 'town');
+      } else {
+        this.sendUpdate(sim, { slots: r.changed, bag: true });
+        this.notice(
+          client,
+          `${itemById(m.itemId)?.name ?? m.itemId} ${r.given}개를 냈어요.`,
+          'info',
+        );
       }
     }
 

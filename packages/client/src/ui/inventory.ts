@@ -1,7 +1,10 @@
 // 인벤토리 화면 (HTML): 아래 툴바(1~0) + I로 여는 가방 24칸. 칸을 끌어다 놓으면 옮김
 // 원본은 서버. 여기서는 서버가 보낸 inventory / inventoryUpdate를 그대로 보여 주고, 옮기기 요청만 보냄
 import {
+  BAG_MAX,
   ENERGY_MAX,
+  emptyBag,
+  type BagState,
   INVENTORY_SIZE,
   TOOLBAR_SIZE,
   WATER_CAN_CAPACITY,
@@ -54,14 +57,17 @@ export class InventoryUI {
   shipping: ShippingEntry[] = [];
   /** 내 농장 확장 단계 (잡화점 확장 표시) */
   farmLevel = 0;
+  /** 가방 확장 진행 (확장권·특수 의뢰) */
+  bag: BagState = emptyBag();
   selected = 0;
   /** 인벤토리 내용이 바뀔 때 (상점 창이 다시 그리려고) */
   onChange: (() => void) | null = null;
 
   private root: HTMLElement;
   private toolbar: HTMLElement;
-  private bag: HTMLElement;
+  private bagEl: HTMLElement;
   private bagGrid: HTMLElement;
+  private bagTitle!: HTMLElement;
   private status: HTMLElement;
   private energy = ENERGY_MAX;
   private energyMax = ENERGY_MAX;
@@ -74,16 +80,17 @@ export class InventoryUI {
     this.status.className = 'inv-status';
     this.toolbar = document.createElement('div');
     this.toolbar.className = 'inv-toolbar';
-    this.bag = document.createElement('div');
-    this.bag.className = 'inv-bag';
-    this.bag.hidden = true;
+    this.bagEl = document.createElement('div');
+    this.bagEl.className = 'inv-bag';
+    this.bagEl.hidden = true;
     const title = document.createElement('div');
     title.className = 'inv-bag-title';
-    title.textContent = '가방 (I 닫기 · 끌어서 옮기기 · 앞 10칸 = 툴바 · K 숙련도)';
+    title.textContent = '가방';
+    this.bagTitle = title;
     this.bagGrid = document.createElement('div');
     this.bagGrid.className = 'inv-grid';
-    this.bag.append(title, this.bagGrid);
-    this.root.append(this.bag, this.status, this.toolbar);
+    this.bagEl.append(title, this.bagGrid);
+    this.root.append(this.bagEl, this.status, this.toolbar);
     document.body.append(this.root);
     this.render();
   }
@@ -101,6 +108,7 @@ export class InventoryUI {
     this.slots = [...m.slots];
     this.shipping = m.shipping;
     this.farmLevel = m.farmLevel ?? 0;
+    if (m.bag) this.bag = m.bag;
     this.render();
   }
 
@@ -109,6 +117,7 @@ export class InventoryUI {
     for (const [i, s] of m.slots ?? []) this.slots[i] = s;
     if (m.shipping) this.shipping = m.shipping;
     if (m.farmLevel !== undefined) this.farmLevel = m.farmLevel;
+    if (m.bag) this.bag = m.bag;
     this.render();
   }
 
@@ -127,7 +136,7 @@ export class InventoryUI {
   }
 
   toggleBag() {
-    this.bag.hidden = !this.bag.hidden;
+    this.bagEl.hidden = !this.bagEl.hidden;
   }
 
   selectedItem() {
@@ -139,8 +148,9 @@ export class InventoryUI {
     this.toolbar.replaceChildren(
       ...Array.from({ length: TOOLBAR_SIZE }, (_, i) => this.slotEl(i, String((i + 1) % 10))),
     );
+    this.bagTitle.textContent = `가방 ${this.slots.length}/${BAG_MAX}칸 (I 닫기 · 끌어서 옮기기 · 앞 10칸 = 툴바 · K 숙련도)`;
     this.bagGrid.replaceChildren(
-      ...Array.from({ length: INVENTORY_SIZE }, (_, i) =>
+      ...Array.from({ length: this.slots.length }, (_, i) =>
         this.slotEl(i, i < TOOLBAR_SIZE ? String((i + 1) % 10) : ''),
       ),
     );
