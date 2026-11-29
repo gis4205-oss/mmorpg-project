@@ -55,6 +55,10 @@ model Character {
   inventory      InventorySlot[]
   shipping       ShippingItem[]
   goldLogs       GoldLog[]
+  /// 내가 친구로 추가한 사람들
+  friends        Friendship[] @relation("friendOf")
+  /// 나를 친구로 추가한 사람들
+  friendedBy     Friendship[] @relation("friend")
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 }
@@ -105,7 +109,7 @@ model GoldLog {
   id          Int       @id @default(autoincrement())
   characterId String
   character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
-  /// start | buy | sell | ship
+  /// start | buy | sell | ship | trade | gift
   reason      String
   delta       Int
   /// 바뀐 뒤 골드
@@ -115,4 +119,17 @@ model GoldLog {
   createdAt   DateTime  @default(now())
 
   @@index([characterId])
+}
+
+/// 친구 (한쪽 방향). characterId가 friendId를 친구로 추가함.
+/// 농장 방문: 주인이 손님을 친구로 추가했으면 들어갈 수 있음. 서로 추가하면 "서로 친구"
+model Friendship {
+  characterId String
+  character   Character @relation("friendOf", fields: [characterId], references: [id], onDelete: Cascade)
+  friendId    String
+  friend      Character @relation("friend", fields: [friendId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+
+  @@id([characterId, friendId])
+  @@index([friendId])
 }

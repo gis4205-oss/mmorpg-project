@@ -5,6 +5,7 @@ import { LoginLimiter } from './auth/limiter.ts';
 import { TokenService } from './auth/token.ts';
 import { createMapRoom } from './rooms/MapRoom.ts';
 import { SessionRegistry } from './sessions.ts';
+import { SocialHub } from './social.ts';
 import type { Store } from './store.ts';
 import { WorldClock } from './worldClock.ts';
 import type { WelcomeMessage } from '@mmo/shared';
@@ -33,6 +34,7 @@ export function createGameServer(options: AppOptions) {
   const tokens = new TokenService(options.jwtSecret);
   const sessions = new SessionRegistry();
   const clock = options.clock ?? new WorldClock(options.worldEpochMs);
+  const social = new SocialHub(options.store);
   const ctx = {
     clock,
     devCommands: options.devCommands ?? false,
@@ -40,6 +42,7 @@ export function createGameServer(options: AppOptions) {
     store: options.store,
     tokens,
     sessions,
+    social,
     saveIntervalMs: options.saveIntervalMs,
   };
   const server = defineServer({
@@ -65,5 +68,5 @@ export function createGameServer(options: AppOptions) {
       );
     },
   });
-  return { server, tokens, sessions, clock };
+  return { server, tokens, sessions, clock, social };
 }

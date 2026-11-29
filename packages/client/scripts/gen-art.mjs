@@ -638,9 +638,77 @@ icon(7, (p) => {
     p.rect(x, y, w, 2, '#ffd24a');
 });
 
+// ── 이모트: emotes.png (16×16, 6열) 손 흔들기·하트·웃음·놀람·슬픔·콧노래. 흰 말풍선 위 그림 ──
+const emotes = new Pixels(S * 6, S);
+const emote = (col, draw) => {
+  const p = new Pixels(S, S);
+  // 말풍선: 둥근 사각형 + 아래 꼬리
+  p.rect(2, 1, 12, 11, '#fffaf0');
+  p.rect(1, 2, 14, 9, '#fffaf0');
+  p.rect(6, 12, 3, 1, '#fffaf0');
+  p.rect(7, 13, 1, 1, '#fffaf0');
+  draw(p);
+  p.outline(0, 0, S, S, '#1b2430');
+  emotes.blit(p, col * S, 0);
+};
+// 손 흔들기: 손바닥 + 손가락 + 흔드는 선
+emote(0, (p) => {
+  p.rect(5, 6, 5, 4, '#f2c79a');
+  for (const x of [5, 7, 9]) p.rect(x, 3, 1, 3, '#f2c79a');
+  p.rect(10, 5, 2, 2, '#f2c79a');
+  p.rect(3, 4, 1, 2, '#8a6a52');
+  p.rect(12, 3, 1, 2, '#8a6a52');
+});
+// 하트
+emote(1, (p) => {
+  p.rect(4, 4, 3, 2, '#e0605a');
+  p.rect(9, 4, 3, 2, '#e0605a');
+  p.rect(3, 5, 10, 2, '#e0605a');
+  p.rect(4, 7, 8, 1, '#e0605a');
+  p.rect(5, 8, 6, 1, '#e0605a');
+  p.rect(6, 9, 4, 1, '#e0605a');
+  p.rect(7, 10, 2, 1, '#e0605a');
+  p.rect(5, 5, 1, 1, '#ffb4a8');
+});
+// 웃음: 노란 얼굴, 감은 눈, 웃는 입
+emote(2, (p) => {
+  p.rect(4, 3, 8, 8, '#ffd24a');
+  p.rect(3, 4, 10, 6, '#ffd24a');
+  p.rect(5, 5, 2, 1, '#2b2233');
+  p.rect(9, 5, 2, 1, '#2b2233');
+  p.rect(5, 8, 6, 1, '#2b2233');
+  p.rect(6, 9, 4, 1, '#e0605a');
+});
+// 놀람: 느낌표
+emote(3, (p) => {
+  p.rect(7, 2, 2, 6, '#e0605a');
+  p.rect(7, 9, 2, 2, '#e0605a');
+});
+// 슬픔: 파란 눈물방울
+emote(4, (p) => {
+  p.rect(7, 3, 2, 2, '#6fa8dc');
+  p.rect(6, 5, 4, 2, '#6fa8dc');
+  p.rect(5, 7, 6, 3, '#6fa8dc');
+  p.rect(6, 10, 4, 1, '#6fa8dc');
+  p.rect(6, 7, 1, 2, '#cfe6f8');
+});
+// 콧노래: 음표
+emote(5, (p) => {
+  p.rect(9, 2, 1, 7, '#2b2233');
+  p.rect(10, 2, 3, 1, '#2b2233');
+  p.rect(12, 3, 1, 2, '#2b2233');
+  p.rect(6, 8, 4, 2, '#2b2233');
+  p.rect(5, 9, 1, 1, '#2b2233');
+  p.rect(4, 5, 1, 4, '#8a6aa8');
+  p.rect(2, 7, 2, 2, '#8a6aa8');
+});
+
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, 'tiles.png'), sheet.toPng());
 writeFileSync(join(OUT, 'player.png'), player.toPng());
 writeFileSync(join(OUT, 'crops.png'), crops.toPng());
 writeFileSync(join(OUT, 'ui.png'), ui.toPng());
-console.log(`tiles.png, player.png, crops.png (${crops.w}×${crops.h}), ui.png → ${OUT}`);
+writeFileSync(join(OUT, 'emotes.png'), emotes.toPng());
+console.log(
+  `tiles.png, player.png, crops.png (${crops.w}×${crops.h}), ui.png, emotes.png → ${OUT}`,
+);

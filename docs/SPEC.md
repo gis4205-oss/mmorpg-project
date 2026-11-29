@@ -298,7 +298,7 @@ Character   (id, accountId(unique), name(unique), look, currentMap, x, y, facing
 Skill       (characterId, type[farming|foraging|fishing|cooking], level, xp)
 InventorySlot (characterId, slotIndex, itemId, quantity)
 FarmTile    (characterId, x, y, state, cropId, growthStage, wateredToday, plantedDay)
-Friendship  (characterId, friendId, createdAt)
+Friendship  (characterId, friendId, createdAt)   ← M6 구현. 한쪽 방향: 주인이 손님을 추가하면 손님이 주인 농장 방문 가능
 TownProject (id, goalItemId, goalAmount, currentAmount, season, completedAt)
 Contribution(townProjectId, characterId, amount)
 ```
@@ -309,17 +309,22 @@ Contribution(townProjectId, characterId, amount)
 
 ## 7. 네트워크 메시지 (초안)
 
-| 방향 | 메시지                                         | 내용                                    |
-| ---- | ---------------------------------------------- | --------------------------------------- |
-| C→S  | `move`                                         | 입력 번호 `seq` + 방향키 4비트 `input`  |
-| C→S  | `useTool`                                      | 도구 종류, 대상 타일 좌표               |
-| C→S  | `interact`                                     | 대상 오브젝트/NPC id                    |
-| C→S  | `chat`                                         | 채널, 텍스트                            |
-| C→S  | `tradeRequest` / `tradeOffer` / `tradeConfirm` | 1:1 거래 단계                           |
-| S→C  | (상태 동기화)                                  | 플레이어 위치·외형, 타일 상태, 오브젝트 |
-| S→C  | `inventoryUpdate`                              | 변경된 슬롯만                           |
-| S→C  | `clock`                                        | 게임 시각, 날짜, 계절, 날씨             |
-| S→C  | `notice`                                       | 시스템 알림 (의뢰 달성 등)              |
+| 방향 | 메시지                                        | 내용                                    |
+| ---- | --------------------------------------------- | --------------------------------------- |
+| C→S  | `move`                                        | 입력 번호 `seq` + 방향키 4비트 `input`  |
+| C→S  | `useTool`                                     | 도구 종류, 대상 타일 좌표               |
+| C→S  | `interact`                                    | 대상 오브젝트/NPC id                    |
+| C↔S  | `chat`                                        | 채널(near/all/whisper), 텍스트, 받는 이 |
+| C↔S  | `emote`                                       | 이모트 id (근처 사람에게)               |
+| C↔S  | `friends` / `friendAdd` / `friendRemove`      | 친구 목록 요청·추가·삭제                |
+| C→S  | `tradeRequest` / `tradeAnswer` / `tradeOffer` | 1:1 거래: 신청·수락·내 내용 전체        |
+| C→S  | `tradeConfirm` / `tradeCancel`                | 확인(양쪽 확인 시 서버가 한 번에 교환)  |
+| S→C  | `tradeInvite` / `tradeState` / `tradeClosed`  | 거래 신청 받음·창 내용·끝남             |
+| C→S  | `gift`                                        | 선물 (요청 번호, 받는 사람, 칸, 개수)   |
+| S→C  | (상태 동기화)                                 | 플레이어 위치·외형, 타일 상태, 오브젝트 |
+| S→C  | `inventoryUpdate`                             | 변경된 슬롯만                           |
+| S→C  | `clock`                                       | 게임 시각, 날짜, 계절, 날씨             |
+| S→C  | `notice`                                      | 시스템 알림 (의뢰 달성 등)              |
 
 ---
 

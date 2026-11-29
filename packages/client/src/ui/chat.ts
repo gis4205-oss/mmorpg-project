@@ -1,0 +1,171 @@
+// 채팅창 (HTML): 기록 + 입력. Enter로 입력, 근처/전체 전환, 이모트 버튼, 친구 버튼.
+// 명령: /w 이름 내용 (귓속말), /r 내용 (마지막 귓속말에 답), 그 밖의 /명령은 개발 명령
+import {
+  CHAT_MAX_LENGTH,
+  EMOTES,
+  type ChatChannel,
+  type ChatMessage,
+  type ChatSendMessage,
+  type EmoteId,
+} from '@mmo/shared';
+
+const MAX_LINES = 60;
+
+export interface ChatActions {
+  send(msg: ChatSendMessage): void;
+  emote(id: EmoteId): void;
+  dev(command: string): void;
+  toggleFriends(): void;
+}
+
+export class ChatUI {
+  private root: HTMLElement;
+  private log: HTMLElement;
+  private input: HTMLInputElement;
+  private channelBtn: HTMLButtonElement;
+  private channel: Exclude<ChatChannel, 'whisper'> = 'near';
+  /** 마지막으로 귓속말을 보낸 사람 (/r) */
+  private lastWhisper = '';
+
+  constructor(private actions: ChatActions) {
+    this.root = document.createElement('div');
+    this.root.className = 'chat-root';
+    this.log = document.createElement('div');
+    this.log.className = 'chat-log';
+
+    const emotes = document.createElement('div');
+    emotes.className = 'chat-emotes';
+    EMOTES.forEach((e, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'emote-btn';
+      b.title = e.name;
+      const icon = document.createElement('div');
+      icon.className = 'emote-icon';
+      icon.style.backgroundPosition = `-${i * 20}px 0`;
+      b.append(icon);
+      b.addEventListener('click', () => this.actions.emote(e.id));
+      emotes.append(b);
+    });
+    const friends = this.button('친구 (F)', () => this.actions.toggleFriends());
+    const top = document.createElement('div');
+    top.className = 'chat-row';
+    top.append(emotes, friends);
+
+    const row = document.createElement('div');
+    row.className = 'chat-row';
+    this.channelBtn = this.button('', () =>
+      this.setChannel(this.channel === 'near' ? 'all' : 'near'),
+    );
+    this.input = Object.assign(document.createElement('input'), {
+      maxLength: CHAT_MAX_LENGTH + 30,
+      placeholder: 'Enter로 채팅 · /w 이름 귓속말',
+    });
+    this.input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        this.submit();
+        this.input.blur();
+      } else if (e.key === 'Escape') {
+        this.input.blur();
+      } else if (e.key === 'Tab') {
+        e.preventDefault();
+        this.setChannel(this.channel === 'near' ? 'all' : 'near');
+      }
+    });
+    row.append(this.channelBtn, this.input);
+    this.root.append(this.log, top, row);
+    document.body.append(this.root);
+    this.setChannel('near');
+
+    // 입력창 밖에서 Enter → 채팅 입력 시작
+    window.addEventListener('keydown', this.onKey);
+  }
+
+  private onKey = (e: KeyboardEvent) => {
+    const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea, select');
+    if (typing) return;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      this.input.focus();
+    } else if (e.key === '/' && document.activeElement === document.body) {
+      e.preventDefault();
+      this.input.value = '/';
+      this.input.focus();
+    } else if (e.key === 'f' || e.key === 'F') {
+      this.actions.toggleFriends();
+    }
+  };
+
+  destroy() {
+    window.removeEventListener('keydown', this.onKey);
+    this.root.remove();
+  }
+
+  /** 귓속말 보낼 준비 (플레이어 메뉴·친구 창에서) */
+  startWhisper(name: string) {
+    this.input.value = `/w ${name} `;
+    this.input.focus();
+  }
+
+  add(m: ChatMessage) {
+    let text: string;
+    if (m.channel === 'whisper') {
+      if (m.to) text = `[귓속말 → ${m.to}] ${m.text}`;
+      else {
+        this.lastWhisper = m.from;
+        text = `[귓속말 ← ${m.from}] ${m.text}`;
+      }
+    } else {
+      text = `${m.channel === 'all' ? '[전체] ' : ''}${m.from}: ${m.text}`;
+    }
+    this.line(m.channel, text);
+  }
+
+  system(text: string) {
+    this.line('system', text);
+  }
+
+  private line(channel: ChatChannel | 'system', text: string) {
+    const el = document.createElement('div');
+    el.className = 'chat-line';
+    el.dataset.channel = channel;
+    el.textContent = text;
+    const atBottom = this.log.scrollHeight - this.log.scrollTop - this.log.clientHeight < 20;
+    this.log.append(el);
+    while (this.log.childElementCount > MAX_LINES) this.log.firstElementChild?.remove();
+    if (atBottom) this.log.scrollTop = this.log.scrollHeight;
+  }
+
+  private setChannel(c: 'near' | 'all') {
+    this.channel = c;
+    this.channelBtn.textContent = c === 'near' ? '근처' : '전체';
+    this.channelBtn.title = 'Tab: 근처 ↔ 전체';
+  }
+
+  private submit() {
+    const raw = this.input.value.trim();
+    this.input.value = '';
+    if (!raw) return;
+    const whisper = /^\/(?:w|귓|귓속말)\s+(\S+)\s+([\s\S]+)$/.exec(raw);
+    if (whisper) {
+      return this.actions.send({ channel: 'whisper', to: whisper[1]!, text: whisper[2]! });
+    }
+    const reply = /^\/r\s+([\s\S]+)$/.exec(raw);
+    if (reply) {
+      if (!this.lastWhisper) return this.system('답할 귓속말이 없어요.');
+      return this.actions.send({ channel: 'whisper', to: this.lastWhisper, text: reply[1]! });
+    }
+    if (raw.startsWith('/')) return this.actions.dev(raw);
+    this.actions.send({ channel: this.channel, text: raw });
+  }
+
+  private button(text: string, onClick: () => void) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'social-btn';
+    b.textContent = text;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+}

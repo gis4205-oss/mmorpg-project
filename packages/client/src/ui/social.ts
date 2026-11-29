@@ -1,0 +1,180 @@
+// 소셜 화면 묶음: 채팅·친구·거래 창 + 다른 플레이어를 눌렀을 때 메뉴.
+// 맵을 옮겨도 채팅 기록이 남도록 페이지에 한 번만 만들고, 맵(룸)에 들어갈 때마다 attach
+import type { Room } from '@colyseus/sdk';
+import {
+  MESSAGE,
+  itemById,
+  type ChatMessage,
+  type ChatSendMessage,
+  type EmoteId,
+  type EmoteMessage,
+  type FriendInfo,
+  type FriendsMessage,
+  type GiftMessage,
+  type Slot,
+  type TradeClosedMessage,
+  type TradeInviteMessage,
+  type TradeOffer,
+  type TradeStateMessage,
+} from '@mmo/shared';
+import { ChatUI } from './chat.ts';
+import { ExchangeUI } from './exchange.ts';
+import { FriendsUI } from './friends.ts';
+import './social.css';
+
+/** 지금 맵 화면(WorldScene)이 소셜 화면에 빌려 주는 것 */
+export interface SocialHost {
+  room: Room;
+  /** 머리 위 말풍선 */
+  bubble(session: string, text: string): void;
+  /** 머리 위 이모트 */
+  emote(session: string, id: EmoteId): void;
+  /** 친구 농장으로 이동 */
+  visitFarm(friend: FriendInfo): void;
+  /** 내 가방·골드·고른 툴바 칸 */
+  mine(): { slots: (Slot | null)[]; gold: number; selected: number };
+  /** /time 같은 개발 명령 */
+  dev(command: string): void;
+}
+
+export class SocialUI {
+  readonly chat: ChatUI;
+  private friends: FriendsUI;
+  private exchange: ExchangeUI;
+  private host: SocialHost | null = null;
+  private menu: HTMLElement | null = null;
+
+  constructor() {
+    this.chat = new ChatUI({
+      send: (m) => this.send(MESSAGE.chat, m satisfies ChatSendMessage),
+      emote: (id) => this.send(MESSAGE.emote, { id }),
+      dev: (command) => this.host?.dev(command),
+      toggleFriends: () => this.friends.toggle(),
+    });
+    this.friends = new FriendsUI({
+      refresh: () => this.send(MESSAGE.friends),
+      add: (name) => this.send(MESSAGE.friendAdd, { name }),
+      remove: (characterId) => this.send(MESSAGE.friendRemove, { characterId }),
+      whisper: (name) => this.chat.startWhisper(name),
+      visit: (f) => {
+        this.friends.close();
+        this.host?.visitFarm(f);
+      },
+    });
+    this.exchange = new ExchangeUI({
+      offer: (o: TradeOffer) => this.send(MESSAGE.tradeOffer, o),
+      confirm: () => this.send(MESSAGE.tradeConfirm),
+      cancel: () => this.send(MESSAGE.tradeCancel),
+      answer: (from, accept) => this.send(MESSAGE.tradeAnswer, { from, accept }),
+      mine: () => this.host?.mine() ?? { slots: [], gold: 0 },
+    });
+    window.addEventListener('pointerdown', this.onOutside, true);
+    window.addEventListener('keydown', this.onEsc);
+  }
+
+  /** 맵에 들어감: 이 룸의 소셜 메시지를 받기 시작 */
+  attach(host: SocialHost) {
+    this.host = host;
+    const room = host.room;
+    room.onMessage(MESSAGE.chat, (m: ChatMessage) => {
+      this.chat.add(m);
+      if (m.channel === 'near' && m.session) host.bubble(m.session, m.text);
+    });
+    room.onMessage(MESSAGE.emote, (m: EmoteMessage) => host.emote(m.session, m.id));
+    room.onMessage(MESSAGE.friends, (m: FriendsMessage) => this.friends.set(m.friends));
+    room.onMessage(MESSAGE.tradeInvite, (m: TradeInviteMessage) =>
+      this.exchange.showInvite(m.from, m.name),
+    );
+    room.onMessage(MESSAGE.tradeState, (m: TradeStateMessage) => this.exchange.set(m));
+    room.onMessage(MESSAGE.tradeClosed, (m: TradeClosedMessage) => {
+      this.exchange.close();
+      this.chat.system(m.reason);
+    });
+    if (this.friends.open) room.send(MESSAGE.friends);
+  }
+
+  /** 맵을 떠남 (거래는 서버가 취소함) */
+  detach(room: Room) {
+    if (this.host?.room !== room) return;
+    this.host = null;
+    this.exchange.close();
+    this.closeMenu();
+  }
+
+  /** 가방이 바뀜 → 거래 창의 고를 수 있는 목록 갱신 */
+  inventoryChanged() {
+    this.exchange.refresh();
+  }
+
+  /** 다른 플레이어를 누름 → 화면 좌표 (x, y)에 메뉴 */
+  openPlayerMenu(session: string, name: string, x: number, y: number) {
+    this.closeMenu();
+    const host = this.host;
+    if (!host) return;
+    const menu = document.createElement('div');
+    menu.className = 'player-menu';
+    const title = document.createElement('strong');
+    title.textContent = name;
+    menu.append(title);
+    const item = (text: string, action: () => void) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'social-btn';
+      b.textContent = text;
+      b.addEventListener('click', () => {
+        this.closeMenu();
+        action();
+      });
+      menu.append(b);
+    };
+    item('귓속말', () => this.chat.startWhisper(name));
+    item('친구 추가', () => this.send(MESSAGE.friendAdd, { name }));
+    item('거래 신청', () => this.send(MESSAGE.tradeRequest, { target: session }));
+    const { slots, selected } = host.mine();
+    const slot = slots[selected];
+    const def = itemById(slot?.itemId);
+    if (slot && def && def.kind !== 'tool') {
+      const gift = (quantity: number) =>
+        this.send(MESSAGE.gift, {
+          req: crypto.randomUUID(),
+          target: session,
+          slot: selected,
+          quantity,
+        } satisfies GiftMessage);
+      item(`선물: ${def.name} 1개`, () => gift(1));
+      if (slot.quantity > 1)
+        item(`선물: ${def.name} 전부 (${slot.quantity}개)`, () => gift(slot.quantity));
+    } else {
+      const hint = document.createElement('div');
+      hint.className = 'friends-help';
+      hint.textContent = '선물하려면 툴바에서 줄 물건을 고르세요.';
+      menu.append(hint);
+    }
+    document.body.append(menu);
+    // 화면 밖으로 나가지 않게
+    const w = menu.offsetWidth;
+    const h = menu.offsetHeight;
+    menu.style.left = `${Math.max(8, Math.min(x, innerWidth - w - 8))}px`;
+    menu.style.top = `${Math.max(8, Math.min(y, innerHeight - h - 8))}px`;
+    this.menu = menu;
+  }
+
+  private closeMenu() {
+    this.menu?.remove();
+    this.menu = null;
+  }
+
+  private onOutside = (e: PointerEvent) => {
+    if (this.menu && !this.menu.contains(e.target as Node)) this.closeMenu();
+  };
+
+  private onEsc = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return;
+    this.closeMenu();
+    if (this.friends.open) this.friends.close();
+  };
+
+  private send(type: string, message?: unknown) {
+    this.host?.room.send(type, message);
+  }
+}

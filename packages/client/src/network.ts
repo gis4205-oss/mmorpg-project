@@ -20,10 +20,15 @@ export async function joinMap(
   session: SessionInfo,
   map: MapId,
   from?: MapId,
+  /** farm: 들어갈 농장 주인 (없으면 내 농장) */
+  owner?: string,
 ): Promise<MapConnection> {
   sdk ??= new Client(gameServerUrl());
   sdk.auth.token = session.token;
-  const options: JoinOptions = { from, owner: map === 'farm' ? session.accountId : undefined };
+  const options: JoinOptions = {
+    from,
+    owner: map === 'farm' ? (owner ?? session.accountId) : undefined,
+  };
   const room = await sdk.joinOrCreate(map, options);
   // 서버가 입장 직후 보낸 메시지는 핸들러 등록 전에 버려질 수 있어서, 준비된 뒤 hello → welcome
   const welcome = await new Promise<WelcomeMessage>((resolve, reject) => {
