@@ -1,0 +1,125 @@
+{
+  "$comment": "작물 12종 (docs/GAME_DATA.md 3장). growDays = 심고 나서 물 준 날 수, regrowDays = 다 자란 뒤 다시 열리는 주기(없으면 0)",
+  "crops": [
+    {
+      "id": "spinach",
+      "name": "시금치",
+      "season": "spring",
+      "seedPrice": 20,
+      "growDays": 3,
+      "regrowDays": 0,
+      "sellPrice": 35,
+      "xp": 9
+    },
+    {
+      "id": "potato",
+      "name": "감자",
+      "season": "spring",
+      "seedPrice": 40,
+      "growDays": 5,
+      "regrowDays": 0,
+      "sellPrice": 80,
+      "xp": 15
+    },
+    {
+      "id": "strawberry",
+      "name": "딸기",
+      "season": "spring",
+      "seedPrice": 80,
+      "growDays": 7,
+      "regrowDays": 3,
+      "sellPrice": 45,
+      "xp": 7
+    },
+    {
+      "id": "tomato",
+      "name": "토마토",
+      "season": "summer",
+      "seedPrice": 50,
+      "growDays": 5,
+      "regrowDays": 3,
+      "sellPrice": 35,
+      "xp": 5
+    },
+    {
+      "id": "corn",
+      "name": "옥수수",
+      "season": "summer",
+      "seedPrice": 60,
+      "growDays": 6,
+      "regrowDays": 4,
+      "sellPrice": 55,
+      "xp": 6
+    },
+    {
+      "id": "watermelon",
+      "name": "수박",
+      "season": "summer",
+      "seedPrice": 100,
+      "growDays": 9,
+      "regrowDays": 0,
+      "sellPrice": 220,
+      "xp": 27
+    },
+    {
+      "id": "carrot",
+      "name": "당근",
+      "season": "autumn",
+      "seedPrice": 30,
+      "growDays": 4,
+      "regrowDays": 0,
+      "sellPrice": 60,
+      "xp": 12
+    },
+    {
+      "id": "sweet_potato",
+      "name": "고구마",
+      "season": "autumn",
+      "seedPrice": 50,
+      "growDays": 6,
+      "regrowDays": 0,
+      "sellPrice": 110,
+      "xp": 18
+    },
+    {
+      "id": "pumpkin",
+      "name": "호박",
+      "season": "autumn",
+      "seedPrice": 120,
+      "growDays": 10,
+      "regrowDays": 0,
+      "sellPrice": 260,
+      "xp": 30
+    },
+    {
+      "id": "winter_radish",
+      "name": "겨울무",
+      "season": "winter",
+      "seedPrice": 30,
+      "growDays": 4,
+      "regrowDays": 0,
+      "sellPrice": 65,
+      "xp": 12
+    },
+    {
+      "id": "napa_cabbage",
+      "name": "배추",
+      "season": "winter",
+      "seedPrice": 40,
+      "growDays": 5,
+      "regrowDays": 0,
+      "sellPrice": 90,
+      "xp": 15
+    },
+    {
+      "id": "broccoli",
+      "name": "브로콜리",
+      "season": "winter",
+      "seedPrice": 55,
+      "growDays": 7,
+      "regrowDays": 0,
+      "sellPrice": 130,
+      "xp": 21
+    }
+  ]
+}

@@ -419,7 +419,219 @@ LOOKS.forEach((look, li) => {
 for (let r = 0; r < 4 * LOOKS.length; r++)
   for (let c = 0; c < 4; c++) player.outline(c * S, r * S, S, S, P.eye);
 
+// ── 농사: crops.png (16×16, 4열) ───────────────────────
+// 0줄: 갈아 둔 흙(마름), 갈아 둔 흙(젖음), 시든 덩굴
+// 1~12줄: 작물 (packages/shared/data/crops.json 순서), 열 = 씨앗·새싹·자라는 중·다 자람
+const CROP_ART = [
+  { id: 'spinach', shape: 'leafy', fruit: '#3f8f3a', light: '#62b04f' },
+  { id: 'potato', shape: 'root', fruit: '#c9a06a', light: '#e0bf8a' },
+  { id: 'strawberry', shape: 'berry', fruit: '#e0443c', light: '#ff7a6e' },
+  { id: 'tomato', shape: 'round', fruit: '#e04a3a', light: '#ff8068' },
+  { id: 'corn', shape: 'tall', fruit: '#f2cf4a', light: '#ffe68a' },
+  { id: 'watermelon', shape: 'big', fruit: '#3f8f45', light: '#7cc46c' },
+  { id: 'carrot', shape: 'root', fruit: '#ee8a2c', light: '#ffb060' },
+  { id: 'sweet_potato', shape: 'root', fruit: '#a0507a', light: '#c8789e' },
+  { id: 'pumpkin', shape: 'big', fruit: '#e8862a', light: '#ffae58' },
+  { id: 'winter_radish', shape: 'root', fruit: '#f2efe6', light: '#ffffff' },
+  { id: 'napa_cabbage', shape: 'leafy', fruit: '#b8dc8a', light: '#e2f4c0' },
+  { id: 'broccoli', shape: 'round', fruit: '#4f8f3e', light: '#78b85c' },
+];
+const crops = new Pixels(S * 4, S * (CROP_ART.length + 1));
+const cell = (col, row, draw, seed = row * 4 + col) => {
+  const p = new Pixels(S, S);
+  draw(p, rng(seed + 900));
+  crops.blit(p, col * S, row * S);
+};
+const tilled = (wet) => (p, rand) => {
+  const base = wet ? '#5e3b26' : '#8c5d3f';
+  const dark = wet ? '#4a2d1c' : '#734a31';
+  p.rect(1, 1, 14, 14, base);
+  for (const y of [3, 7, 11]) p.rect(2, y, 12, 2, dark);
+  for (let n = 0; n < 8; n++)
+    p.set(2 + Math.floor(rand() * 12), 2 + Math.floor(rand() * 12), wet ? '#6e4a33' : '#a0704c');
+};
+cell(0, 0, tilled(false));
+cell(1, 0, tilled(true));
+cell(2, 0, (p) => {
+  for (const [x, y] of [
+    [4, 12],
+    [7, 8],
+    [10, 11],
+    [6, 13],
+    [11, 7],
+    [5, 9],
+  ])
+    p.rect(x, y, 2, 2, '#8a6a3c');
+  p.rect(7, 6, 1, 8, '#6a5030');
+  p.rect(4, 10, 8, 1, '#6a5030');
+  p.set(9, 5, '#9a7a48');
+});
+const leaf = '#4f9a3f';
+const leafDark = '#3a7a2e';
+CROP_ART.forEach((c, i) => {
+  const row = i + 1;
+  // 씨앗
+  cell(0, row, (p) => {
+    for (const [x, y] of [
+      [6, 10],
+      [9, 9],
+      [8, 12],
+    ])
+      p.rect(x, y, 2, 1, '#4a3020');
+  });
+  // 새싹
+  cell(1, row, (p) => {
+    p.rect(7, 9, 2, 4, leafDark);
+    p.rect(5, 8, 3, 2, leaf);
+    p.rect(8, 7, 3, 2, leaf);
+  });
+  // 자라는 중
+  cell(2, row, (p) => {
+    p.rect(7, 6, 2, 7, leafDark);
+    p.circle(5, 8, 2.5, leaf);
+    p.circle(11, 7, 2.5, leaf);
+    p.circle(8, 5, 2, leaf);
+  });
+  // 다 자람
+  cell(3, row, (p) => {
+    switch (c.shape) {
+      case 'leafy':
+        p.circle(8, 9, 6, leafDark);
+        p.circle(8, 8.5, 5, c.fruit);
+        p.circle(6, 7, 2, c.light);
+        p.rect(7, 5, 2, 7, leafDark);
+        break;
+      case 'root':
+        p.rect(6, 3, 1, 5, leaf);
+        p.rect(9, 3, 1, 5, leaf);
+        p.circle(8, 4, 2, leaf);
+        p.circle(8, 11, 3.5, c.fruit);
+        p.rect(6, 9, 2, 1, c.light);
+        break;
+      case 'berry':
+        p.circle(8, 8, 5.5, leaf);
+        for (const [x, y] of [
+          [5, 9],
+          [10, 7],
+          [8, 11],
+        ]) {
+          p.circle(x, y, 1.8, c.fruit);
+          p.set(x - 1, y - 1, c.light);
+        }
+        break;
+      case 'round':
+        p.rect(7, 2, 2, 12, '#7a5236');
+        p.circle(8, 6, 4, leaf);
+        p.circle(5, 10, 2.5, c.fruit);
+        p.circle(11, 9, 2.5, c.fruit);
+        p.set(4, 9, c.light);
+        p.set(10, 8, c.light);
+        break;
+      case 'tall':
+        p.rect(7, 1, 2, 14, leafDark);
+        p.rect(4, 6, 3, 2, leaf);
+        p.rect(9, 9, 3, 2, leaf);
+        p.rect(9, 3, 3, 5, c.fruit);
+        p.rect(10, 4, 1, 3, c.light);
+        break;
+      case 'big':
+        p.rect(3, 6, 10, 1, leaf);
+        p.circle(8, 10, 5, c.fruit);
+        p.circle(6.5, 8.5, 2, c.light);
+        for (const x of [5, 8, 11]) p.rect(x, 6, 1, 8, leafDark);
+        break;
+    }
+  });
+});
+
+// ── 화면 아이콘: ui.png (16×16, 8열) 괭이·물뿌리개·씨앗·낫·맑음·비·바람·기력 ──
+const ui = new Pixels(S * 8, S);
+const icon = (col, draw) => {
+  const p = new Pixels(S, S);
+  draw(p);
+  p.outline(0, 0, S, S, '#1b2430');
+  ui.blit(p, col * S, 0);
+};
+icon(0, (p) => {
+  p.rect(7, 4, 2, 11, C.wood);
+  p.rect(3, 2, 8, 3, '#9aa3ad');
+  p.rect(3, 2, 2, 5, '#9aa3ad');
+});
+icon(1, (p) => {
+  p.rect(4, 7, 8, 6, '#6fa8dc');
+  p.rect(4, 7, 8, 1, '#9fd0f0');
+  p.rect(12, 8, 3, 1, '#6fa8dc');
+  p.rect(14, 6, 1, 2, '#6fa8dc');
+  p.rect(6, 4, 4, 1, '#4f86b8');
+  p.rect(5, 5, 1, 2, '#4f86b8');
+  p.rect(10, 5, 1, 2, '#4f86b8');
+});
+icon(2, (p) => {
+  p.rect(4, 5, 8, 9, '#cfa86a');
+  p.rect(5, 3, 6, 2, '#b08850');
+  p.rect(6, 8, 4, 3, '#7a5236');
+  p.set(7, 9, '#4f9a3f');
+  p.set(8, 8, '#4f9a3f');
+});
+icon(3, (p) => {
+  p.rect(7, 8, 2, 7, C.wood);
+  p.rect(4, 3, 7, 2, '#c8ccd2');
+  p.rect(3, 4, 2, 3, '#c8ccd2');
+  p.rect(10, 5, 2, 3, '#c8ccd2');
+});
+icon(4, (p) => {
+  p.circle(8, 8, 4, '#ffd24a');
+  for (const [x, y] of [
+    [8, 1],
+    [8, 14],
+    [1, 8],
+    [14, 8],
+    [3, 3],
+    [12, 3],
+    [3, 12],
+    [12, 12],
+  ])
+    p.rect(x, y, 1, 1, '#ffd24a');
+});
+icon(5, (p) => {
+  p.circle(6, 6, 3, '#dfe6ee');
+  p.circle(10, 6, 3.5, '#dfe6ee');
+  p.rect(4, 6, 9, 3, '#dfe6ee');
+  for (const [x, y] of [
+    [5, 11],
+    [8, 12],
+    [11, 11],
+    [6, 14],
+    [10, 14],
+  ])
+    p.rect(x, y, 1, 2, '#6fb0e0');
+});
+icon(6, (p) => {
+  for (const [y, w] of [
+    [4, 9],
+    [8, 12],
+    [12, 7],
+  ])
+    p.rect(2, y, w, 1, '#dfe6ee');
+  p.rect(11, 3, 2, 1, '#dfe6ee');
+  p.rect(14, 7, 1, 1, '#dfe6ee');
+});
+icon(7, (p) => {
+  for (const [x, y, w] of [
+    [8, 2, 3],
+    [7, 4, 3],
+    [6, 6, 3],
+    [5, 8, 6],
+    [8, 10, 3],
+    [7, 12, 3],
+    [6, 14, 2],
+  ])
+    p.rect(x, y, w, 2, '#ffd24a');
+});
+
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, 'tiles.png'), sheet.toPng());
 writeFileSync(join(OUT, 'player.png'), player.toPng());
-console.log(`tiles.png (${sheet.w}×${sheet.h}), player.png (${player.w}×${player.h}) → ${OUT}`);
+writeFileSync(join(OUT, 'crops.png'), crops.toPng());
+writeFileSync(join(OUT, 'ui.png'), ui.toPng());
+console.log(`tiles.png, player.png, crops.png (${crops.w}×${crops.h}), ui.png → ${OUT}`);

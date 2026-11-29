@@ -6,27 +6,37 @@ import {
   MESSAGE,
   PROTOCOL_VERSION,
   TICK_MS,
+  TILE_SIZE,
+  TOOL_COOLDOWN_MS,
   VIEW_HEIGHT,
   VIEW_WIDTH,
   arrivalTile,
   decodeInput,
   encodeInput,
+  inToolRange,
   mapInfo,
   pixelZoom,
   portalAt,
   stepMove,
   tileCenter,
+  toGameTime,
+  walkSpeedFor,
+  type ClockMessage,
   type Facing,
   type MapId,
   type MapInfo,
   type MoveInput,
   type MoveMessage,
+  type NoticeMessage,
   type SessionInfo,
+  type UseToolMessage,
   type Vec,
 } from '@mmo/shared';
 import { DIRECTIONS, idleFrame, walkAnim } from './PreloadScene.ts';
 import { joinMap, type MapConnection, type NetStatus } from '../network.ts';
 import { logout, showMessage } from '../ui/auth.ts';
+import { FarmView, type FarmTileState } from '../world/farmView.ts';
+import { ToolBelt } from '../world/tools.ts';
 
 export interface WorldData {
   map: MapId;
@@ -44,6 +54,20 @@ interface PlayerState {
   facing: string;
   moving: boolean;
   seq: number;
+  energy: number;
+  water: number;
+}
+
+/** HUD가 읽는 내 상태 (registry 'me') */
+export interface MeStatus {
+  energy: number;
+  water: number;
+}
+
+/** HUD가 읽는 오늘 날짜·날씨 (registry 'world') */
+export interface WorldStatus {
+  day: number;
+  weather: string;
 }
 
 /** 스프라이트 중심은 발 위치보다 5.5px 위 (16px 그림의 발밑 상자 중심) */
@@ -71,10 +95,13 @@ interface Remote {
 }
 
 /** 이 화면에서 쓰는 상태 콜백만 (서버 스키마 클래스를 클라이언트에 두지 않으려고) */
-interface PlayerCallbacks {
+interface StateCallbacks {
   onAdd(prop: 'players', cb: (p: PlayerState, id: string) => void): () => void;
+  onAdd(prop: 'tiles', cb: (t: FarmTileState, key: string) => void): () => void;
   onRemove(prop: 'players', cb: (p: PlayerState, id: string) => void): () => void;
-  onChange(instance: PlayerState, cb: () => void): () => void;
+  onRemove(prop: 'tiles', cb: (t: FarmTileState, key: string) => void): () => void;
+  onChange(instance: PlayerState | FarmTileState, cb: () => void): () => void;
+  listen(prop: 'day' | 'weather', cb: () => void, immediate?: boolean): () => void;
 }
 
 const asFacing = (v: string): Facing =>
@@ -93,7 +120,13 @@ export class WorldScene extends Phaser.Scene {
   private facing: Facing = 'down';
   private moving = false;
   private look = 0;
+  private energy = 150;
   private session!: SessionInfo;
+  // 농장
+  private farmView!: FarmView;
+  private tools!: ToolBelt;
+  private target!: Phaser.GameObjects.Rectangle;
+  private lastToolAt = 0;
   private lastBits = 0;
   private seq = 0;
   private pending: MoveMessage[] = [];
@@ -165,6 +198,39 @@ export class WorldScene extends Phaser.Scene {
       d: K.D,
     }) as Record<KeyName, Phaser.Input.Keyboard.Key>;
 
+    // 농장: 칸 그리기, 도구 (1~4 고르기, 스페이스 = 바라보는 칸, 클릭 = 그 칸)
+    this.farmView = new FarmView(this);
+    this.tools = new ToolBelt(() => this.gameTime().season);
+    this.target = this.add
+      .rectangle(0, 0, TILE_SIZE, TILE_SIZE)
+      .setStrokeStyle(1, 0xffffff, 0.8)
+      .setDepth(0.4)
+      .setVisible(false);
+    this.registry.set('hotbar', this.tools.state());
+    const kb = this.input.keyboard!;
+    const toolKeys = ['ONE', 'TWO', 'THREE', 'FOUR'];
+    toolKeys.forEach((name, i) => {
+      kb.on('keydown-' + name, () => {
+        this.tools.select(i);
+        this.registry.set('hotbar', this.tools.state());
+      });
+    });
+    kb.on('keydown-SPACE', () => {
+      const t = this.facingTile();
+      this.useTool(t.x, t.y);
+    });
+    this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
+      if (!pointer.leftButtonDown()) return;
+      const w = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+      this.useTool(Math.floor(w.x / TILE_SIZE), Math.floor(w.y / TILE_SIZE));
+    });
+    // HUD의 개발 명령 입력창에서 보낸 명령
+    const onDev = (command: string) => this.room?.send(MESSAGE.dev, { command });
+    this.game.events.on('dev-command', onDev);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
+      this.game.events.off('dev-command', onDev),
+    );
+
     const cam = this.cameras.main;
     cam.setBounds(0, 0, this.info.widthPx, this.info.heightPx);
     cam.startFollow(this.sprite, true);
@@ -209,6 +275,7 @@ export class WorldScene extends Phaser.Scene {
     this.animate(this.sprite, this.look, this.facing, this.moving);
 
     this.renderRemotes(performance.now() - INTERP_DELAY_MS);
+    this.updateTarget();
   }
 
   private fixedTick() {
@@ -217,7 +284,13 @@ export class WorldScene extends Phaser.Scene {
     this.prev = { ...this.curr };
     // 키를 누르고 있을 때와, 손을 뗀 첫 틱(멈춤을 알리려고)만 계산·전송
     if (bits !== 0 || this.lastBits !== 0) {
-      const r = stepMove(this.info.grid, this.curr, input, TICK_MS / 1000);
+      const r = stepMove(
+        this.info.grid,
+        this.curr,
+        input,
+        TICK_MS / 1000,
+        walkSpeedFor(this.energy),
+      );
       this.curr = { x: r.x, y: r.y };
       if (r.facing) this.facing = r.facing;
       this.moving = r.moving;
@@ -264,7 +337,8 @@ export class WorldScene extends Phaser.Scene {
     this.setNet({ state: 'online', db: welcome.db });
 
     const me = room.sessionId;
-    const $ = Callbacks.get(room) as unknown as PlayerCallbacks;
+    const $ = Callbacks.get(room) as unknown as StateCallbacks;
+    const state = room.state as { day: number; weather: string };
     $.onAdd('players', (p: PlayerState, id: string) => {
       if (id === me) {
         // 처음 받은 위치로 바로 옮김 (로그인하면 저장된 위치에서 시작)
@@ -272,6 +346,7 @@ export class WorldScene extends Phaser.Scene {
         this.curr = { x: p.x, y: p.y };
         this.facing = asFacing(p.facing);
         this.look = p.look;
+        this.updateMe(p);
         $.onChange(p, () => this.reconcile(p));
         this.showSelf();
       } else {
@@ -283,6 +358,24 @@ export class WorldScene extends Phaser.Scene {
     $.onRemove('players', (_p: PlayerState, id: string) => {
       this.removeRemote(id);
       this.setNet({ players: this.remotes.size + 1 });
+    });
+    $.onAdd('tiles', (t: FarmTileState) => {
+      this.farmView.set(t);
+      $.onChange(t, () => this.farmView.set(t));
+    });
+    $.onRemove('tiles', (t: FarmTileState) => this.farmView.remove(t.x, t.y));
+    const onWorld = () => {
+      this.registry.set('world', { day: state.day, weather: state.weather } satisfies WorldStatus);
+      this.registry.set('hotbar', this.tools.state());
+    };
+    $.listen('day', onWorld, true);
+    $.listen('weather', onWorld, true);
+    room.onMessage(MESSAGE.notice, (n: NoticeMessage) => this.game.events.emit('notice', n));
+    room.onMessage(MESSAGE.clock, (c: ClockMessage) => {
+      this.registry.set('clock', {
+        worldEpochMs: welcome.worldEpochMs,
+        clockOffsetMs: c.serverTimeMs - Date.now(),
+      });
     });
     room.onLeave((code: number) => {
       if (this.room !== room) return;
@@ -298,6 +391,66 @@ export class WorldScene extends Phaser.Scene {
     });
   }
 
+  private updateMe(p: PlayerState) {
+    this.energy = p.energy;
+    const prev = this.registry.get('me') as MeStatus | undefined;
+    if (prev?.energy !== p.energy || prev?.water !== p.water) {
+      this.registry.set('me', { energy: p.energy, water: p.water } satisfies MeStatus);
+    }
+  }
+
+  private gameTime() {
+    const clock = this.registry.get('clock') as
+      { worldEpochMs: number; clockOffsetMs: number } | undefined;
+    return toGameTime(Date.now() + (clock?.clockOffsetMs ?? 0), clock?.worldEpochMs ?? Date.now());
+  }
+
+  /** 내 발이 있는 칸 */
+  private myTile() {
+    return { x: Math.floor(this.curr.x / TILE_SIZE), y: Math.floor(this.curr.y / TILE_SIZE) };
+  }
+
+  /** 바라보는 방향 바로 앞 칸 */
+  private facingTile() {
+    const t = this.myTile();
+    const d = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] }[this.facing];
+    return { x: t.x + d[0]!, y: t.y + d[1]! };
+  }
+
+  /** 농장에서 바라보는 칸을 테두리로 표시 */
+  private updateTarget() {
+    const show = this.mapId === 'farm' && this.ready && !this.leaving;
+    this.target.setVisible(show);
+    if (!show) return;
+    const t = this.facingTile();
+    this.target.setPosition(t.x * TILE_SIZE + TILE_SIZE / 2, t.y * TILE_SIZE + TILE_SIZE / 2);
+  }
+
+  /** 도구 사용 요청. 결과(칸·기력)는 서버 상태로 돌아옴 */
+  private useTool(x: number, y: number) {
+    if (!this.room || this.leaving || this.mapId !== 'farm') return;
+    const now = performance.now();
+    if (now - this.lastToolAt < TOOL_COOLDOWN_MS) return;
+    const me = this.myTile();
+    if (!inToolRange(me.x, me.y, x, y)) {
+      const notice: NoticeMessage = { text: '너무 멀어요. 2칸 안으로 다가가세요.', kind: 'error' };
+      this.game.events.emit('notice', notice);
+      return;
+    }
+    this.lastToolAt = now;
+    const hotbar = this.tools.state();
+    const msg: UseToolMessage = { tool: hotbar.tool, x, y };
+    if (hotbar.tool === 'seed') msg.crop = hotbar.crop;
+    this.room.send(MESSAGE.useTool, msg);
+    // 도구를 쓰는 쪽을 바라보게
+    const dx = x - me.x;
+    const dy = y - me.y;
+    if (dx !== 0 || dy !== 0) {
+      this.facing =
+        Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
+    }
+  }
+
   private showSelf() {
     this.sprite.setVisible(true);
     this.label.setVisible(true);
@@ -309,10 +462,17 @@ export class WorldScene extends Phaser.Scene {
    * 예측이 맞았다면 차이 0. 틀렸으면(서버가 막았거나 입력을 버림) 서버 쪽으로 맞춤.
    */
   private reconcile(p: PlayerState) {
+    this.updateMe(p);
     this.pending = this.pending.filter((m) => m.seq > p.seq);
     let pos: Vec = { x: p.x, y: p.y };
     for (const m of this.pending)
-      pos = stepMove(this.info.grid, pos, decodeInput(m.input), TICK_MS / 1000);
+      pos = stepMove(
+        this.info.grid,
+        pos,
+        decodeInput(m.input),
+        TICK_MS / 1000,
+        walkSpeedFor(this.energy),
+      );
     const err = Math.hypot(pos.x - this.curr.x, pos.y - this.curr.y);
     if (err < 0.01) return;
     if (err > SNAP_DISTANCE) this.prev = { ...pos };

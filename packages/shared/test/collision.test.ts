@@ -86,3 +86,12 @@ describe('실제 맵', () => {
     expect(portalAt(town.portals, p)?.targetMap).toBe('farm');
   });
 });
+
+describe('바닥 타일', () => {
+  it('농장 경작지는 SOIL, 연못은 WATER', async () => {
+    const { groundAt, TILE_GID } = await import('../src/world/collision.ts');
+    expect(groundAt('farm', 20, 20)).toBe(TILE_GID.SOIL);
+    expect(groundAt('farm', 33, 22)).toBe(TILE_GID.WATER);
+    expect(groundAt('farm', 999, 0)).toBe(0);
+  });
+});

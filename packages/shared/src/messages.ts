@@ -1,4 +1,5 @@
 import type { MapId } from './constants.ts';
+import type { Tool } from './farm.ts';
 import type { GameTime } from './gameClock.ts';
 
 /**
@@ -13,7 +14,37 @@ export const MESSAGE = {
   welcome: 'welcome',
   /** 클라이언트 → 서버: 이동 입력 (MoveMessage). 위치는 보내지 않음 — 서버가 계산 */
   move: 'move',
+  /** 클라이언트 → 서버: 도구 사용 (UseToolMessage) */
+  useTool: 'useTool',
+  /** 클라이언트 → 서버: 개발용 명령 (/time 등). 운영 서버에서는 무시 */
+  dev: 'dev',
+  /** 서버 → 클라이언트: 화면 알림 (NoticeMessage) */
+  notice: 'notice',
+  /** 서버 → 클라이언트: 서버 시계가 바뀜 (개발 명령). ClockMessage */
+  clock: 'clock',
 } as const;
+
+export interface UseToolMessage {
+  tool: Tool;
+  /** 대상 타일 좌표 */
+  x: number;
+  y: number;
+  /** 씨앗일 때 심을 작물 id */
+  crop?: string;
+}
+
+export interface NoticeMessage {
+  text: string;
+  kind: 'info' | 'error' | 'harvest';
+}
+
+export interface ClockMessage {
+  serverTimeMs: number;
+}
+
+export interface DevCommandMessage {
+  command: string;
+}
 
 /**
  * Colyseus 룸 이름 = 맵 id. town은 모두가 같은 룸, farm은 owner마다 따로 (개인 농장).

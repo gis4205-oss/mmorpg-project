@@ -41,6 +41,9 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
       x: 100,
       y: 200,
       facing: 'down',
+      energy: 150,
+      energyDay: -1,
+      water: 40,
     });
     await expect(
       store.createCharacter({ ...c, accountId: a.id, name: 'other' + tag }),
@@ -58,14 +61,44 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
         x: 0,
         y: 0,
         facing: 'down',
+        energy: 150,
+        energyDay: -1,
+        water: 40,
       }),
     ).rejects.toMatchObject({ field: 'name' });
 
     await store.savePositions([
-      { characterId: c.id, currentMap: 'farm', x: 1.5, y: 2.5, facing: 'up' },
+      {
+        characterId: c.id,
+        currentMap: 'farm',
+        x: 1.5,
+        y: 2.5,
+        facing: 'up',
+        energy: 99,
+        energyDay: 7,
+        water: 12,
+      },
     ]);
     const saved = await store.findCharacterByAccount(a.id);
-    expect(saved).toMatchObject({ currentMap: 'farm', x: 1.5, y: 2.5, facing: 'up', look: 2 });
+    expect(saved).toMatchObject({
+      currentMap: 'farm',
+      x: 1.5,
+      y: 2.5,
+      facing: 'up',
+      look: 2,
+      energy: 99,
+      energyDay: 7,
+      water: 12,
+    });
+
+    // 농장 칸: 통째로 저장하고 다시 읽기
+    const tiles = [
+      { x: 15, y: 19, crop: 'spinach', growth: 2, wateredDay: 6, withered: false, day: 7 },
+      { x: 16, y: 19, crop: null, growth: 0, wateredDay: -1, withered: false, day: 7 },
+    ];
+    await store.saveFarm(a.id, tiles);
+    await store.saveFarm(a.id, tiles.slice(0, 1));
+    expect(await store.loadFarm(a.id)).toEqual(tiles.slice(0, 1));
 
     await store.touchLogin(a.id);
     expect((await db!.account.findUnique({ where: { id: a.id } }))!.lastLoginAt).toBeInstanceOf(
