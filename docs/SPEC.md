@@ -299,8 +299,8 @@ Skill       (characterId, type[farming|foraging|fishing|cooking], level, xp)
 InventorySlot (characterId, slotIndex, itemId, quantity)
 FarmTile    (characterId, x, y, state, cropId, growthStage, wateredToday, plantedDay)
 Friendship  (characterId, friendId, createdAt)   ← M6 구현. 한쪽 방향: 주인이 손님을 추가하면 손님이 주인 농장 방문 가능
-TownProject (id, goalItemId, goalAmount, currentAmount, season, completedAt)
-Contribution(townProjectId, characterId, amount)
+TownProject (id, completedAt)                         ← M7 구현. 의뢰 내용은 shared/data/town_projects.json
+Contribution(projectId, characterId, goalIndex, amount) ← 진행률 = 합계 (따로 세지 않음)
 ```
 
 - 아이템·작물·레시피 같은 **정적 데이터는 DB가 아닌 `shared/` 패키지의 JSON/TS 파일**로 관리 (버전 관리 쉬움).
@@ -321,6 +321,8 @@ Contribution(townProjectId, characterId, amount)
 | C→S  | `tradeConfirm` / `tradeCancel`                | 확인(양쪽 확인 시 서버가 한 번에 교환)  |
 | S→C  | `tradeInvite` / `tradeState` / `tradeClosed`  | 거래 신청 받음·창 내용·끝남             |
 | C→S  | `gift`                                        | 선물 (요청 번호, 받는 사람, 칸, 개수)   |
+| C↔S  | `projects`                                    | 마을 의뢰 게시판 (진행률·내 기여·순위)  |
+| C→S  | `contribute`                                  | 기여 (요청 번호, 칸, 개수)              |
 | S→C  | (상태 동기화)                                 | 플레이어 위치·외형, 타일 상태, 오브젝트 |
 | S→C  | `inventoryUpdate`                             | 변경된 슬롯만                           |
 | S→C  | `clock`                                       | 게임 시각, 날짜, 계절, 날씨             |

@@ -1,11 +1,11 @@
-// 잡화점(사기·팔기)·출하함(넣기) 창 (HTML). 실제 판정은 서버, 여기서는 요청만 보냄
-import { itemById, shopStock, type Season } from '@mmo/shared';
+// 잡화점(사기·팔기)·출하함(넣기)·떠돌이 상인(할인 사기) 창 (HTML). 실제 판정은 서버, 여기서는 요청만 보냄
+import { MERCHANT_PRICE_RATE, itemById, shopStock, type Season } from '@mmo/shared';
 import { itemIcon, type InventoryUI } from './inventory.ts';
 
-export type TradeMode = 'shop' | 'bin';
+export type TradeMode = 'shop' | 'bin' | 'merchant';
 
 export interface TradeActions {
-  buy(itemId: string, quantity: number): void;
+  buy(itemId: string, quantity: number, merchant: boolean): void;
   sell(slot: number, quantity: number): void;
   ship(slot: number, quantity: number): void;
 }
@@ -52,24 +52,28 @@ export class TradePanel {
     const head = document.createElement('div');
     head.className = 'trade-head';
     const title = document.createElement('strong');
-    title.textContent = this.mode === 'shop' ? '잡화점' : '출하함';
+    title.textContent =
+      this.mode === 'shop' ? '잡화점' : this.mode === 'merchant' ? '떠돌이 상인' : '출하함';
     const gold = document.createElement('span');
     gold.textContent = `${this.inv.gold.toLocaleString()}G`;
     const x = button('닫기 (E)', () => this.close());
     head.append(title, gold, x);
     r.append(head);
 
-    if (this.mode === 'shop') {
-      r.append(section('이번 계절 씨앗'));
+    if (this.mode === 'shop' || this.mode === 'merchant') {
+      const merchant = this.mode === 'merchant';
+      r.append(section(merchant ? '이번 계절 씨앗 (주말 20% 할인)' : '이번 계절 씨앗'));
       for (const item of shopStock(this.season)) {
-        const price = item.buyPrice ?? 0;
+        const base = item.buyPrice ?? 0;
+        const price = merchant ? Math.ceil(base * MERCHANT_PRICE_RATE) : base;
         r.append(
-          row(item.id, `${item.name}`, `${price}G`, [
-            button('1개', () => this.actions.buy(item.id, 1), this.inv.gold < price),
-            button('5개', () => this.actions.buy(item.id, 5), this.inv.gold < price * 5),
+          row(item.id, `${item.name}`, merchant ? `${price}G (원래 ${base}G)` : `${price}G`, [
+            button('1개', () => this.actions.buy(item.id, 1, merchant), this.inv.gold < price),
+            button('5개', () => this.actions.buy(item.id, 5, merchant), this.inv.gold < price * 5),
           ]),
         );
       }
+      if (merchant) return;
     }
 
     r.append(section(this.mode === 'shop' ? '팔기 (바로 골드)' : '넣기 (내일 아침 06:00에 골드)'));

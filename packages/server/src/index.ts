@@ -31,7 +31,10 @@ const { server } = createGameServer({
   jwtSecret: config.jwtSecret,
   trustCloudflare: config.trustCloudflare,
   devCommands: config.devCommands,
+  projectScale: config.townProjectScale,
 });
+if (config.townProjectScale !== 1)
+  console.log(`[dev] town project goals × ${config.townProjectScale}`);
 if (config.devCommands) console.log('[dev] dev commands enabled (/time, /day, /season, /weather)');
 
 if (config.simulateLatencyMs > 0) {

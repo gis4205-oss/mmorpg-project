@@ -1,0 +1,48 @@
+{
+  "$comment": "마을 의뢰 4개 (docs/GAME_DATA.md 11장). 순서대로 하나씩 열림. goals: itemId(그 아이템) 또는 kind(그 종류 아무거나). unlock = 달성하면 켜지는 해금 이름. 의뢰 1은 M7에서 지금 기를 수 있는 작물로 조정 (나무·돌은 M8 채집에서 생김)",
+  "projects": [
+    {
+      "id": "market",
+      "name": "광장 장터 열기",
+      "description": "광장 동쪽 빈터에 장터를 엽니다. 어떤 작물이든 좋아요!",
+      "unlock": "market",
+      "unlockText": "광장 동쪽에 장터가 열리고, 주말(매주 6·7일째)마다 떠돌이 상인이 와서 이번 계절 씨앗을 20% 싸게 팔아요.",
+      "goals": [{ "kind": "crop", "label": "작물 (아무거나)", "amount": 300 }]
+    },
+    {
+      "id": "bridge",
+      "name": "숲 다리 수리",
+      "description": "바람숲의 끊어진 다리를 고쳐 깊은숲으로 가는 길을 엽니다.",
+      "unlock": "bridge",
+      "unlockText": "깊은숲에 들어갈 수 있어요.",
+      "goals": [
+        { "itemId": "wood", "label": "나무", "amount": 800 },
+        { "itemId": "stone", "label": "돌", "amount": 400 }
+      ]
+    },
+    {
+      "id": "flowers",
+      "name": "광장 꽃밭 가꾸기",
+      "description": "광장을 꽃으로 꾸밉니다.",
+      "unlock": "flowers",
+      "unlockText": "광장이 꽃으로 꾸며지고, 모든 플레이어의 기력 최대치가 10 늘어요.",
+      "goals": [
+        { "itemId": "wildflower", "label": "들꽃", "amount": 300 },
+        { "itemId": "wild_berry", "label": "산딸기", "amount": 200 },
+        { "itemId": "stone", "label": "돌", "amount": 200 }
+      ]
+    },
+    {
+      "id": "lighthouse",
+      "name": "등대 복구",
+      "description": "언덕 위 등대에 다시 불을 밝힙니다.",
+      "unlock": "lighthouse",
+      "unlockText": "등대에 불이 켜지고, 밤 낚시에 달빛가오리가 나타나요.",
+      "goals": [
+        { "itemId": "copper_ore", "label": "구리 광석", "amount": 300 },
+        { "itemId": "old_wood", "label": "고목", "amount": 100 },
+        { "kind": "fish", "label": "생선 (아무 종류)", "amount": 200 }
+      ]
+    }
+  ]
+}

@@ -10,6 +10,7 @@ import {
   TRADE_INVITE_MS,
   TRADE_RANGE,
   INTERACT_RANGE,
+  MERCHANT_PRICE_RATE,
   START_GOLD,
   START_ITEMS,
   STACK_MAX,
@@ -32,6 +33,7 @@ import {
   exchange,
   filterBadWords,
   isChatChannel,
+  isWeekend,
   isNear,
   validOffer,
   groundAt,
@@ -53,6 +55,7 @@ import {
   type BuyMessage,
   type ChatMessage,
   type ChatSendMessage,
+  type ContributeMessage,
   type DevCommandMessage,
   type EmoteMessage,
   type FriendAddMessage,
@@ -82,6 +85,7 @@ import {
 import type { TokenClaims, TokenService } from '../auth/token.ts';
 import type { SessionRegistry } from '../sessions.ts';
 import type { SocialHub } from '../social.ts';
+import type { TownBoard } from '../townBoard.ts';
 import type {
   CharacterRecord,
   Economy,
@@ -150,6 +154,7 @@ export interface ServerContext {
   sessions: SessionRegistry;
   clock: WorldClock;
   social: SocialHub;
+  board: TownBoard;
   /** /time 같은 개발 명령 허용 (운영에서는 false) */
   devCommands: boolean;
   /** 자동 저장 간격 (기본 30초) */
@@ -324,6 +329,16 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         this.closeTrade(client.sessionId, '상대가 거래를 취소했어요.'),
       );
       this.onMessage(MESSAGE.gift, (client, msg: unknown) => this.handleGift(client, msg));
+      // 마을 의뢰
+      this.onMessage(MESSAGE.projects, (client) => {
+        void ctx.board.ready.then(() => {
+          const sim = this.sims.get(client.sessionId);
+          if (sim) client.send(MESSAGE.projects, ctx.board.view(sim.characterId));
+        });
+      });
+      this.onMessage(MESSAGE.contribute, (client, msg: unknown) =>
+        this.handleContribute(client, msg),
+      );
       this.onMessage(MESSAGE.dev, (client, msg: unknown) => {
         if (!ctx.devCommands)
           return this.notice(client, '개발 서버에서만 쓸 수 있는 명령이에요.', 'error');
@@ -648,11 +663,20 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const m = (msg ?? {}) as Partial<BuyMessage>;
       if (!sim || !isReq(m.req) || !isQty(m.quantity) || typeof m.itemId !== 'string') return;
       if (this.seen(sim, m.req)) return;
-      if (!this.near(client, 'npc_shop'))
+      const merchant = m.shop === 'merchant';
+      if (merchant) {
+        // 떠돌이 상인: 장터를 연 뒤 주말에만, 이번 계절 씨앗을 할인
+        if (!ctx.board.isUnlocked('market') || !isWeekend(clock.time().day))
+          return this.notice(client, '떠돌이 상인은 장터가 열린 뒤 주말에만 와요.', 'error');
+        if (!this.near(client, 'npc_merchant'))
+          return this.notice(client, '떠돌이 상인 가까이에서 살 수 있어요.', 'error');
+      } else if (!this.near(client, 'npc_shop')) {
         return this.notice(client, '잡화점 주인 가까이에서 살 수 있어요.', 'error');
+      }
       const item = shopStock(clock.time().season).find((i) => i.id === m.itemId);
       if (!item?.buyPrice) return this.notice(client, '지금은 팔지 않는 물건이에요.', 'error');
-      const cost = item.buyPrice * m.quantity;
+      const unit = merchant ? Math.ceil(item.buyPrice * MERCHANT_PRICE_RATE) : item.buyPrice;
+      const cost = unit * m.quantity;
       if (sim.eco.gold < cost)
         return this.notice(client, `골드가 모자라요. (${cost}G 필요)`, 'error');
       const added = addItem(sim.eco.inventory, item.id, m.quantity);
@@ -661,7 +685,12 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       sim.eco.inventory = added.inventory;
       sim.eco.gold -= cost;
       void this.queueEconomySave(sim, [
-        { reason: 'buy', delta: -cost, balance: sim.eco.gold, detail: `${item.id} x${m.quantity}` },
+        {
+          reason: 'buy',
+          delta: -cost,
+          balance: sim.eco.gold,
+          detail: `${item.id} x${m.quantity}${merchant ? ' (상인)' : ''}`,
+        },
       ]);
       this.sendUpdate(sim, { slots: added.changed, gold: true });
       this.notice(client, `${item.name} ${m.quantity}개를 샀어요. (-${cost}G)`, 'info');
@@ -1150,6 +1179,65 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.sendUpdate(to, { slots: r.changedB });
       this.notice(client, `${to.name}님에게 ${what}을(를) 선물했어요.`, 'social');
       this.notice(to.client, `${sim.name}님이 ${what}을(를) 선물했어요!`, 'social');
+    }
+
+    // ── 마을 의뢰 ────────────────────────────────────────
+
+    /** 게시판지기 앞에서 기여: 남은 양까지만 받고, 판매가의 120%를 골드로 */
+    private handleContribute(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<ContributeMessage>;
+      if (!sim || !isReq(m.req) || !isSlotIndex(m.slot) || !isQty(m.quantity)) return;
+      if (this.seen(sim, m.req)) return;
+      if (!this.near(client, 'npc_board'))
+        return this.notice(client, '게시판지기 가까이에서 낼 수 있어요.', 'error');
+      const slot = sim.eco.inventory[m.slot];
+      const item = itemById(slot?.itemId);
+      if (!slot || !item) return this.notice(client, '낼 물건을 골라 주세요.', 'error');
+      const asked = Math.min(m.quantity, slot.quantity);
+      const r = ctx.board.contribute(sim.characterId, sim.name, item.id, asked);
+      if (!r.ok) return this.notice(client, r.reason, 'error');
+
+      const { plan, project } = r;
+      sim.eco.inventory = removeAt(sim.eco.inventory, m.slot, plan.accepted).inventory;
+      sim.eco.gold += plan.reward;
+      const logs: GoldLogEntry[] = [
+        {
+          reason: 'project',
+          delta: plan.reward,
+          balance: sim.eco.gold,
+          detail: `${project.id}: ${item.id} x${plan.accepted}`,
+        },
+      ];
+      // 기여 합계·골드·가방·달성 기록을 한 트랜잭션으로 (이 플레이어의 이전 저장 뒤에)
+      const economy = { characterId: sim.characterId, economy: structuredClone(sim.eco), logs };
+      sim.ecoDirty = false;
+      sim.saveChain = sim.saveChain
+        .then(() =>
+          ctx.store.saveContribution(
+            {
+              projectId: project.id,
+              characterId: sim.characterId,
+              goalIndex: plan.goalIndex,
+              add: plan.accepted,
+              completeProject: r.completed,
+            },
+            economy,
+          ),
+        )
+        .catch((err: unknown) => {
+          sim.ecoDirty = true;
+          console.error(`[save] 마을 의뢰 기여 ${sim.characterId} 저장 실패`, err);
+        });
+      this.sendUpdate(sim, { slots: [m.slot], gold: true });
+      const partial = plan.accepted < asked ? ` (남은 ${plan.accepted}개만 받았어요)` : '';
+      this.notice(
+        client,
+        `${item.name} ${plan.accepted}개를 냈어요. +${plan.reward}G${partial}`,
+        'harvest',
+      );
+      if (r.completed) ctx.board.announce(project);
+      ctx.board.broadcast();
     }
 
     // ── 저장 ─────────────────────────────────────────────

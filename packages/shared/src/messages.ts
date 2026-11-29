@@ -65,6 +65,12 @@ export const MESSAGE = {
   tradeClosed: 'tradeClosed',
   /** C→S: 같은 맵의 사람에게 선물 (GiftMessage) */
   gift: 'gift',
+
+  // ── 마을 의뢰 (M7) ──
+  /** 양방향: C→S 게시판 내용 요청(내용 없음), S→C ProjectsMessage (기여가 생기면 모두에게) */
+  projects: 'projects',
+  /** C→S: 게시판지기 앞에서 기여 (ContributeMessage) */
+  contribute: 'contribute',
 } as const;
 
 /** 고른 칸의 아이템(도구·씨앗)으로 대상 칸에 행동. 다 자란 작물은 무엇을 들고 있든 수확 */
@@ -89,6 +95,8 @@ export interface BuyMessage {
   req: string;
   itemId: string;
   quantity: number;
+  /** 떠돌이 상인에게서 살 때 (장터 해금 후 주말, 할인) */
+  shop?: 'merchant';
 }
 
 export interface SellMessage {
@@ -120,7 +128,7 @@ export interface InventoryUpdateMessage {
 
 export interface NoticeMessage {
   text: string;
-  kind: 'info' | 'error' | 'harvest' | 'social';
+  kind: 'info' | 'error' | 'harvest' | 'social' | 'town';
 }
 
 // ── 소셜 ────────────────────────────────────────────────
@@ -253,4 +261,43 @@ export interface WelcomeMessage {
   worldEpochMs: number;
   gameTime: GameTime;
   db: 'ok' | 'unavailable';
+}
+
+// ── 마을 의뢰 ───────────────────────────────────────────
+
+export interface ProjectGoalView {
+  label: string;
+  itemId?: string;
+  kind?: string;
+  amount: number;
+  current: number;
+  /** 이 재료를 지금 게임에서 구할 수 있는지 (나무·돌 등은 M8부터) */
+  available: boolean;
+}
+
+export interface ProjectView {
+  id: string;
+  name: string;
+  description: string;
+  unlockText: string;
+  goals: ProjectGoalView[];
+  completed: boolean;
+}
+
+export interface ProjectsMessage {
+  projects: ProjectView[];
+  /** 진행 중인 의뢰 id (모두 끝났으면 없음) */
+  activeId?: string;
+  /** 켜진 해금 (market, bridge, …) */
+  unlocks: string[];
+  /** 진행 중인 의뢰에 내가 낸 양 (목표 순서대로) */
+  mine: number[];
+  /** 진행 중인 의뢰 기여 순위 (많이 낸 순, 최대 5명) */
+  ranking: { name: string; amount: number }[];
+}
+
+export interface ContributeMessage {
+  req: string;
+  slot: number;
+  quantity: number;
 }

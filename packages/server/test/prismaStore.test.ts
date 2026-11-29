@@ -25,6 +25,7 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
 
   afterAll(async () => {
     await db!.account.deleteMany({ where: { id: { in: created } } });
+    await db!.townProject.deleteMany({ where: { id: { startsWith: `test_${tag}` } } });
     await db!.$disconnect();
   });
 
@@ -203,5 +204,43 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
       itemId: 'potato',
       quantity: 3,
     });
+  });
+
+  it('마을 의뢰: 기여를 더하고, 달성 기록과 함께 다시 읽기', async () => {
+    const acc = await store.createAccount(`p${tag}`, 'x');
+    created.push(acc.id);
+    const ch = await store.createCharacter({
+      accountId: acc.id,
+      name: `P${tag}`,
+      look: 0,
+      currentMap: 'town',
+      x: 0,
+      y: 0,
+      facing: 'down',
+      energy: 150,
+      energyDay: -1,
+      water: 40,
+    });
+    const projectId = `test_${tag}`;
+    const inventory = Array.from({ length: 24 }, () => null);
+    const economy = (gold: number) => ({
+      characterId: ch.id,
+      economy: { gold, inventoryReady: true, inventory, shipping: [] },
+      logs: [{ reason: 'project' as const, delta: 10, balance: gold }],
+    });
+    await store.saveContribution(
+      { projectId, characterId: ch.id, goalIndex: 0, add: 2 },
+      economy(10),
+    );
+    await store.saveContribution(
+      { projectId, characterId: ch.id, goalIndex: 0, add: 3, completeProject: true },
+      economy(20),
+    );
+    const rec = await store.loadTownProjects();
+    expect(rec.completed).toContain(projectId);
+    expect(rec.contributions.filter((c) => c.projectId === projectId)).toEqual([
+      { projectId, characterId: ch.id, name: ch.name, goalIndex: 0, amount: 5 },
+    ]);
+    expect((await store.loadEconomy(ch.id)).gold).toBe(20);
   });
 });

@@ -43,7 +43,7 @@ export interface ShippingRecord {
 }
 
 export interface GoldLogEntry {
-  reason: 'start' | 'buy' | 'sell' | 'ship' | 'trade' | 'gift';
+  reason: 'start' | 'buy' | 'sell' | 'ship' | 'trade' | 'gift' | 'project';
   delta: number;
   balance: number;
   detail?: string;
@@ -73,6 +73,31 @@ export interface FriendRecord {
   added: boolean;
   /** 상대가 나를 추가함 (상대 농장 방문 가능) */
   addedMe: boolean;
+}
+
+/** 마을 의뢰 기여 합계 한 줄 */
+export interface ContributionRecord {
+  projectId: string;
+  characterId: string;
+  /** 기여한 캐릭터 이름 (순위 표시) */
+  name: string;
+  goalIndex: number;
+  amount: number;
+}
+
+export interface TownProjectsRecord {
+  /** 달성한 의뢰 id */
+  completed: string[];
+  contributions: ContributionRecord[];
+}
+
+/** 기여 한 번: 이만큼 더함 (+ 이 기여로 달성했으면 completeProject) */
+export interface ContributionSave {
+  projectId: string;
+  characterId: string;
+  goalIndex: number;
+  add: number;
+  completeProject?: boolean;
 }
 
 /** 이미 있는 아이디·이름으로 만들려고 할 때 */
@@ -115,6 +140,10 @@ export interface Store {
   friendedBy(characterId: string): Promise<string[]>;
   /** 농장 방문 허락: 주인(계정)이 손님(계정)을 친구로 추가했는지 */
   canVisitFarm(ownerAccountId: string, visitorAccountId: string): Promise<boolean>;
+  /** 마을 의뢰: 달성 기록과 기여 합계 전부 (서버가 켜질 때) */
+  loadTownProjects(): Promise<TownProjectsRecord>;
+  /** 기여 한 번 = 기여 합계 + 기여한 사람의 골드·가방 + (달성이면) 달성 기록을 한 트랜잭션으로 */
+  saveContribution(c: ContributionSave, economy: EconomySave): Promise<void>;
 }
 
 export class MemoryStore implements Store {
@@ -126,6 +155,9 @@ export class MemoryStore implements Store {
   logs = new Map<string, GoldLogEntry[]>();
   /** "내 id→친구 id" */
   friendships = new Set<string>();
+  /** "의뢰|캐릭터|목표" → 합계 */
+  contributions = new Map<string, number>();
+  completedProjects = new Set<string>();
   /** 테스트에서 저장 횟수를 확인하려고 */
   saves = 0;
 
@@ -256,6 +288,23 @@ export class MemoryStore implements Store {
       .map((k) => k.split('→'))
       .filter(([, to]) => to === characterId)
       .map(([from]) => from!);
+  }
+
+  async loadTownProjects(): Promise<TownProjectsRecord> {
+    const contributions: ContributionRecord[] = [];
+    for (const [key, amount] of this.contributions) {
+      const [projectId, characterId, goal] = key.split('|') as [string, string, string];
+      const name = this.characters.get(characterId)?.name ?? '?';
+      contributions.push({ projectId, characterId, name, goalIndex: Number(goal), amount });
+    }
+    return { completed: [...this.completedProjects], contributions };
+  }
+
+  async saveContribution(c: ContributionSave, economy: EconomySave) {
+    const key = `${c.projectId}|${c.characterId}|${c.goalIndex}`;
+    this.contributions.set(key, (this.contributions.get(key) ?? 0) + c.add);
+    if (c.completeProject) this.completedProjects.add(c.projectId);
+    await this.saveEconomy(economy.characterId, economy.economy, economy.logs);
   }
 
   async canVisitFarm(ownerAccountId: string, visitorAccountId: string) {
