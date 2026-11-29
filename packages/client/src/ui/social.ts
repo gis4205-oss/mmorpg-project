@@ -45,6 +45,11 @@ export class SocialUI {
   private host: SocialHost | null = null;
   private menu: HTMLElement | null = null;
 
+  /** 친구 창 열기/닫기 (F키, 터치 버튼) */
+  toggleFriends() {
+    this.friends.toggle();
+  }
+
   constructor() {
     this.chat = new ChatUI({
       send: (m) => this.send(MESSAGE.chat, m satisfies ChatSendMessage),
