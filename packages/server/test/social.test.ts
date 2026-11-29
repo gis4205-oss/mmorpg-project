@@ -78,6 +78,7 @@ describe('소셜: 채팅·친구·농장 방문·거래·선물', () => {
         skills: emptySkills(),
         gathered: {},
         farmLevel: 0,
+        decor: [],
       },
       [{ reason: 'start', delta: gold, balance: gold }],
     );

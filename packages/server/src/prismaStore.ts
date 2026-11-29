@@ -1,5 +1,11 @@
 import { Prisma } from './generated/prisma/client.ts';
-import { emptyInventory, type FarmTileRecord } from '@mmo/shared';
+import {
+  cleanChest,
+  emptyInventory,
+  isDecorKind,
+  type DecorRecord,
+  type FarmTileRecord,
+} from '@mmo/shared';
 import type { Db } from './db.ts';
 import {
   DuplicateError,
@@ -116,6 +122,7 @@ export class PrismaStore implements Store {
         fishingXp: true,
         cookingXp: true,
         farmLevel: true,
+        decor: true,
       },
     });
     const inventory = emptyInventory();
@@ -137,17 +144,25 @@ export class PrismaStore implements Store {
       },
       gathered: Object.fromEntries((c?.gathered ?? []).map((g) => [g.pointKey, g.day])),
       farmLevel: c?.farmLevel ?? 0,
+      decor: (c?.decor ?? []).flatMap(({ x, y, kind, items }): DecorRecord[] =>
+        isDecorKind(kind)
+          ? [kind === 'chest' ? { x, y, kind, items: cleanChest(items) } : { x, y, kind }]
+          : [],
+      ),
     };
   }
 
-  async saveEconomy(characterId: string, e: Economy, logs: GoldLogEntry[]) {
-    await this.saveEconomies([{ characterId, economy: e, logs }]);
+  async saveEconomy(characterId: string, e: Economy, logs: GoldLogEntry[], withDecor = false) {
+    await this.saveEconomies([{ characterId, economy: e, logs, withDecor }]);
   }
 
   /** 여러 캐릭터를 한 트랜잭션으로 (거래·선물) */
   async saveEconomies(saves: EconomySave[]) {
     await this.db.$transaction(
-      saves.flatMap((s) => this.economyOps(s.characterId, s.economy, s.logs)),
+      saves.flatMap((s) => [
+        ...this.economyOps(s.characterId, s.economy, s.logs),
+        ...(s.withDecor ? this.decorOps(s.characterId, s.economy.decor) : []),
+      ]),
     );
   }
 
@@ -177,6 +192,22 @@ export class PrismaStore implements Store {
       this.db.shippingItem.deleteMany({ where: { characterId } }),
       this.db.shippingItem.createMany({ data: e.shipping.map((s) => ({ characterId, ...s })) }),
       this.db.goldLog.createMany({ data: logs.map((l) => ({ characterId, ...l })) }),
+    ];
+  }
+
+  /** 꾸미기·상자 전부를 이 내용으로 (수백 개 이하) */
+  private decorOps(characterId: string, decor: DecorRecord[]) {
+    return [
+      this.db.farmDecor.deleteMany({ where: { characterId } }),
+      this.db.farmDecor.createMany({
+        data: decor.map((d) => ({
+          characterId,
+          x: d.x,
+          y: d.y,
+          kind: d.kind,
+          ...(d.items ? { items: d.items.map((s) => (s ? { ...s } : null)) } : {}),
+        })),
+      }),
     ];
   }
 

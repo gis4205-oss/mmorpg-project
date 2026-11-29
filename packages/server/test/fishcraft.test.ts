@@ -96,6 +96,7 @@ describe('낚시·요리·제작·업그레이드·확장', () => {
         skills: { ...emptySkills(), ...skills },
         gathered: {},
         farmLevel: 0,
+        decor: [],
       },
       [{ reason: 'start', delta: gold, balance: gold }],
     );

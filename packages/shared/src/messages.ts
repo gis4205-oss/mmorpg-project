@@ -100,6 +100,12 @@ export const MESSAGE = {
   upgrade: 'upgrade',
   /** C→S: 잡화점에서 농장 확장 (ExpandMessage) */
   expand: 'expand',
+  /** C→S: 내 농장의 보관 상자 열기 (ChestOpenMessage) */
+  chestOpen: 'chestOpen',
+  /** C→S: 가방 칸 ↔ 상자 칸 옮기기 (ChestMoveMessage) */
+  chestMove: 'chestMove',
+  /** S→C: 상자 내용 (ChestMessage) */
+  chest: 'chest',
 } as const;
 
 /** 고른 칸의 아이템(도구·씨앗)으로 대상 칸에 행동. 다 자란 작물은 무엇을 들고 있든 수확 */
@@ -409,4 +415,25 @@ export interface UpgradeMessage {
 
 export interface ExpandMessage {
   req: string;
+}
+
+export interface ChestOpenMessage {
+  x: number;
+  y: number;
+}
+
+/** 칸 하나를 통째로 옮김. put = 가방 slot → 상자, take = 상자 slot → 가방 */
+export interface ChestMoveMessage {
+  x: number;
+  y: number;
+  dir: 'put' | 'take';
+  slot: number;
+}
+
+/** 상자 내용 (열 때, 옮길 때마다 전부). closed면 창을 닫음 (상자가 없어짐 등) */
+export interface ChestMessage {
+  x: number;
+  y: number;
+  items: (Slot | null)[];
+  closed?: boolean;
 }

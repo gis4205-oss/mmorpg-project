@@ -3,6 +3,23 @@ import { schema, t } from '@colyseus/schema';
 import {
   CLOSE_CODE,
   CAST_ENERGY,
+  CHEST_SIZE,
+  DECOR_BLOCKS,
+  PLAYER_BOX,
+  chestEmpty,
+  decorGrid,
+  emptyChest,
+  isDecorKind,
+  placeProblem,
+  putInChest,
+  reservedTiles,
+  takeFromChest,
+  tileBlocked,
+  type ChestMessage,
+  type ChestMoveMessage,
+  type ChestOpenMessage,
+  type CollisionGrid,
+  type DecorRecord,
   CATCH_MAX_TICKS,
   CATCH_TICK_MS,
   ChatLimiter,
@@ -184,6 +201,18 @@ export const FarmTile = schema(
 );
 export type FarmTile = InstanceType<typeof FarmTile>;
 
+/** 농장에 놓인 꾸미기 (상자 내용은 주인에게만 메시지로) */
+export const Decor = schema(
+  {
+    x: t.uint8(),
+    y: t.uint8(),
+    /** fence | stone_path | flower_pot | chest */
+    kind: t.string(),
+  },
+  'Decor',
+);
+export type Decor = InstanceType<typeof Decor>;
+
 export const MapState = schema(
   {
     players: t.map(Player),
@@ -196,6 +225,8 @@ export const MapState = schema(
     ownerName: t.string(),
     /** 농장 확장 단계 (새로 갈 수 있는 땅) */
     farmLevel: t.uint8(),
+    /** 꾸미기·보관 상자 (town은 비어 있음). 키 "x,y" */
+    decor: t.map(Decor),
   },
   'MapState',
 );
@@ -245,6 +276,8 @@ interface Sim {
   /** 골드·인벤토리·출하함 (메모리가 원본, DB에는 저장 큐로 순서대로) */
   eco: Economy;
   ecoDirty: boolean;
+  /** 농장 주인이 꾸미기·상자를 바꿈 → 다음 경제 저장에 같이 */
+  decorDirty: boolean;
   /** 이 플레이어의 저장을 차례대로 (늦게 끝난 저장이 새 값을 덮어쓰지 않게) */
   saveChain: Promise<void>;
   /** 처리한 돈 요청 번호 (중복 처리 방지) */
@@ -306,11 +339,13 @@ export function startPosition(
   info: MapInfo,
   c: Pick<CharacterRecord, 'currentMap' | 'x' | 'y'>,
   from?: MapId,
+  /** 농장: 꾸미기까지 포함한 충돌 */
+  grid: CollisionGrid = info.grid,
 ): Vec {
   if (from) return tileCenter(arrivalTile(info.id, from));
   if (c.currentMap === info.id && Number.isFinite(c.x) && Number.isFinite(c.y)) {
     const inside = c.x > 0 && c.y > 0 && c.x < info.widthPx && c.y < info.heightPx;
-    if (inside && !boxBlocked(info.grid, c.x, c.y)) return { x: c.x, y: c.y };
+    if (inside && !boxBlocked(grid, c.x, c.y)) return { x: c.x, y: c.y };
   }
   return tileCenter(info.spawn);
 }
@@ -333,6 +368,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     // 농장
     private owner: string | null = null;
     private farm = new Map<string, FarmTileRecord>();
+    /** 꾸미기·상자 (농장 룸이 원본. 주인이 바꾸면 주인 경제와 같이 저장) */
+    private decor = new Map<string, DecorRecord>();
+    /** 맵 충돌 + 지나갈 수 없는 꾸미기 */
+    private grid: CollisionGrid = this.info.grid;
     private farmReady: Promise<void> = Promise.resolve();
     private farmDirty = false;
     private stopClock: (() => void) | null = null;
@@ -441,6 +480,12 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onMessage(MESSAGE.eat, (client, msg: unknown) => this.handleEat(client, msg));
       this.onMessage(MESSAGE.upgrade, (client, msg: unknown) => this.handleUpgrade(client, msg));
       this.onMessage(MESSAGE.expand, (client, msg: unknown) => this.handleExpand(client, msg));
+      this.onMessage(MESSAGE.chestOpen, (client, msg: unknown) =>
+        this.handleChestOpen(client, msg),
+      );
+      this.onMessage(MESSAGE.chestMove, (client, msg: unknown) =>
+        this.handleChestMove(client, msg),
+      );
       this.onMessage(MESSAGE.skills, (client) => {
         const sim = this.sims.get(client.sessionId);
         if (sim) this.sendSkills(sim);
@@ -496,7 +541,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
 
       const today = clock.today();
       const from = isMapId(options.from) ? options.from : undefined;
-      const pos = startPosition(this.info, fresh, from);
+      const pos = startPosition(this.info, fresh, from, this.grid);
       const player = new Player();
       player.name = fresh.name;
       player.look = fresh.look;
@@ -525,6 +570,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         client,
         eco: await ctx.store.loadEconomy(fresh.id),
         ecoDirty: false,
+        decorDirty: false,
         saveChain: Promise.resolve(),
         seenReqs: new Set(),
         name: fresh.name,
@@ -533,6 +579,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         hits: new Map(),
         cast: null,
       };
+      // 내 농장: 꾸미기는 이 룸이 원본 (주인 경제의 decor를 같은 내용으로)
+      if (this.owner && claims.sub === this.owner) sim.eco.decor = [...this.decor.values()];
       this.sims.set(client.sessionId, sim);
       ctx.social.register({
         accountId: claims.sub,
@@ -596,7 +644,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         while (sim.queue.length > 0 && sim.processed < budget) {
           const msg = sim.queue.shift()!;
           const r = stepMove(
-            this.info.grid,
+            this.grid,
             player,
             decodeInput(msg.input),
             dt,
@@ -648,7 +696,12 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const today = clock.today();
       const ownerChar = await ctx.store.findCharacterByAccount(owner);
       this.state.ownerName = ownerChar?.name ?? '';
-      if (ownerChar) this.state.farmLevel = (await ctx.store.loadEconomy(ownerChar.id)).farmLevel;
+      if (ownerChar) {
+        const eco = await ctx.store.loadEconomy(ownerChar.id);
+        this.state.farmLevel = eco.farmLevel;
+        for (const d of eco.decor) this.decor.set(tileKey(d.x, d.y), d);
+        this.syncDecor();
+      }
       let changed = false;
       const records = await ctx.store.loadFarm(owner);
       const wet = sprinkledKeys(records);
@@ -700,12 +753,19 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const guest = !!this.owner && sim.accountId !== this.owner;
       const item = itemById(sim.eco.inventory[msg.slot]?.itemId);
 
+      // 꾸미기 놓기 / 낫으로 거두기 (주인만)
+      if (item?.kind === 'decor')
+        return this.placeDecor(client, sim, msg.slot, msg.x, msg.y, guest);
+      const decorHere = this.decor.get(tileKey(msg.x, msg.y));
+      if (decorHere && item?.tool === 'sickle')
+        return this.pickUpDecor(client, sim, decorHere, guest);
+
       // 스프링클러 놓기: 갈아 둔 빈 칸에 (주인만)
       if (item?.id === 'sprinkler') {
         if (guest) return this.notice(client, '친구 농장에서는 물주기만 할 수 있어요.', 'error');
         const key = tileKey(msg.x, msg.y);
         const t = this.farm.get(key);
-        if (!t || t.crop || t.withered || t.sprinkler)
+        if (!t || t.crop || t.withered || t.sprinkler || this.decor.has(key))
           return this.notice(client, '갈아 둔 빈 땅에 놓을 수 있어요.', 'error');
         const placed = { ...t, sprinkler: true, wateredDay: -1 };
         this.farm.set(key, placed);
@@ -754,6 +814,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const key = tileKey(x, y);
       const current = this.farm.get(key);
       const item = itemById(sim.eco.inventory[slotIndex]?.itemId);
+      if (this.decor.has(key)) return fail('꾸미기가 놓여 있어요. 낫으로 거둘 수 있어요.');
       // 고른 칸의 아이템이 정하는 행동. 다 자란 작물은 무엇을 들고 있든 수확
       let tool: Tool | null = item?.tool ?? (item?.kind === 'seed' ? 'seed' : null);
       const ripe = !!current && isRipe(current);
@@ -833,6 +894,146 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         this.notice(client, result.message, 'info');
       }
       return true;
+    }
+
+    // ── 꾸미기·보관 상자 ─────────────────────────────────
+
+    /** 꾸미기 상태·충돌을 this.decor에 맞춤 */
+    private syncDecor() {
+      this.grid = decorGrid(this.info.grid, this.decor.values());
+      for (const key of [...this.state.decor.keys()])
+        if (!this.decor.has(key)) this.state.decor.delete(key);
+      for (const [key, d] of this.decor) {
+        if (this.state.decor.get(key)?.kind === d.kind) continue;
+        const v = new Decor();
+        v.x = d.x;
+        v.y = d.y;
+        v.kind = d.kind;
+        this.state.decor.set(key, v);
+      }
+    }
+
+    /** 꾸미기가 바뀜: 주인 경제에 넣고 가방과 한 트랜잭션으로 바로 저장 */
+    private decorChanged(sim: Sim) {
+      this.syncDecor();
+      sim.eco.decor = [...this.decor.values()];
+      sim.decorDirty = true;
+      void this.queueEconomySave(sim, []);
+    }
+
+    /** 누가 (x, y) 칸에 발을 걸치고 서 있는지 */
+    private someoneOn(x: number, y: number): boolean {
+      const { halfW, halfH } = PLAYER_BOX;
+      let found = false;
+      this.state.players.forEach((p) => {
+        const x0 = Math.floor((p.x - halfW) / TILE_SIZE);
+        const x1 = Math.ceil((p.x + halfW) / TILE_SIZE) - 1;
+        const y0 = Math.floor((p.y - halfH) / TILE_SIZE);
+        const y1 = Math.ceil((p.y + halfH) / TILE_SIZE) - 1;
+        if (x >= x0 && x <= x1 && y >= y0 && y <= y1) found = true;
+      });
+      return found;
+    }
+
+    private placeDecor(
+      client: Client,
+      sim: Sim,
+      slot: number,
+      x: number,
+      y: number,
+      guest: boolean,
+    ) {
+      if (guest || !this.owner)
+        return this.notice(client, '꾸미기는 내 농장에만 놓을 수 있어요.', 'error');
+      const kind = sim.eco.inventory[slot]?.itemId;
+      if (!isDecorKind(kind)) return;
+      const key = tileKey(x, y);
+      const problem = placeProblem({
+        mapBlocked: tileBlocked(this.info.grid, x, y),
+        water: groundAt(mapId, x, y) === TILE_GID.WATER,
+        reserved: reservedTiles(mapId).has(key),
+        tilled: this.farm.has(key),
+        occupied: this.decor.has(key),
+        someoneThere: DECOR_BLOCKS[kind] && this.someoneOn(x, y),
+        count: this.decor.size,
+      });
+      if (problem) return this.notice(client, problem, 'error');
+      this.decor.set(key, kind === 'chest' ? { x, y, kind, items: emptyChest() } : { x, y, kind });
+      sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
+      this.sendUpdate(sim, { slots: [slot] });
+      this.decorChanged(sim);
+    }
+
+    private pickUpDecor(client: Client, sim: Sim, d: DecorRecord, guest: boolean) {
+      if (guest) return this.notice(client, '친구 농장의 꾸미기는 거둘 수 없어요.', 'error');
+      if (d.kind === 'chest' && !chestEmpty(d.items))
+        return this.notice(client, '상자를 비운 뒤에 거둘 수 있어요.', 'error');
+      const r = addItem(sim.eco.inventory, d.kind, 1);
+      if (!r.ok) return this.notice(client, '가방이 가득 찼어요.', 'error');
+      this.decor.delete(tileKey(d.x, d.y));
+      sim.eco.inventory = r.inventory;
+      this.sendUpdate(sim, { slots: r.changed });
+      this.decorChanged(sim);
+    }
+
+    /** 내 농장의 상자 가까이(2칸)에 있으면 그 상자 */
+    private chestFor(client: Client, x: unknown, y: unknown): DecorRecord | null {
+      const sim = this.sims.get(client.sessionId);
+      const player = this.state.players.get(client.sessionId);
+      if (!sim || !player || !Number.isInteger(x) || !Number.isInteger(y)) return null;
+      const d = this.decor.get(tileKey(x as number, y as number));
+      if (d?.kind !== 'chest') return null;
+      if (sim.accountId !== this.owner) {
+        this.notice(client, '보관 상자는 농장 주인만 열 수 있어요.', 'error');
+        return null;
+      }
+      const px = Math.floor(player.x / TILE_SIZE);
+      const py = Math.floor(player.y / TILE_SIZE);
+      if (Math.max(Math.abs(px - d.x), Math.abs(py - d.y)) > INTERACT_RANGE) {
+        this.notice(client, '상자 가까이에서 열 수 있어요.', 'error');
+        return null;
+      }
+      d.items ??= emptyChest();
+      return d;
+    }
+
+    private sendChest(client: Client, d: DecorRecord) {
+      client.send(MESSAGE.chest, {
+        x: d.x,
+        y: d.y,
+        items: d.items ?? emptyChest(),
+      } satisfies ChestMessage);
+    }
+
+    private handleChestOpen(client: Client, msg: unknown) {
+      const m = (msg ?? {}) as Partial<ChestOpenMessage>;
+      const d = this.chestFor(client, m.x, m.y);
+      if (d) this.sendChest(client, d);
+    }
+
+    /** 가방 칸 ↔ 상자 칸 (통째로). 가방과 상자를 한 트랜잭션으로 저장 → 복사·분실 없음 */
+    private handleChestMove(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<ChestMoveMessage>;
+      if (!sim || (m.dir !== 'put' && m.dir !== 'take')) return;
+      const slot = m.slot;
+      const okSlot =
+        m.dir === 'put'
+          ? isSlotIndex(slot)
+          : Number.isInteger(slot) && slot! >= 0 && slot! < CHEST_SIZE;
+      if (!okSlot) return;
+      const d = this.chestFor(client, m.x, m.y);
+      if (!d) return;
+      const r =
+        m.dir === 'put'
+          ? putInChest(sim.eco.inventory, d.items!, slot!)
+          : takeFromChest(sim.eco.inventory, d.items!, slot!);
+      if (!r.ok) return this.notice(client, r.reason, 'error');
+      sim.eco.inventory = r.inventory;
+      d.items = r.chest;
+      this.sendUpdate(sim, { slots: r.bagSlots });
+      this.sendChest(client, d);
+      this.decorChanged(sim);
     }
 
     /** 스프링클러가 생기거나 없어지면 물 표시가 바뀌므로 전부 다시 */
@@ -1014,11 +1215,14 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     /** 지금 상태를 찍어서 저장 큐에 넣음. 같은 플레이어의 저장은 들어온 순서대로 실행 */
     private queueEconomySave(sim: Sim, logs: GoldLogEntry[]): Promise<void> {
       const snapshot = structuredClone(sim.eco);
+      const withDecor = sim.decorDirty;
       sim.ecoDirty = false;
+      sim.decorDirty = false;
       sim.saveChain = sim.saveChain
-        .then(() => ctx.store.saveEconomy(sim.characterId, snapshot, logs))
+        .then(() => ctx.store.saveEconomy(sim.characterId, snapshot, logs, withDecor))
         .catch((err: unknown) => {
           sim.ecoDirty = true;
+          if (withDecor) sim.decorDirty = true;
           console.error(`[save] economy ${sim.characterId} 저장 실패`, err);
         });
       return sim.saveChain;
@@ -1027,13 +1231,18 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     /** 두 사람(거래·선물)을 한 트랜잭션으로. 두 사람의 이전 저장이 끝난 뒤에 실행 */
     private queueEconomies(entries: [Sim, GoldLogEntry[]][]): Promise<void> {
       const saves: EconomySave[] = entries.map(([sim, logs]) => {
+        const withDecor = sim.decorDirty;
         sim.ecoDirty = false;
-        return { characterId: sim.characterId, economy: structuredClone(sim.eco), logs };
+        sim.decorDirty = false;
+        return { characterId: sim.characterId, economy: structuredClone(sim.eco), logs, withDecor };
       });
       const chain = Promise.all(entries.map(([sim]) => sim.saveChain))
         .then(() => ctx.store.saveEconomies(saves))
         .catch((err: unknown) => {
-          for (const [sim] of entries) sim.ecoDirty = true;
+          entries.forEach(([sim], i) => {
+            sim.ecoDirty = true;
+            if (saves[i]!.withDecor) sim.decorDirty = true;
+          });
           console.error('[save] 거래·선물 저장 실패', err);
         });
       for (const [sim] of entries) sim.saveChain = chain;
