@@ -14,7 +14,9 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "db:up": "docker compose -f docker-compose.dev.yml up -d",
-    "db:down": "docker compose -f docker-compose.dev.yml down"
+    "db:down": "docker compose -f docker-compose.dev.yml down",
+    "gen:art": "pnpm --filter @mmo/client gen:art",
+    "gen:maps": "pnpm --filter @mmo/client gen:maps"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -2,3 +2,4 @@ pnpm-lock.yaml
 dist
 coverage
 packages/server/src/generated
+packages/client/public/assets/maps
