@@ -1174,6 +1174,9 @@ export class WorldScene extends Phaser.Scene {
     this.sprite.setVisible(true);
     this.label.setVisible(true);
     this.ready = true;
+    // 처음 받은 농장 칸·꾸미기는 다 그렸으니, 이제부터 바뀌는 것만 튀어 보이게
+    this.farmView.live = true;
+    this.decorView.live = true;
   }
 
   /**

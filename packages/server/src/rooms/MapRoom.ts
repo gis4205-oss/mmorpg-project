@@ -1036,6 +1036,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       sim.eco.inventory = r.inventory;
       this.sendUpdate(sim, { slots: r.changed });
       this.decorChanged(sim);
+      this.notice(client, `+1 ${itemById(d.kind)?.name ?? d.kind}`, 'harvest');
     }
 
     /** 내 농장의 상자 가까이(2칸)에 있으면 그 상자 */

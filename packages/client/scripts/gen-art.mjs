@@ -483,14 +483,15 @@ const leaf = '#4f9a3f';
 const leafDark = '#3a7a2e';
 CROP_ART.forEach((c, i) => {
   const row = i + 1;
-  // 씨앗
+  // 막 심음: 흙무더기 위 작은 새싹 (흙과 같은 색 점만 그리면 심었는지 안 보임)
   cell(0, row, (p) => {
-    for (const [x, y] of [
-      [6, 10],
-      [9, 9],
-      [8, 12],
-    ])
-      p.rect(x, y, 2, 1, '#4a3020');
+    p.rect(5, 12, 6, 2, '#a07048');
+    p.rect(6, 11, 4, 1, '#b8845a');
+    p.rect(7, 9, 2, 3, leafDark);
+    p.rect(5, 8, 2, 2, '#7ccf5c');
+    p.rect(9, 8, 2, 2, '#7ccf5c');
+    p.set(5, 8, '#a8ec84');
+    p.set(10, 8, '#a8ec84');
   });
   // 새싹
   cell(1, row, (p) => {
