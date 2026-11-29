@@ -3,6 +3,7 @@ import { createGameServer } from './app.ts';
 import { checkDb, createDb } from './db.ts';
 import { PrismaStore } from './prismaStore.ts';
 import { MemoryStore, type Store } from './store.ts';
+import { startStatsLog } from './stats.ts';
 
 let dbOk = false;
 let store: Store;
@@ -24,7 +25,7 @@ if (!dbOk) {
   store = new MemoryStore();
 }
 
-const { server } = createGameServer({
+const { server, sessions } = createGameServer({
   worldEpochMs: config.worldEpochMs,
   dbStatus: () => (dbOk ? 'ok' : 'unavailable'),
   store: store!,
@@ -32,6 +33,7 @@ const { server } = createGameServer({
   trustCloudflare: config.trustCloudflare,
   devCommands: config.devCommands,
   projectScale: config.townProjectScale,
+  version: config.version,
 });
 if (config.townProjectScale !== 1)
   console.log(`[dev] town project goals × ${config.townProjectScale}`);
@@ -43,4 +45,5 @@ if (config.simulateLatencyMs > 0) {
 }
 
 await server.listen(config.port);
+if (config.statsLogSec > 0) startStatsLog(() => sessions.size, config.statsLogSec);
 console.log(`[server] listening on ws://localhost:${config.port}`);

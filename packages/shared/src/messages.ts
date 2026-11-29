@@ -4,6 +4,7 @@ import type { GameTime } from './gameClock.ts';
 import type { ChatChannel, EmoteId, TradeOffer } from './social.ts';
 import type { SkillXp } from './skills.ts';
 import type { BagState } from './bag.ts';
+import type { FeedbackKind } from './feedback.ts';
 
 /**
  * 메시지 이름.
@@ -111,6 +112,8 @@ export const MESSAGE = {
   bagTicket: 'bagTicket',
   /** C→S: 잡화점 주인 특수 의뢰에 아이템 내기 (BagQuestMessage) */
   bagQuest: 'bagQuest',
+  /** 클라이언트 → 서버: 플레이테스트 의견 (FeedbackMessage). 서버가 notice로 답함 */
+  feedback: 'feedback',
 } as const;
 
 /** 고른 칸의 아이템(도구·씨앗)으로 대상 칸에 행동. 다 자란 작물은 무엇을 들고 있든 수확 */
@@ -454,4 +457,13 @@ export interface BagTicketMessage {
 export interface BagQuestMessage {
   req: string;
   itemId: string;
+}
+
+/** 플레이테스트 의견. 위치·게임 시각·버전은 서버가 붙임 */
+export interface FeedbackMessage {
+  req: string;
+  kind: FeedbackKind;
+  text: string;
+  /** 브라우저·화면 크기·fps (버그 재현용, 200자까지) */
+  client?: string;
 }

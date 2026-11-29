@@ -35,6 +35,8 @@ export const config = {
   trustCloudflare: process.env.TRUST_PROXY === 'cloudflare',
   /** /time·/day 같은 개발 명령. 개발에서는 켜짐, 운영에서는 DEV_COMMANDS=1일 때만 */
   devCommands: process.env.DEV_COMMANDS ? process.env.DEV_COMMANDS === '1' : !isProduction,
+  /** 서버 상태 로그 간격(초). 0이면 끔. 운영 기본 300초(5분), 개발 기본 끔 */
+  statsLogSec: intFromEnv('STATS_LOG_SEC', isProduction ? 300 : 0),
   /** 마을 의뢰 목표량 배율. 개발 서버에서 0.01이면 300개 → 3개 (운영에서는 무시하고 1) */
   townProjectScale: isProduction ? 1 : Number(process.env.TOWN_PROJECT_SCALE ?? 1) || 1,
 };

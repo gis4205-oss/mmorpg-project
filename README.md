@@ -63,7 +63,8 @@ DB 없이 서버를 켜면(Docker 꺼짐) 계정을 메모리에만 저장하고
 | K               | 숙련도 창: 농사·채집·낚시·요리 레벨과 보상                                                                                        |
 | Esc             | 낚시 입질을 기다리다 그만두기                                                                                                     |
 | 다른 사람 클릭  | 귓속말 · 친구 추가 · 거래 신청 · 선물 (툴바에서 고른 물건)                                                                        |
-| F3              | FPS 표시 켜기/끄기 (개발 모드에서는 기본으로 켜짐)                                                                                |
+| F3              | FPS 표시 켜기/끄기 (최근 10초 최저 fps 같이 표시, 개발 모드에서는 기본으로 켜짐)                                                  |
+| F8              | 의견 보내기 (버그·불편해요·이런 게 있으면·좋았어요, 오른쪽 아래 버튼도 같음). 있던 곳·게임 시각은 자동으로 같이                   |
 
 광장 서쪽 길 끝의 문으로 나가면 내 농장, 농장 동쪽 길 끝으로 나가면 다시 광장입니다.
 채팅창 위의 그림 버튼은 이모트(손 흔들기·하트·웃음·놀람·슬픔·콧노래)입니다.
@@ -85,19 +86,20 @@ DB 없이 서버를 켜면(Docker 꺼짐) 계정을 메모리에만 저장하고
 
 ## 자주 쓰는 명령
 
-| 명령                                   | 하는 일                                                  |
-| -------------------------------------- | -------------------------------------------------------- |
-| `pnpm dev`                             | 서버·클라이언트 개발 실행 (파일 저장 시 자동 재시작)     |
-| `pnpm test`                            | 전체 테스트                                              |
-| `pnpm lint`                            | ESLint + Prettier 검사                                   |
-| `pnpm format`                          | Prettier로 자동 정리                                     |
-| `pnpm typecheck`                       | 타입 검사                                                |
-| `pnpm build`                           | 운영용 빌드                                              |
-| `pnpm db:up` / `pnpm db:down`          | 로컬 DB 켜기 / 끄기                                      |
-| `pnpm --filter @mmo/server db:migrate` | 스키마 변경 후 새 마이그레이션 만들기                    |
-| `pnpm --filter @mmo/server bots 30`    | 테스트 봇 30개 접속 (`bots [수] [맵] [초]`, 계정 bot01…) |
-| `pnpm gen:art`                         | 임시 도트(tiles.png, player.png) 다시 그리기             |
-| `pnpm gen:maps`                        | town·farm 맵 초안 다시 만들기 (Tiled 수정분 덮어씀!)     |
+| 명령                                                 | 하는 일                                                                     |
+| ---------------------------------------------------- | --------------------------------------------------------------------------- |
+| `pnpm dev`                                           | 서버·클라이언트 개발 실행 (파일 저장 시 자동 재시작)                        |
+| `pnpm test`                                          | 전체 테스트                                                                 |
+| `pnpm lint`                                          | ESLint + Prettier 검사                                                      |
+| `pnpm format`                                        | Prettier로 자동 정리                                                        |
+| `pnpm typecheck`                                     | 타입 검사                                                                   |
+| `pnpm build`                                         | 운영용 빌드                                                                 |
+| `pnpm db:up` / `pnpm db:down`                        | 로컬 DB 켜기 / 끄기                                                         |
+| `pnpm --filter @mmo/server db:migrate`               | 스키마 변경 후 새 마이그레이션 만들기                                       |
+| `pnpm --filter @mmo/server bots 30`                  | 테스트 봇 30개 접속 (`bots [수] [맵] [초]`, 계정 bot01…)                    |
+| `pnpm --silent --filter @mmo/server feedback [날짜]` | 플레이테스트 의견을 Markdown으로 ([docs/playtest](docs/playtest/README.md)) |
+| `pnpm gen:art`                                       | 임시 도트(tiles.png, player.png) 다시 그리기                                |
+| `pnpm gen:maps`                                      | town·farm 맵 초안 다시 만들기 (Tiled 수정분 덮어씀!)                        |
 
 ## 참고
 

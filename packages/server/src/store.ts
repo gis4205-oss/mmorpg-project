@@ -135,6 +135,25 @@ export interface ContributionSave {
   completeProject?: boolean;
 }
 
+/** 플레이테스트 의견 한 개 */
+export interface FeedbackRecord {
+  accountId: string;
+  characterName: string;
+  kind: string;
+  text: string;
+  map: string;
+  tileX: number;
+  tileY: number;
+  gameTime: string;
+  appVersion: string;
+  client?: string;
+}
+
+export interface FeedbackEntry extends FeedbackRecord {
+  id: number;
+  createdAt: Date;
+}
+
 /** 이미 있는 아이디·이름으로 만들려고 할 때 */
 export class DuplicateError extends Error {
   constructor(readonly field: 'username' | 'name' | 'character') {
@@ -185,6 +204,10 @@ export interface Store {
   loadTownProjects(): Promise<TownProjectsRecord>;
   /** 기여 한 번 = 기여 합계 + 기여한 사람의 골드·가방 + (달성이면) 달성 기록을 한 트랜잭션으로 */
   saveContribution(c: ContributionSave, economy: EconomySave): Promise<void>;
+  /** 플레이테스트 의견 저장 */
+  addFeedback(f: FeedbackRecord): Promise<void>;
+  /** 이 시각 이후 의견 (오래된 것부터) */
+  listFeedback(since?: Date): Promise<FeedbackEntry[]>;
 }
 
 export class MemoryStore implements Store {
@@ -284,6 +307,16 @@ export class MemoryStore implements Store {
     if (!withDecor) next.decor = structuredClone(this.economies.get(characterId)?.decor ?? []);
     this.economies.set(characterId, next);
     this.logs.set(characterId, [...(this.logs.get(characterId) ?? []), ...logs]);
+  }
+
+  feedback: FeedbackEntry[] = [];
+
+  async addFeedback(f: FeedbackRecord) {
+    this.feedback.push({ ...f, id: this.feedback.length + 1, createdAt: new Date() });
+  }
+
+  async listFeedback(since?: Date) {
+    return this.feedback.filter((f) => !since || f.createdAt >= since).map((f) => ({ ...f }));
   }
 
   async goldLogs(characterId: string) {

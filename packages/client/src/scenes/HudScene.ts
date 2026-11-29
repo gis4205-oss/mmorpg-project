@@ -55,6 +55,9 @@ export class HudScene extends Phaser.Scene {
   private lines!: Phaser.GameObjects.Text;
   private weatherIcon!: Phaser.GameObjects.Image;
   private fps!: Phaser.GameObjects.Text;
+  /** 최근 10초의 1초 단위 fps (가장 낮은 값을 같이 보여 줌: 60fps 유지 확인용) */
+  private fpsHistory: number[] = [];
+  private fpsSampleAt = 0;
   private toasts: Phaser.GameObjects.Text[] = [];
   private zoom = 1;
 
@@ -111,7 +114,21 @@ export class HudScene extends Phaser.Scene {
       this.weatherIcon.setFrame(UI[world.weather as Weather]).setVisible(true);
       this.weatherIcon.setPosition(this.lines.x + this.lines.width + 4 * this.zoom, this.lines.y);
     }
-    if (this.fps.visible) this.fps.setText(`${Math.round(this.game.loop.actualFps)} fps`);
+    this.sampleFps();
+    if (this.fps.visible) {
+      const low = Math.min(...this.fpsHistory);
+      this.fps.setText(
+        `${Math.round(this.game.loop.actualFps)} fps · 최근 10초 최저 ${Number.isFinite(low) ? low : '-'}`,
+      );
+    }
+  }
+
+  private sampleFps() {
+    const now = performance.now();
+    if (now - this.fpsSampleAt < 1000) return;
+    this.fpsSampleAt = now;
+    this.fpsHistory.push(Math.round(this.game.loop.actualFps));
+    if (this.fpsHistory.length > 10) this.fpsHistory.shift();
   }
 
   private toast(n: NoticeMessage) {
