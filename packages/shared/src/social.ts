@@ -171,6 +171,7 @@ export function validOffer(v: unknown): v is TradeOffer {
   for (const it of items as unknown[]) {
     const { itemId, quantity } = (it ?? {}) as Partial<OfferItem>;
     if (typeof itemId !== 'string' || !itemById(itemId) || seen.has(itemId)) return false;
+    if (itemById(itemId)!.bound) return false;
     if (!Number.isSafeInteger(quantity) || quantity! < 1) return false;
     seen.add(itemId);
   }

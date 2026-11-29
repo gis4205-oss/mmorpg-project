@@ -1,6 +1,6 @@
 // 보관 상자 창 (HTML). 내 농장의 상자 앞에서 E. 가방 칸을 누르면 상자로, 상자 칸을 누르면 가방으로 (통째로).
 // 원본은 서버: 서버가 보낸 chest 메시지와 가방을 그대로 보여 주고 옮기기 요청만 보냄
-import { CHEST_SIZE, INVENTORY_SIZE, itemById, type ChestMessage, type Slot } from '@mmo/shared';
+import { CHEST_SIZE, itemById, type ChestMessage, type Slot } from '@mmo/shared';
 import { itemIcon, type InventoryUI } from './inventory.ts';
 import './board.css';
 
@@ -63,7 +63,7 @@ export class ChestPanel {
     r.append(
       head,
       this.section('상자', this.items, 'take'),
-      this.section('가방', this.inv.slots.slice(0, INVENTORY_SIZE), 'put'),
+      this.section('가방', this.inv.slots, 'put'),
       hint,
     );
   }

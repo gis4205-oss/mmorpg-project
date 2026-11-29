@@ -302,6 +302,7 @@ FarmTile    (characterId, x, y, state, cropId, growthStage, wateredToday, plante
 Friendship  (characterId, friendId, createdAt)   ← M6 구현. 한쪽 방향: 주인이 손님을 추가하면 손님이 주인 농장 방문 가능
 TownProject (id, completedAt)                         ← M7 구현. 의뢰 내용은 shared/data/town_projects.json
 Contribution(projectId, characterId, goalIndex, amount) ← 진행률 = 합계 (따로 세지 않음)
+Character.bagSize·bagTickets·bagQuestsDone·bagProgress ← 가방 확장
 FarmDecor   (characterId, x, y, kind, items)     ← 꾸미기·보관 상자. 가방과 한 트랜잭션으로 저장
 ```
 
@@ -334,6 +335,7 @@ FarmDecor   (characterId, x, y, kind, items)     ← 꾸미기·보관 상자. �
 | C→S  | `upgrade` / `expand`                          | 도구 업그레이드 / 농장 확장                 |
 | C→S  | `chestOpen` / `chestMove`                     | 보관 상자 열기 / 가방 칸 ↔ 상자 칸          |
 | S→C  | `chest`                                       | 보관 상자 내용 (주인에게만)                 |
+| C→S  | `bagTicket` / `bagQuest`                      | 가방 확장권 쓰기 / 특수 의뢰에 내기         |
 | S→C  | (상태 동기화)                                 | 플레이어 위치·외형, 타일 상태, 오브젝트     |
 | S→C  | `inventoryUpdate`                             | 변경된 슬롯만                               |
 | S→C  | `clock`                                       | 게임 시각, 날짜, 계절, 날씨                 |

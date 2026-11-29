@@ -7,6 +7,7 @@ import {
   addItem,
   countItem,
   emptyInventory,
+  emptyBag,
   emptySkills,
   encodeInput,
   tileCenter,
@@ -65,6 +66,7 @@ describe('꾸미기·보관 상자', () => {
         gathered: {},
         farmLevel: 0,
         decor: [],
+        bag: emptyBag(),
       },
       [],
     );

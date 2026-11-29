@@ -8,13 +8,17 @@ import type { Season } from './gameClock.ts';
 import type { GatherTool } from './gathering.ts';
 import { PREMIUM_FARMING_LEVEL, PREMIUM_GROW_DAYS, levelOf } from './skills.ts';
 
+/** 처음 가방 칸 수 (확장하면 늘어남: bag.ts BAG_MAX까지) */
 export const INVENTORY_SIZE = 24;
+/** 가방이 가장 클 때 (bag.ts BAG_MAX와 같음) */
+const INVENTORY_MAX = 36;
 /** 숫자키 1~0으로 고르는 앞쪽 칸 수 */
 export const TOOLBAR_SIZE = 10;
 export const STACK_MAX = 99;
 export const START_GOLD = 500;
 
-export type ItemKind = 'tool' | 'seed' | 'crop' | 'forage' | 'fish' | 'food' | 'craft' | 'decor';
+export type ItemKind =
+  'tool' | 'seed' | 'crop' | 'forage' | 'fish' | 'food' | 'craft' | 'decor' | 'ticket';
 export type FishGrade = 'common' | 'fine' | 'rare';
 
 export interface ItemDef {
@@ -39,6 +43,8 @@ export interface ItemDef {
   grade?: FishGrade;
   /** 음식: 먹으면 회복하는 기력 */
   energy?: number;
+  /** 귀속: 거래·선물·판매 불가 (가방 확장권) */
+  bound?: boolean;
   /** 씨앗·작물이면 어떤 작물인지 */
   crop?: string;
   /** 잡화점 판매가 (없으면 상점에서 안 팜) */
@@ -210,6 +216,18 @@ const DECOR_ITEMS: ItemDef[] = (
   icon: { sheet: 'items', frame: 37 + i },
 }));
 
+/** 가방 확장권 (숙련도 합계 보상, 쓰면 가방 +2칸). 귀속. items.png 41번 */
+const TICKET_ITEMS: ItemDef[] = [
+  {
+    id: 'bag_ticket',
+    name: '가방 확장권',
+    kind: 'ticket',
+    bound: true,
+    stack: STACK_MAX,
+    icon: { sheet: 'items', frame: 41 },
+  },
+];
+
 /** 채집물 (GAME_DATA.md 4장). items.png 프레임 = 이 순서 */
 const FORAGE: [id: string, name: string, sellPrice: number][] = [
   ['twig', '나뭇가지', 2],
@@ -270,6 +288,7 @@ export const ITEMS: readonly ItemDef[] = [
   ...FOOD_ITEMS,
   ...CRAFT_ITEMS,
   ...DECOR_ITEMS,
+  ...TICKET_ITEMS,
 ];
 const byId = new Map(ITEMS.map((i) => [i.id, i]));
 export const itemById = (id: string | null | undefined): ItemDef | undefined =>
@@ -316,7 +335,7 @@ export interface Slot {
   quantity: number;
 }
 
-/** 칸 배열. 빈 칸은 null. 길이는 항상 INVENTORY_SIZE */
+/** 칸 배열. 빈 칸은 null. 길이 = 지금 가방 칸 수 (처음 INVENTORY_SIZE, 확장하면 늘어남) */
 export type Inventory = (Slot | null)[];
 
 export const emptyInventory = (): Inventory => Array.from({ length: INVENTORY_SIZE }, () => null);
@@ -386,7 +405,11 @@ export function moveSlot(inv: Inventory, from: number, to: number): Inventory {
 }
 
 export const isSlotIndex = (v: unknown): v is number =>
-  Number.isInteger(v) && (v as number) >= 0 && (v as number) < INVENTORY_SIZE;
+  Number.isInteger(v) && (v as number) >= 0 && (v as number) < INVENTORY_MAX;
+
+/** 이 가방에 있는 칸 번호인지 (확장 전 가방이면 뒤쪽 칸은 없음) */
+export const inBag = (inv: Inventory, v: unknown): v is number =>
+  isSlotIndex(v) && (v as number) < inv.length;
 
 /** 상호작용 거리: 잡화점 주인·출하함에서 이 칸 수 안 */
 export const INTERACT_RANGE = 2;

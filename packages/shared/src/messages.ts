@@ -3,6 +3,7 @@ import type { Slot } from './items.ts';
 import type { GameTime } from './gameClock.ts';
 import type { ChatChannel, EmoteId, TradeOffer } from './social.ts';
 import type { SkillXp } from './skills.ts';
+import type { BagState } from './bag.ts';
 
 /**
  * 메시지 이름.
@@ -106,6 +107,10 @@ export const MESSAGE = {
   chestMove: 'chestMove',
   /** S→C: 상자 내용 (ChestMessage) */
   chest: 'chest',
+  /** C→S: 가방 확장권 쓰기 (BagTicketMessage) */
+  bagTicket: 'bagTicket',
+  /** C→S: 잡화점 주인 특수 의뢰에 아이템 내기 (BagQuestMessage) */
+  bagQuest: 'bagQuest',
 } as const;
 
 /** 고른 칸의 아이템(도구·씨앗)으로 대상 칸에 행동. 다 자란 작물은 무엇을 들고 있든 수확 */
@@ -154,6 +159,8 @@ export interface InventoryMessage {
   shipping: ShippingEntry[];
   /** 내 농장 확장 단계 */
   farmLevel: number;
+  /** 가방 확장 진행 (칸 수·받은 확장권·특수 의뢰) */
+  bag: BagState;
 }
 
 export interface InventoryUpdateMessage {
@@ -162,6 +169,7 @@ export interface InventoryUpdateMessage {
   slots?: [number, Slot | null][];
   shipping?: ShippingEntry[];
   farmLevel?: number;
+  bag?: BagState;
 }
 
 export interface NoticeMessage {
@@ -436,4 +444,14 @@ export interface ChestMessage {
   y: number;
   items: (Slot | null)[];
   closed?: boolean;
+}
+
+export interface BagTicketMessage {
+  slot: number;
+}
+
+/** 이 아이템을 가진 만큼(남은 만큼까지) 냄 */
+export interface BagQuestMessage {
+  req: string;
+  itemId: string;
 }

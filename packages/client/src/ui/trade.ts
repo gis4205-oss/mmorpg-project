@@ -1,5 +1,12 @@
 // 잡화점(사기·팔기)·출하함(넣기)·떠돌이 상인(할인 사기) 창 (HTML). 실제 판정은 서버, 여기서는 요청만 보냄
 import {
+  BAG_MAX,
+  BAG_TICKET_LEVELS,
+  BAG_TICKET_MAX,
+  currentQuest,
+  nextTicketLevel,
+  questRemaining,
+  totalLevel,
   FARM_EXPANSIONS,
   MERCHANT_PRICE_RATE,
   SKILL_NAMES,
@@ -23,6 +30,8 @@ export interface TradeActions {
   ship(slot: number, quantity: number): void;
   upgrade(from: string): void;
   expand(): void;
+  /** 가방 특수 의뢰에 이 아이템을 가진 만큼 내기 */
+  bagQuest(itemId: string): void;
 }
 
 export class TradePanel {
@@ -94,6 +103,48 @@ export class TradePanel {
     }
   }
 
+  /** 가방 확장: 확장권 안내 + 잡화점 주인의 특수 의뢰 */
+  private renderBag(r: HTMLElement) {
+    const xp = this.skills();
+    const bag = this.inv.bag;
+    const total = xp ? totalLevel(xp) : 0;
+    r.append(section(`가방 넓히기 (지금 ${bag.size}/${BAG_MAX}칸 · 숙련도 합계 ${total})`));
+    if (bag.size < BAG_TICKET_MAX) {
+      const next = nextTicketLevel(bag.tickets);
+      r.append(
+        empty(
+          `숙련도 합계 ${BAG_TICKET_LEVELS.join('·')}이 되면 가방 확장권을 받아요 (툴바에서 고르고 스페이스 → +2칸).` +
+            (next ? ` 다음 확장권: 합계 ${next}` : ' 받은 확장권을 써 주세요.'),
+        ),
+      );
+      return;
+    }
+    const cur = currentQuest(bag, xp ?? { farming: 0, foraging: 0, fishing: 0, cooking: 0 });
+    if (!cur.quest) {
+      r.append(empty(cur.locked));
+      return;
+    }
+    const q = cur.quest;
+    const head = empty(`특수 의뢰 「${q.name}」 — ${q.story} (끝내면 +2칸)`);
+    r.append(head);
+    if (cur.locked) {
+      r.append(empty(cur.locked));
+      return;
+    }
+    for (const g of q.goals) {
+      const left = questRemaining(q, bag, g.itemId);
+      const have = countItem(this.inv.slots, g.itemId);
+      r.append(
+        row(
+          g.itemId,
+          `${itemById(g.itemId)?.name ?? g.itemId} ${g.quantity - left}/${g.quantity}`,
+          left === 0 ? '다 냈어요' : `가방에 ${have}개`,
+          [button('내기', () => this.actions.bagQuest(g.itemId), left === 0 || have === 0)],
+        ),
+      );
+    }
+  }
+
   /** 인벤토리가 바뀌면 다시 그림 */
   refresh() {
     if (this.mode) this.render();
@@ -143,6 +194,7 @@ export class TradePanel {
       }
       if (merchant) return;
       this.renderUpgrades(r);
+      this.renderBag(r);
     }
 
     r.append(section(this.mode === 'shop' ? '팔기 (바로 골드)' : '넣기 (내일 아침 06:00에 골드)'));

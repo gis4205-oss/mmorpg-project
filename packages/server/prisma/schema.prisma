@@ -59,6 +59,14 @@ model Character {
   cookingXp      Int      @default(0)
   /// 농장 확장 단계 (0 처음, 1·2 확장. 영역은 packages/shared/src/crafting.ts)
   farmLevel      Int      @default(0)
+  /// 가방 칸 수 (24 → 확장권 3장 → 30 → 특수 의뢰 3개 → 36. 규칙은 packages/shared/src/bag.ts)
+  bagSize        Int      @default(24)
+  /// 지금까지 받은 가방 확장권 수 (숙련도 합계 8·12·16)
+  bagTickets     Int      @default(0)
+  /// 끝낸 가방 특수 의뢰 수
+  bagQuestsDone  Int      @default(0)
+  /// 지금 특수 의뢰에 낸 개수 { itemId: 개수 }
+  bagProgress    Json?
   inventory      InventorySlot[]
   gathered       GatheredPoint[]
   shipping       ShippingItem[]

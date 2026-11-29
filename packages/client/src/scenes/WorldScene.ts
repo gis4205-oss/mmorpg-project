@@ -354,6 +354,8 @@ export class WorldScene extends Phaser.Scene {
       const held = itemById(this.inv.selectedItem()?.itemId);
       if (held?.rod) return this.cast();
       if (held?.kind === 'food') return this.room?.send(MESSAGE.eat, { slot: this.inv.selected });
+      if (held?.kind === 'ticket')
+        return this.room?.send(MESSAGE.bagTicket, { slot: this.inv.selected });
       const node = this.gatherTarget();
       if (node) return this.gather(node);
       const t = this.targetTile();
@@ -630,6 +632,7 @@ export class WorldScene extends Phaser.Scene {
           this.room?.send(MESSAGE.ship, { req: req(), slot, quantity } satisfies SellMessage),
         upgrade: (from) => this.room?.send(MESSAGE.upgrade, { req: req(), from }),
         expand: () => this.room?.send(MESSAGE.expand, { req: req() }),
+        bagQuest: (itemId) => this.room?.send(MESSAGE.bagQuest, { req: req(), itemId }),
       },
       () => this.skills?.xp ?? null,
     );

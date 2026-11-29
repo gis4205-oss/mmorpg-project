@@ -1,6 +1,8 @@
 // 계정·캐릭터 저장소. 운영은 PostgreSQL(PrismaStore), 테스트·DB 없는 개발은 MemoryStore
 import { randomUUID } from 'node:crypto';
 import {
+  emptyBag,
+  type BagState,
   type DecorRecord,
   emptyInventory,
   emptySkills,
@@ -71,6 +73,8 @@ export interface Economy {
   farmLevel: number;
   /** 내 농장에 놓은 꾸미기·보관 상자 (decorDirty일 때만 저장) */
   decor: DecorRecord[];
+  /** 가방 확장 진행 (칸 수 = inventory 길이) */
+  bag: BagState;
 }
 
 /** 새 캐릭터의 경제 */
@@ -83,6 +87,7 @@ export const emptyEconomy = (): Economy => ({
   gathered: {},
   farmLevel: 0,
   decor: [],
+  bag: emptyBag(),
 });
 
 /** 한 캐릭터의 경제 저장 한 건 (거래·선물은 두 명을 한 트랜잭션으로) */
