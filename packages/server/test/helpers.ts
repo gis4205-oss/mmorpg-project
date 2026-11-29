@@ -42,5 +42,14 @@ export async function bootTestServer(port: number, overrides: Partial<AppOptions
     return { account, character, token };
   }
 
-  return { colyseus, store, tokens, sessions, board, makeUser, url: `http://localhost:${port}` };
+  return {
+    colyseus,
+    server,
+    store,
+    tokens,
+    sessions,
+    board,
+    makeUser,
+    url: `http://localhost:${port}`,
+  };
 }

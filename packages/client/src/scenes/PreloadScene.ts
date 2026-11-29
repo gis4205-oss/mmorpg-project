@@ -24,6 +24,7 @@ export class PreloadScene extends Phaser.Scene {
     this.load.image('props', 'assets/props.png');
     this.load.spritesheet('nodes', 'assets/nodes.png', { frameWidth: 16, frameHeight: 32 });
     this.load.spritesheet('tilesheet', 'assets/tiles.png', { frameWidth: 16, frameHeight: 16 });
+    this.load.spritesheet('itemsheet', 'assets/items.png', { frameWidth: 16, frameHeight: 16 });
     for (const id of MAP_IDS) this.load.tilemapTiledJSON(id, MAP_DATA[id]);
   }
 

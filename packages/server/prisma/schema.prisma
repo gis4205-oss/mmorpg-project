@@ -57,6 +57,8 @@ model Character {
   foragingXp     Int      @default(0)
   fishingXp      Int      @default(0)
   cookingXp      Int      @default(0)
+  /// 농장 확장 단계 (0 처음, 1·2 확장. 영역은 packages/shared/src/crafting.ts)
+  farmLevel      Int      @default(0)
   inventory      InventorySlot[]
   gathered       GatheredPoint[]
   shipping       ShippingItem[]
@@ -82,6 +84,8 @@ model FarmTile {
   /// 마지막으로 물 준 게임 날짜, 안 줬으면 -1
   wateredDay Int     @default(-1)
   withered   Boolean @default(false)
+  /// 스프링클러가 놓인 칸 (옆 4칸에 매일 물)
+  sprinkler  Boolean @default(false)
   /// 이 칸을 마지막으로 계산한 게임 날짜
   day        Int
 
@@ -116,7 +120,7 @@ model GoldLog {
   id          Int       @id @default(autoincrement())
   characterId String
   character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
-  /// start | buy | sell | ship | trade | gift | project
+  /// start | buy | sell | ship | trade | gift | project | upgrade | expand
   reason      String
   delta       Int
   /// 바뀐 뒤 골드

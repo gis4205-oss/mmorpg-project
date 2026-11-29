@@ -343,6 +343,7 @@ function town() {
   m.point('npc_board', 26, 13); // 게시판 옆에 선 게시판지기 (마을 의뢰)
   m.point('market', 42, 22); // 빈 장터 자리 (의뢰 1 달성 후 노점)
   m.point('npc_merchant', 42, 23); // 떠돌이 상인 (장터 해금 후 주말)
+  m.point('workbench', 34, 16); // 공용 작업대 (요리·제작)
   m.portal('to_farm', 0, 19, 1, 2, 'farm', 37, 15);
   m.portal('to_forest', 29, 0, 2, 1, 'forest', 24, 36);
   m.portal('to_beach', 29, 39, 2, 1, 'beach', 29, 3);
@@ -434,6 +435,7 @@ function beach() {
   m.fillGround(40, 15, 3, 8, T.PATH);
   m.d(39, 15, T.LAMP);
   m.d(43, 15, T.LAMP);
+  m.point('dock_end', 41, 22); // 선착장 끝 (달빛가오리)
   m.d(27, 4, T.SIGN);
   m.d(12, 9, T.ROCK);
   m.d(50, 8, T.ROCK);
@@ -456,6 +458,7 @@ function hill() {
   // 등대 (북쪽 끝, 의뢰 4 "등대 복구")
   m.building(17, 2, 6, 3, [1, 4]);
   m.d(16, 6, T.SIGN);
+  m.point('lighthouse', 20, 2); // 등대 불빛 자리 (의뢰 4)
   for (const [x, y] of [
     [30, 10],
     [8, 32],
@@ -504,18 +507,16 @@ function farm() {
 
   m.pond(32, 21, 4, 3);
   m.d(31, 19, T.ROCK);
+  // 서쪽 풀밭(1차 확장 3~11, 17~26)·북동쪽 풀밭(2차 확장 22~36, 3~11)에는 나무를 두지 않음
   for (const [x, y] of [
-    [3, 22],
-    [6, 25],
     [3, 13],
-    [34, 6],
-    [30, 9],
     [37, 11],
   ])
     m.tree(x, y);
 
   m.spawn(9, 9);
   m.point('shipping_bin', 14, 7); // 출하함 (decor의 BIN)
+  m.point('stove', 11, 9); // 집 앞 화덕 (요리)
   m.portal('to_town', 39, 14, 1, 2, 'town', 2, 19);
   return m;
 }

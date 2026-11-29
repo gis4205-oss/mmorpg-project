@@ -1,0 +1,75 @@
+// 낚시 미니게임 화면 (HTML). 움직이는 물고기를 잡기 칸 안에 3초 동안 두면 성공.
+// 스페이스(또는 마우스)를 누르고 있으면 칸이 올라가고, 떼면 내려감. 판정은 서버가 같은 규칙으로 다시 돌려서 함
+import { GAUGE, itemById, type CatchState } from '@mmo/shared';
+import './fishing.css';
+
+export class FishingUI {
+  private root: HTMLElement;
+  private status: HTMLElement;
+  private bar: HTMLElement;
+  private fish: HTMLElement;
+  private fill: HTMLElement;
+
+  constructor() {
+    this.root = document.createElement('div');
+    this.root.className = 'fish-root';
+    this.root.hidden = true;
+    const gauge = document.createElement('div');
+    gauge.className = 'fish-gauge';
+    this.bar = document.createElement('div');
+    this.bar.className = 'fish-bar';
+    this.fish = document.createElement('div');
+    this.fish.className = 'fish-fish';
+    gauge.append(this.bar, this.fish);
+    const progress = document.createElement('div');
+    progress.className = 'fish-progress';
+    this.fill = document.createElement('i');
+    progress.append(this.fill);
+    this.status = document.createElement('div');
+    this.status.className = 'fish-status';
+    const row = document.createElement('div');
+    row.className = 'fish-row';
+    row.append(gauge, progress);
+    this.root.append(this.status, row);
+    document.body.append(this.root);
+  }
+
+  destroy() {
+    this.root.remove();
+  }
+
+  /** 입질을 기다리는 중 */
+  waiting(bait: boolean) {
+    this.root.hidden = false;
+    this.root.dataset.phase = 'wait';
+    this.status.textContent = `찌를 던졌어요… 입질을 기다리는 중${bait ? ' (미끼 사용)' : ''}`;
+    this.fill.style.height = '30%';
+  }
+
+  /** 미니게임 한 틱 그리기 */
+  draw(s: CatchState, bar: number) {
+    this.root.dataset.phase = 'play';
+    this.status.textContent = '입질! 스페이스(또는 클릭)를 누르고 있으면 칸이 올라가요';
+    this.bar.style.height = `${(bar / GAUGE) * 100}%`;
+    this.bar.style.bottom = `${(s.barPos / GAUGE) * 100}%`;
+    this.fish.style.bottom = `calc(${(s.fish / GAUGE) * 100}% - 6px)`;
+    this.fill.style.height = `${Math.max(0, Math.min(1, s.progress)) * 100}%`;
+  }
+
+  /** 서버 판정 기다리는 중 */
+  judging() {
+    this.status.textContent = '…';
+  }
+
+  result(caught: boolean, itemId?: string) {
+    this.root.dataset.phase = caught ? 'caught' : 'escaped';
+    this.status.textContent = caught
+      ? `잡았다! ${itemById(itemId)?.name ?? ''}`
+      : '놓쳤어요… 다시 던져 보세요';
+    setTimeout(() => this.close(), 1200);
+  }
+
+  close() {
+    this.root.hidden = true;
+  }
+}

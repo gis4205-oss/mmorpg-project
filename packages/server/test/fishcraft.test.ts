@@ -1,0 +1,315 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { Client, type Room } from '@colyseus/sdk';
+import {
+  CATCH_TICK_MS,
+  MESSAGE,
+  addItem,
+  countItem,
+  createCatch,
+  emptyInventory,
+  emptySkills,
+  tileCenter,
+  type CatchParams,
+  type FishEndMessage,
+  type FishStartMessage,
+  type Inventory,
+  type InventoryMessage,
+  type InventoryUpdateMessage,
+  type MapId,
+  type NoticeMessage,
+  type SkillXp,
+  type SkillsMessage,
+} from '@mmo/shared';
+import type { MapState } from '../src/rooms/MapRoom.ts';
+import { WorldClock } from '../src/worldClock.ts';
+import { bootTestServer } from './helpers.ts';
+
+const PORT = 2607;
+/** 농장 연못(32~35, 21~23) 바로 왼쪽 / 집 앞 화덕(11,9) 아래 / 광장 작업대(34,16) 아래 / 잡화점 앞 */
+const AT_POND = { map: 'farm', ...tileCenter({ tileX: 31, tileY: 22 }) };
+const AT_STOVE = { map: 'farm', ...tileCenter({ tileX: 11, tileY: 10 }) };
+const AT_BENCH = { map: 'town', ...tileCenter({ tileX: 34, tileY: 17 }) };
+const AT_SHOP = { map: 'town', ...tileCenter({ tileX: 17, tileY: 12 }) };
+
+type Booted = Awaited<ReturnType<typeof bootTestServer>>;
+type User = Awaited<ReturnType<Booted['makeUser']>>;
+
+interface Session {
+  room: Room;
+  user: User;
+  slots: Inventory;
+  gold: number;
+  notices: NoticeMessage[];
+  skills: SkillXp | null;
+  starts: FishStartMessage[];
+  ends: FishEndMessage[];
+}
+
+const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
+
+/** 화면에서 사람이 하듯 물고기를 따라가며 누르고 뗀 틱을 기록 */
+function play(p: CatchParams) {
+  const g = createCatch(p);
+  const toggles: number[] = [];
+  let holding = false;
+  while (!g.state.done) {
+    const want = g.state.fish > g.state.barPos + p.bar / 2;
+    if (want !== holding) {
+      holding = want;
+      toggles.push(g.state.tick);
+    }
+    g.step(holding);
+  }
+  return { toggles, caught: g.state.done === 'caught', ticks: g.state.tick };
+}
+
+describe('낚시·요리·제작·업그레이드·확장', () => {
+  let t: Booted;
+  let clock: WorldClock;
+  let n = 0;
+  let req = 0;
+
+  beforeAll(async () => {
+    clock = new WorldClock(Date.now() - 60 * 5000); // 봄 1일 맑음
+    t = await bootTestServer(PORT, { clock, saveIntervalMs: 60_000, rand: () => 0.5 });
+  });
+  afterAll(async () => {
+    await t.colyseus.shutdown();
+  });
+
+  async function user(
+    at: { map: string; x: number; y: number },
+    items: [string, number][] = [],
+    skills: Partial<SkillXp> = {},
+    gold = 5000,
+  ) {
+    const u = await t.makeUser(`fc${++n}`, at);
+    let inventory = emptyInventory();
+    for (const [id, q] of items) inventory = addItem(inventory, id, q).inventory;
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        gold,
+        inventoryReady: true,
+        inventory,
+        shipping: [],
+        skills: { ...emptySkills(), ...skills },
+        gathered: {},
+        farmLevel: 0,
+      },
+      [{ reason: 'start', delta: gold, balance: gold }],
+    );
+    return u;
+  }
+
+  async function join(u: User, map: MapId): Promise<Session> {
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const room = await sdk.joinOrCreate(map, map === 'farm' ? { owner: u.account.id } : {});
+    const s: Session = {
+      room,
+      user: u,
+      slots: [],
+      gold: -1,
+      notices: [],
+      skills: null,
+      starts: [],
+      ends: [],
+    };
+    const ready = new Promise<void>((resolve) => {
+      room.onMessage(MESSAGE.inventory, (m: InventoryMessage) => {
+        s.slots = m.slots;
+        s.gold = m.gold;
+        resolve();
+      });
+    });
+    for (const type of [MESSAGE.clock, MESSAGE.friends, MESSAGE.projects, MESSAGE.gathered])
+      room.onMessage(type, () => {});
+    room.onMessage(MESSAGE.inventoryUpdate, (m: InventoryUpdateMessage) => {
+      if (m.gold !== undefined) s.gold = m.gold;
+      for (const [i, slot] of m.slots ?? []) s.slots[i] = slot;
+    });
+    room.onMessage(MESSAGE.notice, (m: NoticeMessage) => s.notices.push(m));
+    room.onMessage(MESSAGE.skills, (m: SkillsMessage) => (s.skills = m.xp));
+    room.onMessage(MESSAGE.fishStart, (m: FishStartMessage) => s.starts.push(m));
+    room.onMessage(MESSAGE.fishEnd, (m: FishEndMessage) => s.ends.push(m));
+    room.send(MESSAGE.inventory);
+    await ready;
+    await wait(100);
+    return s;
+  }
+
+  const lastNotice = (s: Session) => s.notices.at(-1)?.text ?? '';
+  const me = (s: Session) => (s.room.state as unknown as MapState).players.get(s.room.sessionId)!;
+  const tiles = (s: Session) => (s.room.state as unknown as MapState).tiles;
+  const slotOf = (s: Session, id: string) => s.slots.findIndex((x) => x?.itemId === id);
+
+  it('낚시: 지연 150ms에서도 잘 따라가면 잡힘 (판정은 서버가 다시 돌려서)', async () => {
+    t.server.simulateLatency(150);
+    try {
+      const s = await join(await user(AT_POND, [['fishing_rod', 1]]), 'farm');
+      s.room.send(MESSAGE.fishCast, { slot: 0, x: 32, y: 22 });
+      await vi.waitFor(() => expect(s.starts).toHaveLength(1), { timeout: 3000 });
+      await vi.waitFor(() => expect(me(s).energy).toBe(147));
+      const start = s.starts[0]!;
+      const played = play(start);
+      expect(played.caught).toBe(true);
+      // 화면처럼 입질 + 미니게임 시간만큼 기다렸다가 결과를 보냄 (지연은 위에서 150ms씩 더해짐)
+      await wait(start.biteMs + played.ticks * CATCH_TICK_MS);
+      s.room.send(MESSAGE.fishResult, { castId: start.castId, toggles: played.toggles });
+      await vi.waitFor(() => expect(s.ends).toHaveLength(1), { timeout: 3000 });
+      expect(s.ends[0]).toEqual({ caught: true, itemId: 'crucian' });
+      expect(countItem(s.slots, 'crucian')).toBe(1);
+      expect(s.skills?.fishing).toBe(10);
+      await s.room.leave();
+    } finally {
+      t.server.simulateLatency(0);
+    }
+  }, 20_000);
+
+  it('낚시: 시간이 지나기 전에 성공 기록을 보내면(조작) 놓친 것으로', async () => {
+    const s = await join(await user(AT_POND, [['fishing_rod', 1]]), 'farm');
+    s.room.send(MESSAGE.fishCast, { slot: 0, x: 32, y: 22 });
+    await vi.waitFor(() => expect(s.starts).toHaveLength(1));
+    const start = s.starts[0]!;
+    s.room.send(MESSAGE.fishResult, { castId: start.castId, toggles: play(start).toggles });
+    await vi.waitFor(() => expect(s.ends).toHaveLength(1));
+    expect(s.ends[0]!.caught).toBe(false);
+    expect(countItem(s.slots, 'crucian')).toBe(0);
+    // 낚싯대 없이, 물이 아닌 곳에는 못 던짐
+    s.room.send(MESSAGE.fishCast, { slot: 1, x: 32, y: 22 });
+    await wait();
+    expect(lastNotice(s)).toContain('낚싯대');
+    s.room.send(MESSAGE.fishCast, { slot: 0, x: 30, y: 22 });
+    await wait();
+    expect(lastNotice(s)).toContain('물을');
+    await s.room.leave();
+  });
+
+  it('요리(화덕)와 먹기: 감자구이 → 기력 회복, 제작은 작업대에서만', async () => {
+    const s = await join(
+      await user(
+        AT_STOVE,
+        [
+          ['potato', 2],
+          ['seaweed', 1],
+          ['clam', 1],
+        ],
+        { fishing: 250 },
+      ),
+      'farm',
+    );
+    s.room.send(MESSAGE.craft, { req: `c${++req}`, recipeId: 'baked_potato', quantity: 5 });
+    await wait();
+    expect(countItem(s.slots, 'baked_potato')).toBe(2);
+    expect(countItem(s.slots, 'potato')).toBe(0);
+    expect(s.skills?.cooking).toBe(16);
+    // 미끼(제작)는 화덕에서 안 됨
+    s.room.send(MESSAGE.craft, { req: `c${++req}`, recipeId: 'bait', quantity: 1 });
+    await wait();
+    expect(lastNotice(s)).toContain('작업대');
+    // 먹기: 기력이 가득하면 안 먹음
+    s.room.send(MESSAGE.eat, { slot: slotOf(s, 'baked_potato') });
+    await wait();
+    expect(lastNotice(s)).toContain('배불러요');
+    me(s); // 서버 쪽에서 기력을 줄여 놓고 다시
+    const server = t.colyseus.getRoomById(s.room.roomId)!;
+    (server.state as MapState).players.get(s.room.sessionId)!.energy = 100;
+    await wait(100);
+    s.room.send(MESSAGE.eat, { slot: slotOf(s, 'baked_potato') });
+    await wait();
+    expect(me(s).energy).toBe(130);
+    expect(countItem(s.slots, 'baked_potato')).toBe(1);
+    await s.room.leave();
+
+    const bench = await join(
+      await user(
+        AT_BENCH,
+        [
+          ['seaweed', 1],
+          ['clam', 1],
+        ],
+        { fishing: 250 },
+      ),
+      'town',
+    );
+    bench.room.send(MESSAGE.craft, { req: `c${++req}`, recipeId: 'bait', quantity: 1 });
+    await wait();
+    expect(countItem(bench.slots, 'bait')).toBe(5);
+    await bench.room.leave();
+  });
+
+  it('업그레이드(잡화점): 괭이 → 구리 괭이, 물뿌리개는 농사 Lv3부터', async () => {
+    const s = await join(
+      await user(
+        AT_SHOP,
+        [
+          ['hoe', 1],
+          ['watering_can', 1],
+          ['copper_ore', 20],
+        ],
+        {},
+        4000,
+      ),
+      'town',
+    );
+    s.room.send(MESSAGE.upgrade, { req: `u${++req}`, from: 'watering_can' });
+    await wait();
+    expect(lastNotice(s)).toContain('Lv3');
+    s.room.send(MESSAGE.upgrade, { req: `u${++req}`, from: 'hoe' });
+    await wait();
+    expect(s.slots[0]).toEqual({ itemId: 'copper_hoe', quantity: 1 });
+    expect(countItem(s.slots, 'copper_ore')).toBe(10);
+    expect(s.gold).toBe(2500);
+    await s.room.leave();
+  });
+
+  it('농장 확장 → 새 땅을 구리 괭이로 앞 3칸 한 번에, 스프링클러 옆은 물 안 줘도 자람', async () => {
+    const u = await user(
+      AT_SHOP,
+      [
+        ['copper_hoe', 1],
+        ['wood', 50],
+        ['sprinkler', 1],
+        ['potato_seed', 2],
+      ],
+      {},
+      3000,
+    );
+    const town = await join(u, 'town');
+    town.room.send(MESSAGE.expand, { req: `e${++req}` });
+    await wait();
+    expect(lastNotice(town)).toContain('넓혔어요');
+    expect(town.gold).toBe(1000);
+    await town.room.leave();
+
+    // 서쪽 풀밭(1차 확장)으로: (5,18)에서 아래를 보고 괭이 → (5,18)(5,19)(5,20)
+    const c = t.store.characters.get(u.character.id)!;
+    Object.assign(c, {
+      currentMap: 'farm',
+      facing: 'down',
+      ...tileCenter({ tileX: 5, tileY: 18 }),
+    });
+    const farm = await join(u, 'farm');
+    expect((farm.room.state as unknown as MapState).farmLevel).toBe(1);
+    farm.room.send(MESSAGE.useTool, { slot: 0, x: 5, y: 18 });
+    await wait();
+    expect([...tiles(farm).keys()].sort()).toEqual(['5,18', '5,19', '5,20']);
+    expect(me(farm).energy).toBe(150 - 6);
+
+    // (5,19)에 스프링클러, (5,18)·(5,20)에 감자
+    farm.room.send(MESSAGE.useTool, { slot: slotOf(farm, 'sprinkler'), x: 5, y: 19 });
+    await wait();
+    expect(tiles(farm).get('5,19')?.sprinkler).toBe(true);
+    const seed = slotOf(farm, 'potato_seed');
+    farm.room.send(MESSAGE.useTool, { slot: seed, x: 5, y: 18 });
+    await wait();
+    farm.room.send(MESSAGE.useTool, { slot: seed, x: 5, y: 20 });
+    await wait();
+    expect(tiles(farm).get('5,18')?.watered).toBe(true); // 스프링클러 옆
+    clock.addDays(1);
+    await vi.waitFor(() => expect(tiles(farm).get('5,18')?.growth).toBe(1));
+    expect(tiles(farm).get('5,20')?.growth).toBe(1);
+    await farm.room.leave();
+  });
+});

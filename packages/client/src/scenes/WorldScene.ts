@@ -16,6 +16,8 @@ import {
   arrivalTile,
   decodeInput,
   emoteIndex,
+  FARM_EXPANSIONS,
+  createCatch,
   gatherAvailableIn,
   gatherFrame,
   gatherKind,
@@ -33,6 +35,11 @@ import {
   walkSpeedFor,
   type BuyMessage,
   type ContributeMessage,
+  type CraftMessage,
+  type FishEndMessage,
+  type FishResultMessage,
+  type FishStartMessage,
+  type Station,
   type GatherHitMessage,
   type GatheredMessage,
   type GatherPoint,
@@ -62,6 +69,8 @@ import { TradePanel, type TradeMode } from '../ui/trade.ts';
 import type { SocialUI } from '../ui/social.ts';
 import { BoardPanel } from '../ui/board.ts';
 import { SkillsPanel } from '../ui/skills.ts';
+import { FishingUI } from '../ui/fishing.ts';
+import { CraftPanel } from '../ui/craft.ts';
 
 export interface WorldData {
   map: MapId;
@@ -109,7 +118,7 @@ const INTERP_DELAY_MS = 100;
 /** 예측 위치와 서버 위치 차이가 이보다 크면 보간 없이 바로 맞춤 */
 const SNAP_DISTANCE = 32;
 
-type KeyName = 'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd';
+type KeyName = 'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd' | 'space';
 
 interface Snapshot {
   t: number;
@@ -161,6 +170,20 @@ export class WorldScene extends Phaser.Scene {
   /** 상호작용 지점 (잡화점 주인·출하함)과 머리 위 "E" 안내 */
   private board!: BoardPanel;
   private skills!: SkillsPanel;
+  private fishingUi!: FishingUI;
+  private craft!: CraftPanel;
+  /** 지금 낚시 중 (입질 기다림 → 미니게임 → 서버 판정) */
+  private fishing: {
+    start: FishStartMessage;
+    phase: 'wait' | 'play' | 'sent';
+    biteAt: number;
+    game: ReturnType<typeof createCatch> | null;
+    toggles: number[];
+    holding: boolean;
+  } | null = null;
+  /** 농장 확장 땅 (흙 그림), 등대 불빛 */
+  private expansion: Phaser.GameObjects.Image[][] = [];
+  private lighthouse: Phaser.GameObjects.Arc | null = null;
   /** 채집 지점 그림 (이름 → 그림), 오늘 이미 채집한 지점 */
   private nodes = new Map<string, { point: GatherPoint; sprite: Phaser.GameObjects.Sprite }>();
   private gathered = new Set<string>();
@@ -173,7 +196,7 @@ export class WorldScene extends Phaser.Scene {
   /** 마을 의뢰 3 "광장 꽃밭 가꾸기" 달성 후 광장 화분 */
   private flowers: Phaser.GameObjects.Image[] = [];
   private spots: {
-    mode: TradeMode | 'board';
+    mode: TradeMode | 'board' | Station;
     tileX: number;
     tileY: number;
     hint: Phaser.GameObjects.Text;
@@ -270,6 +293,7 @@ export class WorldScene extends Phaser.Scene {
       a: K.A,
       s: K.S,
       d: K.D,
+      space: K.SPACE,
     }) as Record<KeyName, Phaser.Input.Keyboard.Key>;
 
     // 농장: 칸 그리기, 도구가 닿을 칸 테두리 (서 있는 칸)
@@ -302,9 +326,19 @@ export class WorldScene extends Phaser.Scene {
     });
     kb.on('keydown-I', () => this.inv.toggleBag());
     kb.on('keydown-K', () => this.skills.toggle());
+    kb.on('keydown-ESC', () => {
+      if (this.fishing?.phase === 'wait') {
+        this.fishing = null;
+        this.fishingUi.close();
+      }
+    });
     kb.on('keydown-E', () => this.interact());
     // 스페이스·클릭 모두 같은 칸: 내가 서 있는 칸 (테두리로 표시)
     const act = () => {
+      if (this.fishing) return;
+      const held = itemById(this.inv.selectedItem()?.itemId);
+      if (held?.rod) return this.cast();
+      if (held?.kind === 'food') return this.room?.send(MESSAGE.eat, { slot: this.inv.selected });
       const node = this.gatherTarget();
       if (node) return this.gather(node);
       const t = this.targetTile();
@@ -392,6 +426,7 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private fixedTick() {
+    this.fishTick();
     const input = this.readInput();
     const bits = encodeInput(input);
     this.prev = { ...this.curr };
@@ -433,6 +468,7 @@ export class WorldScene extends Phaser.Scene {
 
   private readInput(): MoveInput {
     const k = this.keys;
+    if (this.fishing) return { up: false, down: false, left: false, right: false };
     return {
       up: k.up.isDown || k.w.isDown,
       down: k.down.isDown || k.s.isDown,
@@ -524,6 +560,11 @@ export class WorldScene extends Phaser.Scene {
     room.onMessage(MESSAGE.inventory, (m: InventoryMessage) => this.inv.setFull(m));
     room.onMessage(MESSAGE.projects, (m: ProjectsMessage) => this.onProjects(m));
     room.onMessage(MESSAGE.gathered, (m: GatheredMessage) => this.onGathered(m));
+    room.onMessage(MESSAGE.fishStart, (m: FishStartMessage) => this.onFishStart(m));
+    room.onMessage(MESSAGE.fishEnd, (m: FishEndMessage) => {
+      this.fishing = null;
+      this.fishingUi.result(m.caught, m.itemId);
+    });
     room.onMessage(MESSAGE.gatherHit, (m: GatherHitMessage) => this.onGatherHit(m));
     room.onMessage(MESSAGE.skills, (m: SkillsMessage) => {
       this.skills.set(m.xp);
@@ -575,8 +616,17 @@ export class WorldScene extends Phaser.Scene {
           this.room?.send(MESSAGE.sell, { req: req(), slot, quantity } satisfies SellMessage),
         ship: (slot, quantity) =>
           this.room?.send(MESSAGE.ship, { req: req(), slot, quantity } satisfies SellMessage),
+        upgrade: (from) => this.room?.send(MESSAGE.upgrade, { req: req(), from }),
+        expand: () => this.room?.send(MESSAGE.expand, { req: req() }),
       },
-      () => this.skills?.xp.farming ?? 0,
+      () => this.skills?.xp ?? null,
+    );
+    this.fishingUi = new FishingUI();
+    this.craft = new CraftPanel(
+      this.inv,
+      () => this.skills.xp,
+      (recipeId, quantity) =>
+        this.room?.send(MESSAGE.craft, { req: req(), recipeId, quantity } satisfies CraftMessage),
     );
     this.skills = new SkillsPanel();
     this.createNodes();
@@ -590,6 +640,7 @@ export class WorldScene extends Phaser.Scene {
     this.inv.onChange = () => {
       this.trade.refresh();
       this.board.refresh();
+      this.craft?.refresh();
       this.social.inventoryChanged();
     };
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -597,6 +648,8 @@ export class WorldScene extends Phaser.Scene {
       this.trade.destroy();
       this.board.destroy();
       this.skills.destroy();
+      this.fishingUi.destroy();
+      this.craft.destroy();
     });
 
     this.spots = [];
@@ -672,6 +725,42 @@ export class WorldScene extends Phaser.Scene {
       );
       this.spots.push({ mode: 'merchant', ...trader, hint: this.hint(c.x, c.y - FEET_DY - 17) });
     }
+    // 화덕(농장)·작업대(광장): 요리·제작
+    for (const station of ['stove', 'workbench'] as const) {
+      const p = this.info.points[station];
+      if (!p) continue;
+      const c = tileCenter(p);
+      this.add
+        .sprite(c.x, c.y + TILE_SIZE / 2, 'nodes', station === 'stove' ? 14 : 15)
+        .setOrigin(0.5, 1)
+        .setDepth(c.y + 7);
+      this.spots.push({ mode: station, ...p, hint: this.hint(c.x, c.y - 18) });
+    }
+    // 등대 불빛 (의뢰 4 달성 후 밤에)
+    this.lighthouse = null;
+    const lh = this.info.points.lighthouse;
+    if (lh) {
+      const c = tileCenter(lh);
+      this.lighthouse = this.add
+        .circle(c.x, c.y, 10, 0xfff3a0, 0.85)
+        .setDepth(100000)
+        .setVisible(false);
+    }
+    // 농장 확장 땅: 흙 그림 (단계가 오르면 보임)
+    this.expansion = [];
+    if (this.mapId === 'farm') {
+      for (const e of FARM_EXPANSIONS) {
+        const imgs: Phaser.GameObjects.Image[] = [];
+        const [ax, ay, aw, ah] = e.area;
+        for (let y = ay; y < ay + ah; y++)
+          for (let x = ax; x < ax + aw; x++) {
+            const c = tileCenter({ tileX: x, tileY: y });
+            // tiles.png 8번(흙) = 프레임 7
+            imgs.push(this.add.image(c.x, c.y, 'tilesheet', 7).setDepth(0.1).setVisible(false));
+          }
+        this.expansion.push(imgs);
+      }
+    }
     const bin = this.info.points.shipping_bin;
     if (bin) {
       const c = tileCenter(bin);
@@ -701,11 +790,14 @@ export class WorldScene extends Phaser.Scene {
   private interact() {
     if (this.trade.mode) return this.trade.close();
     if (this.board.open) return this.board.close();
+    if (this.craft.station) return this.craft.close();
     const spot = this.nearSpot();
     if (!spot || !this.room) return;
     if (spot.mode === 'board') {
       this.board.show();
       this.room.send(MESSAGE.projects);
+    } else if (spot.mode === 'stove' || spot.mode === 'workbench') {
+      this.craft.open(spot.mode);
     } else {
       this.trade.open(spot.mode, this.gameTime().season);
     }
@@ -714,10 +806,20 @@ export class WorldScene extends Phaser.Scene {
   /** "E" 안내 표시, 멀어지면 창 닫기, 해금·주말에 따라 장터·상인 보이기 */
   private updateSpots() {
     const near = this.ready ? this.nearSpot() : undefined;
-    const busy = !!this.trade.mode || this.board.open;
+    const busy = !!this.trade.mode || this.board.open || !!this.craft.station;
     for (const p of this.spots) p.hint.setVisible(p === near && !busy);
     if (this.trade.mode && near?.mode !== this.trade.mode) this.trade.close();
     if (this.board.open && near?.mode !== 'board') this.board.close();
+    if (this.craft.station && near?.mode !== this.craft.station) this.craft.close();
+    const t = this.gameTime();
+    this.lighthouse?.setVisible(
+      this.unlocks.includes('lighthouse') && (t.hour >= 20 || t.hour < 6),
+    );
+    const level = (this.room?.state as { farmLevel?: number } | undefined)?.farmLevel ?? 0;
+    this.expansion.forEach((imgs, i) => {
+      const on = level >= FARM_EXPANSIONS[i]!.level;
+      if (imgs[0]?.visible !== on) for (const img of imgs) img.setVisible(on);
+    });
     const open = this.unlocks.includes('market');
     const here = this.merchantHere();
     for (const o of this.market) (o as Phaser.GameObjects.Image).setVisible(open);
@@ -765,8 +867,9 @@ export class WorldScene extends Phaser.Scene {
    */
   private targetTile() {
     const front = this.facingTile();
+    const held = itemById(this.inv.selectedItem()?.itemId);
     const water =
-      itemById(this.inv.selectedItem()?.itemId)?.tool === 'water' &&
+      (held?.tool === 'water' || !!held?.rod) &&
       groundAt(this.mapId, front.x, front.y) === TILE_GID.WATER;
     return water ? front : this.myTile();
   }
@@ -774,11 +877,73 @@ export class WorldScene extends Phaser.Scene {
   /** 도구가 닿을 칸을 테두리로 표시 (농장, 또는 채집할 수 있는 지점 앞) */
   private updateTarget() {
     const node = this.ready && !this.leaving ? this.gatherTarget() : undefined;
-    const show = (this.mapId === 'farm' || !!node) && this.ready && !this.leaving;
+    const front = this.facingTile();
+    const fishingSpot =
+      !!itemById(this.inv.selectedItem()?.itemId)?.rod &&
+      groundAt(this.mapId, front.x, front.y) === TILE_GID.WATER;
+    const show = (this.mapId === 'farm' || !!node || fishingSpot) && this.ready && !this.leaving;
     this.target.setVisible(show);
     if (!show) return;
     const t = node ? { x: node.tileX, y: node.tileY } : this.targetTile();
     this.target.setPosition(t.x * TILE_SIZE + TILE_SIZE / 2, t.y * TILE_SIZE + TILE_SIZE / 2);
+  }
+
+  // ── 낚시 ───────────────────────────────────────────────
+
+  /** 낚싯대를 바라보는 물 칸에 던짐. 물고기·시드는 서버가 정함 */
+  private cast() {
+    if (!this.room || this.leaving) return;
+    const front = this.facingTile();
+    if (groundAt(this.mapId, front.x, front.y) !== TILE_GID.WATER) {
+      this.game.events.emit('notice', {
+        text: '물을 바라보고 던지세요.',
+        kind: 'error',
+      } satisfies NoticeMessage);
+      return;
+    }
+    const now = performance.now();
+    if (now - this.lastToolAt < TOOL_COOLDOWN_MS) return;
+    this.lastToolAt = now;
+    this.room.send(MESSAGE.fishCast, { slot: this.inv.selected, x: front.x, y: front.y });
+  }
+
+  private onFishStart(m: FishStartMessage) {
+    this.fishing = {
+      start: m,
+      phase: 'wait',
+      biteAt: performance.now() + m.biteMs,
+      game: null,
+      toggles: [],
+      holding: false,
+    };
+    this.fishingUi.waiting(m.bait);
+  }
+
+  /** 서버와 같은 50ms 틱으로 미니게임 진행. 누르고 뗀 틱만 기록해서 끝나면 보냄 */
+  private fishTick() {
+    const f = this.fishing;
+    if (!f || f.phase === 'sent') return;
+    if (f.phase === 'wait') {
+      if (performance.now() < f.biteAt) return;
+      f.phase = 'play';
+      f.game = createCatch(f.start);
+    }
+    const g = f.game!;
+    const holding = this.keys.space.isDown || this.input.activePointer.isDown;
+    if (holding !== f.holding) {
+      f.holding = holding;
+      f.toggles.push(g.state.tick);
+    }
+    g.step(holding);
+    this.fishingUi.draw(g.state, f.start.bar);
+    if (g.state.done) {
+      f.phase = 'sent';
+      this.fishingUi.judging();
+      this.room?.send(MESSAGE.fishResult, {
+        castId: f.start.castId,
+        toggles: f.toggles,
+      } satisfies FishResultMessage);
+    }
   }
 
   // ── 채집 ───────────────────────────────────────────────

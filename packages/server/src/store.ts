@@ -50,7 +50,7 @@ export interface ShippingRecord {
 }
 
 export interface GoldLogEntry {
-  reason: 'start' | 'buy' | 'sell' | 'ship' | 'trade' | 'gift' | 'project';
+  reason: 'start' | 'buy' | 'sell' | 'ship' | 'trade' | 'gift' | 'project' | 'upgrade' | 'expand';
   delta: number;
   balance: number;
   detail?: string;
@@ -66,6 +66,8 @@ export interface Economy {
   skills: SkillXp;
   /** "맵:지점" → 채집한 게임 날짜 */
   gathered: Record<string, number>;
+  /** 농장 확장 단계 (0, 1, 2) */
+  farmLevel: number;
 }
 
 /** 새 캐릭터의 경제 */
@@ -76,6 +78,7 @@ export const emptyEconomy = (): Economy => ({
   shipping: [],
   skills: emptySkills(),
   gathered: {},
+  farmLevel: 0,
 });
 
 /** 한 캐릭터의 경제 저장 한 건 (거래·선물은 두 명을 한 트랜잭션으로) */

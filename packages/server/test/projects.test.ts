@@ -70,6 +70,7 @@ describe('마을 의뢰', () => {
         shipping: [],
         skills: emptySkills(),
         gathered: {},
+        farmLevel: 0,
       },
       [{ reason: 'start', delta: 100, balance: 100 }],
     );
@@ -119,7 +120,7 @@ describe('마을 의뢰', () => {
       available: true,
     });
     expect(s.board?.projects[1]?.goals[0]?.available).toBe(true); // 나무는 M8 채집으로
-    expect(s.board?.projects[3]?.goals[2]?.available).toBe(false); // 생선은 낚시(M8-2)부터
+    expect(s.board?.projects[3]?.goals[2]?.available).toBe(true); // 생선도 낚시(M8-2)로
     expect(s.board?.unlocks).toEqual([]);
     await s.room.leave();
   });

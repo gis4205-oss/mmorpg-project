@@ -2,7 +2,15 @@ import { Room, ServerError, type AuthContext, type Client } from 'colyseus';
 import { schema, t } from '@colyseus/schema';
 import {
   CLOSE_CODE,
+  CAST_ENERGY,
+  CATCH_MAX_TICKS,
+  CATCH_TICK_MS,
   ChatLimiter,
+  FARM_EXPANSIONS,
+  FISH_SPEED,
+  FISH_XP,
+  STATION_RECIPES,
+  UPGRADES,
   GATHER_ENERGY,
   SKILL_NAMES,
   EMOTE_COOLDOWN_MS,
@@ -24,6 +32,21 @@ import {
   TOOL_COOLDOWN_MS,
   addItem,
   addXp,
+  barSize,
+  canPay,
+  countItem,
+  craftOnce,
+  foodEnergy,
+  inExpansion,
+  levelOf,
+  payItems,
+  recipeById,
+  removeItem,
+  rollFish,
+  simulateCatch,
+  skillGauge,
+  sprinkledKeys,
+  validToggles,
   gatherAvailableIn,
   gatherKey,
   gatherKind,
@@ -62,6 +85,17 @@ import {
   useToolOn,
   walkSpeedFor,
   type BuyMessage,
+  type CatchParams,
+  type CraftMessage,
+  type EatMessage,
+  type ExpandMessage,
+  type FishCastMessage,
+  type FishEndMessage,
+  type FishResultMessage,
+  type FishSpot,
+  type FishStartMessage,
+  type Station,
+  type UpgradeMessage,
   type ChatMessage,
   type ChatSendMessage,
   type ContributeMessage,
@@ -99,6 +133,7 @@ import type { TokenClaims, TokenService } from '../auth/token.ts';
 import type { SessionRegistry } from '../sessions.ts';
 import type { SocialHub } from '../social.ts';
 import type { TownBoard } from '../townBoard.ts';
+import type { FarmEvents } from '../farms.ts';
 import type {
   CharacterRecord,
   Economy,
@@ -142,6 +177,8 @@ export const FarmTile = schema(
     /** 오늘 물을 먹었는지 (직접 줬거나 비) */
     watered: t.boolean(),
     withered: t.boolean(),
+    /** 스프링클러가 놓인 칸 */
+    sprinkler: t.boolean(),
   },
   'FarmTile',
 );
@@ -157,6 +194,8 @@ export const MapState = schema(
     tiles: t.map(FarmTile),
     /** 농장 주인 캐릭터 이름 (town은 빈 문자열). 손님 화면에 "OO의 농장" */
     ownerName: t.string(),
+    /** 농장 확장 단계 (새로 갈 수 있는 땅) */
+    farmLevel: t.uint8(),
   },
   'MapState',
 );
@@ -170,6 +209,7 @@ export interface ServerContext {
   clock: WorldClock;
   social: SocialHub;
   board: TownBoard;
+  farms: FarmEvents;
   /** 0~1 난수 (채집 확률). 테스트에서 고정 */
   rand: () => number;
   /** /time 같은 개발 명령 허용 (운영에서는 false) */
@@ -214,7 +254,23 @@ interface Sim {
   lastEmoteAt: number;
   /** 도끼·곡괭이로 친 횟수 (지점 키 → 횟수, 저장 안 함) */
   hits: Map<string, number>;
+  /** 지금 던져 둔 낚싯대 (하나만) */
+  cast: Cast | null;
 }
+
+/** 낚싯대 한 번 던지기: 서버가 정한 물고기·미니게임 시드 */
+interface Cast {
+  id: string;
+  fish: string;
+  params: CatchParams;
+  biteMs: number;
+  startedAt: number;
+}
+
+/** 클라이언트가 결과를 실제 시간보다 이만큼 일찍 보내도 봐줌 (시계 오차) */
+const FISH_CLOCK_SLACK_MS = 400;
+/** 미니게임 최대 시간 뒤 이만큼 지나면 무효 */
+const FISH_TIMEOUT_MS = 10_000;
 
 /** 1:1 거래 한 건. 내놓은 것은 "아이템 id + 개수" (칸이 아님 → 거래 중에 칸을 옮겨도 복사 안 됨) */
 interface Trade {
@@ -281,6 +337,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     private farmDirty = false;
     private stopClock: (() => void) | null = null;
     private stopUnlock: (() => void) | null = null;
+    private stopFarm: (() => void) | null = null;
     // 거래: sessionId → 거래 (양쪽 모두 같은 객체), 신청 "보낸>받는" → 만료 시각
     private trades = new Map<string, Trade>();
     private invites = new Map<string, number>();
@@ -295,6 +352,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (mapId === 'farm' && typeof options.owner === 'string') {
         this.owner = options.owner;
         this.farmReady = this.loadFarm(options.owner);
+        // 잡화점에서 농장을 넓히면 바로 새 땅
+        this.stopFarm = ctx.farms.onLevel(options.owner, (level) => (this.state.farmLevel = level));
       }
 
       // 개발 명령으로 시계가 바뀌면 모두에게 알리고 날짜·날씨를 바로 다시 계산
@@ -374,6 +433,14 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         const sim = this.sims.get(client.sessionId);
         if (sim) this.sendGathered(sim);
       });
+      this.onMessage(MESSAGE.fishCast, (client, msg: unknown) => this.handleFishCast(client, msg));
+      this.onMessage(MESSAGE.fishResult, (client, msg: unknown) =>
+        this.handleFishResult(client, msg),
+      );
+      this.onMessage(MESSAGE.craft, (client, msg: unknown) => this.handleCraft(client, msg));
+      this.onMessage(MESSAGE.eat, (client, msg: unknown) => this.handleEat(client, msg));
+      this.onMessage(MESSAGE.upgrade, (client, msg: unknown) => this.handleUpgrade(client, msg));
+      this.onMessage(MESSAGE.expand, (client, msg: unknown) => this.handleExpand(client, msg));
       this.onMessage(MESSAGE.skills, (client) => {
         const sim = this.sims.get(client.sessionId);
         if (sim) this.sendSkills(sim);
@@ -464,6 +531,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         chat: new ChatLimiter(),
         lastEmoteAt: 0,
         hits: new Map(),
+        cast: null,
       };
       this.sims.set(client.sessionId, sim);
       ctx.social.register({
@@ -511,6 +579,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     override async onDispose() {
       this.stopClock?.();
       this.stopUnlock?.();
+      this.stopFarm?.();
       await this.saveAll();
     }
 
@@ -565,8 +634,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           sim.hits.clear();
           this.sendGathered(sim);
         }
+        const wet = sprinkledKeys(this.farm.values());
         for (const [key, rec] of this.farm)
-          this.farm.set(key, advanceTile(rec, today, clock.weather));
+          this.farm.set(key, advanceTile(rec, today, clock.weather, wet.has(key)));
         if (this.farm.size > 0) this.farmDirty = true;
       }
       for (const rec of this.farm.values()) this.syncTile(rec);
@@ -576,14 +646,18 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
 
     private async loadFarm(owner: string) {
       const today = clock.today();
-      this.state.ownerName = (await ctx.store.findCharacterByAccount(owner))?.name ?? '';
+      const ownerChar = await ctx.store.findCharacterByAccount(owner);
+      this.state.ownerName = ownerChar?.name ?? '';
+      if (ownerChar) this.state.farmLevel = (await ctx.store.loadEconomy(ownerChar.id)).farmLevel;
       let changed = false;
-      for (const rec of await ctx.store.loadFarm(owner)) {
-        const advanced = advanceTile(rec, today, clock.weather);
+      const records = await ctx.store.loadFarm(owner);
+      const wet = sprinkledKeys(records);
+      for (const rec of records) {
+        const advanced = advanceTile(rec, today, clock.weather, wet.has(tileKey(rec.x, rec.y)));
         if (advanced !== rec) changed = true;
         this.farm.set(tileKey(rec.x, rec.y), advanced);
-        this.syncTile(advanced);
       }
+      this.syncAllTiles();
       // 접속하지 않은 동안 지나간 날을 반영했으면 저장
       if (changed) this.farmDirty = true;
     }
@@ -595,8 +669,14 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       tile.y = rec.y;
       tile.crop = rec.crop ?? '';
       tile.growth = rec.growth;
-      tile.watered = isWatered(rec, this.state.day, clock.weather);
+      tile.watered = isWatered(
+        rec,
+        this.state.day,
+        clock.weather,
+        sprinkledKeys(this.farm.values()).has(key),
+      );
       tile.withered = rec.withered;
+      tile.sprinkler = !!rec.sprinkler;
       if (!this.state.tiles.has(key)) this.state.tiles.set(key, tile);
     }
 
@@ -617,40 +697,100 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       }
 
       this.checkDay();
-      const key = tileKey(msg.x, msg.y);
+      const guest = !!this.owner && sim.accountId !== this.owner;
+      const item = itemById(sim.eco.inventory[msg.slot]?.itemId);
+
+      // 스프링클러 놓기: 갈아 둔 빈 칸에 (주인만)
+      if (item?.id === 'sprinkler') {
+        if (guest) return this.notice(client, '친구 농장에서는 물주기만 할 수 있어요.', 'error');
+        const key = tileKey(msg.x, msg.y);
+        const t = this.farm.get(key);
+        if (!t || t.crop || t.withered || t.sprinkler)
+          return this.notice(client, '갈아 둔 빈 땅에 놓을 수 있어요.', 'error');
+        const placed = { ...t, sprinkler: true, wateredDay: -1 };
+        this.farm.set(key, placed);
+        this.farmDirty = true;
+        sim.eco.inventory = removeAt(sim.eco.inventory, msg.slot, 1).inventory;
+        sim.ecoDirty = true;
+        this.sendUpdate(sim, { slots: [msg.slot] });
+        this.syncAllTiles();
+        return this.notice(client, '스프링클러를 놓았어요. 옆 4칸에 매일 물을 줘요.', 'info');
+      }
+
+      // 구리 괭이·물뿌리개: 앞으로 3칸 한 번에 (첫 칸 실패만 알림)
+      const area = item?.area ?? 1;
+      const d = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] }[
+        asFacing(player.facing)
+      ];
+      const changed: number[] = [];
+      for (let i = 0; i < area; i++) {
+        const x = msg.x + d[0]! * i;
+        const y = msg.y + d[1]! * i;
+        const ok = this.applyTool(client, sim, player, msg.slot, x, y, guest, i === 0, changed);
+        if (!ok) break;
+      }
+      if (changed.length > 0) {
+        sim.ecoDirty = true;
+        this.sendUpdate(sim, { slots: changed });
+      }
+    }
+
+    /** 칸 하나에 도구 한 번. 실패하면 false (report면 이유를 알림) */
+    private applyTool(
+      client: Client,
+      sim: Sim,
+      player: Player,
+      slotIndex: number,
+      x: number,
+      y: number,
+      guest: boolean,
+      report: boolean,
+      changed: number[],
+    ): boolean {
+      const fail = (text: string) => {
+        if (report) this.notice(client, text, 'error');
+        return false;
+      };
+      const key = tileKey(x, y);
       const current = this.farm.get(key);
-      const slot = sim.eco.inventory[msg.slot];
-      const item = itemById(slot?.itemId);
+      const item = itemById(sim.eco.inventory[slotIndex]?.itemId);
       // 고른 칸의 아이템이 정하는 행동. 다 자란 작물은 무엇을 들고 있든 수확
       let tool: Tool | null = item?.tool ?? (item?.kind === 'seed' ? 'seed' : null);
       const ripe = !!current && isRipe(current);
       if (!tool && ripe) tool = 'sickle';
-      if (!tool) return this.notice(client, '툴바에서 도구나 씨앗을 골라 주세요.', 'error');
+      if (!tool) return fail('툴바에서 도구나 씨앗을 골라 주세요.');
       // 친구 농장의 손님은 물주기만 (수확·갈기·심기는 주인만)
-      if (this.owner && sim.accountId !== this.owner) {
-        if (ripe) return this.notice(client, '수확은 농장 주인만 할 수 있어요.', 'error');
-        if (tool !== 'water')
-          return this.notice(client, '친구 농장에서는 물주기만 할 수 있어요.', 'error');
+      if (guest) {
+        if (ripe) return fail('수확은 농장 주인만 할 수 있어요.');
+        if (tool !== 'water') return fail('친구 농장에서는 물주기만 할 수 있어요.');
       }
       if (ripe && !addItem(sim.eco.inventory, current.crop!, 1).ok) {
-        return this.notice(client, '가방이 가득 찼어요. 자리를 비우고 수확하세요.', 'error');
+        return fail('가방이 가득 찼어요. 자리를 비우고 수확하세요.');
+      }
+      if (
+        current?.sprinkler &&
+        tool === 'sickle' &&
+        !addItem(sim.eco.inventory, 'sprinkler', 1).ok
+      ) {
+        return fail('가방이 가득 찼어요. 자리를 비우고 거두세요.');
       }
 
-      const ground = groundAt(mapId, msg.x, msg.y);
+      const ground = groundAt(mapId, x, y);
       const result = useToolOn({
         tool,
-        x: msg.x,
-        y: msg.y,
+        x,
+        y,
         cropId: item?.kind === 'seed' ? item.crop : undefined,
         tile: current,
-        tillable: ground === TILE_GID.SOIL,
+        tillable: ground === TILE_GID.SOIL || inExpansion(x, y, this.state.farmLevel),
         waterSource: ground === TILE_GID.WATER,
         today: this.state.day,
         season: clock.time().season,
         energy: player.energy,
         water: player.water,
+        capacity: item?.capacity,
       });
-      if (!result.ok) return this.notice(client, result.reason, 'error');
+      if (!result.ok) return fail(result.reason);
 
       player.energy = Math.max(0, player.energy - result.energyCost);
       player.water = result.waterAfter;
@@ -658,6 +798,12 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         this.farm.delete(key);
         this.state.tiles.delete(key);
         this.farmDirty = true;
+        if (current?.sprinkler) {
+          const r = addItem(sim.eco.inventory, 'sprinkler', 1);
+          sim.eco.inventory = r.inventory;
+          changed.push(...r.changed);
+          this.syncAllTiles();
+        }
       } else if (result.tile) {
         this.farm.set(key, result.tile);
         this.syncTile(result.tile);
@@ -665,7 +811,6 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       }
 
       // 인벤토리: 심었으면 씨앗 1개 빼고, 수확했으면 작물 1개 넣기
-      const changed: number[] = [];
       if (result.harvested) {
         // 농사 Lv5부터 5% 확률로 2개 (가방에 자리가 있을 때)
         const extra = ctx.rand() < harvestDoubleChance(sim.eco.skills.farming) ? 1 : 0;
@@ -680,15 +825,19 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         this.notice(client, `+${got} ${result.harvested.name}`, 'harvest');
         this.gainXp(sim, 'farming', result.harvested.xp);
       } else if (tool === 'seed') {
-        sim.eco.inventory = removeAt(sim.eco.inventory, msg.slot, 1).inventory;
-        changed.push(msg.slot);
-      } else if (result.message) {
+        sim.eco.inventory = removeAt(sim.eco.inventory, slotIndex, 1).inventory;
+        changed.push(slotIndex);
+        // 씨앗이 떨어지면 더 심지 않음
+        if (!sim.eco.inventory[slotIndex]) return false;
+      } else if (result.message && report) {
         this.notice(client, result.message, 'info');
       }
-      if (changed.length > 0) {
-        sim.ecoDirty = true;
-        this.sendUpdate(sim, { slots: changed });
-      }
+      return true;
+    }
+
+    /** 스프링클러가 생기거나 없어지면 물 표시가 바뀌므로 전부 다시 */
+    private syncAllTiles() {
+      for (const rec of this.farm.values()) this.syncTile(rec);
     }
 
     // ── 인벤토리·상점·출하함 ─────────────────────────────
@@ -839,16 +988,21 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         gold: sim.eco.gold,
         slots: sim.eco.inventory,
         shipping: sim.eco.shipping.map(({ itemId, quantity }) => ({ itemId, quantity })),
+        farmLevel: sim.eco.farmLevel,
       } satisfies InventoryMessage);
     }
 
     /** 바뀐 칸·골드·출하함만 보냄 (inventoryUpdate) */
-    private sendUpdate(sim: Sim, what: { slots?: number[]; gold?: boolean; shipping?: boolean }) {
+    private sendUpdate(
+      sim: Sim,
+      what: { slots?: number[]; gold?: boolean; shipping?: boolean; farm?: boolean },
+    ) {
       const msg: InventoryUpdateMessage = {};
       if (what.slots?.length) {
         msg.slots = [...new Set(what.slots)].map((i) => [i, sim.eco.inventory[i] ?? null]);
       }
       if (what.gold) msg.gold = sim.eco.gold;
+      if (what.farm) msg.farmLevel = sim.eco.farmLevel;
       if (what.shipping)
         msg.shipping = sim.eco.shipping.map(({ itemId, quantity }) => ({ itemId, quantity }));
       sim.client.send(MESSAGE.inventoryUpdate, msg);
@@ -1286,6 +1440,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (!gatherAvailableIn(kind, season))
         return this.notice(client, `지금 계절에는 ${kind.name}에서 얻을 게 없어요.`, 'error');
 
+      let need = 1;
       if (kind.tool) {
         const item = itemById(sim.eco.inventory[m.slot]?.itemId);
         if (item?.gatherTool !== kind.tool) {
@@ -1296,9 +1451,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           return this.notice(client, '기력이 없어요. 내일 아침이면 회복돼요.', 'error');
         player.energy -= GATHER_ENERGY;
         const hits = (sim.hits.get(key) ?? 0) + 1;
-        if (hits < kind.hits) {
+        // 구리 도끼·곡괭이는 덜 쳐도 됨
+        need = Math.max(1, kind.hits - (item.power ?? 0));
+        if (hits < need) {
           sim.hits.set(key, hits);
-          client.send(MESSAGE.gatherHit, { pointId: point.id, hits, need: kind.hits });
+          client.send(MESSAGE.gatherHit, { pointId: point.id, hits, need });
           return;
         }
       }
@@ -1308,7 +1465,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const added = addItem(sim.eco.inventory, r.itemId, r.quantity);
       if (!added.ok) {
         // 마지막 한 번은 남겨 둠 (자리를 비우고 다시 치면 바로 얻음)
-        if (kind.tool) sim.hits.set(key, kind.hits - 1);
+        if (kind.tool) sim.hits.set(key, need - 1);
         return this.notice(client, '가방이 가득 찼어요. 자리를 비우고 다시 채집하세요.', 'error');
       }
       sim.hits.delete(key);
@@ -1354,6 +1511,257 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (r.levelUp) {
         this.notice(sim.client, `${SKILL_NAMES[skill]} 숙련도 Lv${r.levelUp}!`, 'town');
       }
+    }
+
+    // ── 낚시·요리·제작·업그레이드·확장 ───────────────────
+
+    /** 이 맵에서 낚시하는 곳: 해변은 바다(선착장 끝 근처면 선착장), 나머지는 연못 */
+    private fishSpot(px: number, py: number): FishSpot {
+      if (mapId !== 'beach') return 'pond';
+      const end = this.info.points.dock_end;
+      if (end && Math.max(Math.abs(px - end.tileX), Math.abs(py - end.tileY)) <= 1) return 'dock';
+      return 'sea';
+    }
+
+    /** 낚싯대 던지기: 서버가 물고기와 미니게임 시드를 정함 */
+    private handleFishCast(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const player = this.state.players.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<FishCastMessage>;
+      if (
+        !sim ||
+        !player ||
+        !isSlotIndex(m.slot) ||
+        !Number.isInteger(m.x) ||
+        !Number.isInteger(m.y)
+      )
+        return;
+      const rod = itemById(sim.eco.inventory[m.slot]?.itemId);
+      if (!rod?.rod) return this.notice(client, '툴바에서 낚싯대를 고르세요.', 'error');
+      const now = Date.now();
+      if (now - sim.lastToolAt < TOOL_COOLDOWN_MS) return;
+      sim.lastToolAt = now;
+      const px = Math.floor(player.x / TILE_SIZE);
+      const py = Math.floor(player.y / TILE_SIZE);
+      if (!inToolRange(px, py, m.x!, m.y!) || groundAt(mapId, m.x!, m.y!) !== TILE_GID.WATER)
+        return this.notice(client, '물을 바라보고 던지세요.', 'error');
+      if (player.energy < CAST_ENERGY)
+        return this.notice(client, '기력이 없어요. 음식을 먹거나 내일 아침이면 회복돼요.', 'error');
+
+      this.checkDay();
+      const t = clock.time();
+      const fish = rollFish(
+        this.fishSpot(px, py),
+        {
+          weather: clock.weather(this.state.day),
+          season: t.season,
+          hour: t.hour,
+          unlocks: ctx.board.unlocks(),
+        },
+        sim.eco.skills.fishing,
+        ctx.rand,
+      );
+      if (!fish) return this.notice(client, '여기서는 아무것도 물지 않아요.', 'error');
+      player.energy -= CAST_ENERGY;
+      // 미끼가 있으면 하나 써서 잡기 칸 +5%
+      let bait = false;
+      if (countItem(sim.eco.inventory, 'bait') > 0) {
+        const r = removeItem(sim.eco.inventory, 'bait', 1);
+        sim.eco.inventory = r.inventory;
+        sim.ecoDirty = true;
+        this.sendUpdate(sim, { slots: r.changed });
+        bait = true;
+      }
+      const params: CatchParams = {
+        seed: Math.floor(ctx.rand() * 2 ** 31),
+        speed: FISH_SPEED[fish.grade],
+        bar: barSize(skillGauge(sim.eco.skills.fishing) + (rod.gauge ?? 0) + (bait ? 0.05 : 0)),
+      };
+      const cast: Cast = {
+        id: Math.floor(ctx.rand() * 2 ** 31).toString(36),
+        fish: fish.id,
+        params,
+        biteMs: Math.round(1000 + ctx.rand() * 2000),
+        startedAt: now,
+      };
+      sim.cast = cast;
+      client.send(MESSAGE.fishStart, {
+        castId: cast.id,
+        biteMs: cast.biteMs,
+        ...params,
+        bait,
+      } satisfies FishStartMessage);
+    }
+
+    /** 미니게임 결과: 클라이언트가 보낸 "누르고 뗀 틱"으로 서버가 다시 돌려서 판정 */
+    private handleFishResult(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<FishResultMessage>;
+      if (!sim || !sim.cast || m.castId !== sim.cast.id || !validToggles(m.toggles)) return;
+      const cast = sim.cast;
+      sim.cast = null;
+      const elapsed = Date.now() - cast.startedAt;
+      const r = simulateCatch(cast.params, m.toggles);
+      // 실제로 그만큼 시간이 지났는지 (입질 + 미니게임 틱). 늦게 오는 것(지연)은 괜찮음
+      const tooFast = elapsed < cast.biteMs + r.ticks * CATCH_TICK_MS - FISH_CLOCK_SLACK_MS;
+      const tooLate = elapsed > cast.biteMs + CATCH_MAX_TICKS * CATCH_TICK_MS + FISH_TIMEOUT_MS;
+      const fish = itemById(cast.fish)!;
+      if (!r.caught || tooFast || tooLate) {
+        client.send(MESSAGE.fishEnd, { caught: false } satisfies FishEndMessage);
+        return this.notice(client, `${fish.name}을(를) 놓쳤어요…`, 'info');
+      }
+      const added = addItem(sim.eco.inventory, fish.id, 1);
+      if (!added.ok) {
+        client.send(MESSAGE.fishEnd, { caught: false } satisfies FishEndMessage);
+        return this.notice(client, '가방이 가득 차서 놓아줬어요.', 'error');
+      }
+      sim.eco.inventory = added.inventory;
+      this.gainXp(sim, 'fishing', FISH_XP[fish.grade!], false);
+      void this.queueEconomySave(sim, []);
+      this.sendUpdate(sim, { slots: added.changed });
+      client.send(MESSAGE.fishEnd, { caught: true, itemId: fish.id } satisfies FishEndMessage);
+      const label = fish.grade === 'rare' ? ' (희귀!)' : fish.grade === 'fine' ? ' (고급)' : '';
+      this.notice(client, `+1 ${fish.name}${label}`, 'harvest');
+    }
+
+    /** 화덕(농장)·작업대(광장)에서 요리·제작 */
+    private handleCraft(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<CraftMessage>;
+      if (!sim || !isReq(m.req) || typeof m.recipeId !== 'string' || !isQty(m.quantity)) return;
+      if (this.seen(sim, m.req)) return;
+      const recipe = recipeById(m.recipeId);
+      if (!recipe) return;
+      const station: Station | null = this.near(client, 'stove')
+        ? 'stove'
+        : this.near(client, 'workbench')
+          ? 'workbench'
+          : null;
+      if (!station) return this.notice(client, '화덕이나 작업대 가까이에서 할 수 있어요.', 'error');
+      if (!STATION_RECIPES[station].includes(recipe.station))
+        return this.notice(client, '제작은 광장 작업대에서 할 수 있어요.', 'error');
+
+      let inv = sim.eco.inventory;
+      const changed = new Set<number>();
+      let made = 0;
+      let reason = '';
+      for (let i = 0; i < m.quantity; i++) {
+        const r = craftOnce(recipe, inv, sim.eco.skills);
+        if (!r.ok) {
+          reason = r.reason;
+          break;
+        }
+        inv = r.inventory;
+        for (const c of r.changed) changed.add(c);
+        made++;
+      }
+      if (made === 0) return this.notice(client, reason, 'error');
+      sim.eco.inventory = inv;
+      this.gainXp(sim, recipe.skill, recipe.xp * made, false);
+      void this.queueEconomySave(sim, []);
+      this.sendUpdate(sim, { slots: [...changed] });
+      const out = itemById(recipe.output.itemId)!;
+      this.notice(
+        client,
+        `${out.name} ${recipe.output.quantity * made}개를 만들었어요.`,
+        'harvest',
+      );
+    }
+
+    /** 음식 먹기: 기력 회복 (요리 Lv5부터 +10%) */
+    private handleEat(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const player = this.state.players.get(client.sessionId);
+      const slot = (msg as Partial<EatMessage> | null)?.slot;
+      if (!sim || !player || !isSlotIndex(slot)) return;
+      const item = itemById(sim.eco.inventory[slot]?.itemId);
+      if (item?.kind !== 'food')
+        return this.notice(client, '먹을 수 있는 음식이 아니에요.', 'error');
+      if (player.energy >= player.energyMax)
+        return this.notice(client, '배불러요. 기력이 가득해요.', 'info');
+      sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
+      const before = player.energy;
+      player.energy = Math.min(
+        player.energyMax,
+        player.energy + foodEnergy(item, sim.eco.skills.cooking),
+      );
+      sim.ecoDirty = true;
+      this.sendUpdate(sim, { slots: [slot] });
+      this.notice(
+        client,
+        `${item.name}을(를) 먹었어요. 기력 +${player.energy - before}`,
+        'harvest',
+      );
+    }
+
+    /** 잡화점에서 도구 업그레이드: 그 칸의 도구가 구리 도구로 바뀜 */
+    private handleUpgrade(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<UpgradeMessage>;
+      if (!sim || !isReq(m.req) || typeof m.from !== 'string') return;
+      if (this.seen(sim, m.req)) return;
+      if (!this.near(client, 'npc_shop'))
+        return this.notice(client, '잡화점 주인 가까이에서 할 수 있어요.', 'error');
+      const up = UPGRADES.find((u) => u.from === m.from);
+      if (!up) return;
+      const slot = sim.eco.inventory.findIndex((s) => s?.itemId === up.from);
+      if (slot < 0) return this.notice(client, '가방에 그 도구가 없어요.', 'error');
+      if (up.skill && levelOf(sim.eco.skills[up.skill]) < (up.level ?? 1))
+        return this.notice(
+          client,
+          `${SKILL_NAMES[up.skill]} Lv${up.level}부터 할 수 있어요.`,
+          'error',
+        );
+      const short = canPay(sim.eco.inventory, sim.eco.gold, up);
+      if (short) return this.notice(client, short, 'error');
+      const paid = payItems(sim.eco.inventory, up.items);
+      const inv = [...paid.inventory];
+      inv[slot] = { itemId: up.to, quantity: 1 };
+      sim.eco.inventory = inv;
+      sim.eco.gold -= up.gold;
+      void this.queueEconomySave(sim, [
+        {
+          reason: 'upgrade',
+          delta: -up.gold,
+          balance: sim.eco.gold,
+          detail: `${up.from} → ${up.to}`,
+        },
+      ]);
+      this.sendUpdate(sim, { slots: [slot, ...paid.changed], gold: true });
+      this.notice(client, `${itemById(up.to)!.name}(으)로 업그레이드했어요!`, 'town');
+    }
+
+    /** 잡화점에서 농장 확장 (내 농장) */
+    private handleExpand(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<ExpandMessage>;
+      if (!sim || !isReq(m.req)) return;
+      if (this.seen(sim, m.req)) return;
+      if (!this.near(client, 'npc_shop'))
+        return this.notice(client, '잡화점 주인 가까이에서 할 수 있어요.', 'error');
+      const next = FARM_EXPANSIONS.find((e) => e.level === sim.eco.farmLevel + 1);
+      if (!next) return this.notice(client, '농장을 끝까지 넓혔어요.', 'info');
+      const short = canPay(sim.eco.inventory, sim.eco.gold, next);
+      if (short) return this.notice(client, short, 'error');
+      const paid = payItems(sim.eco.inventory, next.items);
+      sim.eco.inventory = paid.inventory;
+      sim.eco.gold -= next.gold;
+      sim.eco.farmLevel = next.level;
+      void this.queueEconomySave(sim, [
+        {
+          reason: 'expand',
+          delta: -next.gold,
+          balance: sim.eco.gold,
+          detail: `farm ${next.level}`,
+        },
+      ]);
+      this.sendUpdate(sim, { slots: paid.changed, gold: true, farm: true });
+      ctx.farms.setLevel(sim.accountId, next.level);
+      this.notice(
+        client,
+        `농장을 넓혔어요! (${next.level}차) 새 땅을 괭이로 갈 수 있어요.`,
+        'town',
+      );
     }
 
     // ── 마을 의뢰 ────────────────────────────────────────

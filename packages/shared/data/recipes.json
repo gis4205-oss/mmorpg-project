@@ -1,0 +1,103 @@
+{
+  "$comment": "요리 6종·제작 2종 (docs/GAME_DATA.md 8~9장). options = 재료 조합 중 하나 (위에서부터). tag fish:common = 일반 물고기 아무거나. station: cook(화덕·작업대), craft(작업대). level = 필요한 숙련도",
+  "foods": [
+    { "id": "baked_potato", "name": "감자구이", "energy": 30, "sellPrice": 120 },
+    { "id": "seaweed_soup", "name": "해초국", "energy": 25, "sellPrice": 50 },
+    { "id": "berry_jam", "name": "딸기잼", "energy": 40, "sellPrice": 140 },
+    { "id": "grilled_fish", "name": "생선구이", "energy": 45, "sellPrice": 90 },
+    { "id": "mushroom_saute", "name": "버섯볶음", "energy": 50, "sellPrice": 110 },
+    { "id": "pumpkin_soup", "name": "호박수프", "energy": 80, "sellPrice": 420 }
+  ],
+  "recipes": [
+    {
+      "id": "baked_potato",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 1,
+      "xp": 8,
+      "options": [[{ "itemId": "potato", "quantity": 1 }]],
+      "output": { "itemId": "baked_potato", "quantity": 1 }
+    },
+    {
+      "id": "seaweed_soup",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 1,
+      "xp": 8,
+      "options": [[{ "itemId": "seaweed", "quantity": 2 }]],
+      "output": { "itemId": "seaweed_soup", "quantity": 1 }
+    },
+    {
+      "id": "berry_jam",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 2,
+      "xp": 15,
+      "options": [
+        [{ "itemId": "strawberry", "quantity": 2 }],
+        [{ "itemId": "wild_berry", "quantity": 3 }]
+      ],
+      "output": { "itemId": "berry_jam", "quantity": 1 }
+    },
+    {
+      "id": "grilled_fish",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 3,
+      "xp": 15,
+      "options": [[{ "tag": "fish:common", "quantity": 1 }]],
+      "output": { "itemId": "grilled_fish", "quantity": 1 }
+    },
+    {
+      "id": "mushroom_saute",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 4,
+      "xp": 20,
+      "options": [[{ "itemId": "mushroom", "quantity": 2 }]],
+      "output": { "itemId": "mushroom_saute", "quantity": 1 }
+    },
+    {
+      "id": "pumpkin_soup",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 6,
+      "xp": 35,
+      "options": [
+        [
+          { "itemId": "pumpkin", "quantity": 1 },
+          { "itemId": "carrot", "quantity": 1 }
+        ]
+      ],
+      "output": { "itemId": "pumpkin_soup", "quantity": 1 }
+    },
+    {
+      "id": "bait",
+      "station": "craft",
+      "skill": "fishing",
+      "level": 3,
+      "xp": 0,
+      "options": [
+        [
+          { "itemId": "seaweed", "quantity": 1 },
+          { "itemId": "clam", "quantity": 1 }
+        ]
+      ],
+      "output": { "itemId": "bait", "quantity": 5 }
+    },
+    {
+      "id": "sprinkler",
+      "station": "craft",
+      "skill": "farming",
+      "level": 7,
+      "xp": 0,
+      "options": [
+        [
+          { "itemId": "copper_ore", "quantity": 5 },
+          { "itemId": "stone", "quantity": 10 }
+        ]
+      ],
+      "output": { "itemId": "sprinkler", "quantity": 1 }
+    }
+  ]
+}

@@ -70,7 +70,15 @@ describe('소셜: 채팅·친구·농장 방문·거래·선물', () => {
     for (const [id, q] of items) inventory = addItem(inventory, id, q).inventory;
     await t.store.saveEconomy(
       u.character.id,
-      { gold, inventoryReady: true, inventory, shipping: [], skills: emptySkills(), gathered: {} },
+      {
+        gold,
+        inventoryReady: true,
+        inventory,
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+      },
       [{ reason: 'start', delta: gold, balance: gold }],
     );
     return u;

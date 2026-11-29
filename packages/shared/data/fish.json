@@ -1,0 +1,53 @@
+{
+  "$comment": "물고기 8종 (docs/GAME_DATA.md 5장). spots: pond(연못), sea(바다), dock(선착장 끝). 확률: 일반 70 / 고급 25 / 희귀 5 + 낚시 숙련도",
+  "fish": [
+    { "id": "crucian", "name": "붕어", "grade": "common", "spots": ["pond"], "sellPrice": 30 },
+    { "id": "carp", "name": "잉어", "grade": "fine", "spots": ["pond"], "sellPrice": 90 },
+    {
+      "id": "golden_carp",
+      "name": "금빛잉어",
+      "grade": "rare",
+      "spots": ["pond"],
+      "sellPrice": 250,
+      "rain": true
+    },
+    {
+      "id": "horse_mackerel",
+      "name": "전갱이",
+      "grade": "common",
+      "spots": ["sea", "dock"],
+      "sellPrice": 35
+    },
+    {
+      "id": "mackerel",
+      "name": "고등어",
+      "grade": "common",
+      "spots": ["sea", "dock"],
+      "sellPrice": 45
+    },
+    {
+      "id": "sea_bream",
+      "name": "도미",
+      "grade": "fine",
+      "spots": ["sea", "dock"],
+      "sellPrice": 110
+    },
+    {
+      "id": "flounder",
+      "name": "넙치",
+      "grade": "fine",
+      "spots": ["sea", "dock"],
+      "sellPrice": 120,
+      "seasons": ["autumn", "winter"]
+    },
+    {
+      "id": "moon_ray",
+      "name": "달빛가오리",
+      "grade": "rare",
+      "spots": ["dock"],
+      "sellPrice": 300,
+      "night": true,
+      "unlock": "lighthouse"
+    }
+  ]
+}
