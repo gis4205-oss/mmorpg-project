@@ -115,6 +115,19 @@ export class TownBoard {
     return { ok: true, project, plan, completed };
   }
 
+  /** 운영자 /의뢰완료: 바로 달성 + 기록 + 모두에게 알림 */
+  async forceComplete(id: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+    const def = this.defs.find((d) => d.id === id);
+    if (!def) return { ok: false, reason: '없는 의뢰예요.' };
+    if (this.completed.has(id))
+      return { ok: false, reason: `"${def.name}"은(는) 이미 달성했어요.` };
+    await this.store.completeTownProject(id);
+    this.completed.add(id);
+    this.announce(def);
+    this.broadcast();
+    return { ok: true };
+  }
+
   /** 이 사람에게 보여 줄 게시판 */
   view(characterId: string): ProjectsMessage {
     const active = this.active();

@@ -64,4 +64,8 @@ export const toMapId = (v: unknown): MapId => (isMapId(v) ? v : 'town');
 export const CLOSE_CODE = {
   /** 같은 계정으로 다른 곳에서 접속함 */
   duplicateLogin: 4001,
+  /** 운영자가 접속을 끊음 */
+  kicked: 4002,
+  /** 접속이 차단됨 */
+  banned: 4003,
 } as const;

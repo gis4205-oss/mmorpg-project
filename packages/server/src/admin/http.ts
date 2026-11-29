@@ -1,0 +1,427 @@
+// 웹 관리 페이지: /admin (화면 파일 3개) + /api/admin/* (조회·운영 요청)
+// - 게임과 같은 로그인 토큰(Authorization: Bearer)을 쓰고, 요청마다 DB에서 운영자 역할을 다시 확인
+// - 바꾸는 일은 모두 AdminService.run으로만 (기록·같은 요청 번호 한 번만 처리는 거기서)
+// - CF_ACCESS_TEAM_DOMAIN·CF_ACCESS_AUD가 있으면 Cloudflare Access 토큰도 요구
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express, {
+  type ErrorRequestHandler,
+  type Request,
+  type RequestHandler,
+  type Response,
+} from 'express';
+import { createRemoteJWKSet, jwtVerify } from 'jose';
+import {
+  ADMIN_ACTION_LABEL,
+  GM_COMMANDS,
+  GM_GROUPS,
+  ITEMS,
+  REVERTIBLE,
+  TILE_SIZE,
+  WEATHERS,
+  WEATHER_LABEL,
+  formatGameTime,
+  itemById,
+  type AdminActionKind,
+  type Weather,
+} from '@mmo/shared';
+import { bearerToken } from '../api.ts';
+import type { TokenClaims, TokenService } from '../auth/token.ts';
+import type { Store } from '../store.ts';
+import type { TownBoard } from '../townBoard.ts';
+import type { WorldClock } from '../worldClock.ts';
+import type { AdminHub } from './hub.ts';
+import { describeAction, type AdminRequest, type AdminService } from './service.ts';
+
+export interface CfAccessConfig {
+  /** 예: myteam.cloudflareaccess.com */
+  teamDomain?: string;
+  aud?: string;
+}
+
+export interface AdminHttpDeps {
+  store: Store;
+  tokens: TokenService;
+  adminService: AdminService;
+  adminHub: AdminHub;
+  clock: WorldClock;
+  board: TownBoard;
+  version: string;
+  cfAccess?: CfAccessConfig;
+}
+
+const startedAt = Date.now();
+const DAY_MS = 24 * 60 * 60_000;
+const MAX_REASON = 200;
+const MAX_NAME = 40;
+
+function fail(res: Response, status: number, error: string) {
+  res.status(status).json({ error });
+}
+
+// ── Cloudflare Access (설정했을 때만) ─────────────────
+
+/** 팀 주소·AUD가 둘 다 있으면 Cf-Access-Jwt-Assertion을 확인하는 미들웨어, 아니면 그냥 통과 */
+export function cfAccessGuard(cfg: CfAccessConfig | undefined, asJson: boolean): RequestHandler {
+  const team = cfg?.teamDomain?.replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  const aud = cfg?.aud;
+  if (!team || !aud) return (_req, _res, next) => next();
+  const issuer = `https://${team}`;
+  const jwks = createRemoteJWKSet(new URL(`${issuer}/cdn-cgi/access/certs`));
+  return async (req, res, next) => {
+    const token = req.headers['cf-access-jwt-assertion'];
+    let okToken = false;
+    if (typeof token === 'string' && token) {
+      try {
+        await jwtVerify(token, jwks, { issuer, audience: aud });
+        okToken = true;
+      } catch {
+        okToken = false;
+      }
+    }
+    if (okToken) return next();
+    if (asJson) return fail(res, 403, '접근 권한이 없어요 (Cloudflare Access).');
+    res
+      .status(403)
+      .type('text/plain; charset=utf-8')
+      .send('접근 권한이 없어요 (Cloudflare Access).');
+  };
+}
+
+// ── 웹에서 받는 운영 요청 확인 ─────────────────────────
+
+/** 웹에서 쓸 수 있는 것 (소환·가기는 게임 안에서만) */
+export const WEB_ACTIONS = [
+  'give',
+  'take',
+  'gold',
+  'unstuck',
+  'kick',
+  'mute',
+  'unmute',
+  'ban',
+  'unban',
+  'revert',
+  'time',
+  'day',
+  'season',
+  'weather',
+  'announce',
+  'project',
+] as const;
+type WebAction = (typeof WEB_ACTIONS)[number];
+
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
+const isName = (v: unknown): v is string =>
+  typeof v === 'string' && v.trim().length > 0 && v.length <= MAX_NAME;
+
+/** 필드 이름이 정확히 이것들뿐인지 */
+const onlyKeys = (o: Record<string, unknown>, keys: string[]) =>
+  Object.keys(o).every((k) => k === 'action' || keys.includes(k));
+
+/** 웹 요청 → AdminRequest. 잘못되면 한국어 오류 문장 */
+export function parseWebRequest(raw: unknown): AdminRequest | string {
+  if (!isObj(raw) || typeof raw.action !== 'string') return '요청 형식이 잘못되었어요.';
+  const action = raw.action;
+  if (!WEB_ACTIONS.includes(action as WebAction)) return '웹에서는 쓸 수 없는 명령이에요.';
+  const bad = '요청 형식이 잘못되었어요.';
+  const r = raw;
+  switch (action as WebAction) {
+    case 'give':
+    case 'take':
+      if (!onlyKeys(r, ['target', 'itemId', 'quantity'])) return bad;
+      if (!isName(r.target)) return '캐릭터 이름을 적어 주세요.';
+      if (typeof r.itemId !== 'string' || !itemById(r.itemId)) return '없는 아이템이에요.';
+      if (!isInt(r.quantity)) return '개수는 숫자로 적어 주세요.';
+      return {
+        action: action as 'give' | 'take',
+        target: r.target.trim(),
+        itemId: r.itemId,
+        quantity: r.quantity,
+      };
+    case 'gold':
+      if (!onlyKeys(r, ['target', 'delta'])) return bad;
+      if (!isName(r.target)) return '캐릭터 이름을 적어 주세요.';
+      if (!isInt(r.delta)) return '금액은 숫자로 적어 주세요.';
+      return { action: 'gold', target: r.target.trim(), delta: r.delta };
+    case 'unstuck':
+    case 'kick':
+    case 'unmute':
+    case 'unban':
+      if (!onlyKeys(r, ['target'])) return bad;
+      if (!isName(r.target)) return '캐릭터 이름을 적어 주세요.';
+      return { action: action as 'unstuck' | 'kick' | 'unmute' | 'unban', target: r.target.trim() };
+    case 'mute':
+    case 'ban': {
+      if (!onlyKeys(r, ['target', 'durationMs'])) return bad;
+      if (!isName(r.target)) return '캐릭터 이름을 적어 주세요.';
+      // JSON에는 Infinity가 없어서 영구는 'forever'
+      const d = r.durationMs;
+      const durationMs = d === 'forever' ? Infinity : isInt(d) && d > 0 ? d : null;
+      if (durationMs === null) return '시간을 골라 주세요.';
+      return { action: action as 'mute' | 'ban', target: r.target.trim(), durationMs };
+    }
+    case 'revert':
+      if (!onlyKeys(r, ['id'])) return bad;
+      if (!isInt(r.id) || r.id < 1) return '기록 번호가 잘못되었어요.';
+      return { action: 'revert', id: r.id };
+    case 'time':
+      if (!onlyKeys(r, ['hour', 'minute'])) return bad;
+      if (!isInt(r.hour) || !isInt(r.minute)) return '시각을 숫자로 적어 주세요.';
+      return { action: 'time', hour: r.hour, minute: r.minute };
+    case 'day':
+      if (!onlyKeys(r, ['days'])) return bad;
+      if (!isInt(r.days)) return '일수를 숫자로 적어 주세요.';
+      return { action: 'day', days: r.days };
+    case 'season':
+      if (!onlyKeys(r, [])) return bad;
+      return { action: 'season' };
+    case 'weather':
+      if (!onlyKeys(r, ['weather'])) return bad;
+      if (!WEATHERS.includes(r.weather as Weather)) return '날씨를 골라 주세요.';
+      return { action: 'weather', weather: r.weather as Weather };
+    case 'announce':
+      if (!onlyKeys(r, ['text'])) return bad;
+      if (typeof r.text !== 'string' || !r.text.trim()) return '공지 내용을 적어 주세요.';
+      if (r.text.length > 200) return '공지는 200자까지예요.';
+      return { action: 'announce', text: r.text };
+    case 'project':
+      if (!onlyKeys(r, ['index'])) return bad;
+      if (r.index !== undefined && r.index !== null && !(isInt(r.index) && r.index >= 1))
+        return '의뢰 번호가 잘못되었어요.';
+      return isInt(r.index) ? { action: 'project', index: r.index } : { action: 'project' };
+  }
+}
+
+// ── /api/admin ────────────────────────────────────────
+
+export function adminRouter(deps: AdminHttpDeps) {
+  const { store, tokens, adminService, adminHub, clock, board } = deps;
+  const router = express.Router();
+
+  router.use((_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    next();
+  });
+  router.use(cfAccessGuard(deps.cfAccess, true));
+  router.use(express.json({ limit: '8kb' }));
+
+  /** 로그인 + 운영자 역할 (요청마다 DB에서 다시 읽음) → res.locals.claims */
+  const requireGm: RequestHandler = async (req, res, next) => {
+    const claims = await tokens.verify(bearerToken(req));
+    if (!claims) return fail(res, 401, '다시 로그인해 주세요.');
+    if (!(await adminService.isGm(claims.sub))) return fail(res, 403, '운영자 계정이 아니에요.');
+    res.locals.claims = claims;
+    next();
+  };
+  router.use(requireGm);
+
+  router.get('/status', async (_req, res) => {
+    await board.ready;
+    const t = clock.time();
+    const active = board.active();
+    res.json({
+      version: deps.version,
+      uptimeSec: Math.floor((Date.now() - startedAt) / 1000),
+      memoryMb: Math.round(process.memoryUsage().rss / 1024 / 1024),
+      online: adminHub.list().map((p) => {
+        const { x, y } = p.position();
+        return {
+          name: p.name,
+          where: p.where,
+          tileX: Math.floor(x / TILE_SIZE),
+          tileY: Math.floor(y / TILE_SIZE),
+        };
+      }),
+      gameTime: formatGameTime(t),
+      weather: WEATHER_LABEL[clock.weather(t.absoluteDay)],
+      unlocks: board.unlocks(),
+      projects: board.defs.map((d, i) => ({ index: i + 1, name: d.name })),
+      activeProject: active ? active.name : null,
+    });
+  });
+
+  router.get('/economy', async (_req, res) => {
+    res.json(await store.economySummary(new Date(Date.now() - DAY_MS)));
+  });
+
+  router.get('/characters', async (req, res) => {
+    const q = typeof req.query.q === 'string' ? req.query.q.slice(0, MAX_NAME) : '';
+    const rows = await store.searchCharacters(q, 50);
+    res.json(
+      rows.map((c) => ({
+        name: c.name,
+        username: c.username,
+        role: c.role,
+        online: !!adminHub.get(c.accountId),
+        gold: c.gold,
+        currentMap: c.currentMap,
+        mutedUntil: c.mutedUntil,
+        bannedUntil: c.bannedUntil,
+        lastLoginAt: c.lastLoginAt ?? null,
+      })),
+    );
+  });
+
+  router.get('/characters/:name', async (req, res) => {
+    const name = String(req.params.name ?? '').slice(0, MAX_NAME);
+    const d = await adminService.detail(name);
+    if (!d) return fail(res, 404, `'${name}' 이름의 캐릭터가 없어요.`);
+    res.json({
+      ...d,
+      tileX: Math.floor(d.x / TILE_SIZE),
+      tileY: Math.floor(d.y / TILE_SIZE),
+      items: d.items.map((i) => ({ ...i, name: itemById(i.itemId)?.name ?? i.itemId })),
+    });
+  });
+
+  router.get('/actions', async (req, res) => {
+    const limit = Math.min(
+      Math.max(Number.parseInt(String(req.query.limit ?? '50'), 10) || 50, 1),
+      200,
+    );
+    let targetAccountId: string | undefined;
+    if (typeof req.query.target === 'string' && req.query.target.trim()) {
+      const t = await store.characterSummary(req.query.target.slice(0, MAX_NAME));
+      if (!t) return res.json([]);
+      targetAccountId = t.accountId;
+    }
+    const rows = await store.listAdminActions(limit, targetAccountId);
+    res.json(
+      rows.map((a) => ({
+        id: a.id,
+        createdAt: a.createdAt,
+        actorName: a.actorName,
+        source: a.source,
+        action: a.action,
+        label: ADMIN_ACTION_LABEL[a.action as AdminActionKind] ?? a.action,
+        targetName: a.targetName ?? null,
+        reason: a.reason,
+        result: a.result,
+        revertedBy: a.revertedBy,
+        revertible:
+          a.result === 'ok' && !a.revertedBy && REVERTIBLE.includes(a.action as AdminActionKind),
+        text: describeAction(a),
+      })),
+    );
+  });
+
+  router.get('/feedback', async (req, res) => {
+    const raw = typeof req.query.since === 'string' ? Date.parse(req.query.since) : NaN;
+    const since = Number.isNaN(raw) ? new Date(Date.now() - 7 * DAY_MS) : new Date(raw);
+    const rows = await store.listFeedback(since);
+    res.json(rows.reverse().slice(0, 300));
+  });
+
+  router.get('/commands', (_req, res) => {
+    res.json({ groups: GM_GROUPS, commands: GM_COMMANDS });
+  });
+
+  router.get('/items', (_req, res) => {
+    res.json(ITEMS.map((i) => ({ id: i.id, name: i.name, kind: i.kind })));
+  });
+
+  router.post('/action', async (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const { requestId, reason } = body;
+    if (typeof requestId !== 'string' || !/^[A-Za-z0-9-]{8,64}$/.test(requestId))
+      return fail(res, 400, '요청 번호가 잘못되었어요. 페이지를 새로 고쳐 주세요.');
+    if (typeof reason !== 'string' || !reason.trim()) return fail(res, 400, '이유를 적어 주세요.');
+    if (reason.length > MAX_REASON) return fail(res, 400, `이유는 ${MAX_REASON}자까지예요.`);
+    const request = parseWebRequest(body.request);
+    if (typeof request === 'string') return fail(res, 400, request);
+    const claims = res.locals.claims as TokenClaims;
+    const me = await store.findCharacterByAccount(claims.sub);
+    const result = await adminService.run(
+      { accountId: claims.sub, name: me?.name ?? claims.username, source: 'web' },
+      request,
+      reason,
+      requestId as Parameters<AdminService['run']>[3],
+    );
+    res.json(result);
+  });
+
+  router.use((_req, res) => fail(res, 404, '없는 주소예요.'));
+
+  const onError: ErrorRequestHandler = (
+    err: { status?: number; type?: string },
+    _req,
+    res,
+    _next,
+  ) => {
+    if (err.type === 'entity.parse.failed' || err.type === 'entity.too.large')
+      return fail(res, err.status ?? 400, '요청 형식이 잘못되었어요.');
+    console.error('[admin-web]', err);
+    fail(res, 500, '서버 오류가 났어요. 서버 로그를 확인해 주세요.');
+  };
+  router.use(onError);
+  return router;
+}
+
+// ── /admin (화면 파일) ────────────────────────────────
+
+const PAGE_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self' data:",
+  "connect-src 'self'",
+  "frame-ancestors 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ');
+
+const PAGE_FILES: Record<string, string> = {
+  'index.html': 'text/html; charset=utf-8',
+  'admin.js': 'text/javascript; charset=utf-8',
+  'admin.css': 'text/css; charset=utf-8',
+};
+
+/** admin/ 폴더 찾기: src/admin/http.ts(tsx) → ../../admin, dist/index.js(번들) → ../admin */
+export function findAdminDir(): string | null {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    resolve(here, '../../admin'),
+    resolve(here, '../admin'),
+    resolve(process.cwd(), 'admin'),
+    resolve(process.cwd(), 'packages/server/admin'),
+  ];
+  return candidates.find((c) => existsSync(join(c, 'index.html'))) ?? null;
+}
+
+/** /admin 에 붙이는 라우터: index.html·admin.js·admin.css 세 파일만 */
+export function adminPage(cfAccess?: CfAccessConfig) {
+  const router = express.Router();
+  const dir = findAdminDir();
+  if (!dir) console.warn('[admin-web] admin/ 폴더를 찾지 못해 /admin 페이지를 열 수 없어요.');
+
+  router.use((_req, res, next) => {
+    res.setHeader('Content-Security-Policy', PAGE_CSP);
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Cache-Control', 'no-cache');
+    next();
+  });
+  router.use(cfAccessGuard(cfAccess, false));
+
+  const send = (file: string) => async (_req: Request, res: Response) => {
+    if (!dir)
+      return res.status(404).type('text/plain; charset=utf-8').send('관리 페이지 파일이 없어요.');
+    const body = await readFile(join(dir, file));
+    res.type(PAGE_FILES[file] ?? 'application/octet-stream').send(body);
+  };
+  router.get('/', send('index.html'));
+  router.get('/admin.js', send('admin.js'));
+  router.get('/admin.css', send('admin.css'));
+  router.use((_req, res) => {
+    res.status(404).type('text/plain; charset=utf-8').send('없는 주소예요.');
+  });
+  return router;
+}

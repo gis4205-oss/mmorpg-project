@@ -24,6 +24,12 @@ model Account {
   passwordHash String
   createdAt    DateTime   @default(now())
   lastLoginAt  DateTime?
+  /// player | gm (운영자). 운영자 지정은 서버의 admin 스크립트로만
+  role         String     @default("player")
+  /// 채팅 금지·접속 차단 끝나는 시각 (영구는 9999년)
+  mutedUntil   DateTime?
+  bannedUntil  DateTime?
+  banReason    String?
   character    Character?
   farmTiles    FarmTile[]
 }
@@ -245,4 +251,39 @@ model Mail {
   claimedAt       DateTime?
 
   @@index([toCharacterId])
+}
+
+/// 운영자 기록 (지우거나 고치지 않음). 누가 언제 누구에게 무엇을 했는지와 바뀌기 전·후
+model AdminAction {
+  id              Int      @id @default(autoincrement())
+  createdAt       DateTime @default(now())
+  actorAccountId  String
+  actorName       String
+  /// chat | web | cli
+  source          String
+  /// give | take | gold | summon | ... (shared/src/gm.ts ADMIN_ACTIONS)
+  action          String
+  targetAccountId String?
+  targetName      String?
+  params          Json
+  before          Json?
+  after           Json?
+  reason          String
+  /// 같은 요청을 두 번 처리하지 않게
+  requestId       String   @unique
+  /// ok | failed
+  result          String
+  error           String?
+  /// 이 기록을 되돌린 기록 번호
+  revertedBy      Int?
+
+  @@index([createdAt])
+  @@index([targetAccountId])
+}
+
+/// 서버가 다시 켜져도 남아야 하는 값 (운영자가 바꾼 게임 시계 등)
+model ServerState {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
 }

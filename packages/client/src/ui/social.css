@@ -360,3 +360,13 @@
     bottom: 150px;
   }
 }
+
+/* 운영자 명령 결과 (채팅창) */
+.chat-line[data-tone='gm'] {
+  color: #9fe0ff;
+  white-space: pre-wrap;
+}
+
+.chat-line[data-tone='error'] {
+  color: #ffb4a8;
+}

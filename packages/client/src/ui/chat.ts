@@ -122,14 +122,16 @@ export class ChatUI {
     this.line(m.channel, text);
   }
 
-  system(text: string) {
-    this.line('system', text);
+  /** 시스템 줄. gm = 운영자 명령 결과, error = 실패 */
+  system(text: string, tone?: 'gm' | 'error') {
+    this.line('system', text, tone);
   }
 
-  private line(channel: ChatChannel | 'system', text: string) {
+  private line(channel: ChatChannel | 'system', text: string, tone?: 'gm' | 'error') {
     const el = document.createElement('div');
     el.className = 'chat-line';
     el.dataset.channel = channel;
+    if (tone) el.dataset.tone = tone;
     el.textContent = text;
     const atBottom = this.log.scrollHeight - this.log.scrollTop - this.log.clientHeight < 20;
     this.log.append(el);

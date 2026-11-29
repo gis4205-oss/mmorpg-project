@@ -5,6 +5,7 @@ import express, {
   type RequestHandler,
   type Response,
 } from 'express';
+import { banMessage } from './admin/ban.ts';
 import {
   ENERGY_MAX,
   WATER_CAN_CAPACITY,
@@ -128,6 +129,8 @@ export function apiRouter(deps: ApiDeps) {
     }
 
     limiter.recordSuccess(ip);
+    const ban = banMessage(account);
+    if (ban) return fail(res, 403, ban);
     await store.touchLogin(account.id);
     res.json(await session({ sub: account.id, username: account.username }));
   });

@@ -4,6 +4,7 @@ import { checkDb, createDb } from './db.ts';
 import { PrismaStore } from './prismaStore.ts';
 import { MemoryStore, type Store } from './store.ts';
 import { startStatsLog } from './stats.ts';
+import { CLOCK_STATE_KEY } from './admin/service.ts';
 
 let dbOk = false;
 let store: Store;
@@ -25,7 +26,7 @@ if (!dbOk) {
   store = new MemoryStore();
 }
 
-const { server, sessions } = createGameServer({
+const { server, sessions, clock } = createGameServer({
   worldEpochMs: config.worldEpochMs,
   dbStatus: () => (dbOk ? 'ok' : 'unavailable'),
   store: store!,
@@ -42,6 +43,13 @@ if (config.devCommands) console.log('[dev] dev commands enabled (/time, /day, /s
 if (config.simulateLatencyMs > 0) {
   server.simulateLatency(config.simulateLatencyMs);
   console.log(`[dev] simulating ${config.simulateLatencyMs}ms latency`);
+}
+
+// 운영자가 바꿔 둔 게임 시계 (DB에 저장돼 있으면 이어서)
+try {
+  clock.restore(await store!.getServerState(CLOCK_STATE_KEY));
+} catch (err) {
+  console.error('[admin] 저장된 시계를 불러오지 못함', err);
 }
 
 await server.listen(config.port);

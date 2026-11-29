@@ -11,7 +11,7 @@ import {
 } from '@mmo/shared';
 import { addItem, type Inventory } from '@mmo/shared';
 import type { MapState } from '../src/rooms/MapRoom.ts';
-import { WorldClock, runDevCommand } from '../src/worldClock.ts';
+import { WorldClock } from '../src/worldClock.ts';
 import { bootTestServer } from './helpers.ts';
 
 const PORT = 2597;
@@ -245,28 +245,36 @@ describe('WorldClock', () => {
     return { clock, advance: (ms: number) => (real += ms) };
   };
 
-  it('/time은 오늘 안에서 시각만, /day는 다음 날 06:00, /season은 다음 계절 1일', () => {
+  it('시각 바꾸기는 오늘 안에서만, 날짜 넘기기는 다음 날 06:00, 계절 넘기기는 다음 계절 1일', () => {
     const { clock } = make();
-    runDevCommand(clock, '/time 18:30');
+    clock.setTime(18, 30);
     expect(clock.time()).toMatchObject({ absoluteDay: 0, hour: 18, minute: 30 });
-    runDevCommand(clock, '/time 02:00');
+    clock.setTime(2, 0);
     expect(clock.time()).toMatchObject({ absoluteDay: 0, hour: 2 });
-    runDevCommand(clock, '/day');
+    clock.addDays();
     expect(clock.time()).toMatchObject({ absoluteDay: 1, hour: 6 });
-    runDevCommand(clock, '/day 3');
+    clock.addDays(3);
     expect(clock.today()).toBe(4);
-    runDevCommand(clock, '/season');
+    clock.nextSeason();
     expect(clock.time()).toMatchObject({ absoluteDay: DAYS_PER_SEASON, season: 'summer', day: 1 });
   });
 
-  it('/weather는 오늘 날씨만 바꿈, 잘못된 명령은 도움말', () => {
+  it('날씨 바꾸기는 오늘만, 저장해 둔 시계로 되살리기 (날짜는 뒤로 가지 않음)', () => {
     const { clock } = make();
-    runDevCommand(clock, '/day 5');
-    runDevCommand(clock, '/weather rain');
+    clock.addDays(5);
+    clock.setWeather('rain');
     expect(clock.weather(5)).toBe('rain');
-    expect(runDevCommand(clock, '/weather snow')).toContain('사용법');
-    expect(runDevCommand(clock, '/time 25:00')).toContain('사용법');
-    expect(runDevCommand(clock, 'hello')).toContain('개발 명령');
+    const saved = clock.snapshot();
+    const { clock: again } = make();
+    again.restore(saved);
+    expect(again.today()).toBe(5);
+    expect(again.weather(5)).toBe('rain');
+    // 이미 더 앞선 시계면 저장값으로 되돌리지 않음
+    again.addDays(2);
+    again.restore(saved);
+    expect(again.today()).toBe(7);
+    again.restore(null);
+    expect(again.today()).toBe(7);
   });
 
   it('바뀌면 알림', () => {

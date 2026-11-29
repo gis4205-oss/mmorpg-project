@@ -23,6 +23,10 @@ import {
   type MailNew,
   type MailRecord,
   type FeedbackRecord,
+  type AdminActionEntry,
+  type AdminActionRecord,
+  type CharacterSummary,
+  type EconomySummary,
 } from './store.ts';
 
 /** 일반 클라이언트와 트랜잭션 안의 클라이언트 둘 다 */
@@ -30,6 +34,55 @@ type Tx = Prisma.TransactionClient;
 
 type MailRow = Omit<MailRecord, 'itemId'> & { itemId: string | null };
 const toMail = (r: MailRow): MailRecord => ({ ...r, itemId: r.itemId ?? undefined });
+
+type SummaryRow = {
+  id: string;
+  accountId: string;
+  name: string;
+  currentMap: string;
+  x: number;
+  y: number;
+  gold: number;
+  createdAt: Date;
+  account: {
+    username: string;
+    role: string;
+    mutedUntil: Date | null;
+    bannedUntil: Date | null;
+    banReason: string | null;
+    lastLoginAt: Date | null;
+  };
+};
+const toSummary = (r: SummaryRow): CharacterSummary => ({
+  characterId: r.id,
+  accountId: r.accountId,
+  name: r.name,
+  username: r.account.username,
+  role: r.account.role,
+  currentMap: r.currentMap,
+  x: r.x,
+  y: r.y,
+  gold: r.gold,
+  mutedUntil: r.account.mutedUntil,
+  bannedUntil: r.account.bannedUntil,
+  banReason: r.account.banReason,
+  createdAt: r.createdAt,
+  lastLoginAt: r.account.lastLoginAt,
+});
+
+type ActionRow = Omit<AdminActionEntry, 'params' | 'source' | 'result'> & {
+  params: unknown;
+  source: string;
+  result: string;
+};
+const toAdminAction = (r: ActionRow): AdminActionEntry => ({
+  ...r,
+  params: (r.params ?? {}) as Record<string, unknown>,
+  source: r.source as AdminActionEntry['source'],
+  result: r.result as AdminActionEntry['result'],
+  before: r.before ?? undefined,
+  after: r.after ?? undefined,
+});
 
 /** Prisma 고유 제약 위반(P2002)을 DuplicateError로 바꿈 */
 function rethrowDuplicate(err: unknown, field: DuplicateError['field']): never {
@@ -390,6 +443,152 @@ export class PrismaStore implements Store {
       },
     });
     return r.count === 1;
+  }
+
+  // ── 운영자 도구 ──
+
+  async setRole(accountId: string, role: string) {
+    await this.db.account.update({ where: { id: accountId }, data: { role } });
+  }
+
+  async setMute(accountId: string, until: Date | null) {
+    await this.db.account.update({ where: { id: accountId }, data: { mutedUntil: until } });
+  }
+
+  async setBan(accountId: string, until: Date | null, reason: string | null) {
+    await this.db.account.update({
+      where: { id: accountId },
+      data: { bannedUntil: until, banReason: reason },
+    });
+  }
+
+  async searchCharacters(query: string, limit: number): Promise<CharacterSummary[]> {
+    const q = query.trim();
+    const rows = await this.db.character.findMany({
+      where: q ? { name: { contains: q, mode: 'insensitive' } } : {},
+      include: { account: true },
+      orderBy: q ? { name: 'asc' } : { account: { lastLoginAt: { sort: 'desc', nulls: 'last' } } },
+      take: limit,
+    });
+    return rows.map(toSummary);
+  }
+
+  async characterSummary(name: string) {
+    const r = await this.db.character.findFirst({
+      where: { name: { equals: name.trim(), mode: 'insensitive' } },
+      include: { account: true },
+    });
+    return r ? toSummary(r) : null;
+  }
+
+  async setPosition(characterId: string, map: string, x: number, y: number) {
+    await this.db.character.update({ where: { id: characterId }, data: { currentMap: map, x, y } });
+  }
+
+  async sendSystemMail(mail: MailNew) {
+    const r = await this.db.mail.create({ data: { ...mail, itemId: mail.itemId ?? null } });
+    return r.id;
+  }
+
+  async getMailById(id: number) {
+    const r = await this.db.mail.findUnique({ where: { id } });
+    return r ? toMail(r) : null;
+  }
+
+  async deleteUnclaimedMail(id: number) {
+    const r = await this.db.mail.deleteMany({ where: { id, claimedAt: null } });
+    return r.count === 1;
+  }
+
+  async addAdminAction(a: AdminActionRecord) {
+    try {
+      const r = await this.db.adminAction.create({
+        data: {
+          ...a,
+          targetAccountId: a.targetAccountId ?? null,
+          targetName: a.targetName ?? null,
+          params: a.params as Prisma.InputJsonValue,
+          before: a.before === undefined ? Prisma.DbNull : (a.before as Prisma.InputJsonValue),
+          after: a.after === undefined ? Prisma.DbNull : (a.after as Prisma.InputJsonValue),
+          error: a.error ?? null,
+        },
+      });
+      return r.id;
+    } catch (err) {
+      rethrowDuplicate(err, 'character');
+    }
+  }
+
+  async findAdminActionByRequest(requestId: string) {
+    const r = await this.db.adminAction.findUnique({ where: { requestId } });
+    return r ? toAdminAction(r) : null;
+  }
+
+  async getAdminAction(id: number) {
+    const r = await this.db.adminAction.findUnique({ where: { id } });
+    return r ? toAdminAction(r) : null;
+  }
+
+  async listAdminActions(limit: number, targetAccountId?: string) {
+    const rows = await this.db.adminAction.findMany({
+      where: targetAccountId ? { targetAccountId } : {},
+      orderBy: { id: 'desc' },
+      take: limit,
+    });
+    return rows.map(toAdminAction);
+  }
+
+  async setAdminActionReverted(id: number, by: number) {
+    await this.db.adminAction.update({ where: { id }, data: { revertedBy: by } });
+  }
+
+  async getServerState(key: string) {
+    const r = await this.db.serverState.findUnique({ where: { key } });
+    return r?.value ?? null;
+  }
+
+  async setServerState(key: string, value: unknown) {
+    const v = value as Prisma.InputJsonValue;
+    await this.db.serverState.upsert({
+      where: { key },
+      create: { key, value: v },
+      update: { value: v },
+    });
+  }
+
+  async completeTownProject(id: string) {
+    await this.db.townProject.upsert({
+      where: { id },
+      create: { id, completedAt: new Date() },
+      update: { completedAt: new Date() },
+    });
+  }
+
+  async economySummary(since: Date): Promise<EconomySummary> {
+    const [agg, richest, byReason] = await Promise.all([
+      this.db.character.aggregate({ _count: true, _sum: { gold: true } }),
+      this.db.character.findMany({
+        orderBy: { gold: 'desc' },
+        take: 5,
+        select: { name: true, gold: true },
+      }),
+      this.db.goldLog.groupBy({
+        by: ['reason'],
+        where: { createdAt: { gte: since } },
+        _sum: { delta: true },
+        _count: true,
+      }),
+    ]);
+    return {
+      characters: agg._count,
+      totalGold: agg._sum.gold ?? 0,
+      richest,
+      byReason: byReason.map((r) => ({
+        reason: r.reason,
+        total: r._sum.delta ?? 0,
+        count: r._count,
+      })),
+    };
   }
 
   async addFeedback(f: FeedbackRecord) {

@@ -37,6 +37,10 @@ export const config = {
   devCommands: process.env.DEV_COMMANDS ? process.env.DEV_COMMANDS === '1' : !isProduction,
   /** 서버 상태 로그 간격(초). 0이면 끔. 운영 기본 300초(5분), 개발 기본 끔 */
   statsLogSec: intFromEnv('STATS_LOG_SEC', isProduction ? 300 : 0),
+  /** Cloudflare Access 팀 주소 (예: myteam.cloudflareaccess.com). AUD와 함께 있으면 /admin에 Access 토큰을 요구 */
+  cfAccessTeamDomain: process.env.CF_ACCESS_TEAM_DOMAIN?.trim() || undefined,
+  /** Cloudflare Access 애플리케이션 AUD 태그 */
+  cfAccessAud: process.env.CF_ACCESS_AUD?.trim() || undefined,
   /** 마을 의뢰 목표량 배율. 개발 서버에서 0.01이면 300개 → 3개 (운영에서는 무시하고 1) */
   townProjectScale: isProduction ? 1 : Number(process.env.TOWN_PROJECT_SCALE ?? 1) || 1,
 };

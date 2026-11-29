@@ -1,0 +1,169 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ITEMS } from '@mmo/shared';
+import { bootTestServer } from './helpers.ts';
+
+const PORT = 2617;
+
+describe('웹 관리 페이지 (/admin, /api/admin)', () => {
+  let t: Awaited<ReturnType<typeof bootTestServer>>;
+  let gm: Awaited<ReturnType<typeof t.makeUser>>;
+  let player: Awaited<ReturnType<typeof t.makeUser>>;
+  const seed = ITEMS.find((i) => i.kind === 'seed')!;
+
+  beforeAll(async () => {
+    t = await bootTestServer(PORT);
+    gm = await t.makeUser('webgm');
+    player = await t.makeUser('webpc');
+    await t.store.setRole(gm.account.id, 'gm');
+  });
+  afterAll(async () => {
+    await t.colyseus.shutdown();
+  });
+
+  const get = (path: string, token?: string) =>
+    fetch(`${t.url}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  const post = (body: unknown, token = gm.token) =>
+    fetch(`${t.url}/api/admin/action`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+  it('토큰이 없거나 틀리면 401', async () => {
+    expect((await get('/api/admin/status')).status).toBe(401);
+    expect((await get('/api/admin/status', 'not-a-jwt')).status).toBe(401);
+  });
+
+  it('운영자가 아니면 403', async () => {
+    const r = await get('/api/admin/status', player.token);
+    expect(r.status).toBe(403);
+    expect(((await r.json()) as { error: string }).error).toBe('운영자 계정이 아니에요.');
+    expect(
+      (
+        await post(
+          { requestId: 'aaaaaaaa-1', reason: 'x', request: { action: 'season' } },
+          player.token,
+        )
+      ).status,
+    ).toBe(403);
+  });
+
+  it('운영자는 상태·캐릭터를 볼 수 있음', async () => {
+    const s = await get('/api/admin/status', gm.token);
+    expect(s.status).toBe(200);
+    expect(s.headers.get('cache-control')).toBe('no-store');
+    const status = (await s.json()) as { online: unknown[]; gameTime: string; weather: string };
+    expect(status.online).toEqual([]);
+    expect(status.gameTime).toContain('년차');
+
+    const list = (await (await get('/api/admin/characters?q=web', gm.token)).json()) as {
+      name: string;
+    }[];
+    expect(list.map((c) => c.name).sort()).toEqual(['webgm', 'webpc']);
+
+    const d = (await (await get('/api/admin/characters/webpc', gm.token)).json()) as {
+      name: string;
+      online: boolean;
+      gold: number;
+    };
+    expect(d).toMatchObject({ name: 'webpc', online: false });
+    expect((await get('/api/admin/characters/nobody', gm.token)).status).toBe(404);
+
+    expect((await get('/api/admin/commands', gm.token)).status).toBe(200);
+    const items = (await (await get('/api/admin/items', gm.token)).json()) as { id: string }[];
+    expect(items.some((i) => i.id === seed.id)).toBe(true);
+  });
+
+  it('접속하지 않은 사람에게 지급 → 운영자 편지 + 기록, 같은 요청 번호는 한 번만', async () => {
+    const body = {
+      requestId: '11111111-2222-4333-8444-555555555555',
+      reason: '버그 보상',
+      request: { action: 'give', target: 'webpc', itemId: seed.id, quantity: 3 },
+    };
+    const r1 = (await (await post(body)).json()) as { ok: boolean; actionId: number };
+    expect(r1.ok).toBe(true);
+    const mail = t.store.mail.filter((m) => m.toCharacterId === player.character.id);
+    expect(mail).toHaveLength(1);
+    expect(mail[0]).toMatchObject({ itemId: seed.id, quantity: 3 });
+    const rows = t.store.adminActions.filter((a) => a.action === 'give');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      source: 'web',
+      actorName: 'webgm',
+      targetName: 'webpc',
+      reason: '버그 보상',
+    });
+
+    const r2 = (await (await post(body)).json()) as { ok: boolean; actionId: number };
+    expect(r2.ok).toBe(true);
+    expect(r2.actionId).toBe(r1.actionId);
+    expect(t.store.mail.filter((m) => m.toCharacterId === player.character.id)).toHaveLength(1);
+    expect(t.store.adminActions.filter((a) => a.action === 'give')).toHaveLength(1);
+
+    const log = (await (await get('/api/admin/actions?target=webpc', gm.token)).json()) as {
+      id: number;
+      revertible: boolean;
+      text: string;
+    }[];
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatchObject({ id: r1.actionId, revertible: true });
+  });
+
+  it('소환·가기는 웹에서 거절, 이유가 없으면 거절', async () => {
+    const before = t.store.adminActions.length;
+    const summon = await post({
+      requestId: 'summon-0001',
+      reason: '테스트',
+      request: { action: 'summon', target: 'webpc', to: { map: 'town', x: 1, y: 1 } },
+    });
+    expect(summon.status).toBe(400);
+    const goto = await post({
+      requestId: 'goto-00001',
+      reason: '테스트',
+      request: { action: 'goto', target: 'webpc' },
+    });
+    expect(goto.status).toBe(400);
+    const noReason = await post({
+      requestId: 'noreason-01',
+      reason: '   ',
+      request: { action: 'gold', target: 'webpc', delta: 10 },
+    });
+    expect(noReason.status).toBe(400);
+    expect(((await noReason.json()) as { error: string }).error).toBe('이유를 적어 주세요.');
+    const extra = await post({
+      requestId: 'extra-0001',
+      reason: '테스트',
+      request: { action: 'gold', target: 'webpc', delta: 10, evil: 1 },
+    });
+    expect(extra.status).toBe(400);
+    expect(t.store.adminActions.length).toBe(before);
+  });
+
+  it('영구 채팅 금지는 "forever"로 보냄', async () => {
+    const r = (await (
+      await post({
+        requestId: 'mute-forever-1',
+        reason: '도배',
+        request: { action: 'mute', target: 'webpc', durationMs: 'forever' },
+      })
+    ).json()) as { ok: boolean };
+    expect(r.ok).toBe(true);
+    const a = await t.store.findAccount(player.account.id);
+    expect(a?.mutedUntil?.getFullYear()).toBe(9999);
+  });
+
+  it('/admin 은 CSP가 붙은 HTML, 화면 파일 세 개만', async () => {
+    const r = await get('/admin');
+    expect(r.status).toBe(200);
+    expect(r.headers.get('content-type')).toContain('text/html');
+    expect(r.headers.get('content-security-policy')).toContain("script-src 'self'");
+    expect(r.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+    expect(r.headers.get('x-frame-options')).toBe('DENY');
+    expect(await r.text()).toContain('/admin/admin.js');
+    const js = await get('/admin/admin.js');
+    expect(js.status).toBe(200);
+    expect(js.headers.get('content-type')).toContain('javascript');
+    expect((await get('/admin/admin.css')).status).toBe(200);
+    expect((await get('/admin/http.ts')).status).toBe(404);
+  });
+});
