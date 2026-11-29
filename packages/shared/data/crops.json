@@ -1,5 +1,5 @@
 {
-  "$comment": "작물 12종 (docs/GAME_DATA.md 3장). growDays = 심고 나서 물 준 날 수, regrowDays = 다 자란 뒤 다시 열리는 주기(없으면 0)",
+  "$comment": "작물 12종 (docs/GAME_DATA.md 3장). growDays = 심고 나서 물 준 날 수, regrowDays = 다 자란 뒤 다시 열리는 주기(없으면 0) rare = 떠돌이 상인만 파는 희귀 씨앗 (잡화점에는 없음)",
   "crops": [
     {
       "id": "spinach",
@@ -120,6 +120,50 @@
       "regrowDays": 0,
       "sellPrice": 130,
       "xp": 21
+    },
+    {
+      "id": "cherry_radish",
+      "name": "벚꽃무",
+      "season": "spring",
+      "seedPrice": 150,
+      "growDays": 6,
+      "regrowDays": 0,
+      "sellPrice": 260,
+      "xp": 24,
+      "rare": true
+    },
+    {
+      "id": "star_melon",
+      "name": "별참외",
+      "season": "summer",
+      "seedPrice": 250,
+      "growDays": 10,
+      "regrowDays": 0,
+      "sellPrice": 480,
+      "xp": 40,
+      "rare": true
+    },
+    {
+      "id": "violet_corn",
+      "name": "보라옥수수",
+      "season": "autumn",
+      "seedPrice": 240,
+      "growDays": 9,
+      "regrowDays": 4,
+      "sellPrice": 150,
+      "xp": 14,
+      "rare": true
+    },
+    {
+      "id": "snow_cabbage",
+      "name": "눈꽃배추",
+      "season": "winter",
+      "seedPrice": 200,
+      "growDays": 8,
+      "regrowDays": 0,
+      "sellPrice": 370,
+      "xp": 32,
+      "rare": true
     }
   ]
 }

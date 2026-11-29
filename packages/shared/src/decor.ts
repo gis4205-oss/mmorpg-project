@@ -5,7 +5,16 @@ import { addItem, itemById, type Inventory } from './items.ts';
 import { arrivalTile, mapInfo, tileBlocked, type CollisionGrid } from './world/collision.ts';
 import { tileKey } from './farm.ts';
 
-export const DECOR_KINDS = ['fence', 'stone_path', 'flower_pot', 'chest'] as const;
+export const DECOR_KINDS = [
+  'fence',
+  'stone_path',
+  'flower_pot',
+  'chest',
+  // 떠돌이 상인 한정 (merchant.ts)
+  'lantern',
+  'bench',
+  'scarecrow',
+] as const;
 export type DecorKind = (typeof DECOR_KINDS)[number];
 export const isDecorKind = (v: unknown): v is DecorKind => DECOR_KINDS.includes(v as DecorKind);
 
@@ -15,6 +24,9 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   stone_path: false,
   flower_pot: true,
   chest: true,
+  lantern: true,
+  bench: true,
+  scarecrow: true,
 };
 
 /** 보관 상자 칸 수 */

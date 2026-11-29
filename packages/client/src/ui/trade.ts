@@ -1,5 +1,11 @@
 // 잡화점(사기·팔기)·출하함(넣기)·떠돌이 상인(할인 사기) 창 (HTML). 실제 판정은 서버, 여기서는 요청만 보냄
 import {
+  merchantStock,
+  weeklyDecor,
+  cropById,
+  type GameTime,
+  type ItemDef,
+  type MerchantSection,
   BAG_MAX,
   BAG_TICKET_LEVELS,
   BAG_TICKET_MAX,
@@ -8,7 +14,6 @@ import {
   questRemaining,
   totalLevel,
   FARM_EXPANSIONS,
-  MERCHANT_PRICE_RATE,
   SKILL_NAMES,
   UPGRADES,
   countItem,
@@ -38,6 +43,8 @@ export class TradePanel {
   mode: TradeMode | null = null;
   private root: HTMLElement;
   private season: Season = 'spring';
+  /** 떠돌이 상인 목록용 (이번 주 한정 꾸미기) */
+  private time: GameTime | null = null;
 
   constructor(
     private inv: InventoryUI,
@@ -51,7 +58,9 @@ export class TradePanel {
     document.body.append(this.root);
   }
 
-  open(mode: TradeMode, season: Season) {
+  open(mode: TradeMode, time: GameTime) {
+    const season = time.season;
+    this.time = time;
     this.mode = mode;
     this.season = season;
     this.root.hidden = false;
@@ -101,6 +110,46 @@ export class TradePanel {
         ]),
       );
     }
+  }
+
+  /** 사기 한 줄: 1개 (+ 묶음으로 쌓이는 것은 5개) */
+  private buyRow(item: ItemDef, price: number, label: string, merchant: boolean) {
+    return row(item.id, item.name, label, [
+      button('1개', () => this.actions.buy(item.id, 1, merchant), this.inv.gold < price),
+      // 도구는 한 개씩
+      ...(item.stack > 1
+        ? [button('5개', () => this.actions.buy(item.id, 5, merchant), this.inv.gold < price * 5)]
+        : []),
+    ]);
+  }
+
+  /** 떠돌이 상인: 희귀 씨앗 · 이번 주 한정 꾸미기 · 이번 계절 씨앗 할인 (merchant.ts) */
+  private renderMerchant(r: HTMLElement, time: GameTime) {
+    const offers = merchantStock(time, this.skills()?.farming ?? 0);
+    const titles: Record<MerchantSection, string> = {
+      rare: '희귀 씨앗 (잡화점에 없음)',
+      decor: '이번 주 한정 꾸미기 (주마다 바뀜)',
+      seed: '이번 계절 씨앗 (20% 할인)',
+    };
+    for (const sec of ['rare', 'decor', 'seed'] as const) {
+      const list = offers.filter((o) => o.section === sec);
+      if (list.length === 0) continue;
+      r.append(section(titles[sec]));
+      for (const o of list) {
+        const crop = cropById(o.item.crop);
+        const label =
+          o.original !== undefined
+            ? `${o.price}G (원래 ${o.original}G)`
+            : sec === 'rare' && crop
+              ? `${o.price}G · ${crop.growDays}일${crop.regrowDays ? `, ${crop.regrowDays}일마다 다시` : ''}`
+              : `${o.price}G`;
+        r.append(this.buyRow(o.item, o.price, label, true));
+      }
+    }
+    const next = weeklyDecor(time.absoluteDay + 7)
+      .map((d) => itemById(d.itemId)?.name ?? d.itemId)
+      .join(', ');
+    r.append(empty(`다음 주말 한정 꾸미기: ${next}`));
   }
 
   /** 가방 확장: 확장권 안내 + 잡화점 주인의 특수 의뢰 */
@@ -164,35 +213,15 @@ export class TradePanel {
     head.append(title, gold, x);
     r.append(head);
 
-    if (this.mode === 'shop' || this.mode === 'merchant') {
-      const merchant = this.mode === 'merchant';
-      r.append(section(merchant ? '이번 계절 씨앗 (주말 20% 할인)' : '이번 계절 씨앗 · 도구'));
-      const stock = shopStock(this.season, this.skills()?.farming ?? 0).filter(
-        (i) => !merchant || i.kind === 'seed',
-      );
-      for (const item of stock) {
-        const base = item.buyPrice ?? 0;
-        const price = merchant ? Math.ceil(base * MERCHANT_PRICE_RATE) : base;
-        r.append(
-          row(item.id, `${item.name}`, merchant ? `${price}G (원래 ${base}G)` : `${price}G`, [
-            button('1개', () => this.actions.buy(item.id, 1, merchant), this.inv.gold < price),
-            // 도구는 한 개씩
-            ...(item.stack > 1
-              ? [
-                  button(
-                    '5개',
-                    () => this.actions.buy(item.id, 5, merchant),
-                    this.inv.gold < price * 5,
-                  ),
-                ]
-              : []),
-          ]),
-        );
+    if (this.mode === 'merchant' && this.time) return this.renderMerchant(r, this.time);
+    if (this.mode === 'shop') {
+      r.append(section('이번 계절 씨앗 · 도구'));
+      for (const item of shopStock(this.season, this.skills()?.farming ?? 0)) {
+        r.append(this.buyRow(item, item.buyPrice ?? 0, `${item.buyPrice ?? 0}G`, false));
       }
       for (const item of lockedSeeds(this.season, this.skills()?.farming ?? 0)) {
         r.append(row(item.id, item.name, `농사 Lv${PREMIUM_FARMING_LEVEL}부터`, []));
       }
-      if (merchant) return;
       this.renderUpgrades(r);
       this.renderBag(r);
     }

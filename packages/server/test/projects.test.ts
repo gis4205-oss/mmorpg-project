@@ -1,4 +1,4 @@
-import { emptyBag, emptySkills } from '@mmo/shared';
+import { MERCHANT_DECOR, emptyBag, emptySkills, weeklyDecor } from '@mmo/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
@@ -27,6 +27,7 @@ const SCALE = 0.01;
 /** 게시판지기(26,13) 바로 아래 / 떠돌이 상인(42,23) 바로 아래 */
 const AT_BOARD = { map: 'town', ...tileCenter({ tileX: 26, tileY: 14 }) };
 const AT_MERCHANT = { map: 'town', ...tileCenter({ tileX: 42, tileY: 24 }) };
+const AT_SHOP = { map: 'town', ...tileCenter({ tileX: 18, tileY: 12 }) };
 const FAR = { map: 'town', ...tileCenter({ tileX: 29, tileY: 22 }) };
 
 type Booted = Awaited<ReturnType<typeof bootTestServer>>;
@@ -57,14 +58,18 @@ describe('마을 의뢰', () => {
     await t.colyseus.shutdown();
   });
 
-  async function user(at: { map: string; x: number; y: number }, items: [string, number][] = []) {
+  async function user(
+    at: { map: string; x: number; y: number },
+    items: [string, number][] = [],
+    gold = 100,
+  ) {
     const u = await t.makeUser(`prj${++n}`, at);
     let inventory = emptyInventory();
     for (const [id, q] of items) inventory = addItem(inventory, id, q).inventory;
     await t.store.saveEconomy(
       u.character.id,
       {
-        gold: 100,
+        gold,
         inventoryReady: true,
         inventory,
         shipping: [],
@@ -74,7 +79,7 @@ describe('마을 의뢰', () => {
         decor: [],
         bag: emptyBag(),
       },
-      [{ reason: 'start', delta: 100, balance: 100 }],
+      [{ reason: 'start', delta: gold, balance: gold }],
     );
     return u;
   }
@@ -222,5 +227,44 @@ describe('마을 의뢰', () => {
     expect(s.gold).toBe(100 - Math.ceil(40 * 0.8));
     expect(countItem(s.slots, 'potato_seed')).toBe(1);
     await s.room.leave();
+  });
+
+  it('떠돌이 상인: 이번 계절 희귀 씨앗과 이번 주 한정 꾸미기 (잡화점에는 없음)', async () => {
+    // 앞 테스트에서 주말로 맞춰 둠 (봄)
+    expect(isWeekend(clock.time().day)).toBe(true);
+    const s = await join(await user(AT_MERCHANT, [], 2000));
+    const buy = async (itemId: string, shop?: 'merchant') => {
+      s.room.send(MESSAGE.buy, {
+        req: `b${++req}`,
+        itemId,
+        quantity: 1,
+        ...(shop ? { shop } : {}),
+      });
+      await wait();
+    };
+    await buy('cherry_radish_seed', 'merchant');
+    expect(countItem(s.slots, 'cherry_radish_seed')).toBe(1);
+    expect(s.gold).toBe(2000 - 150);
+    // 다른 계절 희귀 씨앗은 팔지 않음
+    await buy('star_melon_seed', 'merchant');
+    expect(lastNotice(s)).toContain('팔지 않는');
+
+    const week = weeklyDecor(clock.today());
+    expect(week).toHaveLength(2);
+    await buy(week[0]!.itemId, 'merchant');
+    expect(countItem(s.slots, week[0]!.itemId)).toBe(1);
+    expect(s.gold).toBe(2000 - 150 - week[0]!.price);
+    const skipped = MERCHANT_DECOR.find((d) => !week.includes(d))!;
+    await buy(skipped.itemId, 'merchant');
+    expect(lastNotice(s)).toContain('팔지 않는');
+    await s.room.leave();
+
+    // 잡화점에서는 희귀 씨앗·한정 꾸미기를 팔지 않음
+    const shop = await join(await user(AT_SHOP, [], 2000));
+    shop.room.send(MESSAGE.buy, { req: `b${++req}`, itemId: 'cherry_radish_seed', quantity: 1 });
+    await wait();
+    expect(lastNotice(shop)).toContain('팔지 않는');
+    expect(shop.gold).toBe(2000);
+    await shop.room.leave();
   });
 });

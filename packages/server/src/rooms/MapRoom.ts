@@ -67,7 +67,6 @@ import {
   TRADE_INVITE_MS,
   TRADE_RANGE,
   INTERACT_RANGE,
-  MERCHANT_PRICE_RATE,
   START_GOLD,
   START_ITEMS,
   STACK_MAX,
@@ -126,6 +125,7 @@ import {
   moveSlot,
   removeAt,
   shopStock,
+  merchantStock,
   stepMove,
   tileCenter,
   tileKey,
@@ -1149,11 +1149,16 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       } else if (!this.near(client, 'npc_shop')) {
         return this.notice(client, '잡화점 주인 가까이에서 살 수 있어요.', 'error');
       }
-      const item = shopStock(clock.time().season, sim.eco.skills.farming).find(
-        (i) => i.id === m.itemId,
-      );
-      if (!item?.buyPrice) return this.notice(client, '지금은 팔지 않는 물건이에요.', 'error');
-      const unit = merchant ? Math.ceil(item.buyPrice * MERCHANT_PRICE_RATE) : item.buyPrice;
+      // 떠돌이 상인: 이번 계절 희귀 씨앗 + 이번 주 한정 꾸미기 + 이번 계절 씨앗 할인 (merchant.ts)
+      const offer = merchant
+        ? merchantStock(clock.time(), sim.eco.skills.farming).find((o) => o.item.id === m.itemId)
+        : undefined;
+      const shopItem = merchant
+        ? undefined
+        : shopStock(clock.time().season, sim.eco.skills.farming).find((i) => i.id === m.itemId);
+      const item = offer?.item ?? shopItem;
+      const unit = offer?.price ?? shopItem?.buyPrice;
+      if (!item || !unit) return this.notice(client, '지금은 팔지 않는 물건이에요.', 'error');
       const cost = unit * m.quantity;
       if (sim.eco.gold < cost)
         return this.notice(client, `골드가 모자라요. (${cost}G 필요)`, 'error');

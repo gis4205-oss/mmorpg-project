@@ -200,20 +200,24 @@ const CRAFT_ITEMS: ItemDef[] = [
 ];
 
 /** 꾸미기·보관 상자 (GAME_DATA.md 9장): 작업대에서 만들어 내 농장에 놓음. items.png 37번부터 */
+/** 꾸미기: 작업대에서 만드는 4종 + 떠돌이 상인 한정 3종 (merchant.ts). items.png 프레임 */
 const DECOR_ITEMS: ItemDef[] = (
   [
-    ['fence', '나무 울타리', 3],
-    ['stone_path', '돌길', 1],
-    ['flower_pot', '화분', 25],
-    ['chest', '보관 상자', 120],
+    ['fence', '나무 울타리', 3, 37],
+    ['stone_path', '돌길', 1, 38],
+    ['flower_pot', '화분', 25, 39],
+    ['chest', '보관 상자', 120, 40],
+    ['lantern', '등불', 150, 42],
+    ['bench', '나무 벤치', 100, 43],
+    ['scarecrow', '허수아비', 200, 44],
   ] as const
-).map(([id, name, sellPrice], i) => ({
+).map(([id, name, sellPrice, frame]) => ({
   id,
   name,
   kind: 'decor',
   sellPrice,
   stack: STACK_MAX,
-  icon: { sheet: 'items', frame: 37 + i },
+  icon: { sheet: 'items', frame },
 }));
 
 /** 가방 확장권 (숙련도 합계 보상, 쓰면 가방 +2칸). 귀속. items.png 41번 */
@@ -297,6 +301,13 @@ export const itemById = (id: string | null | undefined): ItemDef | undefined =>
 export const seedItemId = (crop: Crop | string) =>
   `${typeof crop === 'string' ? crop : crop.id}_seed`;
 
+/** 희귀 씨앗 (떠돌이 상인만 팖) */
+export const isRareSeed = (item: ItemDef) => item.kind === 'seed' && !!cropById(item.crop)?.rare;
+
+/** 잡화점에서 파는 이번 계절 씨앗 (희귀 씨앗 제외) */
+const regularSeeds = (season: Season) =>
+  SEED_ITEMS.filter((s) => cropById(s.crop)?.season === season && !isRareSeed(s));
+
 /** 고급 씨앗 (성장일이 긴 작물) — 농사 Lv2부터 */
 export const isPremiumSeed = (item: ItemDef) =>
   item.kind === 'seed' && (cropById(item.crop)?.growDays ?? 0) >= PREMIUM_GROW_DAYS;
@@ -306,19 +317,15 @@ export const isPremiumSeed = (item: ItemDef) =>
  * farmingXp를 넘기지 않으면 고급 씨앗은 빠짐
  */
 export const shopStock = (season: Season, farmingXp = 0): ItemDef[] => [
-  ...SEED_ITEMS.filter(
-    (s) =>
-      cropById(s.crop)?.season === season &&
-      (!isPremiumSeed(s) || levelOf(farmingXp) >= PREMIUM_FARMING_LEVEL),
+  ...regularSeeds(season).filter(
+    (s) => !isPremiumSeed(s) || levelOf(farmingXp) >= PREMIUM_FARMING_LEVEL,
   ),
   ...GATHER_TOOL_ITEMS,
 ];
 
 /** 이번 계절 씨앗 중 아직 잠긴 고급 씨앗 (상점에 "농사 Lv2" 안내) */
 export const lockedSeeds = (season: Season, farmingXp: number): ItemDef[] =>
-  levelOf(farmingXp) >= PREMIUM_FARMING_LEVEL
-    ? []
-    : SEED_ITEMS.filter((s) => cropById(s.crop)?.season === season && isPremiumSeed(s));
+  levelOf(farmingXp) >= PREMIUM_FARMING_LEVEL ? [] : regularSeeds(season).filter(isPremiumSeed);
 
 /** 시작 아이템 (GAME_DATA.md 1장) */
 export const START_ITEMS: { itemId: string; quantity: number }[] = [
