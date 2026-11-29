@@ -1,0 +1,146 @@
+/* 휴대폰·태블릿 조작: 조이스틱(왼쪽)과 버튼(오른쪽). 화면 아래 채팅·툴바 위에 띄움 */
+.touch-root {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: var(--touch-bottom, 270px);
+  z-index: 4;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 0 14px;
+  pointer-events: none;
+  font-family: system-ui, 'Malgun Gothic', sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.touch-root * {
+  box-sizing: border-box;
+}
+
+.touch-stick,
+.touch-pad {
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.touch-stick {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  background: #1b243088;
+  border: 3px solid #f4e9d866;
+}
+
+.touch-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 48px;
+  height: 48px;
+  margin: -24px 0 0 -24px;
+  border-radius: 50%;
+  background: #f4e9d8cc;
+  border: 3px solid #2b2233;
+}
+
+.touch-pad {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, 56px);
+  grid-template-areas:
+    'use interact'
+    'use bag'
+    'more more';
+  gap: 8px;
+  align-items: center;
+}
+
+.touch-btn {
+  width: 56px;
+  height: 44px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  color: #2b2233;
+  background: #f4e9d8dd;
+  border: 3px solid #2b2233;
+  border-radius: 10px;
+  touch-action: none;
+}
+
+.touch-btn:active {
+  background: #ffe38a;
+}
+
+.touch-use {
+  grid-area: use;
+  height: 96px;
+  border-radius: 50%;
+  background: #ffe38add;
+}
+
+.touch-pad > .touch-btn:last-child {
+  grid-area: more;
+  width: 100%;
+  height: 32px;
+}
+
+.touch-more {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.touch-more[hidden] {
+  display: none;
+}
+
+.touch-more .touch-btn {
+  width: 120px;
+}
+
+/* 터치 기기에서는 의견·로그아웃 버튼을 위쪽으로 (툴바와 겹치지 않게) */
+body.touch .feedback-open,
+body.touch .game-logout {
+  top: 64px;
+  bottom: auto;
+  font-size: 12px;
+  padding: 4px 8px;
+  /* 상점·숙련도 같은 창(오른쪽 위)이 열리면 그 아래로 */
+  z-index: 3;
+}
+
+body.touch .game-logout {
+  top: 98px;
+}
+
+body.touch .feedback-panel {
+  top: 132px;
+  bottom: auto;
+}
+
+/* 가로 화면(키가 낮음): 조이스틱·버튼을 화면 아래 양옆으로, 채팅은 조이스틱 오른쪽 */
+@media (max-height: 520px) {
+  .touch-root {
+    --touch-bottom: 12px;
+  }
+  body.touch .chat-root {
+    left: 140px;
+    width: min(300px, calc(100% - 300px));
+  }
+  /* 툴바가 조이스틱·버튼 사이에 들어가게 칸을 줄임 (667px 폭 폰에서도) */
+  body.touch .inv-toolbar {
+    grid-template-columns: repeat(10, 34px);
+  }
+  body.touch .inv-toolbar .inv-slot {
+    width: 34px;
+    height: 34px;
+  }
+}

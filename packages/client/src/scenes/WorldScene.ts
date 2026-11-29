@@ -76,6 +76,7 @@ import { TradePanel, type TradeMode } from '../ui/trade.ts';
 import type { SocialUI } from '../ui/social.ts';
 import { FeedbackUI } from '../ui/feedback.ts';
 import { MailPanel } from '../ui/mail.ts';
+import { TouchControls, isTouchDevice } from '../ui/touch.ts';
 import { BoardPanel } from '../ui/board.ts';
 import { SkillsPanel } from '../ui/skills.ts';
 import { newReqId } from '../reqId.ts';
@@ -189,6 +190,8 @@ export class WorldScene extends Phaser.Scene {
   /** 보관 상자 창, 꾸미기 그림, 맵 충돌 + 꾸미기 (농장) */
   private chest!: ChestPanel;
   private mail!: MailPanel;
+  /** 휴대폰·태블릿이면 조이스틱과 버튼 */
+  private touch: TouchControls | null = null;
   /** 우편함 그림 (편지가 오면 깃발) */
   private mailbox: Phaser.GameObjects.Sprite | null = null;
   private decorView!: DecorView;
@@ -372,6 +375,19 @@ export class WorldScene extends Phaser.Scene {
       this.useTool(t.x, t.y);
     };
     kb.on('keydown-SPACE', act);
+    this.touch = isTouchDevice()
+      ? new TouchControls({
+          use: act,
+          interact: () => this.interact(),
+          bag: () => this.inv.toggleBag(),
+          skills: () => this.skills.toggle(),
+          friends: () => this.social.toggleFriends(),
+        })
+      : null;
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.touch?.destroy();
+      this.touch = null;
+    });
     this.input.on(
       Phaser.Input.Events.POINTER_DOWN,
       (pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
@@ -490,11 +506,12 @@ export class WorldScene extends Phaser.Scene {
   private readInput(): MoveInput {
     const k = this.keys;
     if (this.fishing) return { up: false, down: false, left: false, right: false };
+    const t = this.touch?.input();
     return {
-      up: k.up.isDown || k.w.isDown,
-      down: k.down.isDown || k.s.isDown,
-      left: k.left.isDown || k.a.isDown,
-      right: k.right.isDown || k.d.isDown,
+      up: k.up.isDown || k.w.isDown || !!t?.up,
+      down: k.down.isDown || k.s.isDown || !!t?.down,
+      left: k.left.isDown || k.a.isDown || !!t?.left,
+      right: k.right.isDown || k.d.isDown || !!t?.right,
     };
   }
 
@@ -1065,7 +1082,8 @@ export class WorldScene extends Phaser.Scene {
       f.game = createCatch(f.start);
     }
     const g = f.game!;
-    const holding = this.keys.space.isDown || this.input.activePointer.isDown;
+    const holding =
+      this.keys.space.isDown || this.input.activePointer.isDown || !!this.touch?.holding;
     if (holding !== f.holding) {
       f.holding = holding;
       f.toggles.push(g.state.tick);
