@@ -205,3 +205,24 @@ model FarmDecor {
 
   @@id([characterId, x, y])
 }
+
+/// 플레이테스트 의견 (게임 안에서 보냄). 계정을 지워도 의견은 남도록 관계 없이 id·이름만 기록
+model Feedback {
+  id            Int      @id @default(autoincrement())
+  accountId     String
+  characterName String
+  /// bug | hard | idea | good
+  kind          String
+  text          String
+  /// 보낸 곳 (맵 id, 타일 좌표)과 게임 시각 (예: 1년차 봄 3일 14:20)
+  map           String
+  tileX         Int
+  tileY         Int
+  gameTime      String
+  /// 서버 버전 (APP_VERSION)과 브라우저·화면 정보
+  appVersion    String
+  client        String?
+  createdAt     DateTime @default(now())
+
+  @@index([createdAt])
+}

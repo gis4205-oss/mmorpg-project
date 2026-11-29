@@ -4,6 +4,12 @@ import {
   CLOSE_CODE,
   CAST_ENERGY,
   BAG_TICKET_ID,
+  FEEDBACK_CLIENT_MAX,
+  cleanFeedback,
+  formatGameTime,
+  isFeedbackKind,
+  type FeedbackMessage,
+  type FeedbackLimiter,
   giveToQuest,
   inBag,
   ticketProblem,
@@ -256,6 +262,10 @@ export interface ServerContext {
   devCommands: boolean;
   /** 자동 저장 간격 (기본 30초) */
   saveIntervalMs?: number;
+  /** 플레이테스트 의견 보내기 제한 (계정별, 모든 룸 공통) */
+  feedback: FeedbackLimiter;
+  /** 서버 버전 (의견에 같이 기록) */
+  version: string;
 }
 
 /** 한 번에 쌓아 둘 수 있는 입력 수 (넘치면 버림) */
@@ -496,6 +506,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         this.handleBagTicket(client, msg),
       );
       this.onMessage(MESSAGE.bagQuest, (client, msg: unknown) => this.handleBagQuest(client, msg));
+      this.onMessage(
+        MESSAGE.feedback,
+        (client, msg: unknown) => void this.handleFeedback(client, msg),
+      );
       this.onMessage(MESSAGE.chestMove, (client, msg: unknown) =>
         this.handleChestMove(client, msg),
       );
@@ -1270,6 +1284,37 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         });
       for (const [sim] of entries) sim.saveChain = chain;
       return chain;
+    }
+
+    /** 플레이테스트 의견: 보낸 곳·게임 시각·버전을 붙여 DB에 */
+    private async handleFeedback(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const me = this.state.players.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<FeedbackMessage>;
+      if (!sim || !me || typeof m.req !== 'string' || !isFeedbackKind(m.kind)) return;
+      const text = cleanFeedback(m.text);
+      if (!text) return this.notice(client, '내용을 적어 주세요.', 'error');
+      if (this.seen(sim, m.req)) return;
+      const why = ctx.feedback.check(sim.accountId, Date.now());
+      if (why) return this.notice(client, why, 'error');
+      try {
+        await ctx.store.addFeedback({
+          accountId: sim.accountId,
+          characterName: sim.name,
+          kind: m.kind,
+          text,
+          map: this.where(),
+          tileX: Math.floor(me.x / TILE_SIZE),
+          tileY: Math.floor(me.y / TILE_SIZE),
+          gameTime: formatGameTime(clock.time()),
+          appVersion: ctx.version,
+          client: typeof m.client === 'string' ? m.client.slice(0, FEEDBACK_CLIENT_MAX) : undefined,
+        });
+        this.notice(client, '의견 고마워요! 잘 전달했어요.', 'social');
+      } catch (err) {
+        console.error('[feedback] save failed', err);
+        this.notice(client, '의견을 저장하지 못했어요. 잠시 뒤에 다시 보내 주세요.', 'error');
+      }
     }
 
     private notice(client: Client, text: string, kind: NoticeMessage['kind']) {

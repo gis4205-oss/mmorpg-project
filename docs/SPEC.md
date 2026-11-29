@@ -304,6 +304,7 @@ TownProject (id, completedAt)                         ← M7 구현. 의뢰 내�
 Contribution(projectId, characterId, goalIndex, amount) ← 진행률 = 합계 (따로 세지 않음)
 Character.bagSize·bagTickets·bagQuestsDone·bagProgress ← 가방 확장
 FarmDecor   (characterId, x, y, kind, items)     ← 꾸미기·보관 상자. 가방과 한 트랜잭션으로 저장
+Feedback    (accountId, characterName, kind, text, map, tileX, tileY, gameTime, appVersion, client) ← 플레이테스트 의견
 ```
 
 - 아이템·작물·레시피 같은 **정적 데이터는 DB가 아닌 `shared/` 패키지의 JSON/TS 파일**로 관리 (버전 관리 쉬움).
@@ -336,6 +337,7 @@ FarmDecor   (characterId, x, y, kind, items)     ← 꾸미기·보관 상자. �
 | C→S  | `chestOpen` / `chestMove`                     | 보관 상자 열기 / 가방 칸 ↔ 상자 칸          |
 | S→C  | `chest`                                       | 보관 상자 내용 (주인에게만)                 |
 | C→S  | `bagTicket` / `bagQuest`                      | 가방 확장권 쓰기 / 특수 의뢰에 내기         |
+| C→S  | `feedback`                                    | 플레이테스트 의견 (서버가 위치·시각을 붙임) |
 | S→C  | (상태 동기화)                                 | 플레이어 위치·외형, 타일 상태, 오브젝트     |
 | S→C  | `inventoryUpdate`                             | 변경된 슬롯만                               |
 | S→C  | `clock`                                       | 게임 시각, 날짜, 계절, 날씨                 |

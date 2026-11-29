@@ -208,6 +208,18 @@ docker compose up -d --build
 docker compose logs -f server    # 오류 없는지 확인 (Ctrl+C로 빠져나옴)
 ```
 
+서버 상태(접속자·CPU·메모리·이벤트 루프 지연)는 5분마다 로그에 한 줄씩 남습니다 (`STATS_LOG_SEC`로 간격 조정, 0이면 끔):
+
+```sh
+docker compose logs --since 1h server | grep stats
+```
+
+플레이테스트 의견 뽑기 ([playtest/README.md](playtest/README.md)):
+
+```sh
+docker compose run --rm -T migrate pnpm --silent --filter @mmo/server feedback 2026-11-29 > feedback.md
+```
+
 서버가 종료 신호를 받으면 접속자 위치를 저장하고 꺼집니다. 갑자기 꺼져도 잃는 진행은 최대 30초입니다 (30초마다 자동 저장).
 
 ## 8. 복구 연습 (M3 완료 기준)

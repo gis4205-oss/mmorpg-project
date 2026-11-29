@@ -38,6 +38,7 @@ import {
   type ChestMoveMessage,
   type CollisionGrid,
   type ContributeMessage,
+  type FeedbackMessage,
   type CraftMessage,
   type FishEndMessage,
   type FishResultMessage,
@@ -70,6 +71,7 @@ import { FarmView, type FarmTileState } from '../world/farmView.ts';
 import { InventoryUI } from '../ui/inventory.ts';
 import { TradePanel, type TradeMode } from '../ui/trade.ts';
 import type { SocialUI } from '../ui/social.ts';
+import { FeedbackUI } from '../ui/feedback.ts';
 import { BoardPanel } from '../ui/board.ts';
 import { SkillsPanel } from '../ui/skills.ts';
 import { newReqId } from '../reqId.ts';
@@ -230,6 +232,7 @@ export class WorldScene extends Phaser.Scene {
   private room: Room | null = null;
   private remotes = new Map<string, Remote>();
   private social!: SocialUI;
+  private feedback!: FeedbackUI;
   /** 지금 들어와 있는 농장의 주인 (없으면 내 농장 또는 마을) */
   private owner: string | undefined;
   /** 머리 위 말풍선·이모트 (sessionId → 그림, 사라질 시각) */
@@ -644,6 +647,16 @@ export class WorldScene extends Phaser.Scene {
         this.room?.send(MESSAGE.craft, { req: req(), recipeId, quantity } satisfies CraftMessage),
     );
     this.skills = new SkillsPanel();
+    this.feedback = new FeedbackUI(
+      (kind, text, client) =>
+        this.room?.send(MESSAGE.feedback, {
+          req: req(),
+          kind,
+          text,
+          client,
+        } satisfies FeedbackMessage),
+      () => this.game.loop.actualFps,
+    );
     this.chest = new ChestPanel(this.inv, (x, y, dir, slot) =>
       this.room?.send(MESSAGE.chestMove, { x, y, dir, slot } satisfies ChestMoveMessage),
     );
@@ -670,6 +683,7 @@ export class WorldScene extends Phaser.Scene {
       this.fishingUi.destroy();
       this.craft.destroy();
       this.chest.destroy();
+      this.feedback.destroy();
     });
 
     this.spots = [];

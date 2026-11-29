@@ -39,6 +39,7 @@ services:
       WORLD_EPOCH: ${WORLD_EPOCH:-2026-11-01T00:00:00+09:00}
       TRUST_PROXY: ${TRUST_PROXY:-cloudflare}
       APP_VERSION: ${APP_VERSION:-prod}
+      STATS_LOG_SEC: ${STATS_LOG_SEC:-300}
     depends_on:
       migrate: { condition: service_completed_successfully }
     # 종료 신호를 받으면 접속자 위치를 저장하고 꺼지도록 여유를 줌

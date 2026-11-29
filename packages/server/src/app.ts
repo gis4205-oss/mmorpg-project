@@ -10,7 +10,7 @@ import { TownBoard } from './townBoard.ts';
 import { FarmEvents } from './farms.ts';
 import type { Store } from './store.ts';
 import { WorldClock } from './worldClock.ts';
-import { TOWN_PROJECTS, scaleProjects, type WelcomeMessage } from '@mmo/shared';
+import { FeedbackLimiter, TOWN_PROJECTS, scaleProjects, type WelcomeMessage } from '@mmo/shared';
 
 export interface AppOptions {
   worldEpochMs: number;
@@ -29,6 +29,8 @@ export interface AppOptions {
   projectScale?: number;
   /** 채집 확률 등에 쓰는 난수 (테스트에서 고정) */
   rand?: () => number;
+  /** 서버 버전 (APP_VERSION). 플레이테스트 의견에 같이 기록 */
+  version?: string;
 }
 
 /** 로그인 실패 5번 → 1분 잠금 (docs/SPEC.md 8장) */
@@ -59,6 +61,8 @@ export function createGameServer(options: AppOptions) {
     farms: new FarmEvents(),
     rand: options.rand ?? Math.random,
     saveIntervalMs: options.saveIntervalMs,
+    feedback: new FeedbackLimiter(),
+    version: options.version ?? 'dev',
   };
   const server = defineServer({
     // 기본 transport는 require로 불러와서 ESM에서 실패하므로 직접 지정

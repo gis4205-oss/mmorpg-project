@@ -414,4 +414,28 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
     expect(after.inventory).toHaveLength(30);
     expect(after.inventory[29]).toEqual({ itemId: 'wood', quantity: 5 });
   });
+
+  it('플레이테스트 의견: 저장하고 날짜 이후만 읽기', async () => {
+    const before = new Date(Date.now() - 1000);
+    await store.addFeedback({
+      accountId: `fb-${tag}`,
+      characterName: `F${tag}`,
+      kind: 'bug',
+      text: `test ${tag}`,
+      map: '마을 광장',
+      tileX: 3,
+      tileY: 4,
+      gameTime: '1년차 봄 1일 06:00',
+      appVersion: 'test',
+    });
+    const mine = (await store.listFeedback(before)).filter((f) => f.text === `test ${tag}`);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ kind: 'bug', tileX: 3, client: undefined });
+    expect(
+      (await store.listFeedback(new Date(Date.now() + 60_000))).some(
+        (f) => f.text === `test ${tag}`,
+      ),
+    ).toBe(false);
+    await db!.feedback.deleteMany({ where: { accountId: `fb-${tag}` } });
+  });
 });

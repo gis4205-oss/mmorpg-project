@@ -19,6 +19,8 @@ import {
   type GoldLogEntry,
   type PositionUpdate,
   type Store,
+  type FeedbackEntry,
+  type FeedbackRecord,
 } from './store.ts';
 
 /** Prisma 고유 제약 위반(P2002)을 DuplicateError로 바꿈 */
@@ -320,6 +322,18 @@ export class PrismaStore implements Store {
       }),
       ...this.economyOps(e.characterId, e.economy, e.logs),
     ]);
+  }
+
+  async addFeedback(f: FeedbackRecord) {
+    await this.db.feedback.create({ data: { ...f, client: f.client ?? null } });
+  }
+
+  async listFeedback(since?: Date): Promise<FeedbackEntry[]> {
+    const rows = await this.db.feedback.findMany({
+      where: since ? { createdAt: { gte: since } } : {},
+      orderBy: { id: 'asc' },
+    });
+    return rows.map((r) => ({ ...r, client: r.client ?? undefined }));
   }
 
   async goldLogs(characterId: string): Promise<GoldLogEntry[]> {

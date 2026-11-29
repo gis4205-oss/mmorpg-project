@@ -1,0 +1,81 @@
+.feedback-open,
+.feedback-panel {
+  font-family: system-ui, 'Malgun Gothic', sans-serif;
+  box-sizing: border-box;
+}
+
+.feedback-panel * {
+  box-sizing: border-box;
+}
+
+/* 로그아웃 버튼 바로 위 */
+.feedback-open {
+  position: fixed;
+  right: 12px;
+  bottom: 52px;
+  z-index: 5;
+  font-size: 14px;
+  padding: 6px 10px;
+  border: 2px solid #2b2233;
+  background: #ffe9a8dd;
+  color: #2b2233;
+  cursor: pointer;
+}
+
+.feedback-panel {
+  position: fixed;
+  right: 12px;
+  bottom: 92px;
+  z-index: 7;
+  width: min(360px, calc(100% - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 3px solid #2b2233;
+  background: #fffaf0;
+  color: #2b2233;
+  box-shadow: 4px 4px 0 #2b223366;
+}
+
+.feedback-panel[hidden] {
+  display: none;
+}
+
+.feedback-head,
+.feedback-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.feedback-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 14px;
+}
+
+.feedback-kinds label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.feedback-panel textarea {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+  font-size: 14px;
+  padding: 6px;
+  border: 2px solid #2b2233;
+  background: #fff;
+  color: #2b2233;
+}
+
+.feedback-count {
+  font-size: 12px;
+  color: #6b5d73;
+}
