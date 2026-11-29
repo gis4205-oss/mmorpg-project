@@ -35,6 +35,8 @@ COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=prod-deps /app/packages/server/node_modules ./packages/server/node_modules
 COPY --from=build /app/packages/server/package.json ./packages/server/package.json
 COPY --from=build /app/packages/server/dist ./packages/server/dist
+# 운영자 페이지 화면 파일 (dist/index.js 기준 ../admin)
+COPY --from=build /app/packages/server/admin ./packages/server/admin
 WORKDIR /app/packages/server
 USER node
 EXPOSE 2567

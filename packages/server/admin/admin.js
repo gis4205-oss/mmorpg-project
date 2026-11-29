@@ -1,0 +1,1006 @@
+// 운영자 페이지 (빌드 없이 그대로 쓰는 브라우저 코드)
+// 플레이어 이름·의견 같은 값은 믿을 수 없으므로 innerHTML을 쓰지 않고 textContent로만 화면을 만듦
+const TOKEN_KEY = 'mmo-admin-token';
+
+const KIND_LABEL = {
+  tool: '도구',
+  seed: '씨앗',
+  crop: '작물',
+  forage: '채집물',
+  fish: '물고기',
+  food: '음식',
+  craft: '재료',
+  decor: '장식',
+  ticket: '이용권',
+};
+
+const GOLD_REASON_LABEL = {
+  start: '처음 골드',
+  buy: '구매',
+  sell: '판매',
+  ship: '출하',
+  trade: '거래',
+  gift: '선물',
+  project: '마을 의뢰',
+  upgrade: '도구 강화',
+  expand: '가방 늘리기',
+  mail: '편지',
+  admin: '운영자',
+};
+
+const DURATIONS = [
+  ['30분', 30 * 60_000],
+  ['2시간', 2 * 3600_000],
+  ['1일', 86400_000],
+  ['3일', 3 * 86400_000],
+  ['영구', 'forever'],
+];
+
+const WEATHER_OPTIONS = [
+  ['맑음', 'sunny'],
+  ['비', 'rain'],
+  ['바람', 'wind'],
+];
+
+const $ = (id) => document.getElementById(id);
+
+// ── 화면 만들기 도우미 ───────────────────────────────
+
+/** el('div', {class: 'x'}, '글자', child, ...) — 글자는 textContent로만 들어감 */
+function el(tag, attrs, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs ?? {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === 'class') node.className = v;
+    else if (k === 'text') node.textContent = String(v);
+    else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2), v);
+    else if (k in node && typeof v !== 'string') node[k] = v;
+    else node.setAttribute(k, v === true ? '' : String(v));
+  }
+  for (const c of children.flat()) {
+    if (c === null || c === undefined || c === false) continue;
+    node.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return node;
+}
+
+const clear = (node) => {
+  while (node.firstChild) node.removeChild(node.firstChild);
+};
+
+function select(options, attrs = {}) {
+  return el(
+    'select',
+    attrs,
+    options.map(([label, value]) => el('option', { value: String(value) }, label)),
+  );
+}
+
+const fmtTime = (iso) =>
+  iso
+    ? new Date(iso).toLocaleString('ko-KR', {
+        month: 'numeric',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : '';
+
+const fmtUntil = (iso) => {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (d.getTime() <= Date.now()) return null;
+  return d.getFullYear() >= 9999 ? '영구' : `${fmtTime(iso)}까지`;
+};
+
+const gold = (n) => `${Number(n).toLocaleString('ko-KR')}G`;
+
+/** 요청 번호. http(보안 연결 아님)에서는 randomUUID가 없어서 직접 만듦 */
+function newRequestId() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+// ── 서버 요청 ────────────────────────────────────────
+
+const getToken = () => {
+  try {
+    return sessionStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+};
+const setToken = (t) => {
+  try {
+    if (t) sessionStorage.setItem(TOKEN_KEY, t);
+    else sessionStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* 저장 못 해도 이번 화면에서는 씀 */
+  }
+  memToken = t;
+};
+let memToken = getToken();
+
+class ApiError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function api(path, { method = 'GET', body } = {}) {
+  const headers = { Accept: 'application/json' };
+  if (memToken) headers.Authorization = `Bearer ${memToken}`;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  let res;
+  try {
+    res = await fetch(path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: 'no-store',
+    });
+  } catch {
+    throw new ApiError(0, '서버에 연결하지 못했어요.');
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const msg = (data && typeof data.error === 'string' && data.error) || `오류 (${res.status})`;
+    if (res.status === 401 && path.startsWith('/api/admin')) {
+      showLogin('다시 로그인해 주세요.');
+    }
+    throw new ApiError(res.status, msg);
+  }
+  return data;
+}
+
+// ── 결과 알림 ────────────────────────────────────────
+
+function banner(ok, lines) {
+  const b = $('banner');
+  b.hidden = false;
+  b.className = `banner ${ok ? 'ok' : 'bad'}`;
+  b.textContent = (Array.isArray(lines) ? lines : [lines]).join('\n');
+  b.scrollIntoView({ block: 'nearest' });
+}
+
+/**
+ * 운영 요청 보내기. 누를 때마다 새 요청 번호 (보내는 동안 버튼을 막아 두 번 눌림 방지)
+ * @returns {Promise<boolean>} 성공했는지
+ */
+async function sendAction(button, request, reason, question) {
+  const why = (reason ?? '').trim();
+  if (!why) {
+    banner(false, '이유를 적어 주세요.');
+    return false;
+  }
+  if (!confirm(`${question}\n이유: ${why}`)) return false;
+  const requestId = newRequestId();
+  if (button) button.disabled = true;
+  try {
+    const r = await api('/api/admin/action', {
+      method: 'POST',
+      body: { requestId, reason: why, request },
+    });
+    banner(!!r.ok, r.lines ?? []);
+    return !!r.ok;
+  } catch (err) {
+    banner(false, err.message);
+    return false;
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+// ── 로그인 ───────────────────────────────────────────
+
+function showLogin(message = '') {
+  setToken(null);
+  stopTimer();
+  $('app').hidden = true;
+  $('login').hidden = false;
+  $('login-error').textContent = message;
+}
+
+async function enter() {
+  try {
+    await api('/api/admin/status');
+  } catch (err) {
+    if (err.status === 403) return showLogin('운영자 계정이 아니에요.');
+    if (err.status === 401) return showLogin('다시 로그인해 주세요.');
+    return showLogin(err.message);
+  }
+  $('login').hidden = true;
+  $('app').hidden = false;
+  try {
+    const me = await api('/api/me');
+    $('me').textContent = me.character ? `${me.character.name} (${me.username})` : me.username;
+  } catch {
+    $('me').textContent = '';
+  }
+  showTab(currentTab);
+}
+
+$('login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = $('login-btn');
+  btn.disabled = true;
+  $('login-error').textContent = '';
+  try {
+    const r = await api('/api/login', {
+      method: 'POST',
+      body: { username: $('login-user').value, password: $('login-pass').value },
+    });
+    setToken(r.token);
+    $('login-pass').value = '';
+    await enter();
+  } catch (err) {
+    $('login-error').textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('logout').addEventListener('click', () => showLogin(''));
+
+// ── 탭 ──────────────────────────────────────────────
+
+const TABS = [
+  ['dashboard', '대시보드', renderDashboard],
+  ['online', '접속자', renderOnline],
+  ['characters', '캐릭터', renderCharacters],
+  ['world', '월드', renderWorld],
+  ['log', '운영 기록', renderLog],
+  ['feedback', '의견함', renderFeedback],
+  ['commands', '명령어 안내', renderCommands],
+];
+let currentTab = 'dashboard';
+let timer = null;
+const stopTimer = () => {
+  if (timer) clearInterval(timer);
+  timer = null;
+};
+
+for (const [id, label] of TABS) {
+  $('tabs').append(
+    el('button', { type: 'button', 'data-tab': id, onclick: () => showTab(id) }, label),
+  );
+}
+
+function showTab(id) {
+  currentTab = id;
+  stopTimer();
+  for (const b of $('tabs').querySelectorAll('button')) {
+    b.classList.toggle('active', b.dataset.tab === id);
+  }
+  const view = $('view');
+  clear(view);
+  const tab = TABS.find((t) => t[0] === id);
+  tab[2](view);
+}
+
+/** 불러오기 실패를 화면에 표시 */
+function loadError(container, err) {
+  clear(container);
+  container.append(el('p', { class: 'error' }, err.message));
+}
+
+// 아이템 목록 (한 번만 불러옴)
+let itemsCache = null;
+async function items() {
+  if (!itemsCache) itemsCache = await api('/api/admin/items');
+  return itemsCache;
+}
+const itemName = (id) => itemsCache?.find((i) => i.id === id)?.name ?? id;
+
+// ── 대시보드 ────────────────────────────────────────
+
+function renderDashboard(view) {
+  const box = el('div', { class: 'grid' });
+  const note = el('p', { class: 'muted' }, '10초마다 새로 고침');
+  view.append(box, note);
+  const load = async () => {
+    try {
+      const [s, eco] = await Promise.all([api('/api/admin/status'), api('/api/admin/economy')]);
+      clear(box);
+      const up = s.uptimeSec;
+      const upText = `${Math.floor(up / 86400)}일 ${Math.floor((up % 86400) / 3600)}시간 ${Math.floor((up % 3600) / 60)}분`;
+      box.append(
+        el(
+          'div',
+          { class: 'card' },
+          el('h2', {}, '서버'),
+          stat('버전', s.version),
+          stat('켜진 지', upText),
+          stat('메모리', `${s.memoryMb}MB`),
+          stat('접속', `${s.online.length}명`),
+        ),
+        el(
+          'div',
+          { class: 'card' },
+          el('h2', {}, '월드'),
+          stat('게임 시각', s.gameTime),
+          stat('날씨', s.weather),
+          stat('진행 중 의뢰', s.activeProject ?? '모두 달성'),
+          stat('해금', s.unlocks.length ? s.unlocks.join(', ') : '없음'),
+        ),
+        el(
+          'div',
+          { class: 'card' },
+          el('h2', {}, '경제'),
+          stat('캐릭터', `${eco.characters}명`),
+          stat('전체 골드', gold(eco.totalGold)),
+          el('h3', {}, '골드 많은 사람'),
+          el(
+            'ol',
+            {},
+            eco.richest.slice(0, 5).map((r) => el('li', {}, `${r.name} — ${gold(r.gold)}`)),
+          ),
+        ),
+        el(
+          'div',
+          { class: 'card' },
+          el('h2', {}, '최근 24시간 골드 흐름'),
+          eco.byReason.length
+            ? eco.byReason.map((r) =>
+                stat(
+                  `${GOLD_REASON_LABEL[r.reason] ?? r.reason} (${r.count}번)`,
+                  `${r.total > 0 ? '+' : ''}${gold(r.total)}`,
+                ),
+              )
+            : el('p', { class: 'muted' }, '기록 없음'),
+        ),
+      );
+    } catch (err) {
+      loadError(box, err);
+    }
+  };
+  load();
+  timer = setInterval(load, 10_000);
+}
+
+function stat(label, value) {
+  return el('div', { class: 'stat' }, el('span', { class: 'muted' }, label), el('span', {}, value));
+}
+
+// ── 접속자 ──────────────────────────────────────────
+
+function renderOnline(view) {
+  const box = el('div', { class: 'card' }, '불러오는 중…');
+  view.append(box);
+  api('/api/admin/status')
+    .then((s) => {
+      clear(box);
+      box.append(el('h2', {}, `접속 ${s.online.length}명`));
+      if (!s.online.length) return box.append(el('p', { class: 'muted' }, '접속한 사람이 없어요.'));
+      box.append(
+        el(
+          'div',
+          { class: 'table-wrap' },
+          el(
+            'table',
+            {},
+            el('tr', {}, el('th', {}, '이름'), el('th', {}, '있는 곳'), el('th', {}, '칸')),
+            s.online.map((p) =>
+              el(
+                'tr',
+                {},
+                el('td', {}, nameLink(p.name)),
+                el('td', {}, p.where),
+                el('td', {}, `${p.tileX}, ${p.tileY}`),
+              ),
+            ),
+          ),
+        ),
+      );
+    })
+    .catch((err) => loadError(box, err));
+}
+
+/** 이름을 누르면 캐릭터 탭에서 열기 */
+function nameLink(name) {
+  return el(
+    'button',
+    {
+      type: 'button',
+      class: 'link',
+      onclick: () => {
+        pendingCharacter = name;
+        showTab('characters');
+      },
+    },
+    name,
+  );
+}
+
+// ── 캐릭터 ──────────────────────────────────────────
+
+let pendingCharacter = null;
+
+function renderCharacters(view) {
+  const input = el('input', { type: 'search', placeholder: '이름 일부', maxlength: '40' });
+  const btn = el('button', { type: 'submit' }, '찾기');
+  const results = el('div', {});
+  const detail = el('div', {});
+  const form = el(
+    'form',
+    { class: 'card row' },
+    el('span', { class: 'label' }, '캐릭터 찾기'),
+    input,
+    btn,
+  );
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    search(input.value);
+  });
+  view.append(form, results, detail);
+
+  async function search(q) {
+    clear(results);
+    results.append(el('p', { class: 'muted' }, '찾는 중…'));
+    try {
+      const rows = await api(`/api/admin/characters?q=${encodeURIComponent(q.trim())}`);
+      clear(results);
+      if (!rows.length) return results.append(el('p', { class: 'muted' }, '찾은 캐릭터가 없어요.'));
+      results.append(
+        el(
+          'div',
+          { class: 'card table-wrap' },
+          el(
+            'table',
+            {},
+            el(
+              'tr',
+              {},
+              el('th', {}, '이름'),
+              el('th', {}, '아이디'),
+              el('th', {}, '골드'),
+              el('th', {}, '상태'),
+            ),
+            rows.map((c) =>
+              el(
+                'tr',
+                {},
+                el(
+                  'td',
+                  {},
+                  el(
+                    'button',
+                    { type: 'button', class: 'link', onclick: () => open(c.name) },
+                    c.name,
+                  ),
+                ),
+                el('td', {}, c.username),
+                el('td', {}, gold(c.gold)),
+                el('td', {}, statusTags(c)),
+              ),
+            ),
+          ),
+        ),
+      );
+    } catch (err) {
+      loadError(results, err);
+    }
+  }
+
+  async function open(name) {
+    clear(detail);
+    detail.append(el('p', { class: 'muted' }, '불러오는 중…'));
+    try {
+      await items();
+      const d = await api(`/api/admin/characters/${encodeURIComponent(name)}`);
+      clear(detail);
+      detail.append(characterDetail(d, () => open(d.name)));
+    } catch (err) {
+      loadError(detail, err);
+    }
+  }
+
+  if (pendingCharacter) {
+    input.value = pendingCharacter;
+    open(pendingCharacter);
+    pendingCharacter = null;
+  } else {
+    search('');
+  }
+}
+
+function statusTags(c) {
+  const tags = [];
+  if (c.online) tags.push(el('span', { class: 'tag on' }, '접속 중'));
+  if (c.role === 'gm') tags.push(el('span', { class: 'tag' }, '운영자'));
+  if (fmtUntil(c.mutedUntil)) tags.push(el('span', { class: 'tag warn' }, '채팅금지'));
+  if (fmtUntil(c.bannedUntil)) tags.push(el('span', { class: 'tag warn' }, '차단'));
+  return tags;
+}
+
+function characterDetail(d, reload) {
+  const card = el('div', { class: 'card' });
+  card.append(
+    el('h2', {}, d.name, ' ', statusTags(d)),
+    stat('아이디', d.username),
+    stat('있는 곳', `${d.where} (${d.tileX}, ${d.tileY})`),
+    stat('골드', gold(d.gold)),
+    ...(d.energy !== null && d.energy !== undefined ? [stat('기력', d.energy)] : []),
+    stat('편지', `${d.mail.total}통 (안 읽음 ${d.mail.unread})`),
+    stat('채팅 금지', fmtUntil(d.mutedUntil) ?? '없음'),
+    stat(
+      '차단',
+      fmtUntil(d.bannedUntil)
+        ? `${fmtUntil(d.bannedUntil)}${d.banReason ? ` (${d.banReason})` : ''}`
+        : '없음',
+    ),
+  );
+
+  card.append(el('h3', {}, `가방 (${d.items.length}종)`));
+  card.append(
+    d.items.length
+      ? el(
+          'ul',
+          { class: 'list' },
+          d.items.map((i) => el('li', {}, `${i.name ?? itemName(i.itemId)} ×${i.quantity}`)),
+        )
+      : el('p', { class: 'muted' }, '비어 있어요.'),
+  );
+
+  card.append(el('h3', {}, '최근 골드 기록'));
+  card.append(
+    d.goldLogs.length
+      ? el(
+          'div',
+          { class: 'table-wrap' },
+          el(
+            'table',
+            {},
+            el(
+              'tr',
+              {},
+              el('th', {}, '이유'),
+              el('th', {}, '변화'),
+              el('th', {}, '잔액'),
+              el('th', {}, '내용'),
+            ),
+            d.goldLogs.map((g) =>
+              el(
+                'tr',
+                {},
+                el('td', {}, GOLD_REASON_LABEL[g.reason] ?? g.reason),
+                el('td', {}, `${g.delta > 0 ? '+' : ''}${g.delta}`),
+                el('td', {}, gold(g.balance)),
+                el('td', {}, g.detail ?? ''),
+              ),
+            ),
+          ),
+        )
+      : el('p', { class: 'muted' }, '기록 없음'),
+  );
+
+  card.append(actionForms(d, reload));
+  return card;
+}
+
+function actionForms(d, reload) {
+  const box = el('div', {});
+  const reason = el('input', {
+    type: 'text',
+    maxlength: '200',
+    placeholder: '예: 버그 보상',
+    size: '30',
+  });
+  box.append(
+    el('h3', {}, '운영 (이유는 꼭 적어 주세요)'),
+    el('div', { class: 'row' }, el('span', { class: 'label' }, '이유'), reason),
+  );
+
+  const target = d.name;
+  const run = async (btn, request, question) => {
+    if (await sendAction(btn, request, reason.value, question)) reload();
+  };
+
+  // 지급·회수
+  const itemSel = el('select', {});
+  const groups = new Map();
+  for (const it of [...(itemsCache ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'ko'))) {
+    if (!groups.has(it.kind))
+      groups.set(it.kind, el('optgroup', { label: KIND_LABEL[it.kind] ?? it.kind }));
+    groups.get(it.kind).append(el('option', { value: it.id }, it.name));
+  }
+  itemSel.append(...groups.values());
+  const qty = el('input', { type: 'number', min: '1', max: '999', value: '1', class: 'num' });
+  const giveBtn = el('button', { type: 'button' }, '지급');
+  const takeBtn = el('button', { type: 'button', class: 'ghost' }, '회수');
+  giveBtn.addEventListener('click', () => {
+    const q = Number(qty.value);
+    run(
+      giveBtn,
+      { action: 'give', target, itemId: itemSel.value, quantity: q },
+      `${target}에게 ${itemName(itemSel.value)} ×${q}을(를) 줄까요?`,
+    );
+  });
+  takeBtn.addEventListener('click', () => {
+    const q = Number(qty.value);
+    run(
+      takeBtn,
+      { action: 'take', target, itemId: itemSel.value, quantity: q },
+      `${target}의 가방에서 ${itemName(itemSel.value)} ×${q}을(를) 뺄까요?`,
+    );
+  });
+  box.append(
+    el(
+      'div',
+      { class: 'row' },
+      el('span', { class: 'label' }, '아이템'),
+      itemSel,
+      qty,
+      giveBtn,
+      takeBtn,
+    ),
+  );
+
+  // 골드
+  const amount = el('input', { type: 'number', step: '1', placeholder: '+500 또는 -100' });
+  const goldBtn = el('button', { type: 'button' }, '골드');
+  goldBtn.addEventListener('click', () => {
+    const delta = Number(amount.value);
+    if (!Number.isInteger(delta) || delta === 0)
+      return banner(false, '금액을 숫자로 적어 주세요 (빼기는 -).');
+    run(
+      goldBtn,
+      { action: 'gold', target, delta },
+      `${target}의 골드를 ${delta > 0 ? '+' : ''}${delta}G 바꿀까요?`,
+    );
+  });
+  box.append(el('div', { class: 'row' }, el('span', { class: 'label' }, '골드'), amount, goldBtn));
+
+  // 이동·접속
+  const unstuckBtn = el('button', { type: 'button' }, '구출');
+  unstuckBtn.addEventListener('click', () =>
+    run(unstuckBtn, { action: 'unstuck', target }, `${target}을(를) 광장 처음 위치로 옮길까요?`),
+  );
+  const kickBtn = el('button', { type: 'button', class: 'danger' }, '추방');
+  kickBtn.addEventListener('click', () =>
+    run(kickBtn, { action: 'kick', target }, `${target}의 접속을 끊을까요?`),
+  );
+  box.append(
+    el('div', { class: 'row' }, el('span', { class: 'label' }, '접속'), unstuckBtn, kickBtn),
+  );
+
+  // 채팅금지·차단
+  const dur = select(DURATIONS);
+  const durationOf = () => {
+    const v = dur.value;
+    return v === 'forever' ? 'forever' : Number(v);
+  };
+  const durLabel = () => dur.options[dur.selectedIndex].textContent;
+  const muteBtn = el('button', { type: 'button', class: 'danger' }, '채팅금지');
+  muteBtn.addEventListener('click', () =>
+    run(
+      muteBtn,
+      { action: 'mute', target, durationMs: durationOf() },
+      `${target}을(를) ${durLabel()} 채팅 금지할까요?`,
+    ),
+  );
+  const banBtn = el('button', { type: 'button', class: 'danger' }, '차단');
+  banBtn.addEventListener('click', () =>
+    run(
+      banBtn,
+      { action: 'ban', target, durationMs: durationOf() },
+      `${target}을(를) ${durLabel()} 차단할까요? (접속 중이면 끊겨요)`,
+    ),
+  );
+  box.append(
+    el('div', { class: 'row' }, el('span', { class: 'label' }, '제재'), dur, muteBtn, banBtn),
+  );
+
+  const unmuteBtn = el('button', { type: 'button', class: 'ghost' }, '채팅허용');
+  unmuteBtn.addEventListener('click', () =>
+    run(unmuteBtn, { action: 'unmute', target }, `${target}의 채팅 금지를 풀까요?`),
+  );
+  const unbanBtn = el('button', { type: 'button', class: 'ghost' }, '차단해제');
+  unbanBtn.addEventListener('click', () =>
+    run(unbanBtn, { action: 'unban', target }, `${target}의 차단을 풀까요?`),
+  );
+  box.append(
+    el('div', { class: 'row' }, el('span', { class: 'label' }, '풀기'), unmuteBtn, unbanBtn),
+  );
+  return box;
+}
+
+// ── 월드 ────────────────────────────────────────────
+
+function renderWorld(view) {
+  const info = el('div', { class: 'card' }, '불러오는 중…');
+  const card = el('div', { class: 'card' });
+  view.append(info, card);
+  let projects = [];
+
+  const refresh = async () => {
+    try {
+      const s = await api('/api/admin/status');
+      projects = s.projects;
+      clear(info);
+      info.append(
+        el('h2', {}, '지금'),
+        stat('게임 시각', s.gameTime),
+        stat('날씨', s.weather),
+        stat('진행 중 의뢰', s.activeProject ?? '모두 달성'),
+      );
+      clear(projSel);
+      projSel.append(
+        el('option', { value: '' }, '지금 의뢰'),
+        projects.map((p) => el('option', { value: String(p.index) }, `${p.index}. ${p.name}`)),
+      );
+    } catch (err) {
+      loadError(info, err);
+    }
+  };
+
+  const reason = el('input', {
+    type: 'text',
+    maxlength: '200',
+    placeholder: '예: 테스트',
+    size: '30',
+  });
+  const run = async (btn, request, question) => {
+    if (await sendAction(btn, request, reason.value, question)) refresh();
+  };
+
+  const timeIn = el('input', { type: 'time', value: '06:00' });
+  const timeBtn = el('button', { type: 'button' }, '시간 바꾸기');
+  timeBtn.addEventListener('click', () => {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(timeIn.value);
+    if (!m) return banner(false, '시각을 골라 주세요.');
+    run(
+      timeBtn,
+      { action: 'time', hour: Number(m[1]), minute: Number(m[2]) },
+      `오늘 시각을 ${timeIn.value}(으)로 바꿀까요? (모두에게)`,
+    );
+  });
+
+  const daysIn = el('input', { type: 'number', min: '1', max: '365', value: '1' });
+  const dayBtn = el('button', { type: 'button' }, '날짜 넘기기');
+  dayBtn.addEventListener('click', () => {
+    const days = Number(daysIn.value);
+    run(dayBtn, { action: 'day', days }, `${days}일 뒤 아침 06:00으로 넘길까요? (작물이 자라요)`);
+  });
+
+  const seasonBtn = el('button', { type: 'button' }, '다음 계절');
+  seasonBtn.addEventListener('click', () =>
+    run(seasonBtn, { action: 'season' }, '다음 계절 1일 06:00으로 넘길까요?'),
+  );
+
+  const weatherSel = select(WEATHER_OPTIONS);
+  const weatherBtn = el('button', { type: 'button' }, '날씨 바꾸기');
+  weatherBtn.addEventListener('click', () =>
+    run(
+      weatherBtn,
+      { action: 'weather', weather: weatherSel.value },
+      `오늘 날씨를 ${weatherSel.options[weatherSel.selectedIndex].textContent}(으)로 바꿀까요?`,
+    ),
+  );
+
+  const noticeIn = el('input', {
+    type: 'text',
+    maxlength: '200',
+    placeholder: '공지 내용',
+    size: '40',
+  });
+  const noticeBtn = el('button', { type: 'button' }, '공지 보내기');
+  noticeBtn.addEventListener('click', () => {
+    const text = noticeIn.value.trim();
+    if (!text) return banner(false, '공지 내용을 적어 주세요.');
+    run(noticeBtn, { action: 'announce', text }, `접속한 모두에게 공지할까요?\n"${text}"`).then(
+      () => {},
+    );
+  });
+
+  const projSel = el('select', {});
+  const projBtn = el('button', { type: 'button', class: 'danger' }, '의뢰완료');
+  projBtn.addEventListener('click', () => {
+    const index = projSel.value ? Number(projSel.value) : undefined;
+    const label = projSel.options[projSel.selectedIndex]?.textContent ?? '지금 의뢰';
+    run(
+      projBtn,
+      index ? { action: 'project', index } : { action: 'project' },
+      `마을 의뢰 "${label}"을(를) 바로 달성할까요? (해금도 켜져요)`,
+    );
+  });
+
+  card.append(
+    el('h2', {}, '월드 바꾸기 (이유는 꼭 적어 주세요)'),
+    el('div', { class: 'row' }, el('span', { class: 'label' }, '이유'), reason),
+    el('div', { class: 'row' }, el('span', { class: 'label' }, '시간'), timeIn, timeBtn),
+    el(
+      'div',
+      { class: 'row' },
+      el('span', { class: 'label' }, '날짜'),
+      daysIn,
+      el('span', {}, '일 뒤'),
+      dayBtn,
+    ),
+    el('div', { class: 'row' }, el('span', { class: 'label' }, '계절'), seasonBtn),
+    el('div', { class: 'row' }, el('span', { class: 'label' }, '날씨'), weatherSel, weatherBtn),
+    el('div', { class: 'row' }, el('span', { class: 'label' }, '공지'), noticeIn, noticeBtn),
+    el('div', { class: 'row' }, el('span', { class: 'label' }, '마을 의뢰'), projSel, projBtn),
+  );
+  refresh();
+}
+
+// ── 운영 기록 ───────────────────────────────────────
+
+function renderLog(view) {
+  const target = el('input', {
+    type: 'search',
+    placeholder: '대상 이름 (비우면 전체)',
+    maxlength: '40',
+  });
+  const btn = el('button', { type: 'submit' }, '보기');
+  const form = el(
+    'form',
+    { class: 'card row' },
+    el('span', { class: 'label' }, '운영 기록'),
+    target,
+    btn,
+  );
+  const list = el('div', { class: 'card' }, '불러오는 중…');
+  view.append(form, list);
+
+  const load = async () => {
+    try {
+      const q = target.value.trim();
+      const rows = await api(
+        `/api/admin/actions?limit=100${q ? `&target=${encodeURIComponent(q)}` : ''}`,
+      );
+      clear(list);
+      if (!rows.length) return list.append(el('p', { class: 'muted' }, '운영자 기록이 없어요.'));
+      list.append(
+        el(
+          'ul',
+          { class: 'list' },
+          // 서버가 최근 것부터 보냄
+          rows.map((a) => {
+            const li = el(
+              'li',
+              {},
+              el('span', {}, a.text),
+              ' ',
+              el('span', { class: 'tag' }, a.source),
+            );
+            if (a.revertible) {
+              const b = el('button', { type: 'button', class: 'small ghost' }, '되돌리기');
+              b.addEventListener('click', async () => {
+                const why = prompt(`#${a.id} ${a.label}을(를) 되돌리는 이유`);
+                if (why === null) return;
+                if (
+                  await sendAction(
+                    b,
+                    { action: 'revert', id: a.id },
+                    why,
+                    `#${a.id} ${a.label}을(를) 되돌릴까요?`,
+                  )
+                )
+                  load();
+              });
+              li.append(' ', b);
+            }
+            return li;
+          }),
+        ),
+      );
+    } catch (err) {
+      loadError(list, err);
+    }
+  };
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    load();
+  });
+  load();
+}
+
+// ── 의견함 ──────────────────────────────────────────
+
+function renderFeedback(view) {
+  const range = select([
+    ['최근 1일', 1],
+    ['최근 7일', 7],
+    ['최근 30일', 30],
+  ]);
+  range.value = '7';
+  const list = el('div', { class: 'card' }, '불러오는 중…');
+  view.append(
+    el('div', { class: 'card row' }, el('span', { class: 'label' }, '의견함'), range),
+    list,
+  );
+  const load = async () => {
+    try {
+      const since = new Date(Date.now() - Number(range.value) * 86400_000).toISOString();
+      const rows = await api(`/api/admin/feedback?since=${encodeURIComponent(since)}`);
+      clear(list);
+      if (!rows.length) return list.append(el('p', { class: 'muted' }, '의견이 없어요.'));
+      list.append(
+        el(
+          'ul',
+          { class: 'list' },
+          rows.map((f) =>
+            el(
+              'li',
+              {},
+              el(
+                'div',
+                { class: 'muted' },
+                `${fmtTime(f.createdAt)} · ${f.characterName} · ${f.kind} · ${f.map} (${f.tileX}, ${f.tileY}) · ${f.gameTime} · v${f.appVersion}`,
+              ),
+              el('div', { class: 'feedback-text' }, f.text),
+            ),
+          ),
+        ),
+      );
+    } catch (err) {
+      loadError(list, err);
+    }
+  };
+  range.addEventListener('change', load);
+  load();
+}
+
+// ── 명령어 안내 ─────────────────────────────────────
+
+function renderCommands(view) {
+  const box = el('div', {}, '불러오는 중…');
+  view.append(
+    el(
+      'p',
+      { class: 'muted' },
+      '게임 채팅창에 / 로 입력하는 운영자 명령이에요. 이 페이지의 버튼도 같은 일을 해요.',
+    ),
+    box,
+  );
+  api('/api/admin/commands')
+    .then(({ groups, commands }) => {
+      clear(box);
+      for (const g of groups) {
+        const cmds = commands.filter((c) => c.group === g);
+        if (!cmds.length) continue;
+        box.append(
+          el(
+            'div',
+            { class: 'card' },
+            el('h2', {}, g),
+            el(
+              'ul',
+              { class: 'list' },
+              cmds.map((c) =>
+                el(
+                  'li',
+                  {},
+                  el(
+                    'div',
+                    {},
+                    el('code', {}, c.usage),
+                    el(
+                      'span',
+                      { class: 'muted' },
+                      `  (영어: ${c.aliases.map((a) => `/${a}`).join(', ')})`,
+                    ),
+                  ),
+                  el('div', {}, c.summary),
+                  el('div', { class: 'muted' }, '예: ', el('code', {}, c.example)),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+    })
+    .catch((err) => loadError(box, err));
+}
+
+// ── 시작 ────────────────────────────────────────────
+
+if (memToken) enter();
+else showLogin('');

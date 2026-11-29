@@ -1,5 +1,9 @@
 import { Room, ServerError, type AuthContext, type Client } from 'colyseus';
 import { schema, t } from '@colyseus/schema';
+import type { AdminHub, LiveOp, LiveResult } from '../admin/hub.ts';
+import type { AdminService } from '../admin/service.ts';
+import { runGmCommand } from '../admin/commands.ts';
+import { banMessage } from '../admin/ban.ts';
 import {
   CLOSE_CODE,
   CAST_ENERGY,
@@ -24,6 +28,8 @@ import {
   type MailMessage,
   type MailSendMessage,
   type MailboxMessage,
+  type GmReplyMessage,
+  type AdminMoveMessage,
   type Inventory,
   giveToQuest,
   inBag,
@@ -189,7 +195,7 @@ import type {
   PositionUpdate,
   Store,
 } from '../store.ts';
-import { runDevCommand, type WorldClock } from '../worldClock.ts';
+import type { WorldClock } from '../worldClock.ts';
 
 export const Player = schema(
   {
@@ -283,6 +289,9 @@ export interface ServerContext {
   version: string;
   /** 편지 보내기 제한 (계정별) */
   mail: MailLimiter;
+  /** 운영자 도구: 접속 중인 사람에게 할 일을 받는 곳 */
+  admin: AdminHub;
+  adminService: AdminService;
   /** 지금 받는 중인 편지 id (같은 편지를 동시에 두 번 받지 않게) */
   mailClaims: Set<number>;
 }
@@ -323,6 +332,8 @@ interface Sim {
   name: string;
   chat: ChatLimiter;
   lastEmoteAt: number;
+  /** 채팅 금지 끝나는 시각 (ms, 0이면 없음) */
+  mutedUntil: number;
   /** 도끼·곡괭이로 친 횟수 (지점 키 → 횟수, 저장 안 함) */
   hits: Map<string, number>;
   /** 지금 던져 둔 낚싯대 (하나만) */
@@ -549,12 +560,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         const sim = this.sims.get(client.sessionId);
         if (sim) this.sendSkills(sim);
       });
+      // 채팅창의 "/" 명령 = 운영자 명령 (shared/src/gm.ts). 권한은 서버가 매번 확인
       this.onMessage(MESSAGE.dev, (client, msg: unknown) => {
-        if (!ctx.devCommands)
-          return this.notice(client, '개발 서버에서만 쓸 수 있는 명령이에요.', 'error');
         const command = (msg as Partial<DevCommandMessage> | null)?.command;
-        if (typeof command !== 'string') return;
-        this.notice(client, runDevCommand(clock, command.slice(0, 100)), 'info');
+        if (typeof command === 'string') void this.handleGm(client, command);
       });
     }
 
@@ -565,6 +574,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     ) {
       const claims = await ctx.tokens.verify(context.token);
       if (!claims) throw new ServerError(401, '다시 로그인해 주세요.');
+      const account = await ctx.store.findAccount(claims.sub);
+      if (!account) throw new ServerError(401, '다시 로그인해 주세요.');
+      const ban = banMessage(account);
+      if (ban) throw new ServerError(403, ban);
       if (mapId === 'deep_forest') {
         await ctx.board.ready;
         if (!ctx.board.isUnlocked('bridge'))
@@ -577,7 +590,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (typeof options.owner !== 'string') throw new ServerError(400, '농장 주인이 없어요.');
         // 내 농장, 또는 주인이 나를 친구로 추가해 준 농장
         const ok =
-          options.owner === claims.sub || (await ctx.store.canVisitFarm(options.owner, claims.sub));
+          options.owner === claims.sub ||
+          ctx.admin.hasPendingFarm(claims.sub, options.owner) ||
+          (await ctx.store.canVisitFarm(options.owner, claims.sub));
         if (!ok) throw new ServerError(403, '나를 친구로 추가한 사람의 농장에만 갈 수 있어요.');
       }
       return claims;
@@ -600,7 +615,13 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
 
       const today = clock.today();
       const from = isMapId(options.from) ? options.from : undefined;
-      const pos = startPosition(this.info, fresh, from, this.grid);
+      // 운영자가 소환·구출한 사람은 정해 둔 위치에 (막힌 칸이면 평소대로)
+      const moved = ctx.admin.takePendingMove(claims.sub, mapId, this.owner);
+      const pos =
+        moved && !boxBlocked(this.grid, moved.x, moved.y)
+          ? { x: moved.x, y: moved.y }
+          : startPosition(this.info, fresh, moved ? undefined : from, this.grid);
+      const account = await ctx.store.findAccount(claims.sub);
       const player = new Player();
       player.name = fresh.name;
       player.look = fresh.look;
@@ -635,6 +656,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         name: fresh.name,
         chat: new ChatLimiter(),
         lastEmoteAt: 0,
+        mutedUntil: account?.mutedUntil?.getTime() ?? 0,
         hits: new Map(),
         cast: null,
       };
@@ -648,6 +670,20 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         sessionId: client.sessionId,
         where: this.where(),
         send: (type, message) => client.send(type, message),
+      });
+      ctx.admin.register({
+        accountId: claims.sub,
+        characterId: fresh.id,
+        name: fresh.name,
+        sessionId: client.sessionId,
+        mapId,
+        owner: this.owner,
+        where: this.where(),
+        position: () => {
+          const p = this.state.players.get(client.sessionId);
+          return { x: p?.x ?? 0, y: p?.y ?? 0 };
+        },
+        apply: (op) => this.adminApply(client, op),
       });
       // 처음 접속: 시작 골드·아이템 (GAME_DATA.md 1장)
       if (!sim.eco.inventoryReady) {
@@ -677,6 +713,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.closeTrade(client.sessionId, '상대가 자리를 떠나서 거래가 취소됐어요.');
       const sim = this.sims.get(client.sessionId);
       if (sim) ctx.social.unregister(sim.accountId, client.sessionId);
+      if (sim) ctx.admin.unregister(sim.accountId, client.sessionId);
       if (sim) {
         await this.savePlayers([client.sessionId]);
         await sim.saveChain;
@@ -1564,6 +1601,136 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       }
     }
 
+    // ── 운영자 도구 ──────────────────────────────────────
+
+    /** 채팅창 운영자 명령 → 결과를 채팅창에 여러 줄로 */
+    private async handleGm(client: Client, command: string) {
+      const sim = this.sims.get(client.sessionId);
+      const me = this.state.players.get(client.sessionId);
+      if (!sim || !me) return;
+      const result = await runGmCommand(ctx.adminService, command, {
+        actor: { accountId: sim.accountId, name: sim.name, source: 'chat' },
+        here: { map: mapId, ...(this.owner ? { owner: this.owner } : {}), x: me.x, y: me.y },
+        devMode: ctx.devCommands,
+      }).catch((err: unknown) => {
+        console.error('[admin] 명령 실패', err);
+        return { ok: false, lines: ['명령을 처리하지 못했어요.'] };
+      });
+      client.send(MESSAGE.gmReply, {
+        lines: result.lines,
+        kind: result.ok ? 'info' : 'error',
+      } satisfies GmReplyMessage);
+    }
+
+    /** 운영자 서비스가 이 룸의 접속자에게 하는 일 (메모리 원본을 바꾸고 평소처럼 저장) */
+    private adminApply(client: Client, op: LiveOp): LiveResult {
+      const sim = this.sims.get(client.sessionId);
+      const player = this.state.players.get(client.sessionId);
+      if (!sim || !player) return { ok: false, reason: '방금 나갔어요. 다시 해 주세요.' };
+      switch (op.kind) {
+        case 'info': {
+          const items = new Map<string, number>();
+          for (const s of sim.eco.inventory)
+            if (s) items.set(s.itemId, (items.get(s.itemId) ?? 0) + s.quantity);
+          return {
+            ok: true,
+            info: {
+              gold: sim.eco.gold,
+              where: this.where(),
+              map: mapId,
+              x: player.x,
+              y: player.y,
+              energy: Math.round(player.energy),
+              bagSize: sim.eco.bag.size,
+              items: [...items].map(([itemId, quantity]) => ({ itemId, quantity })),
+            },
+          };
+        }
+        case 'gold': {
+          const before = sim.eco.gold;
+          if (before + op.delta < 0) return { ok: false, reason: `골드가 ${before}G뿐이에요.` };
+          sim.eco.gold += op.delta;
+          void this.queueEconomySave(sim, [
+            { reason: 'admin', delta: op.delta, balance: sim.eco.gold, detail: op.detail },
+          ]);
+          this.sendUpdate(sim, { gold: true });
+          this.notice(
+            client,
+            op.delta > 0
+              ? `운영자가 ${op.delta}G를 줬어요.`
+              : `운영자가 ${-op.delta}G를 가져갔어요.`,
+            'harvest',
+          );
+          return { ok: true, before: { gold: before }, after: { gold: sim.eco.gold } };
+        }
+        case 'give': {
+          const before = countItem(sim.eco.inventory, op.itemId);
+          const r = addItem(sim.eco.inventory, op.itemId, op.quantity);
+          if (!r.ok) return { ok: false, reason: '가방에 자리가 없어요.' };
+          sim.eco.inventory = r.inventory;
+          void this.queueEconomySave(sim, [
+            { reason: 'admin', delta: 0, balance: sim.eco.gold, detail: op.detail },
+          ]);
+          this.sendUpdate(sim, { slots: r.changed });
+          this.notice(
+            client,
+            `운영자가 ${itemById(op.itemId)?.name ?? op.itemId} ${op.quantity}개를 줬어요.`,
+            'harvest',
+          );
+          return { ok: true, before: { count: before }, after: { count: before + op.quantity } };
+        }
+        case 'take': {
+          const before = countItem(sim.eco.inventory, op.itemId);
+          if (before < op.quantity)
+            return {
+              ok: false,
+              reason: `${itemById(op.itemId)?.name ?? op.itemId}이(가) ${before}개뿐이에요.`,
+            };
+          const prev = sim.eco.inventory;
+          sim.eco.inventory = removeItem(sim.eco.inventory, op.itemId, op.quantity).inventory;
+          void this.queueEconomySave(sim, [
+            { reason: 'admin', delta: 0, balance: sim.eco.gold, detail: op.detail },
+          ]);
+          this.sendUpdate(sim, {
+            slots: sim.eco.inventory.map((s, i) => (s === prev[i] ? -1 : i)).filter((i) => i >= 0),
+          });
+          this.notice(
+            client,
+            `운영자가 ${itemById(op.itemId)?.name ?? op.itemId} ${op.quantity}개를 가져갔어요.`,
+            'info',
+          );
+          return { ok: true, before: { count: before }, after: { count: before - op.quantity } };
+        }
+        case 'place': {
+          if (boxBlocked(this.grid, op.x, op.y))
+            return { ok: false, reason: '그 자리는 막혀 있어요.' };
+          player.x = op.x;
+          player.y = op.y;
+          sim.queue.length = 0;
+          this.notice(client, '운영자가 위치를 옮겼어요.', 'info');
+          return { ok: true };
+        }
+        case 'travel':
+          client.send(MESSAGE.adminMove, {
+            map: op.map,
+            ...(op.owner ? { owner: op.owner } : {}),
+          } satisfies AdminMoveMessage);
+          return { ok: true };
+        case 'mute':
+          sim.mutedUntil = op.until ?? 0;
+          return { ok: true };
+        case 'kick':
+          this.notice(
+            client,
+            op.text ? `운영자가 접속을 끊었어요: ${op.text}` : '운영자가 접속을 끊었어요.',
+            'error',
+          );
+          // 알림이 먼저 가도록 잠깐 뒤에 끊음 (끊길 때 진행은 저장됨)
+          setTimeout(() => client.leave(op.code), 100);
+          return { ok: true };
+      }
+    }
+
     /** 플레이테스트 의견: 보낸 곳·게임 시각·버전을 붙여 DB에 */
     private async handleFeedback(client: Client, msg: unknown) {
       const sim = this.sims.get(client.sessionId);
@@ -1613,6 +1780,12 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (!sim || !me || !isChatChannel(m.channel) || typeof m.text !== 'string') return;
       const text = filterBadWords(cleanChat(m.text.slice(0, 500)));
       if (!text) return;
+      if (sim.mutedUntil > Date.now())
+        return this.notice(
+          client,
+          `운영자가 채팅을 금지했어요. (${new Date(sim.mutedUntil).getFullYear() >= 9999 ? '영구' : `${new Date(sim.mutedUntil).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', timeStyle: 'short', dateStyle: 'short' })}까지`})`,
+          'error',
+        );
       const why = sim.chat.check(text, Date.now());
       if (why) return this.notice(client, why, 'error');
 

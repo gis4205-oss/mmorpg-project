@@ -1,0 +1,156 @@
+// 채팅창 운영자 명령 (/지급 바다 산딸기 5 …) → 운영자 서비스. 명령 목록은 shared/src/gm.ts
+import {
+  GM_COMMANDS,
+  GM_GROUPS,
+  findItem,
+  gmCommand,
+  gmHelpLines,
+  parseDuration,
+  parseGmCommand,
+  parseWeather,
+} from '@mmo/shared';
+import type { AdminRequest, AdminResult, AdminService, Actor } from './service.ts';
+import type { Location } from './hub.ts';
+
+export interface CommandContext {
+  actor: Actor;
+  /** 명령을 쓴 운영자가 있는 곳 (/소환) */
+  here: Location;
+  /** 개발 서버: 모두가 운영자 명령을 쓸 수 있음 */
+  devMode: boolean;
+}
+
+const reply = (ok: boolean, lines: string[]): AdminResult => ({ ok, lines });
+const usage = (name: string) => reply(false, gmHelpLines(gmCommand(name)!));
+
+function helpAll(): AdminResult {
+  const lines = ['운영자 명령 (자세히: /도움 명령이름)'];
+  for (const g of GM_GROUPS) {
+    const list = GM_COMMANDS.filter((c) => c.group === g);
+    lines.push(`[${g}] ${list.map((c) => `/${c.name}`).join(' ')}`);
+  }
+  lines.push('안내서: docs/GM_GUIDE.md · 웹 관리 페이지: /admin');
+  return reply(true, lines);
+}
+
+/** "아이템 이름 … 개수 [이유…]" → 아이템·개수·이유. 이름에 띄어쓰기가 있어도 됨 */
+function itemArgs(args: string[]): { itemId: string; quantity: number; reason: string } | string {
+  const qi = args.findIndex((a, i) => i > 0 && /^\d+$/.test(a));
+  if (qi < 1) return '아이템 이름 다음에 개수를 숫자로 적어 주세요.';
+  const query = args.slice(0, qi).join(' ');
+  const { item, candidates } = findItem(query);
+  if (!item)
+    return candidates.length
+      ? `'${query}'에 맞는 아이템이 여러 개예요: ${candidates
+          .slice(0, 8)
+          .map((c) => c.name)
+          .join(', ')}`
+      : `'${query}' 아이템을 찾지 못했어요.`;
+  return { itemId: item.id, quantity: Number(args[qi]), reason: args.slice(qi + 1).join(' ') };
+}
+
+/** 채팅 명령 하나 실행. 권한·사용법 확인 포함 */
+export async function runGmCommand(
+  service: AdminService,
+  input: string,
+  c: CommandContext,
+): Promise<AdminResult> {
+  const parsed = parseGmCommand(input.slice(0, 300));
+  if (!parsed) return reply(false, ['모르는 명령이에요. /도움 으로 목록을 볼 수 있어요.']);
+  const { def, args } = parsed;
+  const gm = c.devMode || (await service.isGm(c.actor.accountId));
+  if (def.name === '도움') {
+    if (!gm) return reply(false, ['운영자 명령은 운영자 계정만 쓸 수 있어요.']);
+    const one = args[0] ? gmCommand(args[0]) : undefined;
+    return one ? reply(true, gmHelpLines(one)) : helpAll();
+  }
+  if (!gm) return reply(false, ['운영자만 쓸 수 있는 명령이에요.']);
+
+  const name = args[0] ?? '';
+  const rest = (from: number) => args.slice(from).join(' ');
+  const run = (req: AdminRequest, reason: string) => service.run(c.actor, req, reason);
+
+  switch (def.name) {
+    case '접속자':
+      return service.who();
+    case '정보':
+      return name ? service.info(name) : usage('정보');
+    case '기록':
+      return service.log(args[0] ? Number(args[0]) || 10 : 10);
+    case '지급':
+    case '회수': {
+      if (!name) return usage(def.name);
+      const it = itemArgs(args.slice(1));
+      if (typeof it === 'string') return reply(false, [it]);
+      return run(
+        {
+          action: def.name === '지급' ? 'give' : 'take',
+          target: name,
+          itemId: it.itemId,
+          quantity: it.quantity,
+        },
+        it.reason,
+      );
+    }
+    case '골드': {
+      const n = Number((args[1] ?? '').replace(/,/g, ''));
+      if (!name || !/^[+-]?\d[\d,]*$/.test(args[1] ?? '') || !Number.isInteger(n))
+        return usage('골드');
+      return run({ action: 'gold', target: name, delta: n }, rest(2));
+    }
+    case '소환':
+      return name ? run({ action: 'summon', target: name, to: c.here }, rest(1)) : usage('소환');
+    case '가기':
+      return name ? run({ action: 'goto', target: name }, rest(1)) : usage('가기');
+    case '구출':
+      return name ? run({ action: 'unstuck', target: name }, rest(1)) : usage('구출');
+    case '추방':
+      return name ? run({ action: 'kick', target: name }, rest(1)) : usage('추방');
+    case '채팅금지':
+    case '차단': {
+      const ms = parseDuration(args[1]);
+      if (!name || ms === null) return usage(def.name);
+      return run(
+        { action: def.name === '차단' ? 'ban' : 'mute', target: name, durationMs: ms },
+        rest(2),
+      );
+    }
+    case '채팅허용':
+      return name ? run({ action: 'unmute', target: name }, rest(1)) : usage('채팅허용');
+    case '차단해제':
+      return name ? run({ action: 'unban', target: name }, rest(1)) : usage('차단해제');
+    case '되돌리기': {
+      const id = Number((args[0] ?? '').replace(/^#/, ''));
+      if (!Number.isInteger(id) || id < 1) return usage('되돌리기');
+      return run({ action: 'revert', id }, rest(1));
+    }
+    case '시간': {
+      const m = /^(\d{1,2}):(\d{2})$/.exec(args[0] ?? '');
+      if (!m) return usage('시간');
+      return run({ action: 'time', hour: Number(m[1]), minute: Number(m[2]) }, rest(1));
+    }
+    case '날짜': {
+      const n = args[0] ? Number(args[0]) : 1;
+      if (!Number.isInteger(n)) return usage('날짜');
+      return run({ action: 'day', days: n }, rest(1));
+    }
+    case '계절':
+      return run({ action: 'season' }, rest(0));
+    case '날씨': {
+      const w = parseWeather(args[0]);
+      return w ? run({ action: 'weather', weather: w }, rest(1)) : usage('날씨');
+    }
+    case '공지':
+      return args.length ? run({ action: 'announce', text: rest(0) }, '공지') : usage('공지');
+    case '의뢰완료': {
+      const n = args[0] ? Number(args[0]) : undefined;
+      if (n !== undefined && !Number.isInteger(n)) return usage('의뢰완료');
+      return run(
+        { action: 'project', ...(n !== undefined ? { index: n } : {}) },
+        rest(n !== undefined ? 1 : 0),
+      );
+    }
+    default:
+      return reply(false, ['아직 준비되지 않은 명령이에요.']);
+  }
+}

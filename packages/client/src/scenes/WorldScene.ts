@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { Callbacks, type Room } from '@colyseus/sdk';
 import {
   CLOSE_CODE,
+  isMapId,
   INTERACT_RANGE,
   MAP_LAYERS,
   MAP_NAMES,
@@ -40,6 +41,8 @@ import {
   type ContributeMessage,
   type FeedbackMessage,
   type MailMessage,
+  type GmReplyMessage,
+  type AdminMoveMessage,
   type MailboxMessage,
   type MailSendMessage,
   type CraftMessage,
@@ -577,6 +580,16 @@ export class WorldScene extends Phaser.Scene {
     };
     $.listen('day', onWorld, true);
     $.listen('weather', onWorld, true);
+    // 운영자 명령 결과: 채팅창에 여러 줄
+    room.onMessage(MESSAGE.gmReply, (m: GmReplyMessage) => {
+      for (const line of m.lines)
+        this.social.chat.system(line, m.kind === 'error' ? 'error' : 'gm');
+    });
+    // 운영자가 다른 맵으로 옮김 (소환·구출·가기)
+    room.onMessage(MESSAGE.adminMove, (m: AdminMoveMessage) => {
+      if (this.leaving || !isMapId(m.map)) return;
+      this.travel({ map: m.map, ...(m.owner ? { owner: m.owner } : {}) });
+    });
     room.onMessage(MESSAGE.notice, (n: NoticeMessage) => {
       this.game.events.emit('notice', n);
       if (n.kind === 'social' || n.kind === 'town') this.social.chat.system(n.text);
@@ -638,7 +651,11 @@ export class WorldScene extends Phaser.Scene {
       const message =
         code === CLOSE_CODE.duplicateLogin
           ? '다른 곳에서 같은 계정으로 접속해서 이 화면의 연결을 끊었습니다.'
-          : '서버와 연결이 끊겼습니다. 마지막 위치는 저장되어 있어요.';
+          : code === CLOSE_CODE.kicked
+            ? '운영자가 접속을 끊었습니다. 진행은 저장되어 있어요.'
+            : code === CLOSE_CODE.banned
+              ? '운영자가 접속을 차단했습니다.'
+              : '서버와 연결이 끊겼습니다. 마지막 위치는 저장되어 있어요.';
       void showMessage(message, '다시 접속').then(() => location.reload());
     });
   }

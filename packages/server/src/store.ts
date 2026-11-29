@@ -16,6 +16,61 @@ export interface AccountRecord {
   id: string;
   username: string;
   passwordHash: string;
+  /** player | gm (없으면 player) */
+  role?: string;
+  mutedUntil?: Date | null;
+  bannedUntil?: Date | null;
+  banReason?: string | null;
+}
+
+/** 운영자 화면의 캐릭터 한 줄 */
+export interface CharacterSummary {
+  characterId: string;
+  accountId: string;
+  name: string;
+  username: string;
+  role: string;
+  currentMap: string;
+  x: number;
+  y: number;
+  gold: number;
+  mutedUntil: Date | null;
+  bannedUntil: Date | null;
+  banReason: string | null;
+  createdAt?: Date;
+  lastLoginAt?: Date | null;
+}
+
+/** 운영자 기록 한 줄 (prisma AdminAction) */
+export interface AdminActionRecord {
+  actorAccountId: string;
+  actorName: string;
+  source: 'chat' | 'web' | 'cli';
+  action: string;
+  targetAccountId?: string | null;
+  targetName?: string | null;
+  params: Record<string, unknown>;
+  before?: unknown;
+  after?: unknown;
+  reason: string;
+  requestId: string;
+  result: 'ok' | 'failed';
+  error?: string | null;
+}
+
+export interface AdminActionEntry extends AdminActionRecord {
+  id: number;
+  createdAt: Date;
+  revertedBy: number | null;
+}
+
+/** 경제 현황 (운영자 화면) */
+export interface EconomySummary {
+  characters: number;
+  totalGold: number;
+  richest: { name: string; gold: number }[];
+  /** 기간 안 골드 기록: 이유별 합계 */
+  byReason: { reason: string; total: number; count: number }[];
 }
 
 export interface CharacterRecord {
@@ -63,7 +118,8 @@ export interface GoldLogEntry {
     | 'project'
     | 'upgrade'
     | 'expand'
-    | 'mail';
+    | 'mail'
+    | 'admin';
   delta: number;
   balance: number;
   detail?: string;
@@ -247,6 +303,32 @@ export interface Store {
   deleteMail(id: number, characterId: string): Promise<boolean>;
   /** 플레이테스트 의견 저장 */
   addFeedback(f: FeedbackRecord): Promise<void>;
+
+  // ── 운영자 도구 ──
+  setRole(accountId: string, role: string): Promise<void>;
+  /** null이면 풀기 */
+  setMute(accountId: string, until: Date | null): Promise<void>;
+  setBan(accountId: string, until: Date | null, reason: string | null): Promise<void>;
+  /** 이름 일부로 찾기 (빈 글이면 최근 가입 순). 운영자 화면 */
+  searchCharacters(query: string, limit: number): Promise<CharacterSummary[]>;
+  characterSummary(name: string): Promise<CharacterSummary | null>;
+  /** 오프라인 캐릭터 위치 (구출) */
+  setPosition(characterId: string, map: string, x: number, y: number): Promise<void>;
+  /** 운영자 편지 (보낸 사람 가방 없음) → 편지 번호 */
+  sendSystemMail(mail: MailNew): Promise<number>;
+  getMailById(id: number): Promise<MailRecord | null>;
+  /** 아직 받지 않은 편지만 지움 (되돌리기) */
+  deleteUnclaimedMail(id: number): Promise<boolean>;
+  addAdminAction(a: AdminActionRecord): Promise<number>;
+  findAdminActionByRequest(requestId: string): Promise<AdminActionEntry | null>;
+  getAdminAction(id: number): Promise<AdminActionEntry | null>;
+  listAdminActions(limit: number, targetAccountId?: string): Promise<AdminActionEntry[]>;
+  setAdminActionReverted(id: number, by: number): Promise<void>;
+  getServerState(key: string): Promise<unknown>;
+  setServerState(key: string, value: unknown): Promise<void>;
+  /** 마을 의뢰 달성 기록 (운영자 /의뢰완료) */
+  completeTownProject(id: string): Promise<void>;
+  economySummary(since: Date): Promise<EconomySummary>;
   /** 이 시각 이후 의견 (오래된 것부터) */
   listFeedback(since?: Date): Promise<FeedbackEntry[]>;
 }
@@ -405,6 +487,144 @@ export class MemoryStore implements Store {
   }
 
   feedback: FeedbackEntry[] = [];
+  adminActions: AdminActionEntry[] = [];
+  serverState = new Map<string, unknown>();
+
+  async setRole(accountId: string, role: string) {
+    const a = this.accounts.get(accountId);
+    if (a) a.role = role;
+  }
+
+  async setMute(accountId: string, until: Date | null) {
+    const a = this.accounts.get(accountId);
+    if (a) a.mutedUntil = until;
+  }
+
+  async setBan(accountId: string, until: Date | null, reason: string | null) {
+    const a = this.accounts.get(accountId);
+    if (a) {
+      a.bannedUntil = until;
+      a.banReason = reason;
+    }
+  }
+
+  private summary(c: CharacterRecord): CharacterSummary {
+    const a = this.accounts.get(c.accountId);
+    return {
+      characterId: c.id,
+      accountId: c.accountId,
+      name: c.name,
+      username: a?.username ?? '',
+      role: a?.role ?? 'player',
+      currentMap: c.currentMap,
+      x: c.x,
+      y: c.y,
+      gold: this.economies.get(c.id)?.gold ?? 0,
+      mutedUntil: a?.mutedUntil ?? null,
+      bannedUntil: a?.bannedUntil ?? null,
+      banReason: a?.banReason ?? null,
+    };
+  }
+
+  async searchCharacters(query: string, limit: number) {
+    const q = query.trim().toLowerCase();
+    return [...this.characters.values()]
+      .filter((c) => !q || c.name.toLowerCase().includes(q))
+      .slice(0, limit)
+      .map((c) => this.summary(c));
+  }
+
+  async characterSummary(name: string) {
+    const c = [...this.characters.values()].find(
+      (x) => x.name.toLowerCase() === name.trim().toLowerCase(),
+    );
+    return c ? this.summary(c) : null;
+  }
+
+  async setPosition(characterId: string, map: string, x: number, y: number) {
+    const c = this.characters.get(characterId);
+    if (c) Object.assign(c, { currentMap: map, x, y });
+  }
+
+  async sendSystemMail(mail: MailNew) {
+    const id = this.mail.length + 1;
+    this.mail.push({ ...mail, id, createdAt: new Date(), readAt: null, claimedAt: null });
+    return id;
+  }
+
+  async getMailById(id: number) {
+    const m = this.mail.find((x) => x.id === id);
+    return m ? { ...m } : null;
+  }
+
+  async deleteUnclaimedMail(id: number) {
+    const i = this.mail.findIndex((x) => x.id === id && !x.claimedAt);
+    if (i < 0) return false;
+    this.mail.splice(i, 1);
+    return true;
+  }
+
+  async addAdminAction(a: AdminActionRecord) {
+    if (this.adminActions.some((x) => x.requestId === a.requestId))
+      throw new DuplicateError('character');
+    const id = this.adminActions.length + 1;
+    this.adminActions.push({ ...a, id, createdAt: new Date(), revertedBy: null });
+    return id;
+  }
+
+  async findAdminActionByRequest(requestId: string) {
+    return this.adminActions.find((x) => x.requestId === requestId) ?? null;
+  }
+
+  async getAdminAction(id: number) {
+    return this.adminActions.find((x) => x.id === id) ?? null;
+  }
+
+  async listAdminActions(limit: number, targetAccountId?: string) {
+    return this.adminActions
+      .filter((x) => !targetAccountId || x.targetAccountId === targetAccountId)
+      .slice(-limit)
+      .reverse();
+  }
+
+  async setAdminActionReverted(id: number, by: number) {
+    const a = this.adminActions.find((x) => x.id === id);
+    if (a) a.revertedBy = by;
+  }
+
+  async getServerState(key: string) {
+    return this.serverState.get(key) ?? null;
+  }
+
+  async setServerState(key: string, value: unknown) {
+    this.serverState.set(key, structuredClone(value));
+  }
+
+  async completeTownProject(id: string) {
+    this.completedProjects.add(id);
+  }
+
+  async economySummary(since: Date) {
+    const rows = [...this.characters.values()].map((c) => ({
+      name: c.name,
+      gold: this.economies.get(c.id)?.gold ?? 0,
+    }));
+    const byReason = new Map<string, { total: number; count: number }>();
+    void since;
+    for (const logs of this.logs.values())
+      for (const l of logs) {
+        const r = byReason.get(l.reason) ?? { total: 0, count: 0 };
+        r.total += l.delta;
+        r.count += 1;
+        byReason.set(l.reason, r);
+      }
+    return {
+      characters: rows.length,
+      totalGold: rows.reduce((s, r) => s + r.gold, 0),
+      richest: rows.sort((a, b) => b.gold - a.gold).slice(0, 5),
+      byReason: [...byReason].map(([reason, v]) => ({ reason, ...v })),
+    };
+  }
 
   async addFeedback(f: FeedbackRecord) {
     this.feedback.push({ ...f, id: this.feedback.length + 1, createdAt: new Date() });

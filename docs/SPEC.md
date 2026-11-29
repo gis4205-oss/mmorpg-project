@@ -292,7 +292,8 @@ mmorpg-project/
 ## 6. 데이터 모델 (초안)
 
 ```
-Account     (id, username(unique), passwordHash, createdAt, lastLoginAt)
+Account     (id, username(unique), passwordHash, createdAt, lastLoginAt,
+             role(player|gm), mutedUntil, bannedUntil, banReason)   ← 운영자 도구. 영구 = 9999년
 Character   (id, accountId(unique), name(unique), look, currentMap, x, y, facing,
              createdAt, updatedAt)        ← M3 구현. gold·energy는 M4~M5에서 추가
 Skill       → Character.farmingXp·foragingXp·fishingXp·cookingXp (M8-1, 레벨은 표로 계산)
@@ -306,6 +307,9 @@ Character.bagSize·bagTickets·bagQuestsDone·bagProgress ← 가방 확장
 FarmDecor   (characterId, x, y, kind, items)     ← 꾸미기·보관 상자. 가방과 한 트랜잭션으로 저장
 Mail        (toCharacterId, fromCharacterId, fromName, text, itemId, quantity, gold, readAt, claimedAt) ← 우편함
 Feedback    (accountId, characterName, kind, text, map, tileX, tileY, gameTime, appVersion, client) ← 플레이테스트 의견
+AdminAction (actorAccountId, actorName, source(chat|web|cli), action, targetAccountId, targetName,
+             params, before, after, reason, requestId(unique), result, error, revertedBy) ← 운영자 기록
+ServerState (key, value(Json))                   ← 서버 전체 값 (운영자가 바꾼 게임 시계 등)
 ```
 
 - 아이템·작물·레시피 같은 **정적 데이터는 DB가 아닌 `shared/` 패키지의 JSON/TS 파일**로 관리 (버전 관리 쉬움).
@@ -345,6 +349,10 @@ Feedback    (accountId, characterName, kind, text, map, tileX, tileY, gameTime, 
 | S→C  | `inventoryUpdate`                                    | 변경된 슬롯만                               |
 | S→C  | `clock`                                              | 게임 시각, 날짜, 계절, 날씨                 |
 | S→C  | `notice`                                             | 시스템 알림 (의뢰 달성 등)                  |
+| S→C  | `gmReply`                                            | 운영자 명령 결과 (여러 줄, 채팅창에)        |
+| S→C  | `adminMove`                                          | 운영자가 다른 맵으로 옮김 (그 맵으로 이동)  |
+
+프로토콜 버전: **15** (`PROTOCOL_VERSION`). 운영자 명령은 따로 메시지가 없고 `chat`에 `/명령`으로 보냅니다.
 
 ---
 

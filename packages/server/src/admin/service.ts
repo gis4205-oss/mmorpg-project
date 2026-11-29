@@ -1,0 +1,770 @@
+// 운영자 서비스: 채팅 명령·웹 관리 페이지·명령줄 스크립트가 모두 이 함수들로만 게임을 바꿈.
+// - 접속 중인 사람은 그 사람이 있는 룸을 통해 (AdminHub.apply) → 메모리 원본이 바뀌고 평소처럼 저장
+// - 접속하지 않은 사람에게 주는 것은 운영자 편지로 (받기가 이미 두 번 받기를 막음)
+// - 바꾸는 일은 모두 운영자 기록(AdminAction)에 남김. 같은 요청 번호는 한 번만 처리
+import { randomUUID } from 'node:crypto';
+import {
+  ADMIN_ACTION_LABEL,
+  CLOSE_CODE,
+  MAP_NAMES,
+  MESSAGE,
+  REVERTIBLE,
+  STACK_MAX,
+  WEATHER_LABEL,
+  formatDuration,
+  formatGameTime,
+  isMapId,
+  itemById,
+  mapInfo,
+  tileCenter,
+  type AdminActionKind,
+  type NoticeMessage,
+  type Weather,
+} from '@mmo/shared';
+import type { AdminActionEntry, CharacterSummary, Store } from '../store.ts';
+import { DuplicateError } from '../store.ts';
+import type { SocialHub } from '../social.ts';
+import type { TownBoard } from '../townBoard.ts';
+import type { WorldClock } from '../worldClock.ts';
+import type { AdminHub, LiveInfo, LivePlayer, Location } from './hub.ts';
+
+export interface Actor {
+  accountId: string;
+  name: string;
+  source: 'chat' | 'web' | 'cli';
+}
+
+export interface AdminResult {
+  ok: boolean;
+  /** 결과 (여러 줄일 수 있음) */
+  lines: string[];
+  actionId?: number;
+}
+
+/** 한 번에 줄 수 있는 아이템 수·골드 (오타로 너무 많이 주지 않게) */
+export const GIVE_MAX = 999;
+export const GOLD_MAX = 1_000_000;
+/** 영구 = 9999년 */
+const FOREVER = new Date('9999-01-01T00:00:00Z');
+export const CLOCK_STATE_KEY = 'worldClock';
+
+const ok = (lines: string | string[], actionId?: number): AdminResult => ({
+  ok: true,
+  lines: Array.isArray(lines) ? lines : [lines],
+  actionId,
+});
+const fail = (line: string): AdminResult => ({ ok: false, lines: [line] });
+
+const fmtDate = (d: Date | null | undefined) =>
+  d
+    ? d.getFullYear() >= 9999
+      ? '영구'
+      : d.toLocaleString('ko-KR', {
+          timeZone: 'Asia/Seoul',
+          dateStyle: 'short',
+          timeStyle: 'short',
+        })
+    : '';
+
+export interface AdminDeps {
+  store: Store;
+  hub: AdminHub;
+  social: SocialHub;
+  board: TownBoard;
+  clock: WorldClock;
+}
+
+/** 요청 하나 (웹·명령이 같은 모양으로 부름) */
+export type AdminRequest =
+  | { action: 'give'; target: string; itemId: string; quantity: number }
+  | { action: 'take'; target: string; itemId: string; quantity: number }
+  | { action: 'gold'; target: string; delta: number }
+  | { action: 'summon'; target: string; to: Location }
+  | { action: 'goto'; target: string }
+  | { action: 'unstuck'; target: string }
+  | { action: 'kick'; target: string }
+  | { action: 'mute'; target: string; durationMs: number }
+  | { action: 'unmute'; target: string }
+  | { action: 'ban'; target: string; durationMs: number }
+  | { action: 'unban'; target: string }
+  | { action: 'revert'; id: number }
+  | { action: 'time'; hour: number; minute: number }
+  | { action: 'day'; days: number }
+  | { action: 'season' }
+  | { action: 'weather'; weather: Weather }
+  | { action: 'announce'; text: string }
+  | { action: 'project'; index?: number };
+
+export class AdminService {
+  constructor(private deps: AdminDeps) {}
+
+  // ── 권한 ───────────────────────────────────────────
+
+  /** 운영자인지 (매번 DB에서 다시 읽음 → 역할을 빼면 바로 적용) */
+  async isGm(accountId: string): Promise<boolean> {
+    const a = await this.deps.store.findAccount(accountId);
+    return a?.role === 'gm';
+  }
+
+  // ── 조회 (기록하지 않음) ─────────────────────────────
+
+  who(): AdminResult {
+    const list = this.deps.hub.list();
+    if (list.length === 0) return ok('접속한 사람이 없어요.');
+    return ok([
+      `접속 ${list.length}명`,
+      ...list.map((p) => {
+        const { x, y } = p.position();
+        return `· ${p.name} — ${p.where} (${Math.floor(x / 16)}, ${Math.floor(y / 16)})`;
+      }),
+    ]);
+  }
+
+  /** 캐릭터 상세 (웹·명령 공용) */
+  async detail(name: string) {
+    const c = await this.deps.store.characterSummary(name);
+    if (!c) return null;
+    const live = this.deps.hub.get(c.accountId);
+    const info = live ? this.liveInfo(live) : null;
+    const eco = info ? null : await this.deps.store.loadEconomy(c.characterId);
+    const items =
+      info?.items ??
+      summarize(
+        eco?.inventory.flatMap((s) => (s ? [{ itemId: s.itemId, quantity: s.quantity }] : [])) ??
+          [],
+      );
+    const logs = (await this.deps.store.goldLogs(c.characterId)).slice(-15).reverse();
+    const mail = await this.deps.store.countMail(c.characterId);
+    return {
+      ...c,
+      online: !!live,
+      where: info?.where ?? (isMapId(c.currentMap) ? MAP_NAMES[c.currentMap] : c.currentMap),
+      x: info?.x ?? c.x,
+      y: info?.y ?? c.y,
+      gold: info?.gold ?? eco?.gold ?? c.gold,
+      bagSize: info?.bagSize ?? eco?.bag.size ?? 0,
+      energy: info?.energy ?? null,
+      items,
+      goldLogs: logs,
+      mail,
+    };
+  }
+
+  async info(name: string): Promise<AdminResult> {
+    const d = await this.detail(name);
+    if (!d) return fail(`'${name}' 이름의 캐릭터가 없어요.`);
+    const now = Date.now();
+    const lines = [
+      `${d.name} (아이디 ${d.username}${d.role === 'gm' ? ', 운영자' : ''}) — ${d.online ? '접속 중' : '접속 안 함'}`,
+      `있는 곳: ${d.where} (${Math.floor(d.x / 16)}, ${Math.floor(d.y / 16)})${d.energy !== null ? ` · 기력 ${d.energy}` : ''}`,
+      `골드 ${d.gold.toLocaleString()}G · 가방 ${d.items.length}종 (${d.bagSize}칸) · 편지 ${d.mail.total}통`,
+    ];
+    if (d.items.length)
+      lines.push(
+        `가방: ${d.items
+          .slice(0, 12)
+          .map((i) => `${itemById(i.itemId)?.name ?? i.itemId}×${i.quantity}`)
+          .join(', ')}${d.items.length > 12 ? ' …' : ''}`,
+      );
+    if (d.mutedUntil && d.mutedUntil.getTime() > now)
+      lines.push(`채팅 금지: ${fmtDate(d.mutedUntil)}까지`);
+    if (d.bannedUntil && d.bannedUntil.getTime() > now)
+      lines.push(`차단: ${fmtDate(d.bannedUntil)}까지${d.banReason ? ` (${d.banReason})` : ''}`);
+    return ok(lines);
+  }
+
+  async log(limit = 10): Promise<AdminResult> {
+    const rows = await this.deps.store.listAdminActions(Math.min(Math.max(limit, 1), 50));
+    if (rows.length === 0) return ok('운영자 기록이 없어요.');
+    return ok(rows.map(describeAction));
+  }
+
+  // ── 바꾸기 (모두 기록) ───────────────────────────────
+
+  async run(
+    actor: Actor,
+    req: AdminRequest,
+    reason: string,
+    requestId = randomUUID(),
+  ): Promise<AdminResult> {
+    const done = await this.deps.store.findAdminActionByRequest(requestId);
+    if (done) return ok(`이미 처리한 요청이에요 (#${done.id}).`, done.id);
+    const why = reason.trim().slice(0, 200) || '이유 없음';
+    try {
+      return await this.dispatch(actor, req, why, requestId);
+    } catch (err) {
+      if (err instanceof DuplicateError) return ok('이미 처리한 요청이에요.');
+      console.error('[admin] 실패', req.action, err);
+      await this.record(actor, req.action, null, req, why, requestId, {
+        error: err instanceof Error ? err.message : String(err),
+      }).catch(() => {});
+      return fail('처리하지 못했어요. 서버 로그를 확인해 주세요.');
+    }
+  }
+
+  private async dispatch(
+    actor: Actor,
+    req: AdminRequest,
+    reason: string,
+    rid: string,
+  ): Promise<AdminResult> {
+    switch (req.action) {
+      case 'give':
+        return this.give(actor, req.target, req.itemId, req.quantity, reason, rid);
+      case 'take':
+        return this.take(actor, req.target, req.itemId, req.quantity, reason, rid);
+      case 'gold':
+        return this.gold(actor, req.target, req.delta, reason, rid);
+      case 'summon':
+        return this.move(actor, 'summon', req.target, req.to, reason, rid);
+      case 'goto':
+        return this.goto(actor, req.target, reason, rid);
+      case 'unstuck':
+        return this.unstuck(actor, req.target, reason, rid);
+      case 'kick':
+        return this.kick(actor, req.target, reason, rid);
+      case 'mute':
+        return this.mute(actor, req.target, req.durationMs, reason, rid);
+      case 'unmute':
+        return this.unmute(actor, req.target, reason, rid);
+      case 'ban':
+        return this.ban(actor, req.target, req.durationMs, reason, rid);
+      case 'unban':
+        return this.unban(actor, req.target, reason, rid);
+      case 'revert':
+        return this.revert(actor, req.id, reason, rid);
+      case 'time':
+      case 'day':
+      case 'season':
+      case 'weather':
+        return this.world(actor, req, reason, rid);
+      case 'announce':
+        return this.announce(actor, req.text, reason, rid);
+      case 'project':
+        return this.project(actor, req.index, reason, rid);
+    }
+  }
+
+  private async target(name: string): Promise<CharacterSummary | null> {
+    return name.trim() ? this.deps.store.characterSummary(name) : null;
+  }
+
+  private notFound = (name: string) => fail(`'${name}' 이름의 캐릭터가 없어요.`);
+
+  private async give(
+    actor: Actor,
+    name: string,
+    itemId: string,
+    quantity: number,
+    reason: string,
+    rid: string,
+  ) {
+    const item = itemById(itemId);
+    if (!item) return fail('없는 아이템이에요.');
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > GIVE_MAX)
+      return fail(`개수는 1~${GIVE_MAX}개로 적어 주세요.`);
+    const t = await this.target(name);
+    if (!t) return this.notFound(name);
+    const live = this.deps.hub.get(t.accountId);
+    const label = `${item.name}×${quantity}`;
+    if (live) {
+      const r = live.apply({
+        kind: 'give',
+        itemId: item.id,
+        quantity,
+        detail: `운영자 지급: ${label} (${reason})`,
+      });
+      if (!r.ok) return fail(`${t.name}: ${r.reason}`);
+      const id = await this.record(
+        actor,
+        'give',
+        t,
+        { itemId: item.id, quantity, via: 'live' },
+        reason,
+        rid,
+        r,
+      );
+      return ok(`#${id} ${t.name}에게 ${label}을(를) 줬어요 (가방).`, id);
+    }
+    // 접속하지 않음 → 운영자 편지 (한 통에 99개씩)
+    const mailIds: number[] = [];
+    for (let left = quantity; left > 0; left -= STACK_MAX) {
+      mailIds.push(
+        await this.deps.store.sendSystemMail({
+          toCharacterId: t.characterId,
+          fromCharacterId: 'system',
+          fromName: '운영자',
+          text: reason,
+          itemId: item.id,
+          quantity: Math.min(STACK_MAX, left),
+          gold: 0,
+        }),
+      );
+    }
+    const id = await this.record(
+      actor,
+      'give',
+      t,
+      { itemId: item.id, quantity, via: 'mail', mailIds },
+      reason,
+      rid,
+    );
+    return ok(`#${id} ${t.name}은(는) 접속 중이 아니라 운영자 편지로 ${label}을(를) 보냈어요.`, id);
+  }
+
+  private async take(
+    actor: Actor,
+    name: string,
+    itemId: string,
+    quantity: number,
+    reason: string,
+    rid: string,
+  ) {
+    const item = itemById(itemId);
+    if (!item) return fail('없는 아이템이에요.');
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > GIVE_MAX)
+      return fail(`개수는 1~${GIVE_MAX}개로 적어 주세요.`);
+    const t = await this.target(name);
+    if (!t) return this.notFound(name);
+    const live = this.deps.hub.get(t.accountId);
+    if (!live) return fail(`${t.name}이(가) 접속해 있을 때만 회수할 수 있어요.`);
+    const r = live.apply({
+      kind: 'take',
+      itemId: item.id,
+      quantity,
+      detail: `운영자 회수: ${item.name}×${quantity} (${reason})`,
+    });
+    if (!r.ok) return fail(`${t.name}: ${r.reason}`);
+    const id = await this.record(actor, 'take', t, { itemId: item.id, quantity }, reason, rid, r);
+    return ok(`#${id} ${t.name}의 가방에서 ${item.name}×${quantity}을(를) 뺐어요.`, id);
+  }
+
+  private async gold(actor: Actor, name: string, delta: number, reason: string, rid: string) {
+    if (!Number.isInteger(delta) || delta === 0 || Math.abs(delta) > GOLD_MAX)
+      return fail(`금액은 +1 ~ +${GOLD_MAX.toLocaleString()} 또는 -로 적어 주세요.`);
+    const t = await this.target(name);
+    if (!t) return this.notFound(name);
+    const live = this.deps.hub.get(t.accountId);
+    const sign = delta > 0 ? `+${delta}` : `${delta}`;
+    if (live) {
+      const r = live.apply({ kind: 'gold', delta, detail: `운영자 골드 ${sign} (${reason})` });
+      if (!r.ok) return fail(`${t.name}: ${r.reason}`);
+      const id = await this.record(actor, 'gold', t, { delta, via: 'live' }, reason, rid, r);
+      return ok(`#${id} ${t.name}의 골드 ${sign}G.`, id);
+    }
+    if (delta < 0) return fail(`${t.name}이(가) 접속해 있을 때만 골드를 뺄 수 있어요.`);
+    const mailId = await this.deps.store.sendSystemMail({
+      toCharacterId: t.characterId,
+      fromCharacterId: 'system',
+      fromName: '운영자',
+      text: reason,
+      quantity: 0,
+      gold: delta,
+    });
+    const id = await this.record(
+      actor,
+      'gold',
+      t,
+      { delta, via: 'mail', mailIds: [mailId] },
+      reason,
+      rid,
+    );
+    return ok(`#${id} ${t.name}은(는) 접속 중이 아니라 운영자 편지로 ${delta}G를 보냈어요.`, id);
+  }
+
+  /** 접속 중인 사람을 위치로 옮김 (같은 맵이면 바로, 다른 맵이면 그 맵으로 옮겨 감) */
+  private moveLive(live: LivePlayer, to: Location) {
+    const sameRoom = live.mapId === to.map && (to.map !== 'farm' || live.owner === to.owner);
+    if (sameRoom) return live.apply({ kind: 'place', x: to.x, y: to.y });
+    this.deps.hub.pendingMoves.set(live.accountId, to);
+    return live.apply({ kind: 'travel', map: to.map, owner: to.owner });
+  }
+
+  private async move(
+    actor: Actor,
+    kind: 'summon',
+    name: string,
+    to: Location,
+    reason: string,
+    rid: string,
+  ) {
+    const t = await this.target(name);
+    if (!t) return this.notFound(name);
+    const live = this.deps.hub.get(t.accountId);
+    if (!live) return fail(`${t.name}이(가) 접속 중이 아니에요. 갇혔으면 /구출 을 써 주세요.`);
+    const before = { map: live.mapId, ...live.position() };
+    const r = this.moveLive(live, to);
+    if (!r.ok) return fail(`${t.name}: ${r.reason}`);
+    const id = await this.record(actor, kind, t, { to }, reason, rid, {
+      ok: true,
+      before,
+      after: to,
+    });
+    return ok(`#${id} ${t.name}을(를) ${MAP_NAMES[to.map]}로 데려왔어요.`, id);
+  }
+
+  private async goto(actor: Actor, name: string, reason: string, rid: string) {
+    const t = await this.target(name);
+    if (!t) return this.notFound(name);
+    const target = this.deps.hub.get(t.accountId);
+    const me = this.deps.hub.get(actor.accountId);
+    if (!target) return fail(`${t.name}이(가) 접속 중이 아니에요.`);
+    if (!me) return fail('게임에 접속해 있을 때만 쓸 수 있어요.');
+    const to: Location = {
+      map: target.mapId,
+      ...(target.owner ? { owner: target.owner } : {}),
+      ...target.position(),
+    };
+    const before = { map: me.mapId, ...me.position() };
+    const r = this.moveLive(me, to);
+    if (!r.ok) return fail(r.reason);
+    const id = await this.record(actor, 'goto', t, { to }, reason, rid, {
+      ok: true,
+      before,
+      after: to,
+    });
+    return ok(`#${id} ${t.name} 옆으로 가요.`, id);
+  }
+
+  private async unstuck(actor: Actor, name: string, reason: string, rid: string) {
+    const t = await this.target(name);
+    if (!t) return this.notFound(name);
+    const spawn = tileCenter(mapInfo('town').spawn);
+    const to: Location = { map: 'town', ...spawn };
+    const live = this.deps.hub.get(t.accountId);
+    const before = live
+      ? { map: live.mapId, ...live.position() }
+      : { map: t.currentMap, x: t.x, y: t.y };
+    if (live) {
+      const r = this.moveLive(live, to);
+      if (!r.ok) return fail(`${t.name}: ${r.reason}`);
+    } else {
+      await this.deps.store.setPosition(t.characterId, 'town', spawn.x, spawn.y);
+    }
+    const id = await this.record(actor, 'unstuck', t, { live: !!live }, reason, rid, {
+      ok: true,
+      before,
+      after: to,
+    });
+    return ok(
+      `#${id} ${t.name}을(를) 광장 처음 위치로 옮겼어요${live ? '' : ' (다음 접속 때)'}.`,
+      id,
+    );
+  }
+
+  private async kick(actor: Actor, name: string, reason: string, rid: string) {
+    const t = await this.target(name);
+    if (!t) return this.notFound(name);
+    const live = this.deps.hub.get(t.accountId);
+    if (!live) return fail(`${t.name}이(가) 접속 중이 아니에요.`);
+    live.apply({ kind: 'kick', code: CLOSE_CODE.kicked, text: reason });
+    const id = await this.record(actor, 'kick', t, {}, reason, rid);
+    return ok(`#${id} ${t.name}의 접속을 끊었어요.`, id);
+  }
+
+  private async mute(actor: Actor, name: string, durationMs: number, reason: string, rid: string) {
+    const t = await this.target(name);
+    if (!t) return this.notFound(name);
+    if (!(durationMs > 0)) return fail('시간을 적어 주세요 (예: 30분, 2시간, 3일, 영구).');
+    const until = Number.isFinite(durationMs) ? new Date(Date.now() + durationMs) : FOREVER;
+    await this.deps.store.setMute(t.accountId, until);
+    this.deps.hub.get(t.accountId)?.apply({ kind: 'mute', until: until.getTime() });
+    const id = await this.record(
+      actor,
+      'mute',
+      t,
+      { durationMs: Number.isFinite(durationMs) ? durationMs : 'forever' },
+      reason,
+      rid,
+      {
+        ok: true,
+        before: { mutedUntil: t.mutedUntil },
+        after: { mutedUntil: until },
+      },
+    );
+    this.deps.social.notice(
+      t.characterId,
+      `운영자가 채팅을 ${formatDuration(durationMs)} 금지했어요. (${reason})`,
+    );
+    return ok(
+      `#${id} ${t.name} 채팅 금지 ${formatDuration(durationMs)} (${fmtDate(until)}까지).`,
+      id,
+    );
+  }
+
+  private async unmute(actor: Actor, name: string, reason: string, rid: string) {
+    const t = await this.target(name);
+    if (!t) return this.notFound(name);
+    await this.deps.store.setMute(t.accountId, null);
+    this.deps.hub.get(t.accountId)?.apply({ kind: 'mute', until: null });
+    const id = await this.record(actor, 'unmute', t, {}, reason, rid, {
+      ok: true,
+      before: { mutedUntil: t.mutedUntil },
+      after: { mutedUntil: null },
+    });
+    this.deps.social.notice(t.characterId, '채팅 금지가 풀렸어요.');
+    return ok(`#${id} ${t.name} 채팅 금지를 풀었어요.`, id);
+  }
+
+  private async ban(actor: Actor, name: string, durationMs: number, reason: string, rid: string) {
+    const t = await this.target(name);
+    if (!t) return this.notFound(name);
+    if (t.accountId === actor.accountId) return fail('나 자신은 차단할 수 없어요.');
+    if (!(durationMs > 0)) return fail('시간을 적어 주세요 (예: 30분, 2시간, 3일, 영구).');
+    const until = Number.isFinite(durationMs) ? new Date(Date.now() + durationMs) : FOREVER;
+    await this.deps.store.setBan(t.accountId, until, reason);
+    this.deps.hub.get(t.accountId)?.apply({ kind: 'kick', code: CLOSE_CODE.banned, text: reason });
+    const id = await this.record(
+      actor,
+      'ban',
+      t,
+      { durationMs: Number.isFinite(durationMs) ? durationMs : 'forever' },
+      reason,
+      rid,
+      {
+        ok: true,
+        before: { bannedUntil: t.bannedUntil, banReason: t.banReason },
+        after: { bannedUntil: until, banReason: reason },
+      },
+    );
+    return ok(`#${id} ${t.name} 차단 ${formatDuration(durationMs)} (${fmtDate(until)}까지).`, id);
+  }
+
+  private async unban(actor: Actor, name: string, reason: string, rid: string) {
+    const t = await this.target(name);
+    if (!t) return this.notFound(name);
+    await this.deps.store.setBan(t.accountId, null, null);
+    const id = await this.record(actor, 'unban', t, {}, reason, rid, {
+      ok: true,
+      before: { bannedUntil: t.bannedUntil, banReason: t.banReason },
+      after: { bannedUntil: null, banReason: null },
+    });
+    return ok(`#${id} ${t.name} 차단을 풀었어요.`, id);
+  }
+
+  /** 기록 하나를 되돌림 */
+  private async revert(
+    actor: Actor,
+    actionId: number,
+    reason: string,
+    rid: string,
+  ): Promise<AdminResult> {
+    const a = await this.deps.store.getAdminAction(actionId);
+    if (!a) return fail(`#${actionId} 기록이 없어요.`);
+    if (a.result !== 'ok') return fail(`#${actionId}는 실패한 기록이라 되돌릴 게 없어요.`);
+    if (a.revertedBy) return fail(`#${actionId}는 이미 되돌렸어요 (#${a.revertedBy}).`);
+    if (!REVERTIBLE.includes(a.action as AdminActionKind))
+      return fail(
+        `${ADMIN_ACTION_LABEL[a.action as AdminActionKind] ?? a.action} 기록은 되돌릴 수 없어요.`,
+      );
+    const t = a.targetName ? await this.target(a.targetName) : null;
+    if (!t) return fail('대상 캐릭터가 없어요.');
+    const p = a.params as {
+      itemId?: string;
+      quantity?: number;
+      delta?: number;
+      via?: string;
+      mailIds?: number[];
+    };
+    const live = this.deps.hub.get(t.accountId);
+    const why = `#${actionId} 되돌리기 (${reason})`;
+    let done: string;
+
+    if (a.action === 'give' || (a.action === 'gold' && (p.delta ?? 0) > 0)) {
+      // 편지로 보냈고 아직 안 받았으면 편지를 지움, 아니면 가방·골드에서 빼기
+      const mails = p.mailIds ?? [];
+      let unclaimed = 0;
+      for (const id of mails) if (await this.deps.store.deleteUnclaimedMail(id)) unclaimed++;
+      if (mails.length && unclaimed === mails.length) done = '받지 않은 운영자 편지를 지웠어요';
+      else if (mails.length && unclaimed > 0)
+        return fail('편지 일부를 이미 받았어요. 남은 것은 /회수 로 직접 빼 주세요.');
+      else {
+        if (!live)
+          return fail(`${t.name}이(가) 접속해 있을 때 되돌릴 수 있어요 (이미 가방에 들어감).`);
+        const r =
+          a.action === 'give'
+            ? live.apply({ kind: 'take', itemId: p.itemId!, quantity: p.quantity!, detail: why })
+            : live.apply({ kind: 'gold', delta: -p.delta!, detail: why });
+        if (!r.ok) return fail(`${t.name}: ${r.reason}`);
+        done = a.action === 'give' ? '가방에서 다시 뺐어요' : '골드를 다시 뺐어요';
+      }
+    } else if (a.action === 'take' || a.action === 'gold') {
+      // 회수·골드 빼기 → 돌려줌
+      if (live) {
+        const r =
+          a.action === 'take'
+            ? live.apply({ kind: 'give', itemId: p.itemId!, quantity: p.quantity!, detail: why })
+            : live.apply({ kind: 'gold', delta: -p.delta!, detail: why });
+        if (!r.ok) return fail(`${t.name}: ${r.reason}`);
+      } else {
+        await this.deps.store.sendSystemMail({
+          toCharacterId: t.characterId,
+          fromCharacterId: 'system',
+          fromName: '운영자',
+          text: why,
+          ...(a.action === 'take' ? { itemId: p.itemId, quantity: p.quantity! } : { quantity: 0 }),
+          gold: a.action === 'gold' ? -p.delta! : 0,
+        });
+      }
+      done = live ? '돌려줬어요' : '운영자 편지로 돌려줬어요';
+    } else if (a.action === 'mute' || a.action === 'unmute') {
+      const b = a.before as { mutedUntil?: string | Date | null } | undefined;
+      const until = b?.mutedUntil ? new Date(b.mutedUntil) : null;
+      await this.deps.store.setMute(t.accountId, until);
+      live?.apply({ kind: 'mute', until: until?.getTime() ?? null });
+      done = until ? `채팅 금지를 ${fmtDate(until)}까지로 되돌렸어요` : '채팅 금지를 풀었어요';
+    } else {
+      const b = a.before as
+        { bannedUntil?: string | Date | null; banReason?: string | null } | undefined;
+      const until = b?.bannedUntil ? new Date(b.bannedUntil) : null;
+      await this.deps.store.setBan(t.accountId, until, b?.banReason ?? null);
+      if (until && until.getTime() > Date.now())
+        live?.apply({ kind: 'kick', code: CLOSE_CODE.banned, text: why });
+      done = until ? `차단을 ${fmtDate(until)}까지로 되돌렸어요` : '차단을 풀었어요';
+    }
+    const id = await this.record(actor, 'revert', t, { of: actionId }, reason, rid);
+    await this.deps.store.setAdminActionReverted(actionId, id);
+    return ok(`#${id} #${actionId} 되돌림: ${t.name} — ${done}.`, id);
+  }
+
+  private async world(
+    actor: Actor,
+    req: Extract<AdminRequest, { action: 'time' | 'day' | 'season' | 'weather' }>,
+    reason: string,
+    rid: string,
+  ) {
+    const { clock } = this.deps;
+    const before = clockText(clock);
+    switch (req.action) {
+      case 'time':
+        if (!(req.hour >= 0 && req.hour <= 23 && req.minute >= 0 && req.minute <= 59))
+          return fail('사용법: /시간 18:00');
+        clock.setTime(req.hour, req.minute);
+        break;
+      case 'day':
+        if (!Number.isInteger(req.days) || req.days < 1 || req.days > 365)
+          return fail('사용법: /날짜 [1~365]');
+        clock.addDays(req.days);
+        break;
+      case 'season':
+        clock.nextSeason();
+        break;
+      case 'weather':
+        clock.setWeather(req.weather);
+        break;
+    }
+    await this.saveClock();
+    const after = clockText(clock);
+    const id = await this.record(actor, req.action, null, req, reason, rid, {
+      ok: true,
+      before,
+      after,
+    });
+    return ok(`#${id} 시계 변경 → ${after}`, id);
+  }
+
+  /** 운영자가 바꾼 시계를 저장 (서버를 다시 켜도 그대로) */
+  async saveClock() {
+    await this.deps.store.setServerState(CLOCK_STATE_KEY, this.deps.clock.snapshot());
+  }
+
+  private async announce(actor: Actor, text: string, reason: string, rid: string) {
+    const body = text.trim().slice(0, 200);
+    if (!body) return fail('사용법: /공지 내용');
+    const notice: NoticeMessage = { text: `[운영자] ${body}`, kind: 'town' };
+    this.deps.social.broadcast(MESSAGE.notice, notice);
+    const id = await this.record(actor, 'announce', null, { text: body }, reason, rid);
+    return ok(`#${id} 공지를 보냈어요.`, id);
+  }
+
+  private async project(actor: Actor, index: number | undefined, reason: string, rid: string) {
+    const { board } = this.deps;
+    await board.ready;
+    const def = index === undefined ? board.active() : board.defs[index - 1];
+    if (!def)
+      return fail(
+        index === undefined
+          ? '남은 마을 의뢰가 없어요.'
+          : `의뢰 번호는 1~${board.defs.length}이에요.`,
+      );
+    const r = await board.forceComplete(def.id);
+    if (!r.ok) return fail(r.reason);
+    const id = await this.record(actor, 'project', null, { projectId: def.id }, reason, rid);
+    return ok(`#${id} 마을 의뢰 "${def.name}"을(를) 달성 처리했어요. ${def.unlockText}`, id);
+  }
+
+  // ── 기록 ────────────────────────────────────────────
+
+  private async record(
+    actor: Actor,
+    action: string,
+    target: CharacterSummary | null,
+    params: object,
+    reason: string,
+    requestId: string,
+    r?: { ok: true; before?: unknown; after?: unknown } | { error: string },
+  ): Promise<number> {
+    return this.deps.store.addAdminAction({
+      actorAccountId: actor.accountId,
+      actorName: actor.name,
+      source: actor.source,
+      action,
+      targetAccountId: target?.accountId ?? null,
+      targetName: target?.name ?? null,
+      params: params as Record<string, unknown>,
+      before: r && 'before' in r ? r.before : undefined,
+      after: r && 'after' in r ? r.after : undefined,
+      reason,
+      requestId,
+      result: r && 'error' in r ? 'failed' : 'ok',
+      error: r && 'error' in r ? r.error : null,
+    });
+  }
+
+  private liveInfo(live: LivePlayer): LiveInfo | null {
+    const r = live.apply({ kind: 'info' });
+    return r.ok && r.info ? r.info : null;
+  }
+}
+
+/** 아이템별 합계 */
+export function summarize(slots: { itemId: string; quantity: number }[]) {
+  const m = new Map<string, number>();
+  for (const s of slots) m.set(s.itemId, (m.get(s.itemId) ?? 0) + s.quantity);
+  return [...m].map(([itemId, quantity]) => ({ itemId, quantity }));
+}
+
+function clockText(clock: WorldClock) {
+  const t = clock.time();
+  return `${formatGameTime(t)} · ${WEATHER_LABEL[clock.weather(t.absoluteDay)]}`;
+}
+
+/** 기록 한 줄 (채팅·명령줄) */
+export function describeAction(a: AdminActionEntry): string {
+  const when = a.createdAt.toLocaleString('ko-KR', {
+    timeZone: 'Asia/Seoul',
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  const label = ADMIN_ACTION_LABEL[a.action as AdminActionKind] ?? a.action;
+  const p = a.params as {
+    itemId?: string;
+    quantity?: number;
+    delta?: number;
+    of?: number;
+    text?: string;
+  };
+  const what = p.itemId
+    ? ` ${itemById(p.itemId)?.name ?? p.itemId}×${p.quantity}`
+    : p.delta
+      ? ` ${p.delta > 0 ? '+' : ''}${p.delta}G`
+      : p.of
+        ? ` #${p.of}`
+        : '';
+  const tail = [a.result === 'failed' ? '실패' : '', a.revertedBy ? `되돌림 #${a.revertedBy}` : '']
+    .filter(Boolean)
+    .join(', ');
+  return `#${a.id} ${when} ${a.actorName}${a.targetName ? ` → ${a.targetName}` : ''} ${label}${what} (${a.reason})${tail ? ` [${tail}]` : ''}`;
+}

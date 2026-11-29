@@ -9,6 +9,10 @@ import { SocialHub } from './social.ts';
 import { TownBoard } from './townBoard.ts';
 import { FarmEvents } from './farms.ts';
 import type { Store } from './store.ts';
+import { AdminHub } from './admin/hub.ts';
+import { AdminService } from './admin/service.ts';
+import { adminPage, adminRouter } from './admin/http.ts';
+import { config } from './config.ts';
 import { WorldClock } from './worldClock.ts';
 import {
   FeedbackLimiter,
@@ -55,6 +59,14 @@ export function createGameServer(options: AppOptions) {
     social,
     scale === 1 ? TOWN_PROJECTS : scaleProjects(TOWN_PROJECTS, scale),
   );
+  const adminHub = new AdminHub();
+  const adminService = new AdminService({
+    store: options.store,
+    hub: adminHub,
+    social,
+    board,
+    clock,
+  });
   const ctx = {
     clock,
     devCommands: options.devCommands ?? false,
@@ -67,6 +79,8 @@ export function createGameServer(options: AppOptions) {
     farms: new FarmEvents(),
     rand: options.rand ?? Math.random,
     saveIntervalMs: options.saveIntervalMs,
+    admin: adminHub,
+    adminService,
     feedback: new FeedbackLimiter(),
     mail: new MailLimiter(),
     mailClaims: new Set<number>(),
@@ -89,6 +103,10 @@ export function createGameServer(options: AppOptions) {
       app.get('/health', (_req, res) => {
         res.json({ ok: true, db: options.dbStatus(), store: options.store.kind });
       });
+      // 웹 관리 페이지 (/api보다 먼저: /api/admin/*는 여기서 끝남)
+      const cfAccess = { teamDomain: config.cfAccessTeamDomain, aud: config.cfAccessAud };
+      app.use('/api/admin', adminRouter({ ...ctx, adminHub, cfAccess, version: ctx.version }));
+      app.use('/admin', adminPage(cfAccess));
       app.use(
         '/api',
         apiRouter({
@@ -100,5 +118,5 @@ export function createGameServer(options: AppOptions) {
       );
     },
   });
-  return { server, tokens, sessions, clock, social, board };
+  return { server, tokens, sessions, clock, social, board, adminHub, adminService };
 }

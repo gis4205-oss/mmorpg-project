@@ -8,6 +8,7 @@
 - 개발 마일스톤·완료 기준: [docs/MILESTONES.md](docs/MILESTONES.md)
 - 현재 단계: **M5 인벤토리와 상점 → MVP** (씨앗 구매 → 농사 → 판매·출하 → 다시 구매)
 - 운영 배포(홈서버): [docs/DEPLOY.md](docs/DEPLOY.md)
+- 운영자(GM) 안내서: [docs/GM_GUIDE.md](docs/GM_GUIDE.md)
 
 ## 구조
 
@@ -58,7 +59,7 @@ DB 없이 서버를 켜면(Docker 꺼짐) 계정을 메모리에만 저장하고
 | I               | 가방 열기/닫기 (칸을 끌어서 옮기기)                                                                                                                           |
 | E               | 잡화점 주인 앞: 씨앗 사기·팔기 / 농장 출하함 앞: 출하 (다음 날 06:00 정산) / 게시판지기 앞: 마을 의뢰 / 보관 상자 앞: 열기 / 광장 우편함 앞: 편지 받기·보내기 |
 | Enter           | 채팅 입력 (Tab: 근처 ↔ 전체). `/w 이름 내용` 귓속말, `/r 내용` 답장                                                                                           |
-| /명령           | 개발 명령: `/time 18:00`, `/day [n]`, `/season`, `/weather rain` (개발 서버에서만, 채팅창에 입력)                                                             |
+| /명령           | 운영자 명령: `/시간 18:00`, `/날짜 [n]`, `/계절`, `/날씨 비` 등 (`/도움`으로 목록). 개발 서버에서는 모든 계정이 쓸 수 있음                                    |
 | F               | 친구 창: 이름으로 추가, 접속 여부, 귓속말, 친구 농장 방문                                                                                                     |
 | K               | 숙련도 창: 농사·채집·낚시·요리 레벨과 보상                                                                                                                    |
 | Esc             | 낚시 입질을 기다리다 그만두기                                                                                                                                 |
@@ -88,22 +89,27 @@ DB 없이 서버를 켜면(Docker 꺼짐) 계정을 메모리에만 저장하고
 소셜 기능을 혼자 확인할 때는 상대 역할 스크립트를 쓰세요 (개발 서버 전용, 계정 `peer01`):
 `pnpm --filter @mmo/server peer <내 캐릭터 이름>` — 마을에서 근처·전체 채팅, 이모트, 귓속말을 보내고 나를 친구로 추가한 뒤 거래를 신청합니다.
 
+## 운영자 도구
+
+운영자 계정은 채팅창 한국어 명령(`/지급`, `/구출`, `/채팅금지`, `/날짜` 등)과 웹 관리 페이지(`/admin`)로 게임을 관리합니다. 운영자 지정은 명령줄로만 하고(`pnpm --silent --filter @mmo/server admin 운영자 <아이디>`), 바꾼 일은 모두 운영자 기록에 남아 되돌릴 수 있습니다. 자세한 사용법은 [docs/GM_GUIDE.md](docs/GM_GUIDE.md)에 있습니다.
+
 ## 자주 쓰는 명령
 
-| 명령                                                 | 하는 일                                                                     |
-| ---------------------------------------------------- | --------------------------------------------------------------------------- |
-| `pnpm dev`                                           | 서버·클라이언트 개발 실행 (파일 저장 시 자동 재시작)                        |
-| `pnpm test`                                          | 전체 테스트                                                                 |
-| `pnpm lint`                                          | ESLint + Prettier 검사                                                      |
-| `pnpm format`                                        | Prettier로 자동 정리                                                        |
-| `pnpm typecheck`                                     | 타입 검사                                                                   |
-| `pnpm build`                                         | 운영용 빌드                                                                 |
-| `pnpm db:up` / `pnpm db:down`                        | 로컬 DB 켜기 / 끄기                                                         |
-| `pnpm --filter @mmo/server db:migrate`               | 스키마 변경 후 새 마이그레이션 만들기                                       |
-| `pnpm --filter @mmo/server bots 30`                  | 테스트 봇 30개 접속 (`bots [수] [맵] [초]`, 계정 bot01…)                    |
-| `pnpm --silent --filter @mmo/server feedback [날짜]` | 플레이테스트 의견을 Markdown으로 ([docs/playtest](docs/playtest/README.md)) |
-| `pnpm gen:art`                                       | 임시 도트(tiles.png, player.png) 다시 그리기                                |
-| `pnpm gen:maps`                                      | town·farm 맵 초안 다시 만들기 (Tiled 수정분 덮어씀!)                        |
+| 명령                                                       | 하는 일                                                                       |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `pnpm dev`                                                 | 서버·클라이언트 개발 실행 (파일 저장 시 자동 재시작)                          |
+| `pnpm test`                                                | 전체 테스트                                                                   |
+| `pnpm lint`                                                | ESLint + Prettier 검사                                                        |
+| `pnpm format`                                              | Prettier로 자동 정리                                                          |
+| `pnpm typecheck`                                           | 타입 검사                                                                     |
+| `pnpm build`                                               | 운영용 빌드                                                                   |
+| `pnpm db:up` / `pnpm db:down`                              | 로컬 DB 켜기 / 끄기                                                           |
+| `pnpm --filter @mmo/server db:migrate`                     | 스키마 변경 후 새 마이그레이션 만들기                                         |
+| `pnpm --filter @mmo/server bots 30`                        | 테스트 봇 30개 접속 (`bots [수] [맵] [초]`, 계정 bot01…)                      |
+| `pnpm --silent --filter @mmo/server feedback [날짜]`       | 플레이테스트 의견을 Markdown으로 ([docs/playtest](docs/playtest/README.md))   |
+| `pnpm --silent --filter @mmo/server admin 운영자 <아이디>` | 운영자로 지정 (`해제`·`목록`·`기록 [n]`도 있음, [GM_GUIDE](docs/GM_GUIDE.md)) |
+| `pnpm gen:art`                                             | 임시 도트(tiles.png, player.png) 다시 그리기                                  |
+| `pnpm gen:maps`                                            | town·farm 맵 초안 다시 만들기 (Tiled 수정분 덮어씀!)                          |
 
 ## 참고
 

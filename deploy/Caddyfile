@@ -9,6 +9,10 @@
 	handle /health {
 		reverse_proxy server:2567
 	}
+	# 운영자 페이지 (화면 파일·보안 헤더는 서버가 직접 줌)
+	handle /admin* {
+		reverse_proxy server:2567
+	}
 	# Colyseus (매치메이킹 HTTP + WebSocket). /ws 접두사를 떼고 넘김
 	handle_path /ws/* {
 		reverse_proxy server:2567

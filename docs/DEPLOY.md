@@ -6,18 +6,19 @@
 플레이어 ─https─► Cloudflare ─(기존 터널)─► cloudflared ─http─► mmo-prod VM :80 (Caddy)
                                                               ├─ /       화면 파일
                                                               ├─ /api/*  server:2567 (로그인)
+                                                              ├─ /admin* server:2567 (웹 관리 페이지)
                                                               └─ /ws/*   server:2567 (게임 접속)
                                                        server ── postgres (같은 VM, Docker)
 매일 04:00 pg_dump ──► NAS (NFS)        매주 vzdump ──► NAS (Proxmox 백업 저장소)
 ```
 
-| 파일                                     | 하는 일                                          |
-| ---------------------------------------- | ------------------------------------------------ |
-| `Dockerfile`                             | 서버·화면 이미지 빌드                            |
-| `docker-compose.yml`                     | postgres + migrate(테이블 갱신) + server + caddy |
-| `deploy/Caddyfile`                       | 화면 파일 제공, `/api`·`/ws`를 서버로 전달       |
-| `deploy/env.production.example`          | 운영 `.env` 견본                                 |
-| `deploy/backup.sh` / `deploy/restore.sh` | DB 백업 / 복구                                   |
+| 파일                                     | 하는 일                                             |
+| ---------------------------------------- | --------------------------------------------------- |
+| `Dockerfile`                             | 서버·화면 이미지 빌드                               |
+| `docker-compose.yml`                     | postgres + migrate(테이블 갱신) + server + caddy    |
+| `deploy/Caddyfile`                       | 화면 파일 제공, `/api`·`/ws`·`/admin`을 서버로 전달 |
+| `deploy/env.production.example`          | 운영 `.env` 견본                                    |
+| `deploy/backup.sh` / `deploy/restore.sh` | DB 백업 / 복구                                      |
 
 > 이 구성은 개발 PC의 Docker에서 그대로 띄워 확인했습니다: 가입·로그인, `/ws` 경유 게임 접속, `CF-Connecting-IP` 기준 로그인 제한, 백업 → DB 삭제 → 복구 후 로그인.
 
@@ -50,6 +51,14 @@ Cloudflare 대시보드 → Networking → **Tunnels** → `nas-tunnel` → **Ro
 
 (같은 터널의 `chat.chillguy.co.kr`이 `http://192.168.0.35:8065`로 연결되어 있어서, 이 터널에서 집 내부 주소로 연결됩니다.)
 공개 전에 회원가입 횟수 제한을 추가하거나 Cloudflare Access로 접속할 사람을 제한하세요.
+관리 페이지(`/admin`, `/api/admin`)는 공개 전에 꼭 Cloudflare Access로 막고, `.env`에 아래 두 값을 넣은 뒤 `docker compose up -d server`로 다시 시작합니다 (단계별 설명: [GM_GUIDE.md 6장](GM_GUIDE.md#6-공개-전-보안)).
+
+| 항목                    | 값                                                     |
+| ----------------------- | ------------------------------------------------------ |
+| `CF_ACCESS_TEAM_DOMAIN` | Zero Trust 팀 주소 (예: `myteam.cloudflareaccess.com`) |
+| `CF_ACCESS_AUD`         | Access 애플리케이션의 AUD 태그                         |
+
+두 값이 있으면 집 안 주소(`192.168.0.60/admin`)로는 관리 페이지에 들어갈 수 없습니다 (Cloudflare 헤더가 없어서).
 
 > 테스트 기간 참고: 집 안에서 접속하면 Cloudflare 헤더가 없어서 서버가 모든 접속을 Caddy의 주소 하나로 봅니다. 그래서 누군가 비밀번호를 5번 틀리면 1분 동안 **모든 사람**의 로그인이 막힙니다. 공개(Cloudflare 경유) 후에는 사람마다 따로 계산됩니다.
 
@@ -219,6 +228,15 @@ docker compose logs --since 1h server | grep stats
 ```sh
 docker compose run --rm -T migrate pnpm --silent --filter @mmo/server feedback 2026-11-29 > feedback.md
 ```
+
+운영자 지정·해제와 목록 ([GM_GUIDE.md](GM_GUIDE.md)):
+
+```sh
+docker compose run --rm -T migrate pnpm --silent --filter @mmo/server admin 운영자 <아이디>   # 해제: admin 해제 <아이디>
+docker compose run --rm -T migrate pnpm --silent --filter @mmo/server admin 목록
+```
+
+웹 관리 페이지는 `http://192.168.0.60/admin` (운영자 계정으로 로그인). Caddy가 `/admin*`을 서버로 넘깁니다.
 
 서버가 종료 신호를 받으면 접속자 위치를 저장하고 꺼집니다. 갑자기 꺼져도 잃는 진행은 최대 30초입니다 (30초마다 자동 저장).
 
