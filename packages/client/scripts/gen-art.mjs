@@ -703,12 +703,45 @@ emote(5, (p) => {
   p.rect(2, 7, 2, 2, '#8a6aa8');
 });
 
+// ── 소품: props.png (48×32) 장터 노점 (마을 의뢰 1 해금) ──
+const props = new Pixels(48, 32);
+{
+  const p = props;
+  // 기둥
+  p.rect(3, 8, 2, 22, '#7a5230');
+  p.rect(43, 8, 2, 22, '#7a5230');
+  // 줄무늬 차양 (빨강·크림), 아래 물결
+  for (let x = 0; x < 48; x++) {
+    const red = Math.floor(x / 6) % 2 === 0;
+    p.rect(x, 2, 1, 8, red ? '#d9534f' : '#fff3d6');
+    if (x % 6 < 3) p.set(x, 10, red ? '#d9534f' : '#fff3d6');
+  }
+  p.rect(0, 1, 48, 1, '#8a3a36');
+  // 진열대
+  p.rect(2, 20, 44, 3, '#a0704c');
+  p.rect(2, 23, 44, 7, '#8a5d3a');
+  p.rect(2, 23, 44, 1, '#6a4428');
+  // 진열대 위 바구니와 작물
+  for (const [x, c] of [
+    [6, '#e0605a'],
+    [15, '#ffd24a'],
+    [24, '#8fd066'],
+    [33, '#f29a3a'],
+  ]) {
+    p.rect(x, 16, 8, 4, '#c49a6c');
+    p.rect(x + 1, 14, 6, 3, c);
+    p.set(x + 2, 14, '#ffffff');
+  }
+  p.outline(0, 0, 48, 32, '#1b2430');
+}
+
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, 'tiles.png'), sheet.toPng());
 writeFileSync(join(OUT, 'player.png'), player.toPng());
 writeFileSync(join(OUT, 'crops.png'), crops.toPng());
 writeFileSync(join(OUT, 'ui.png'), ui.toPng());
 writeFileSync(join(OUT, 'emotes.png'), emotes.toPng());
+writeFileSync(join(OUT, 'props.png'), props.toPng());
 console.log(
-  `tiles.png, player.png, crops.png (${crops.w}×${crops.h}), ui.png, emotes.png → ${OUT}`,
+  `tiles.png, player.png, crops.png (${crops.w}×${crops.h}), ui.png, emotes.png, props.png → ${OUT}`,
 );

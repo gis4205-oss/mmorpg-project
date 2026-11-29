@@ -9,3 +9,4 @@ export * from './weather.ts';
 export * from './farm.ts';
 export * from './items.ts';
 export * from './social.ts';
+export * from './townProjects.ts';

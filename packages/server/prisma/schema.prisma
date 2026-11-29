@@ -59,6 +59,7 @@ model Character {
   friends        Friendship[] @relation("friendOf")
   /// 나를 친구로 추가한 사람들
   friendedBy     Friendship[] @relation("friend")
+  contributions  Contribution[]
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 }
@@ -109,7 +110,7 @@ model GoldLog {
   id          Int       @id @default(autoincrement())
   characterId String
   character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
-  /// start | buy | sell | ship | trade | gift
+  /// start | buy | sell | ship | trade | gift | project
   reason      String
   delta       Int
   /// 바뀐 뒤 골드
@@ -132,4 +133,28 @@ model Friendship {
 
   @@id([characterId, friendId])
   @@index([friendId])
+}
+
+/// 마을 의뢰 (공동 목표). 의뢰 내용은 packages/shared/data/town_projects.json, 여기는 달성 기록만.
+/// 진행률은 Contribution 합계로 계산 (따로 세는 숫자가 없어 어긋날 일이 없음)
+model TownProject {
+  /// town_projects.json의 id (market, bridge, …)
+  id          String         @id
+  completedAt DateTime?
+  contributions Contribution[]
+}
+
+/// 누가 어느 의뢰의 어느 목표에 몇 개 냈는지 (합계)
+model Contribution {
+  projectId   String
+  project     TownProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  characterId String
+  character   Character   @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  /// 의뢰 안 목표 순서 (0부터)
+  goalIndex   Int
+  amount      Int
+  updatedAt   DateTime    @updatedAt
+
+  @@id([projectId, characterId, goalIndex])
+  @@index([characterId])
 }

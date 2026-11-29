@@ -293,6 +293,9 @@ function town() {
 
   m.spawn(29, 22);
   m.point('npc_shop', 18, 11); // 잡화점 문 옆에 선 주인
+  m.point('npc_board', 26, 13); // 게시판 옆에 선 게시판지기 (마을 의뢰)
+  m.point('market', 42, 22); // 빈 장터 자리 (의뢰 1 달성 후 노점)
+  m.point('npc_merchant', 42, 23); // 떠돌이 상인 (장터 해금 후 주말)
   m.portal('to_farm', 0, 19, 1, 2, 'farm', 37, 15);
   return m;
 }

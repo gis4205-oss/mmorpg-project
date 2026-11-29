@@ -6,9 +6,10 @@ import { TokenService } from './auth/token.ts';
 import { createMapRoom } from './rooms/MapRoom.ts';
 import { SessionRegistry } from './sessions.ts';
 import { SocialHub } from './social.ts';
+import { TownBoard } from './townBoard.ts';
 import type { Store } from './store.ts';
 import { WorldClock } from './worldClock.ts';
-import type { WelcomeMessage } from '@mmo/shared';
+import { TOWN_PROJECTS, scaleProjects, type WelcomeMessage } from '@mmo/shared';
 
 export interface AppOptions {
   worldEpochMs: number;
@@ -23,6 +24,8 @@ export interface AppOptions {
   devCommands?: boolean;
   /** 테스트에서 시계를 직접 넘길 때 */
   clock?: WorldClock;
+  /** 마을 의뢰 목표량 배율 (개발·테스트에서 줄여서 시험. 기본 1) */
+  projectScale?: number;
 }
 
 /** 로그인 실패 5번 → 1분 잠금 (docs/SPEC.md 8장) */
@@ -35,6 +38,12 @@ export function createGameServer(options: AppOptions) {
   const sessions = new SessionRegistry();
   const clock = options.clock ?? new WorldClock(options.worldEpochMs);
   const social = new SocialHub(options.store);
+  const scale = options.projectScale ?? 1;
+  const board = new TownBoard(
+    options.store,
+    social,
+    scale === 1 ? TOWN_PROJECTS : scaleProjects(TOWN_PROJECTS, scale),
+  );
   const ctx = {
     clock,
     devCommands: options.devCommands ?? false,
@@ -43,6 +52,7 @@ export function createGameServer(options: AppOptions) {
     tokens,
     sessions,
     social,
+    board,
     saveIntervalMs: options.saveIntervalMs,
   };
   const server = defineServer({
@@ -68,5 +78,5 @@ export function createGameServer(options: AppOptions) {
       );
     },
   });
-  return { server, tokens, sessions, clock, social };
+  return { server, tokens, sessions, clock, social, board };
 }

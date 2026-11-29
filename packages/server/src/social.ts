@@ -50,6 +50,10 @@ export class SocialHub {
     return this.byCharacter.get(characterId);
   }
 
+  forEach(fn: (p: OnlinePlayer) => void) {
+    for (const p of this.byAccount.values()) fn(p);
+  }
+
   /** 전체 채팅 등 모두에게 */
   broadcast(type: string, message: unknown) {
     for (const p of this.byAccount.values()) p.send(type, message);

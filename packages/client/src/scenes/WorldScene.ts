@@ -16,6 +16,7 @@ import {
   arrivalTile,
   decodeInput,
   emoteIndex,
+  isWeekend,
   encodeInput,
   groundAt,
   inToolRange,
@@ -28,6 +29,8 @@ import {
   toGameTime,
   walkSpeedFor,
   type BuyMessage,
+  type ContributeMessage,
+  type ProjectsMessage,
   type ClockMessage,
   type EmoteId,
   type InventoryMessage,
@@ -50,6 +53,7 @@ import { FarmView, type FarmTileState } from '../world/farmView.ts';
 import { InventoryUI } from '../ui/inventory.ts';
 import { TradePanel, type TradeMode } from '../ui/trade.ts';
 import type { SocialUI } from '../ui/social.ts';
+import { BoardPanel } from '../ui/board.ts';
 
 export interface WorldData {
   map: MapId;
@@ -146,8 +150,13 @@ export class WorldScene extends Phaser.Scene {
   private inv!: InventoryUI;
   private trade!: TradePanel;
   /** 상호작용 지점 (잡화점 주인·출하함)과 머리 위 "E" 안내 */
+  private board!: BoardPanel;
+  /** 마을 의뢰 해금 (market 등) — 장터 노점·떠돌이 상인 표시 */
+  private unlocks: string[] = [];
+  private market: Phaser.GameObjects.GameObject[] = [];
+  private merchant: Phaser.GameObjects.GameObject[] = [];
   private spots: {
-    mode: TradeMode;
+    mode: TradeMode | 'board';
     tileX: number;
     tileY: number;
     hint: Phaser.GameObjects.Text;
@@ -455,7 +464,7 @@ export class WorldScene extends Phaser.Scene {
     $.listen('weather', onWorld, true);
     room.onMessage(MESSAGE.notice, (n: NoticeMessage) => {
       this.game.events.emit('notice', n);
-      if (n.kind === 'social') this.social.chat.system(n.text);
+      if (n.kind === 'social' || n.kind === 'town') this.social.chat.system(n.text);
     });
     // 친구 농장이면 "OO의 농장"
     $.listen(
@@ -480,6 +489,8 @@ export class WorldScene extends Phaser.Scene {
       dev: (command) => room.send(MESSAGE.dev, { command }),
     });
     room.onMessage(MESSAGE.inventory, (m: InventoryMessage) => this.inv.setFull(m));
+    room.onMessage(MESSAGE.projects, (m: ProjectsMessage) => this.onProjects(m));
+    room.send(MESSAGE.projects);
     room.onMessage(MESSAGE.inventoryUpdate, (m: InventoryUpdateMessage) => this.inv.applyUpdate(m));
     // 핸들러를 등록한 뒤 인벤토리를 요청 (입장 직후 서버가 보낸 것은 놓쳤을 수 있음)
     room.send(MESSAGE.inventory);
@@ -510,20 +521,34 @@ export class WorldScene extends Phaser.Scene {
     this.inv.select((this.registry.get('selectedSlot') as number | undefined) ?? 0);
     const req = () => crypto.randomUUID();
     this.trade = new TradePanel(this.inv, {
-      buy: (itemId, quantity) =>
-        this.room?.send(MESSAGE.buy, { req: req(), itemId, quantity } satisfies BuyMessage),
+      buy: (itemId, quantity, merchant) =>
+        this.room?.send(MESSAGE.buy, {
+          req: req(),
+          itemId,
+          quantity,
+          ...(merchant ? { shop: 'merchant' as const } : {}),
+        } satisfies BuyMessage),
       sell: (slot, quantity) =>
         this.room?.send(MESSAGE.sell, { req: req(), slot, quantity } satisfies SellMessage),
       ship: (slot, quantity) =>
         this.room?.send(MESSAGE.ship, { req: req(), slot, quantity } satisfies SellMessage),
     });
+    this.board = new BoardPanel(this.inv, (slot, quantity) =>
+      this.room?.send(MESSAGE.contribute, {
+        req: req(),
+        slot,
+        quantity,
+      } satisfies ContributeMessage),
+    );
     this.inv.onChange = () => {
       this.trade.refresh();
+      this.board.refresh();
       this.social.inventoryChanged();
     };
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.inv.destroy();
       this.trade.destroy();
+      this.board.destroy();
     });
 
     this.spots = [];
@@ -536,6 +561,50 @@ export class WorldScene extends Phaser.Scene {
         .setDepth(100000);
       this.spots.push({ mode: 'shop', ...shop, hint: this.hint(c.x, c.y - FEET_DY - 17) });
     }
+    // 마을 의뢰 게시판지기
+    const keeper = this.info.points.npc_board;
+    if (keeper) {
+      const c = tileCenter(keeper);
+      this.add.sprite(c.x, c.y - FEET_DY, 'player', idleFrame(2, 'down')).setDepth(c.y);
+      this.nameLabel('게시판지기', '#ffe38a')
+        .setPosition(c.x, c.y - FEET_DY - 9)
+        .setDepth(100000);
+      this.spots.push({ mode: 'board', ...keeper, hint: this.hint(c.x, c.y - FEET_DY - 17) });
+    }
+    // 장터 노점 (의뢰 1 해금 후)과 떠돌이 상인 (+ 주말)
+    this.unlocks = [];
+    this.market = [];
+    this.merchant = [];
+    const stall = this.info.points.market;
+    if (stall) {
+      const c = tileCenter(stall);
+      this.market.push(
+        this.add
+          .image(c.x, c.y + 8, 'props')
+          .setOrigin(0.5, 1)
+          .setDepth(c.y + 8)
+          .setVisible(false),
+        this.nameLabel('장터', '#ffe38a')
+          .setPosition(c.x, c.y - 26)
+          .setDepth(100000)
+          .setVisible(false),
+      );
+    }
+    const trader = this.info.points.npc_merchant;
+    if (trader) {
+      const c = tileCenter(trader);
+      this.merchant.push(
+        this.add
+          .sprite(c.x, c.y - FEET_DY, 'player', idleFrame(1, 'down'))
+          .setDepth(c.y)
+          .setVisible(false),
+        this.nameLabel('떠돌이 상인', '#ffd0a0')
+          .setPosition(c.x, c.y - FEET_DY - 9)
+          .setDepth(100000)
+          .setVisible(false),
+      );
+      this.spots.push({ mode: 'merchant', ...trader, hint: this.hint(c.x, c.y - FEET_DY - 17) });
+    }
     const bin = this.info.points.shipping_bin;
     if (bin) {
       const c = tileCenter(bin);
@@ -547,25 +616,51 @@ export class WorldScene extends Phaser.Scene {
     return this.nameLabel('E', '#ffffff').setPosition(x, y).setDepth(100001).setVisible(false);
   }
 
+  /** 떠돌이 상인이 지금 와 있는지 (장터 해금 + 주말) */
+  private merchantHere() {
+    return this.unlocks.includes('market') && isWeekend(this.gameTime().day);
+  }
+
   /** 지금 서 있는 곳에서 닿는 상호작용 지점 */
   private nearSpot() {
     const me = this.myTile();
     return this.spots.find(
-      (p) => Math.max(Math.abs(p.tileX - me.x), Math.abs(p.tileY - me.y)) <= INTERACT_RANGE,
+      (p) =>
+        (p.mode !== 'merchant' || this.merchantHere()) &&
+        Math.max(Math.abs(p.tileX - me.x), Math.abs(p.tileY - me.y)) <= INTERACT_RANGE,
     );
   }
 
   private interact() {
     if (this.trade.mode) return this.trade.close();
+    if (this.board.open) return this.board.close();
     const spot = this.nearSpot();
-    if (spot && this.room) this.trade.open(spot.mode, this.gameTime().season);
+    if (!spot || !this.room) return;
+    if (spot.mode === 'board') {
+      this.board.show();
+      this.room.send(MESSAGE.projects);
+    } else {
+      this.trade.open(spot.mode, this.gameTime().season);
+    }
   }
 
-  /** "E" 안내 표시, 멀어지면 상점 창 닫기 */
+  /** "E" 안내 표시, 멀어지면 창 닫기, 해금·주말에 따라 장터·상인 보이기 */
   private updateSpots() {
     const near = this.ready ? this.nearSpot() : undefined;
-    for (const p of this.spots) p.hint.setVisible(p === near && !this.trade.mode);
+    const busy = !!this.trade.mode || this.board.open;
+    for (const p of this.spots) p.hint.setVisible(p === near && !busy);
     if (this.trade.mode && near?.mode !== this.trade.mode) this.trade.close();
+    if (this.board.open && near?.mode !== 'board') this.board.close();
+    const open = this.unlocks.includes('market');
+    const here = this.merchantHere();
+    for (const o of this.market) (o as Phaser.GameObjects.Image).setVisible(open);
+    for (const o of this.merchant) (o as Phaser.GameObjects.Image).setVisible(here);
+  }
+
+  /** 게시판 내용 (기여가 생기면 서버가 모두에게 보냄) */
+  private onProjects(m: ProjectsMessage) {
+    this.unlocks = m.unlocks;
+    this.board.set(m);
   }
 
   private updateMe(p: PlayerState) {

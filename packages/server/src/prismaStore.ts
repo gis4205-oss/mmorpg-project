@@ -5,7 +5,9 @@ import {
   DuplicateError,
   type CharacterRecord,
   type Economy,
+  type ContributionSave,
   type EconomySave,
+  type TownProjectsRecord,
   type FriendRecord,
   type GoldLogEntry,
   type PositionUpdate,
@@ -200,6 +202,42 @@ export class PrismaStore implements Store {
       where: { character: { accountId: ownerAccountId }, friend: { accountId: visitorAccountId } },
     });
     return n > 0;
+  }
+
+  async loadTownProjects(): Promise<TownProjectsRecord> {
+    const [projects, rows] = await Promise.all([
+      this.db.townProject.findMany({ where: { completedAt: { not: null } }, select: { id: true } }),
+      this.db.contribution.findMany({
+        select: {
+          projectId: true,
+          characterId: true,
+          goalIndex: true,
+          amount: true,
+          character: { select: { name: true } },
+        },
+      }),
+    ]);
+    return {
+      completed: projects.map((p) => p.id),
+      contributions: rows.map(({ character, ...r }) => ({ ...r, name: character.name })),
+    };
+  }
+
+  async saveContribution(c: ContributionSave, e: EconomySave) {
+    const { projectId, characterId, goalIndex, add } = c;
+    await this.db.$transaction([
+      this.db.townProject.upsert({
+        where: { id: projectId },
+        create: { id: projectId, completedAt: c.completeProject ? new Date() : null },
+        update: c.completeProject ? { completedAt: new Date() } : {},
+      }),
+      this.db.contribution.upsert({
+        where: { projectId_characterId_goalIndex: { projectId, characterId, goalIndex } },
+        create: { projectId, characterId, goalIndex, amount: add },
+        update: { amount: { increment: add } },
+      }),
+      ...this.economyOps(e.characterId, e.economy, e.logs),
+    ]);
   }
 
   async goldLogs(characterId: string): Promise<GoldLogEntry[]> {

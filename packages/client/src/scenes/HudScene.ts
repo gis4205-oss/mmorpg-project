@@ -21,6 +21,7 @@ const COLOR = {
   error: '#ffb4a8',
   harvest: '#ffe38a',
   social: '#ffc8ec',
+  town: '#9fe0ff',
 };
 
 const STATUS: Record<NetStatus['state'], { text: string; color: string }> = {
@@ -121,7 +122,9 @@ export class HudScene extends Phaser.Scene {
           ? COLOR.harvest
           : n.kind === 'social'
             ? COLOR.social
-            : COLOR.text;
+            : n.kind === 'town'
+              ? COLOR.town
+              : COLOR.text;
     const z = this.zoom;
     const text = this.add
       .text(0, 0, n.text, { color, fontSize: `${this.fontSize()}px` })
@@ -135,7 +138,7 @@ export class HudScene extends Phaser.Scene {
     this.tweens.add({
       targets: text,
       alpha: 0,
-      delay: 2200,
+      delay: n.kind === 'town' ? 6000 : 2200,
       duration: 400,
       onComplete: () => {
         this.toasts = this.toasts.filter((t) => t !== text);

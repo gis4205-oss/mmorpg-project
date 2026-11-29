@@ -1,0 +1,166 @@
+/**
+ * 마을 의뢰 게시판 (서버 전체가 하나를 함께 채움, 서버 1대 기준).
+ * 서버가 켜질 때 DB의 기여 합계로 진행률을 계산하고, 기여는 메모리에서 바로 더한 뒤 DB에 저장.
+ * 진행률이 바뀌면 접속한 모두에게 게시판 내용을 보냄 (사람마다 "내 기여량"이 달라서 따로).
+ */
+import {
+  MESSAGE,
+  activeProject,
+  goalAvailable,
+  planContribution,
+  projectDone,
+  type ContributionPlan,
+  type NoticeMessage,
+  type ProjectsMessage,
+  type TownProjectDef,
+} from '@mmo/shared';
+import type { SocialHub } from './social.ts';
+import type { Store } from './store.ts';
+
+const RANKING_SIZE = 5;
+
+export type ContributeResult =
+  | { ok: true; project: TownProjectDef; plan: ContributionPlan; completed: boolean }
+  | { ok: false; reason: string };
+
+export class TownBoard {
+  readonly ready: Promise<void>;
+  /** DB에서 다 불러왔는지 (그 전에는 기여를 받지 않음) */
+  loaded = false;
+  /** 의뢰 id → 목표별 합계 */
+  private progress = new Map<string, number[]>();
+  /** 의뢰 id → 캐릭터 id → { 이름, 목표별 기여 } */
+  private players = new Map<string, Map<string, { name: string; goals: number[] }>>();
+  private completed = new Set<string>();
+  private readonly store: Store;
+  private readonly social: SocialHub;
+  readonly defs: readonly TownProjectDef[];
+
+  constructor(store: Store, social: SocialHub, defs: readonly TownProjectDef[]) {
+    this.store = store;
+    this.social = social;
+    this.defs = defs;
+    this.ready = this.load().catch((err: unknown) => {
+      console.error('[town] 마을 의뢰를 불러오지 못함', err);
+    });
+  }
+
+  private async load() {
+    const rec = await this.store.loadTownProjects();
+    for (const c of rec.contributions) {
+      const def = this.defs.find((d) => d.id === c.projectId);
+      if (!def || c.goalIndex < 0 || c.goalIndex >= def.goals.length) continue;
+      const sum = this.goalsOf(this.progress, c.projectId, def);
+      sum[c.goalIndex]! += c.amount;
+      const p = this.playerOf(c.projectId, c.characterId, c.name, def);
+      p.goals[c.goalIndex]! += c.amount;
+    }
+    for (const id of rec.completed) this.completed.add(id);
+    // 목표량을 바꿔서(개발용 축소 등) 이미 찬 의뢰도 달성으로
+    for (const d of this.defs)
+      if (projectDone(d, this.progress.get(d.id))) this.completed.add(d.id);
+    this.loaded = true;
+  }
+
+  private goalsOf(map: Map<string, number[]>, id: string, def: TownProjectDef) {
+    let g = map.get(id);
+    if (!g) map.set(id, (g = def.goals.map(() => 0)));
+    return g;
+  }
+
+  private playerOf(projectId: string, characterId: string, name: string, def: TownProjectDef) {
+    let byChar = this.players.get(projectId);
+    if (!byChar) this.players.set(projectId, (byChar = new Map()));
+    let p = byChar.get(characterId);
+    if (!p) byChar.set(characterId, (p = { name, goals: def.goals.map(() => 0) }));
+    p.name = name;
+    return p;
+  }
+
+  /** 켜진 해금 이름들 */
+  unlocks(): string[] {
+    return this.defs.filter((d) => this.completed.has(d.id)).map((d) => d.unlock);
+  }
+
+  isUnlocked(unlock: string) {
+    return this.unlocks().includes(unlock);
+  }
+
+  active(): TownProjectDef | undefined {
+    return activeProject(this.defs, this.completed);
+  }
+
+  /**
+   * 기여를 메모리에 반영 (남은 양까지만). 저장은 부른 쪽이 골드·가방과 함께 한 트랜잭션으로.
+   * 바로 이어서 broadcast()를 불러 모두에게 알려야 함.
+   */
+  contribute(
+    characterId: string,
+    name: string,
+    itemId: string,
+    quantity: number,
+  ): ContributeResult {
+    if (!this.loaded)
+      return { ok: false, reason: '게시판을 준비하는 중이에요. 잠시 뒤에 다시 해 주세요.' };
+    const project = this.active();
+    if (!project) return { ok: false, reason: '모든 마을 의뢰를 끝냈어요. 고마워요!' };
+    const progress = this.goalsOf(this.progress, project.id, project);
+    const plan = planContribution(project, progress, itemId, quantity);
+    if (!plan) return { ok: false, reason: '지금 의뢰에 필요한 물건이 아니에요.' };
+    progress[plan.goalIndex]! += plan.accepted;
+    this.playerOf(project.id, characterId, name, project).goals[plan.goalIndex]! += plan.accepted;
+    const completed = projectDone(project, progress);
+    if (completed) this.completed.add(project.id);
+    return { ok: true, project, plan, completed };
+  }
+
+  /** 이 사람에게 보여 줄 게시판 */
+  view(characterId: string): ProjectsMessage {
+    const active = this.active();
+    const projects = this.defs.map((d) => {
+      const progress = this.progress.get(d.id);
+      return {
+        id: d.id,
+        name: d.name,
+        description: d.description,
+        unlockText: d.unlockText,
+        completed: this.completed.has(d.id),
+        goals: d.goals.map((g, i) => ({
+          label: g.label,
+          itemId: g.itemId,
+          kind: g.kind,
+          amount: g.amount,
+          current: Math.min(g.amount, progress?.[i] ?? 0),
+          available: goalAvailable(g),
+        })),
+      };
+    });
+    const byChar = active ? this.players.get(active.id) : undefined;
+    const ranking = [...(byChar?.values() ?? [])]
+      .map((p) => ({ name: p.name, amount: p.goals.reduce((a, b) => a + b, 0) }))
+      .filter((r) => r.amount > 0)
+      .sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name))
+      .slice(0, RANKING_SIZE);
+    return {
+      projects,
+      activeId: active?.id,
+      unlocks: this.unlocks(),
+      mine: active ? (byChar?.get(characterId)?.goals ?? active.goals.map(() => 0)) : [],
+      ranking,
+    };
+  }
+
+  /** 접속한 모두에게 게시판 내용 (진행률·순위가 바뀜) */
+  broadcast() {
+    this.social.forEach((p) => p.send(MESSAGE.projects, this.view(p.characterId)));
+  }
+
+  /** 의뢰 달성: 모두에게 알림 */
+  announce(project: TownProjectDef) {
+    const notice: NoticeMessage = {
+      text: `마을 의뢰 "${project.name}" 달성! ${project.unlockText}`,
+      kind: 'town',
+    };
+    this.social.broadcast(MESSAGE.notice, notice);
+  }
+}

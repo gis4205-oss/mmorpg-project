@@ -1,0 +1,214 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { Client, type Room } from '@colyseus/sdk';
+import {
+  MESSAGE,
+  TOWN_PROJECTS,
+  addItem,
+  countItem,
+  emptyInventory,
+  isWeekend,
+  scaleProjects,
+  tileCenter,
+  type Inventory,
+  type InventoryMessage,
+  type InventoryUpdateMessage,
+  type NoticeMessage,
+  type ProjectsMessage,
+} from '@mmo/shared';
+import { SocialHub } from '../src/social.ts';
+import { TownBoard } from '../src/townBoard.ts';
+import { WorldClock } from '../src/worldClock.ts';
+import { bootTestServer } from './helpers.ts';
+
+const PORT = 2603;
+/** 목표량 × 0.01 → 의뢰 1 "작물 아무거나" 3개 */
+const SCALE = 0.01;
+/** 게시판지기(26,13) 바로 아래 / 떠돌이 상인(42,23) 바로 아래 */
+const AT_BOARD = { map: 'town', ...tileCenter({ tileX: 26, tileY: 14 }) };
+const AT_MERCHANT = { map: 'town', ...tileCenter({ tileX: 42, tileY: 24 }) };
+const FAR = { map: 'town', ...tileCenter({ tileX: 29, tileY: 22 }) };
+
+type Booted = Awaited<ReturnType<typeof bootTestServer>>;
+type User = Awaited<ReturnType<Booted['makeUser']>>;
+
+interface Session {
+  room: Room;
+  user: User;
+  slots: Inventory;
+  gold: number;
+  notices: NoticeMessage[];
+  board: ProjectsMessage | null;
+}
+
+const wait = (ms = 150) => new Promise((r) => setTimeout(r, ms));
+
+describe('마을 의뢰', () => {
+  let t: Booted;
+  let clock: WorldClock;
+  let n = 0;
+  let req = 0;
+
+  beforeAll(async () => {
+    clock = new WorldClock(Date.now() - 60 * 5000); // 봄 1일 (평일)
+    t = await bootTestServer(PORT, { clock, saveIntervalMs: 60_000, projectScale: SCALE });
+  });
+  afterAll(async () => {
+    await t.colyseus.shutdown();
+  });
+
+  async function user(at: { map: string; x: number; y: number }, items: [string, number][] = []) {
+    const u = await t.makeUser(`prj${++n}`, at);
+    let inventory = emptyInventory();
+    for (const [id, q] of items) inventory = addItem(inventory, id, q).inventory;
+    await t.store.saveEconomy(
+      u.character.id,
+      { gold: 100, inventoryReady: true, inventory, shipping: [] },
+      [{ reason: 'start', delta: 100, balance: 100 }],
+    );
+    return u;
+  }
+
+  async function join(u: User, map: 'town' | 'farm' = 'town'): Promise<Session> {
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const room = await sdk.joinOrCreate(map, map === 'farm' ? { owner: u.account.id } : {});
+    const s: Session = { room, user: u, slots: [], gold: -1, notices: [], board: null };
+    const ready = new Promise<void>((resolve) => {
+      room.onMessage(MESSAGE.inventory, (m: InventoryMessage) => {
+        s.slots = m.slots;
+        s.gold = m.gold;
+        resolve();
+      });
+    });
+    room.onMessage(MESSAGE.clock, () => {});
+    room.onMessage(MESSAGE.friends, () => {});
+    room.onMessage(MESSAGE.inventoryUpdate, (m: InventoryUpdateMessage) => {
+      if (m.gold !== undefined) s.gold = m.gold;
+      for (const [i, slot] of m.slots ?? []) s.slots[i] = slot;
+    });
+    room.onMessage(MESSAGE.notice, (m: NoticeMessage) => s.notices.push(m));
+    room.onMessage(MESSAGE.projects, (m: ProjectsMessage) => (s.board = m));
+    room.send(MESSAGE.inventory);
+    room.send(MESSAGE.projects);
+    await ready;
+    await wait(100);
+    return s;
+  }
+
+  const contribute = async (s: Session, itemId: string, quantity: number) => {
+    const slot = s.slots.findIndex((x) => x?.itemId === itemId);
+    s.room.send(MESSAGE.contribute, { req: `c${++req}`, slot, quantity });
+    await wait(200);
+  };
+  const lastNotice = (s: Session) => s.notices.at(-1)?.text ?? '';
+
+  it('게시판: 처음에는 의뢰 1(작물 아무거나)이 진행 중', async () => {
+    const s = await join(await user(FAR));
+    expect(s.board?.activeId).toBe('market');
+    expect(s.board?.projects[0]?.goals[0]).toMatchObject({
+      amount: 3,
+      current: 0,
+      available: true,
+    });
+    expect(s.board?.projects[1]?.goals[0]?.available).toBe(false); // 나무는 M8부터
+    expect(s.board?.unlocks).toEqual([]);
+    await s.room.leave();
+  });
+
+  it('여러 사람의 기여가 실시간으로 합쳐지고, 넘치면 남은 양만 받고, 달성하면 모두에게 알림', async () => {
+    const a = await join(
+      await user(AT_BOARD, [
+        ['potato', 2],
+        ['potato_seed', 3],
+      ]),
+    );
+    const b = await join(await user(AT_BOARD, [['spinach', 5]]));
+    const farmer = await join(
+      await user({ map: 'farm', ...tileCenter({ tileX: 20, tileY: 17 }) }),
+      'farm',
+    );
+    const far = await join(await user(FAR, [['spinach', 1]]));
+
+    // 씨앗은 안 받고, 멀리서는 못 냄
+    await contribute(a, 'potato_seed', 1);
+    expect(lastNotice(a)).toContain('필요한 물건이 아니에요');
+    await contribute(far, 'spinach', 1);
+    expect(lastNotice(far)).toContain('가까이에서');
+
+    // a가 감자 2개 → 모두의 게시판에 2/3, 보상은 판매가(80)의 120%
+    await contribute(a, 'potato', 2);
+    expect(a.gold).toBe(100 + Math.floor(80 * 2 * 1.2));
+    expect(countItem(a.slots, 'potato')).toBe(0);
+    for (const s of [a, b, farmer]) expect(s.board?.projects[0]?.goals[0]?.current).toBe(2);
+    expect(a.board?.mine).toEqual([2]);
+    expect(b.board?.mine).toEqual([0]);
+    expect(b.board?.ranking).toEqual([{ name: a.user.character.name, amount: 2 }]);
+
+    // b가 시금치 5개를 내려 해도 남은 1개만 받음 → 달성
+    await contribute(b, 'spinach', 5);
+    expect(countItem(b.slots, 'spinach')).toBe(4);
+    expect(b.notices.some((x) => x.text.includes('남은 1개만'))).toBe(true);
+    expect(b.gold).toBe(100 + Math.floor(35 * 1 * 1.2));
+    for (const s of [a, b, farmer, far]) {
+      await vi.waitFor(() => expect(s.notices.some((x) => x.kind === 'town')).toBe(true));
+      expect(s.board?.unlocks).toEqual(['market']);
+      expect(s.board?.activeId).toBe('bridge');
+    }
+    expect(a.board?.projects[0]?.completed).toBe(true);
+
+    // 다음 의뢰(나무·돌)에는 작물을 낼 수 없음
+    await contribute(b, 'spinach', 1);
+    expect(lastNotice(b)).toContain('필요한 물건이 아니에요');
+
+    // 골드 기록 합계 = 골드 (DB)
+    for (const s of [a, b]) {
+      await vi.waitFor(async () => {
+        const eco = await t.store.loadEconomy(s.user.character.id);
+        const logs = await t.store.goldLogs(s.user.character.id);
+        expect(logs.reduce((sum, l) => sum + l.delta, 0)).toBe(eco.gold);
+        expect(eco.gold).toBe(s.gold);
+      });
+    }
+    for (const s of [a, b, farmer, far]) await s.room.leave();
+  });
+
+  it('서버를 다시 켜도 진행률과 해금이 그대로 (DB에서 다시 계산)', async () => {
+    const restarted = new TownBoard(
+      t.store,
+      new SocialHub(t.store),
+      scaleProjects(TOWN_PROJECTS, SCALE),
+    );
+    await restarted.ready;
+    const someone = [...t.store.characters.values()][0]!;
+    const view = restarted.view(someone.id);
+    expect(view.unlocks).toEqual(['market']);
+    expect(view.activeId).toBe('bridge');
+    expect(view.projects[0]?.goals[0]?.current).toBe(3);
+  });
+
+  it('떠돌이 상인: 장터를 연 뒤 주말에만, 이번 계절 씨앗 20% 할인', async () => {
+    const s = await join(await user(AT_MERCHANT));
+    // 봄 1일은 평일
+    expect(isWeekend(clock.time().day)).toBe(false);
+    s.room.send(MESSAGE.buy, {
+      req: `b${++req}`,
+      itemId: 'potato_seed',
+      quantity: 1,
+      shop: 'merchant',
+    });
+    await wait();
+    expect(lastNotice(s)).toContain('주말에만');
+    // 주말(6일째)로
+    while (!isWeekend(clock.time().day)) clock.addDays(1);
+    s.room.send(MESSAGE.buy, {
+      req: `b${++req}`,
+      itemId: 'potato_seed',
+      quantity: 1,
+      shop: 'merchant',
+    });
+    await wait();
+    expect(s.gold).toBe(100 - Math.ceil(40 * 0.8));
+    expect(countItem(s.slots, 'potato_seed')).toBe(1);
+    await s.room.leave();
+  });
+});
