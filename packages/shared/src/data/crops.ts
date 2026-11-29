@@ -12,6 +12,8 @@ export interface Crop {
   regrowDays: number;
   sellPrice: number;
   xp: number;
+  /** 희귀 씨앗: 떠돌이 상인만 팖 (잡화점에는 없음) */
+  rare?: boolean;
 }
 
 export const CROPS: readonly Crop[] = data.crops as Crop[];

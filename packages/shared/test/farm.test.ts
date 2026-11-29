@@ -49,10 +49,12 @@ const ctx = (over: Partial<ToolContext>): ToolContext => ({
 });
 
 describe('작물 데이터', () => {
-  it('계절마다 3종, 모두 12종', () => {
-    expect(CROPS).toHaveLength(12);
-    for (const s of ['spring', 'summer', 'autumn', 'winter'] as const)
-      expect(cropsForSeason(s)).toHaveLength(3);
+  it('계절마다 3종 + 희귀 1종, 모두 16종', () => {
+    expect(CROPS).toHaveLength(16);
+    for (const s of ['spring', 'summer', 'autumn', 'winter'] as const) {
+      expect(cropsForSeason(s).filter((c) => !c.rare)).toHaveLength(3);
+      expect(cropsForSeason(s).filter((c) => c.rare)).toHaveLength(1);
+    }
   });
 });
 

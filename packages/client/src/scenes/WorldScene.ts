@@ -898,7 +898,7 @@ export class WorldScene extends Phaser.Scene {
       this.mail.show();
       this.room.send(MESSAGE.mailOpen);
     } else {
-      this.trade.open(spot.mode, this.gameTime().season);
+      this.trade.open(spot.mode, this.gameTime());
     }
   }
 

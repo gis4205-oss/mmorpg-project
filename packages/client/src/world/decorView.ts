@@ -23,6 +23,9 @@ const FRAME: Record<Exclude<DecorKind, 'fence'>, number> = {
   stone_path: 16,
   flower_pot: 17,
   chest: 18,
+  lantern: 19,
+  bench: 20,
+  scarecrow: 21,
 };
 
 export class DecorView {

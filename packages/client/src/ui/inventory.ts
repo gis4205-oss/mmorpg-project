@@ -2,6 +2,7 @@
 // 원본은 서버. 여기서는 서버가 보낸 inventory / inventoryUpdate를 그대로 보여 주고, 옮기기 요청만 보냄
 import {
   BAG_MAX,
+  CROPS,
   ENERGY_MAX,
   emptyBag,
   type BagState,
@@ -18,7 +19,8 @@ import './inventory.css';
 
 const SHEET = {
   ui: { url: 'assets/ui.png', cols: 8, rows: 1 },
-  crops: { url: 'assets/crops.png', cols: 4, rows: 13 },
+  // 0줄 = 흙·덩굴, 그 아래로 작물마다 한 줄
+  crops: { url: 'assets/crops.png', cols: 4, rows: CROPS.length + 1 },
   items: { url: 'assets/items.png', cols: 8, rows: 6 },
 } as const;
 const ICON_PX = 32;

@@ -423,7 +423,7 @@ for (let r = 0; r < 4 * LOOKS.length; r++)
 
 // ── 농사: crops.png (16×16, 4열) ───────────────────────
 // 0줄: 갈아 둔 흙(마름), 갈아 둔 흙(젖음), 시든 덩굴
-// 1~12줄: 작물 (packages/shared/data/crops.json 순서), 열 = 씨앗·새싹·자라는 중·다 자람
+// 1~16줄: 작물 (packages/shared/data/crops.json 순서, 13~16줄은 떠돌이 상인 희귀 작물), 열 = 씨앗·새싹·자라는 중·다 자람
 const CROP_ART = [
   { id: 'spinach', shape: 'leafy', fruit: '#3f8f3a', light: '#62b04f' },
   { id: 'potato', shape: 'root', fruit: '#c9a06a', light: '#e0bf8a' },
@@ -437,6 +437,10 @@ const CROP_ART = [
   { id: 'winter_radish', shape: 'root', fruit: '#f2efe6', light: '#ffffff' },
   { id: 'napa_cabbage', shape: 'leafy', fruit: '#b8dc8a', light: '#e2f4c0' },
   { id: 'broccoli', shape: 'round', fruit: '#4f8f3e', light: '#78b85c' },
+  { id: 'cherry_radish', shape: 'root', fruit: '#f07aa8', light: '#ffc0d8' },
+  { id: 'star_melon', shape: 'big', fruit: '#e8c83a', light: '#fff08a' },
+  { id: 'violet_corn', shape: 'tall', fruit: '#8a4ac8', light: '#c09af0' },
+  { id: 'snow_cabbage', shape: 'leafy', fruit: '#bcdcee', light: '#ffffff' },
 ];
 const crops = new Pixels(S * 4, S * (CROP_ART.length + 1));
 const cell = (col, row, draw, seed = row * 4 + col) => {
@@ -1185,6 +1189,45 @@ itemIconAt(37, (p) => fenceArt(p, 10));
 itemIconAt(38, pathArt);
 itemIconAt(39, potArt);
 itemIconAt(40, chestArt);
+// 떠돌이 상인 한정 꾸미기: decor.png 19 등불, 20 나무 벤치, 21 허수아비 / items.png 42·43·44
+const lanternArt = (p) => {
+  p.rect(7, 6, 2, 9, '#4a4252');
+  p.rect(5, 14, 6, 1, '#2b2233');
+  p.rect(5, 1, 6, 6, '#4a4252');
+  p.rect(6, 2, 4, 4, '#ffe38a');
+  p.rect(7, 3, 2, 2, '#fff8d0');
+  p.rect(4, 0, 8, 1, '#2b2233');
+};
+const benchArt = (p) => {
+  p.rect(1, 4, 14, 2, WOOD);
+  p.rect(1, 4, 14, 1, '#b8844f');
+  p.rect(1, 8, 14, 3, WOOD);
+  p.rect(1, 8, 14, 1, '#b8844f');
+  p.rect(1, 11, 14, 1, WOOD_D);
+  p.rect(2, 6, 1, 2, WOOD_D);
+  p.rect(13, 6, 1, 2, WOOD_D);
+  p.rect(2, 12, 2, 3, WOOD_D);
+  p.rect(12, 12, 2, 3, WOOD_D);
+};
+const scarecrowArt = (p) => {
+  p.rect(7, 6, 2, 9, WOOD_D);
+  p.rect(2, 7, 12, 2, WOOD);
+  p.rect(5, 6, 6, 5, '#5a8fd0');
+  p.rect(5, 10, 6, 1, '#3a6aa8');
+  p.rect(6, 2, 4, 4, '#f2d6a0');
+  p.set(7, 3, '#2b2233');
+  p.set(9, 3, '#2b2233');
+  p.rect(4, 1, 8, 1, '#c89a4a');
+  p.rect(6, 0, 4, 1, '#c89a4a');
+  p.rect(1, 9, 2, 1, '#e8c86a');
+  p.rect(13, 9, 2, 1, '#e8c86a');
+};
+decorAt(19, lanternArt);
+decorAt(20, benchArt);
+decorAt(21, scarecrowArt);
+itemIconAt(42, lanternArt);
+itemIconAt(43, benchArt);
+itemIconAt(44, scarecrowArt);
 // 41 가방 확장권: 노란 표 + 가방 그림
 itemIconAt(41, (p) => {
   p.rect(1, 3, 14, 10, '#ffe38a');
