@@ -25,8 +25,10 @@ const C = {
   waterLight: '#8fd0e8',
   sand: '#eedca4',
   sandDark: '#dcc68b',
-  soil: '#8c5d3f',
-  soilDark: '#734a31',
+  // 아직 갈지 않은 밭: 밝고 평평한 흙 (간 칸과 한눈에 구분되게)
+  soil: '#a87c53',
+  soilDark: '#937046',
+  soilPebble: '#c49a6c',
   wood: '#b0825a',
   woodDark: '#86603f',
   woodLight: '#cba076',
@@ -112,8 +114,8 @@ tile(T.WATER, (p, rand) => {
 });
 tile(T.SAND, (p, rand) => speckle(p, rand, C.sand, [C.sandDark], 16));
 tile(T.SOIL, (p, rand) => {
-  speckle(p, rand, C.soil, [C.soilDark], 12);
-  for (const y of [3, 7, 11, 15]) p.rect(0, y, S, 1, C.soilDark);
+  speckle(p, rand, C.soil, [C.soilDark], 14);
+  for (let n = 0; n < 3; n++) p.set(Math.floor(rand() * S), Math.floor(rand() * S), C.soilPebble);
 });
 
 // ── 건물 ───────────────────────────────────────────────
@@ -442,13 +444,20 @@ const cell = (col, row, draw, seed = row * 4 + col) => {
   draw(p, rng(seed + 900));
   crops.blit(p, col * S, row * S);
 };
+// 간 칸: 밭보다 확실히 어두운 이랑 + 테두리. 물 준 칸은 더 어둡게
 const tilled = (wet) => (p, rand) => {
-  const base = wet ? '#5e3b26' : '#8c5d3f';
-  const dark = wet ? '#4a2d1c' : '#734a31';
+  const edge = wet ? '#3a2216' : '#5a3823';
+  const base = wet ? '#523222' : '#7a4e32';
+  const dark = wet ? '#3e2518' : '#603d27';
+  const light = wet ? '#664330' : '#946240';
+  p.rect(0, 0, S, S, edge);
   p.rect(1, 1, 14, 14, base);
-  for (const y of [3, 7, 11]) p.rect(2, y, 12, 2, dark);
-  for (let n = 0; n < 8; n++)
-    p.set(2 + Math.floor(rand() * 12), 2 + Math.floor(rand() * 12), wet ? '#6e4a33' : '#a0704c');
+  for (const y of [4, 8, 12]) {
+    p.rect(2, y - 1, 12, 1, light);
+    p.rect(2, y, 12, 1, dark);
+  }
+  for (let n = 0; n < 5; n++)
+    p.set(2 + Math.floor(rand() * 12), 2 + Math.floor(rand() * 12), light);
 };
 cell(0, 0, tilled(false));
 cell(1, 0, tilled(true));

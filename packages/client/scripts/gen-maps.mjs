@@ -95,6 +95,19 @@ class MapBuilder {
     }
   }
 
+  /** 이름 붙은 지점 (NPC·출하함 등). 게임 코드가 이름으로 찾음 */
+  point(name, tx, ty) {
+    this.objects.push({
+      name,
+      type: 'point',
+      x: tx * S,
+      y: ty * S,
+      width: S,
+      height: S,
+      properties: [],
+    });
+  }
+
   spawn(tx, ty) {
     this.objects.push({
       name: 'spawn',
@@ -279,6 +292,7 @@ function town() {
   m.d(10, 26, T.ROCK);
 
   m.spawn(29, 22);
+  m.point('npc_shop', 18, 11); // 잡화점 문 옆에 선 주인
   m.portal('to_farm', 0, 19, 1, 2, 'farm', 37, 15);
   return m;
 }
@@ -327,6 +341,7 @@ function farm() {
     m.tree(x, y);
 
   m.spawn(9, 9);
+  m.point('shipping_bin', 14, 7); // 출하함 (decor의 BIN)
   m.portal('to_town', 39, 14, 1, 2, 'town', 2, 19);
   return m;
 }

@@ -1,14 +1,9 @@
 import Phaser from 'phaser';
 import {
-  ENERGY_MAX,
   MAP_NAMES,
-  TOOLS,
-  TOOL_LABEL,
   VIEW_HEIGHT,
   VIEW_WIDTH,
-  WATER_CAN_CAPACITY,
   WEATHER_LABEL,
-  cropById,
   formatGameTime,
   isMapId,
   pixelZoom,
@@ -17,8 +12,7 @@ import {
   type Weather,
 } from '@mmo/shared';
 import type { NetStatus } from '../network.ts';
-import type { HotbarState } from '../world/tools.ts';
-import type { MeStatus, WorldStatus } from './WorldScene.ts';
+import type { WorldStatus } from './WorldScene.ts';
 
 const COLOR = {
   text: '#f4e9d8',
@@ -37,7 +31,7 @@ const STATUS: Record<NetStatus['state'], { text: string; color: string }> = {
 };
 
 /** ui.png 프레임: 괭이·물뿌리개·씨앗·낫·맑음·비·바람·기력 */
-const UI = { sunny: 4, rain: 5, wind: 6, energy: 7 } as const;
+const UI = { sunny: 4, rain: 5, wind: 6 } as const;
 
 /** 밤 어둡기: 18~20시 점점 어두워지고, 4~6시 점점 밝아짐 */
 function nightAlpha(hour: number, minute: number): number {
@@ -47,12 +41,6 @@ function nightAlpha(hour: number, minute: number): number {
   if (h >= 18) return ((h - 18) / 2) * MAX;
   if (h < 6) return ((6 - h) / 2) * MAX;
   return 0;
-}
-
-interface Slot {
-  box: Phaser.GameObjects.Rectangle;
-  icon: Phaser.GameObjects.Image;
-  key: Phaser.GameObjects.Text;
 }
 
 /**
@@ -65,12 +53,6 @@ export class HudScene extends Phaser.Scene {
   private lines!: Phaser.GameObjects.Text;
   private weatherIcon!: Phaser.GameObjects.Image;
   private fps!: Phaser.GameObjects.Text;
-  private bar!: Phaser.GameObjects.Container;
-  private slots: Slot[] = [];
-  private barText!: Phaser.GameObjects.Text;
-  private energyFill!: Phaser.GameObjects.Rectangle;
-  private energyBack!: Phaser.GameObjects.Rectangle;
-  private energyIcon!: Phaser.GameObjects.Image;
   private toasts: Phaser.GameObjects.Text[] = [];
   private zoom = 1;
   private devInput: HTMLInputElement | null = null;
@@ -89,25 +71,6 @@ export class HudScene extends Phaser.Scene {
       .text(0, 0, '', { color: COLOR.ok })
       .setShadow(1, 1, '#000000', 0, false, true);
     this.fps.setVisible(import.meta.env.DEV);
-
-    this.bar = this.add.container(0, 0);
-    TOOLS.forEach((_tool, i) => {
-      const box = this.add.rectangle(0, 0, 10, 10, 0x1b2430, 0.8).setStrokeStyle(2, 0x2b2233);
-      const icon = this.add.image(0, 0, 'ui', i);
-      const key = this.add
-        .text(0, 0, String(i + 1), { color: COLOR.text })
-        .setShadow(1, 1, '#000', 0);
-      this.bar.add([box, icon, key]);
-      this.slots.push({ box, icon, key });
-    });
-    this.barText = this.add
-      .text(0, 0, '', { color: COLOR.text })
-      .setShadow(1, 1, '#000', 0)
-      .setOrigin(0.5, 1);
-    this.energyBack = this.add.rectangle(0, 0, 10, 10, 0x1b2430, 0.8).setOrigin(0, 0.5);
-    this.energyFill = this.add.rectangle(0, 0, 10, 10, 0x8fd066).setOrigin(0, 0.5);
-    this.energyIcon = this.add.image(0, 0, 'ui', UI.energy);
-    this.bar.add([this.barText, this.energyBack, this.energyFill, this.energyIcon]);
 
     const kb = this.input.keyboard!;
     kb.on('keydown-F3', () => this.fps.setVisible(!this.fps.visible));
@@ -148,30 +111,6 @@ export class HudScene extends Phaser.Scene {
       this.weatherIcon.setPosition(this.lines.x + this.lines.width + 4 * this.zoom, this.lines.y);
     }
     if (this.fps.visible) this.fps.setText(`${Math.round(this.game.loop.actualFps)} fps`);
-
-    this.updateBar(map === 'farm');
-  }
-
-  private updateBar(show: boolean) {
-    this.bar.setVisible(show);
-    if (!show) return;
-    const hotbar = this.registry.get('hotbar') as HotbarState | undefined;
-    const me = this.registry.get('me') as MeStatus | undefined;
-    TOOLS.forEach((tool, i) => {
-      const selected = hotbar?.tool === tool;
-      this.slots[i]!.box.setStrokeStyle(2 * this.zoom, selected ? 0xffe38a : 0x2b2233);
-    });
-    const tool = hotbar?.tool ?? 'hoe';
-    const detail =
-      tool === 'seed'
-        ? `${cropById(hotbar?.crop)?.name ?? ''} 씨앗 (3을 다시 누르면 바뀜)`
-        : tool === 'water'
-          ? `물뿌리개 ${me?.water ?? 0}/${WATER_CAN_CAPACITY}`
-          : TOOL_LABEL[tool];
-    this.barText.setText(`${detail} · 스페이스/클릭으로 사용`);
-    const energy = me?.energy ?? ENERGY_MAX;
-    this.energyFill.width = (this.energyBack.width - 2 * this.zoom) * (energy / ENERGY_MAX);
-    this.energyFill.setFillStyle(energy > 30 ? 0x8fd066 : energy > 0 ? 0xffd24a : 0xe0605a);
   }
 
   private toast(n: NoticeMessage) {
@@ -221,31 +160,13 @@ export class HudScene extends Phaser.Scene {
       .setOrigin(1, 0)
       .setPosition(width - pad, pad);
 
-    // 아래 가운데: 도구 칸 4개 + 설명 + 기력 막대
-    const slot = 20 * z;
-    const gap = 4 * z;
-    const total = TOOLS.length * slot + (TOOLS.length - 1) * gap;
-    const baseY = height - slot / 2 - pad * 2;
-    this.slots.forEach((s, i) => {
-      const x = width / 2 - total / 2 + slot / 2 + i * (slot + gap);
-      s.box.setPosition(x, baseY).setSize(slot, slot);
-      s.icon.setScale(z).setPosition(x, baseY);
-      s.key
-        .setFontSize(Math.max(10, 4 * z))
-        .setPosition(x - slot / 2 + 2 * z, baseY - slot / 2 + z);
-    });
-    this.barText.setFontSize(size).setPosition(width / 2, baseY - slot / 2 - gap);
-    const barX = width / 2 + total / 2 + gap * 3;
-    this.energyIcon.setScale(z).setPosition(barX, baseY);
-    this.energyBack.setPosition(barX + 9 * z, baseY).setSize(50 * z, 6 * z);
-    this.energyFill.setPosition(barX + 10 * z, baseY).setSize(48 * z, 4 * z);
     this.layoutToasts();
   }
 
   private layoutToasts() {
     const { width, height } = this.scale;
     const size = this.fontSize();
-    let y = height - 20 * this.zoom - size * 4;
+    let y = height - 130;
     for (let i = this.toasts.length - 1; i >= 0; i--) {
       const t = this.toasts[i]!;
       t.setFontSize(size).setPosition(width / 2, y);

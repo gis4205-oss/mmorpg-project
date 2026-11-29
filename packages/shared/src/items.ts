@@ -1,0 +1,176 @@
+// 아이템 목록과 인벤토리 규칙 (docs/SPEC.md 3.6~3.7, docs/GAME_DATA.md 1장)
+// 서버가 판정하고 클라이언트는 표시·안내에 같은 함수를 씀
+import { CROPS, cropById, type Crop } from './data/crops.ts';
+import type { Tool } from './farm.ts';
+import type { Season } from './gameClock.ts';
+
+export const INVENTORY_SIZE = 24;
+/** 숫자키 1~0으로 고르는 앞쪽 칸 수 */
+export const TOOLBAR_SIZE = 10;
+export const STACK_MAX = 99;
+export const START_GOLD = 500;
+
+export type ItemKind = 'tool' | 'seed' | 'crop';
+
+export interface ItemDef {
+  id: string;
+  name: string;
+  kind: ItemKind;
+  /** 도구 아이템이면 어떤 도구인지 */
+  tool?: Tool;
+  /** 씨앗·작물이면 어떤 작물인지 */
+  crop?: string;
+  /** 잡화점 판매가 (없으면 상점에서 안 팜) */
+  buyPrice?: number;
+  /** 매입가·출하가 (없으면 팔 수 없음) */
+  sellPrice?: number;
+  stack: number;
+  /** 그림: ui.png 또는 crops.png의 프레임 */
+  icon: { sheet: 'ui' | 'crops'; frame: number };
+}
+
+const TOOL_ITEMS: ItemDef[] = [
+  { id: 'hoe', name: '괭이', kind: 'tool', tool: 'hoe', stack: 1, icon: { sheet: 'ui', frame: 0 } },
+  {
+    id: 'watering_can',
+    name: '물뿌리개',
+    kind: 'tool',
+    tool: 'water',
+    stack: 1,
+    icon: { sheet: 'ui', frame: 1 },
+  },
+  {
+    id: 'sickle',
+    name: '낫',
+    kind: 'tool',
+    tool: 'sickle',
+    stack: 1,
+    icon: { sheet: 'ui', frame: 3 },
+  },
+];
+
+/** crops.png: 1줄부터 작물, 열 0 = 씨앗, 3 = 다 자람 */
+const cropRow = (i: number) => (i + 1) * 4;
+
+const SEED_ITEMS: ItemDef[] = CROPS.map((c, i) => ({
+  id: `${c.id}_seed`,
+  name: `${c.name} 씨앗`,
+  kind: 'seed',
+  crop: c.id,
+  buyPrice: c.seedPrice,
+  sellPrice: Math.floor(c.seedPrice / 2),
+  stack: STACK_MAX,
+  icon: { sheet: 'crops', frame: cropRow(i) },
+}));
+
+const CROP_ITEMS: ItemDef[] = CROPS.map((c, i) => ({
+  id: c.id,
+  name: c.name,
+  kind: 'crop',
+  crop: c.id,
+  sellPrice: c.sellPrice,
+  stack: STACK_MAX,
+  icon: { sheet: 'crops', frame: cropRow(i) + 3 },
+}));
+
+export const ITEMS: readonly ItemDef[] = [...TOOL_ITEMS, ...SEED_ITEMS, ...CROP_ITEMS];
+const byId = new Map(ITEMS.map((i) => [i.id, i]));
+export const itemById = (id: string | null | undefined): ItemDef | undefined =>
+  id ? byId.get(id) : undefined;
+
+export const seedItemId = (crop: Crop | string) =>
+  `${typeof crop === 'string' ? crop : crop.id}_seed`;
+
+/** 잡화점에서 지금 파는 것: 이번 계절 씨앗 */
+export const shopStock = (season: Season): ItemDef[] =>
+  SEED_ITEMS.filter((s) => cropById(s.crop)?.season === season);
+
+/** 시작 아이템 (GAME_DATA.md 1장) */
+export const START_ITEMS: { itemId: string; quantity: number }[] = [
+  { itemId: 'hoe', quantity: 1 },
+  { itemId: 'watering_can', quantity: 1 },
+  { itemId: 'sickle', quantity: 1 },
+  { itemId: 'spinach_seed', quantity: 15 },
+];
+
+// ── 인벤토리 ────────────────────────────────────────────
+
+export interface Slot {
+  itemId: string;
+  quantity: number;
+}
+
+/** 칸 배열. 빈 칸은 null. 길이는 항상 INVENTORY_SIZE */
+export type Inventory = (Slot | null)[];
+
+export const emptyInventory = (): Inventory => Array.from({ length: INVENTORY_SIZE }, () => null);
+
+/** 같은 아이템 칸에 먼저 채우고, 남으면 빈 칸에. 다 못 넣으면 아무것도 바꾸지 않음 (all-or-nothing) */
+export function addItem(
+  inv: Inventory,
+  itemId: string,
+  quantity: number,
+): { ok: boolean; inventory: Inventory; changed: number[] } {
+  const def = itemById(itemId);
+  if (!def || quantity <= 0) return { ok: false, inventory: inv, changed: [] };
+  const next = inv.map((s) => (s ? { ...s } : null));
+  const changed: number[] = [];
+  let left = quantity;
+  for (let i = 0; i < next.length && left > 0; i++) {
+    const s = next[i];
+    if (s && s.itemId === itemId && s.quantity < def.stack) {
+      const put = Math.min(left, def.stack - s.quantity);
+      s.quantity += put;
+      left -= put;
+      changed.push(i);
+    }
+  }
+  for (let i = 0; i < next.length && left > 0; i++) {
+    if (!next[i]) {
+      const put = Math.min(left, def.stack);
+      next[i] = { itemId, quantity: put };
+      left -= put;
+      changed.push(i);
+    }
+  }
+  if (left > 0) return { ok: false, inventory: inv, changed: [] };
+  return { ok: true, inventory: next, changed };
+}
+
+/** index 칸에서 quantity개 빼기. 모자라면 실패 */
+export function removeAt(
+  inv: Inventory,
+  index: number,
+  quantity: number,
+): { ok: boolean; inventory: Inventory } {
+  const s = inv[index];
+  if (!s || quantity <= 0 || s.quantity < quantity) return { ok: false, inventory: inv };
+  const next = [...inv];
+  next[index] = s.quantity === quantity ? null : { ...s, quantity: s.quantity - quantity };
+  return { ok: true, inventory: next };
+}
+
+/** 칸 옮기기: 같은 아이템이면 합치고(넘치면 남김), 아니면 자리 바꿈 */
+export function moveSlot(inv: Inventory, from: number, to: number): Inventory {
+  if (from === to || !inv[from]) return inv;
+  const next = inv.map((s) => (s ? { ...s } : null));
+  const a = next[from]!;
+  const b = next[to];
+  const stack = itemById(a.itemId)?.stack ?? 1;
+  if (b && b.itemId === a.itemId && stack > 1) {
+    const put = Math.min(a.quantity, stack - b.quantity);
+    b.quantity += put;
+    a.quantity -= put;
+    next[from] = a.quantity > 0 ? a : null;
+  } else {
+    next[to] = a;
+    next[from] = b ?? null;
+  }
+  return next;
+}
+
+export const isSlotIndex = (v: unknown): v is number =>
+  Number.isInteger(v) && (v as number) >= 0 && (v as number) < INVENTORY_SIZE;
+
+/** 상호작용 거리: 잡화점 주인·출하함에서 이 칸 수 안 */
+export const INTERACT_RANGE = 2;

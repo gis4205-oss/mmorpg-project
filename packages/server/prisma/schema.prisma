@@ -48,6 +48,13 @@ model Character {
   energyDay  Int      @default(-1)
   /// 물뿌리개에 남은 물 (최대 40)
   water      Int      @default(40)
+  /// 골드. 바뀔 때마다 GoldLog에 한 줄 (합계 = 지금 골드)
+  gold           Int      @default(0)
+  /// 시작 아이템·골드를 받았는지 (처음 접속할 때 한 번)
+  inventoryReady Boolean  @default(false)
+  inventory      InventorySlot[]
+  shipping       ShippingItem[]
+  goldLogs       GoldLog[]
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 }
@@ -68,4 +75,44 @@ model FarmTile {
   day        Int
 
   @@id([ownerId, x, y])
+}
+
+/// 인벤토리 칸 (빈 칸은 행이 없음). 규칙은 packages/shared/src/items.ts
+model InventorySlot {
+  characterId String
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  slotIndex   Int
+  itemId      String
+  quantity    Int
+
+  @@id([characterId, slotIndex])
+}
+
+/// 출하함에 넣은 아이템. 넣은 날(day)보다 게임 날짜가 지나면 정산
+model ShippingItem {
+  characterId String
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  itemId      String
+  /// 넣은 게임 날짜 (absoluteDay)
+  day         Int
+  quantity    Int
+
+  @@id([characterId, itemId, day])
+}
+
+/// 골드가 바뀐 기록 (복구·디버깅용). delta의 합계 = Character.gold
+model GoldLog {
+  id          Int       @id @default(autoincrement())
+  characterId String
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  /// start | buy | sell | ship
+  reason      String
+  delta       Int
+  /// 바뀐 뒤 골드
+  balance     Int
+  /// 무엇을 몇 개 (예: spinach x3)
+  detail      String?
+  createdAt   DateTime  @default(now())
+
+  @@index([characterId])
 }
