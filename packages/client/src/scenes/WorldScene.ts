@@ -69,6 +69,7 @@ import { TradePanel, type TradeMode } from '../ui/trade.ts';
 import type { SocialUI } from '../ui/social.ts';
 import { BoardPanel } from '../ui/board.ts';
 import { SkillsPanel } from '../ui/skills.ts';
+import { newReqId } from '../reqId.ts';
 import { FishingUI } from '../ui/fishing.ts';
 import { CraftPanel } from '../ui/craft.ts';
 
@@ -601,7 +602,7 @@ export class WorldScene extends Phaser.Scene {
   private createUi() {
     this.inv = new InventoryUI((from, to) => this.room?.send(MESSAGE.moveItem, { from, to }));
     this.inv.select((this.registry.get('selectedSlot') as number | undefined) ?? 0);
-    const req = () => crypto.randomUUID();
+    const req = newReqId;
     this.trade = new TradePanel(
       this.inv,
       {
