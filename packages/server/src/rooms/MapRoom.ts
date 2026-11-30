@@ -164,6 +164,7 @@ import {
   giantDamage,
   giantRegen,
   pickSpot,
+  spawnSpots,
   rollGiantLoot,
   type OutfitBuyMessage,
   type OutfitWearMessage,
@@ -404,6 +405,8 @@ interface Sim {
   cast: Cast | null;
   /** 외형 프리셋 (피부색·처음 옷) */
   look: number;
+  /** 마지막으로 본 가방 속 아이템 개수 (늘어난 것만 도감에: 거래·선물로 받은 것은 빼고) */
+  counts: Map<string, number>;
 }
 
 /** 낚싯대 한 번 던지기: 서버가 정한 물고기·미니게임 시드 */
@@ -505,6 +508,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     private spawnSeq = 0;
     /** 친해지기 동물: spawn id → 처음 자리 (그 근처만 돌아다님) */
     private critterHomes = new Map<string, { x: number; y: number }>();
+    /** 동물이 설 수 있는 칸 (spawnSpots, 처음 쓸 때 만듦) */
+    private walkable: Set<string> | null = null;
     /** 큰 나무 등: 남은 체력(소수), 친 캐릭터, 오늘 쓰러졌는지 */
     private giant: { id: string; hp: number; hitBy: Set<string>; down: boolean } | null = null;
 
@@ -546,130 +551,124 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         this.checkDay(true);
       });
 
-      this.onMessage(MESSAGE.hello, (client) =>
-        client.send(MESSAGE.welcome, this.welcomeFor(client)),
-      );
-      this.onMessage(MESSAGE.move, (client, msg: unknown) => {
+      this.onLive(MESSAGE.hello, (client) => client.send(MESSAGE.welcome, this.welcomeFor(client)));
+      this.onLive(MESSAGE.move, (client, msg: unknown) => {
         const sim = this.sims.get(client.sessionId);
         if (!sim || !isMoveMessage(msg) || msg.seq <= sim.lastSeq) return;
         sim.lastSeq = msg.seq;
         if (sim.queue.length < MAX_QUEUE) sim.queue.push(msg);
       });
-      this.onMessage(MESSAGE.useTool, (client, msg: unknown) => this.handleTool(client, msg));
-      this.onMessage(MESSAGE.moveItem, (client, msg: unknown) => this.handleMoveItem(client, msg));
+      this.onLive(MESSAGE.useTool, (client, msg: unknown) => this.handleTool(client, msg));
+      this.onLive(MESSAGE.moveItem, (client, msg: unknown) => this.handleMoveItem(client, msg));
       // 클라이언트가 화면 준비를 마치고 요청하면 인벤토리 전체를 다시 보냄 (입장 직후 보낸 것은 놓칠 수 있음)
-      this.onMessage(MESSAGE.inventory, (client) => {
+      this.onLive(MESSAGE.inventory, (client) => {
         const sim = this.sims.get(client.sessionId);
         if (sim) this.sendInventory(sim);
       });
-      this.onMessage(MESSAGE.buy, (client, msg: unknown) => this.handleBuy(client, msg));
-      this.onMessage(MESSAGE.wardrobe, (client) => {
+      this.onLive(MESSAGE.buy, (client, msg: unknown) => this.handleBuy(client, msg));
+      this.onLive(MESSAGE.wardrobe, (client) => {
         const sim = this.sims.get(client.sessionId);
         if (sim) client.send(MESSAGE.wardrobe, this.wardrobeOf(sim) satisfies WardrobeMessage);
       });
-      this.onMessage(MESSAGE.critters, (client) => {
+      this.onLive(MESSAGE.critters, (client) => {
         const sim = this.sims.get(client.sessionId);
         if (sim) this.sendCritters(sim);
       });
-      this.onMessage(MESSAGE.collection, (client) => {
+      this.onLive(MESSAGE.collection, (client) => {
         const sim = this.sims.get(client.sessionId);
         if (sim) this.sendCollection(sim);
       });
-      this.onMessage(MESSAGE.outfitBuy, (client, msg: unknown) =>
-        this.handleOutfitBuy(client, msg),
-      );
-      this.onMessage(MESSAGE.outfitWear, (client, msg: unknown) =>
-        this.handleOutfitWear(client, msg),
-      );
-      this.onMessage(MESSAGE.sell, (client, msg: unknown) => this.handleSell(client, msg, 'sell'));
-      this.onMessage(MESSAGE.ship, (client, msg: unknown) => this.handleSell(client, msg, 'ship'));
+      this.onLive(MESSAGE.outfitBuy, (client, msg: unknown) => this.handleOutfitBuy(client, msg));
+      this.onLive(MESSAGE.outfitWear, (client, msg: unknown) => this.handleOutfitWear(client, msg));
+      this.onLive(MESSAGE.sell, (client, msg: unknown) => this.handleSell(client, msg, 'sell'));
+      this.onLive(MESSAGE.ship, (client, msg: unknown) => this.handleSell(client, msg, 'ship'));
       // 소셜
-      this.onMessage(MESSAGE.chat, (client, msg: unknown) => this.handleChat(client, msg));
-      this.onMessage(MESSAGE.emote, (client, msg: unknown) => this.handleEmote(client, msg));
-      this.onMessage(MESSAGE.friends, (client) => {
+      this.onLive(MESSAGE.chat, (client, msg: unknown) => this.handleChat(client, msg));
+      this.onLive(MESSAGE.emote, (client, msg: unknown) => this.handleEmote(client, msg));
+      this.onLive(MESSAGE.friends, (client) => {
         const sim = this.sims.get(client.sessionId);
         if (sim) void ctx.social.pushFriends(sim.characterId);
       });
-      this.onMessage(MESSAGE.friendAdd, (client, msg: unknown) => {
+      this.onLive(MESSAGE.friendAdd, (client, msg: unknown) => {
         void this.handleFriendAdd(client, msg);
       });
-      this.onMessage(MESSAGE.friendRemove, (client, msg: unknown) => {
+      this.onLive(MESSAGE.friendRemove, (client, msg: unknown) => {
         void this.handleFriendRemove(client, msg);
       });
-      this.onMessage(MESSAGE.tradeRequest, (client, msg: unknown) =>
+      this.onLive(MESSAGE.tradeRequest, (client, msg: unknown) =>
         this.handleTradeRequest(client, msg),
       );
-      this.onMessage(MESSAGE.tradeAnswer, (client, msg: unknown) =>
+      this.onLive(MESSAGE.tradeAnswer, (client, msg: unknown) =>
         this.handleTradeAnswer(client, msg),
       );
-      this.onMessage(MESSAGE.tradeOffer, (client, msg: unknown) =>
-        this.handleTradeOffer(client, msg),
-      );
-      this.onMessage(MESSAGE.tradeConfirm, (client) => this.handleTradeConfirm(client));
-      this.onMessage(MESSAGE.tradeCancel, (client) =>
+      this.onLive(MESSAGE.tradeOffer, (client, msg: unknown) => this.handleTradeOffer(client, msg));
+      this.onLive(MESSAGE.tradeConfirm, (client) => this.handleTradeConfirm(client));
+      this.onLive(MESSAGE.tradeCancel, (client) =>
         this.closeTrade(client.sessionId, '상대가 거래를 취소했어요.'),
       );
-      this.onMessage(MESSAGE.gift, (client, msg: unknown) => this.handleGift(client, msg));
+      this.onLive(MESSAGE.gift, (client, msg: unknown) => this.handleGift(client, msg));
       // 마을 의뢰
-      this.onMessage(MESSAGE.projects, (client) => {
+      this.onLive(MESSAGE.projects, (client) => {
         void ctx.board.ready.then(() => {
           const sim = this.sims.get(client.sessionId);
           if (sim) client.send(MESSAGE.projects, ctx.board.view(sim.characterId));
         });
       });
-      this.onMessage(MESSAGE.contribute, (client, msg: unknown) =>
-        this.handleContribute(client, msg),
-      );
+      this.onLive(MESSAGE.contribute, (client, msg: unknown) => this.handleContribute(client, msg));
       // 채집·숙련도
-      this.onMessage(MESSAGE.gather, (client, msg: unknown) => this.handleGather(client, msg));
-      this.onMessage(MESSAGE.spawnHit, (client, msg: unknown) => this.handleSpawnHit(client, msg));
-      this.onMessage(MESSAGE.gathered, (client) => {
+      this.onLive(MESSAGE.gather, (client, msg: unknown) => this.handleGather(client, msg));
+      this.onLive(MESSAGE.spawnHit, (client, msg: unknown) => this.handleSpawnHit(client, msg));
+      this.onLive(MESSAGE.gathered, (client) => {
         const sim = this.sims.get(client.sessionId);
         if (sim) this.sendGathered(sim);
       });
-      this.onMessage(MESSAGE.fishCast, (client, msg: unknown) => this.handleFishCast(client, msg));
-      this.onMessage(MESSAGE.fishResult, (client, msg: unknown) =>
-        this.handleFishResult(client, msg),
-      );
-      this.onMessage(MESSAGE.craft, (client, msg: unknown) => this.handleCraft(client, msg));
-      this.onMessage(MESSAGE.eat, (client, msg: unknown) => this.handleEat(client, msg));
-      this.onMessage(MESSAGE.upgrade, (client, msg: unknown) => this.handleUpgrade(client, msg));
-      this.onMessage(MESSAGE.expand, (client, msg: unknown) => this.handleExpand(client, msg));
-      this.onMessage(MESSAGE.chestOpen, (client, msg: unknown) =>
-        this.handleChestOpen(client, msg),
-      );
-      this.onMessage(MESSAGE.bagTicket, (client, msg: unknown) =>
-        this.handleBagTicket(client, msg),
-      );
-      this.onMessage(MESSAGE.bagQuest, (client, msg: unknown) => this.handleBagQuest(client, msg));
-      this.onMessage(MESSAGE.mailOpen, (client) => void this.handleMailOpen(client));
-      this.onMessage(
+      this.onLive(MESSAGE.fishCast, (client, msg: unknown) => this.handleFishCast(client, msg));
+      this.onLive(MESSAGE.fishResult, (client, msg: unknown) => this.handleFishResult(client, msg));
+      this.onLive(MESSAGE.craft, (client, msg: unknown) => this.handleCraft(client, msg));
+      this.onLive(MESSAGE.eat, (client, msg: unknown) => this.handleEat(client, msg));
+      this.onLive(MESSAGE.upgrade, (client, msg: unknown) => this.handleUpgrade(client, msg));
+      this.onLive(MESSAGE.expand, (client, msg: unknown) => this.handleExpand(client, msg));
+      this.onLive(MESSAGE.chestOpen, (client, msg: unknown) => this.handleChestOpen(client, msg));
+      this.onLive(MESSAGE.bagTicket, (client, msg: unknown) => this.handleBagTicket(client, msg));
+      this.onLive(MESSAGE.bagQuest, (client, msg: unknown) => this.handleBagQuest(client, msg));
+      this.onLive(MESSAGE.mailOpen, (client) => void this.handleMailOpen(client));
+      this.onLive(
         MESSAGE.mailSend,
         (client, msg: unknown) => void this.handleMailSend(client, msg),
       );
-      this.onMessage(
+      this.onLive(
         MESSAGE.mailClaim,
         (client, msg: unknown) => void this.handleMailClaim(client, msg),
       );
-      this.onMessage(
+      this.onLive(
         MESSAGE.mailDelete,
         (client, msg: unknown) => void this.handleMailDelete(client, msg),
       );
-      this.onMessage(
+      this.onLive(
         MESSAGE.feedback,
         (client, msg: unknown) => void this.handleFeedback(client, msg),
       );
-      this.onMessage(MESSAGE.chestMove, (client, msg: unknown) =>
-        this.handleChestMove(client, msg),
-      );
-      this.onMessage(MESSAGE.skills, (client) => {
+      this.onLive(MESSAGE.chestMove, (client, msg: unknown) => this.handleChestMove(client, msg));
+      this.onLive(MESSAGE.skills, (client) => {
         const sim = this.sims.get(client.sessionId);
         if (sim) this.sendSkills(sim);
       });
       // 채팅창의 "/" 명령 = 운영자 명령 (shared/src/gm.ts). 권한은 서버가 매번 확인
-      this.onMessage(MESSAGE.dev, (client, msg: unknown) => {
+      this.onLive(MESSAGE.dev, (client, msg: unknown) => {
         const command = (msg as Partial<DevCommandMessage> | null)?.command;
         if (typeof command === 'string') void this.handleGm(client, command);
+      });
+    }
+
+    /**
+     * 메시지 받기. 같은 계정이 다른 곳에서 새로 접속하면(sessions.claim) 이전 접속은 저장 뒤 끊기는데,
+     * 그 사이에 이전 접속이 보낸 요청은 처리하지 않음 (새 접속이 덮어써서 거래·선물이 복제되는 것을 막음)
+     */
+    private onLive(type: string, fn: (client: Client, msg: unknown) => void) {
+      this.onMessage(type, (client: Client, msg: unknown) => {
+        const sim = this.sims.get(client.sessionId);
+        if (sim && !ctx.sessions.isActive(sim.accountId, client.sessionId)) return;
+        fn(client, msg);
       });
     }
 
@@ -768,6 +767,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         hits: new Map(),
         cast: null,
         look: fresh.look,
+        counts: new Map(),
       };
       player.outfit = this.wardrobeOf(sim).outfit;
       // 내 농장: 꾸미기는 이 룸이 원본 (주인 경제의 decor를 같은 내용으로)
@@ -808,7 +808,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       }
       // 출하함에 어제 넣어 둔 것 정산 (접속하지 않은 동안 지난 날 포함)
       await this.settleShipping(sim, today);
-      this.noteFound(sim, this.ownedItemIds(sim), true);
+      if (!sim.eco.collection?.filled) {
+        this.noteFound(sim, this.ownedItemIds(sim), true);
+        sim.eco.collection!.filled = true;
+        sim.ecoDirty = true;
+      }
       this.sendInventory(sim);
       // 이미 숙련도 합계가 넘었는데 못 받은 확장권 (기능이 생기기 전 레벨, 가방이 찼던 경우)
       this.grantTickets(sim);
@@ -1245,7 +1249,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (!r.ok) return this.notice(client, r.reason, 'error');
       sim.eco.inventory = r.inventory;
       d.items = r.chest;
-      this.sendUpdate(sim, { slots: r.bagSlots });
+      this.sendUpdate(sim, { slots: r.bagSlots, collect: false });
       this.sendChest(client, d);
       this.decorChanged(sim);
     }
@@ -1458,10 +1462,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     }
 
     private sendInventory(sim: Sim) {
-      this.noteFound(
-        sim,
-        sim.eco.inventory.flatMap((s) => (s ? [s.itemId] : [])),
-      );
+      this.takeGains(sim);
       sim.client.send(MESSAGE.inventory, {
         gold: sim.eco.gold,
         slots: sim.eco.inventory,
@@ -1480,6 +1481,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         shipping?: boolean;
         farm?: boolean;
         bag?: boolean;
+        /** false: 늘어난 아이템을 도감에 기록하지 않음 (거래·선물·편지·상자에서 꺼냄) */
+        collect?: boolean;
       },
     ) {
       const msg: InventoryUpdateMessage = {};
@@ -1495,12 +1498,12 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 거래 중에 가방·골드가 바뀌면 양쪽 확인을 풀고 다시 보여 줌
       const trade = this.trades.get(sim.client.sessionId);
       if (trade && (what.slots?.length || what.gold)) this.resetConfirms(trade);
-      // 새로 들어온 아이템 → 도감 (어디서 얻었든: 채집·낚시·요리·거래·선물·편지…).
+      // 늘어난 아이템 → 도감 (내가 채집·낚시·수확·요리·땅 파기로 얻은 것만, 거래·선물·편지·상자는 빼고).
       // 얻은 알림("+1 산딸기")이 먼저 보이도록 지금 처리가 끝난 뒤에
-      const ids = msg.slots?.flatMap(([, s]) => (s ? [s.itemId] : [])) ?? [];
-      if (ids.length)
+      const gained = this.takeGains(sim);
+      if (what.collect !== false && gained.length)
         queueMicrotask(() => {
-          if (this.sims.get(sim.client.sessionId) === sim) this.noteFound(sim, ids);
+          if (this.sims.get(sim.client.sessionId) === sim) this.noteFound(sim, gained);
         });
     }
 
@@ -1513,6 +1516,16 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         rewarded: c.rewarded,
         ...(added?.length ? { added } : {}),
       } satisfies CollectionMessage);
+    }
+
+    /** 지난번보다 가방에서 개수가 늘어난 아이템 (기록을 지금 개수로 바꿈) */
+    private takeGains(sim: Sim): string[] {
+      const now = new Map<string, number>();
+      for (const s of sim.eco.inventory)
+        if (s) now.set(s.itemId, (now.get(s.itemId) ?? 0) + s.quantity);
+      const gained = [...now].filter(([id, n]) => n > (sim.counts.get(id) ?? 0)).map(([id]) => id);
+      sim.counts = now;
+      return gained;
     }
 
     /** 가방과 내 상자에 있는 아이템 id */
@@ -1534,7 +1547,13 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const rewards = claimMilestones(c);
       if (added.length === 0 && rewards.length === 0) return;
       const total = COLLECTIBLES.length;
-      if (!quiet)
+      if (!quiet && added.length > 3)
+        this.notice(
+          sim.client,
+          `도감에 새로 기록: ${added.length}종 (${foundCount(c)}/${total})`,
+          'harvest',
+        );
+      else if (!quiet)
         for (const id of added)
           this.notice(
             sim.client,
@@ -1751,10 +1770,18 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           sim.eco.gold += cost;
           sim.ecoDirty = true;
           if (withDecor) sim.decorDirty = true;
-          this.sendUpdate(sim, { slots: this.changedSlots(prev, sim.eco.inventory), gold: true });
+          this.sendUpdate(sim, {
+            slots: this.changedSlots(prev, sim.eco.inventory),
+            gold: true,
+            collect: false,
+          });
           this.notice(client, '편지를 보내지 못했어요. 잠시 뒤에 다시 해 주세요.', 'error');
         });
-      this.sendUpdate(sim, { slots: this.changedSlots(before, sim.eco.inventory), gold: true });
+      this.sendUpdate(sim, {
+        slots: this.changedSlots(before, sim.eco.inventory),
+        gold: true,
+        collect: false,
+      });
     }
 
     /** 편지에 든 물건·골드를 가방으로 */
@@ -1803,9 +1830,17 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           sim.eco.gold -= mail.gold;
           sim.ecoDirty = true;
           if (withDecor) sim.decorDirty = true;
-          this.sendUpdate(sim, { slots: this.changedSlots(prev, sim.eco.inventory), gold: true });
+          this.sendUpdate(sim, {
+            slots: this.changedSlots(prev, sim.eco.inventory),
+            gold: true,
+            collect: false,
+          });
         };
-        this.sendUpdate(sim, { slots: this.changedSlots(before, sim.eco.inventory), gold: true });
+        this.sendUpdate(sim, {
+          slots: this.changedSlots(before, sim.eco.inventory),
+          gold: true,
+          collect: false,
+        });
         sim.saveChain = sim.saveChain
           .then(async () => {
             if (!(await ctx.store.claimMail(id, sim.characterId, receiver))) {
@@ -2265,8 +2300,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           ],
         ],
       ]);
-      this.sendUpdate(a, { slots: r.changedA, gold: true });
-      this.sendUpdate(b, { slots: r.changedB, gold: true });
+      this.sendUpdate(a, { slots: r.changedA, gold: true, collect: false });
+      this.sendUpdate(b, { slots: r.changedB, gold: true, collect: false });
       const closed = { done: true, reason: '거래 완료!' } satisfies TradeClosedMessage;
       a.client.send(MESSAGE.tradeClosed, closed);
       b.client.send(MESSAGE.tradeClosed, closed);
@@ -2377,8 +2412,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           ],
         ],
       ]);
-      this.sendUpdate(sim, { slots: r.changedA });
-      this.sendUpdate(to, { slots: r.changedB });
+      this.sendUpdate(sim, { slots: r.changedA, collect: false });
+      this.sendUpdate(to, { slots: r.changedB, collect: false });
       this.notice(client, `${to.name}님에게 ${what}을(를) 선물했어요.`, 'social');
       this.notice(to.client, `${sim.name}님이 ${what}을(를) 선물했어요!`, 'social');
     }
@@ -2482,7 +2517,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     private spawnRare(kind: 'rare' | 'dig') {
       const ok = kind === 'rare' ? RARE_SPAWNS[mapId] : DIG_SPOTS[mapId];
       const spot = ok && pickSpot(mapId, this.spawnTaken(), ctx.rand);
-      if (!spot) return;
+      if (!spot) return false;
       const s = new Spawn();
       s.kind = kind;
       s.item = kind === 'rare' ? RARE_SPAWNS[mapId]!.base.itemId : '';
@@ -2493,6 +2528,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const id = `${kind === 'rare' ? 'r' : 'd'}${++this.spawnSeq}`;
       this.state.spawns.set(id, s);
       this.rares.set(id, { kind, firstPickAt: null, pickedBy: new Set() });
+      return true;
     }
 
     /** 친해지기 동물 하나 (item = 동물 id) */
@@ -2513,12 +2549,19 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
 
     /** 동물이 한 칸씩 돌아다님 (처음 자리 근처, 지나갈 수 있는 칸만) */
     private wanderCritters() {
-      const grid = mapInfo(mapId).grid;
+      const ok = (this.walkable ??= new Set(spawnSpots(mapId).map((p) => `${p.x},${p.y}`)));
       for (const [id, home] of this.critterHomes) {
         const s = this.state.spawns.get(id);
         if (!s) continue;
-        const next = wanderStep({ x: s.x, y: s.y }, home, ctx.rand, (x, y) =>
-          tileBlocked(grid, x, y),
+        const taken = new Set<string>();
+        this.state.spawns.forEach((o, oid) => {
+          if (oid !== id) taken.add(`${o.x},${o.y}`);
+        });
+        const next = wanderStep(
+          { x: s.x, y: s.y },
+          home,
+          ctx.rand,
+          (x, y) => !ok.has(`${x},${y}`) || taken.has(`${x},${y}`),
         );
         if (next.x !== s.x || next.y !== s.y) {
           s.x = next.x;
@@ -2560,7 +2603,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       }
       const due = this.rareRespawns.filter((r) => r.at <= now);
       this.rareRespawns = this.rareRespawns.filter((r) => r.at > now);
-      for (const r of due) this.spawnRare(r.kind);
+      for (const r of due)
+        if (!this.spawnRare(r.kind)) this.rareRespawns.push({ at: now + 30_000, kind: r.kind });
       const g = this.giant;
       const def = GIANTS[mapId];
       if (g && def && !g.down && g.hp < def.hp) {
@@ -2579,11 +2623,13 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (!spawn) return this.notice(client, '벌써 사라졌어요.', 'error');
       const now = Date.now();
       if (now - sim.lastToolAt < TOOL_COOLDOWN_MS) return;
-      sim.lastToolAt = now;
       const px = Math.floor(player.x / TILE_SIZE);
       const py = Math.floor(player.y / TILE_SIZE);
-      if (Math.max(Math.abs(px - spawn.x), Math.abs(py - spawn.y)) > INTERACT_RANGE)
+      // 동물은 움직이므로 한 칸 더 (화면에 보이는 자리와 조금 어긋날 수 있음)
+      const reach = INTERACT_RANGE + (spawn.kind === 'critter' ? 1 : 0);
+      if (Math.max(Math.abs(px - spawn.x), Math.abs(py - spawn.y)) > reach)
         return this.notice(client, '너무 멀어요. 가까이 가세요.', 'error');
+      sim.lastToolAt = now;
       this.broadcastAct(client, player);
       if (spawn.kind === 'rare') this.pickRare(sim, m.id, spawn);
       else if (spawn.kind === 'dig') this.dig(sim, player, m.slot, m.id);
@@ -2661,9 +2707,22 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         );
       }
       const name = itemById(held!.itemId)?.name ?? held!.itemId;
-      sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
-      bonds[def.id] = r.bond;
+      // 먼저 가방에서 맞춰 봄: 선물이 들어갈 자리가 없으면 먹이를 주지 않음 (한 번뿐인 선물을 잃지 않게)
+      let inv = removeAt(sim.eco.inventory, slot, 1).inventory;
       const changed = [slot];
+      if (r.gift) {
+        const added = addItem(inv, r.gift.itemId, r.gift.quantity);
+        if (!added.ok)
+          return this.notice(
+            sim.client,
+            `${def.name}가 선물을 주고 싶어해요! 가방을 한 칸 비우고 다시 먹이를 주세요.`,
+            'error',
+          );
+        inv = added.inventory;
+        changed.push(...added.changed);
+      }
+      sim.eco.inventory = inv;
+      bonds[def.id] = r.bond;
       this.gainXp(sim, 'foraging', FEED_XP, false);
       this.notice(
         sim.client,
@@ -2674,21 +2733,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       );
       if (r.gift) {
         const gift = itemById(r.gift.itemId)?.name ?? r.gift.itemId;
-        const added = addItem(sim.eco.inventory, r.gift.itemId, r.gift.quantity);
-        if (added.ok) {
-          sim.eco.inventory = added.inventory;
-          changed.push(...added.changed);
-          this.notice(
-            sim.client,
-            `${def.name}가 선물을 줬어요: ${gift} ×${r.gift.quantity}`,
-            'town',
-          );
-        } else
-          this.notice(
-            sim.client,
-            `${def.name}가 ${gift}을(를) 주려 했지만 가방이 가득 찼어요…`,
-            'error',
-          );
+        this.notice(sim.client, `${def.name}가 선물을 줬어요: ${gift} ×${r.gift.quantity}`, 'town');
       }
       if (r.gained && r.bond.hearts >= 10)
         this.notice(sim.client, `${def.name}와 단짝이 됐어요! 이제 가끔 선물을 줘요.`, 'town');

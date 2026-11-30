@@ -94,6 +94,38 @@ describe('도감', () => {
     expect(notices.some((n) => n.text.includes('도감에 새로 기록: 산딸기'))).toBe(true);
     expect(notices.some((n) => n.text.includes(`도감 ${first.count}종 달성`))).toBe(true);
 
+    // 다른 사람이 준 선물은 도감에 오르지 않음 (보상을 주고받아 모으는 것을 막음)
+    const g = await t.makeUser('book2', { map: 'forest', ...tileCenter(bush) });
+    await t.store.saveEconomy(
+      g.character.id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory: addItem(emptyInventory(), 'rainbow_feather', 1).inventory,
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: [],
+        bag: emptyBag(),
+      },
+      [],
+    );
+    const sdk2 = new Client(`http://localhost:${PORT}`);
+    sdk2.auth.token = g.token;
+    const giver = await sdk2.joinOrCreate('forest', {});
+    giver.onMessage('*', () => {});
+    await new Promise((r) => setTimeout(r, 200));
+    const before = notices.length;
+    giver.send(MESSAGE.gift, { req: 'g1', target: room.sessionId, slot: 0, quantity: 1 });
+    await vi.waitFor(() => expect(notices.length).toBeGreaterThan(before));
+    await new Promise((r) => setTimeout(r, 200));
+    expect(book!.found['rainbow_feather']).toBeUndefined();
+    expect(notices.some((n) => n.text.includes('무지개 깃털') && n.text.includes('도감'))).toBe(
+      false,
+    );
+    await giver.leave();
+
     await room.leave();
     await vi.waitFor(async () => {
       const eco = await t.store.loadEconomy(u.character.id);

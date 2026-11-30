@@ -136,7 +136,7 @@ const STEPS = [
   [0, -1],
 ] as const;
 
-/** 다음 자리 (못 가면 그대로). blocked(x, y)는 맵에서 지나갈 수 없는 칸 */
+/** 다음 자리 (못 가면 그대로). blocked(x, y): 갈 수 없는 칸 (벽·물·포털·채집 지점·다른 것이 있는 칸) */
 export function wanderStep(
   at: { x: number; y: number },
   home: { x: number; y: number },

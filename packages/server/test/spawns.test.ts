@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
   GIANTS,
+  ITEMS,
   MESSAGE,
   addItem,
   countItem,
@@ -214,6 +215,26 @@ describe('함께 채집', () => {
       const eco = await t.store.loadEconomy(a.charId);
       expect(eco.critters?.squirrel?.hearts).toBe(3);
     });
+  });
+
+  it('친해지기: 가방이 가득해서 선물을 못 받으면 먹이를 주지 않음 (선물을 잃지 않게)', async () => {
+    const fill = ITEMS.filter(
+      (i) => i.kind === 'forage' && !['wild_berry', 'pinecone'].includes(i.id),
+    )
+      .slice(0, 23)
+      .map((i): [string, number] => [i.id, 1]);
+    const a = await user([['wild_berry', 3], ...fill]);
+    const id = bring(a, 'critter');
+    const room = t.colyseus.getRoomById(a.room.roomId) as unknown as {
+      sims: Map<string, { eco: { critters?: Record<string, { hearts: number; fedDay: number }> } }>;
+    };
+    const sim = room.sims.get(a.room.sessionId)!;
+    sim.eco.critters = { squirrel: { hearts: 2, fedDay: -5 } };
+    await hit(a, id, 0);
+    expect(last(a)).toContain('가방을 한 칸 비우고');
+    expect(sim.eco.critters.squirrel).toEqual({ hearts: 2, fedDay: -5 });
+    expect(countItem(a.slots, 'wild_berry')).toBe(3);
+    await a.room.leave();
   });
 
   it('큰 나무: 도끼가 필요하고, 친 사람 모두 같은 전리품을 받음', async () => {
