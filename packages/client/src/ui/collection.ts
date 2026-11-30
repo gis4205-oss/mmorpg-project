@@ -3,6 +3,12 @@
 import {
   COLLECTIBLES,
   COLLECTION_MILESTONES,
+  CRITTERS,
+  MAP_NAMES,
+  MAX_HEARTS,
+  heartsText,
+  itemById,
+  type CritterBonds,
   COLLECTION_TABS,
   GRADE_LABEL,
   collectionTab,
@@ -15,7 +21,7 @@ import { itemIcon } from './inventory.ts';
 import { tabBar } from './tabs.ts';
 import './collection.css';
 
-type Tab = 'all' | CollectionTab;
+type Tab = 'all' | CollectionTab | 'critters';
 
 export class CollectionPanel {
   private root: HTMLElement;
@@ -24,8 +30,11 @@ export class CollectionPanel {
   private picked: string | null = null;
   /** 이번 접속에서 새로 기록된 것 (NEW 표시) */
   private fresh = new Set<string>();
+  /** 동물 친구 (critters.ts) */
+  private bonds: CritterBonds = {};
 
-  constructor() {
+  /** today: 지금 게임 날짜 (오늘 먹이를 줬는지 표시) */
+  constructor(private today: () => number = () => -1) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel collection-panel';
     this.root.hidden = true;
@@ -40,6 +49,11 @@ export class CollectionPanel {
     this.state = state;
     for (const id of state.added ?? []) this.fresh.add(id);
     if (this.open) this.render();
+  }
+
+  setBonds(bonds: CritterBonds) {
+    this.bonds = bonds;
+    if (this.open && this.tab === 'critters') this.render();
   }
 
   toggle(open = this.root.hidden) {
@@ -90,11 +104,20 @@ export class CollectionPanel {
     );
 
     r.append(
-      tabBar([{ id: 'all' as Tab, label: '전체' }, ...COLLECTION_TABS], this.tab, (id) => {
-        this.tab = id;
-        this.render();
-      }),
+      tabBar(
+        [
+          { id: 'all' as Tab, label: '전체' },
+          ...COLLECTION_TABS,
+          { id: 'critters' as Tab, label: '동물 친구' },
+        ],
+        this.tab,
+        (id) => {
+          this.tab = id;
+          this.render();
+        },
+      ),
     );
+    if (this.tab === 'critters') return this.renderCritters();
 
     const list = COLLECTIBLES.filter((i) => this.tab === 'all' || collectionTab(i) === this.tab);
     const inTab = list.filter((i) => i.id in found).length;
@@ -158,6 +181,55 @@ export class CollectionPanel {
     } else info.append(el('div', 'trade-empty', '알려진 곳이 없어요.'));
     r.append(info);
   }
+
+  /** 동물 친구: 만난 동물은 하트·좋아하는 먹이, 못 만난 동물은 그림자 + 사는 곳 */
+  private renderCritters() {
+    const r = this.root;
+    const met = CRITTERS.filter((c) => this.bonds[c.id]);
+    const best = met.filter((c) => (this.bonds[c.id]?.hearts ?? 0) >= MAX_HEARTS).length;
+    r.append(
+      el('div', 'collection-next', `만난 동물 ${met.length} / ${CRITTERS.length} · 단짝 ${best}`),
+    );
+    const today = this.today();
+    for (const c of CRITTERS) {
+      const b = this.bonds[c.id];
+      const row = el('div', 'critter-row');
+      const icon = critterIcon(c.frame);
+      if (!b) icon.classList.add('unfound');
+      const text = el('div', 'critter-text');
+      text.append(el('div', 'collection-name', b ? c.name : '???'));
+      text.append(el('div', 'collection-meta', `사는 곳: ${MAP_NAMES[c.map]}`));
+      if (b) {
+        const hearts = el('div', 'critter-hearts', heartsText(b.hearts));
+        hearts.setAttribute('aria-label', `하트 ${b.hearts} / ${MAX_HEARTS}`);
+        text.append(hearts);
+        const likes = c.likes.map((id) => itemById(id)?.name ?? id).join(' · ');
+        text.append(el('div', 'collection-meta', `좋아하는 먹이: ${likes}`));
+        if (b.fedDay === today) text.append(el('div', 'collection-meta', '오늘 먹이를 줬어요'));
+      } else
+        text.append(
+          el('div', 'collection-meta', '아직 못 만났어요. 가까이 가서 Space를 눌러 보세요.'),
+        );
+      row.append(icon, text);
+      r.append(row);
+    }
+    r.append(
+      el(
+        'div',
+        'trade-empty',
+        '좋아하는 먹이를 들고 동물 옆에서 Space. 동물마다 하루 한 번, 하트 3·6·10에 선물을 줘요.',
+      ),
+    );
+  }
+}
+
+/** 동물 그림 (critters.png 서 있는 칸, 2배) */
+function critterIcon(frame: number) {
+  const e = el('div', 'critter-icon');
+  e.style.backgroundImage = 'url(assets/critters.png)';
+  e.style.backgroundSize = '64px 224px';
+  e.style.backgroundPosition = `0 -${frame * 32}px`;
+  return e;
 }
 
 function el(tag: string, className: string, text?: string) {

@@ -2,6 +2,7 @@ import { Prisma } from './generated/prisma/client.ts';
 import {
   cleanBag,
   cleanCollection,
+  cleanBonds,
   cleanChest,
   emptyInventory,
   isDecorKind,
@@ -195,6 +196,7 @@ export class PrismaStore implements Store {
         wardrobe: true,
         outfit: true,
         collection: true,
+        critters: true,
       },
     });
     const bag = cleanBag({
@@ -230,6 +232,7 @@ export class PrismaStore implements Store {
         : [],
       outfit: c?.outfit ?? null,
       collection: cleanCollection(c?.collection),
+      critters: cleanBonds(c?.critters),
       decor: (c?.decor ?? []).flatMap(({ x, y, kind, items }): DecorRecord[] =>
         isDecorKind(kind)
           ? [kind === 'chest' ? { x, y, kind, items: cleanChest(items) } : { x, y, kind }]
@@ -274,6 +277,16 @@ export class PrismaStore implements Store {
           ...(e.wardrobe ? { wardrobe: e.wardrobe } : {}),
           ...(e.outfit !== undefined ? { outfit: e.outfit } : {}),
           ...(e.collection ? { collection: { ...e.collection } } : {}),
+          ...(e.critters
+            ? {
+                critters: Object.fromEntries(
+                  Object.entries(e.critters).map(([k, v]) => [
+                    k,
+                    { hearts: v.hearts, fedDay: v.fedDay },
+                  ]),
+                ),
+              }
+            : {}),
         },
       }),
       db.gatheredPoint.deleteMany({ where: { characterId } }),
