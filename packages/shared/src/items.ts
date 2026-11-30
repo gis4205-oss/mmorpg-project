@@ -253,6 +253,13 @@ const FORAGE: [id: string, name: string, sellPrice: number, frame?: number][] = 
   ['cave_mushroom', '동굴버섯', 30, 50],
   ['iron_ore', '철광석', 25, 51],
   ['crystal', '수정', 120, 52],
+  // 반짝이는 희귀 채집물 (맵마다 하나, spawns.ts)
+  ['golden_mushroom', '황금버섯', 200, 63],
+  ['fairy_acorn', '요정 도토리', 240, 64],
+  ['pearl', '진주', 300, 65],
+  ['star_flower', '별꽃', 180, 66],
+  ['white_lotus', '흰 연꽃', 220, 67],
+  ['geode', '정동석', 260, 68],
 ];
 const FORAGE_ITEMS: ItemDef[] = FORAGE.map(([id, name, sellPrice, frame], i) => ({
   id,

@@ -1,0 +1,154 @@
+// 함께 채집물 그리기 (shared/src/spawns.ts): 반짝이는 희귀 채집물 + 큰 나무·바위·수정과 체력 막대
+import type Phaser from 'phaser';
+import { GIANTS, TILE_SIZE, itemById, type GiantDef, type MapId } from '@mmo/shared';
+
+/** 서버 상태 (MapRoom의 Spawn) */
+export interface SpawnState {
+  kind: string;
+  item: string;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+}
+
+interface Shown {
+  state: SpawnState;
+  /** 희귀: 아이템 그림, 큰 것: giants.png */
+  img: Phaser.GameObjects.Image;
+  sparkle?: Phaser.GameObjects.Image;
+  bar?: Phaser.GameObjects.Graphics;
+}
+
+/** 큰 그림(giants.png) 한 칸 크기 */
+const GIANT_W = 32;
+const GIANT_H = 48;
+
+export class SpawnView {
+  private shown = new Map<string, Shown>();
+  /** 내가 이미 주운 희귀 채집물 (이번 접속 동안 내 화면에서 숨김) */
+  private picked = new Set<string>();
+  private giantDef: GiantDef | undefined;
+
+  constructor(
+    private scene: Phaser.Scene,
+    map: MapId,
+  ) {
+    this.giantDef = GIANTS[map];
+  }
+
+  add(id: string, s: SpawnState) {
+    this.remove(id);
+    const cx = s.x * TILE_SIZE + TILE_SIZE / 2;
+    const cy = s.y * TILE_SIZE + TILE_SIZE / 2;
+    if (s.kind === 'rare') {
+      const frame = itemById(s.item)?.icon.frame ?? 0;
+      const img = this.scene.add.image(cx, cy, 'itemsheet', frame).setDepth(cy);
+      // 살짝 떠오르며 반짝임
+      this.scene.tweens.add({ targets: img, y: cy - 2, duration: 700, yoyo: true, repeat: -1 });
+      const sparkle = this.scene.add
+        .image(cx + 5, cy - 6, 'edges', 11)
+        .setDepth(cy + 1)
+        .setAlpha(0);
+      this.scene.tweens.add({
+        targets: sparkle,
+        alpha: 1,
+        duration: 300,
+        yoyo: true,
+        hold: 200,
+        repeat: -1,
+        repeatDelay: 900,
+      });
+      this.shown.set(id, { state: s, img, sparkle });
+      if (this.picked.has(id)) this.hide(id);
+    } else {
+      const frame = this.giantDef?.frame ?? 0;
+      const img = this.scene.add
+        .image(cx, cy + TILE_SIZE / 2, 'giants', frame)
+        .setOrigin(0.5, 1)
+        .setDepth(cy + TILE_SIZE / 2);
+      const bar = this.scene.add.graphics().setDepth(100000 + cy);
+      this.shown.set(id, { state: s, img, bar });
+      this.drawBar(id);
+    }
+  }
+
+  change(id: string, s: SpawnState) {
+    const it = this.shown.get(id);
+    if (!it) return this.add(id, s);
+    const hit = s.hp < it.state.hp;
+    it.state = { ...s };
+    this.drawBar(id);
+    // 맞으면 살짝 흔들림
+    if (hit)
+      this.scene.tweens.add({
+        targets: it.img,
+        x: it.img.x + 1,
+        duration: 40,
+        yoyo: true,
+        repeat: 1,
+      });
+  }
+
+  remove(id: string) {
+    const it = this.shown.get(id);
+    if (!it) return;
+    this.scene.tweens.killTweensOf([it.img, ...(it.sparkle ? [it.sparkle] : [])]);
+    it.img.destroy();
+    it.sparkle?.destroy();
+    it.bar?.destroy();
+    this.shown.delete(id);
+  }
+
+  /** 서버가 "주웠음"이라고 하면 내 화면에서 숨김 */
+  markPicked(id: string) {
+    this.picked.add(id);
+    this.hide(id);
+  }
+
+  private hide(id: string) {
+    const it = this.shown.get(id);
+    if (!it) return;
+    it.img.setVisible(false);
+    it.sparkle?.setVisible(false);
+  }
+
+  /** 큰 것의 체력 막대 (맞았을 때만) */
+  private drawBar(id: string) {
+    const it = this.shown.get(id);
+    if (!it?.bar) return;
+    const { hp, maxHp, x, y } = it.state;
+    it.bar.clear();
+    if (maxHp <= 0 || hp >= maxHp) return;
+    const w = 24;
+    const bx = x * TILE_SIZE + TILE_SIZE / 2 - w / 2;
+    const by = y * TILE_SIZE + TILE_SIZE / 2 + TILE_SIZE / 2 - GIANT_H - 4;
+    it.bar.fillStyle(0x2b2233, 1).fillRect(bx - 1, by - 1, w + 2, 5);
+    it.bar.fillStyle(0x8fd066, 1).fillRect(bx, by, Math.max(1, Math.round((w * hp) / maxHp)), 3);
+  }
+
+  /**
+   * (tx, ty)에 서 있을 때 손이 닿는 함께 채집물: 희귀(아직 안 주운 것) → 큰 것 순.
+   * 큰 것은 그림이 커서 옆 칸에서도 칠 수 있음
+   */
+  target(tx: number, ty: number): { id: string; kind: string; name: string } | null {
+    let best: { id: string; kind: string; name: string; d: number } | null = null;
+    for (const [id, it] of this.shown) {
+      if (it.state.kind === 'rare' && this.picked.has(id)) continue;
+      const d = Math.max(Math.abs(it.state.x - tx), Math.abs(it.state.y - ty));
+      if (d > 1) continue;
+      const name =
+        it.state.kind === 'rare'
+          ? (itemById(it.state.item)?.name ?? it.state.item)
+          : (this.giantDef?.name ?? '');
+      if (!best || d < best.d) best = { id, kind: it.state.kind, name, d };
+    }
+    return best ? { id: best.id, kind: best.kind, name: best.name } : null;
+  }
+
+  destroy() {
+    for (const id of [...this.shown.keys()]) this.remove(id);
+  }
+}
+
+export { GIANT_W, GIANT_H };

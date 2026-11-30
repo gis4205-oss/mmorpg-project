@@ -11,13 +11,13 @@ import {
 } from '../src/index.ts';
 
 describe('새 맵 (습지·동굴)', () => {
-  it('아이템 아이콘 칸이 겹치지 않음 (items.png 8×8 안)', () => {
+  it('아이템 아이콘 칸이 겹치지 않음 (items.png 8×9 안)', () => {
     const used = new Map<string, string>();
     for (const item of ITEMS) {
       const key = `${item.icon.sheet}:${item.icon.frame}`;
       expect(used.get(key), `${item.id}와 ${used.get(key)}`).toBeUndefined();
       used.set(key, item.id);
-      if (item.icon.sheet === 'items') expect(item.icon.frame).toBeLessThan(64);
+      if (item.icon.sheet === 'items') expect(item.icon.frame).toBeLessThan(72);
     }
   });
 

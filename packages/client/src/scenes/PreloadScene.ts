@@ -30,6 +30,8 @@ export class PreloadScene extends Phaser.Scene {
     // 화면 효과: 날씨 파티클(8×8), 밤 불빛
     this.load.spritesheet('fx', 'assets/fx.png', { frameWidth: 8, frameHeight: 8 });
     this.load.image('glow', 'assets/glow.png');
+    // 함께 채집: 큰 나무·큰 바위·큰 수정 (32×48)
+    this.load.spritesheet('giants', 'assets/giants.png', { frameWidth: 32, frameHeight: 48 });
     for (const id of MAP_IDS) this.load.tilemapTiledJSON(id, MAP_DATA[id]);
   }
 
