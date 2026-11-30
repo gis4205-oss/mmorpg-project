@@ -40,6 +40,7 @@
 :root .xchg-invite,
 :root .feedback-panel,
 :root .fish-root,
+:root .sound-panel,
 :root .auth-panel {
   box-shadow: var(--bevel);
   /* 도트 느낌: 모서리 한 칸을 깎음 */
@@ -63,6 +64,7 @@
 :root .xchg-invite,
 :root .feedback-panel,
 :root .fish-root,
+:root .sound-panel,
 :root .auth-panel {
   border-bottom-width: 5px;
 }
@@ -98,6 +100,8 @@
 :root .auth-primary,
 :root .game-logout,
 :root .feedback-open,
+:root .sound-open,
+:root .sound-panel button,
 :root .feedback-panel button,
 :root .player-menu button {
   font-family: var(--pixel-font);

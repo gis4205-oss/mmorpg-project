@@ -6,6 +6,8 @@ import { authenticate, logout } from './ui/auth.ts';
 import { SocialUI } from './ui/social.ts';
 // 공통 UI 모양(색 토큰·도트 폰트·테두리)
 import { loadPixelFont } from './ui/theme.ts';
+import { audio } from './audio/engine.ts';
+import { SoundUI } from './ui/sound.ts';
 
 // 도트 폰트는 로그인 화면과 함께 불러오고, 게임(Phaser 글자)은 폰트가 준비된 뒤 시작
 const fontReady = loadPixelFont();
@@ -24,6 +26,18 @@ document.body.append(logoutButton);
 
 // 채팅·친구·거래 화면 (맵을 옮겨도 그대로)
 const social = new SocialUI();
+
+// 소리: 첫 클릭·키 입력 때 켜짐. 설정 창(소리 버튼, M = 끄기)
+audio.install();
+new SoundUI();
+// 화면 위 단추를 누르면 톡 (게임 화면 클릭은 제외)
+document.addEventListener(
+  'click',
+  (e) => {
+    if (e.target instanceof HTMLElement && e.target.closest('button')) audio.play('click');
+  },
+  { capture: true },
+);
 
 // 캔버스는 창 크기 그대로(RESIZE) 두고, 월드 카메라만 정수배 확대 → 창 크기를 바꿔도 픽셀이 선명함.
 // 기준 해상도 480 × 270 (16px 타일 30 × 17칸), docs/SPEC.md 3.1
@@ -67,4 +81,5 @@ document.addEventListener('focusout', (e) => {
 });
 
 // 개발 중 브라우저 콘솔에서 상태를 확인할 수 있게 (빌드에는 포함 안 됨)
-if (import.meta.env.DEV) (window as unknown as { __game: Phaser.Game }).__game = game;
+if (import.meta.env.DEV)
+  Object.assign(window as unknown as Record<string, unknown>, { __game: game, __audio: audio });

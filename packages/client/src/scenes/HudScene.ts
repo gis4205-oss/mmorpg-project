@@ -14,6 +14,7 @@ import {
 import type { NetStatus } from '../network.ts';
 import type { WorldScene, WorldStatus } from './WorldScene.ts';
 import { Ambience, precipFor } from '../world/ambience.ts';
+import { audio } from '../audio/engine.ts';
 import { PIXEL_FONT } from '../ui/theme.ts';
 
 /** 도트 폰트(Galmuri11)는 12px 배수에서 선명함 */
@@ -109,6 +110,8 @@ export class HudScene extends Phaser.Scene {
         live ? worldScene!.cameras.main : undefined,
       );
       this.ambience.setPrecip(world ? precipFor(world.weather, t.season) : null);
+      // 배경음악: 계절·낮밤, 비 오는 소리
+      audio.setScene(t.season, t.hour, world?.weather === 'rain' && t.season !== 'winter');
     }
     const status = STATUS[net?.state ?? 'connecting'];
     let line = status.text;

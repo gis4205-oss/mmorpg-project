@@ -90,6 +90,7 @@ import { CraftPanel } from '../ui/craft.ts';
 import { ChestPanel } from '../ui/chest.ts';
 import { DecorView, type DecorState } from '../world/decorView.ts';
 import { drawDressing, mapLights } from '../world/mapDressing.ts';
+import { audio, type SfxName } from '../audio/engine.ts';
 import type { LightSource } from '../world/ambience.ts';
 
 export interface WorldData {
@@ -601,6 +602,14 @@ export class WorldScene extends Phaser.Scene {
     });
     room.onMessage(MESSAGE.notice, (n: NoticeMessage) => {
       this.game.events.emit('notice', n);
+      const sound: Partial<Record<NoticeMessage['kind'], SfxName>> = {
+        error: 'error',
+        harvest: 'harvest',
+        social: 'bell',
+        town: 'fanfare',
+      };
+      const s = sound[n.kind];
+      if (s) audio.play(s);
       if (n.kind === 'social' || n.kind === 'town') this.social.chat.system(n.text);
     });
     // 친구 농장이면 "OO의 농장"
@@ -635,6 +644,7 @@ export class WorldScene extends Phaser.Scene {
     room.onMessage(MESSAGE.fishStart, (m: FishStartMessage) => this.onFishStart(m));
     room.onMessage(MESSAGE.fishEnd, (m: FishEndMessage) => {
       this.fishing = null;
+      audio.play(m.caught ? 'catch' : 'miss');
       this.fishingUi.result(m.caught, m.itemId);
     });
     room.onMessage(MESSAGE.gatherHit, (m: GatherHitMessage) => this.onGatherHit(m));
@@ -999,6 +1009,7 @@ export class WorldScene extends Phaser.Scene {
     const before = (this.registry.get('mailUnread') as number | undefined) ?? 0;
     this.registry.set('mailUnread', unread);
     this.mailbox?.setFrame(unread > 0 ? 17 : 16);
+    if (unread > before) audio.play('bell');
     if (unread > before)
       this.game.events.emit('notice', {
         text: `편지가 ${unread}통 와 있어요. 광장 우편함에서 받아 보세요.`,
@@ -1110,6 +1121,7 @@ export class WorldScene extends Phaser.Scene {
       holding: false,
     };
     this.fishingUi.waiting(m.bait);
+    audio.play('cast');
   }
 
   /** 서버와 같은 50ms 틱으로 미니게임 진행. 누르고 뗀 틱만 기록해서 끝나면 보냄 */
@@ -1120,6 +1132,7 @@ export class WorldScene extends Phaser.Scene {
       if (performance.now() < f.biteAt) return;
       f.phase = 'play';
       f.game = createCatch(f.start);
+      audio.play('bite');
     }
     const g = f.game!;
     const holding =
@@ -1204,6 +1217,8 @@ export class WorldScene extends Phaser.Scene {
   private onGatherHit(m: GatherHitMessage) {
     const node = this.nodes.get(m.pointId);
     if (!node) return;
+    const tool = gatherKind(this.info.gather.find((p) => p.id === m.pointId)?.kind)?.tool;
+    audio.play(tool === 'axe' ? 'chop' : tool === 'pickaxe' ? 'mine' : 'rustle');
     this.tweens.add({
       targets: node.sprite,
       x: node.sprite.x + 1,

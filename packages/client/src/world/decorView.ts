@@ -1,6 +1,7 @@
 // 농장 꾸미기 그리기: 울타리(옆 울타리와 이어짐)·돌길·화분·보관 상자. 서버 상태(decor)를 그대로 따라 그림
 import Phaser from 'phaser';
 import { pop } from './effects.ts';
+import { audio } from '../audio/engine.ts';
 import {
   TILE_SIZE,
   decorGrid,
@@ -51,7 +52,10 @@ export class DecorView {
     img.setDepth(d.kind === 'stone_path' ? 0.25 : cy + 7);
     this.items.set(key, { rec: { x: d.x, y: d.y, kind: d.kind }, img });
     this.redraw(d.x, d.y);
-    if (this.live) pop(this.scene, img);
+    if (this.live) {
+      pop(this.scene, img);
+      audio.play('pop');
+    }
     this.onChange();
   }
 
