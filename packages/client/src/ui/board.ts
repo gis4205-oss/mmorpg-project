@@ -8,6 +8,7 @@ import {
   countItem,
   SKILL_NAMES,
   type RequestsMessage,
+  remainText,
   type Skill,
   type ProjectsMessage,
   type ProjectView,
@@ -141,7 +142,7 @@ export class BoardPanel {
     r.append(
       note(
         done >= q.list.length
-          ? `오늘의 부탁을 모두 들어줬어요! 게임 하루가 지나면 새 부탁이 와요.`
+          ? `오늘의 부탁을 모두 들어줬어요! 매일 오전 6시에 새 부탁이 와요 (${remainText(q.resetsAt - Date.now())} 뒤).`
           : `주민들의 오늘 부탁 (${done}/${q.list.length}). 모두 들어주면 보너스 +${q.bonus}G`,
       ),
     );
@@ -170,7 +171,11 @@ export class BoardPanel {
       row.append(itemIcon(x.itemId), label, price, acts);
       r.append(row);
     });
-    r.append(note('필요한 물건은 도감(B)에서 어디서 얻는지 볼 수 있어요.'));
+    r.append(
+      note(
+        `새 부탁까지 ${remainText(q.resetsAt - Date.now())} (매일 오전 6시). 필요한 물건은 도감(B)에서 어디서 얻는지 볼 수 있어요.`,
+      ),
+    );
   }
 
   private activeSection(p: ProjectView, d: ProjectsMessage) {

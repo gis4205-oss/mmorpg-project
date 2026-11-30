@@ -83,7 +83,7 @@ model Character {
   collection     Json?
   /// 동물 친구: { 동물 id: { hearts, fedDay } } (packages/shared/src/critters.ts)
   critters       Json?
-  /// 오늘 들어준 주민 부탁: { day, done: [번호] } (packages/shared/src/requests.ts)
+  /// 오늘의 주민 부탁: { day(매일 오전 6시 기준 날짜), list, done: [번호] } (packages/shared/src/requests.ts)
   requests       Json?
   inventory      InventorySlot[]
   gathered       GatheredPoint[]

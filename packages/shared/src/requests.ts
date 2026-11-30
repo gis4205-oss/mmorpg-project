@@ -1,4 +1,5 @@
-// 주민 부탁 (docs/GAME_DATA.md 18장): 게임 하루마다 사람마다 3개. 마을 게시판에서 물건을 내면 골드·숙련도 XP,
+// 주민 부탁 (docs/GAME_DATA.md 18장): 실제 하루(매일 오전 6시, 한국 시간에 새로)마다 사람마다 3개.
+// 마을 게시판에서 물건을 내면 골드·숙련도 XP,
 // 3개를 다 들어주면 보너스. 지금 계절에 구할 수 있는 흔한 것만 부탁함 (희귀템·도구가 필요한 것·조건이 까다로운 물고기는 빼고)
 import { MAP_IDS } from './constants.ts';
 import { RECIPES } from './crafting.ts';
@@ -11,6 +12,18 @@ import type { Skill } from './skills.ts';
 import { mapInfo } from './world/collision.ts';
 
 export const REQUESTS_PER_DAY = 3;
+/** 새 부탁이 오는 시각: 한국 시간 오전 6시 */
+export const REQUEST_RESET_HOUR = 6;
+const KST_OFFSET_MS = 9 * 3_600_000;
+const DAY_MS = 86_400_000;
+
+/** 부탁 날짜 번호: 한국 시간 오전 6시마다 1씩 (실제 시각, 게임 시계와 관계없음) */
+export const requestDay = (nowMs: number) =>
+  Math.floor((nowMs + KST_OFFSET_MS - REQUEST_RESET_HOUR * 3_600_000) / DAY_MS);
+
+/** 다음 새 부탁이 오는 시각 (ms) */
+export const nextRequestReset = (nowMs: number) =>
+  (requestDay(nowMs) + 1) * DAY_MS - KST_OFFSET_MS + REQUEST_RESET_HOUR * 3_600_000;
 /** 하루 3개를 다 들어주면 */
 export const REQUEST_BONUS_GOLD = 100;
 /** 부탁 하나 = 맞는 숙련도 XP */
@@ -120,18 +133,43 @@ export function dailyRequests(characterId: string, day: number, season: Season):
   return out;
 }
 
-/** 저장: 오늘 들어준 부탁 번호 (날이 바뀌면 새로) */
+/**
+ * 저장: 오늘(부탁 날짜)의 부탁 목록과 들어준 번호. 목록은 그날 처음 볼 때 정해서 저장
+ * (하루 사이에 게임 계절이 바뀌어도 목록이 바뀌지 않게)
+ */
 export interface RequestProgress {
   day: number;
+  list: DailyRequest[];
   done: number[];
 }
 
+const KINDS = Object.keys(REQUESTERS) as RequestKind[];
+
 export function cleanRequestProgress(raw: unknown): RequestProgress {
-  if (!raw || typeof raw !== 'object') return { day: -1, done: [] };
+  const empty: RequestProgress = { day: -1, list: [], done: [] };
+  if (!raw || typeof raw !== 'object') return empty;
   const r = raw as Partial<RequestProgress>;
   const day = typeof r.day === 'number' && Number.isInteger(r.day) ? r.day : -1;
-  const done = Array.isArray(r.done)
-    ? [...new Set(r.done.filter((i) => Number.isInteger(i) && i >= 0 && i < REQUESTS_PER_DAY))]
+  const list = Array.isArray(r.list)
+    ? r.list
+        .filter(
+          (x): x is DailyRequest =>
+            !!x &&
+            typeof x === 'object' &&
+            !!itemById(x.itemId) &&
+            Number.isInteger(x.quantity) &&
+            x.quantity > 0 &&
+            Number.isInteger(x.reward) &&
+            x.reward > 0 &&
+            KINDS.includes(x.kind),
+        )
+        .slice(0, REQUESTS_PER_DAY)
+        .map((x) => ({ ...x, from: REQUESTERS[x.kind], skill: SKILL_OF[x.kind] }))
     : [];
-  return { day, done };
+  // 목록이 없으면(예전 저장) 그날은 새로 정함
+  if (!list.length) return { ...empty, day: -1 };
+  const done = Array.isArray(r.done)
+    ? [...new Set(r.done.filter((i) => Number.isInteger(i) && i >= 0 && i < list.length))]
+    : [];
+  return { day, list, done };
 }

@@ -7,6 +7,7 @@ import {
   addItem,
   countItem,
   dailyRequests,
+  requestDay,
   emptyBag,
   emptyInventory,
   emptySkills,
@@ -37,7 +38,8 @@ describe('주민 부탁', () => {
 
   it('게시판 앞에서 부탁 3개를 들어주면 골드 + 보너스, 같은 부탁은 한 번만', async () => {
     const u = await t.makeUser('req1', { map: 'town', ...tileCenter(board) });
-    const today = dailyRequests(u.character.id, clock.today(), clock.time().season);
+    const day = requestDay(Date.now());
+    const today = dailyRequests(u.character.id, day, clock.time().season);
     let inv = emptyInventory();
     for (const r of today) inv = addItem(inv, r.itemId, r.quantity).inventory;
     await t.store.saveEconomy(
@@ -99,7 +101,8 @@ describe('주민 부탁', () => {
     await vi.waitFor(async () => {
       const eco = await t.store.loadEconomy(u.character.id);
       expect(eco.gold).toBe(total);
-      expect(eco.requests).toEqual({ day: clock.today(), done: [0, 1, 2] });
+      expect(eco.requests).toMatchObject({ day, done: [0, 1, 2] });
+      expect(eco.requests?.list.map((r) => r.itemId)).toEqual(today.map((r) => r.itemId));
     });
   });
 

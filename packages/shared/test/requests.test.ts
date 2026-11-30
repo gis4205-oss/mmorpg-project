@@ -7,6 +7,8 @@ import {
   dailyRequests,
   itemById,
   requestCandidates,
+  requestDay,
+  nextRequestReset,
 } from '../src/index.ts';
 
 describe('주민 부탁', () => {
@@ -38,10 +40,23 @@ describe('주민 부탁', () => {
     }
   });
 
-  it('저장 값 정리', () => {
-    expect(cleanRequestProgress(null)).toEqual({ day: -1, done: [] });
-    expect(cleanRequestProgress({ day: 4, done: [0, 0, 2, 9, -1, 'x'] })).toEqual({
+  it('매일 한국 시간 오전 6시에 날짜가 바뀜 (실제 시각)', () => {
+    // 2026-12-01 05:59 KST = 2026-11-30 20:59 UTC, 06:00 KST = 21:00 UTC
+    const before = Date.UTC(2026, 10, 30, 20, 59);
+    const at = Date.UTC(2026, 10, 30, 21, 0);
+    expect(requestDay(at)).toBe(requestDay(before) + 1);
+    expect(requestDay(at + 23 * 3_600_000)).toBe(requestDay(at));
+    expect(nextRequestReset(before)).toBe(at);
+    expect(nextRequestReset(at)).toBe(at + 86_400_000);
+  });
+
+  it('저장 값 정리: 목록이 없으면(예전 저장) 새로 정함, 이상한 번호는 버림', () => {
+    expect(cleanRequestProgress(null)).toEqual({ day: -1, list: [], done: [] });
+    expect(cleanRequestProgress({ day: 4, done: [0] })).toEqual({ day: -1, list: [], done: [] });
+    const list = dailyRequests('c', 4, 'spring');
+    expect(cleanRequestProgress({ day: 4, list, done: [0, 0, 2, 9, -1, 'x'] })).toEqual({
       day: 4,
+      list,
       done: [0, 2],
     });
   });

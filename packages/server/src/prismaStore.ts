@@ -280,7 +280,15 @@ export class PrismaStore implements Store {
           ...(e.wardrobe ? { wardrobe: e.wardrobe } : {}),
           ...(e.outfit !== undefined ? { outfit: e.outfit } : {}),
           ...(e.collection ? { collection: { ...e.collection } } : {}),
-          ...(e.requests ? { requests: { day: e.requests.day, done: [...e.requests.done] } } : {}),
+          ...(e.requests
+            ? {
+                requests: {
+                  day: e.requests.day,
+                  done: [...e.requests.done],
+                  list: e.requests.list.map((r) => ({ ...r })),
+                },
+              }
+            : {}),
           ...(e.critters
             ? {
                 critters: Object.fromEntries(

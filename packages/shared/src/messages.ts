@@ -282,6 +282,8 @@ export interface WardrobeMessage {
 /** 오늘의 부탁 (게임 날짜, 3개와 들어줬는지) */
 export interface RequestsMessage {
   day: number;
+  /** 다음 새 부탁이 오는 시각 (ms, 매일 오전 6시) */
+  resetsAt: number;
   list: {
     itemId: string;
     quantity: number;
