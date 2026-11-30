@@ -9,6 +9,7 @@ import { T, TILESET } from './lib/tiles.mjs';
 import { C } from './lib/palette.mjs';
 import { buildPlayerSheets } from './lib/character.mjs';
 import { buildProduceSheet } from './lib/produce.mjs';
+import { buildEdgeSheet } from './lib/mapArt.mjs';
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '../public/assets');
 const S = TILESET.size;
@@ -1142,6 +1143,8 @@ writeFileSync(join(OUT, 'player.png'), player.toPng());
 writeFileSync(join(OUT, 'player_act.png'), playerAct.toPng());
 writeFileSync(join(OUT, 'crops.png'), crops.toPng());
 writeFileSync(join(OUT, 'produce.png'), produce.toPng());
+// 맵 꾸밈: 풀 가장자리·물가·그림자·물 반짝임 → scripts/lib/mapArt.mjs
+writeFileSync(join(OUT, 'edges.png'), buildEdgeSheet().toPng());
 writeFileSync(join(OUT, 'ui.png'), ui.toPng());
 writeFileSync(join(OUT, 'emotes.png'), emotes.toPng());
 writeFileSync(join(OUT, 'props.png'), props.toPng());
@@ -1149,5 +1152,5 @@ writeFileSync(join(OUT, 'items.png'), items.toPng());
 writeFileSync(join(OUT, 'nodes.png'), nodes.toPng());
 writeFileSync(join(OUT, 'decor.png'), decor.toPng());
 console.log(
-  `tiles.png, player.png, player_act.png, crops.png (${crops.w}×${crops.h}), produce.png, ui.png, emotes.png, props.png, items.png, nodes.png, decor.png → ${OUT}`,
+  `tiles.png, player.png, player_act.png, crops.png (${crops.w}×${crops.h}), produce.png, edges.png, ui.png, emotes.png, props.png, items.png, nodes.png, decor.png → ${OUT}`,
 );

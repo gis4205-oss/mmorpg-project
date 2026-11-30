@@ -4,6 +4,7 @@ import {
   CLOSE_CODE,
   isMapId,
   INTERACT_RANGE,
+  MAP_DATA,
   MAP_LAYERS,
   MAP_NAMES,
   MESSAGE,
@@ -88,6 +89,7 @@ import { FishingUI } from '../ui/fishing.ts';
 import { CraftPanel } from '../ui/craft.ts';
 import { ChestPanel } from '../ui/chest.ts';
 import { DecorView, type DecorState } from '../world/decorView.ts';
+import { drawDressing } from '../world/mapDressing.ts';
 
 export interface WorldData {
   map: MapId;
@@ -293,7 +295,9 @@ export class WorldScene extends Phaser.Scene {
     for (const name of MAP_LAYERS) {
       if (!layerNames.includes(name)) throw new Error(`${data.map} 맵에 ${name} 레이어가 없음`);
     }
-    map.createLayer('ground', tiles);
+    map.createLayer('ground', tiles)?.setDepth(-3);
+    // 풀 가장자리·물가·그림자·물 반짝임 (바닥 위, 장식 아래)
+    drawDressing(this, MAP_DATA[data.map], TILE_SIZE);
     map.createLayer('decor', tiles);
     // collision 레이어는 그리지 않음. 충돌 계산은 @mmo/shared의 stepMove가 함
 
