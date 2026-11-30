@@ -17,6 +17,7 @@ import {
 } from '@mmo/shared';
 import './inventory.css';
 import { audio } from '../audio/engine.ts';
+import { ITEM_TABS, inItemTab, tabBar, type ItemTab } from './tabs.ts';
 
 const SHEET = {
   ui: { url: 'assets/ui.png', cols: 8, rows: 1 },
@@ -74,6 +75,9 @@ export class InventoryUI {
   private toolbar: HTMLElement;
   private bagEl: HTMLElement;
   private bagGrid: HTMLElement;
+  private bagTabs: HTMLElement;
+  /** 가방에서 고른 분류 (전체면 모두 그대로) */
+  private bagTab: ItemTab = 'all';
   private bagTitle!: HTMLElement;
   private status: HTMLElement;
   private energy = ENERGY_MAX;
@@ -96,7 +100,8 @@ export class InventoryUI {
     this.bagTitle = title;
     this.bagGrid = document.createElement('div');
     this.bagGrid.className = 'inv-grid';
-    this.bagEl.append(title, this.bagGrid);
+    this.bagTabs = document.createElement('div');
+    this.bagEl.append(title, this.bagTabs, this.bagGrid);
     this.root.append(this.bagEl, this.status, this.toolbar);
     document.body.append(this.root);
     this.render();
@@ -161,10 +166,20 @@ export class InventoryUI {
       ...Array.from({ length: TOOLBAR_SIZE }, (_, i) => this.slotEl(i, String((i + 1) % 10))),
     );
     this.bagTitle.textContent = `가방 ${this.slots.length}/${BAG_MAX}칸 (I 닫기 · 끌어서 옮기기 · 앞 10칸 = 툴바 · K 숙련도)`;
+    this.bagTabs.replaceChildren(
+      tabBar(ITEM_TABS, this.bagTab, (id) => {
+        this.bagTab = id;
+        this.render();
+      }),
+    );
     this.bagGrid.replaceChildren(
-      ...Array.from({ length: this.slots.length }, (_, i) =>
-        this.slotEl(i, i < TOOLBAR_SIZE ? String((i + 1) % 10) : ''),
-      ),
+      ...Array.from({ length: this.slots.length }, (_, i) => {
+        const el = this.slotEl(i, i < TOOLBAR_SIZE ? String((i + 1) % 10) : '');
+        // 고른 분류가 아니면 흐리게 (칸 자리는 그대로 → 끌어서 옮기기·툴바 번호가 바뀌지 않음)
+        const kind = itemById(this.slots[i]?.itemId)?.kind;
+        if (this.bagTab !== 'all' && !inItemTab(kind, this.bagTab)) el.classList.add('dim');
+        return el;
+      }),
     );
     this.onChange?.();
   }

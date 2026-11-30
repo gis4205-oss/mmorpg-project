@@ -1,6 +1,5 @@
 // 옷장 창 (O): 산 옷을 골라 입기, 머리 모양·색은 자유. 실제 판정은 서버 (shared/src/outfit.ts)
 import {
-  CLOTH_COLORS,
   HAIR_COLORS,
   HAIR_STYLES,
   HAIR_STYLE_LABEL,
@@ -13,6 +12,7 @@ import {
   type WardrobeMessage,
 } from '@mmo/shared';
 import { drawOutfit } from '../art/character.ts';
+import { outfitIcon } from '../art/outfitIcons.ts';
 import './wardrobe.css';
 
 /** 옷 한 벌 미리보기: 아래·왼쪽·오른쪽·위를 보고 서 있는 모습 (4배) */
@@ -34,7 +34,7 @@ export function outfitPreview(o: Outfit, canvas = document.createElement('canvas
   return canvas;
 }
 
-/** 옷 색 견본 (아이콘 대신) */
+/** 색 견본 (머리 색) */
 export function swatch(color: string) {
   const s = document.createElement('span');
   s.className = 'outfit-swatch';
@@ -130,7 +130,7 @@ export class WardrobePanel {
         .filter((i) => i.slot === slot)
         .map((i) => ({
           label: i.name,
-          color: CLOTH_COLORS[i.color].base,
+          item: i,
           on:
             slot === 'top'
               ? o.top === i.kind && o.topColor === i.color
@@ -192,13 +192,16 @@ function section(text: string) {
   return el('div', 'trade-section', text);
 }
 
-function options(list: { label: string; color?: string; on: boolean; act: () => void }[]) {
+function options(
+  list: { label: string; color?: string; item?: OutfitItem; on: boolean; act: () => void }[],
+) {
   const wrap = el('div', 'wardrobe-options');
   for (const o of list) {
     const b = btn('', o.act);
     b.className = o.on ? 'wardrobe-option on' : 'wardrobe-option';
     b.setAttribute('aria-pressed', String(o.on));
-    if (o.color) b.append(swatch(o.color));
+    if (o.item) b.append(outfitIcon(o.item, 24));
+    else if (o.color) b.append(swatch(o.color));
     b.append(document.createTextNode(o.label));
     wrap.append(b);
   }

@@ -24,13 +24,32 @@ import {
   lockedSeeds,
   shopStock,
   type Season,
-  CLOTH_COLORS,
   outfitStock,
 } from '@mmo/shared';
 import { itemIcon, type InventoryUI } from './inventory.ts';
-import { swatch } from './wardrobe.ts';
+import { outfitIcon } from '../art/outfitIcons.ts';
+import { tabBar, type Tab } from './tabs.ts';
 
 export type TradeMode = 'shop' | 'bin' | 'merchant';
+
+/** 잡화점 분류 */
+type ShopTab = 'all' | 'buy' | 'outfit' | 'upgrade' | 'bag' | 'sell';
+const SHOP_TABS: readonly Tab<ShopTab>[] = [
+  { id: 'all', label: '전체' },
+  { id: 'buy', label: '씨앗·도구' },
+  { id: 'outfit', label: '옷' },
+  { id: 'upgrade', label: '업그레이드' },
+  { id: 'bag', label: '가방' },
+  { id: 'sell', label: '팔기' },
+];
+/** 떠돌이 상인 분류 */
+type MerchantTab = 'all' | MerchantSection;
+const MERCHANT_TABS: readonly Tab<MerchantTab>[] = [
+  { id: 'all', label: '전체' },
+  { id: 'rare', label: '희귀 씨앗' },
+  { id: 'decor', label: '한정 꾸미기' },
+  { id: 'seed', label: '할인 씨앗' },
+];
 
 export interface TradeActions {
   buy(itemId: string, quantity: number, merchant: boolean): void;
@@ -50,6 +69,8 @@ export class TradePanel {
   private season: Season = 'spring';
   /** 떠돌이 상인 목록용 (이번 주 한정 꾸미기) */
   private time: GameTime | null = null;
+  /** 고른 분류 (창을 새로 열면 전체) */
+  private tab: string = 'all';
 
   constructor(
     private inv: InventoryUI,
@@ -67,6 +88,7 @@ export class TradePanel {
 
   open(mode: TradeMode, time: GameTime) {
     const season = time.season;
+    if (mode !== this.mode) this.tab = 'all';
     this.time = time;
     this.mode = mode;
     this.season = season;
@@ -89,12 +111,13 @@ export class TradePanel {
     const owned = this.wardrobe();
     for (const o of outfitStock(this.season)) {
       const have = owned.includes(o.id);
-      const el = row('', o.name, `${o.price.toLocaleString()}G`, [
+      const el = row(o.id, o.name, `${o.price.toLocaleString()}G`, [
         have
           ? button('가지고 있음', () => {}, true)
           : button('사기', () => this.actions.buyOutfit(o.id), this.inv.gold < o.price),
       ]);
-      el.firstElementChild?.replaceWith(swatch(CLOTH_COLORS[o.color].base));
+      // 아이템 아이콘 자리에 옷 모양 그림
+      el.querySelector('.item-icon')?.replaceWith(outfitIcon(o));
       r.append(el);
     }
   }
@@ -155,6 +178,7 @@ export class TradePanel {
       seed: '이번 계절 씨앗 (20% 할인)',
     };
     for (const sec of ['rare', 'decor', 'seed'] as const) {
+      if (this.tab !== 'all' && this.tab !== sec) continue;
       const list = offers.filter((o) => o.section === sec);
       if (list.length === 0) continue;
       r.append(section(titles[sec]));
@@ -236,19 +260,31 @@ export class TradePanel {
     head.append(title, gold, x);
     r.append(head);
 
-    if (this.mode === 'merchant' && this.time) return this.renderMerchant(r, this.time);
-    if (this.mode === 'shop') {
-      r.append(section('이번 계절 씨앗 · 도구'));
-      for (const item of shopStock(this.season, this.skills()?.farming ?? 0)) {
-        r.append(this.buyRow(item, item.buyPrice ?? 0, `${item.buyPrice ?? 0}G`, false));
-      }
-      for (const item of lockedSeeds(this.season, this.skills()?.farming ?? 0)) {
-        r.append(row(item.id, item.name, `농사 Lv${PREMIUM_FARMING_LEVEL}부터`, []));
-      }
-      this.renderOutfits(r);
-      this.renderUpgrades(r);
-      this.renderBag(r);
+    const pickTab = (id: string) => {
+      this.tab = id;
+      this.render();
+    };
+    if (this.mode === 'merchant' && this.time) {
+      r.append(tabBar(MERCHANT_TABS, this.tab as MerchantTab, pickTab));
+      return this.renderMerchant(r, this.time);
     }
+    const show = (t: ShopTab) => this.mode !== 'shop' || this.tab === 'all' || this.tab === t;
+    if (this.mode === 'shop') {
+      r.append(tabBar(SHOP_TABS, this.tab as ShopTab, pickTab));
+      if (show('buy')) {
+        r.append(section('이번 계절 씨앗 · 도구'));
+        for (const item of shopStock(this.season, this.skills()?.farming ?? 0)) {
+          r.append(this.buyRow(item, item.buyPrice ?? 0, `${item.buyPrice ?? 0}G`, false));
+        }
+        for (const item of lockedSeeds(this.season, this.skills()?.farming ?? 0)) {
+          r.append(row(item.id, item.name, `농사 Lv${PREMIUM_FARMING_LEVEL}부터`, []));
+        }
+      }
+      if (show('outfit')) this.renderOutfits(r);
+      if (show('upgrade')) this.renderUpgrades(r);
+      if (show('bag')) this.renderBag(r);
+    }
+    if (!show('sell')) return;
 
     r.append(section(this.mode === 'shop' ? '팔기 (바로 골드)' : '넣기 (내일 아침 06:00에 골드)'));
     const sellable = this.inv.slots
