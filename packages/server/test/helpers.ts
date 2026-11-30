@@ -8,7 +8,7 @@ export const TEST_SECRET = 'test-secret-that-is-long-enough-for-hs256!';
 
 export async function bootTestServer(port: number, overrides: Partial<AppOptions> = {}) {
   const store = new MemoryStore();
-  const { server, tokens, sessions, board } = createGameServer({
+  const { server, tokens, sessions, board, events } = createGameServer({
     worldEpochMs: Date.now(),
     dbStatus: () => 'unavailable',
     store,
@@ -53,6 +53,7 @@ export async function bootTestServer(port: number, overrides: Partial<AppOptions
     tokens,
     sessions,
     board,
+    events,
     makeUser,
     url: `http://localhost:${port}`,
   };

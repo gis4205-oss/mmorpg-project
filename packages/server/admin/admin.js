@@ -267,6 +267,7 @@ const TABS = [
   ['world', '월드', renderWorld],
   ['log', '운영 기록', renderLog],
   ['feedback', '의견함', renderFeedback],
+  ['events', '이벤트', renderEvents],
   ['items', '아이템 도감', renderItems],
   ['commands', '명령어 안내', renderCommands],
 ];
@@ -978,6 +979,172 @@ function itemIconEl(sheets, icon, size = 32) {
   box.style.backgroundSize = `${s.cols * size}px ${s.rows * size}px`;
   box.style.backgroundPosition = `-${col * size}px -${row * size}px`;
   return box;
+}
+
+// ── 이벤트 (행운·XP 배수) ─────────────────────────────
+
+const EVENT_STATUS = {
+  active: '진행 중',
+  scheduled: '예정',
+  done: '끝남',
+  ended: '일찍 끝냄',
+};
+
+/** datetime-local 입력값 (지금 시각 기준) */
+function localInput(ms) {
+  const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60_000);
+  return d.toISOString().slice(0, 16);
+}
+
+function renderEvents(view) {
+  const box = el('div', {}, '불러오는 중…');
+  const reason = el('input', {
+    type: 'text',
+    maxlength: '200',
+    placeholder: '예: 주말 플레이테스트',
+    size: '30',
+  });
+  const name = el('input', {
+    type: 'text',
+    maxlength: '30',
+    placeholder: '예: 주말 행운 축제',
+    size: '24',
+  });
+  const luck = select(
+    [
+      ['행운 그대로 (×1)', '1'],
+      ['행운 ×1.5', '1.5'],
+      ['행운 ×2', '2'],
+      ['행운 ×3', '3'],
+      ['행운 ×5', '5'],
+    ],
+    {},
+  );
+  luck.value = '2';
+  const xp = select(
+    [
+      ['XP 그대로 (×1)', '1'],
+      ['XP ×1.5', '1.5'],
+      ['XP ×2', '2'],
+      ['XP ×3', '3'],
+    ],
+    {},
+  );
+  const now = Date.now();
+  const start = el('input', { type: 'datetime-local', value: localInput(now) });
+  const end = el('input', { type: 'datetime-local', value: localInput(now + 2 * 86_400_000) });
+  const startBtn = el('button', { type: 'button' }, '이벤트 만들기');
+  const list = el('div', {});
+
+  const load = async () => {
+    try {
+      const { events } = await api('/api/admin/events');
+      clear(list);
+      if (!events.length) {
+        list.append(el('p', { class: 'muted' }, '아직 이벤트가 없어요.'));
+        return;
+      }
+      const body = el('tbody');
+      for (const e of events) {
+        const endBtn = el('button', { type: 'button', class: 'danger' }, '지금 끝내기');
+        endBtn.addEventListener('click', async () => {
+          if (
+            await sendAction(
+              endBtn,
+              { action: 'eventEnd', id: e.id },
+              reason.value,
+              `이벤트 "${e.name}"을(를) 지금 끝낼까요?`,
+            )
+          )
+            load();
+        });
+        const live = e.status === 'active' || e.status === 'scheduled';
+        body.append(
+          el(
+            'tr',
+            { 'data-status': e.status },
+            el('td', {}, el('strong', {}, e.name)),
+            el('td', {}, e.effect),
+            el('td', {}, new Date(e.startsAt).toLocaleString('ko-KR')),
+            el('td', {}, new Date(e.endedAt ?? e.endsAt).toLocaleString('ko-KR')),
+            el('td', {}, el('span', { class: `ev-status ev-${e.status}` }, EVENT_STATUS[e.status])),
+            el('td', {}, live ? endBtn : ''),
+          ),
+        );
+      }
+      list.append(
+        el(
+          'div',
+          { class: 'table-wrap' },
+          el(
+            'table',
+            {},
+            el(
+              'thead',
+              {},
+              el(
+                'tr',
+                {},
+                ['이름', '효과', '시작', '끝', '상태', ''].map((h) => el('th', {}, h)),
+              ),
+            ),
+            body,
+          ),
+        ),
+      );
+    } catch (err) {
+      loadError(list, err);
+    }
+  };
+
+  startBtn.addEventListener('click', async () => {
+    const startsAt = new Date(start.value).getTime();
+    const endsAt = new Date(end.value).getTime();
+    const request = {
+      action: 'eventStart',
+      name: name.value.trim(),
+      luck: Number(luck.value),
+      xp: Number(xp.value),
+      startsAt,
+      endsAt,
+    };
+    const what = [
+      luck.value !== '1' ? `행운 ×${luck.value}` : '',
+      xp.value !== '1' ? `XP ×${xp.value}` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    if (
+      await sendAction(
+        startBtn,
+        request,
+        reason.value,
+        `이벤트 "${request.name}" (${what || '효과 없음'})\n${new Date(startsAt).toLocaleString('ko-KR')} ~ ${new Date(endsAt).toLocaleString('ko-KR')}\n만들까요? 시작하면 모두에게 알림이 가요.`,
+      )
+    )
+      load();
+  });
+
+  clear(box);
+  box.append(
+    el(
+      'div',
+      { class: 'card' },
+      el('h2', {}, '새 이벤트'),
+      el(
+        'p',
+        { class: 'muted' },
+        '기간 동안 희귀·진귀·전설이 나올 확률(행운 굴림)과 숙련도 XP를 몇 배로 올려요. 기간이 겹치면 가장 큰 배수만 써요. 시작할 때 접속한 모두에게 알림이 가고, 게임 화면 위에 남은 시간이 보여요.',
+      ),
+      el('div', { class: 'row' }, el('span', { class: 'label' }, '이름'), name),
+      el('div', { class: 'row' }, el('span', { class: 'label' }, '효과'), luck, xp),
+      el('div', { class: 'row' }, el('span', { class: 'label' }, '기간'), start, '~', end),
+      el('div', { class: 'row' }, el('span', { class: 'label' }, '이유'), reason, startBtn),
+    ),
+    el('div', { class: 'card' }, el('h2', {}, '이벤트 목록'), list),
+  );
+  view.append(box);
+  load();
 }
 
 function renderItems(view) {

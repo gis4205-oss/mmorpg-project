@@ -153,6 +153,7 @@ import {
   RARE_SPAWNS,
   DIG_SPOTS,
   type CrittersMessage,
+  type EventMessage,
   FEED_XP,
   critterById,
   crittersOn,
@@ -230,6 +231,7 @@ import {
 import type { TokenClaims, TokenService } from '../auth/token.ts';
 import type { SessionRegistry } from '../sessions.ts';
 import type { SocialHub } from '../social.ts';
+import type { EventBoard } from '../events.ts';
 import type { TownBoard } from '../townBoard.ts';
 import type { FarmEvents } from '../farms.ts';
 import type {
@@ -342,6 +344,8 @@ export interface ServerContext {
   clock: WorldClock;
   social: SocialHub;
   board: TownBoard;
+  /** 운영자 이벤트 (행운·XP 배수) */
+  events: EventBoard;
   farms: FarmEvents;
   /** 0~1 난수 (채집 확률). 테스트에서 고정 */
   rand: () => number;
@@ -570,6 +574,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onLive(MESSAGE.wardrobe, (client) => {
         const sim = this.sims.get(client.sessionId);
         if (sim) client.send(MESSAGE.wardrobe, this.wardrobeOf(sim) satisfies WardrobeMessage);
+      });
+      // 운영자 이벤트: 화면 준비가 끝나면 요청 (시작·끝은 EventBoard가 모두에게 보냄)
+      this.onLive(MESSAGE.event, (client) => {
+        client.send(MESSAGE.event, ctx.events.message() satisfies EventMessage);
       });
       this.onLive(MESSAGE.critters, (client) => {
         const sim = this.sims.get(client.sessionId);
@@ -2782,7 +2790,13 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
      * 진귀는 이 맵에, 전설은 서버 전체에 알림 (자랑)
      */
     private grantLuck(sim: Sim, source: LuckSource, skill: 'foraging' | 'fishing'): number[] {
-      const r = rollLuck(mapId, source, ctx.rand, luckLevel(sim.eco.skills, skill));
+      const r = rollLuck(
+        mapId,
+        source,
+        ctx.rand,
+        luckLevel(sim.eco.skills, skill),
+        ctx.events.boost().luck,
+      );
       if (!r) return [];
       const name = itemById(r.itemId)?.name ?? r.itemId;
       const label = GRADE_LABEL[r.grade];
@@ -2909,6 +2923,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     /** 숙련도 XP. 레벨이 오르면 알림 (보상은 바로 적용: 상점 목록·확률 등은 XP로 계산) */
     private gainXp(sim: Sim, skill: Skill, amount: number, markDirty = true) {
       if (amount <= 0) return;
+      // 운영자 이벤트: 숙련도 XP 배수
+      amount = Math.round(amount * ctx.events.boost().xp);
       const r = addXp(sim.eco.skills, skill, amount);
       sim.eco.skills = r.xp;
       if (markDirty) sim.ecoDirty = true;

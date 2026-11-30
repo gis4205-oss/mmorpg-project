@@ -9,6 +9,9 @@ import {
   toGameTime,
   type NoticeMessage,
   type Weather,
+  multText,
+  remainText,
+  type EventMessage,
 } from '@mmo/shared';
 import type { NetStatus } from '../network.ts';
 import type { WorldScene, WorldStatus } from './WorldScene.ts';
@@ -124,6 +127,23 @@ export class HudScene extends Phaser.Scene {
       if (net.db === 'unavailable') line += ' · DB 연결 안 됨';
     }
     parts.push(line);
+    // 운영자 이벤트 (행운·XP 배수): "✦ 주말 행운 축제 · 행운 ×2 · 남은 1일 3시간"
+    const ev = this.registry.get('event') as EventMessage | undefined;
+    // 이벤트 시각은 실제 시각 (게임 시계는 운영자가 앞당길 수 있어서 쓰지 않음)
+    const serverNow = Date.now();
+    for (const e of ev?.events ?? [])
+      if (e.endsAt > serverNow) {
+        // 휴대폰 폭에 맞게 두 줄: 이름·남은 시간 / 효과
+        parts.push(`✦ ${e.name} · 남은 ${remainText(e.endsAt - serverNow)}`);
+        parts.push(
+          `   ${[
+            e.luck > 1 ? `행운 ${multText(e.luck)}` : '',
+            e.xp > 1 ? `XP ${multText(e.xp)}` : '',
+          ]
+            .filter(Boolean)
+            .join(' · ')}`,
+        );
+      }
     this.lines.setText(parts).setColor(status.color);
     if (world && world.weather in UI) {
       this.weatherIcon.setFrame(UI[world.weather as Weather]).setVisible(true);

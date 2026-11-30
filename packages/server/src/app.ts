@@ -7,6 +7,7 @@ import { TokenService } from './auth/token.ts';
 import { createMapRoom } from './rooms/MapRoom.ts';
 import { SessionRegistry } from './sessions.ts';
 import { SocialHub } from './social.ts';
+import { EventBoard } from './events.ts';
 import { TownBoard } from './townBoard.ts';
 import { FarmEvents } from './farms.ts';
 import type { Store } from './store.ts';
@@ -72,6 +73,7 @@ export function createGameServer(options: AppOptions) {
     signup: options.signupLimiter ?? defaultSignupLimiter(),
     behindProxy: options.trustCloudflare ?? false,
   });
+  const events = new EventBoard(options.store, social);
   const adminHub = new AdminHub();
   const adminService = new AdminService({
     store: options.store,
@@ -79,6 +81,7 @@ export function createGameServer(options: AppOptions) {
     social,
     board,
     clock,
+    events,
   });
   const ctx = {
     clock,
@@ -89,6 +92,7 @@ export function createGameServer(options: AppOptions) {
     sessions,
     social,
     board,
+    events,
     farms: new FarmEvents(),
     rand: options.rand ?? Math.random,
     saveIntervalMs: options.saveIntervalMs,
@@ -136,5 +140,5 @@ export function createGameServer(options: AppOptions) {
       app.use('/api', apiRouter({ store: options.store, tokens, guard }));
     },
   });
-  return { server, tokens, sessions, clock, social, board, adminHub, adminService };
+  return { server, tokens, sessions, clock, social, board, events, adminHub, adminService };
 }
