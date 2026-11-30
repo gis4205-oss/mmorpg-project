@@ -131,10 +131,6 @@ body.touch .feedback-panel {
   .touch-root {
     --touch-bottom: 12px;
   }
-  body.touch .chat-root {
-    left: 140px;
-    width: min(300px, calc(100% - 300px));
-  }
   /* 툴바가 조이스틱·버튼 사이에 들어가게 칸을 줄임 (667px 폭 폰에서도) */
   body.touch .inv-toolbar {
     grid-template-columns: repeat(10, 34px);
@@ -145,9 +141,57 @@ body.touch .feedback-panel {
   }
 }
 
-/* 휴대폰 세로: 상점 같은 창이 아래 조작 버튼을 가리지 않게 */
+/* 휴대폰 세로: 상점 같은 창이 아래 조작 버튼(아래 270px)을 가리지 않게 */
 body.touch .trade-panel {
-  max-height: calc(100% - var(--touch-bottom, 270px) - 80px);
+  /* 노치·상태 막대가 있는 기기에서도 닫기 단추가 가려지지 않게 (안전 영역만큼 아래로) */
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  max-height: calc(100% - 350px);
+  min-height: 0;
+}
+
+/* 휴대폰 가로: 아래 버튼이 양옆에 있으니 창은 화면 높이만큼 (넘치면 스크롤) */
+@media (max-height: 520px) {
+  body.touch .trade-panel {
+    top: calc(8px + env(safe-area-inset-top, 0px));
+    max-height: calc(100% - 16px - env(safe-area-inset-top, 0px));
+  }
+}
+
+/* 채팅 펼치기 단추: 휴대폰 가로 화면에서만 */
+:root .chat-toggle {
+  display: none;
+}
+
+@media (max-height: 520px) {
+  /* 채팅은 접어 두고(캐릭터를 가리지 않게) 위쪽 가운데 단추로 펼침 */
+  :root body.touch .chat-toggle {
+    display: block;
+    position: fixed;
+    top: 8px;
+    left: calc(50% + 64px);
+    z-index: 4;
+    font-family: var(--pixel-font);
+    font-size: 12px;
+    line-height: 1.2;
+    padding: 4px 10px;
+    color: var(--ink);
+    background: var(--paper-hi);
+    border: 2px solid var(--ink);
+  }
+  :root body.touch .chat-toggle.unread::after {
+    content: ' •';
+    color: var(--bad);
+  }
+  body.touch:not(.chat-open) .chat-root {
+    display: none;
+  }
+  body.touch .chat-root {
+    top: 44px;
+    bottom: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(380px, calc(100% - 300px));
+  }
 }
 
 /* 손가락으로 누르기 쉬운 크기 */
