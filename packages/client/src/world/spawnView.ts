@@ -1,7 +1,16 @@
 // 함께 채집물 그리기 (shared/src/spawns.ts): 반짝이는 자리(빛무리)·땅 파기 자리(들썩이는 흙) + 큰 나무·바위·수정과 체력 막대
 import type Phaser from 'phaser';
 import { PIXEL_FONT } from '../ui/theme.ts';
-import { GIANTS, TILE_SIZE, critterById, type GiantDef, type MapId } from '@mmo/shared';
+import { ensureOutfit, idle, walkKey, type Dir } from '../art/outfitSprites.ts';
+import {
+  GIANTS,
+  TILE_SIZE,
+  critterById,
+  encodeOutfit,
+  residentById,
+  type GiantDef,
+  type MapId,
+} from '@mmo/shared';
 
 /** 서버 상태 (MapRoom의 Spawn) */
 export interface SpawnState {
@@ -28,7 +37,11 @@ export interface SpawnTarget {
 interface Shown {
   state: SpawnState;
   /** 희귀: 아이템 그림, 큰 것: giants.png */
-  img: Phaser.GameObjects.Image;
+  img: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite;
+  /** 주민 이름표 */
+  label?: Phaser.GameObjects.Text;
+  /** 주민 옷 코드 (걷기 애니메이션) */
+  skin?: string;
   sparkle?: Phaser.GameObjects.Image;
   bar?: Phaser.GameObjects.Graphics;
 }
@@ -85,6 +98,28 @@ export class SpawnView {
       });
       this.shown.set(id, { state: s, img, sparkle });
       if (this.picked.has(id)) this.hide(id);
+    } else if (s.kind === 'resident') {
+      // 주민 (residents.ts): 자기 옷을 입은 사람, 이름표, 걸을 때 걷기 애니메이션
+      const def = residentById(s.item);
+      const skin = ensureOutfit(this.scene, encodeOutfit(def!.outfit));
+      const stand = idle(skin, 'down');
+      const img = this.scene.add
+        .sprite(cx, cy + TILE_SIZE / 2, stand.key, stand.frame)
+        .setOrigin(0.5, 1)
+        .setDepth(cy + TILE_SIZE / 2);
+      const label = this.scene.add
+        .text(cx, cy - 10, def?.name ?? '', {
+          fontFamily: 'sans-serif',
+          fontSize: '7px',
+          fontStyle: 'bold',
+          color: '#c8f0a0',
+          stroke: '#1b2430',
+          strokeThickness: 2.5,
+          resolution: 4,
+        })
+        .setOrigin(0.5, 1)
+        .setDepth(100000);
+      this.shown.set(id, { state: s, img, label, skin });
     } else if (s.kind === 'critter') {
       // 친해지기 동물: 서 있다가 움직일 때 깡충 (critters.png 줄 = frame, 열 1 = 깡충)
       const row = critterById(s.item)?.frame ?? 0;
@@ -133,6 +168,8 @@ export class SpawnView {
     const dx = s.x - it.state.x;
     it.state = { ...s };
     if (moved && s.kind === 'critter') return this.hop(it, dx);
+    if (moved && s.kind === 'resident')
+      return this.walk(it, dx, s.y - (it.img.y - TILE_SIZE) / TILE_SIZE);
     this.drawBar(id);
     // 맞으면 살짝 흔들림
     if (hit)
@@ -160,6 +197,57 @@ export class SpawnView {
       duration: 260,
       onUpdate: () => it.img.setDepth(it.img.y),
       onComplete: () => it.img.setFrame(row * 2),
+    });
+  }
+
+  /** 주민이 한 칸 걸음 (방향에 맞는 걷기 애니메이션, 다 오면 서 있기) */
+  private walk(it: Shown, dx: number, dy: number) {
+    const spr = it.img as Phaser.GameObjects.Sprite;
+    const dir: Dir = dx > 0 ? 'right' : dx < 0 ? 'left' : dy < 0 ? 'up' : 'down';
+    const x = it.state.x * TILE_SIZE + TILE_SIZE / 2;
+    const y = it.state.y * TILE_SIZE + TILE_SIZE;
+    if (it.skin) spr.anims.play(walkKey(it.skin, dir), true);
+    this.scene.tweens.killTweensOf(spr);
+    this.scene.tweens.add({
+      targets: spr,
+      x,
+      y,
+      duration: 420,
+      onUpdate: () => {
+        spr.setDepth(spr.y);
+        it.label?.setPosition(spr.x, spr.y - 18);
+      },
+      onComplete: () => {
+        if (!it.skin) return;
+        spr.anims.stop();
+        const stand = idle(it.skin, dir);
+        spr.setTexture(stand.key, stand.frame);
+      },
+    });
+  }
+
+  /** 주민이 한 말 (머리 위 말풍선, 몇 초 뒤 사라짐) */
+  say(id: string, text: string) {
+    const it = this.shown.get(id);
+    if (!it) return;
+    const t = this.scene.add
+      .text(it.img.x, it.img.y - 28, text, {
+        fontFamily: 'sans-serif',
+        fontSize: '6px',
+        color: '#2b2233',
+        backgroundColor: '#fffaf0',
+        padding: { x: 3, y: 2 },
+        wordWrap: { width: 110, useAdvancedWrap: true },
+        resolution: 4,
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(200001);
+    this.scene.tweens.add({
+      targets: t,
+      alpha: 0,
+      delay: 4500,
+      duration: 400,
+      onComplete: () => t.destroy(),
     });
   }
 
@@ -192,6 +280,7 @@ export class SpawnView {
     if (!it) return;
     this.scene.tweens.killTweensOf([it.img, ...(it.sparkle ? [it.sparkle] : [])]);
     it.img.destroy();
+    it.label?.destroy();
     it.sparkle?.destroy();
     it.bar?.destroy();
     this.shown.delete(id);
@@ -207,6 +296,7 @@ export class SpawnView {
     const it = this.shown.get(id);
     if (!it) return;
     it.img.setVisible(false);
+    it.label?.setVisible(false);
     it.sparkle?.setVisible(false);
   }
 
@@ -239,9 +329,11 @@ export class SpawnView {
           ? '반짝이는 자리'
           : it.state.kind === 'dig'
             ? '땅 파기 자리'
-            : it.state.kind === 'critter'
-              ? (critterById(it.state.item)?.name ?? '')
-              : (this.giantDef?.name ?? '');
+            : it.state.kind === 'resident'
+              ? (residentById(it.state.item)?.name ?? '')
+              : it.state.kind === 'critter'
+                ? (critterById(it.state.item)?.name ?? '')
+                : (this.giantDef?.name ?? '');
       if (!best || d < best.d)
         best = {
           id,

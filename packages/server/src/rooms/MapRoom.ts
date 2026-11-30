@@ -154,6 +154,18 @@ import {
   DIG_SPOTS,
   type CrittersMessage,
   type RequestsMessage,
+  type ResidentsMessage,
+  type Weather,
+  type ResidentTalkMessage,
+  RESIDENTS,
+  REQUEST_POINTS,
+  TALK_POINTS,
+  addPoints,
+  giftDue,
+  residentById,
+  residentHearts,
+  residentLine,
+  residentOfKind,
   type RequestTurnInMessage,
   REQUEST_BONUS_GOLD,
   REQUEST_XP,
@@ -532,9 +544,16 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.state.day = clock.today();
       this.state.weather = clock.weather(this.state.day);
       // 함께 채집물: 1초마다 사라짐·다시 나타남·큰 나무 체력 회복
-      if (RARE_SPAWNS[mapId] || GIANTS[mapId] || DIG_SPOTS[mapId] || crittersOn(mapId).length) {
+      if (
+        RARE_SPAWNS[mapId] ||
+        GIANTS[mapId] ||
+        DIG_SPOTS[mapId] ||
+        crittersOn(mapId).length ||
+        mapId === 'town'
+      ) {
         for (const c of crittersOn(mapId))
           for (let i = 0; i < c.count; i++) this.spawnCritter(c.id);
+        if (mapId === 'town') for (const r of RESIDENTS) this.spawnCritter(r.id, 'resident');
         for (let i = 0; i < (RARE_SPAWNS[mapId]?.count ?? 0); i++) this.spawnRare('rare');
         for (let i = 0; i < (DIG_SPOTS[mapId]?.count ?? 0); i++) this.spawnRare('dig');
         this.spawnGiant();
@@ -585,6 +604,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 운영자 이벤트: 화면 준비가 끝나면 요청 (시작·끝은 EventBoard가 모두에게 보냄)
       this.onLive(MESSAGE.event, (client) => {
         client.send(MESSAGE.event, ctx.events.message() satisfies EventMessage);
+      });
+      this.onLive(MESSAGE.residents, (client) => {
+        const sim = this.sims.get(client.sessionId);
+        if (sim) this.sendResidents(sim);
       });
       this.onLive(MESSAGE.requests, (client) => {
         const sim = this.sims.get(client.sessionId);
@@ -2552,11 +2575,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     }
 
     /** 친해지기 동물 하나 (item = 동물 id) */
-    private spawnCritter(critterId: string) {
+    private spawnCritter(critterId: string, kind: 'critter' | 'resident' = 'critter') {
       const spot = pickSpot(mapId, this.spawnTaken(), ctx.rand);
       if (!spot) return;
       const s = new Spawn();
-      s.kind = 'critter';
+      s.kind = kind;
       s.item = critterId;
       s.x = spot.x;
       s.y = spot.y;
@@ -2654,6 +2677,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (spawn.kind === 'rare') this.pickRare(sim, m.id, spawn);
       else if (spawn.kind === 'dig') this.dig(sim, player, m.slot, m.id);
       else if (spawn.kind === 'critter') this.feedCritter(sim, m.slot, m.id, spawn);
+      else if (spawn.kind === 'resident') this.talkResident(sim, m.id, spawn);
       else this.hitGiant(sim, player, m.slot, m.id);
     }
 
@@ -2764,6 +2788,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       ];
       this.gainXp(sim, r.skill, REQUEST_XP, false);
       this.notice(client, `${r.from}: 고마워요! +${r.reward}G`, 'harvest');
+      const friend = residentOfKind(r.kind);
+      if (friend) this.addResidentPoints(sim, friend.id, REQUEST_POINTS);
       if (progress.done.length >= list.length) {
         sim.eco.gold += REQUEST_BONUS_GOLD;
         logs.push({
@@ -2785,6 +2811,74 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         collect: false,
       });
       this.sendRequests(sim);
+    }
+
+    // ── 주민과 친해지기 (shared/src/residents.ts) ──────────
+
+    private sendResidents(sim: Sim) {
+      sim.client.send(MESSAGE.residents, {
+        bonds: { ...(sim.eco.residents ?? {}) },
+        day: requestDay(Date.now()),
+      } satisfies ResidentsMessage);
+    }
+
+    /** 친밀도를 더하고, 하트가 오르면 알림 (선물은 다음에 말을 걸 때) */
+    private addResidentPoints(sim: Sim, residentId: string, n: number) {
+      const def = residentById(residentId);
+      if (!def) return;
+      const bonds = (sim.eco.residents ??= {});
+      const before = residentHearts(bonds[residentId]?.points ?? 0);
+      bonds[residentId] = addPoints(bonds[residentId], n);
+      const after = residentHearts(bonds[residentId].points);
+      sim.ecoDirty = true;
+      if (after > before)
+        this.notice(
+          sim.client,
+          `${def.name}와 더 친해졌어요! ${'♥'.repeat(after)} — 말을 걸면 선물이 있대요`,
+          'town',
+        );
+      this.sendResidents(sim);
+    }
+
+    /** 주민에게 말 걸기: 그날의 말 + 하루 한 번 친밀도, 하트가 올랐으면 선물 */
+    private talkResident(sim: Sim, id: string, spawn: Spawn) {
+      const def = residentById(spawn.item);
+      if (!def) return;
+      const day = requestDay(Date.now());
+      const bonds = (sim.eco.residents ??= {});
+      const line = residentLine(
+        def,
+        bonds[def.id],
+        day,
+        clock.time().season,
+        this.state.weather as Weather,
+      );
+      sim.client.send(MESSAGE.residentTalk, {
+        id,
+        text: `${def.name}: ${line}`,
+      } satisfies ResidentTalkMessage);
+      if ((bonds[def.id]?.talkDay ?? -1) !== day) {
+        this.addResidentPoints(sim, def.id, TALK_POINTS);
+        bonds[def.id] = { ...bonds[def.id]!, talkDay: day };
+        sim.ecoDirty = true;
+      }
+      const gift = giftDue(def, bonds[def.id]!);
+      if (gift) {
+        const added = addItem(sim.eco.inventory, gift.itemId, gift.quantity);
+        const name = itemById(gift.itemId)?.name ?? gift.itemId;
+        if (!added.ok)
+          return this.notice(
+            sim.client,
+            `${def.name}가 ${name}을(를) 주려고 해요. 가방을 비우고 다시 말을 걸어 주세요.`,
+            'error',
+          );
+        sim.eco.inventory = added.inventory;
+        bonds[def.id] = { ...bonds[def.id]!, gifted: bonds[def.id]!.gifted + 1 };
+        this.notice(sim.client, `${def.name}가 선물을 줬어요: ${name} ×${gift.quantity}`, 'town');
+        void this.queueEconomySave(sim, []);
+        this.sendUpdate(sim, { slots: added.changed });
+      }
+      this.sendResidents(sim);
     }
 
     private sendCritters(sim: Sim, fed?: string) {

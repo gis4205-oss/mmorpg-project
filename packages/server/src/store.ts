@@ -11,6 +11,7 @@ import {
   type Collection,
   type CritterBonds,
   type RequestProgress,
+  type ResidentBonds,
   type MapId,
   type SkillXp,
 } from '@mmo/shared';
@@ -159,6 +160,8 @@ export interface Economy {
   critters?: CritterBonds;
   /** 주민 부탁 진행 (requests.ts). 없으면 저장하지 않음 */
   requests?: RequestProgress;
+  /** 주민 친밀도 (residents.ts). 없으면 저장하지 않음 */
+  residents?: ResidentBonds;
 }
 
 /** 새 캐릭터의 경제 */
