@@ -1,0 +1,56 @@
+/* 옷장 창 (trade-panel 모양을 같이 씀) + 상점의 옷 색 견본 */
+.wardrobe-panel {
+  width: min(420px, calc(100% - 32px));
+}
+
+.wardrobe-preview {
+  display: block;
+  width: 256px;
+  height: 64px;
+  margin: 6px auto 4px;
+  image-rendering: pixelated;
+  background: var(--paper-hi);
+  border: 2px solid var(--paper-lo);
+}
+
+.wardrobe-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 2px 0 6px;
+}
+
+:root .trade-panel .wardrobe-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--ui-font);
+  font-size: 12px;
+}
+
+:root .trade-panel .wardrobe-option.on {
+  background: var(--accent);
+  box-shadow: var(--btn-bevel-accent);
+}
+
+.wardrobe-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin: 8px 0 4px;
+}
+
+.outfit-swatch {
+  display: inline-block;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--ink);
+}
+
+/* 상점 옷 줄: 아이콘 자리에 색 견본 */
+.trade-row .outfit-swatch {
+  width: 20px;
+  height: 20px;
+  margin: 6px;
+}

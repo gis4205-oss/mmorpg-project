@@ -75,6 +75,10 @@ model Character {
   bagQuestsDone  Int      @default(0)
   /// 지금 특수 의뢰에 낸 개수 { itemId: 개수 }
   bagProgress    Json?
+  /// 옷장: 산 옷 id 목록 (packages/shared/src/outfit.ts). 처음 옷은 외형에서 정해져 저장하지 않아도 있음
+  wardrobe       Json?
+  /// 입은 옷 (encodeOutfit 문자열). 없으면 외형 프리셋 그대로
+  outfit         String?
   inventory      InventorySlot[]
   gathered       GatheredPoint[]
   shipping       ShippingItem[]

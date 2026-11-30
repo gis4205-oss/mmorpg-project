@@ -53,6 +53,9 @@ import {
   type Station,
   type GatherHitMessage,
   type ActMessage,
+  type OutfitBuyMessage,
+  type OutfitWearMessage,
+  type WardrobeMessage,
   type GatheredMessage,
   type GatherPoint,
   type SkillsMessage,
@@ -72,7 +75,8 @@ import {
   type UseToolMessage,
   type Vec,
 } from '@mmo/shared';
-import { ACT_MS, DIRECTIONS, actAnim, idleFrame, walkAnim } from './PreloadScene.ts';
+import { DIRECTIONS, idleFrame } from './PreloadScene.ts';
+import { ACT_MS, actKey, ensureOutfit, idle, lookCode, walkKey } from '../art/outfitSprites.ts';
 import { joinMap, type MapConnection, type NetStatus } from '../network.ts';
 import { logout, showMessage } from '../ui/auth.ts';
 import { FarmView, type FarmTileState } from '../world/farmView.ts';
@@ -90,6 +94,7 @@ import { CraftPanel } from '../ui/craft.ts';
 import { ChestPanel } from '../ui/chest.ts';
 import { DecorView, type DecorState } from '../world/decorView.ts';
 import { drawDressing, mapLights } from '../world/mapDressing.ts';
+import { WardrobePanel } from '../ui/wardrobe.ts';
 import { audio, type SfxName } from '../audio/engine.ts';
 import type { LightSource } from '../world/ambience.ts';
 
@@ -106,6 +111,8 @@ export interface WorldData {
 interface PlayerState {
   name: string;
   look: number;
+  /** 입은 옷 (encodeOutfit 문자열) */
+  outfit: string;
   x: number;
   y: number;
   facing: string;
@@ -153,7 +160,8 @@ interface Remote {
   snaps: Snapshot[];
   facing: Facing;
   moving: boolean;
-  look: number;
+  /** 입은 옷 코드 (텍스처·애니메이션 이름) */
+  skin: string;
 }
 
 /** 이 화면에서 쓰는 상태 콜백만 (서버 스키마 클래스를 클라이언트에 두지 않으려고) */
@@ -184,6 +192,8 @@ export class WorldScene extends Phaser.Scene {
   private facing: Facing = 'down';
   private moving = false;
   private look = 0;
+  /** 내가 입은 옷 코드 */
+  private skin = '';
   private energy = 150;
   private session!: SessionInfo;
   // 농장
@@ -217,6 +227,9 @@ export class WorldScene extends Phaser.Scene {
   /** 농장 확장 땅 (흙 그림), 등대 불빛 */
   private expansion: Phaser.GameObjects.Image[][] = [];
   private lighthouse: Phaser.GameObjects.Arc | null = null;
+  /** 옷장 (서버가 보낸 것) */
+  private wardrobe: WardrobeMessage | null = null;
+  private wardrobePanel!: WardrobePanel;
   /** 밤에 켜지는 맵 장식 (가로등·창문) */
   private staticLights: LightSource[] = [];
   /** 채집 지점 그림 (이름 → 그림), 오늘 이미 채집한 지점 */
@@ -308,18 +321,15 @@ export class WorldScene extends Phaser.Scene {
 
     this.session = this.registry.get('session') as SessionInfo;
     this.look = this.session.character?.look ?? 0;
+    this.skin = ensureOutfit(this, lookCode(this.look));
     // 임시 시작 위치. 로그인 직후에는 서버가 저장된 위치를 알려 주면 그리로 옮김
     const start = tileCenter(arrivalTile(data.map, data.from));
     this.prev = { ...start };
     this.curr = { ...start };
     this.facing = data.facing ?? 'down';
     this.moving = false;
-    this.sprite = this.add.sprite(
-      start.x,
-      start.y - FEET_DY,
-      'player',
-      idleFrame(this.look, this.facing),
-    );
+    const stand = idle(this.skin, this.facing);
+    this.sprite = this.add.sprite(start.x, start.y - FEET_DY, stand.key, stand.frame);
     this.sprite.setVisible(false);
     this.label = this.nameLabel(this.session.character?.name ?? '', '#fff6c8').setVisible(false);
 
@@ -367,6 +377,7 @@ export class WorldScene extends Phaser.Scene {
     });
     kb.on('keydown-I', () => this.inv.toggleBag());
     kb.on('keydown-K', () => this.skills.toggle());
+    kb.on('keydown-O', () => this.wardrobePanel.toggle());
     kb.on('keydown-ESC', () => {
       if (this.fishing?.phase === 'wait') {
         this.fishing = null;
@@ -395,6 +406,7 @@ export class WorldScene extends Phaser.Scene {
           bag: () => this.inv.toggleBag(),
           skills: () => this.skills.toggle(),
           friends: () => this.social.toggleFriends(),
+          wardrobe: () => this.wardrobePanel.toggle(),
         })
       : null;
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -473,7 +485,7 @@ export class WorldScene extends Phaser.Scene {
     const x = this.prev.x + (this.curr.x - this.prev.x) * alpha;
     const y = this.prev.y + (this.curr.y - this.prev.y) * alpha;
     this.place(this.sprite, this.label, x, y);
-    this.animate(this.sprite, this.look, this.facing, this.moving);
+    this.animate(this.sprite, this.skin, this.facing, this.moving);
 
     this.renderRemotes(performance.now() - INTERP_DELAY_MS);
     this.updateBubbles();
@@ -558,8 +570,13 @@ export class WorldScene extends Phaser.Scene {
         this.curr = { x: p.x, y: p.y };
         this.facing = asFacing(p.facing);
         this.look = p.look;
+        this.skin = ensureOutfit(this, p.outfit || lookCode(p.look));
         this.updateMe(p);
-        $.onChange(p, () => this.reconcile(p));
+        $.onChange(p, () => {
+          this.reconcile(p);
+          // 옷장에서 옷을 갈아입으면
+          if (p.outfit && p.outfit !== this.skin) this.skin = ensureOutfit(this, p.outfit);
+        });
         this.showSelf();
       } else {
         this.addRemote(id, p);
@@ -639,7 +656,7 @@ export class WorldScene extends Phaser.Scene {
     room.onMessage(MESSAGE.gathered, (m: GatheredMessage) => this.onGathered(m));
     room.onMessage(MESSAGE.act, (m: ActMessage) => {
       const r = this.remotes.get(m.session);
-      if (r && !r.moving) this.playAct(r.sprite, r.look, r.facing);
+      if (r && !r.moving) this.playAct(r.sprite, r.skin, r.facing);
     });
     room.onMessage(MESSAGE.fishStart, (m: FishStartMessage) => this.onFishStart(m));
     room.onMessage(MESSAGE.fishEnd, (m: FishEndMessage) => {
@@ -652,7 +669,13 @@ export class WorldScene extends Phaser.Scene {
       this.skills.set(m.xp);
       this.trade.refresh();
     });
+    room.onMessage(MESSAGE.wardrobe, (m: WardrobeMessage) => {
+      this.wardrobe = m;
+      this.wardrobePanel.set(m);
+      this.trade.refresh();
+    });
     room.send(MESSAGE.gathered);
+    room.send(MESSAGE.wardrobe);
     room.send(MESSAGE.skills);
     room.send(MESSAGE.projects);
     room.onMessage(MESSAGE.inventoryUpdate, (m: InventoryUpdateMessage) => this.inv.applyUpdate(m));
@@ -705,8 +728,14 @@ export class WorldScene extends Phaser.Scene {
         upgrade: (from) => this.room?.send(MESSAGE.upgrade, { req: req(), from }),
         expand: () => this.room?.send(MESSAGE.expand, { req: req() }),
         bagQuest: (itemId) => this.room?.send(MESSAGE.bagQuest, { req: req(), itemId }),
+        buyOutfit: (itemId) =>
+          this.room?.send(MESSAGE.outfitBuy, { req: req(), itemId } satisfies OutfitBuyMessage),
       },
       () => this.skills?.xp ?? null,
+      () => this.wardrobe?.owned ?? [],
+    );
+    this.wardrobePanel = new WardrobePanel((outfit) =>
+      this.room?.send(MESSAGE.outfitWear, { outfit } satisfies OutfitWearMessage),
     );
     this.fishingUi = new FishingUI();
     this.craft = new CraftPanel(
@@ -762,6 +791,7 @@ export class WorldScene extends Phaser.Scene {
       this.trade.destroy();
       this.board.destroy();
       this.skills.destroy();
+      this.wardrobePanel.destroy();
       this.fishingUi.destroy();
       this.craft.destroy();
       this.chest.destroy();
@@ -1203,7 +1233,7 @@ export class WorldScene extends Phaser.Scene {
     const now = performance.now();
     if (now - this.lastToolAt < TOOL_COOLDOWN_MS) return;
     this.lastToolAt = now;
-    this.playAct(this.sprite, this.look, this.facing);
+    this.playAct(this.sprite, this.skin, this.facing);
     this.room.send(MESSAGE.gather, { pointId: point.id, slot: this.inv.selected });
   }
 
@@ -1240,7 +1270,7 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     this.lastToolAt = now;
-    this.playAct(this.sprite, this.look, this.facing);
+    this.playAct(this.sprite, this.skin, this.facing);
     const msg: UseToolMessage = { slot: this.inv.selected, x, y };
     this.room.send(MESSAGE.useTool, msg);
   }
@@ -1277,12 +1307,9 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private addRemote(id: string, p: PlayerState) {
-    const sprite = this.add.sprite(
-      p.x,
-      p.y - FEET_DY,
-      'player',
-      idleFrame(p.look, asFacing(p.facing)),
-    );
+    const skin = ensureOutfit(this, p.outfit || lookCode(p.look));
+    const stand = idle(skin, asFacing(p.facing));
+    const sprite = this.add.sprite(p.x, p.y - FEET_DY, stand.key, stand.frame);
     sprite.setInteractive({ cursor: 'pointer' }).setData({ session: id, name: p.name });
     const label = this.nameLabel(p.name, '#ffffff');
     this.remotes.set(id, {
@@ -1291,13 +1318,15 @@ export class WorldScene extends Phaser.Scene {
       snaps: [{ t: performance.now(), x: p.x, y: p.y }],
       facing: asFacing(p.facing),
       moving: p.moving,
-      look: p.look,
+      skin,
     });
   }
 
   private pushSnapshot(id: string, p: PlayerState) {
     const r = this.remotes.get(id);
     if (!r) return;
+    // 옷을 갈아입었으면
+    if (p.outfit && p.outfit !== r.skin) r.skin = ensureOutfit(this, p.outfit);
     r.snaps.push({ t: performance.now(), x: p.x, y: p.y });
     if (r.snaps.length > 30) r.snaps.splice(0, r.snaps.length - 30);
     r.facing = asFacing(p.facing);
@@ -1338,7 +1367,7 @@ export class WorldScene extends Phaser.Scene {
       // 오래된 스냅샷 정리 (보간에 필요한 2개는 남김)
       while (s.length > 2 && s[1]!.t < renderTime) s.shift();
       this.place(r.sprite, r.label, x, y);
-      this.animate(r.sprite, r.look, r.facing, r.moving);
+      this.animate(r.sprite, r.skin, r.facing, r.moving);
     }
   }
 
@@ -1354,27 +1383,30 @@ export class WorldScene extends Phaser.Scene {
     label.setPosition(Math.round(x), Math.round(y - FEET_DY - 9)).setDepth(100000 + y);
   }
 
+  /** skin = 입은 옷 코드 (art/outfitSprites.ts) */
   private animate(
     sprite: Phaser.GameObjects.Sprite,
-    look: number,
+    skin: string,
     facing: Facing,
     moving: boolean,
   ) {
     if (moving) {
       sprite.setData('actUntil', 0);
-      sprite.anims.play(walkAnim(look, facing), true);
+      sprite.anims.play(walkKey(skin, facing), true);
       return;
     }
     // 도구 쓰는 동작이 끝날 때까지는 서 있는 그림으로 덮지 않음
     if (performance.now() < ((sprite.getData('actUntil') as number | undefined) ?? 0)) return;
     sprite.anims.stop();
-    sprite.setTexture('player', idleFrame(look, facing));
+    const stand = idle(skin, facing);
+    if (sprite.texture.key !== stand.key || sprite.frame.name !== String(stand.frame))
+      sprite.setTexture(stand.key, stand.frame);
   }
 
   /** 도구를 휘두르는 동작 (나: 보낼 때, 다른 사람: 서버의 act 알림) */
-  private playAct(sprite: Phaser.GameObjects.Sprite, look: number, facing: Facing) {
+  private playAct(sprite: Phaser.GameObjects.Sprite, skin: string, facing: Facing) {
     sprite.setData('actUntil', performance.now() + ACT_MS);
-    sprite.anims.play(actAnim(look, facing));
+    sprite.anims.play(actKey(skin, facing));
   }
 
   private nameLabel(text: string, color: string) {

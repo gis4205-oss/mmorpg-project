@@ -46,31 +46,30 @@
 
 PNG는 `pnpm --filter @mmo/client gen:art`로 만들어 `packages/client/public/assets/`에 저장합니다. 그림을 바꿔도 **크기와 칸 순서는 그대로** 둡니다(게임 코드가 칸 번호로 그림을 찾음).
 
-| 파일             | 크기              | 칸 순서를 정하는 곳                                                                                                                              |
-| ---------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `tiles.png`      | 128×64 (8×4)      | `scripts/lib/tiles.mjs`의 `T` (Tiled GID)                                                                                                        |
-| `player.png`     | 64×(64×외형 수)   | 외형마다 4줄(아래·왼쪽·오른쪽·위), 열 = 서기·걸음1·서기·걸음2                                                                                    |
-| `player_act.png` | 32×(64×외형 수)   | 외형마다 4줄(같은 방향 순서), 열 = 도구 들어 올림·내려침                                                                                         |
-| `crops.png`      | 64×272            | 0줄 흙·덩굴, 1줄부터 작물 순서 × 4단계 (`client/src/world/farmView.ts`)                                                                          |
-| `produce.png`    | 128×32 (8×2)      | 수확한 작물 아이콘, `shared/data/crops.json` 순서 (`scripts/lib/produce.mjs`)                                                                    |
-| `edges.png`      | 128×32 (8×2)      | 맵 꾸밈: 0~3 풀 가장자리·4~7 물가(위·오른쪽·아래·왼쪽), 8 둥근 그림자, 9 벽 그림자, 10·11 물 반짝임 (`client/src/world/mapDressing.ts`의 `EDGE`) |
-| `fx.png`         | 64×8 (8×8 칸)     | 날씨 파티클: 0 빗방울, 1 눈송이, 2 꽃잎, 3 잎, 4 낙엽 (`client/src/world/ambience.ts`의 `FX`)                                                    |
-| `glow.png`       | 32×32             | 밤 불빛 (계단처럼 밝아지는 원, 더하기 혼합)                                                                                                      |
-| `items.png`      | 128×96            | `shared/src/items.ts`의 `icon.frame`                                                                                                             |
-| `nodes.png`      | 128×96 (16×32 칸) | 채집 지점·우편함 등                                                                                                                              |
-| `decor.png`      | 128×48            | `client/src/world/decorView.ts` 맨 위 주석                                                                                                       |
-| `ui.png`         | 128×16            | 도구·날씨·기력 아이콘                                                                                                                            |
-| `emotes.png`     | 96×16             | 감정 표현 6개                                                                                                                                    |
-| `props.png`      | 48×32             | 출하함 등                                                                                                                                        |
+| 파일          | 크기              | 칸 순서를 정하는 곳                                                                                                                              |
+| ------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `tiles.png`   | 128×64 (8×4)      | `scripts/lib/tiles.mjs`의 `T` (Tiled GID)                                                                                                        |
+| `player.png`  | 64×(64×외형 수)   | 외형 프리셋 4종(NPC·캐릭터 만들기 미리보기), 외형마다 4줄(아래·왼쪽·오른쪽·위) × 서기·걸음1·서기·걸음2. 플레이어는 게임이 입은 옷대로 바로 그림  |
+| `crops.png`   | 64×272            | 0줄 흙·덩굴, 1줄부터 작물 순서 × 4단계 (`client/src/world/farmView.ts`)                                                                          |
+| `produce.png` | 128×32 (8×2)      | 수확한 작물 아이콘, `shared/data/crops.json` 순서 (`scripts/lib/produce.mjs`)                                                                    |
+| `edges.png`   | 128×32 (8×2)      | 맵 꾸밈: 0~3 풀 가장자리·4~7 물가(위·오른쪽·아래·왼쪽), 8 둥근 그림자, 9 벽 그림자, 10·11 물 반짝임 (`client/src/world/mapDressing.ts`의 `EDGE`) |
+| `fx.png`      | 64×8 (8×8 칸)     | 날씨 파티클: 0 빗방울, 1 눈송이, 2 꽃잎, 3 잎, 4 낙엽 (`client/src/world/ambience.ts`의 `FX`)                                                    |
+| `glow.png`    | 32×32             | 밤 불빛 (계단처럼 밝아지는 원, 더하기 혼합)                                                                                                      |
+| `items.png`   | 128×96            | `shared/src/items.ts`의 `icon.frame`                                                                                                             |
+| `nodes.png`   | 128×96 (16×32 칸) | 채집 지점·우편함 등                                                                                                                              |
+| `decor.png`   | 128×48            | `client/src/world/decorView.ts` 맨 위 주석                                                                                                       |
+| `ui.png`      | 128×16            | 도구·날씨·기력 아이콘                                                                                                                            |
+| `emotes.png`  | 96×16             | 감정 표현 6개                                                                                                                                    |
+| `props.png`   | 48×32             | 출하함 등                                                                                                                                        |
 
-## 5. 캐릭터 (`scripts/lib/character.mjs`)
+## 5. 캐릭터 (`client/src/art/character.ts`)
 
-- 외형 하나 = 층 조합: 피부 · 머리(모양 short·long·pony·curly + 3단계 색) · 윗옷(tee·jacket·overalls) · 아래옷(pants·skirt) · 신발
-- 그리는 순서: 뒷머리 → 다리·아래옷 → 윗옷 → 팔 → 얼굴 → 앞머리 → 도구 → 잉크색 외곽선
-- 걷기는 4프레임(서기·걸음·서기·걸음), 걸을 때 몸이 1px 올라감. 프레임 맨 윗줄은 비워 둠
+- 게임과 그림 스크립트가 같은 코드를 씀: 게임은 플레이어가 입은 옷 조합대로 시트를 바로 그려 캐시(`art/outfitSprites.ts`, 텍스처 `outfit:<코드>`), 스크립트는 외형 프리셋 4종을 `player.png`로
+- 옷 조합 = 피부 · 머리(short·long·pony·curly·bob·spiky × 색 8) · 윗옷(tee·jacket·overalls·hoodie·sweater) · 아래옷(pants·skirt·shorts) · 모자(없음·straw·flower·beanie·cap) · 신발. 색은 `shared/src/outfit.ts`
+- 그리는 순서: 뒷머리 → 다리·아래옷 → 윗옷 → 팔 → 얼굴 → 앞머리 → 모자 → (도구) → 잉크색 외곽선
+- 걷기는 4프레임(서기·걸음·서기·걸음), 걸을 때 몸이 1px 올라감. 프레임 맨 윗줄은 비워 둠 (모자도 1줄부터)
 - 도구 쓰는 동작: 들어 올림(110ms) → 내려침. 나는 보낼 때 바로, 다른 사람은 서버의 `act` 알림으로 (근처 사람에게만)
-- 외형 색은 v0와 같게 두어 이미 만든 캐릭터를 알아볼 수 있게 함
-- "캐릭터 옷" 기능을 만들 때는 같은 층 함수에 다른 옷 종류·색을 넣으면 됨
+- TypeScript 매개변수 속성 금지 (스크립트가 Node 타입 지우기로 읽음)
 
 ## 6. 맵 꾸밈 (`client/src/world/mapDressing.ts`)
 

@@ -326,6 +326,9 @@ ServerState (key, value(Json))                   ← 서버 전체 값 (운영�
 | C↔S  | `chat`                                               | 채널(near/all/whisper), 텍스트, 받는 이     |
 | C↔S  | `emote`                                              | 이모트 id (근처 사람에게)                   |
 | S→C  | `act`                                                | 근처 사람이 도구를 휘두름 (도구 쓰는 동작)  |
+| C↔S  | `wardrobe`                                           | 옷장 요청 / 옷장(산 옷 id) + 입은 옷        |
+| C→S  | `outfitBuy`                                          | 잡화점에서 옷 사기 (요청 번호, 옷 id)       |
+| C→S  | `outfitWear`                                         | 옷 갈아입기 (encodeOutfit 문자열)           |
 | C↔S  | `friends` / `friendAdd` / `friendRemove`             | 친구 목록 요청·추가·삭제                    |
 | C→S  | `tradeRequest` / `tradeAnswer` / `tradeOffer`        | 1:1 거래: 신청·수락·내 내용 전체            |
 | C→S  | `tradeConfirm` / `tradeCancel`                       | 확인(양쪽 확인 시 서버가 한 번에 교환)      |

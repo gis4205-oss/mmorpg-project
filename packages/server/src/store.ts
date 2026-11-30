@@ -121,6 +121,7 @@ export interface GoldLogEntry {
     | 'upgrade'
     | 'expand'
     | 'mail'
+    | 'outfit'
     | 'admin';
   delta: number;
   balance: number;
@@ -143,6 +144,10 @@ export interface Economy {
   decor: DecorRecord[];
   /** 가방 확장 진행 (칸 수 = inventory 길이) */
   bag: BagState;
+  /** 옷장: 산 옷 id (처음 옷은 외형에서 정해짐, cleanWardrobe로 합침). 없으면 저장하지 않음 */
+  wardrobe?: string[];
+  /** 입은 옷 (encodeOutfit). null이면 외형 프리셋 */
+  outfit?: string | null;
 }
 
 /** 새 캐릭터의 경제 */

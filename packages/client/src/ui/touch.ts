@@ -11,6 +11,7 @@ export interface TouchActions {
   bag(): void;
   skills(): void;
   friends(): void;
+  wardrobe(): void;
 }
 
 /**
@@ -93,6 +94,7 @@ export class TouchControls {
     this.more.append(
       this.tap('숙련도', () => this.pick(this.actions.skills)),
       this.tap('친구', () => this.pick(this.actions.friends)),
+      this.tap('옷장', () => this.pick(this.actions.wardrobe)),
     );
     const moreBtn = this.tap('⋯', () => (this.more.hidden = !this.more.hidden));
     moreBtn.setAttribute('aria-label', '더보기');

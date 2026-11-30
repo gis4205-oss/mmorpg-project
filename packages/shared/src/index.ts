@@ -20,3 +20,4 @@ export * from './feedback.ts';
 export * from './mail.ts';
 export * from './merchant.ts';
 export * from './gm.ts';
+export * from './outfit.ts';
