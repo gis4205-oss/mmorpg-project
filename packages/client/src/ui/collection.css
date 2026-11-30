@@ -1,0 +1,84 @@
+/* 도감 창 (trade-panel 모양을 같이 씀) */
+.collection-panel {
+  width: min(440px, calc(100% - 32px));
+}
+
+.collection-panel .trade-head span {
+  margin-left: auto;
+}
+
+.collection-bar {
+  height: 10px;
+  background: var(--paper-lo);
+  border: 2px solid var(--ink);
+}
+
+.collection-bar-fill {
+  height: 100%;
+  background: var(--accent);
+}
+
+.collection-next {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 4px 0;
+}
+
+.collection-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 44px);
+  gap: 4px;
+  margin: 6px 0;
+}
+
+:root .collection-panel .collection-cell {
+  padding: 0;
+  border-radius: 0;
+  box-shadow: none;
+  min-width: 0;
+}
+
+/* 아직 못 얻은 것: 그림자만 */
+.collection-cell.unfound .item-icon {
+  filter: brightness(0);
+  opacity: 0.35;
+}
+
+.collection-new {
+  position: absolute;
+  right: -2px;
+  top: -4px;
+  padding: 0 2px;
+  font-size: 9px;
+  line-height: 11px;
+  color: var(--ink);
+  background: var(--accent);
+  border: 1px solid var(--ink);
+}
+
+.collection-info {
+  border-top: 2px solid var(--paper-lo);
+  padding-top: 6px;
+}
+
+.collection-name {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.collection-name small {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.collection-meta {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.collection-sources {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12px;
+}

@@ -24,3 +24,4 @@ export * from './outfit.ts';
 export * from './spawns.ts';
 export * from './rarity.ts';
 export * from './itemSources.ts';
+export * from './collection.ts';

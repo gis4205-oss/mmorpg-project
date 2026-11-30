@@ -140,7 +140,9 @@ describe('소셜: 채팅·친구·농장 방문·거래·선물', () => {
     s.room.send(type, msg);
     await wait(ms);
   };
-  const lastNotice = (s: Session) => s.notices.at(-1)?.text ?? '';
+  // 도감 기록 알림은 얻은 알림 뒤에 따로 옴 → 빼고 봄
+  const lastNotice = (s: Session) =>
+    s.notices.filter((n) => !n.text.startsWith('도감')).at(-1)?.text ?? '';
 
   async function savedEconomy(u: User) {
     return t.store.loadEconomy(u.character.id);

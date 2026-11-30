@@ -159,6 +159,12 @@ import {
   type OutfitWearMessage,
   type WardrobeMessage,
   cleanWardrobe,
+  type CollectionMessage,
+  COLLECTIBLES,
+  claimMilestones,
+  discover,
+  emptyCollection,
+  foundCount,
   decodeOutfit,
   encodeOutfit,
   outfitFromLook,
@@ -542,6 +548,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         const sim = this.sims.get(client.sessionId);
         if (sim) client.send(MESSAGE.wardrobe, this.wardrobeOf(sim) satisfies WardrobeMessage);
       });
+      this.onMessage(MESSAGE.collection, (client) => {
+        const sim = this.sims.get(client.sessionId);
+        if (sim) this.sendCollection(sim);
+      });
       this.onMessage(MESSAGE.outfitBuy, (client, msg: unknown) =>
         this.handleOutfitBuy(client, msg),
       );
@@ -775,6 +785,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       }
       // 출하함에 어제 넣어 둔 것 정산 (접속하지 않은 동안 지난 날 포함)
       await this.settleShipping(sim, today);
+      this.noteFound(sim, this.ownedItemIds(sim), true);
       this.sendInventory(sim);
       // 이미 숙련도 합계가 넘었는데 못 받은 확장권 (기능이 생기기 전 레벨, 가방이 찼던 경우)
       this.grantTickets(sim);
@@ -1424,6 +1435,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     }
 
     private sendInventory(sim: Sim) {
+      this.noteFound(
+        sim,
+        sim.eco.inventory.flatMap((s) => (s ? [s.itemId] : [])),
+      );
       sim.client.send(MESSAGE.inventory, {
         gold: sim.eco.gold,
         slots: sim.eco.inventory,
@@ -1457,6 +1472,75 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 거래 중에 가방·골드가 바뀌면 양쪽 확인을 풀고 다시 보여 줌
       const trade = this.trades.get(sim.client.sessionId);
       if (trade && (what.slots?.length || what.gold)) this.resetConfirms(trade);
+      // 새로 들어온 아이템 → 도감 (어디서 얻었든: 채집·낚시·요리·거래·선물·편지…).
+      // 얻은 알림("+1 산딸기")이 먼저 보이도록 지금 처리가 끝난 뒤에
+      const ids = msg.slots?.flatMap(([, s]) => (s ? [s.itemId] : [])) ?? [];
+      if (ids.length)
+        queueMicrotask(() => {
+          if (this.sims.get(sim.client.sessionId) === sim) this.noteFound(sim, ids);
+        });
+    }
+
+    // ── 도감 (shared/src/collection.ts) ──────────────────
+
+    private sendCollection(sim: Sim, added?: string[]) {
+      const c = (sim.eco.collection ??= emptyCollection());
+      sim.client.send(MESSAGE.collection, {
+        found: { ...c.found },
+        rewarded: c.rewarded,
+        ...(added?.length ? { added } : {}),
+      } satisfies CollectionMessage);
+    }
+
+    /** 가방과 내 상자에 있는 아이템 id */
+    private ownedItemIds(sim: Sim): string[] {
+      const ids: string[] = [];
+      for (const s of sim.eco.inventory) if (s) ids.push(s.itemId);
+      for (const d of sim.eco.decor)
+        if (d.kind === 'chest') for (const s of d.items ?? []) if (s) ids.push(s.itemId);
+      return ids;
+    }
+
+    /**
+     * 처음 얻은 도감 아이템을 기록하고, 모은 수가 닿은 보상(골드)을 줌.
+     * quiet: 접속할 때 이미 가진 것을 채울 때 (새로 기록 알림 없이)
+     */
+    private noteFound(sim: Sim, itemIds: Iterable<string>, quiet = false) {
+      const c = (sim.eco.collection ??= emptyCollection());
+      const added = discover(c, itemIds, Date.now());
+      const rewards = claimMilestones(c);
+      if (added.length === 0 && rewards.length === 0) return;
+      const total = COLLECTIBLES.length;
+      if (!quiet)
+        for (const id of added)
+          this.notice(
+            sim.client,
+            `도감에 새로 기록: ${itemById(id)?.name ?? id} (${foundCount(c)}/${total})`,
+            'harvest',
+          );
+      if (!quiet || rewards.length) this.sendCollection(sim, quiet ? [] : added);
+      if (rewards.length === 0) {
+        sim.ecoDirty = true;
+        return;
+      }
+      const logs: GoldLogEntry[] = rewards.map((m) => {
+        sim.eco.gold += m.gold;
+        this.notice(
+          sim.client,
+          m.count >= total
+            ? `도감을 모두 채웠어요! 보상 ${m.gold.toLocaleString('ko-KR')}G`
+            : `도감 ${m.count}종 달성! 보상 ${m.gold.toLocaleString('ko-KR')}G`,
+          'town',
+        );
+        return {
+          reason: 'collection',
+          delta: m.gold,
+          balance: sim.eco.gold,
+          detail: `도감 ${m.count}종`,
+        };
+      });
+      void this.queueEconomySave(sim, logs);
+      this.sendUpdate(sim, { gold: true });
     }
 
     /** 지금 상태를 찍어서 저장 큐에 넣음. 같은 플레이어의 저장은 들어온 순서대로 실행 */

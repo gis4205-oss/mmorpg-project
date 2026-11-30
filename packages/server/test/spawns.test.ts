@@ -116,7 +116,9 @@ describe('함께 채집', () => {
     s.room.send(MESSAGE.spawnHit, { id, slot });
     await wait();
   };
-  const last = (s: Session) => s.notices.at(-1)?.text ?? '';
+  // 도감 기록 알림은 얻은 알림 뒤에 따로 옴 → 빼고 봄
+  const last = (s: Session) =>
+    s.notices.filter((n) => !n.text.startsWith('도감')).at(-1)?.text ?? '';
 
   it('숲에는 희귀 채집물 2개와 큰 나무 1그루가 있음', async () => {
     const a = await user();

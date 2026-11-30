@@ -134,7 +134,11 @@ describe('농장', () => {
       await vi.waitFor(() => expect(tile(room)!.growth).toBe(day));
     }
     await use(room, { tool: 'sickle', ...SOIL });
-    expect(notices.at(-1)).toEqual({ text: '+1 시금치', kind: 'harvest' });
+    expect(notices.filter((n) => !n.text.startsWith('도감')).at(-1)).toEqual({
+      text: '+1 시금치',
+      kind: 'harvest',
+    });
+    expect(notices.at(-1)!.text).toContain('도감에 새로 기록: 시금치');
     expect(tile(room)).toMatchObject({ crop: '', growth: 0 });
     await room.leave();
   });
