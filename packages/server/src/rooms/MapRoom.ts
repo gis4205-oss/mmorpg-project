@@ -150,6 +150,10 @@ import {
   RARE_LINGER_MS,
   RARE_RESPAWN_MS,
   RARE_SPAWNS,
+  DIG_SPOTS,
+  DIG_ENERGY,
+  DIG_XP,
+  rollDig,
   RARE_XP,
   giantDamage,
   giantRegen,
@@ -486,8 +490,12 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     private trades = new Map<string, Trade>();
     private invites = new Map<string, number>();
     // 함께 채집 (spawns.ts): 희귀 채집물 id → 처음 주운 시각·주운 캐릭터, 다시 나타날 시각들
-    private rares = new Map<string, { firstPickAt: number | null; pickedBy: Set<string> }>();
-    private rareRespawns: number[] = [];
+    // 반짝이는 자리·땅 파기 자리: 한 사람이 한 번씩, 처음 주운(판) 뒤 잠시 남았다가 사라짐
+    private rares = new Map<
+      string,
+      { kind: 'rare' | 'dig'; firstPickAt: number | null; pickedBy: Set<string> }
+    >();
+    private rareRespawns: { at: number; kind: 'rare' | 'dig' }[] = [];
     private spawnSeq = 0;
     /** 큰 나무 등: 남은 체력(소수), 친 캐릭터, 오늘 쓰러졌는지 */
     private giant: { id: string; hp: number; hitBy: Set<string>; down: boolean } | null = null;
@@ -499,8 +507,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.state.day = clock.today();
       this.state.weather = clock.weather(this.state.day);
       // 함께 채집물: 1초마다 사라짐·다시 나타남·큰 나무 체력 회복
-      if (RARE_SPAWNS[mapId] || GIANTS[mapId]) {
-        for (let i = 0; i < (RARE_SPAWNS[mapId]?.count ?? 0); i++) this.spawnRare();
+      if (RARE_SPAWNS[mapId] || GIANTS[mapId] || DIG_SPOTS[mapId]) {
+        for (let i = 0; i < (RARE_SPAWNS[mapId]?.count ?? 0); i++) this.spawnRare('rare');
+        for (let i = 0; i < (DIG_SPOTS[mapId]?.count ?? 0); i++) this.spawnRare('dig');
         this.spawnGiant();
         this.clock.setInterval(() => this.updateSpawns(), 1000);
       }
@@ -2455,21 +2464,21 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       return out;
     }
 
-    /** 반짝이는 자리 하나를 빈 곳에 (item = 기본 보상 아이템) */
-    private spawnRare() {
-      const def = RARE_SPAWNS[mapId];
-      const spot = def && pickSpot(mapId, this.spawnTaken(), ctx.rand);
-      if (!def || !spot) return;
+    /** 반짝이는 자리(item = 기본 보상 아이템)·땅 파기 자리(item 없음) 하나를 빈 곳에 */
+    private spawnRare(kind: 'rare' | 'dig') {
+      const ok = kind === 'rare' ? RARE_SPAWNS[mapId] : DIG_SPOTS[mapId];
+      const spot = ok && pickSpot(mapId, this.spawnTaken(), ctx.rand);
+      if (!spot) return;
       const s = new Spawn();
-      s.kind = 'rare';
-      s.item = def.base.itemId;
+      s.kind = kind;
+      s.item = kind === 'rare' ? RARE_SPAWNS[mapId]!.base.itemId : '';
       s.x = spot.x;
       s.y = spot.y;
       s.hp = 0;
       s.maxHp = 0;
-      const id = `r${++this.spawnSeq}`;
+      const id = `${kind === 'rare' ? 'r' : 'd'}${++this.spawnSeq}`;
       this.state.spawns.set(id, s);
-      this.rares.set(id, { firstPickAt: null, pickedBy: new Set() });
+      this.rares.set(id, { kind, firstPickAt: null, pickedBy: new Set() });
     }
 
     /** 큰 나무 등 (오늘 것): 새 자리, 체력 가득 */
@@ -2500,11 +2509,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         this.rares.delete(id);
         this.state.spawns.delete(id);
         const [lo, hi] = RARE_RESPAWN_MS;
-        this.rareRespawns.push(now + lo + Math.floor(ctx.rand() * (hi - lo)));
+        this.rareRespawns.push({ at: now + lo + Math.floor(ctx.rand() * (hi - lo)), kind: r.kind });
       }
-      const due = this.rareRespawns.filter((at) => at <= now).length;
-      this.rareRespawns = this.rareRespawns.filter((at) => at > now);
-      for (let i = 0; i < due; i++) this.spawnRare();
+      const due = this.rareRespawns.filter((r) => r.at <= now);
+      this.rareRespawns = this.rareRespawns.filter((r) => r.at > now);
+      for (const r of due) this.spawnRare(r.kind);
       const g = this.giant;
       const def = GIANTS[mapId];
       if (g && def && !g.down && g.hp < def.hp) {
@@ -2530,6 +2539,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         return this.notice(client, '너무 멀어요. 가까이 가세요.', 'error');
       this.broadcastAct(client, player);
       if (spawn.kind === 'rare') this.pickRare(sim, m.id, spawn);
+      else if (spawn.kind === 'dig') this.dig(sim, player, m.slot, m.id);
       else this.hitGiant(sim, player, m.slot, m.id);
     }
 
@@ -2567,6 +2577,43 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.sendUpdate(sim, { slots: [...added.changed, ...lucky] });
       sim.client.send(MESSAGE.spawnPicked, { id } satisfies SpawnPickedMessage);
       void spawn;
+    }
+
+    /** 땅 파기 자리: 괭이로 한 사람이 한 번씩 (흙 속 물건 하나 + 땅 파기 행운 굴림), 처음 파면 2분 뒤 사라짐 */
+    private dig(sim: Sim, player: Player, slot: number, id: string) {
+      const rec = this.rares.get(id);
+      const def = DIG_SPOTS[mapId];
+      if (!rec || !def) return;
+      if (rec.pickedBy.has(sim.characterId))
+        return this.notice(sim.client, '여기는 이미 팠어요. 다른 자리를 찾아보세요.', 'error');
+      if (itemById(sim.eco.inventory[slot]?.itemId)?.tool !== 'hoe')
+        return this.notice(sim.client, '괭이가 필요해요. 툴바에서 괭이를 고르세요.', 'error');
+      if (player.energy < DIG_ENERGY)
+        return this.notice(sim.client, '기력이 없어요. 내일 아침이면 회복돼요.', 'error');
+      const got = rollDig(def, ctx.rand);
+      const added = addItem(sim.eco.inventory, got.itemId, got.quantity);
+      if (!added.ok)
+        return this.notice(sim.client, '가방이 가득 찼어요. 자리를 비우고 다시 파세요.', 'error');
+      player.energy -= DIG_ENERGY;
+      sim.eco.inventory = added.inventory;
+      rec.pickedBy.add(sim.characterId);
+      if (rec.firstPickAt === null) {
+        rec.firstPickAt = Date.now();
+        for (const [sid, other] of this.sims)
+          if (sid !== sim.client.sessionId)
+            this.notice(
+              other.client,
+              `${sim.name}님이 땅 파기 자리를 찾았어요! 2분 동안 근처에서 함께 팔 수 있어요.`,
+              'social',
+            );
+      }
+      this.gainXp(sim, 'foraging', DIG_XP, false);
+      const name = itemById(got.itemId)?.name ?? got.itemId;
+      this.notice(sim.client, `땅을 팠어요: +${got.quantity} ${name}`, 'harvest');
+      const lucky = this.grantLuck(sim, 'dig', 'foraging');
+      void this.queueEconomySave(sim, []);
+      this.sendUpdate(sim, { slots: [...added.changed, ...lucky] });
+      sim.client.send(MESSAGE.spawnPicked, { id } satisfies SpawnPickedMessage);
     }
 
     /**

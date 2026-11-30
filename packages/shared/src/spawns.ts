@@ -4,6 +4,8 @@
 //    처음 주운 뒤 RARE_LINGER_MS 동안 남아 있다가 사라지고, 잠시 뒤 다른 자리에 다시 나타남
 // 2) 큰 나무·큰 바위·큰 수정: 하루 한 번, 맵에 하나. 체력이 계속 회복돼서 여럿이 함께 치면 빨리 쓰러짐
 //    한 번이라도 친 사람은 쓰러질 때 모두 같은 기본 전리품 + 사람마다 따로 행운 굴림
+// 3) 땅 파기 자리: 흙이 들썩이는 자리. 괭이로 한 사람이 한 번씩 파면 흙 속 물건 하나(사람마다 따로 뽑음)
+//    + 땅 파기 행운 굴림. 반짝이는 자리처럼 처음 판 뒤 잠시 남았다가 다른 자리에 다시 나타남
 import type { MapId } from './constants.ts';
 import type { GatherTool } from './gathering.ts';
 import { mapLayer, MAP_DATA } from './world/maps.ts';
@@ -26,6 +28,80 @@ export const RARE_SPAWNS: Partial<Record<MapId, RareSpawnDef>> = {
   marsh: { base: { itemId: 'lotus_root', quantity: 2 }, count: 2 },
   cave: { base: { itemId: 'cave_mushroom', quantity: 2 }, count: 2 },
 };
+
+export interface DigDrop {
+  itemId: string;
+  quantity: number;
+  /** 뽑힐 무게 (그 맵 표 안에서 상대적) */
+  weight: number;
+}
+
+export interface DigDef {
+  /** 맵에 한꺼번에 있는 수 */
+  count: number;
+  drops: readonly DigDrop[];
+}
+
+/** 어느 맵에서나 흙 속에 있는 것 (옛 물건은 드물수록 비쌈) */
+const DIG_COMMON: readonly DigDrop[] = [
+  { itemId: 'stone', quantity: 2, weight: 30 },
+  { itemId: 'pottery_shard', quantity: 1, weight: 22 },
+  { itemId: 'arrowhead', quantity: 1, weight: 14 },
+  { itemId: 'old_coin', quantity: 1, weight: 6 },
+  { itemId: 'shell_fossil', quantity: 1, weight: 2 },
+];
+
+/** 맵마다 땅 파기 자리 (농장은 내 땅이라 없음) */
+export const DIG_SPOTS: Partial<Record<MapId, DigDef>> = {
+  town: { count: 2, drops: [...DIG_COMMON, { itemId: 'twig', quantity: 3, weight: 20 }] },
+  forest: { count: 3, drops: [...DIG_COMMON, { itemId: 'pinecone', quantity: 2, weight: 18 }] },
+  deep_forest: {
+    count: 3,
+    drops: [...DIG_COMMON, { itemId: 'old_wood', quantity: 1, weight: 18 }],
+  },
+  beach: {
+    count: 3,
+    drops: [
+      { itemId: 'clam', quantity: 2, weight: 30 },
+      { itemId: 'conch', quantity: 1, weight: 10 },
+      { itemId: 'pottery_shard', quantity: 1, weight: 15 },
+      { itemId: 'arrowhead', quantity: 1, weight: 6 },
+      { itemId: 'old_coin', quantity: 1, weight: 8 },
+      { itemId: 'shell_fossil', quantity: 1, weight: 8 },
+    ],
+  },
+  hill: { count: 3, drops: [...DIG_COMMON, { itemId: 'copper_ore', quantity: 2, weight: 18 }] },
+  marsh: { count: 3, drops: [...DIG_COMMON, { itemId: 'lotus_root', quantity: 1, weight: 18 }] },
+  cave: {
+    count: 2,
+    drops: [
+      ...DIG_COMMON,
+      { itemId: 'iron_ore', quantity: 2, weight: 18 },
+      { itemId: 'crystal', quantity: 1, weight: 3 },
+    ],
+  },
+};
+
+/** 땅 파기 한 번: 기력, 채집 숙련도 XP */
+export const DIG_ENERGY = 2;
+export const DIG_XP = 10;
+
+/** 흙 속 물건 하나 (무게대로) */
+export function rollDig(def: DigDef, rand: () => number): { itemId: string; quantity: number } {
+  const total = def.drops.reduce((a, d) => a + d.weight, 0);
+  let r = rand() * total;
+  for (const d of def.drops) {
+    r -= d.weight;
+    if (r < 0) return { itemId: d.itemId, quantity: d.quantity };
+  }
+  const last = def.drops.at(-1)!;
+  return { itemId: last.itemId, quantity: last.quantity };
+}
+
+/** 이 무게의 확률 (도감·운영자 페이지 표시용) */
+export const digChance = (def: DigDef, itemId: string) =>
+  def.drops.filter((d) => d.itemId === itemId).reduce((a, d) => a + d.weight, 0) /
+  def.drops.reduce((a, d) => a + d.weight, 0);
 
 /** 처음 주운 뒤 다른 사람도 주울 수 있게 남아 있는 시간 */
 export const RARE_LINGER_MS = 120_000;

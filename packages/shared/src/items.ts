@@ -268,6 +268,11 @@ const FORAGE: [id: string, name: string, sellPrice: number, frame?: number][] = 
   ['golden_lotus', '금빛 연꽃', 1100, 73],
   ['rainbow_crystal', '무지개 수정', 1400, 74],
   ['rainbow_feather', '무지개 깃털', 20000, 75],
+  // 땅 파기 자리에서 나오는 옛 물건 (spawns.ts DIG_SPOTS)
+  ['pottery_shard', '토기 조각', 25, 76],
+  ['arrowhead', '돌 화살촉', 45, 77],
+  ['old_coin', '옛 동전', 80, 78],
+  ['shell_fossil', '조개 화석', 160, 79],
 ];
 const FORAGE_ITEMS: ItemDef[] = FORAGE.map(([id, name, sellPrice, frame], i) => ({
   id,

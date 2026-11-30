@@ -82,3 +82,19 @@ describe('행운 굴림', () => {
     expect(count.legendary).toBeLessThan(40);
   });
 });
+
+describe('땅 파기 자리', () => {
+  it('표의 무게대로 뽑고, 옛 물건은 드물수록 비쌈', async () => {
+    const { DIG_SPOTS, rollDig, digChance, itemById } = await import('../src/index.ts');
+    const forest = DIG_SPOTS.forest!;
+    expect(rollDig(forest, () => 0).itemId).toBe('stone');
+    expect(rollDig(forest, () => 0.999).itemId).toBe('pinecone');
+    const order = ['pottery_shard', 'arrowhead', 'old_coin', 'shell_fossil'];
+    for (let i = 1; i < order.length; i++) {
+      expect(digChance(forest, order[i]!)).toBeLessThan(digChance(forest, order[i - 1]!));
+      expect(itemById(order[i])!.sellPrice!).toBeGreaterThan(itemById(order[i - 1])!.sellPrice!);
+    }
+    for (const def of Object.values(DIG_SPOTS))
+      for (const d of def!.drops) expect(itemById(d.itemId), d.itemId).toBeDefined();
+  });
+});

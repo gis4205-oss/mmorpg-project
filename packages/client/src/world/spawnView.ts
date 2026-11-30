@@ -1,4 +1,4 @@
-// 함께 채집물 그리기 (shared/src/spawns.ts): 반짝이는 자리(빛무리) + 큰 나무·바위·수정과 체력 막대
+// 함께 채집물 그리기 (shared/src/spawns.ts): 반짝이는 자리(빛무리)·땅 파기 자리(들썩이는 흙) + 큰 나무·바위·수정과 체력 막대
 import type Phaser from 'phaser';
 import { GIANTS, TILE_SIZE, type GiantDef, type MapId } from '@mmo/shared';
 
@@ -71,6 +71,26 @@ export class SpawnView {
         repeatDelay: 900,
       });
       this.shown.set(id, { state: s, img, sparkle });
+      if (this.picked.has(id)) this.hide(id);
+    } else if (s.kind === 'dig') {
+      // 땅 파기 자리: 작은 흙더미가 가끔 들썩임 (괭이로 팜)
+      ensureMound(this.scene);
+      const img = this.scene.add
+        .image(cx, cy + 6, DIG_TEXTURE)
+        .setOrigin(0.5, 1)
+        .setDepth(cy);
+      this.scene.tweens.add({
+        targets: img,
+        scaleY: 1.3,
+        scaleX: 0.9,
+        duration: 140,
+        yoyo: true,
+        repeat: 2,
+        repeatDelay: 60,
+        loop: -1,
+        loopDelay: 1600,
+      });
+      this.shown.set(id, { state: s, img });
       if (this.picked.has(id)) this.hide(id);
     } else {
       const frame = this.giantDef?.frame ?? 0;
@@ -145,10 +165,15 @@ export class SpawnView {
   target(tx: number, ty: number): { id: string; kind: string; name: string } | null {
     let best: { id: string; kind: string; name: string; d: number } | null = null;
     for (const [id, it] of this.shown) {
-      if (it.state.kind === 'rare' && this.picked.has(id)) continue;
+      if (it.state.kind !== 'giant' && this.picked.has(id)) continue;
       const d = Math.max(Math.abs(it.state.x - tx), Math.abs(it.state.y - ty));
       if (d > 1) continue;
-      const name = it.state.kind === 'rare' ? '반짝이는 자리' : (this.giantDef?.name ?? '');
+      const name =
+        it.state.kind === 'rare'
+          ? '반짝이는 자리'
+          : it.state.kind === 'dig'
+            ? '땅 파기 자리'
+            : (this.giantDef?.name ?? '');
       if (!best || d < best.d) best = { id, kind: it.state.kind, name, d };
     }
     return best ? { id: best.id, kind: best.kind, name: best.name } : null;
@@ -160,3 +185,19 @@ export class SpawnView {
 }
 
 export { GIANT_W, GIANT_H };
+
+const DIG_TEXTURE = 'dig-mound';
+
+/** 땅 파기 자리 그림 (14×8 흙더미, 한 번만 만듦) */
+function ensureMound(scene: Phaser.Scene) {
+  if (scene.textures.exists(DIG_TEXTURE)) return;
+  const g = scene.make.graphics({ x: 0, y: 0 }, false);
+  g.fillStyle(0x3e2818, 1).fillRect(1, 7, 12, 1); // 그림자
+  g.fillStyle(0x5a3a24, 1).fillRect(1, 4, 12, 3).fillRect(3, 2, 8, 2);
+  g.fillStyle(0x7a5236, 1).fillRect(2, 3, 10, 3).fillRect(4, 1, 6, 2);
+  g.fillStyle(0x9a6a46, 1).fillRect(4, 2, 2, 1).fillRect(8, 4, 2, 1).fillRect(5, 1, 2, 1);
+  g.fillStyle(0xc9d0d8, 1).fillRect(10, 3, 1, 1); // 작은 돌
+  g.fillStyle(0xe8b0a0, 1).fillRect(2, 2, 1, 2); // 꿈틀거리는 지렁이 끝
+  g.generateTexture(DIG_TEXTURE, 14, 8);
+  g.destroy();
+}

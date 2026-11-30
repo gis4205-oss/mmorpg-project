@@ -228,4 +228,45 @@ export function drawRareIcons(itemIconAt) {
     p.set(13, 2, '#ffffff');
     p.set(11, 3, '#ffffff');
   });
+  // ── 땅 파기 자리 옛 물건 76~79 (spawns.ts DIG_SPOTS) ──
+  // 76 토기 조각 (붉은 흙빛 깨진 그릇 조각, 줄무늬)
+  itemIconAt(76, (p) => {
+    p.rect(3, 6, 10, 6, '#b8643a');
+    p.rect(4, 4, 7, 2, '#b8643a');
+    p.rect(3, 6, 10, 1, '#d8845a');
+    p.rect(4, 9, 8, 1, '#8a4428');
+    p.rect(3, 11, 9, 1, '#8a4428');
+    p.set(12, 11, '#00000000');
+    p.set(10, 4, '#00000000');
+    p.set(5, 7, '#e8a47a');
+  });
+  // 77 돌 화살촉 (뾰족한 회색 돌)
+  itemIconAt(77, (p) => {
+    for (let y = 2; y <= 12; y++) {
+      const w = Math.min(5, Math.floor((y - 1) / 2));
+      p.rect(8 - w, y, w * 2 + 1, 1, y % 3 ? '#8a9098' : '#6b7480');
+    }
+    p.rect(7, 13, 3, 2, '#7a5236');
+    p.set(7, 4, '#c9d0d8');
+    p.set(6, 7, '#c9d0d8');
+  });
+  // 78 옛 동전 (구멍 뚫린 둥근 청동 동전)
+  itemIconAt(78, (p) => {
+    p.circle(8, 8, 5.5, '#9a7a2a');
+    p.circle(8, 8, 4.5, '#c8a040');
+    p.rect(7, 7, 3, 3, '#5a4a1a');
+    p.rect(7, 7, 3, 3, '#00000000');
+    p.set(5, 5, '#f0d878');
+    p.set(11, 10, '#7a5a1a');
+  });
+  // 79 조개 화석 (돌 속에 찍힌 부채꼴 조개)
+  itemIconAt(79, (p) => {
+    p.circle(8, 9, 6, '#a8a090');
+    p.circle(8, 9, 5, '#c8c0a8');
+    for (const dx of [-3, -1, 1, 3])
+      for (let i = 0; i < 4; i++) p.set(8 + dx + Math.sign(dx) * (i > 2 ? 1 : 0), 6 + i, '#8a8270');
+    p.rect(5, 10, 7, 1, '#8a8270');
+    p.rect(7, 11, 3, 2, '#8a8270');
+    p.set(5, 6, '#e8e0c8');
+  });
 }
