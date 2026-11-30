@@ -154,6 +154,7 @@ import {
   type ChatSendMessage,
   type ContributeMessage,
   type DevCommandMessage,
+  type ActMessage,
   type EmoteMessage,
   type FriendAddMessage,
   type GatherMessage,
@@ -850,6 +851,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (!inToolRange(px, py, msg.x, msg.y)) {
         return this.notice(client, '너무 멀어요. 2칸 안으로 다가가세요.', 'error');
       }
+      this.broadcastAct(client, player);
 
       this.checkDay();
       const guest = !!this.owner && sim.accountId !== this.owner;
@@ -1826,6 +1828,16 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       }
     }
 
+    /** 도구를 휘두르는 동작을 근처 사람에게 (본인은 보낼 때 바로 그림) */
+    private broadcastAct(client: Client, me: { x: number; y: number }) {
+      const out: ActMessage = { session: client.sessionId };
+      for (const [sid, other] of this.sims) {
+        if (sid === client.sessionId) continue;
+        const p = this.state.players.get(sid);
+        if (p && isNear(me, p)) other.client.send(MESSAGE.act, out);
+      }
+    }
+
     private handleEmote(client: Client, msg: unknown) {
       const sim = this.sims.get(client.sessionId);
       const me = this.state.players.get(client.sessionId);
@@ -2162,6 +2174,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const py = Math.floor(player.y / TILE_SIZE);
       if (Math.max(Math.abs(px - point.tileX), Math.abs(py - point.tileY)) > INTERACT_RANGE)
         return this.notice(client, '너무 멀어요. 가까이 가서 채집하세요.', 'error');
+      this.broadcastAct(client, player);
 
       this.checkDay();
       const today = this.state.day;

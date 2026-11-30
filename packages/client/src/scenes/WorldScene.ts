@@ -51,6 +51,7 @@ import {
   type FishStartMessage,
   type Station,
   type GatherHitMessage,
+  type ActMessage,
   type GatheredMessage,
   type GatherPoint,
   type SkillsMessage,
@@ -70,7 +71,7 @@ import {
   type UseToolMessage,
   type Vec,
 } from '@mmo/shared';
-import { DIRECTIONS, idleFrame, walkAnim } from './PreloadScene.ts';
+import { ACT_MS, DIRECTIONS, actAnim, idleFrame, walkAnim } from './PreloadScene.ts';
 import { joinMap, type MapConnection, type NetStatus } from '../network.ts';
 import { logout, showMessage } from '../ui/auth.ts';
 import { FarmView, type FarmTileState } from '../world/farmView.ts';
@@ -619,6 +620,10 @@ export class WorldScene extends Phaser.Scene {
     room.onMessage(MESSAGE.inventory, (m: InventoryMessage) => this.inv.setFull(m));
     room.onMessage(MESSAGE.projects, (m: ProjectsMessage) => this.onProjects(m));
     room.onMessage(MESSAGE.gathered, (m: GatheredMessage) => this.onGathered(m));
+    room.onMessage(MESSAGE.act, (m: ActMessage) => {
+      const r = this.remotes.get(m.session);
+      if (r && !r.moving) this.playAct(r.sprite, r.look, r.facing);
+    });
     room.onMessage(MESSAGE.fishStart, (m: FishStartMessage) => this.onFishStart(m));
     room.onMessage(MESSAGE.fishEnd, (m: FishEndMessage) => {
       this.fishing = null;
@@ -1167,6 +1172,7 @@ export class WorldScene extends Phaser.Scene {
     const now = performance.now();
     if (now - this.lastToolAt < TOOL_COOLDOWN_MS) return;
     this.lastToolAt = now;
+    this.playAct(this.sprite, this.look, this.facing);
     this.room.send(MESSAGE.gather, { pointId: point.id, slot: this.inv.selected });
   }
 
@@ -1201,6 +1207,7 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     this.lastToolAt = now;
+    this.playAct(this.sprite, this.look, this.facing);
     const msg: UseToolMessage = { slot: this.inv.selected, x, y };
     this.room.send(MESSAGE.useTool, msg);
   }
@@ -1320,11 +1327,21 @@ export class WorldScene extends Phaser.Scene {
     facing: Facing,
     moving: boolean,
   ) {
-    if (moving) sprite.anims.play(walkAnim(look, facing), true);
-    else {
-      sprite.anims.stop();
-      sprite.setFrame(idleFrame(look, facing));
+    if (moving) {
+      sprite.setData('actUntil', 0);
+      sprite.anims.play(walkAnim(look, facing), true);
+      return;
     }
+    // 도구 쓰는 동작이 끝날 때까지는 서 있는 그림으로 덮지 않음
+    if (performance.now() < ((sprite.getData('actUntil') as number | undefined) ?? 0)) return;
+    sprite.anims.stop();
+    sprite.setTexture('player', idleFrame(look, facing));
+  }
+
+  /** 도구를 휘두르는 동작 (나: 보낼 때, 다른 사람: 서버의 act 알림) */
+  private playAct(sprite: Phaser.GameObjects.Sprite, look: number, facing: Facing) {
+    sprite.setData('actUntil', performance.now() + ACT_MS);
+    sprite.anims.play(actAnim(look, facing));
   }
 
   private nameLabel(text: string, color: string) {

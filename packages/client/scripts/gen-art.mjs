@@ -1,4 +1,4 @@
-// 임시 도트 그림 생성기: tiles.png(16×16 타일 32칸), player.png(4방향 걷기)
+// 도트 그림 생성기: tiles.png(16×16 타일 32칸), player.png(4방향 걷기)·player_act.png(도구 쓰기) 등
 // 실행: pnpm gen:art   — 출력: packages/client/public/assets/
 // 나중에 진짜 에셋으로 바꿀 때는 같은 크기·같은 칸 순서로 PNG만 교체하면 됨.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { Pixels, rng } from './lib/pixels.mjs';
 import { T, TILESET } from './lib/tiles.mjs';
 import { C } from './lib/palette.mjs';
+import { buildPlayerSheets } from './lib/character.mjs';
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '../public/assets');
 const S = TILESET.size;
@@ -259,128 +260,8 @@ tile(T.COLLIDE, (p) => {
   }
 });
 
-// ── 플레이어: 16×16, 외형 4종 × (행 = 아래·왼쪽·오른쪽·위), 열 = 서기·걸음1·서기·걸음2 ──
-/** 지금 그리는 외형의 색 (아래 LOOKS로 바꿔 가며 그림) */
-const P = {
-  hair: '#5b3a29',
-  hairLight: '#7a503a',
-  skin: '#f2c9a0',
-  eye: '#2b2233',
-  shirt: '#6fa8dc',
-  shirtDark: '#4f86b8',
-  pants: '#4a5a7a',
-  shoe: '#3b2a20',
-};
-
-/** 외형 프리셋 (캐릭터 만들 때 고름). 순서 = look 번호 */
-const LOOKS = [
-  {
-    hair: '#5b3a29',
-    hairLight: '#7a503a',
-    shirt: '#6fa8dc',
-    shirtDark: '#4f86b8',
-    pants: '#4a5a7a',
-  },
-  {
-    hair: '#2e2a33',
-    hairLight: '#4a4552',
-    shirt: '#7fbf7a',
-    shirtDark: '#5c9a58',
-    pants: '#5a4a3a',
-  },
-  {
-    hair: '#e0b85a',
-    hairLight: '#f2d488',
-    shirt: '#e07a6e',
-    shirtDark: '#bf5a50',
-    pants: '#3f5f6f',
-  },
-  {
-    hair: '#b0563e',
-    hairLight: '#d0785c',
-    shirt: '#f0d070',
-    shirtDark: '#c9a84a',
-    pants: '#6a5a8a',
-  },
-];
-
-/** step: 0 = 서기, 1 = 왼발 앞, -1 = 오른발 앞 */
-function drawFront(p, step, back) {
-  // 머리
-  p.rect(5, 1, 6, 6, back ? P.hair : P.skin);
-  p.rect(5, 1, 6, 2, P.hair);
-  p.rect(4, 2, 1, 4, P.hair);
-  p.rect(11, 2, 1, 4, P.hair);
-  p.rect(6, 1, 3, 1, P.hairLight);
-  if (!back) {
-    p.set(6, 4, P.eye);
-    p.set(9, 4, P.eye);
-  } else {
-    p.rect(5, 3, 6, 3, P.hair);
-  }
-  // 몸통·팔
-  p.rect(5, 7, 6, 5, P.shirt);
-  p.rect(5, 11, 6, 1, P.shirtDark);
-  const armY = (s) => 8 + (s === 0 ? 0 : s);
-  p.rect(4, armY(-step), 1, 3, P.shirtDark);
-  p.rect(11, armY(step), 1, 3, P.shirtDark);
-  p.set(4, armY(-step) + 3, P.skin);
-  p.set(11, armY(step) + 3, P.skin);
-  // 다리
-  const leftLen = step === 1 ? 2 : 3;
-  const rightLen = step === -1 ? 2 : 3;
-  p.rect(6, 12, 2, leftLen, P.pants);
-  p.rect(8, 12, 2, rightLen, P.pants);
-  p.rect(6, 12 + leftLen, 2, 1, P.shoe);
-  p.rect(8, 12 + rightLen, 2, 1, P.shoe);
-}
-
-/** 왼쪽을 보는 옆모습 */
-function drawSide(p, step) {
-  p.rect(5, 1, 6, 6, P.skin);
-  p.rect(5, 1, 6, 2, P.hair);
-  p.rect(8, 1, 3, 5, P.hair);
-  p.rect(6, 1, 3, 1, P.hairLight);
-  p.set(6, 4, P.eye);
-  p.rect(6, 7, 5, 5, P.shirt);
-  p.rect(6, 11, 5, 1, P.shirtDark);
-  // 팔: 걸을 때 앞뒤로 흔듦
-  p.rect(8 + step, 8, 2, 3, P.shirtDark);
-  p.set(8 + step, 11, P.skin);
-  if (step === 0) {
-    p.rect(7, 12, 3, 3, P.pants);
-    p.rect(6, 15, 4, 1, P.shoe);
-  } else {
-    p.rect(6, 12, 2, 3, P.pants);
-    p.rect(9, 12, 2, 3, P.pants);
-    p.rect(5, 15, 3, 1, P.shoe);
-    p.rect(9, 15, 3, 1, P.shoe);
-  }
-}
-
-const player = new Pixels(S * 4, S * 4 * LOOKS.length);
-const steps = [0, 1, 0, -1];
-LOOKS.forEach((look, li) => {
-  Object.assign(P, look);
-  for (let col = 0; col < 4; col++) {
-    const s = steps[col];
-    const frames = [
-      { row: 0, draw: (p) => drawFront(p, s, false) },
-      { row: 1, draw: (p) => drawSide(p, s), flip: false },
-      { row: 2, draw: (p) => drawSide(p, s), flip: true },
-      { row: 3, draw: (p) => drawFront(p, s, true) },
-    ];
-    for (const f of frames) {
-      const p = new Pixels(S, S);
-      f.draw(p);
-      // 걸을 때 몸이 1px 올라감 (프레임 맨 윗줄은 비어 있어서 옆 칸을 침범하지 않음)
-      const bob = s === 0 ? 0 : -1;
-      player.blit(p, col * S, (li * 4 + f.row) * S + bob, { flipX: !!f.flip });
-    }
-  }
-});
-for (let r = 0; r < 4 * LOOKS.length; r++)
-  for (let c = 0; c < 4; c++) player.outline(c * S, r * S, S, S, P.eye);
+// ── 플레이어: 층(머리·옷)을 조합해 그림 → scripts/lib/character.mjs ──
+const { player, act: playerAct } = buildPlayerSheets();
 
 // ── 농사: crops.png (16×16, 4열) ───────────────────────
 // 0줄: 갈아 둔 흙(마름), 갈아 둔 흙(젖음), 시든 덩굴
@@ -1205,6 +1086,7 @@ itemIconAt(41, (p) => {
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, 'tiles.png'), sheet.toPng());
 writeFileSync(join(OUT, 'player.png'), player.toPng());
+writeFileSync(join(OUT, 'player_act.png'), playerAct.toPng());
 writeFileSync(join(OUT, 'crops.png'), crops.toPng());
 writeFileSync(join(OUT, 'ui.png'), ui.toPng());
 writeFileSync(join(OUT, 'emotes.png'), emotes.toPng());
@@ -1213,5 +1095,5 @@ writeFileSync(join(OUT, 'items.png'), items.toPng());
 writeFileSync(join(OUT, 'nodes.png'), nodes.toPng());
 writeFileSync(join(OUT, 'decor.png'), decor.toPng());
 console.log(
-  `tiles.png, player.png, crops.png (${crops.w}×${crops.h}), ui.png, emotes.png, props.png, items.png, nodes.png, decor.png → ${OUT}`,
+  `tiles.png, player.png, player_act.png, crops.png (${crops.w}×${crops.h}), ui.png, emotes.png, props.png, items.png, nodes.png, decor.png → ${OUT}`,
 );

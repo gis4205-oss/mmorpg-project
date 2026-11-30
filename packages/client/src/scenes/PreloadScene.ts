@@ -5,6 +5,10 @@ import type { WorldData } from './WorldScene.ts';
 export const DIRECTIONS = ['down', 'left', 'right', 'up'] as const;
 
 export const walkAnim = (look: number, dir: string) => `walk-${look}-${dir}`;
+/** 도구 쓰는 동작 (player_act.png): 들어 올림 → 내려침 */
+export const actAnim = (look: number, dir: string) => `act-${look}-${dir}`;
+/** 도구 쓰는 동작 길이 (ms). 이 동안은 서 있는 그림으로 덮지 않음 */
+export const ACT_MS = 260;
 /** 서 있는 그림의 프레임 번호 */
 export const idleFrame = (look: number, dir: (typeof DIRECTIONS)[number]) =>
   (look * 4 + DIRECTIONS.indexOf(dir)) * 4;
@@ -18,6 +22,10 @@ export class PreloadScene extends Phaser.Scene {
   preload() {
     this.load.image('tiles', 'assets/tiles.png');
     this.load.spritesheet('player', 'assets/player.png', { frameWidth: 16, frameHeight: 16 });
+    this.load.spritesheet('player-act', 'assets/player_act.png', {
+      frameWidth: 16,
+      frameHeight: 16,
+    });
     this.load.spritesheet('crops', 'assets/crops.png', { frameWidth: 16, frameHeight: 16 });
     this.load.spritesheet('ui', 'assets/ui.png', { frameWidth: 16, frameHeight: 16 });
     this.load.spritesheet('emotes', 'assets/emotes.png', { frameWidth: 16, frameHeight: 16 });
@@ -39,6 +47,16 @@ export class PreloadScene extends Phaser.Scene {
           frames: this.anims.generateFrameNumbers('player', { start, end: start + 3 }),
           frameRate: 8,
           repeat: -1,
+        });
+        // player_act.png: 외형마다 4줄(같은 방향 순서), 열 = 들어 올림·내려침
+        const act = (look * 4 + row) * 2;
+        this.anims.create({
+          key: actAnim(look, dir),
+          frames: [
+            { key: 'player-act', frame: act, duration: 110 },
+            { key: 'player-act', frame: act + 1, duration: ACT_MS - 110 },
+          ],
+          repeat: 0,
         });
       });
     }

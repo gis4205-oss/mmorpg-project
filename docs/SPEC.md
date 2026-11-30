@@ -325,6 +325,7 @@ ServerState (key, value(Json))                   ← 서버 전체 값 (운영�
 | C→S  | `interact`                                           | 대상 오브젝트/NPC id                        |
 | C↔S  | `chat`                                               | 채널(near/all/whisper), 텍스트, 받는 이     |
 | C↔S  | `emote`                                              | 이모트 id (근처 사람에게)                   |
+| S→C  | `act`                                                | 근처 사람이 도구를 휘두름 (도구 쓰는 동작)  |
 | C↔S  | `friends` / `friendAdd` / `friendRemove`             | 친구 목록 요청·추가·삭제                    |
 | C→S  | `tradeRequest` / `tradeAnswer` / `tradeOffer`        | 1:1 거래: 신청·수락·내 내용 전체            |
 | C→S  | `tradeConfirm` / `tradeCancel`                       | 확인(양쪽 확인 시 서버가 한 번에 교환)      |
