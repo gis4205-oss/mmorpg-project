@@ -63,8 +63,12 @@ export class ChatUI {
       maxLength: CHAT_MAX_LENGTH + 30,
       placeholder: 'Enter로 채팅 · /w 이름 귓속말 · /도움',
     });
+    // 휴대폰 키보드의 Enter 자리에 "보내기"
+    this.input.enterKeyHint = 'send';
     this.input.addEventListener('keydown', (e) => {
       e.stopPropagation();
+      // 한글을 조합하는 중의 Enter는 글자를 끝내는 것 (보내면 마지막 글자가 빠지거나 남음)
+      if (e.isComposing || e.keyCode === 229) return;
       if (e.key === 'Enter') {
         this.submit();
         this.input.blur();
@@ -116,6 +120,9 @@ export class ChatUI {
 
   /** 귓속말 보낼 준비 (플레이어 메뉴·친구 창에서) */
   startWhisper(name: string) {
+    // 휴대폰 가로 화면에서는 채팅이 접혀 있으니 펼침
+    document.body.classList.add('chat-open');
+    this.toggle.classList.remove('unread');
     this.input.value = `/w ${name} `;
     this.input.focus();
   }

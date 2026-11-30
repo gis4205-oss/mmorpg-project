@@ -63,6 +63,7 @@ export class TouchControls {
   private stickPointer: number | null = null;
   /** "사용" 버튼을 누르고 있는지 (낚시 릴 감기) */
   holding = false;
+  private releaseAll: () => void = () => {};
 
   constructor(private actions: TouchActions) {
     document.body.classList.add('touch');
@@ -88,6 +89,16 @@ export class TouchControls {
     const release = () => (this.holding = false);
     use.addEventListener('pointerup', release);
     use.addEventListener('pointercancel', release);
+    use.addEventListener('lostpointercapture', release);
+    // 홈 화면으로 나가거나 알림이 뜨면 아이폰은 손을 뗀 것을 알려 주지 않을 때가 있음 → 모두 놓음
+    this.releaseAll = () => {
+      this.holding = false;
+      this.stickPointer = null;
+      this.stick = { x: 0, y: 0 };
+      this.knob.style.transform = '';
+    };
+    window.addEventListener('blur', this.releaseAll);
+    document.addEventListener('visibilitychange', this.releaseAll);
     const interact = this.tap('E', () => this.actions.interact());
     const bag = this.tap('가방', () => this.actions.bag());
     this.more = document.createElement('div');
@@ -114,6 +125,8 @@ export class TouchControls {
   }
 
   destroy() {
+    window.removeEventListener('blur', this.releaseAll);
+    document.removeEventListener('visibilitychange', this.releaseAll);
     this.root.remove();
     document.body.classList.remove('touch');
   }
@@ -173,5 +186,6 @@ export class TouchControls {
     });
     base.addEventListener('pointerup', end);
     base.addEventListener('pointercancel', end);
+    base.addEventListener('lostpointercapture', end);
   }
 }

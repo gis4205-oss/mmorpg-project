@@ -1244,7 +1244,10 @@ export class WorldScene extends Phaser.Scene {
     }
     const g = f.game!;
     const holding =
-      this.keys.space.isDown || this.input.activePointer.isDown || !!this.touch?.holding;
+      this.keys.space.isDown ||
+      // 휴대폰은 사용 버튼만 (Phaser는 조이스틱·버튼을 누른 손가락도 화면 누름으로 셈)
+      (!this.touch && this.input.activePointer.isDown) ||
+      !!this.touch?.holding;
     if (holding !== f.holding) {
       f.holding = holding;
       f.toggles.push(g.state.tick);

@@ -209,3 +209,26 @@ body.touch .trade-panel {
 :root body.touch select {
   font-size: 16px;
 }
+
+/* 가로 화면: ⋯ 메뉴가 위로 열리면 화면 밖으로 나감 → 왼쪽에 두 줄로 */
+@media (max-height: 520px) {
+  .touch-more {
+    right: calc(100% + 8px);
+    bottom: 0;
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+  }
+}
+
+/* 휴대폰에서 글을 쓰는 동안: 채팅 칸을 키보드 바로 위로 */
+body.touch.typing .chat-root {
+  top: auto;
+  bottom: calc(var(--kb, 0px) + 8px);
+}
+
+/* 가방 칸을 길게 눌러도 끌기·복사 메뉴가 뜨지 않게 */
+body.touch .inv-slot {
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
