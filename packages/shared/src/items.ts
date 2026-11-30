@@ -362,7 +362,7 @@ export const ICON_SHEETS: Record<
   ui: { file: 'ui.png', cols: 8, rows: 1 },
   // 0줄 = 흙·덩굴, 그 아래로 작물마다 한 줄
   crops: { file: 'crops.png', cols: 4, rows: CROPS.length + 1 },
-  items: { file: 'items.png', cols: 8, rows: 10 },
+  items: { file: 'items.png', cols: 8, rows: 11 },
   // 수확한 작물 (crops.json 순서)
   produce: { file: 'produce.png', cols: 8, rows: Math.ceil(CROPS.length / 8) },
 };

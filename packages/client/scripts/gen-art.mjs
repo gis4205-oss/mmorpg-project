@@ -646,7 +646,7 @@ const props = new Pixels(48, 32);
 
 // ── 아이콘: items.png (16×16, 8열 × 10줄) ──
 // 순서 = packages/shared/src/items.ts의 FORAGE 순서, 13 도끼, 14 곡괭이
-const items = new Pixels(S * 8, S * 10);
+const items = new Pixels(S * 8, S * 11);
 const itemIconAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -1352,6 +1352,72 @@ itemIconAt(62, (p) => {
 });
 
 drawRareIcons(itemIconAt);
+// ── 쉬운 계절 요리 80~87 (recipes.json, 요리 Lv1) ──
+const glass = (p, juice, light) => {
+  p.rect(5, 4, 6, 10, '#d8f0ff');
+  p.rect(5, 6, 6, 8, juice);
+  p.rect(6, 6, 1, 7, light);
+  p.rect(5, 14, 6, 1, '#a8c8d8');
+  p.rect(9, 2, 1, 4, '#f4e9d8'); // 빨대
+};
+const plate = (p) => {
+  p.rect(1, 11, 14, 2, '#f4e9d8');
+  p.rect(2, 13, 12, 1, '#c9b8a0');
+};
+// 80 시금치나물 (접시 위 초록 나물)
+itemIconAt(80, (p) => {
+  plate(p);
+  p.rect(4, 8, 8, 3, '#3f8f3e');
+  p.rect(5, 7, 6, 1, '#5fae4e');
+  p.set(6, 9, '#8fd066');
+  p.set(9, 8, '#8fd066');
+  p.set(7, 7, '#f4e9d8'); // 깨
+});
+// 81 산딸기 주스 (빨간 주스 잔)
+itemIconAt(81, (p) => {
+  glass(p, '#c83a5a', '#e86a80');
+  p.set(7, 4, '#c83a5a');
+});
+// 82 구운 옥수수 (노란 옥수수에 구운 자국)
+itemIconAt(82, (p) => {
+  for (let i = 0; i < 9; i++) p.rect(3 + i, 11 - i, 3, 2, '#f0c84a');
+  for (let i = 0; i < 9; i += 2) p.set(4 + i, 11 - i, '#8a5a2a');
+  p.rect(11, 2, 3, 2, '#7fbf5a');
+  p.rect(2, 12, 2, 2, '#7fbf5a');
+});
+// 83 토마토 샐러드 (그릇에 빨강·초록)
+itemIconAt(83, (p) => {
+  bowl(p, '#5fae4e');
+  p.rect(4, 6, 3, 2, '#e04a3a');
+  p.rect(9, 6, 3, 2, '#e04a3a');
+  p.set(7, 6, '#f4e9d8');
+});
+// 84 군고구마 (갈라진 껍질 속 노란 속살)
+itemIconAt(84, (p) => {
+  p.circle(8, 9, 5, '#7a3a4a');
+  p.rect(4, 7, 8, 3, '#f0b84a');
+  p.rect(5, 8, 6, 1, '#f8d878');
+  p.set(5, 5, '#a85a6a');
+});
+// 85 당근 주스 (주황 주스 잔)
+itemIconAt(85, (p) => {
+  glass(p, '#f08a2a', '#f8b060');
+  p.set(7, 4, '#3f8f3e');
+});
+// 86 뭇국 (맑은 국에 흰 무)
+itemIconAt(86, (p) => {
+  bowl(p, '#d8c8a0');
+  for (const x of [4, 7, 10]) p.rect(x, 6, 2, 2, '#f8f4ec');
+  p.set(6, 7, '#5fae4e');
+});
+// 87 조개탕 (그릇에 조개껍데기)
+itemIconAt(87, (p) => {
+  bowl(p, '#c8d8e0');
+  p.rect(4, 5, 3, 3, '#e8c8b0');
+  p.rect(9, 5, 3, 3, '#d8a890');
+  p.set(5, 6, '#b89070');
+  p.set(10, 6, '#a87860');
+});
 
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, 'tiles.png'), sheet.toPng());
