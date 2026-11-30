@@ -4,9 +4,15 @@ import { WorldScene } from './scenes/WorldScene.ts';
 import { HudScene } from './scenes/HudScene.ts';
 import { authenticate, logout } from './ui/auth.ts';
 import { SocialUI } from './ui/social.ts';
+// 공통 UI 모양(색 토큰·도트 폰트·테두리)
+import { loadPixelFont } from './ui/theme.ts';
+
+// 도트 폰트는 로그인 화면과 함께 불러오고, 게임(Phaser 글자)은 폰트가 준비된 뒤 시작
+const fontReady = loadPixelFont();
 
 // 1) 로그인·캐릭터 만들기 (HTML 화면) → 2) 게임 시작
 const session = await authenticate();
+await fontReady;
 
 const logoutButton = Object.assign(document.createElement('button'), {
   className: 'game-logout',

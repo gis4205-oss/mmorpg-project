@@ -11,7 +11,7 @@
 
 .board-desc {
   font-size: 13px;
-  color: #5a5060;
+  color: var(--muted);
   margin: 2px 0 8px;
 }
 
@@ -27,19 +27,19 @@
 .board-bar {
   height: 12px;
   margin: 3px 0;
-  background: #fffaf0;
-  border: 2px solid #2b2233;
+  background: var(--paper-hi);
+  border: 2px solid var(--ink);
 }
 
 .board-bar i {
   display: block;
   height: 100%;
-  background: #8fd066;
+  background: var(--good);
 }
 
 .board-mine {
   font-size: 12px;
-  color: #5a5060;
+  color: var(--muted);
 }
 
 .board-ranking {
@@ -56,7 +56,7 @@
 
 .board-later {
   font-size: 12px;
-  color: #5a5060;
+  color: var(--muted);
   padding: 2px 0;
 }
 
@@ -73,7 +73,7 @@
   padding: 0;
   min-width: 0;
   background: #2b2233aa;
-  border: 2px solid #3a3340;
+  border: 2px solid var(--ink-soft);
   color: #fff;
 }
 
@@ -98,8 +98,8 @@
 }
 
 .mail-tabs button.active {
-  background: #2b2233;
-  color: #f4e9d8;
+  background: var(--ink);
+  color: var(--paper);
 }
 
 .mail-letter {
@@ -134,7 +134,7 @@
   align-items: center;
   gap: 4px;
   font-size: 13px;
-  color: #5a5060;
+  color: var(--muted);
 }
 
 .mail-actions button:last-child {
@@ -152,9 +152,9 @@
 .mail-form textarea {
   font: inherit;
   padding: 4px 6px;
-  border: 2px solid #2b2233;
+  border: 2px solid var(--ink);
   background: #fff;
-  color: #2b2233;
+  color: var(--ink);
 }
 
 .mail-form textarea {
@@ -178,12 +178,12 @@
   padding: 0;
   min-width: 0;
   background: #2b2233aa;
-  border: 2px solid #3a3340;
+  border: 2px solid var(--ink-soft);
   color: #fff;
 }
 
 .mail-panel .inv-slot.selected {
-  border-color: #ffd24a;
+  border-color: var(--gold);
 }
 
 .mail-panel .inv-slot:disabled {

@@ -15,6 +15,7 @@
   "dependencies": {
     "@colyseus/sdk": "^0.18.10",
     "@mmo/shared": "workspace:*",
+    "galmuri": "2.40.3",
     "phaser": "^3.90.0"
   },
   "devDependencies": {

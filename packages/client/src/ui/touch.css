@@ -10,7 +10,7 @@
   align-items: flex-end;
   padding: 0 14px;
   pointer-events: none;
-  font-family: system-ui, 'Malgun Gothic', sans-serif;
+  font-family: var(--ui-font);
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
@@ -44,7 +44,7 @@
   margin: -24px 0 0 -24px;
   border-radius: 50%;
   background: #f4e9d8cc;
-  border: 3px solid #2b2233;
+  border: 3px solid var(--ink);
 }
 
 .touch-pad {
@@ -65,15 +65,15 @@
   font: inherit;
   font-size: 15px;
   font-weight: 700;
-  color: #2b2233;
+  color: var(--ink);
   background: #f4e9d8dd;
-  border: 3px solid #2b2233;
+  border: 3px solid var(--ink);
   border-radius: 10px;
   touch-action: none;
 }
 
 .touch-btn:active {
-  background: #ffe38a;
+  background: var(--accent);
 }
 
 .touch-use {

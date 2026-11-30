@@ -6,11 +6,11 @@
   transform: translateY(-50%);
   z-index: 5;
   padding: 10px;
-  background: #f4e9d8;
-  border: 3px solid #2b2233;
+  background: var(--paper);
+  border: 3px solid var(--ink);
   box-shadow: 0 4px 0 #0006;
-  font-family: system-ui, 'Malgun Gothic', sans-serif;
-  color: #2b2233;
+  font-family: var(--ui-font);
+  color: var(--ink);
   width: 170px;
   box-sizing: border-box;
 }
@@ -32,7 +32,7 @@
   width: 34px;
   height: 220px;
   background: #3f6a8f;
-  border: 2px solid #2b2233;
+  border: 2px solid var(--ink);
   overflow: hidden;
 }
 
@@ -46,7 +46,7 @@
   right: 0;
   background: #8fd066cc;
   border-top: 2px solid #e2f4c0;
-  border-bottom: 2px solid #4f8f3e;
+  border-bottom: 2px solid var(--good-dk);
 }
 
 .fish-fish {
@@ -64,8 +64,8 @@
   position: relative;
   width: 12px;
   height: 220px;
-  background: #1b2430;
-  border: 2px solid #2b2233;
+  background: var(--night);
+  border: 2px solid var(--ink);
 }
 
 .fish-progress i {
@@ -73,11 +73,11 @@
   bottom: 0;
   left: 0;
   right: 0;
-  background: #ffd24a;
+  background: var(--gold);
 }
 
 .fish-root[data-phase='caught'] {
-  border-color: #4f8f3e;
+  border-color: var(--good-dk);
 }
 
 .fish-root[data-phase='escaped'] {

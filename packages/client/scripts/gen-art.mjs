@@ -6,49 +6,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Pixels, rng } from './lib/pixels.mjs';
 import { T, TILESET } from './lib/tiles.mjs';
+import { C } from './lib/palette.mjs';
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '../public/assets');
 const S = TILESET.size;
-
-const C = {
-  grass: '#7fb069',
-  grassDark: '#6a9c58',
-  grassLight: '#93c47d',
-  path: '#d9bd8f',
-  pathDark: '#c6a676',
-  pathLight: '#e6cfa6',
-  stone: '#cfc7b8',
-  stoneDark: '#aea594',
-  stoneLight: '#e2dccf',
-  water: '#5aaad0',
-  waterDark: '#4a93bb',
-  waterLight: '#8fd0e8',
-  sand: '#eedca4',
-  sandDark: '#dcc68b',
-  // 아직 갈지 않은 밭: 밝고 평평한 흙 (간 칸과 한눈에 구분되게)
-  soil: '#a87c53',
-  soilDark: '#937046',
-  soilPebble: '#c49a6c',
-  wood: '#b0825a',
-  woodDark: '#86603f',
-  woodLight: '#cba076',
-  wall: '#efe2c9',
-  wallDark: '#d4c2a2',
-  roof: '#cf6b5c',
-  roofDark: '#a9514a',
-  roofShade: '#7e3a35',
-  leaf: '#4f8f4d',
-  leafDark: '#3b713c',
-  leafLight: '#6aae5c',
-  trunk: '#7a5236',
-  glass: '#a8dcea',
-  red: '#d95b4b',
-  white: '#fbf6ea',
-  yellow: '#ffe38a',
-  pink: '#f4b6c8',
-  shadow: '#00000033',
-  ink: '#2b2233',
-};
 
 const sheet = new Pixels(TILESET.columns * S, TILESET.rows * S);
 
