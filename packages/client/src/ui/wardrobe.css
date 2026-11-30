@@ -48,9 +48,9 @@
   border: 2px solid var(--ink);
 }
 
-/* 상점 옷 줄: 아이콘 자리에 색 견본 */
-.trade-row .outfit-swatch {
-  width: 20px;
-  height: 20px;
-  margin: 6px;
+/* 옷장 고르기 단추 안의 옷 그림 */
+.wardrobe-option .outfit-icon {
+  width: 24px;
+  height: 24px;
+  margin: -2px 0;
 }

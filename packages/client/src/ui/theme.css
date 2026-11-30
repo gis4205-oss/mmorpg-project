@@ -209,3 +209,39 @@
     bottom: auto;
   }
 }
+
+/* ── 분류 탭 (상점·가방, ui/tabs.ts) ── */
+:root .tab-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin: 6px 0 4px;
+}
+
+:root .tab-bar .tab {
+  font-family: var(--pixel-font);
+  font-size: 12px;
+  line-height: 1.2;
+  padding: 3px 7px 4px;
+  color: var(--ink);
+  background: var(--paper-lo);
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  box-shadow: inset 2px 2px 0 #ffffff55;
+  cursor: pointer;
+}
+
+:root .tab-bar .tab.on {
+  background: var(--accent);
+  box-shadow: var(--btn-bevel-accent);
+}
+
+/* 가방(어두운 바탕) 안의 탭 */
+:root .inv-bag .tab-bar .tab:not(.on) {
+  background: var(--paper);
+}
+
+/* 가방에서 고른 분류가 아닌 칸: 자리는 그대로 두고 흐리게 (끌어서 옮기기는 됨) */
+:root .inv-slot.dim > :not(.inv-key) {
+  opacity: 0.22;
+}
