@@ -88,6 +88,30 @@ const game = new Phaser.Game({
   },
 });
 
+// 화면을 돌린 뒤 게임 화면 크기가 세로 그대로 남는 문제 (아이폰: 캐릭터가 아래 툴바에 가려짐, 잠금을 풀면
+// 그제야 맞춰짐). Phaser가 바뀐 크기를 놓칠 때가 있어서, 돌리거나 크기가 바뀌면 몇 번 나눠서 직접 맞춤
+const fitGame = () => {
+  const parent = document.getElementById('game');
+  if (!parent) return;
+  const r = parent.getBoundingClientRect();
+  if (
+    Math.round(r.width) !== Math.round(game.scale.width) ||
+    Math.round(r.height) !== Math.round(game.scale.height)
+  )
+    game.scale.refresh();
+};
+const fitSoon = () => {
+  for (const ms of [0, 150, 400, 1000]) setTimeout(fitGame, ms);
+};
+for (const ev of ['resize', 'orientationchange']) window.addEventListener(ev, fitSoon);
+window.visualViewport?.addEventListener('resize', fitSoon);
+screen.orientation?.addEventListener?.('change', fitSoon);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) fitSoon();
+});
+// 혹시 이벤트가 오지 않아도 1초마다 한 번 확인 (가벼움: 크기 비교만)
+setInterval(fitGame, 1000);
+
 // HTML 입력칸(채팅·친구 이름·거래 개수)에 글을 쓰는 동안은 게임 키(이동·도구)를 멈춤
 const isField = (el: EventTarget | null) =>
   el instanceof HTMLElement && !!el.closest('input, textarea, select');
