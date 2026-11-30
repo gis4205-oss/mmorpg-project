@@ -190,3 +190,9 @@
   opacity: 0.45;
   cursor: default;
 }
+
+/* 보관 상자: 휴대폰에서 이름을 보려고 누른 칸 */
+.chest-picked {
+  color: var(--ink);
+  font-weight: 700;
+}
