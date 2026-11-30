@@ -22,6 +22,8 @@ const SHEET = {
   // 0줄 = 흙·덩굴, 그 아래로 작물마다 한 줄
   crops: { url: 'assets/crops.png', cols: 4, rows: CROPS.length + 1 },
   items: { url: 'assets/items.png', cols: 8, rows: 6 },
+  // 수확한 작물 (crops.json 순서)
+  produce: { url: 'assets/produce.png', cols: 8, rows: Math.ceil(CROPS.length / 8) },
 } as const;
 const ICON_PX = 32;
 
@@ -35,7 +37,7 @@ function frameStyle(el: HTMLElement, sheetKey: keyof typeof SHEET, frame: number
   el.style.backgroundPosition = `-${col * size}px -${row * size}px`;
 }
 
-/** 아이템 그림 한 칸 (2배). 씨앗은 씨앗 봉투 + 구석에 작은 작물 그림 */
+/** 아이템 그림 한 칸 (2배). 씨앗은 씨앗 봉투 + 구석에 작은 수확물 그림 */
 export function itemIcon(itemId: string | undefined): HTMLElement {
   const el = document.createElement('div');
   el.className = 'item-icon';
@@ -45,7 +47,8 @@ export function itemIcon(itemId: string | undefined): HTMLElement {
     frameStyle(el, 'ui', 2, ICON_PX);
     const mini = document.createElement('div');
     mini.className = 'item-icon-mini';
-    frameStyle(mini, 'crops', def.icon.frame + 3, ICON_PX / 2);
+    const crop = itemById(def.crop)?.icon;
+    if (crop) frameStyle(mini, crop.sheet, crop.frame, ICON_PX / 2);
     el.append(mini);
   } else {
     frameStyle(el, def.icon.sheet, def.icon.frame, ICON_PX);

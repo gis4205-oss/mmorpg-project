@@ -1,13 +1,14 @@
 // 도트 그림 생성기: tiles.png(16×16 타일 32칸), player.png(4방향 걷기)·player_act.png(도구 쓰기) 등
 // 실행: pnpm gen:art   — 출력: packages/client/public/assets/
 // 나중에 진짜 에셋으로 바꿀 때는 같은 크기·같은 칸 순서로 PNG만 교체하면 됨.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Pixels, rng } from './lib/pixels.mjs';
 import { T, TILESET } from './lib/tiles.mjs';
 import { C } from './lib/palette.mjs';
 import { buildPlayerSheets } from './lib/character.mjs';
+import { buildProduceSheet } from './lib/produce.mjs';
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '../public/assets');
 const S = TILESET.size;
@@ -323,6 +324,9 @@ cell(2, 0, (p) => {
 });
 const leaf = '#4f9a3f';
 const leafDark = '#3a7a2e';
+const leafLight = '#7ccf5c';
+/** 밭(흙) 위에서 잘 보이게 작물 그림에 두르는 선 */
+const CROP_LINE = '#24361c';
 CROP_ART.forEach((c, i) => {
   const row = i + 1;
   // 막 심음: 흙무더기 위 작은 새싹 (흙과 같은 색 점만 그리면 심었는지 안 보임)
@@ -341,12 +345,45 @@ CROP_ART.forEach((c, i) => {
     p.rect(5, 8, 3, 2, leaf);
     p.rect(8, 7, 3, 2, leaf);
   });
-  // 자라는 중
+  // 자라는 중: 다 자랐을 때 모양을 미리 보여 줌 (어떤 작물인지 밭에서 알아보게)
   cell(2, row, (p) => {
-    p.rect(7, 6, 2, 7, leafDark);
-    p.circle(5, 8, 2.5, leaf);
-    p.circle(11, 7, 2.5, leaf);
-    p.circle(8, 5, 2, leaf);
+    switch (c.shape) {
+      case 'leafy':
+        p.circle(8, 10, 4, leafDark);
+        p.circle(8, 9.5, 3.2, leaf);
+        p.set(7, 8, leafLight);
+        break;
+      case 'root':
+        p.rect(6, 5, 1, 6, leafDark);
+        p.rect(9, 5, 1, 6, leafDark);
+        p.circle(6, 6, 2, leaf);
+        p.circle(10, 6, 2, leaf);
+        p.rect(7, 11, 2, 2, c.fruit);
+        break;
+      case 'berry':
+        p.circle(8, 9, 4.5, leaf);
+        p.circle(6, 8, 1.5, leafLight);
+        p.set(10, 10, '#f2efe6');
+        break;
+      case 'round':
+        p.rect(7, 4, 2, 10, '#7a5236');
+        p.circle(5, 8, 2.5, leaf);
+        p.circle(11, 7, 2.5, leaf);
+        p.circle(8, 4.5, 2, leaf);
+        break;
+      case 'tall':
+        p.rect(7, 3, 2, 11, leafDark);
+        p.rect(4, 7, 3, 2, leaf);
+        p.rect(9, 5, 3, 2, leaf);
+        p.rect(9, 10, 3, 2, leaf);
+        break;
+      case 'big':
+        p.rect(3, 9, 10, 1, leafDark);
+        p.circle(5, 8, 2.5, leaf);
+        p.circle(11, 9, 2.5, leaf);
+        p.circle(8, 10, 1.8, c.fruit);
+        break;
+    }
   });
   // 다 자람
   cell(3, row, (p) => {
@@ -399,6 +436,22 @@ CROP_ART.forEach((c, i) => {
     }
   });
 });
+
+// 새싹·자라는 중·다 자람에 외곽선 (씨앗 칸은 흙무더기라 그대로)
+for (let row = 1; row <= CROP_ART.length; row++)
+  for (let col = 1; col < 4; col++) crops.outline(col * S, row * S, S, S, CROP_LINE);
+
+// ── 수확물 아이콘: produce.png (16×16, 8열), crops.json 순서 → scripts/lib/produce.mjs ──
+const cropOrder = JSON.parse(
+  readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), '../../shared/data/crops.json'),
+    'utf8',
+  ),
+);
+const cropIds = (Array.isArray(cropOrder) ? cropOrder : cropOrder.crops).map((c) => c.id);
+if (cropIds.join() !== CROP_ART.map((c) => c.id).join())
+  throw new Error('CROP_ART 순서가 crops.json과 달라요');
+const produce = buildProduceSheet(cropIds);
 
 // ── 화면 아이콘: ui.png (16×16, 8열) 괭이·물뿌리개·씨앗·낫·맑음·비·바람·기력 ──
 const ui = new Pixels(S * 8, S);
@@ -1088,6 +1141,7 @@ writeFileSync(join(OUT, 'tiles.png'), sheet.toPng());
 writeFileSync(join(OUT, 'player.png'), player.toPng());
 writeFileSync(join(OUT, 'player_act.png'), playerAct.toPng());
 writeFileSync(join(OUT, 'crops.png'), crops.toPng());
+writeFileSync(join(OUT, 'produce.png'), produce.toPng());
 writeFileSync(join(OUT, 'ui.png'), ui.toPng());
 writeFileSync(join(OUT, 'emotes.png'), emotes.toPng());
 writeFileSync(join(OUT, 'props.png'), props.toPng());
@@ -1095,5 +1149,5 @@ writeFileSync(join(OUT, 'items.png'), items.toPng());
 writeFileSync(join(OUT, 'nodes.png'), nodes.toPng());
 writeFileSync(join(OUT, 'decor.png'), decor.toPng());
 console.log(
-  `tiles.png, player.png, player_act.png, crops.png (${crops.w}×${crops.h}), ui.png, emotes.png, props.png, items.png, nodes.png, decor.png → ${OUT}`,
+  `tiles.png, player.png, player_act.png, crops.png (${crops.w}×${crops.h}), produce.png, ui.png, emotes.png, props.png, items.png, nodes.png, decor.png → ${OUT}`,
 );

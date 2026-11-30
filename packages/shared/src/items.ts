@@ -53,7 +53,7 @@ export interface ItemDef {
   sellPrice?: number;
   stack: number;
   /** 그림: ui.png, crops.png, items.png의 프레임 */
-  icon: { sheet: 'ui' | 'crops' | 'items'; frame: number };
+  icon: { sheet: 'ui' | 'crops' | 'items' | 'produce'; frame: number };
 }
 
 const TOOL_ITEMS: ItemDef[] = [
@@ -278,7 +278,8 @@ const CROP_ITEMS: ItemDef[] = CROPS.map((c, i) => ({
   crop: c.id,
   sellPrice: c.sellPrice,
   stack: STACK_MAX,
-  icon: { sheet: 'crops', frame: cropRow(i) + 3 },
+  // produce.png: 수확한 작물 아이콘 (crops.json 순서, 8열)
+  icon: { sheet: 'produce', frame: i },
 }));
 
 export const ITEMS: readonly ItemDef[] = [
