@@ -75,7 +75,8 @@ import {
   TRADE_RANGE,
   INTERACT_RANGE,
   START_GOLD,
-  START_ITEMS,
+  startItemsFor,
+  ITEMS,
   STACK_MAX,
   MESSAGE,
   PROTOCOL_VERSION,
@@ -797,7 +798,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       });
       // 처음 접속: 시작 골드·아이템 (GAME_DATA.md 1장)
       if (!sim.eco.inventoryReady) {
-        for (const item of START_ITEMS) {
+        for (const item of startItemsFor(clock.time().season)) {
           sim.eco.inventory = addItem(sim.eco.inventory, item.itemId, item.quantity).inventory;
         }
         sim.eco.gold += START_GOLD;
@@ -2459,10 +2460,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       let need = 1;
       if (kind.tool) {
         const item = itemById(sim.eco.inventory[m.slot]?.itemId);
-        if (item?.gatherTool !== kind.tool) {
-          const need = kind.tool === 'axe' ? '도끼' : '곡괭이';
-          return this.notice(client, `${need}가 필요해요. 툴바에서 ${need}를 고르세요.`, 'error');
-        }
+        if (item?.gatherTool !== kind.tool) return this.needTool(sim, kind.tool);
         if (player.energy < GATHER_ENERGY)
           return this.notice(client, '기력이 없어요. 내일 아침이면 회복돼요.', 'error');
         player.energy -= GATHER_ENERGY;
@@ -2815,16 +2813,27 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       return added.changed;
     }
 
+    /** 도끼·곡괭이가 필요할 때: 가방에 있으면 고르라고, 없으면 어디서 사는지 */
+    private needTool(sim: Sim, tool: 'axe' | 'pickaxe') {
+      const need = tool === 'axe' ? '도끼' : '곡괭이';
+      const has = sim.eco.inventory.some((s) => itemById(s?.itemId)?.gatherTool === tool);
+      const shop = ITEMS.find((i) => i.gatherTool === tool && i.buyPrice);
+      this.notice(
+        sim.client,
+        has
+          ? `${need}가 필요해요. 툴바에서 ${need}를 고르세요.`
+          : `${need}가 필요해요. 마을 잡화점에서 살 수 있어요${shop?.buyPrice ? ` (${shop.buyPrice}G)` : ''}.`,
+        'error',
+      );
+    }
+
     /** 큰 나무 등: 친 사람 모두가 쓰러질 때 같은 전리품 */
     private hitGiant(sim: Sim, player: Player, slot: number, id: string) {
       const def = GIANTS[mapId];
       const g = this.giant;
       if (!def || !g || g.id !== id || g.down) return;
       const item = itemById(sim.eco.inventory[slot]?.itemId);
-      if (item?.gatherTool !== def.tool) {
-        const need = def.tool === 'axe' ? '도끼' : '곡괭이';
-        return this.notice(sim.client, `${need}가 필요해요. 툴바에서 ${need}를 고르세요.`, 'error');
-      }
+      if (item?.gatherTool !== def.tool) return this.needTool(sim, def.tool);
       if (player.energy < GIANT_ENERGY)
         return this.notice(sim.client, '기력이 없어요. 내일 아침이면 회복돼요.', 'error');
       player.energy -= GIANT_ENERGY;

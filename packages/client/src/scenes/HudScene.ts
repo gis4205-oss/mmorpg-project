@@ -171,7 +171,8 @@ export class HudScene extends Phaser.Scene {
     this.tweens.add({
       targets: text,
       alpha: 0,
-      delay: n.kind === 'town' ? 6000 : 2200,
+      // 긴 안내는 읽을 시간만큼 더 (한 글자 60ms)
+      delay: Math.max(n.kind === 'town' ? 6000 : 2200, n.text.length * 60),
       duration: 400,
       onComplete: () => {
         this.toasts = this.toasts.filter((t) => t !== text);

@@ -375,6 +375,23 @@ export const START_ITEMS: { itemId: string; quantity: number }[] = [
   { itemId: 'spinach_seed', quantity: 15 },
 ];
 
+/**
+ * 처음 접속했을 때 받는 것: 계절에 맞는 씨앗 (봄이 아니면 시금치를 심을 수 없으니
+ * 그 계절에 잡화점에서 파는 가장 싼 씨앗으로 바꿈)
+ */
+export function startItemsFor(season: Season): { itemId: string; quantity: number }[] {
+  const seeds = ITEMS.filter(
+    (i): i is ItemDef & { kind: 'seed'; crop: string } =>
+      i.kind === 'seed' &&
+      cropById(i.crop)?.season === season &&
+      !cropById(i.crop)?.rare &&
+      !isPremiumSeed(i) &&
+      (i.buyPrice ?? 0) > 0,
+  ).sort((a, b) => (a.buyPrice ?? 0) - (b.buyPrice ?? 0));
+  const seed = seeds[0]?.id ?? 'spinach_seed';
+  return START_ITEMS.map((s) => (s.itemId === 'spinach_seed' ? { ...s, itemId: seed } : s));
+}
+
 // ── 인벤토리 ────────────────────────────────────────────
 
 export interface Slot {

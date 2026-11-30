@@ -13,6 +13,18 @@ export interface SpawnState {
   maxHp: number;
 }
 
+/** 손이 닿는 함께 채집물 (Space 안내를 띄울 자리 포함) */
+export interface SpawnTarget {
+  id: string;
+  kind: string;
+  name: string;
+  /** 동물 id 등 */
+  item: string;
+  /** 안내를 띄울 곳 (px) */
+  x: number;
+  y: number;
+}
+
 interface Shown {
   state: SpawnState;
   /** 희귀: 아이템 그림, 큰 것: giants.png */
@@ -216,8 +228,8 @@ export class SpawnView {
    * (tx, ty)에 서 있을 때 손이 닿는 함께 채집물: 희귀(아직 안 주운 것) → 큰 것 순.
    * 큰 것은 그림이 커서 옆 칸에서도 칠 수 있음
    */
-  target(tx: number, ty: number): { id: string; kind: string; name: string } | null {
-    let best: { id: string; kind: string; name: string; d: number } | null = null;
+  target(tx: number, ty: number): SpawnTarget | null {
+    let best: (SpawnTarget & { d: number }) | null = null;
     for (const [id, it] of this.shown) {
       if (it.state.kind !== 'giant' && this.picked.has(id)) continue;
       const d = Math.max(Math.abs(it.state.x - tx), Math.abs(it.state.y - ty));
@@ -230,9 +242,21 @@ export class SpawnView {
             : it.state.kind === 'critter'
               ? (critterById(it.state.item)?.name ?? '')
               : (this.giantDef?.name ?? '');
-      if (!best || d < best.d) best = { id, kind: it.state.kind, name, d };
+      if (!best || d < best.d)
+        best = {
+          id,
+          kind: it.state.kind,
+          name,
+          item: it.state.item,
+          x: it.img.x,
+          y: it.img.y - (it.state.kind === 'giant' ? GIANT_H : 14),
+          d,
+        };
     }
-    return best ? { id: best.id, kind: best.kind, name: best.name } : null;
+    if (!best) return null;
+    const { d: _d, ...t } = best;
+    void _d;
+    return t;
   }
 
   destroy() {

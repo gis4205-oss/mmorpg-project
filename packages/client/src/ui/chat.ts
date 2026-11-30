@@ -59,7 +59,7 @@ export class ChatUI {
     );
     this.input = Object.assign(document.createElement('input'), {
       maxLength: CHAT_MAX_LENGTH + 30,
-      placeholder: 'Enter로 채팅 · /w 이름 귓속말',
+      placeholder: 'Enter로 채팅 · /w 이름 귓속말 · /도움',
     });
     this.input.addEventListener('keydown', (e) => {
       e.stopPropagation();
@@ -92,7 +92,7 @@ export class ChatUI {
       e.preventDefault();
       this.input.value = '/';
       this.input.focus();
-    } else if (e.key === 'f' || e.key === 'F') {
+    } else if (e.key === 'f' || e.key === 'F' || e.key === 'ㄹ') {
       this.actions.toggleFriends();
     }
   };

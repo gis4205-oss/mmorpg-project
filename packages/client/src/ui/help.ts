@@ -1,0 +1,144 @@
+// 도움말 창 (H 또는 "도움말" 단추): 처음 하는 사람이 할 일·조작법·즐길거리를 한눈에.
+// 처음 접속한 기기에서는 저절로 한 번 열림 (localStorage)
+import { isTouchDevice } from './touch.ts';
+import './help.css';
+
+const SEEN_KEY = 'mmo.help.seen';
+
+interface Section {
+  title: string;
+  lines: string[];
+}
+
+function sections(touch: boolean): Section[] {
+  const use = touch ? '사용 버튼' : 'Space';
+  const talk = touch ? 'E 버튼' : 'E';
+  return [
+    {
+      title: '처음 할 일',
+      lines: [
+        '내 농장은 마을 광장에서 왼쪽(서쪽) 길 끝에 있어요. 맵 왼쪽 가장자리의 "← 농장" 표시를 따라가세요.',
+        `농장 흙에서 괭이로 갈고(${use}) → 씨앗을 골라 심고 → 물뿌리개로 물을 주면 며칠 뒤 수확해요.`,
+        `광장의 잡화점(${talk})에서 씨앗·도구를 사고, 농장 출하함에 넣으면 다음 날 아침 돈이 들어와요.`,
+      ],
+    },
+    {
+      title: touch ? '조작 (휴대폰)' : '조작',
+      lines: touch
+        ? [
+            '왼쪽 동그라미로 걷기 · 사용 버튼 = 도구 쓰기·줍기·먹이 주기 · E = 말 걸기·열기',
+            '아래 칸을 누르면 그 도구·물건을 들어요 · ⋯ 버튼에 숙련도·친구·옷장·도감·도움말',
+          ]
+        : [
+            '방향키·WASD 걷기 · 1~0 도구 고르기 · Space 쓰기·줍기·먹이 주기 · E 말 걸기·열기',
+            'I 가방 · K 숙련도 · O 옷장 · B 도감 · F 친구 · H 도움말 · M 소리 · F8 의견 보내기',
+            'Enter 채팅 · /w 이름 귓속말 · /도움 채팅 도움말',
+          ],
+    },
+    {
+      title: '즐길거리',
+      lines: [
+        '숲·해변·언덕·습지·동굴에서 채집 (도끼·곡괭이는 잡화점), 물가에서 낚시, 화덕·작업대에서 요리',
+        `흙이 들썩이는 작은 흙더미 = 땅 파기 자리: 괭이를 들고 ${use}`,
+        '반짝이는 빛무리 = 누구나 한 번씩 줍는 자리 · 큰 나무·바위는 여럿이 함께 치면 금방 쓰러져요',
+        `맵마다 사는 동물에게 좋아하는 먹이를 들고 ${use} → 하트가 오르면 선물 (도감 B → 동물 친구)`,
+        '처음 얻은 물고기·채집물·요리는 도감에 기록되고, 많이 모으면 골드 보상',
+        '드물게 희귀·진귀·전설 아이템이 나와요. 운이 좋으면 나만!',
+      ],
+    },
+  ];
+}
+
+let installed: HelpPanel | null = null;
+
+/** 도움말 창 (한 번만 만들고 맵을 옮겨도 그대로) */
+export function helpPanel(): HelpPanel {
+  return (installed ??= new HelpPanel());
+}
+
+export class HelpPanel {
+  private root: HTMLElement;
+  private button: HTMLButtonElement;
+
+  constructor() {
+    this.root = document.createElement('div');
+    this.root.className = 'trade-panel help-panel';
+    this.root.hidden = true;
+    this.button = Object.assign(document.createElement('button'), {
+      className: 'help-open',
+      type: 'button',
+      textContent: '도움말',
+    });
+    this.button.addEventListener('click', () => this.toggle());
+    document.body.append(this.root, this.button);
+    window.addEventListener('keydown', (e) => {
+      const t = e.target as HTMLElement | null;
+      if (e.repeat || t?.closest('input, textarea, select, [contenteditable]')) return;
+      if (e.key === 'h' || e.key === 'H' || e.key === 'ㅗ') this.toggle();
+      else if (e.key === 'Escape' && this.open) this.close();
+    });
+  }
+
+  get open() {
+    return !this.root.hidden;
+  }
+
+  /** 이 기기에서 처음이면 한 번 열어 줌 */
+  showOnce() {
+    // 저장소를 못 쓰면 그냥 열지 않음
+    const seen = (() => {
+      try {
+        const was = localStorage.getItem(SEEN_KEY) === '1';
+        localStorage.setItem(SEEN_KEY, '1');
+        return was;
+      } catch {
+        return true;
+      }
+    })();
+    if (!seen) this.toggle(true);
+  }
+
+  toggle(open = this.root.hidden) {
+    this.root.hidden = !open;
+    if (open) this.render();
+  }
+
+  close() {
+    this.toggle(false);
+  }
+
+  destroy() {
+    this.root.remove();
+    this.button.remove();
+  }
+
+  private render() {
+    const r = this.root;
+    r.replaceChildren();
+    const touch = isTouchDevice();
+    const head = document.createElement('div');
+    head.className = 'trade-head';
+    const title = document.createElement('strong');
+    title.textContent = '도움말';
+    const close = Object.assign(document.createElement('button'), {
+      type: 'button',
+      textContent: touch ? '닫기' : '닫기 (H)',
+    });
+    close.addEventListener('click', () => this.close());
+    head.append(title, close);
+    r.append(head);
+    for (const s of sections(touch)) {
+      const h = document.createElement('div');
+      h.className = 'trade-section';
+      h.textContent = s.title;
+      const ul = document.createElement('ul');
+      ul.className = 'help-list';
+      for (const line of s.lines) {
+        const li = document.createElement('li');
+        li.textContent = line;
+        ul.append(li);
+      }
+      r.append(h, ul);
+    }
+  }
+}
