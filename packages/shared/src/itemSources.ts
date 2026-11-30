@@ -8,7 +8,7 @@ import { GATHER_KINDS } from './gathering.ts';
 import { ITEMS, START_ITEMS, itemById, isPremiumSeed, type ItemDef } from './items.ts';
 import { MERCHANT_DECOR } from './merchant.ts';
 import { LEGENDARY_ITEM, LUCK_ODDS, MAP_TREASURE, itemGrade, type Grade } from './rarity.ts';
-import { GIANTS, RARE_SPAWNS } from './spawns.ts';
+import { DIG_SPOTS, GIANTS, RARE_SPAWNS, digChance } from './spawns.ts';
 import { mapInfo } from './world/collision.ts';
 import { SEASON_NAMES, type Season } from './gameClock.ts';
 
@@ -120,10 +120,19 @@ export function itemSources(itemId: string): string[] {
         out.push(`${MAP_NAMES[id]} ${g!.name} (함께 쓰러뜨리면) ×${d.quantity}`);
   }
 
+  // 땅 파기 자리 (괭이)
+  const digMaps: string[] = [];
+  for (const id of MAP_IDS) {
+    const d = DIG_SPOTS[id];
+    const drop = d?.drops.find((x) => x.itemId === itemId);
+    if (d && drop) digMaps.push(`${MAP_NAMES[id]} ${oddsText(digChance(d, itemId))}`);
+  }
+  if (digMaps.length) out.push(`땅 파기 자리 (괭이): ${digMaps.join(', ')}`);
+
   // 행운 굴림
   if (itemId === LEGENDARY_ITEM) {
     out.push(
-      `행운 굴림 (어디서나): 보통 채집·낚시 ${oddsText(LUCK_ODDS.normal.legendary)}, 반짝이는 자리 ${oddsText(LUCK_ODDS.sparkle.legendary)}, 큰 나무 ${oddsText(LUCK_ODDS.giant.legendary)}`,
+      `행운 굴림 (어디서나): 보통 채집·낚시 ${oddsText(LUCK_ODDS.normal.legendary)}, 땅 파기 ${oddsText(LUCK_ODDS.dig.legendary)}, 반짝이는 자리 ${oddsText(LUCK_ODDS.sparkle.legendary)}, 큰 나무 ${oddsText(LUCK_ODDS.giant.legendary)}`,
     );
   }
   for (const id of MAP_IDS) {
@@ -132,7 +141,9 @@ export function itemSources(itemId: string): string[] {
     const tier = t.rare === itemId ? 'rare' : t.epic === itemId ? 'epic' : null;
     if (!tier) continue;
     out.push(
-      `행운 굴림 (${MAP_NAMES[id]}): 보통 채집·낚시 ${oddsText(LUCK_ODDS.normal[tier])}, 반짝이는 자리 ${oddsText(LUCK_ODDS.sparkle[tier])}` +
+      `행운 굴림 (${MAP_NAMES[id]}): 보통 채집·낚시 ${oddsText(LUCK_ODDS.normal[tier])}` +
+        (DIG_SPOTS[id] ? `, 땅 파기 ${oddsText(LUCK_ODDS.dig[tier])}` : '') +
+        `, 반짝이는 자리 ${oddsText(LUCK_ODDS.sparkle[tier])}` +
         (GIANTS[id] ? `, ${GIANTS[id]!.name} ${oddsText(LUCK_ODDS.giant[tier])}` : ''),
     );
   }

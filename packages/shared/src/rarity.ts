@@ -71,11 +71,12 @@ export const MAP_TREASURE: Partial<Record<MapId, { rare: string; epic: string }>
 export const LEGENDARY_ITEM = 'rainbow_feather';
 
 /** 행운 굴림의 종류: 보통 채집·낚시 / 반짝이는 자리 / 큰 나무 등 (협동이라 조금 후함) */
-export type LuckSource = 'normal' | 'sparkle' | 'giant';
+export type LuckSource = 'normal' | 'dig' | 'sparkle' | 'giant';
 
 /** 한 번 굴릴 때 확률 (숙련도 보정 전). 등급이 오를수록 10배씩 드물게, 전설은 극악 */
 export const LUCK_ODDS: Record<LuckSource, { rare: number; epic: number; legendary: number }> = {
   normal: { rare: 0.01, epic: 0.001, legendary: 0.00005 }, // 1/100, 1/1,000, 1/20,000
+  dig: { rare: 0.03, epic: 0.003, legendary: 0.00015 }, // 약 1/33, 1/333, 약 1/6,667
   sparkle: { rare: 0.08, epic: 0.008, legendary: 0.0004 }, // 1/12.5, 1/125, 1/2,500
   giant: { rare: 0.12, epic: 0.012, legendary: 0.0006 }, // 1/8, 1/80, 약 1/1,667
 };

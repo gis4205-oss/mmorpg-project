@@ -99,7 +99,7 @@ describe('함께 채집', () => {
   }
 
   /** 서버의 함께 채집물을 내 발밑으로 옮김 (테스트용: 자리가 무작위라서) */
-  function bring(s: Session, kind: 'rare' | 'giant') {
+  function bring(s: Session, kind: 'rare' | 'dig' | 'giant') {
     const room = t.colyseus.getRoomById(s.room.roomId) as unknown as { state: MapState };
     let found = '';
     room.state.spawns.forEach((sp, id) => {
@@ -120,13 +120,13 @@ describe('함께 채집', () => {
   const last = (s: Session) =>
     s.notices.filter((n) => !n.text.startsWith('도감')).at(-1)?.text ?? '';
 
-  it('숲에는 희귀 채집물 2개와 큰 나무 1그루가 있음', async () => {
+  it('숲에는 희귀 채집물 2개, 땅 파기 자리 3개, 큰 나무 1그루가 있음', async () => {
     const a = await user();
     const state = a.room.state as unknown as MapState;
-    await vi.waitFor(() => expect(state.spawns.size).toBe(3));
+    await vi.waitFor(() => expect(state.spawns.size).toBe(6));
     const kinds: string[] = [];
     state.spawns.forEach((s) => kinds.push(s.kind));
-    expect(kinds.sort()).toEqual(['giant', 'rare', 'rare']);
+    expect(kinds.sort()).toEqual(['dig', 'dig', 'dig', 'giant', 'rare', 'rare']);
     await a.room.leave();
   });
 
@@ -146,6 +146,26 @@ describe('함께 채집', () => {
     expect(countItem(a.slots, 'wild_berry')).toBe(3);
     // 처음 주운 뒤에도 남아 있음 (2분)
     expect((a.room.state as unknown as MapState).spawns.has(id)).toBe(true);
+    await a.room.leave();
+    await b.room.leave();
+  });
+
+  it('땅 파기 자리: 괭이가 필요하고, 사람마다 한 번씩 흙 속 물건 (난수 0.99 → 표의 마지막 솔방울)', async () => {
+    const a = await user([['hoe', 1]]);
+    const b = await user([['hoe', 1]]);
+    const id = bring(a, 'dig');
+    await hit(a, id, 5); // 빈 칸
+    expect(last(a)).toContain('괭이가 필요해요');
+    await hit(a, id);
+    expect(countItem(a.slots, 'pinecone')).toBe(2);
+    expect(last(a)).toContain('땅을 팠어요: +2 솔방울');
+    expect(a.picked).toEqual([id]);
+    expect(b.notices.some((x) => x.text.includes('땅 파기 자리를 찾았어요'))).toBe(true);
+    await hit(a, id);
+    expect(last(a)).toContain('이미 팠어요');
+    expect(countItem(a.slots, 'pinecone')).toBe(2);
+    await hit(b, id);
+    expect(countItem(b.slots, 'pinecone')).toBe(2);
     await a.room.leave();
     await b.room.leave();
   });

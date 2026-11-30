@@ -1265,6 +1265,7 @@ export class WorldScene extends Phaser.Scene {
     this.lastToolAt = now;
     this.playAct(this.sprite, this.skin, this.facing);
     if (kind === 'giant') audio.play(GIANTS[this.mapId]?.tool === 'axe' ? 'chop' : 'mine');
+    else if (kind === 'dig') audio.play('till');
     this.room.send(MESSAGE.spawnHit, { id, slot: this.inv.selected } satisfies SpawnHitMessage);
   }
 
