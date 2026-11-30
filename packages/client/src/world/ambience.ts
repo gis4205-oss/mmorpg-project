@@ -41,6 +41,10 @@ export function skyTint(hour: number, minute: number): { color: number; alpha: n
   return { color: SKY[0]![1], alpha: SKY[0]![2] };
 }
 
+/** 동굴처럼 늘 어두운 맵: 이만큼은 어둡고, 불빛은 늘 켜짐 */
+export const CAVE_DARK = { color: 0x140f26, alpha: 0.5 };
+export const DARK_MAPS: readonly string[] = ['cave'];
+
 /** 불빛 밝기 0~1: 해 질 녘부터 켜지고 해 뜰 무렵 꺼짐 */
 export function lightLevel(hour: number, minute: number): number {
   const h = hour + minute / 60;
@@ -165,11 +169,14 @@ export class Ambience {
     minute: number,
     lights: LightSource[],
     cam: Phaser.Cameras.Scene2D.Camera | undefined,
+    /** 동굴 등: 늘 어둡고 불빛은 늘 켜짐 */
+    dark = false,
   ) {
-    const sky = skyTint(hour, minute);
+    const outside = skyTint(hour, minute);
+    const sky = dark && outside.alpha < CAVE_DARK.alpha ? CAVE_DARK : outside;
     this.tint.setFillStyle(sky.color, 1).setAlpha(sky.alpha);
 
-    const level = lightLevel(hour, minute);
+    const level = dark ? 1 : lightLevel(hour, minute);
     const view = cam?.worldView;
     let used = 0;
     if (level > 0 && cam && view) {

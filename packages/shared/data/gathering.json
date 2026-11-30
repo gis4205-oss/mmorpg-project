@@ -7,7 +7,12 @@
       "hits": 1,
       "xp": 5,
       "frame": 0,
-      "drops": [{ "itemId": "twig", "quantity": 2 }]
+      "drops": [
+        {
+          "itemId": "twig",
+          "quantity": 2
+        }
+      ]
     },
     {
       "id": "bush",
@@ -15,11 +20,26 @@
       "hits": 1,
       "xp": 5,
       "frame": 1,
-      "seasonFrames": { "autumn": 2, "winter": 3 },
+      "seasonFrames": {
+        "autumn": 2,
+        "winter": 3
+      },
       "drops": [
-        { "itemId": "wild_berry", "quantity": 2, "seasons": ["spring", "summer"] },
-        { "itemId": "mushroom", "quantity": 1, "seasons": ["autumn"] },
-        { "itemId": "pinecone", "quantity": 2, "seasons": ["winter"] }
+        {
+          "itemId": "wild_berry",
+          "quantity": 2,
+          "seasons": ["spring", "summer"]
+        },
+        {
+          "itemId": "mushroom",
+          "quantity": 1,
+          "seasons": ["autumn"]
+        },
+        {
+          "itemId": "pinecone",
+          "quantity": 2,
+          "seasons": ["winter"]
+        }
       ]
     },
     {
@@ -30,7 +50,12 @@
       "xp": 5,
       "frame": 4,
       "emptyFrame": 12,
-      "drops": [{ "itemId": "wood", "quantity": 3 }]
+      "drops": [
+        {
+          "itemId": "wood",
+          "quantity": 3
+        }
+      ]
     },
     {
       "id": "rock",
@@ -40,7 +65,12 @@
       "xp": 5,
       "frame": 5,
       "emptyFrame": 13,
-      "drops": [{ "itemId": "stone", "quantity": 3 }]
+      "drops": [
+        {
+          "itemId": "stone",
+          "quantity": 3
+        }
+      ]
     },
     {
       "id": "copper",
@@ -50,7 +80,12 @@
       "xp": 5,
       "frame": 6,
       "emptyFrame": 13,
-      "drops": [{ "itemId": "copper_ore", "quantity": 2 }]
+      "drops": [
+        {
+          "itemId": "copper_ore",
+          "quantity": 2
+        }
+      ]
     },
     {
       "id": "shell",
@@ -59,8 +94,16 @@
       "xp": 5,
       "frame": 7,
       "drops": [
-        { "itemId": "conch", "quantity": 1, "chance": 0.1, "rare": true },
-        { "itemId": "clam", "quantity": 1 }
+        {
+          "itemId": "conch",
+          "quantity": 1,
+          "chance": 0.1,
+          "rare": true
+        },
+        {
+          "itemId": "clam",
+          "quantity": 1
+        }
       ]
     },
     {
@@ -69,7 +112,12 @@
       "hits": 1,
       "xp": 5,
       "frame": 8,
-      "drops": [{ "itemId": "seaweed", "quantity": 2 }]
+      "drops": [
+        {
+          "itemId": "seaweed",
+          "quantity": 2
+        }
+      ]
     },
     {
       "id": "flower",
@@ -78,7 +126,11 @@
       "xp": 5,
       "frame": 9,
       "drops": [
-        { "itemId": "wildflower", "quantity": 2, "seasons": ["spring", "summer", "autumn"] }
+        {
+          "itemId": "wildflower",
+          "quantity": 2,
+          "seasons": ["spring", "summer", "autumn"]
+        }
       ]
     },
     {
@@ -89,7 +141,13 @@
       "xp": 15,
       "frame": 10,
       "emptyFrame": 12,
-      "drops": [{ "itemId": "old_wood", "quantity": 1, "rare": true }]
+      "drops": [
+        {
+          "itemId": "old_wood",
+          "quantity": 1,
+          "rare": true
+        }
+      ]
     },
     {
       "id": "moss",
@@ -97,7 +155,89 @@
       "hits": 1,
       "xp": 15,
       "frame": 11,
-      "drops": [{ "itemId": "moss_bloom", "quantity": 1, "rare": true }]
+      "drops": [
+        {
+          "itemId": "moss_bloom",
+          "quantity": 1,
+          "rare": true
+        }
+      ]
+    },
+    {
+      "id": "reed",
+      "name": "갈대",
+      "hits": 1,
+      "xp": 5,
+      "frame": 18,
+      "drops": [
+        {
+          "itemId": "reed",
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "id": "lotus",
+      "name": "연꽃",
+      "hits": 1,
+      "xp": 8,
+      "frame": 19,
+      "drops": [
+        {
+          "itemId": "lotus_root",
+          "quantity": 1,
+          "seasons": ["summer", "autumn"]
+        }
+      ]
+    },
+    {
+      "id": "cave_mushroom",
+      "name": "동굴버섯",
+      "hits": 1,
+      "xp": 8,
+      "frame": 20,
+      "drops": [
+        {
+          "itemId": "cave_mushroom",
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "id": "iron",
+      "name": "철 광맥",
+      "tool": "pickaxe",
+      "hits": 3,
+      "xp": 8,
+      "frame": 21,
+      "emptyFrame": 13,
+      "drops": [
+        {
+          "itemId": "iron_ore",
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "id": "crystal",
+      "name": "수정 덩어리",
+      "tool": "pickaxe",
+      "hits": 3,
+      "xp": 15,
+      "frame": 22,
+      "emptyFrame": 13,
+      "drops": [
+        {
+          "itemId": "crystal",
+          "quantity": 1,
+          "chance": 0.35,
+          "rare": true
+        },
+        {
+          "itemId": "stone",
+          "quantity": 2
+        }
+      ]
     }
   ]
 }

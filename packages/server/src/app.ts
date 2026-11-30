@@ -109,6 +109,9 @@ export function createGameServer(options: AppOptions) {
       deep_forest: defineRoom(createMapRoom('deep_forest', ctx)),
       beach: defineRoom(createMapRoom('beach', ctx)),
       hill: defineRoom(createMapRoom('hill', ctx)),
+      // 바람숲 서쪽 습지, 등대언덕 동쪽 동굴 (갈대·연꽃 / 철·수정·동굴버섯, 맵마다 다른 물고기)
+      marsh: defineRoom(createMapRoom('marsh', ctx)),
+      cave: defineRoom(createMapRoom('cave', ctx)),
     },
     express: (app) => {
       app.disable('x-powered-by');

@@ -13,7 +13,16 @@ export const VIEW_HEIGHT = 270;
 export const WALK_SPEED = 80;
 
 /** 구현된 맵 id. 맵 파일은 packages/client/public/assets/maps/<id>.json */
-export const MAP_IDS = ['town', 'farm', 'forest', 'deep_forest', 'beach', 'hill'] as const;
+export const MAP_IDS = [
+  'town',
+  'farm',
+  'forest',
+  'deep_forest',
+  'beach',
+  'hill',
+  'marsh',
+  'cave',
+] as const;
 export type MapId = (typeof MAP_IDS)[number];
 export const isMapId = (v: unknown): v is MapId => MAP_IDS.includes(v as MapId);
 
@@ -27,6 +36,8 @@ export const MAP_NAMES: Record<MapId, string> = {
   deep_forest: '깊은숲',
   beach: '조개해변',
   hill: '등대언덕',
+  marsh: '물안개 습지',
+  cave: '바람골 동굴',
 };
 
 /** 서버 시뮬레이션·상태 전송 주기 (20Hz). 클라이언트 예측도 같은 간격으로 계산 */

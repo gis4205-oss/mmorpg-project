@@ -1,12 +1,63 @@
 {
   "$comment": "요리 6종·제작 6종(미끼·스프링클러·꾸미기 4) (docs/GAME_DATA.md 8~9장). options = 재료 조합 중 하나 (위에서부터). tag fish:common = 일반 물고기 아무거나. station: cook(화덕·작업대), craft(작업대). level = 필요한 숙련도",
   "foods": [
-    { "id": "baked_potato", "name": "감자구이", "energy": 30, "sellPrice": 120 },
-    { "id": "seaweed_soup", "name": "해초국", "energy": 25, "sellPrice": 50 },
-    { "id": "berry_jam", "name": "딸기잼", "energy": 40, "sellPrice": 140 },
-    { "id": "grilled_fish", "name": "생선구이", "energy": 45, "sellPrice": 90 },
-    { "id": "mushroom_saute", "name": "버섯볶음", "energy": 50, "sellPrice": 110 },
-    { "id": "pumpkin_soup", "name": "호박수프", "energy": 80, "sellPrice": 420 }
+    {
+      "id": "baked_potato",
+      "name": "감자구이",
+      "energy": 30,
+      "sellPrice": 120
+    },
+    {
+      "id": "seaweed_soup",
+      "name": "해초국",
+      "energy": 25,
+      "sellPrice": 50
+    },
+    {
+      "id": "berry_jam",
+      "name": "딸기잼",
+      "energy": 40,
+      "sellPrice": 140
+    },
+    {
+      "id": "grilled_fish",
+      "name": "생선구이",
+      "energy": 45,
+      "sellPrice": 90
+    },
+    {
+      "id": "mushroom_saute",
+      "name": "버섯볶음",
+      "energy": 50,
+      "sellPrice": 110
+    },
+    {
+      "id": "pumpkin_soup",
+      "name": "호박수프",
+      "energy": 80,
+      "sellPrice": 420
+    },
+    {
+      "id": "lotus_braise",
+      "name": "연근조림",
+      "energy": 35,
+      "sellPrice": 90,
+      "frame": 60
+    },
+    {
+      "id": "catfish_stew",
+      "name": "메기매운탕",
+      "energy": 50,
+      "sellPrice": 160,
+      "frame": 61
+    },
+    {
+      "id": "mushroom_skewer",
+      "name": "동굴버섯꼬치",
+      "energy": 40,
+      "sellPrice": 110,
+      "frame": 62
+    }
   ],
   "recipes": [
     {
@@ -15,8 +66,18 @@
       "skill": "cooking",
       "level": 1,
       "xp": 8,
-      "options": [[{ "itemId": "potato", "quantity": 1 }]],
-      "output": { "itemId": "baked_potato", "quantity": 1 }
+      "options": [
+        [
+          {
+            "itemId": "potato",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "baked_potato",
+        "quantity": 1
+      }
     },
     {
       "id": "seaweed_soup",
@@ -24,8 +85,18 @@
       "skill": "cooking",
       "level": 1,
       "xp": 8,
-      "options": [[{ "itemId": "seaweed", "quantity": 2 }]],
-      "output": { "itemId": "seaweed_soup", "quantity": 1 }
+      "options": [
+        [
+          {
+            "itemId": "seaweed",
+            "quantity": 2
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "seaweed_soup",
+        "quantity": 1
+      }
     },
     {
       "id": "berry_jam",
@@ -34,10 +105,23 @@
       "level": 2,
       "xp": 15,
       "options": [
-        [{ "itemId": "strawberry", "quantity": 2 }],
-        [{ "itemId": "wild_berry", "quantity": 3 }]
+        [
+          {
+            "itemId": "strawberry",
+            "quantity": 2
+          }
+        ],
+        [
+          {
+            "itemId": "wild_berry",
+            "quantity": 3
+          }
+        ]
       ],
-      "output": { "itemId": "berry_jam", "quantity": 1 }
+      "output": {
+        "itemId": "berry_jam",
+        "quantity": 1
+      }
     },
     {
       "id": "grilled_fish",
@@ -45,8 +129,18 @@
       "skill": "cooking",
       "level": 3,
       "xp": 15,
-      "options": [[{ "tag": "fish:common", "quantity": 1 }]],
-      "output": { "itemId": "grilled_fish", "quantity": 1 }
+      "options": [
+        [
+          {
+            "tag": "fish:common",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "grilled_fish",
+        "quantity": 1
+      }
     },
     {
       "id": "mushroom_saute",
@@ -54,8 +148,18 @@
       "skill": "cooking",
       "level": 4,
       "xp": 20,
-      "options": [[{ "itemId": "mushroom", "quantity": 2 }]],
-      "output": { "itemId": "mushroom_saute", "quantity": 1 }
+      "options": [
+        [
+          {
+            "itemId": "mushroom",
+            "quantity": 2
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "mushroom_saute",
+        "quantity": 1
+      }
     },
     {
       "id": "pumpkin_soup",
@@ -65,11 +169,20 @@
       "xp": 35,
       "options": [
         [
-          { "itemId": "pumpkin", "quantity": 1 },
-          { "itemId": "carrot", "quantity": 1 }
+          {
+            "itemId": "pumpkin",
+            "quantity": 1
+          },
+          {
+            "itemId": "carrot",
+            "quantity": 1
+          }
         ]
       ],
-      "output": { "itemId": "pumpkin_soup", "quantity": 1 }
+      "output": {
+        "itemId": "pumpkin_soup",
+        "quantity": 1
+      }
     },
     {
       "id": "bait",
@@ -79,11 +192,20 @@
       "xp": 0,
       "options": [
         [
-          { "itemId": "seaweed", "quantity": 1 },
-          { "itemId": "clam", "quantity": 1 }
+          {
+            "itemId": "seaweed",
+            "quantity": 1
+          },
+          {
+            "itemId": "clam",
+            "quantity": 1
+          }
         ]
       ],
-      "output": { "itemId": "bait", "quantity": 5 }
+      "output": {
+        "itemId": "bait",
+        "quantity": 5
+      }
     },
     {
       "id": "sprinkler",
@@ -93,11 +215,20 @@
       "xp": 0,
       "options": [
         [
-          { "itemId": "copper_ore", "quantity": 5 },
-          { "itemId": "stone", "quantity": 10 }
+          {
+            "itemId": "copper_ore",
+            "quantity": 5
+          },
+          {
+            "itemId": "stone",
+            "quantity": 10
+          }
         ]
       ],
-      "output": { "itemId": "sprinkler", "quantity": 1 }
+      "output": {
+        "itemId": "sprinkler",
+        "quantity": 1
+      }
     },
     {
       "id": "fence",
@@ -105,8 +236,18 @@
       "skill": "foraging",
       "level": 1,
       "xp": 0,
-      "options": [[{ "itemId": "wood", "quantity": 2 }]],
-      "output": { "itemId": "fence", "quantity": 1 }
+      "options": [
+        [
+          {
+            "itemId": "wood",
+            "quantity": 2
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "fence",
+        "quantity": 1
+      }
     },
     {
       "id": "stone_path",
@@ -114,8 +255,18 @@
       "skill": "foraging",
       "level": 1,
       "xp": 0,
-      "options": [[{ "itemId": "stone", "quantity": 1 }]],
-      "output": { "itemId": "stone_path", "quantity": 1 }
+      "options": [
+        [
+          {
+            "itemId": "stone",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "stone_path",
+        "quantity": 1
+      }
     },
     {
       "id": "flower_pot",
@@ -125,11 +276,20 @@
       "xp": 0,
       "options": [
         [
-          { "itemId": "stone", "quantity": 5 },
-          { "itemId": "wildflower", "quantity": 1 }
+          {
+            "itemId": "stone",
+            "quantity": 5
+          },
+          {
+            "itemId": "wildflower",
+            "quantity": 1
+          }
         ]
       ],
-      "output": { "itemId": "flower_pot", "quantity": 1 }
+      "output": {
+        "itemId": "flower_pot",
+        "quantity": 1
+      }
     },
     {
       "id": "chest",
@@ -139,11 +299,85 @@
       "xp": 0,
       "options": [
         [
-          { "itemId": "wood", "quantity": 30 },
-          { "itemId": "stone", "quantity": 10 }
+          {
+            "itemId": "wood",
+            "quantity": 30
+          },
+          {
+            "itemId": "stone",
+            "quantity": 10
+          }
         ]
       ],
-      "output": { "itemId": "chest", "quantity": 1 }
+      "output": {
+        "itemId": "chest",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "lotus_braise",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 2,
+      "xp": 12,
+      "options": [
+        [
+          {
+            "itemId": "lotus_root",
+            "quantity": 2
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "lotus_braise",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "catfish_stew",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 5,
+      "xp": 25,
+      "options": [
+        [
+          {
+            "itemId": "catfish",
+            "quantity": 1
+          },
+          {
+            "itemId": "cave_mushroom",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "catfish_stew",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "mushroom_skewer",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 3,
+      "xp": 15,
+      "options": [
+        [
+          {
+            "itemId": "cave_mushroom",
+            "quantity": 2
+          },
+          {
+            "itemId": "twig",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "mushroom_skewer",
+        "quantity": 1
+      }
     }
   ]
 }

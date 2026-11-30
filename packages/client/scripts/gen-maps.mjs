@@ -85,6 +85,29 @@ class MapBuilder {
     this.fillGround(x, y, w, h, T.WATER);
   }
 
+  /** 둥글고 들쭉날쭉한 연못 (습지): 가운데 (cx, cy), 반지름 rx·ry. 둘레는 모래 */
+  blobPond(cx, cy, rx, ry, seed) {
+    let s = seed;
+    const rand = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    // 방향마다 조금씩 다른 반지름 (8방향을 부드럽게 이어서)
+    const wob = Array.from({ length: 8 }, () => 0.8 + rand() * 0.35);
+    const r = (a) => {
+      const t = ((a / (Math.PI * 2)) * 8 + 8) % 8;
+      const i = Math.floor(t);
+      const f = t - i;
+      return wob[i] * (1 - f) + wob[(i + 1) % 8] * f;
+    };
+    for (let y = Math.floor(cy - ry - 2); y <= Math.ceil(cy + ry + 2); y++)
+      for (let x = Math.floor(cx - rx - 2); x <= Math.ceil(cx + rx + 2); x++) {
+        if (x < 1 || y < 2 || x >= this.w - 1 || y >= this.h - 2) continue;
+        const dx = (x + 0.5 - cx) / rx;
+        const dy = (y + 0.5 - cy) / ry;
+        const d = Math.hypot(dx, dy) / r(Math.atan2(dy, dx));
+        if (d < 1) this.g(x, y, T.WATER);
+        else if (d < 1.25 && this.ground[this.idx(x, y)] !== T.WATER) this.g(x, y, T.SAND);
+      }
+  }
+
   sprinkle(gid, count, seed, area = [2, 3, this.w - 4, this.h - 6]) {
     let s = seed;
     const rand = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
@@ -124,13 +147,40 @@ class MapBuilder {
     });
   }
 
+  /** 위·아래·왼쪽·오른쪽 중 하나가 이 바닥인지 */
+  touches(x, y, gids) {
+    return [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ].some(([dx, dy]) => {
+      const nx = x + dx;
+      const ny = y + dy;
+      return (
+        nx >= 0 &&
+        ny >= 0 &&
+        nx < this.w &&
+        ny < this.h &&
+        gids.includes(this.ground[this.idx(nx, ny)])
+      );
+    });
+  }
+
   blockedAt(x, y) {
     const i = this.idx(x, y);
     return BLOCKING_GROUND.has(this.ground[i]) || BLOCKING_DECOR.has(this.decor[i]);
   }
 
-  /** area 안의 grounds 바닥 중 비어 있는 칸에 채집 지점 count개 (서로 붙지 않게) */
-  scatter(kind, count, seed, area, grounds = [T.GRASS, T.GRASS_FLOWERS, T.GRASS_TUFT]) {
+  /** area 안의 grounds 바닥 중 비어 있는 칸에 채집 지점 count개 (서로 붙지 않게). ok(x, y)로 더 거를 수 있음 */
+  scatter(
+    kind,
+    count,
+    seed,
+    area,
+    grounds = [T.GRASS, T.GRASS_FLOWERS, T.GRASS_TUFT],
+    ok = () => true,
+  ) {
     let sd = seed;
     const rand = () => (sd = (sd * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
     const [ax, ay, aw, ah] = area;
@@ -152,7 +202,7 @@ class MapBuilder {
       const y = ay + Math.floor(rand() * ah);
       if (!grounds.includes(this.ground[this.idx(x, y)]) || this.decor[this.idx(x, y)] !== 0)
         continue;
-      if (taken(x, y)) continue;
+      if (taken(x, y) || !ok(x, y)) continue;
       this.gather(kind, x, y);
       placed++;
     }
@@ -368,6 +418,10 @@ function forest() {
   m.clearDecor(24, 0, 2, 2);
   m.fillGround(24, 0, 2, 2, T.PATH);
   m.d(23, 8, T.SIGN); // "끊어진 다리"
+  // 서쪽 → 물안개 습지
+  m.fillGround(0, 19, 24, 2, T.PATH);
+  m.clearDecor(0, 19, 1, 2);
+  m.d(2, 18, T.SIGN); // "← 물안개 습지"
   m.pond(33, 22, 7, 5);
   // 장식용 큰 나무 (막힘)
   for (const [x, y] of [
@@ -387,6 +441,7 @@ function forest() {
   m.spawn(24, 36);
   m.portal('to_town', 24, 39, 2, 1, 'town', 29, 3);
   m.portal('to_deep_forest', 24, 0, 2, 1, 'deep_forest', 20, 26);
+  m.portal('to_marsh', 0, 19, 1, 2, 'marsh', 47, 17);
   return m;
 }
 
@@ -456,6 +511,10 @@ function hill() {
   m.clearDecor(0, 19, 1, 2);
   m.fillGround(0, 19, 20, 2, T.PATH);
   m.fillGround(19, 6, 2, 15, T.PATH);
+  // 동쪽 → 바람골 동굴
+  m.fillGround(20, 19, 20, 2, T.PATH);
+  m.clearDecor(39, 19, 1, 2);
+  m.d(37, 18, T.SIGN); // "→ 바람골 동굴"
   // 등대 (북쪽 끝, 의뢰 4 "등대 복구")
   m.building(17, 2, 6, 3, [1, 4]);
   m.d(16, 6, T.SIGN);
@@ -472,6 +531,91 @@ function hill() {
   m.scatter('flower', 10, 117, [2, 8, 36, 29], [T.GRASS, T.GRASS_FLOWERS, T.GRASS_TUFT]);
   m.spawn(2, 20);
   m.portal('to_town', 0, 19, 1, 2, 'town', 57, 19);
+  m.portal('to_cave', 39, 19, 1, 2, 'cave', 2, 14);
+  return m;
+}
+
+// ── 물안개 습지 marsh (50 × 36, 바람숲 서쪽): 갈대·연꽃·연못 여럿, 물 위 나무길. 습지 물고기 ──
+function marsh() {
+  const m = new MapBuilder(50, 36);
+  m.sprinkle(T.GRASS_TUFT, 160, 131);
+  m.sprinkle(T.GRASS_FLOWERS, 30, 133);
+  m.border();
+  // 둥근 연못 다섯 (모래 둘레)
+  m.blobPond(11, 9, 6.5, 4.5, 171);
+  m.blobPond(31, 8, 5, 3.5, 173);
+  m.blobPond(10, 27, 7, 4.5, 175);
+  m.blobPond(33, 26, 9, 5, 177);
+  m.blobPond(43, 9, 3, 2.5, 179);
+  // 길: 동쪽 입구 → 서쪽, 북쪽 갈래, 남쪽 큰 연못을 가로지르는 나무길(물 위)
+  m.clearDecor(49, 17, 1, 2);
+  m.fillGround(3, 17, 47, 2, T.PATH);
+  m.fillGround(20, 4, 2, 13, T.PATH);
+  m.fillGround(32, 19, 2, 13, T.PATH);
+  m.d(46, 16, T.SIGN); // "→ 바람숲"
+  m.d(31, 31, T.LAMP);
+  m.d(34, 31, T.LAMP);
+  m.d(22, 4, T.BENCH);
+  for (const [x, y] of [
+    [3, 13],
+    [24, 13],
+    [38, 14],
+    [45, 27],
+    [19, 31],
+    [40, 4],
+  ])
+    m.tree(x, y);
+  const water = [T.WATER];
+  const shore = [T.SAND, T.WATER];
+  // 연꽃: 물가 모래 (물에 닿은 칸), 갈대: 물가 풀밭
+  m.scatter('lotus', 8, 137, [2, 3, 46, 29], [T.SAND], (x, y) => m.touches(x, y, water));
+  m.scatter('reed', 12, 139, [2, 3, 46, 29], undefined, (x, y) => m.touches(x, y, shore));
+  m.scatter('bush', 4, 141, [2, 3, 46, 29]);
+  m.scatter('flower', 4, 143, [2, 3, 46, 29]);
+  m.spawn(47, 17);
+  m.portal('to_forest', 49, 17, 1, 2, 'forest', 2, 19);
+  return m;
+}
+
+// ── 바람골 동굴 cave (40 × 30, 등대언덕 동쪽): 돌바닥, 철 광맥·수정·동굴버섯, 땅속 호수. 늘 어두움 ──
+function cave() {
+  const m = new MapBuilder(40, 30);
+  m.fillGround(0, 0, 40, 30, T.PLAZA);
+  // 가장자리 바위벽 (위·아래 두 줄, 옆 한 줄), 입구는 서쪽
+  for (let x = 0; x < 40; x++) for (const y of [0, 1, 28, 29]) m.d(x, y, T.ROCK);
+  for (let y = 2; y < 28; y++) {
+    m.d(0, y, T.ROCK);
+    m.d(39, y, T.ROCK);
+  }
+  m.clearDecor(0, 14, 1, 2);
+  m.fillGround(0, 14, 22, 2, T.PATH);
+  // 안쪽 바위 무더기 (길·호수는 비움)
+  let sd = 151;
+  const rand = () => (sd = (sd * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  for (let n = 0; n < 40; n++) {
+    const x = 2 + Math.floor(rand() * 36);
+    const y = 3 + Math.floor(rand() * 24);
+    if (y >= 13 && y <= 16) continue;
+    if (x >= 22 && x <= 34 && y >= 6 && y <= 16) continue;
+    m.d(x, y, T.ROCK);
+  }
+  m.pond(24, 8, 9, 7); // 땅속 호수
+  for (const [x, y] of [
+    [6, 12],
+    [14, 17],
+    [21, 12],
+    [30, 18],
+    [35, 6],
+  ])
+    m.d(x, y, T.LAMP);
+  m.d(3, 13, T.SIGN); // "← 등대언덕"
+  const floor = [T.PLAZA];
+  m.scatter('iron', 8, 157, [2, 3, 36, 24], floor);
+  m.scatter('crystal', 4, 161, [2, 3, 36, 24], floor);
+  m.scatter('cave_mushroom', 6, 163, [2, 3, 36, 24], floor);
+  m.scatter('rock', 4, 167, [2, 3, 36, 24], floor);
+  m.spawn(2, 14);
+  m.portal('to_hill', 0, 14, 1, 2, 'hill', 37, 19);
   return m;
 }
 
@@ -530,6 +674,8 @@ for (const [id, build] of Object.entries({
   deep_forest: deepForest,
   beach,
   hill,
+  marsh,
+  cave,
 })) {
   const m = build();
   writeFileSync(join(OUT, `${id}.json`), JSON.stringify(m.toTiled()));

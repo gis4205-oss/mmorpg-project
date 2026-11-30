@@ -642,9 +642,9 @@ const props = new Pixels(48, 32);
   p.outline(0, 0, 48, 32, '#1b2430');
 }
 
-// ── 아이콘: items.png (16×16, 8열 × 6줄) ──
+// ── 아이콘: items.png (16×16, 8열 × 8줄) ──
 // 순서 = packages/shared/src/items.ts의 FORAGE 순서, 13 도끼, 14 곡괭이
-const items = new Pixels(S * 8, S * 6);
+const items = new Pixels(S * 8, S * 8);
 const itemIconAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -1021,6 +1021,76 @@ const mailboxArt = (p, flag) => {
 node(16, (p) => mailboxArt(p, false));
 node(17, (p) => mailboxArt(p, true));
 
+// ── 물안개 습지·바람골 동굴 채집 지점 (nodes.png 18~22) ──
+// 18 갈대
+node(18, (p) => {
+  for (const [x, h] of [
+    [3, 9],
+    [6, 12],
+    [9, 10],
+    [12, 11],
+  ]) {
+    p.rect(x, 31 - h, 1, h, '#8aa84a');
+    p.set(x + 1, 31 - h + 3, '#6a8a3a');
+    p.rect(x, 31 - h - 3, 2, 3, '#8a5a34'); // 부들 이삭
+    p.set(x, 31 - h - 3, '#a8784a');
+  }
+  p.rect(2, 30, 12, 1, '#5a7a3a');
+});
+// 19 연꽃 (물가: 잎 + 분홍 꽃)
+node(19, (p) => {
+  p.circle(6, 27, 4, '#3f8f4a');
+  p.circle(11, 28, 3, '#4f9f5a');
+  p.set(6, 27, '#2f6f3a');
+  p.set(5, 25, '#6fbf6a');
+  p.rect(8, 20, 1, 6, '#3f7f3a');
+  p.circle(8.5, 19.5, 2.6, '#f4a6c8');
+  p.rect(8, 17, 1, 2, '#ffd8e8');
+  p.set(8, 19, '#ffe38a');
+});
+// 20 동굴버섯 (희게 빛나는 버섯 무리)
+node(20, (p) => {
+  for (const [x, y, r] of [
+    [5, 26, 3],
+    [10, 24, 3.5],
+    [12, 28, 2],
+  ]) {
+    p.rect(x, y, 1, 31 - y, '#e8e4d8');
+    p.circle(x + 0.5, y, r, '#9fd8f0');
+    p.set(Math.round(x - r / 2), y - 1, '#e6fbff');
+  }
+  p.rect(3, 30, 11, 1, '#6a7488');
+});
+// 21 철 광맥, 22 수정 덩어리
+const oreRock = (p, spot, spotL) => {
+  p.rect(2, 22, 12, 9, '#7a828c');
+  p.rect(4, 20, 8, 2, '#7a828c');
+  p.rect(2, 30, 12, 1, '#565c66');
+  p.rect(5, 22, 3, 1, '#a8b0ba');
+  for (const [x, y] of [
+    [4, 24],
+    [9, 23],
+    [7, 27],
+    [11, 27],
+  ]) {
+    p.rect(x, y, 2, 2, spot);
+    p.set(x, y, spotL);
+  }
+};
+node(21, (p) => oreRock(p, '#c8ccd4', '#ffffff'));
+node(22, (p) => {
+  oreRock(p, '#8a6ab8', '#c8a8f0');
+  for (const [x, h] of [
+    [5, 6],
+    [8, 9],
+    [11, 5],
+  ]) {
+    p.rect(x, 22 - h, 2, h, '#b48ae8');
+    p.rect(x, 22 - h, 1, h, '#e0c8ff');
+    p.set(x + 1, 22 - h, '#8a6ab8');
+  }
+});
+
 // ── 꾸미기·보관 상자 ──
 // 그림: decor.png (16×16, 8열 × 3줄) 0~15 울타리 (이어진 방향: 위 1, 오른쪽 2, 아래 4, 왼쪽 8),
 // 16 돌길, 17 화분, 18 보관 상자. 아이콘: items.png 37 울타리, 38 돌길, 39 화분, 40 상자
@@ -1141,6 +1211,142 @@ itemIconAt(41, (p) => {
   p.rect(5, 6, 6, 5, '#b0825a');
   p.rect(6, 5, 4, 1, '#86603f');
   p.rect(7, 8, 2, 1, '#ffd24a');
+});
+
+// ── 물안개 습지·바람골 동굴 아이콘 (items.png 48~62) ──
+// 48 갈대 묶음
+itemIconAt(48, (p) => {
+  for (const x of [5, 7, 9, 11]) {
+    p.rect(x, 4, 1, 10, '#8aa84a');
+    p.rect(x - 1, 1, 2, 3, '#8a5a34');
+  }
+  p.rect(4, 9, 9, 2, '#d9a85a');
+});
+// 49 연근 (마디 + 구멍)
+itemIconAt(49, (p) => {
+  p.rect(2, 6, 5, 5, '#e8d0a8');
+  p.rect(7, 5, 6, 6, '#f0dcb8');
+  p.rect(7, 5, 1, 6, '#c8a878');
+  p.rect(2, 10, 11, 1, '#c8a878');
+  for (const [x, y] of [
+    [9, 7],
+    [11, 8],
+    [10, 9],
+  ])
+    p.set(x, y, '#a8885a');
+  p.set(3, 7, '#ffffff');
+});
+// 50 동굴버섯
+itemIconAt(50, (p) => {
+  p.rect(7, 8, 2, 6, '#e8e4d8');
+  p.circle(8, 7, 5, '#9fd8f0');
+  p.rect(3, 8, 10, 1, '#6fa8c8');
+  p.set(5, 5, '#e6fbff');
+  p.set(10, 6, '#e6fbff');
+});
+// 51 철광석
+itemIconAt(51, (p) => {
+  p.circle(8, 9, 5.5, '#7a828c');
+  p.rect(4, 12, 9, 2, '#565c66');
+  for (const [x, y] of [
+    [5, 7],
+    [9, 8],
+    [7, 11],
+  ]) {
+    p.rect(x, y, 2, 2, '#c8ccd4');
+    p.set(x, y, '#ffffff');
+  }
+});
+// 52 수정
+itemIconAt(52, (p) => {
+  p.rect(6, 2, 4, 12, '#b48ae8');
+  p.rect(5, 4, 1, 8, '#9a74d0');
+  p.rect(10, 4, 1, 8, '#8a6ab8');
+  p.rect(6, 2, 1, 12, '#e0c8ff');
+  p.rect(7, 1, 2, 1, '#e0c8ff');
+  p.rect(6, 14, 4, 1, '#6a4a98');
+});
+// 53~59 물고기: 메기, 미꾸라지, 가물치, 뱀장어, 눈먼물고기, 수정새우, 등불고기
+itemIconAt(53, (p) => {
+  fishArt(p, '#5a5a3a', '#b8a878', '#3a3a2a');
+  p.set(2, 8, '#3a3a2a');
+  p.set(1, 9, '#3a3a2a');
+  p.set(2, 9, '#3a3a2a'); // 수염
+});
+itemIconAt(54, (p) => {
+  p.rect(2, 7, 11, 3, '#a8885a');
+  p.rect(2, 9, 11, 1, '#e0c890');
+  p.rect(13, 6, 2, 5, '#8a6a3a');
+  for (const x of [5, 8, 11]) p.set(x, 7, '#6a5030');
+  p.set(3, 8, '#1b2430');
+});
+itemIconAt(55, (p) => {
+  fishArt(p, '#3a5a3a', '#a8b890', '#2a3a2a');
+  for (const [x, y] of [
+    [6, 6],
+    [9, 7],
+    [7, 9],
+  ])
+    p.set(x, y, '#1f2f1f');
+});
+itemIconAt(56, (p) => {
+  for (let x = 1; x < 15; x++) {
+    const y = 8 + Math.round(Math.sin(x / 2) * 2);
+    p.rect(x, y, 1, 2, '#3a4a5a');
+    p.set(x, y + 2, '#8a9aa8');
+  }
+  p.set(2, 8, '#1b2430');
+});
+itemIconAt(57, (p) => fishArt(p, '#f0d8d8', '#fff4f0', '#d8b0b0'));
+itemIconAt(58, (p) => {
+  // 새우: 굽은 몸 + 꼬리 + 더듬이
+  for (const [x, y] of [
+    [4, 6],
+    [5, 6],
+    [6, 6],
+    [7, 7],
+    [8, 7],
+    [9, 8],
+    [10, 9],
+    [10, 10],
+  ])
+    p.rect(x, y, 2, 3, '#8ad8e8');
+  p.rect(4, 6, 3, 1, '#d8f8ff');
+  p.rect(9, 12, 4, 2, '#5ab8d0');
+  p.rect(1, 3, 3, 1, '#5ab8d0');
+  p.rect(1, 5, 3, 1, '#5ab8d0');
+  p.set(5, 7, '#1b2430');
+});
+itemIconAt(59, (p) => {
+  fishArt(p, '#2a3a6a', '#5a6aa8', '#1a2a4a');
+  p.rect(3, 2, 1, 4, '#5a6aa8');
+  p.rect(2, 1, 3, 2, '#ffe38a'); // 머리 위 불빛
+  p.set(2, 1, '#fff8c8');
+});
+// 60~62 요리: 연근조림, 메기매운탕, 동굴버섯꼬치
+itemIconAt(60, (p) => {
+  bowl(p, '#8a5a34');
+  for (const x of [4, 8, 11]) {
+    p.rect(x, 6, 2, 2, '#e8d0a8');
+    p.set(x, 6, '#a8885a');
+  }
+});
+itemIconAt(61, (p) => {
+  bowl(p, '#d8503a');
+  p.set(5, 7, '#f4e9d8');
+  p.set(9, 7, '#3f8f4a');
+  p.set(11, 8, '#f4e9d8');
+});
+itemIconAt(62, (p) => {
+  for (let i = 0; i < 12; i++) p.set(2 + i, 13 - i, WOOD_D);
+  for (const [x, y] of [
+    [5, 9],
+    [8, 6],
+    [11, 3],
+  ]) {
+    p.circle(x, y, 2.2, '#9fd8f0');
+    p.set(x - 1, y - 1, '#e6fbff');
+  }
 });
 
 mkdirSync(OUT, { recursive: true });

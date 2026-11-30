@@ -2417,6 +2417,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
 
     /** 이 맵에서 낚시하는 곳: 해변은 바다(선착장 끝 근처면 선착장), 나머지는 연못 */
     private fishSpot(px: number, py: number): FishSpot {
+      // 습지·동굴 호수는 그 맵만의 물고기
+      if (mapId === 'marsh') return 'marsh';
+      if (mapId === 'cave') return 'cave';
       if (mapId !== 'beach') return 'pond';
       const end = this.info.points.dock_end;
       if (end && Math.max(Math.abs(px - end.tileX), Math.abs(py - end.tileY)) <= 1) return 'dock';
