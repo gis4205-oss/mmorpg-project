@@ -14,6 +14,8 @@ import { AdminHub } from './admin/hub.ts';
 import { AdminService } from './admin/service.ts';
 import { adminPage, adminRouter } from './admin/http.ts';
 import { config } from './config.ts';
+import express from 'express';
+import { fileURLToPath } from 'node:url';
 import { WorldClock } from './worldClock.ts';
 import {
   FeedbackLimiter,
@@ -125,6 +127,12 @@ export function createGameServer(options: AppOptions) {
         adminRouter({ ...ctx, adminHub, cfAccess, guard, version: ctx.version }),
       );
       app.use('/admin', adminPage(cfAccess));
+      // 개발: 운영자 페이지의 아이템 아이콘용 그림 (운영에서는 Caddy가 /assets를 줌)
+      if (!config.isProduction)
+        app.use(
+          '/assets',
+          express.static(fileURLToPath(new URL('../../client/public/assets', import.meta.url))),
+        );
       app.use('/api', apiRouter({ store: options.store, tokens, guard }));
     },
   });

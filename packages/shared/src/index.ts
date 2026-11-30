@@ -23,3 +23,4 @@ export * from './gm.ts';
 export * from './outfit.ts';
 export * from './spawns.ts';
 export * from './rarity.ts';
+export * from './itemSources.ts';

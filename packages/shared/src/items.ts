@@ -349,6 +349,19 @@ export const shopStock = (season: Season, farmingXp = 0): ItemDef[] => [
 export const lockedSeeds = (season: Season, farmingXp: number): ItemDef[] =>
   levelOf(farmingXp) >= PREMIUM_FARMING_LEVEL ? [] : regularSeeds(season).filter(isPremiumSeed);
 
+/** 아이템 아이콘 그림판 (게임 화면·운영자 페이지가 같이 씀). 파일은 client/public/assets/ */
+export const ICON_SHEETS: Record<
+  ItemDef['icon']['sheet'],
+  { file: string; cols: number; rows: number }
+> = {
+  ui: { file: 'ui.png', cols: 8, rows: 1 },
+  // 0줄 = 흙·덩굴, 그 아래로 작물마다 한 줄
+  crops: { file: 'crops.png', cols: 4, rows: CROPS.length + 1 },
+  items: { file: 'items.png', cols: 8, rows: 10 },
+  // 수확한 작물 (crops.json 순서)
+  produce: { file: 'produce.png', cols: 8, rows: Math.ceil(CROPS.length / 8) },
+};
+
 /** 시작 아이템 (GAME_DATA.md 1장) */
 export const START_ITEMS: { itemId: string; quantity: number }[] = [
   { itemId: 'hoe', quantity: 1 },

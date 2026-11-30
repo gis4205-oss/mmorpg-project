@@ -72,6 +72,18 @@ describe('웹 관리 페이지 (/admin, /api/admin)', () => {
     expect((await get('/api/admin/commands', gm.adminToken)).status).toBe(200);
     const items = (await (await get('/api/admin/items', gm.adminToken)).json()) as { id: string }[];
     expect(items.some((i) => i.id === seed.id)).toBe(true);
+
+    // 아이템 도감 (읽기 전용): 등급·아이콘 그림판·얻는 곳
+    const cat = (await (await get('/api/admin/items/catalog', gm.adminToken)).json()) as {
+      sheets: Record<string, { url: string; cols: number; rows: number }>;
+      items: { id: string; grade: string; sources: string[] }[];
+    };
+    expect(cat.sheets.items!.url).toBe('/assets/items.png');
+    const feather = cat.items.find((i) => i.id === 'rainbow_feather')!;
+    expect(feather.grade).toBe('legendary');
+    expect(feather.sources.length).toBeGreaterThan(0);
+    // 게임 토큰으로는 못 봄
+    expect((await get('/api/admin/items/catalog', gm.token)).status).toBe(401);
   });
 
   it('접속하지 않은 사람에게 지급 → 운영자 편지 + 기록, 같은 요청 번호는 한 번만', async () => {

@@ -60,6 +60,9 @@ const SEASON_LABEL_KO: Record<Season, string> = {
   winter: '겨울',
 };
 
+/** 계절 한국어 이름 (봄·여름·가을·겨울) */
+export const SEASON_NAMES: Readonly<Record<Season, string>> = SEASON_LABEL_KO;
+
 /** 예: "1년차 봄 3일 07:45" */
 export function formatGameTime(t: GameTime): string {
   const hh = String(t.hour).padStart(2, '0');
