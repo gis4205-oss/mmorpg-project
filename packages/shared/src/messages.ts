@@ -60,6 +60,12 @@ export const MESSAGE = {
   outfitBuy: 'outfitBuy',
   /** C→S: 옷장에서 골라 입기 (OutfitWearMessage) */
   outfitWear: 'outfitWear',
+  // ── 주민 부탁 (requests.ts, docs/GAME_DATA.md 18장) ──
+  /** 양방향: C→S 오늘의 부탁 요청(내용 없음), S→C RequestsMessage */
+  requests: 'requests',
+  /** C→S: 게시판에서 부탁 들어주기 (RequestTurnInMessage) */
+  requestTurnIn: 'requestTurnIn',
+
   // ── 운영자 이벤트 (events.ts, docs/GAME_DATA.md 17장) ──
   /** 양방향: C→S 이벤트 요청(내용 없음), S→C 지금 진행 중인 이벤트 (요청·시작·끝날 때) EventMessage */
   event: 'event',
@@ -271,6 +277,25 @@ export interface WardrobeMessage {
   owned: string[];
   /** 지금 입은 옷 (encodeOutfit) */
   outfit: string;
+}
+
+/** 오늘의 부탁 (게임 날짜, 3개와 들어줬는지) */
+export interface RequestsMessage {
+  day: number;
+  list: {
+    itemId: string;
+    quantity: number;
+    reward: number;
+    from: string;
+    skill: string;
+    done: boolean;
+  }[];
+  bonus: number;
+}
+
+export interface RequestTurnInMessage {
+  req: string;
+  index: number;
 }
 
 /** 진행 중인 운영자 이벤트 (없으면 빈 목록) */

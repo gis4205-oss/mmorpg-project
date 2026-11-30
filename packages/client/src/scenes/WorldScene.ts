@@ -61,6 +61,8 @@ import {
   type WardrobeMessage,
   type CollectionMessage,
   type CrittersMessage,
+  type RequestsMessage,
+  type RequestTurnInMessage,
   type EventMessage,
   type GatheredMessage,
   type GatherPoint,
@@ -696,6 +698,7 @@ export class WorldScene extends Phaser.Scene {
     });
     room.onMessage(MESSAGE.inventory, (m: InventoryMessage) => this.inv.setFull(m));
     room.onMessage(MESSAGE.projects, (m: ProjectsMessage) => this.onProjects(m));
+    room.onMessage(MESSAGE.requests, (m: RequestsMessage) => this.board.setRequests(m));
     room.onMessage(MESSAGE.gathered, (m: GatheredMessage) => this.onGathered(m));
     room.onMessage(MESSAGE.act, (m: ActMessage) => {
       const r = this.remotes.get(m.session);
@@ -826,12 +829,19 @@ export class WorldScene extends Phaser.Scene {
       this.room?.send(MESSAGE.chestMove, { x, y, dir, slot } satisfies ChestMoveMessage),
     );
     this.createNodes();
-    this.board = new BoardPanel(this.inv, (slot, quantity) =>
-      this.room?.send(MESSAGE.contribute, {
-        req: req(),
-        slot,
-        quantity,
-      } satisfies ContributeMessage),
+    this.board = new BoardPanel(
+      this.inv,
+      (slot, quantity) =>
+        this.room?.send(MESSAGE.contribute, {
+          req: req(),
+          slot,
+          quantity,
+        } satisfies ContributeMessage),
+      (index) =>
+        this.room?.send(MESSAGE.requestTurnIn, {
+          req: req(),
+          index,
+        } satisfies RequestTurnInMessage),
     );
     this.inv.onChange = () => {
       this.trade.refresh();
@@ -1055,6 +1065,7 @@ export class WorldScene extends Phaser.Scene {
     if (spot.mode === 'board') {
       this.board.show();
       this.room.send(MESSAGE.projects);
+      this.room.send(MESSAGE.requests);
     } else if (spot.mode === 'stove' || spot.mode === 'workbench') {
       this.craft.open(spot.mode);
     } else if (spot.mode === 'mailbox') {

@@ -1,0 +1,118 @@
+// 주민 부탁 (shared/src/requests.ts): 게시판 앞에서 가방의 물건을 내면 골드, 3개 다 하면 보너스, 저장
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { Client, type Room } from '@colyseus/sdk';
+import {
+  MESSAGE,
+  REQUEST_BONUS_GOLD,
+  addItem,
+  countItem,
+  dailyRequests,
+  emptyBag,
+  emptyInventory,
+  emptySkills,
+  mapInfo,
+  tileCenter,
+  type Inventory,
+  type InventoryMessage,
+  type InventoryUpdateMessage,
+  type NoticeMessage,
+  type RequestsMessage,
+} from '@mmo/shared';
+import { WorldClock } from '../src/worldClock.ts';
+import { bootTestServer } from './helpers.ts';
+
+const PORT = 2630;
+const board = mapInfo('town').points.npc_board!;
+
+describe('주민 부탁', () => {
+  let t: Awaited<ReturnType<typeof bootTestServer>>;
+  const clock = new WorldClock(Date.now() - 60 * 5000); // 봄 1일
+
+  beforeAll(async () => {
+    t = await bootTestServer(PORT, { clock, saveIntervalMs: 60_000 });
+  });
+  afterAll(async () => {
+    await t.colyseus.shutdown();
+  });
+
+  it('게시판 앞에서 부탁 3개를 들어주면 골드 + 보너스, 같은 부탁은 한 번만', async () => {
+    const u = await t.makeUser('req1', { map: 'town', ...tileCenter(board) });
+    const today = dailyRequests(u.character.id, clock.today(), clock.time().season);
+    let inv = emptyInventory();
+    for (const r of today) inv = addItem(inv, r.itemId, r.quantity).inventory;
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory: inv,
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: [],
+        bag: emptyBag(),
+      },
+      [],
+    );
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const room: Room = await sdk.joinOrCreate('town', {});
+    const s = {
+      slots: [] as Inventory,
+      gold: 0,
+      req: null as RequestsMessage | null,
+      notices: [] as string[],
+    };
+    room.onMessage('*', () => {});
+    room.onMessage(MESSAGE.notice, (m: NoticeMessage) => s.notices.push(m.text));
+    room.onMessage(MESSAGE.requests, (m: RequestsMessage) => (s.req = m));
+    room.onMessage(MESSAGE.inventoryUpdate, (m: InventoryUpdateMessage) => {
+      for (const [i, slot] of m.slots ?? []) s.slots[i] = slot;
+      if (m.gold !== undefined) s.gold = m.gold;
+    });
+    await new Promise<void>((resolve) => {
+      room.onMessage(MESSAGE.inventory, (m: InventoryMessage) => {
+        s.slots = m.slots;
+        resolve();
+      });
+      room.send(MESSAGE.inventory);
+    });
+    room.send(MESSAGE.requests);
+    await vi.waitFor(() =>
+      expect(s.req?.list.map((x) => x.itemId)).toEqual(today.map((r) => r.itemId)),
+    );
+
+    today.forEach((_, i) => room.send(MESSAGE.requestTurnIn, { req: `r${i}`, index: i }));
+    const total = today.reduce((a, r) => a + r.reward, 0) + REQUEST_BONUS_GOLD;
+    await vi.waitFor(() => expect(s.gold).toBe(total));
+    for (const r of today) expect(countItem(s.slots, r.itemId)).toBe(0);
+    await vi.waitFor(() => expect(s.req?.list.every((x) => x.done)).toBe(true));
+    expect(s.notices.some((n) => n.includes('모두 들어줬어요'))).toBe(true);
+
+    // 다시 내면 거부 (골드 그대로)
+    room.send(MESSAGE.requestTurnIn, { req: 'again', index: 0 });
+    await vi.waitFor(() => expect(s.notices.at(-1)).toContain('이미 들어준'));
+    expect(s.gold).toBe(total);
+
+    await room.leave();
+    await vi.waitFor(async () => {
+      const eco = await t.store.loadEconomy(u.character.id);
+      expect(eco.gold).toBe(total);
+      expect(eco.requests).toEqual({ day: clock.today(), done: [0, 1, 2] });
+    });
+  });
+
+  it('게시판에서 멀면, 물건이 모자라면 거부', async () => {
+    const u = await t.makeUser('req2');
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const room: Room = await sdk.joinOrCreate('town', {});
+    const notices: string[] = [];
+    room.onMessage('*', () => {});
+    room.onMessage(MESSAGE.notice, (m: NoticeMessage) => notices.push(m.text));
+    room.send(MESSAGE.requestTurnIn, { req: 'far', index: 0 });
+    await vi.waitFor(() => expect(notices.some((n) => n.includes('게시판 앞에서'))).toBe(true));
+    await room.leave();
+  });
+});
