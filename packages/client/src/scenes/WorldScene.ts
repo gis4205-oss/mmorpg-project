@@ -7,6 +7,7 @@ import {
   MAP_DATA,
   MAP_LAYERS,
   MAP_NAMES,
+  critterById,
   MESSAGE,
   PROTOCOL_VERSION,
   TICK_MS,
@@ -101,6 +102,7 @@ import { DecorView, type DecorState } from '../world/decorView.ts';
 import { drawDressing, mapLights } from '../world/mapDressing.ts';
 import { WardrobePanel } from '../ui/wardrobe.ts';
 import { CollectionPanel } from '../ui/collection.ts';
+import { helpPanel } from '../ui/help.ts';
 import { SpawnView, type SpawnState } from '../world/spawnView.ts';
 import { audio, type SfxName } from '../audio/engine.ts';
 import type { LightSource } from '../world/ambience.ts';
@@ -224,6 +226,7 @@ export class WorldScene extends Phaser.Scene {
   private decorView!: DecorView;
   private grid!: CollisionGrid;
   private chestHint!: Phaser.GameObjects.Text;
+  private spawnHint!: Phaser.GameObjects.Text;
   /** 지금 낚시 중 (입질 기다림 → 미니게임 → 서버 판정) */
   private fishing: {
     start: FishStartMessage;
@@ -407,8 +410,10 @@ export class WorldScene extends Phaser.Scene {
       if (held?.rod) return this.cast();
       const me = this.myTile();
       const spawn = this.spawnView.target(me.x, me.y);
-      // 동물 옆이면 들고 있는 것을 먹이로 (음식을 들고 있어도 먹지 않고 줌)
-      if (spawn?.kind === 'critter') return this.hitSpawn(spawn.id, spawn.kind);
+      // 동물 옆이면 들고 있는 것을 먹이로. 좋아하지 않는 음식이면 그냥 먹음
+      const likes = spawn?.kind === 'critter' ? critterById(spawn.item)?.likes : undefined;
+      if (spawn && likes && !(held?.kind === 'food' && !likes.includes(held.id)))
+        return this.hitSpawn(spawn.id, spawn.kind);
       if (held?.kind === 'food') return this.room?.send(MESSAGE.eat, { slot: this.inv.selected });
       if (held?.kind === 'ticket')
         return this.room?.send(MESSAGE.bagTicket, { slot: this.inv.selected });
@@ -429,6 +434,7 @@ export class WorldScene extends Phaser.Scene {
           friends: () => this.social.toggleFriends(),
           wardrobe: () => this.wardrobePanel.toggle(),
           collection: () => this.collection.toggle(),
+          help: () => helpPanel().toggle(),
         })
       : null;
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -966,6 +972,26 @@ export class WorldScene extends Phaser.Scene {
       this.spots.push({ mode: 'bin', ...bin, hint: this.hint(c.x, c.y - 10) });
     }
     this.chestHint = this.hint(0, 0);
+    this.spawnHint = this.nameLabel('', '#ffe38a').setDepth(100001).setVisible(false);
+    // 맵 가장자리 나가는 곳: "← 농장" (어디로 가는지)
+    const W = this.info.grid.width * TILE_SIZE;
+    const H = this.info.grid.height * TILE_SIZE;
+    for (const p of this.info.portals) {
+      const cx = p.x + p.width / 2;
+      const cy = p.y + p.height / 2;
+      const left = cx < TILE_SIZE * 2;
+      const right = cx > W - TILE_SIZE * 2;
+      const top = cy < TILE_SIZE * 2;
+      const bottom = cy > H - TILE_SIZE * 2;
+      const arrow = left ? '← ' : right ? '' : top ? '↑ ' : bottom ? '↓ ' : '';
+      const tail = right ? ' →' : '';
+      this.nameLabel(`${arrow}${MAP_NAMES[p.targetMap]}${tail}`, '#fff4c0')
+        .setPosition(
+          Phaser.Math.Clamp(cx, TILE_SIZE * 2.5, W - TILE_SIZE * 2.5),
+          Phaser.Math.Clamp(cy - 6, TILE_SIZE * 2, H - TILE_SIZE),
+        )
+        .setDepth(100000);
+    }
   }
 
   private hint(x: number, y: number) {
@@ -1038,6 +1064,12 @@ export class WorldScene extends Phaser.Scene {
     const chest = this.ready ? this.nearChest() : undefined;
     for (const p of this.spots) p.hint.setVisible(p === near && !busy && !chest);
     this.chestHint.setVisible(!!chest && !busy);
+    // 손이 닿는 땅 파기 자리·반짝이는 자리·동물·큰 나무: "Space 다람쥐"
+    const me = this.myTile();
+    const sp = this.ready && !busy && !near && !chest ? this.spawnView.target(me.x, me.y) : null;
+    this.spawnHint.setVisible(!!sp);
+    if (sp)
+      this.spawnHint.setText(`${this.touch ? '사용' : 'Space'} ${sp.name}`).setPosition(sp.x, sp.y);
     if (chest) {
       const c = tileCenter({ tileX: chest.x, tileY: chest.y });
       this.chestHint.setPosition(c.x, c.y - 4);

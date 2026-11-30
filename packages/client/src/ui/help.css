@@ -1,0 +1,44 @@
+/* 도움말 창 (trade-panel 모양을 같이 씀) + 여는 단추 (소리 단추 위·왼쪽) */
+.help-panel {
+  width: min(440px, calc(100% - 32px));
+}
+
+.help-list {
+  margin: 0 0 4px;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+:root .help-open {
+  position: fixed;
+  right: 12px;
+  bottom: 132px;
+  z-index: 5;
+  font-family: var(--pixel-font);
+  font-size: 12px;
+  line-height: 1.2;
+  padding: 6px 10px;
+  color: var(--ink);
+  background: var(--paper-hi);
+  border: 2px solid var(--ink);
+  cursor: pointer;
+}
+
+/* 좁은 화면: 위쪽 줄 (소리 단추 왼쪽) */
+@media (max-width: 760px) {
+  :root body:not(.touch) .help-open {
+    top: 8px;
+    bottom: auto;
+    right: 272px;
+    z-index: 3;
+  }
+}
+
+/* 휴대폰: 오른쪽 단추 줄 맨 아래 (소리 다음) */
+:root body.touch .help-open {
+  top: 166px;
+  bottom: auto;
+  padding: 4px 8px;
+  z-index: 3;
+}
