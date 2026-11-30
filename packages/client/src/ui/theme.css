@@ -245,3 +245,35 @@
 :root .inv-slot.dim > :not(.inv-key) {
   opacity: 0.22;
 }
+
+/* ── 아이템 등급 색 (shared/src/rarity.ts GRADE_COLOR와 같은 색) ── */
+:root .inv-slot[data-grade='uncommon'] {
+  border-color: #8fd066;
+}
+:root .inv-slot[data-grade='rare'] {
+  border-color: #6fb4ff;
+}
+:root .inv-slot[data-grade='epic'] {
+  border-color: #c88aff;
+  box-shadow: inset 0 0 6px #c88aff66;
+}
+:root .inv-slot[data-grade='legendary'] {
+  border-color: #ffb03a;
+  box-shadow:
+    inset 0 0 8px #ffb03a99,
+    0 0 6px #ffb03a88;
+}
+/* 상점(밝은 종이 바탕)의 이름: 조금 진한 같은 계열 색 */
+:root .trade-name[data-grade='uncommon'] {
+  color: #3f7a2e;
+}
+:root .trade-name[data-grade='rare'] {
+  color: #2f6ab8;
+}
+:root .trade-name[data-grade='epic'] {
+  color: #8a4ac8;
+}
+:root .trade-name[data-grade='legendary'] {
+  color: #c8701a;
+  font-weight: 700;
+}

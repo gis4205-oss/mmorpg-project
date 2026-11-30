@@ -25,6 +25,7 @@ import {
   shopStock,
   type Season,
   outfitStock,
+  gradeOf,
 } from '@mmo/shared';
 import { itemIcon, type InventoryUI } from './inventory.ts';
 import { outfitIcon } from '../art/outfitIcons.ts';
@@ -357,6 +358,8 @@ function row(itemId: string, name: string, price: string, buttons: HTMLElement[]
   const label = document.createElement('span');
   label.className = 'trade-name';
   label.textContent = name;
+  const grade = gradeOf(itemId);
+  if (grade !== 'common') label.dataset.grade = grade;
   const p = document.createElement('span');
   p.className = 'trade-price';
   p.textContent = price;

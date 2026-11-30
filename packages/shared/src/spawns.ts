@@ -1,8 +1,9 @@
 // 맵에 함께 나타나는 채집물 (docs/GAME_DATA.md 4장 "함께 채집") — 서버가 맵마다 하나씩 관리, 모두에게 보임
-// 1) 반짝이는 희귀 채집물: 맵마다 몇 개가 아무 곳에 나타남. 근처 사람은 누구나 자기 몫을 하나씩 주움
-//    처음 주운 뒤 RARE_LINGER_MS 동안 남아 있다가 사라지고, 잠시 뒤 다른 자리에 다시 나타남 (먼저 줍기 경쟁 없음)
+// 1) 반짝이는 자리: 맵마다 몇 개가 아무 곳에 나타남. 근처 사람은 누구나 한 번씩 주움 (기본 보상 = 그 맵 채집물)
+//    주울 때마다 사람마다 따로 행운 굴림(rarity.ts) → 낮은 확률로 희귀·진귀, 극악의 확률로 전설
+//    처음 주운 뒤 RARE_LINGER_MS 동안 남아 있다가 사라지고, 잠시 뒤 다른 자리에 다시 나타남
 // 2) 큰 나무·큰 바위·큰 수정: 하루 한 번, 맵에 하나. 체력이 계속 회복돼서 여럿이 함께 치면 빨리 쓰러짐
-//    한 번이라도 친 사람은 쓰러질 때 모두 같은 전리품을 받음 (먼저 친 사람이 독차지하지 않음)
+//    한 번이라도 친 사람은 쓰러질 때 모두 같은 기본 전리품 + 사람마다 따로 행운 굴림
 import type { MapId } from './constants.ts';
 import type { GatherTool } from './gathering.ts';
 import { mapLayer, MAP_DATA } from './world/maps.ts';
@@ -10,27 +11,27 @@ import { mapInfo } from './world/collision.ts';
 import { tileBlocked } from './world/collision.ts';
 
 export interface RareSpawnDef {
-  /** 주우면 얻는 아이템 (1개) */
-  itemId: string;
+  /** 누구나 받는 기본 보상 (그 맵 채집물) */
+  base: { itemId: string; quantity: number };
   /** 맵에 한꺼번에 있는 수 */
   count: number;
 }
 
-/** 맵마다 반짝이는 희귀 채집물 */
+/** 맵마다 반짝이는 자리. 희귀템은 기본 보상과 따로 행운 굴림 (rarity.ts의 MAP_TREASURE) */
 export const RARE_SPAWNS: Partial<Record<MapId, RareSpawnDef>> = {
-  forest: { itemId: 'golden_mushroom', count: 2 },
-  deep_forest: { itemId: 'fairy_acorn', count: 2 },
-  beach: { itemId: 'pearl', count: 2 },
-  hill: { itemId: 'star_flower', count: 2 },
-  marsh: { itemId: 'white_lotus', count: 2 },
-  cave: { itemId: 'geode', count: 2 },
+  forest: { base: { itemId: 'wild_berry', quantity: 3 }, count: 2 },
+  deep_forest: { base: { itemId: 'moss_bloom', quantity: 1 }, count: 2 },
+  beach: { base: { itemId: 'clam', quantity: 3 }, count: 2 },
+  hill: { base: { itemId: 'wildflower', quantity: 3 }, count: 2 },
+  marsh: { base: { itemId: 'lotus_root', quantity: 2 }, count: 2 },
+  cave: { base: { itemId: 'cave_mushroom', quantity: 2 }, count: 2 },
 };
 
 /** 처음 주운 뒤 다른 사람도 주울 수 있게 남아 있는 시간 */
 export const RARE_LINGER_MS = 120_000;
 /** 사라진 뒤 다른 자리에 다시 나타나기까지 (이 사이 아무 값) */
 export const RARE_RESPAWN_MS: readonly [number, number] = [180_000, 360_000];
-/** 희귀 채집물 하나 = 채집 숙련도 XP */
+/** 반짝이는 자리 하나 = 채집 숙련도 XP */
 export const RARE_XP = 15;
 
 export interface GiantDef {
@@ -41,7 +42,7 @@ export interface GiantDef {
   hp: number;
   /** 1초마다 회복하는 체력 (혼자서는 오래, 여럿이면 금방) */
   regen: number;
-  /** 쓰러뜨리면 친 사람 모두가 받는 것 (chance가 있으면 그 확률로) */
+  /** 쓰러뜨리면 친 사람 모두가 받는 기본 전리품 (chance가 있으면 그 확률로). 희귀템은 행운 굴림으로 따로 */
   drops: readonly { itemId: string; quantity: number; chance?: number }[];
   /** 친 사람마다 채집 숙련도 XP */
   xp: number;
@@ -59,7 +60,6 @@ export const GIANTS: Partial<Record<MapId, GiantDef>> = {
     drops: [
       { itemId: 'wood', quantity: 12 },
       { itemId: 'old_wood', quantity: 3 },
-      { itemId: 'golden_mushroom', quantity: 1, chance: 0.3 },
     ],
     xp: 30,
     frame: 0,
@@ -87,7 +87,6 @@ export const GIANTS: Partial<Record<MapId, GiantDef>> = {
     drops: [
       { itemId: 'crystal', quantity: 2 },
       { itemId: 'iron_ore', quantity: 6 },
-      { itemId: 'geode', quantity: 1, chance: 0.3 },
     ],
     xp: 40,
     frame: 2,

@@ -14,6 +14,8 @@ import {
   type InventoryUpdateMessage,
   type ShippingEntry,
   type Slot,
+  GRADE_LABEL,
+  gradeOf,
 } from '@mmo/shared';
 import './inventory.css';
 import { audio } from '../audio/engine.ts';
@@ -23,7 +25,7 @@ const SHEET = {
   ui: { url: 'assets/ui.png', cols: 8, rows: 1 },
   // 0줄 = 흙·덩굴, 그 아래로 작물마다 한 줄
   crops: { url: 'assets/crops.png', cols: 4, rows: CROPS.length + 1 },
-  items: { url: 'assets/items.png', cols: 8, rows: 9 },
+  items: { url: 'assets/items.png', cols: 8, rows: 10 },
   // 수확한 작물 (crops.json 순서)
   produce: { url: 'assets/produce.png', cols: 8, rows: Math.ceil(CROPS.length / 8) },
 } as const;
@@ -223,7 +225,10 @@ export class InventoryUI {
     }
     if (s) {
       el.append(itemIcon(s.itemId));
-      el.title = `${itemById(s.itemId)?.name ?? s.itemId}${s.quantity > 1 ? ` ×${s.quantity}` : ''}`;
+      const grade = gradeOf(s.itemId);
+      // 일반이 아닌 아이템은 등급 색 테두리 (고급 초록 · 희귀 파랑 · 진귀 보라 · 전설 주황)
+      if (grade !== 'common') el.dataset.grade = grade;
+      el.title = `${itemById(s.itemId)?.name ?? s.itemId}${s.quantity > 1 ? ` ×${s.quantity}` : ''}${grade !== 'common' ? ` · ${GRADE_LABEL[grade]}` : ''}`;
       if (s.quantity > 1) {
         const q = document.createElement('span');
         q.className = 'inv-qty';
