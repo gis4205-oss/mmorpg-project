@@ -17,7 +17,7 @@ describe('새 맵 (습지·동굴)', () => {
       const key = `${item.icon.sheet}:${item.icon.frame}`;
       expect(used.get(key), `${item.id}와 ${used.get(key)}`).toBeUndefined();
       used.set(key, item.id);
-      if (item.icon.sheet === 'items') expect(item.icon.frame).toBeLessThan(80);
+      if (item.icon.sheet === 'items') expect(item.icon.frame).toBeLessThan(88);
     }
   });
 

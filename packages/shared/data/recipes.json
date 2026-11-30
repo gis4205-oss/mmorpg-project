@@ -1,5 +1,5 @@
 {
-  "$comment": "요리 6종·제작 6종(미끼·스프링클러·꾸미기 4) (docs/GAME_DATA.md 8~9장). options = 재료 조합 중 하나 (위에서부터). tag fish:common = 일반 물고기 아무거나. station: cook(화덕·작업대), craft(작업대). level = 필요한 숙련도",
+  "$comment": "요리 17종(쉬운 계절 요리 8종: items.png 80~87)·제작 6종(미끼·스프링클러·꾸미기 4) (docs/GAME_DATA.md 8~9장). options = 재료 조합 중 하나 (위에서부터). tag fish:common = 일반 물고기 아무거나. station: cook(화덕·작업대), craft(작업대). level = 필요한 숙련도",
   "foods": [
     {
       "id": "baked_potato",
@@ -57,6 +57,62 @@
       "energy": 40,
       "sellPrice": 110,
       "frame": 62
+    },
+    {
+      "id": "spinach_namul",
+      "name": "시금치나물",
+      "energy": 25,
+      "sellPrice": 70,
+      "frame": 80
+    },
+    {
+      "id": "berry_juice",
+      "name": "산딸기 주스",
+      "energy": 20,
+      "sellPrice": 55,
+      "frame": 81
+    },
+    {
+      "id": "grilled_corn",
+      "name": "구운 옥수수",
+      "energy": 30,
+      "sellPrice": 75,
+      "frame": 82
+    },
+    {
+      "id": "tomato_salad",
+      "name": "토마토 샐러드",
+      "energy": 30,
+      "sellPrice": 80,
+      "frame": 83
+    },
+    {
+      "id": "roasted_sweet_potato",
+      "name": "군고구마",
+      "energy": 40,
+      "sellPrice": 140,
+      "frame": 84
+    },
+    {
+      "id": "carrot_juice",
+      "name": "당근 주스",
+      "energy": 25,
+      "sellPrice": 75,
+      "frame": 85
+    },
+    {
+      "id": "radish_soup",
+      "name": "뭇국",
+      "energy": 30,
+      "sellPrice": 85,
+      "frame": 86
+    },
+    {
+      "id": "clam_soup",
+      "name": "조개탕",
+      "energy": 30,
+      "sellPrice": 55,
+      "frame": 87
     }
   ],
   "recipes": [
@@ -376,6 +432,158 @@
       ],
       "output": {
         "itemId": "mushroom_skewer",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "spinach_namul",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 1,
+      "xp": 6,
+      "options": [
+        [
+          {
+            "itemId": "spinach",
+            "quantity": 2
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "spinach_namul",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "berry_juice",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 1,
+      "xp": 6,
+      "options": [
+        [
+          {
+            "itemId": "wild_berry",
+            "quantity": 3
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "berry_juice",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "grilled_corn",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 1,
+      "xp": 6,
+      "options": [
+        [
+          {
+            "itemId": "corn",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "grilled_corn",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "tomato_salad",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 1,
+      "xp": 6,
+      "options": [
+        [
+          {
+            "itemId": "tomato",
+            "quantity": 2
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "tomato_salad",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "roasted_sweet_potato",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 1,
+      "xp": 6,
+      "options": [
+        [
+          {
+            "itemId": "sweet_potato",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "roasted_sweet_potato",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "carrot_juice",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 1,
+      "xp": 6,
+      "options": [
+        [
+          {
+            "itemId": "carrot",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "carrot_juice",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "radish_soup",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 1,
+      "xp": 6,
+      "options": [
+        [
+          {
+            "itemId": "winter_radish",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "radish_soup",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "clam_soup",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 1,
+      "xp": 6,
+      "options": [
+        [
+          {
+            "itemId": "clam",
+            "quantity": 2
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "clam_soup",
         "quantity": 1
       }
     }
