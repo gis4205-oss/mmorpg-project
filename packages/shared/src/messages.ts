@@ -44,6 +44,8 @@ export const MESSAGE = {
   chat: 'chat',
   /** 양방향: 이모트. C→S EmoteSendMessage, S→C EmoteMessage (근처 사람에게) */
   emote: 'emote',
+  /** S→C: 근처 사람이 도구를 휘두름 (ActMessage) → 그 캐릭터의 도구 쓰는 동작 */
+  act: 'act',
   /** 양방향: C→S 친구 목록 요청(내용 없음), S→C FriendsMessage */
   friends: 'friends',
   /** C→S: 이름으로 친구 추가 (FriendAddMessage) */
@@ -223,6 +225,10 @@ export interface EmoteSendMessage {
 export interface EmoteMessage {
   session: string;
   id: EmoteId;
+}
+
+export interface ActMessage {
+  session: string;
 }
 
 export interface FriendInfo {

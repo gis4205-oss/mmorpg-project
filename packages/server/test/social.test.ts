@@ -3,10 +3,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
   MESSAGE,
+  TOOL_COOLDOWN_MS,
   addItem,
   countItem,
   emptyInventory,
   tileCenter,
+  type ActMessage,
   type ChatMessage,
   type FriendsMessage,
   type Inventory,
@@ -41,10 +43,13 @@ interface Session {
   invites: TradeInviteMessage[];
   trade: TradeStateMessage | null;
   closed: TradeClosedMessage[];
+  acts: ActMessage[];
 }
 
 const st = (s: Session) => s.room.state as unknown as MapState;
 const wait = (ms = 150) => new Promise((r) => setTimeout(r, ms));
+/** 도구 쿨다운이 지나기를 기다림 */
+const TOOL_WAIT = TOOL_COOLDOWN_MS + 20;
 
 describe('소셜: 채팅·친구·농장 방문·거래·선물', () => {
   let t: Booted;
@@ -99,6 +104,7 @@ describe('소셜: 채팅·친구·농장 방문·거래·선물', () => {
       invites: [],
       trade: null,
       closed: [],
+      acts: [],
     } as unknown as Session;
     const room = await sdk.joinOrCreate(map, map === 'farm' ? { owner } : {});
     s.room = room;
@@ -111,6 +117,7 @@ describe('소셜: 채팅·친구·농장 방문·거래·선물', () => {
     });
     room.onMessage(MESSAGE.clock, () => {});
     room.onMessage(MESSAGE.emote, () => {});
+    room.onMessage(MESSAGE.act, (m: ActMessage) => s.acts.push(m));
     room.onMessage(MESSAGE.inventoryUpdate, (m: InventoryUpdateMessage) => {
       if (m.gold !== undefined) s.gold = m.gold;
       for (const [i, slot] of m.slots ?? []) s.slots[i] = slot;
@@ -245,6 +252,23 @@ describe('소셜: 채팅·친구·농장 방문·거래·선물', () => {
     expect(st(ownerFarm).tiles.get('20,19')?.watered).toBe(true);
     // 주인은 수확할 수 있음
     await ownerFarm.room.leave();
+  });
+
+  it('도구를 휘두르면 근처 사람에게 동작 알림 (본인에게는 안 보냄)', async () => {
+    const ownerU = await user({ map: 'farm', ...tileCenter({ tileX: 22, tileY: 19 }) });
+    const guestU = await user({ map: 'farm', ...tileCenter(FIELD) }, [['watering_can', 1]]);
+    await t.store.addFriend(ownerU.character.id, guestU.character.id);
+    const owner = await join(ownerU, 'farm');
+    const guest = await join(guestU, 'farm', ownerU.account.id);
+    await send(guest, MESSAGE.useTool, { slot: 0, x: 20, y: 19 }, 300);
+    expect(owner.acts).toEqual([{ session: guest.room.sessionId }]);
+    expect(guest.acts).toEqual([]);
+    // 너무 멀어서 거절된 요청은 알리지 않음
+    await wait(TOOL_WAIT);
+    await send(guest, MESSAGE.useTool, { slot: 0, x: 26, y: 19 }, 300);
+    expect(owner.acts).toHaveLength(1);
+    await guest.room.leave();
+    await owner.room.leave();
   });
 
   it('손님은 괭이·씨앗을 쓸 수 없음', async () => {
