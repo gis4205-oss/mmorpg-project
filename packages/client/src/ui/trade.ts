@@ -24,8 +24,11 @@ import {
   lockedSeeds,
   shopStock,
   type Season,
+  CLOTH_COLORS,
+  outfitStock,
 } from '@mmo/shared';
 import { itemIcon, type InventoryUI } from './inventory.ts';
+import { swatch } from './wardrobe.ts';
 
 export type TradeMode = 'shop' | 'bin' | 'merchant';
 
@@ -37,6 +40,8 @@ export interface TradeActions {
   expand(): void;
   /** 가방 특수 의뢰에 이 아이템을 가진 만큼 내기 */
   bagQuest(itemId: string): void;
+  /** 옷 사기 (옷장으로) */
+  buyOutfit(itemId: string): void;
 }
 
 export class TradePanel {
@@ -51,6 +56,8 @@ export class TradePanel {
     private actions: TradeActions,
     /** 숙련도 XP (고급 씨앗은 농사 Lv2부터, 업그레이드 조건) */
     private skills: () => SkillXp | null = () => null,
+    /** 옷장에 있는 옷 id */
+    private wardrobe: () => readonly string[] = () => [],
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel';
@@ -74,6 +81,22 @@ export class TradePanel {
 
   destroy() {
     this.root.remove();
+  }
+
+  /** 이번 계절 옷 (사면 옷장으로, docs/GAME_DATA.md 10장) */
+  private renderOutfits(r: HTMLElement) {
+    r.append(section('이번 계절 옷 (옷장 O에서 입기)'));
+    const owned = this.wardrobe();
+    for (const o of outfitStock(this.season)) {
+      const have = owned.includes(o.id);
+      const el = row('', o.name, `${o.price.toLocaleString()}G`, [
+        have
+          ? button('가지고 있음', () => {}, true)
+          : button('사기', () => this.actions.buyOutfit(o.id), this.inv.gold < o.price),
+      ]);
+      el.firstElementChild?.replaceWith(swatch(CLOTH_COLORS[o.color].base));
+      r.append(el);
+    }
   }
 
   /** 도구 업그레이드·농장 확장 (잡화점) */
@@ -222,6 +245,7 @@ export class TradePanel {
       for (const item of lockedSeeds(this.season, this.skills()?.farming ?? 0)) {
         r.append(row(item.id, item.name, `농사 Lv${PREMIUM_FARMING_LEVEL}부터`, []));
       }
+      this.renderOutfits(r);
       this.renderUpgrades(r);
       this.renderBag(r);
     }

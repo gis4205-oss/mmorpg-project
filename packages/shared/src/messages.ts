@@ -46,6 +46,14 @@ export const MESSAGE = {
   emote: 'emote',
   /** S→C: 근처 사람이 도구를 휘두름 (ActMessage) → 그 캐릭터의 도구 쓰는 동작 */
   act: 'act',
+
+  // ── 캐릭터 옷 (docs/GAME_DATA.md 10장) ──
+  /** 양방향: C→S 옷장 요청(내용 없음), S→C WardrobeMessage */
+  wardrobe: 'wardrobe',
+  /** C→S: 잡화점에서 옷 사기 (OutfitBuyMessage) */
+  outfitBuy: 'outfitBuy',
+  /** C→S: 옷장에서 골라 입기 (OutfitWearMessage) */
+  outfitWear: 'outfitWear',
   /** 양방향: C→S 친구 목록 요청(내용 없음), S→C FriendsMessage */
   friends: 'friends',
   /** C→S: 이름으로 친구 추가 (FriendAddMessage) */
@@ -229,6 +237,23 @@ export interface EmoteMessage {
 
 export interface ActMessage {
   session: string;
+}
+
+export interface WardrobeMessage {
+  /** 옷장에 있는 옷 id (처음 옷 포함) */
+  owned: string[];
+  /** 지금 입은 옷 (encodeOutfit) */
+  outfit: string;
+}
+
+export interface OutfitBuyMessage {
+  req: string;
+  itemId: string;
+}
+
+export interface OutfitWearMessage {
+  /** encodeOutfit 문자열 */
+  outfit: string;
 }
 
 export interface FriendInfo {

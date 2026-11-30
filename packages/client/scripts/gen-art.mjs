@@ -1,4 +1,4 @@
-// 도트 그림 생성기: tiles.png(16×16 타일 32칸), player.png(4방향 걷기)·player_act.png(도구 쓰기) 등
+// 도트 그림 생성기: tiles.png(16×16 타일 32칸), player.png(외형 프리셋 4방향 걷기) 등
 // 실행: pnpm gen:art   — 출력: packages/client/public/assets/
 // 나중에 진짜 에셋으로 바꿀 때는 같은 크기·같은 칸 순서로 PNG만 교체하면 됨.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { Pixels, rng } from './lib/pixels.mjs';
 import { T, TILESET } from './lib/tiles.mjs';
 import { C } from './lib/palette.mjs';
-import { buildPlayerSheets } from './lib/character.mjs';
+import { LOOK_COUNT, outfitFromLook } from '@mmo/shared';
+import { drawOutfit } from '../src/art/character.ts';
 import { buildProduceSheet } from './lib/produce.mjs';
 import { buildEdgeSheet, buildFxSheet, buildGlow } from './lib/mapArt.mjs';
 
@@ -262,8 +263,13 @@ tile(T.COLLIDE, (p) => {
   }
 });
 
-// ── 플레이어: 층(머리·옷)을 조합해 그림 → scripts/lib/character.mjs ──
-const { player, act: playerAct } = buildPlayerSheets();
+// ── 플레이어: 외형 프리셋 4종의 옷 조합을 게임과 같은 코드로 그림 → src/art/character.ts ──
+// (NPC·캐릭터 만들기 미리보기용. 플레이어는 게임이 입은 옷대로 바로 그림 → art/outfitSprites.ts)
+const player = new Pixels(S * 4, S * 4 * LOOK_COUNT);
+for (let look = 0; look < LOOK_COUNT; look++) {
+  const { walk } = drawOutfit(outfitFromLook(look));
+  player.data.set(walk.data, look * walk.data.length);
+}
 
 // ── 농사: crops.png (16×16, 4열) ───────────────────────
 // 0줄: 갈아 둔 흙(마름), 갈아 둔 흙(젖음), 시든 덩굴
@@ -1140,7 +1146,6 @@ itemIconAt(41, (p) => {
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, 'tiles.png'), sheet.toPng());
 writeFileSync(join(OUT, 'player.png'), player.toPng());
-writeFileSync(join(OUT, 'player_act.png'), playerAct.toPng());
 writeFileSync(join(OUT, 'crops.png'), crops.toPng());
 writeFileSync(join(OUT, 'produce.png'), produce.toPng());
 // 맵 꾸밈: 풀 가장자리·물가·그림자·물 반짝임 → scripts/lib/mapArt.mjs
@@ -1155,5 +1160,5 @@ writeFileSync(join(OUT, 'items.png'), items.toPng());
 writeFileSync(join(OUT, 'nodes.png'), nodes.toPng());
 writeFileSync(join(OUT, 'decor.png'), decor.toPng());
 console.log(
-  `tiles.png, player.png, player_act.png, crops.png (${crops.w}×${crops.h}), produce.png, edges.png, fx.png, glow.png, ui.png, emotes.png, props.png, items.png, nodes.png, decor.png → ${OUT}`,
+  `tiles.png, player.png, crops.png (${crops.w}×${crops.h}), produce.png, edges.png, fx.png, glow.png, ui.png, emotes.png, props.png, items.png, nodes.png, decor.png → ${OUT}`,
 );

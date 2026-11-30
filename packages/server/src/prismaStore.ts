@@ -191,6 +191,8 @@ export class PrismaStore implements Store {
         bagTickets: true,
         bagQuestsDone: true,
         bagProgress: true,
+        wardrobe: true,
+        outfit: true,
       },
     });
     const bag = cleanBag({
@@ -221,6 +223,10 @@ export class PrismaStore implements Store {
       gathered: Object.fromEntries((c?.gathered ?? []).map((g) => [g.pointKey, g.day])),
       farmLevel: c?.farmLevel ?? 0,
       bag,
+      wardrobe: Array.isArray(c?.wardrobe)
+        ? (c.wardrobe as unknown[]).filter((v): v is string => typeof v === 'string')
+        : [],
+      outfit: c?.outfit ?? null,
       decor: (c?.decor ?? []).flatMap(({ x, y, kind, items }): DecorRecord[] =>
         isDecorKind(kind)
           ? [kind === 'chest' ? { x, y, kind, items: cleanChest(items) } : { x, y, kind }]
@@ -262,6 +268,8 @@ export class PrismaStore implements Store {
           bagTickets: e.bag.tickets,
           bagQuestsDone: e.bag.questsDone,
           bagProgress: e.bag.progress,
+          ...(e.wardrobe ? { wardrobe: e.wardrobe } : {}),
+          ...(e.outfit !== undefined ? { outfit: e.outfit } : {}),
         },
       }),
       db.gatheredPoint.deleteMany({ where: { characterId } }),

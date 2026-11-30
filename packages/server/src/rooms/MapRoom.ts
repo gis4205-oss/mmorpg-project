@@ -139,6 +139,15 @@ import {
   useToolOn,
   walkSpeedFor,
   type BuyMessage,
+  type OutfitBuyMessage,
+  type OutfitWearMessage,
+  type WardrobeMessage,
+  cleanWardrobe,
+  decodeOutfit,
+  encodeOutfit,
+  outfitFromLook,
+  outfitStock,
+  wearProblem,
   type CatchParams,
   type CraftMessage,
   type EatMessage,
@@ -204,6 +213,8 @@ export const Player = schema(
     name: t.string(),
     /** 외형 프리셋 번호 */
     look: t.uint8(),
+    /** 입은 옷 (encodeOutfit 문자열, shared/src/outfit.ts) */
+    outfit: t.string(),
     /** 발 위치 (px) */
     x: t.number(),
     y: t.number(),
@@ -340,6 +351,8 @@ interface Sim {
   hits: Map<string, number>;
   /** 지금 던져 둔 낚싯대 (하나만) */
   cast: Cast | null;
+  /** 외형 프리셋 (피부색·처음 옷) */
+  look: number;
 }
 
 /** 낚싯대 한 번 던지기: 서버가 정한 물고기·미니게임 시드 */
@@ -478,6 +491,16 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (sim) this.sendInventory(sim);
       });
       this.onMessage(MESSAGE.buy, (client, msg: unknown) => this.handleBuy(client, msg));
+      this.onMessage(MESSAGE.wardrobe, (client) => {
+        const sim = this.sims.get(client.sessionId);
+        if (sim) client.send(MESSAGE.wardrobe, this.wardrobeOf(sim) satisfies WardrobeMessage);
+      });
+      this.onMessage(MESSAGE.outfitBuy, (client, msg: unknown) =>
+        this.handleOutfitBuy(client, msg),
+      );
+      this.onMessage(MESSAGE.outfitWear, (client, msg: unknown) =>
+        this.handleOutfitWear(client, msg),
+      );
       this.onMessage(MESSAGE.sell, (client, msg: unknown) => this.handleSell(client, msg, 'sell'));
       this.onMessage(MESSAGE.ship, (client, msg: unknown) => this.handleSell(client, msg, 'ship'));
       // 소셜
@@ -663,7 +686,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         mutedUntil: account?.mutedUntil?.getTime() ?? 0,
         hits: new Map(),
         cast: null,
+        look: fresh.look,
       };
+      player.outfit = this.wardrobeOf(sim).outfit;
       // 내 농장: 꾸미기는 이 룸이 원본 (주인 경제의 decor를 같은 내용으로)
       if (this.owner && claims.sub === this.owner) sim.eco.decor = [...this.decor.values()];
       this.sims.set(client.sessionId, sim);
@@ -1220,6 +1245,60 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       ]);
       this.sendUpdate(sim, { slots: added.changed, gold: true });
       this.notice(client, `${item.name} ${m.quantity}개를 샀어요. (-${cost}G)`, 'info');
+    }
+
+    // ── 캐릭터 옷 (docs/GAME_DATA.md 10장) ──
+
+    /** 옷장 (처음 옷 포함) + 입은 옷. 저장된 옷이 깨졌거나 옷장에 없으면 외형 프리셋 */
+    private wardrobeOf(sim: Sim): WardrobeMessage {
+      const owned = cleanWardrobe(sim.eco.wardrobe, sim.look);
+      const stored = decodeOutfit(sim.eco.outfit);
+      const ok = stored && !wearProblem(stored, owned, sim.look);
+      return { owned, outfit: encodeOutfit(ok ? stored : outfitFromLook(sim.look)) };
+    }
+
+    private handleOutfitBuy(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<OutfitBuyMessage>;
+      if (!sim || !isReq(m.req) || typeof m.itemId !== 'string') return;
+      if (this.seen(sim, m.req)) return;
+      if (!this.near(client, 'npc_shop'))
+        return this.notice(client, '잡화점 주인 가까이에서 살 수 있어요.', 'error');
+      const item = outfitStock(clock.time().season).find((i) => i.id === m.itemId);
+      if (!item) return this.notice(client, '이번 계절에는 팔지 않는 옷이에요.', 'error');
+      const owned = cleanWardrobe(sim.eco.wardrobe, sim.look);
+      if (owned.includes(item.id))
+        return this.notice(client, '이미 옷장에 있는 옷이에요.', 'error');
+      if (sim.eco.gold < item.price)
+        return this.notice(client, `골드가 모자라요. (${item.price}G 필요)`, 'error');
+      sim.eco.gold -= item.price;
+      sim.eco.wardrobe = [...owned, item.id];
+      void this.queueEconomySave(sim, [
+        { reason: 'outfit', delta: -item.price, balance: sim.eco.gold, detail: item.id },
+      ]);
+      this.sendUpdate(sim, { gold: true });
+      client.send(MESSAGE.wardrobe, this.wardrobeOf(sim) satisfies WardrobeMessage);
+      this.notice(
+        client,
+        `${item.name}을(를) 샀어요. 옷장(O)에서 입어 보세요. (-${item.price}G)`,
+        'info',
+      );
+    }
+
+    private handleOutfitWear(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const player = this.state.players.get(client.sessionId);
+      const outfit = decodeOutfit((msg as Partial<OutfitWearMessage> | null)?.outfit);
+      if (!sim || !player) return;
+      if (!outfit) return this.notice(client, '입을 수 없는 옷 조합이에요.', 'error');
+      const problem = wearProblem(outfit, cleanWardrobe(sim.eco.wardrobe, sim.look), sim.look);
+      if (problem) return this.notice(client, problem, 'error');
+      const code = encodeOutfit(outfit);
+      if (code === player.outfit) return;
+      player.outfit = code;
+      sim.eco.outfit = code;
+      void this.queueEconomySave(sim, []);
+      client.send(MESSAGE.wardrobe, this.wardrobeOf(sim) satisfies WardrobeMessage);
     }
 
     /** 팔기(잡화점, 바로 골드) 또는 출하(출하함, 다음 날 06:00 정산) */
