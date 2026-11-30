@@ -350,3 +350,23 @@ code {
 .catalog th {
   white-space: nowrap;
 }
+
+/* ── 이벤트 ── */
+.ev-status {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-size: 12px;
+  border: 1px solid currentColor;
+}
+.ev-active {
+  color: #3f8a2e;
+  font-weight: 700;
+}
+.ev-scheduled {
+  color: #2f6ab8;
+}
+.ev-done,
+.ev-ended {
+  color: #8a8a8a;
+}

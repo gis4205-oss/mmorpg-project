@@ -20,10 +20,13 @@ import {
   type AdminActionKind,
   type NoticeMessage,
   type Weather,
+  eventEffectText,
+  eventProblem,
 } from '@mmo/shared';
 import type { AdminActionEntry, CharacterSummary, Store } from '../store.ts';
 import { DuplicateError } from '../store.ts';
 import type { SocialHub } from '../social.ts';
+import type { EventBoard } from '../events.ts';
 import type { TownBoard } from '../townBoard.ts';
 import type { WorldClock } from '../worldClock.ts';
 import type { AdminHub, LiveInfo, LivePlayer, Location } from './hub.ts';
@@ -74,6 +77,7 @@ export interface AdminDeps {
   social: SocialHub;
   board: TownBoard;
   clock: WorldClock;
+  events: EventBoard;
 }
 
 /** 요청 하나 (웹·명령이 같은 모양으로 부름) */
@@ -95,7 +99,16 @@ export type AdminRequest =
   | { action: 'season' }
   | { action: 'weather'; weather: Weather }
   | { action: 'announce'; text: string }
-  | { action: 'project'; index?: number };
+  | { action: 'project'; index?: number }
+  | {
+      action: 'eventStart';
+      name: string;
+      luck: number;
+      xp: number;
+      startsAt: number;
+      endsAt: number;
+    }
+  | { action: 'eventEnd'; id: string };
 
 export class AdminService {
   constructor(private deps: AdminDeps) {}
@@ -257,6 +270,10 @@ export class AdminService {
         return this.announce(actor, req.text, reason, rid);
       case 'project':
         return this.project(actor, req.index, reason, rid);
+      case 'eventStart':
+        return this.eventStart(actor, req, reason, rid);
+      case 'eventEnd':
+        return this.eventEnd(actor, req.id, reason, rid);
     }
   }
 
@@ -711,6 +728,46 @@ export class AdminService {
     if (!r.ok) return fail(r.reason);
     const id = await this.record(actor, 'project', null, { projectId: def.id }, reason, rid);
     return ok(`#${id} 마을 의뢰 "${def.name}"을(를) 달성 처리했어요. ${def.unlockText}`, id);
+  }
+
+  // ── 이벤트 (events.ts) ─────────────────────────────
+
+  private async eventStart(
+    actor: Actor,
+    req: Extract<AdminRequest, { action: 'eventStart' }>,
+    reason: string,
+    rid: string,
+  ) {
+    const { events } = this.deps;
+    await events.ready;
+    const e = {
+      name: req.name.trim(),
+      luck: req.luck,
+      xp: req.xp,
+      startsAt: req.startsAt,
+      endsAt: req.endsAt,
+    };
+    const problem = eventProblem(e, Date.now());
+    if (problem) return fail(problem);
+    const ev = await events.create(e);
+    const id = await this.record(actor, 'eventStart', null, ev, reason, rid, {
+      ok: true,
+      after: ev,
+    });
+    const when = ev.startsAt <= Date.now() ? '지금 시작했어요' : '예약했어요';
+    return ok(`#${id} 이벤트 "${ev.name}" (${eventEffectText(ev)})를 ${when}.`, id);
+  }
+
+  private async eventEnd(actor: Actor, eventId: string, reason: string, rid: string) {
+    const { events } = this.deps;
+    await events.ready;
+    const ev = await events.end(eventId);
+    if (!ev) return fail('없거나 이미 끝난 이벤트예요.');
+    const id = await this.record(actor, 'eventEnd', null, { id: eventId }, reason, rid, {
+      ok: true,
+      after: ev,
+    });
+    return ok(`#${id} 이벤트 "${ev.name}"을(를) 끝냈어요.`, id);
   }
 
   // ── 기록 ────────────────────────────────────────────

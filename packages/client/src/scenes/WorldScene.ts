@@ -61,6 +61,7 @@ import {
   type WardrobeMessage,
   type CollectionMessage,
   type CrittersMessage,
+  type EventMessage,
   type GatheredMessage,
   type GatherPoint,
   type SkillsMessage,
@@ -718,6 +719,9 @@ export class WorldScene extends Phaser.Scene {
     });
     room.send(MESSAGE.gathered);
     room.onMessage(MESSAGE.collection, (m: CollectionMessage) => this.collection.set(m));
+    // 운영자 이벤트: HUD에 남은 시간 (맵을 옮겨도 registry에 남음)
+    room.onMessage(MESSAGE.event, (m: EventMessage) => this.registry.set('event', m));
+    room.send(MESSAGE.event);
     room.onMessage(MESSAGE.critters, (m: CrittersMessage) => {
       this.collection.setBonds(m.bonds);
       if (m.fed) this.spawnView.heart(m.fed);

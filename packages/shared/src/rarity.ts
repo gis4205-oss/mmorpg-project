@@ -98,9 +98,11 @@ export function rollLuck(
   source: LuckSource,
   rand: () => number,
   level = 1,
+  /** 운영자 이벤트 배수 (events.ts, 기본 1) */
+  boost = 1,
 ): LuckResult | null {
   const odds = LUCK_ODDS[source];
-  const m = luckMultiplier(level);
+  const m = luckMultiplier(level) * Math.max(1, boost);
   const r = rand();
   let edge = odds.legendary * m;
   if (r < edge) return { itemId: LEGENDARY_ITEM, grade: 'legendary' };

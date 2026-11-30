@@ -32,6 +32,9 @@ import {
   itemById,
   type AdminActionKind,
   type Weather,
+  EVENT_LIMITS,
+  eventEffectText,
+  isEventActive,
 } from '@mmo/shared';
 import { bearerToken } from '../api.ts';
 import { tokenCurrent, type TokenClaims, type TokenService } from '../auth/token.ts';
@@ -39,6 +42,7 @@ import type { LoginGuard } from '../auth/loginGuard.ts';
 import { banMessage } from './ban.ts';
 import type { Store } from '../store.ts';
 import type { TownBoard } from '../townBoard.ts';
+import type { EventBoard } from '../events.ts';
 import type { WorldClock } from '../worldClock.ts';
 import type { AdminHub } from './hub.ts';
 import { describeAction, type AdminRequest, type AdminService } from './service.ts';
@@ -56,6 +60,7 @@ export interface AdminHttpDeps {
   adminHub: AdminHub;
   clock: WorldClock;
   board: TownBoard;
+  events: EventBoard;
   version: string;
   cfAccess?: CfAccessConfig;
   /** 로그인 시도 제한 (게임 로그인과 같은 것) */
@@ -120,6 +125,8 @@ export const WEB_ACTIONS = [
   'weather',
   'announce',
   'project',
+  'eventStart',
+  'eventEnd',
 ] as const;
 type WebAction = (typeof WEB_ACTIONS)[number];
 
@@ -204,13 +211,30 @@ export function parseWebRequest(raw: unknown): AdminRequest | string {
       if (r.index !== undefined && r.index !== null && !(isInt(r.index) && r.index >= 1))
         return '의뢰 번호가 잘못되었어요.';
       return isInt(r.index) ? { action: 'project', index: r.index } : { action: 'project' };
+    case 'eventStart': {
+      if (!onlyKeys(r, ['name', 'luck', 'xp', 'startsAt', 'endsAt'])) return bad;
+      const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : NaN);
+      if (typeof r.name !== 'string') return '이벤트 이름을 적어 주세요.';
+      return {
+        action: 'eventStart',
+        name: r.name,
+        luck: num(r.luck),
+        xp: num(r.xp),
+        startsAt: num(r.startsAt),
+        endsAt: num(r.endsAt),
+      };
+    }
+    case 'eventEnd':
+      if (!onlyKeys(r, ['id']) || typeof r.id !== 'string' || !/^[A-Za-z0-9-]{1,40}$/.test(r.id))
+        return bad;
+      return { action: 'eventEnd', id: r.id };
   }
 }
 
 // ── /api/admin ────────────────────────────────────────
 
 export function adminRouter(deps: AdminHttpDeps) {
-  const { store, tokens, adminService, adminHub, clock, board } = deps;
+  const { store, tokens, adminService, adminHub, clock, board, events } = deps;
   const router = express.Router();
 
   router.use((_req, res, next) => {
@@ -381,6 +405,26 @@ export function adminRouter(deps: AdminHttpDeps) {
       ),
       grades: GRADES.map((g) => ({ id: g, label: GRADE_LABEL[g], color: GRADE_COLOR[g] })),
       items: itemCatalog(),
+    });
+  });
+
+  router.get('/events', async (_req, res) => {
+    await events.ready;
+    const now = Date.now();
+    res.json({
+      now,
+      limits: EVENT_LIMITS,
+      events: events.list().map((e) => ({
+        ...e,
+        status: e.endedAt
+          ? 'ended'
+          : isEventActive(e, now)
+            ? 'active'
+            : e.startsAt > now
+              ? 'scheduled'
+              : 'done',
+        effect: eventEffectText(e),
+      })),
     });
   });
 

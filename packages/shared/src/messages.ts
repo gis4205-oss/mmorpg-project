@@ -60,6 +60,10 @@ export const MESSAGE = {
   outfitBuy: 'outfitBuy',
   /** C→S: 옷장에서 골라 입기 (OutfitWearMessage) */
   outfitWear: 'outfitWear',
+  // ── 운영자 이벤트 (events.ts, docs/GAME_DATA.md 17장) ──
+  /** 양방향: C→S 이벤트 요청(내용 없음), S→C 지금 진행 중인 이벤트 (요청·시작·끝날 때) EventMessage */
+  event: 'event',
+
   // ── 친해지기 (critters.ts, docs/GAME_DATA.md 16장) ──
   /** 양방향: C→S 동물 친구 요청(내용 없음), S→C CrittersMessage (먹이를 줄 때마다) */
   critters: 'critters',
@@ -267,6 +271,11 @@ export interface WardrobeMessage {
   owned: string[];
   /** 지금 입은 옷 (encodeOutfit) */
   outfit: string;
+}
+
+/** 진행 중인 운영자 이벤트 (없으면 빈 목록) */
+export interface EventMessage {
+  events: { name: string; luck: number; xp: number; endsAt: number }[];
 }
 
 /** 내 동물 친구들 (동물 id → 하트·마지막으로 먹이 준 날) */
