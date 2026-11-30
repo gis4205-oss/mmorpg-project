@@ -60,6 +60,10 @@ export const MESSAGE = {
   outfitBuy: 'outfitBuy',
   /** C→S: 옷장에서 골라 입기 (OutfitWearMessage) */
   outfitWear: 'outfitWear',
+  // ── 친해지기 (critters.ts, docs/GAME_DATA.md 16장) ──
+  /** 양방향: C→S 동물 친구 요청(내용 없음), S→C CrittersMessage (먹이를 줄 때마다) */
+  critters: 'critters',
+
   // ── 도감 (collection.ts, docs/GAME_DATA.md 15장) ──
   /** 양방향: C→S 도감 요청(내용 없음), S→C CollectionMessage (새로 기록될 때마다) */
   collection: 'collection',
@@ -263,6 +267,13 @@ export interface WardrobeMessage {
   owned: string[];
   /** 지금 입은 옷 (encodeOutfit) */
   outfit: string;
+}
+
+/** 내 동물 친구들 (동물 id → 하트·마지막으로 먹이 준 날) */
+export interface CrittersMessage {
+  bonds: Record<string, { hearts: number; fedDay: number }>;
+  /** 방금 먹이를 받은 동물 (spawn id) → 화면에 하트 */
+  fed?: string;
 }
 
 /** 내 도감 (아이템 id → 처음 얻은 시각 ms, 받은 보상 수) */

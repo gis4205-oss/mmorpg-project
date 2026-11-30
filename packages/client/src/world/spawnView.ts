@@ -1,6 +1,7 @@
 // 함께 채집물 그리기 (shared/src/spawns.ts): 반짝이는 자리(빛무리)·땅 파기 자리(들썩이는 흙) + 큰 나무·바위·수정과 체력 막대
 import type Phaser from 'phaser';
-import { GIANTS, TILE_SIZE, type GiantDef, type MapId } from '@mmo/shared';
+import { PIXEL_FONT } from '../ui/theme.ts';
+import { GIANTS, TILE_SIZE, critterById, type GiantDef, type MapId } from '@mmo/shared';
 
 /** 서버 상태 (MapRoom의 Spawn) */
 export interface SpawnState {
@@ -72,6 +73,14 @@ export class SpawnView {
       });
       this.shown.set(id, { state: s, img, sparkle });
       if (this.picked.has(id)) this.hide(id);
+    } else if (s.kind === 'critter') {
+      // 친해지기 동물: 서 있다가 움직일 때 깡충 (critters.png 줄 = frame, 열 1 = 깡충)
+      const row = critterById(s.item)?.frame ?? 0;
+      const img = this.scene.add
+        .image(cx, cy + TILE_SIZE / 2, 'critters', row * 2)
+        .setOrigin(0.5, 1)
+        .setDepth(cy + TILE_SIZE / 2);
+      this.shown.set(id, { state: s, img });
     } else if (s.kind === 'dig') {
       // 땅 파기 자리: 작은 흙더미가 가끔 들썩임 (괭이로 팜)
       ensureMound(this.scene);
@@ -108,7 +117,10 @@ export class SpawnView {
     const it = this.shown.get(id);
     if (!it) return this.add(id, s);
     const hit = s.hp < it.state.hp;
+    const moved = s.x !== it.state.x || s.y !== it.state.y;
+    const dx = s.x - it.state.x;
     it.state = { ...s };
+    if (moved && s.kind === 'critter') return this.hop(it, dx);
     this.drawBar(id);
     // 맞으면 살짝 흔들림
     if (hit)
@@ -119,6 +131,48 @@ export class SpawnView {
         yoyo: true,
         repeat: 1,
       });
+  }
+
+  /** 동물이 한 칸 깡충 (왼쪽으로 가면 뒤집음) */
+  private hop(it: Shown, dx: number) {
+    const row = critterById(it.state.item)?.frame ?? 0;
+    const x = it.state.x * TILE_SIZE + TILE_SIZE / 2;
+    const y = it.state.y * TILE_SIZE + TILE_SIZE;
+    if (dx !== 0) it.img.setFlipX(dx < 0);
+    it.img.setFrame(row * 2 + 1);
+    this.scene.tweens.killTweensOf(it.img);
+    this.scene.tweens.add({
+      targets: it.img,
+      x,
+      y,
+      duration: 260,
+      onUpdate: () => it.img.setDepth(it.img.y),
+      onComplete: () => it.img.setFrame(row * 2),
+    });
+  }
+
+  /** 먹이를 받은 동물 위에 하트가 떠오름 */
+  heart(id: string) {
+    const it = this.shown.get(id);
+    if (!it) return;
+    const t = this.scene.add
+      .text(it.img.x, it.img.y - 18, '♥', {
+        fontFamily: `${PIXEL_FONT}, system-ui, sans-serif`,
+        fontSize: '12px',
+        color: '#ff7a9a',
+        stroke: '#2b2233',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(200000);
+    this.scene.tweens.add({
+      targets: t,
+      y: t.y - 14,
+      alpha: 0,
+      duration: 900,
+      ease: 'Cubic.easeOut',
+      onComplete: () => t.destroy(),
+    });
   }
 
   remove(id: string) {
@@ -173,7 +227,9 @@ export class SpawnView {
           ? '반짝이는 자리'
           : it.state.kind === 'dig'
             ? '땅 파기 자리'
-            : (this.giantDef?.name ?? '');
+            : it.state.kind === 'critter'
+              ? (critterById(it.state.item)?.name ?? '')
+              : (this.giantDef?.name ?? '');
       if (!best || d < best.d) best = { id, kind: it.state.kind, name, d };
     }
     return best ? { id: best.id, kind: best.kind, name: best.name } : null;

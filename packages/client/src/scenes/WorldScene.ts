@@ -60,6 +60,7 @@ import {
   type OutfitWearMessage,
   type WardrobeMessage,
   type CollectionMessage,
+  type CrittersMessage,
   type GatheredMessage,
   type GatherPoint,
   type SkillsMessage,
@@ -404,12 +405,14 @@ export class WorldScene extends Phaser.Scene {
       if (this.fishing) return;
       const held = itemById(this.inv.selectedItem()?.itemId);
       if (held?.rod) return this.cast();
+      const me = this.myTile();
+      const spawn = this.spawnView.target(me.x, me.y);
+      // 동물 옆이면 들고 있는 것을 먹이로 (음식을 들고 있어도 먹지 않고 줌)
+      if (spawn?.kind === 'critter') return this.hitSpawn(spawn.id, spawn.kind);
       if (held?.kind === 'food') return this.room?.send(MESSAGE.eat, { slot: this.inv.selected });
       if (held?.kind === 'ticket')
         return this.room?.send(MESSAGE.bagTicket, { slot: this.inv.selected });
       // 반짝이는 희귀 채집물·큰 나무가 먼저
-      const me = this.myTile();
-      const spawn = this.spawnView.target(me.x, me.y);
       if (spawn) return this.hitSpawn(spawn.id, spawn.kind);
       const node = this.gatherTarget();
       if (node) return this.gather(node);
@@ -701,6 +704,11 @@ export class WorldScene extends Phaser.Scene {
     });
     room.send(MESSAGE.gathered);
     room.onMessage(MESSAGE.collection, (m: CollectionMessage) => this.collection.set(m));
+    room.onMessage(MESSAGE.critters, (m: CrittersMessage) => {
+      this.collection.setBonds(m.bonds);
+      if (m.fed) this.spawnView.heart(m.fed);
+    });
+    room.send(MESSAGE.critters);
     room.send(MESSAGE.wardrobe);
     room.send(MESSAGE.collection);
     room.send(MESSAGE.skills);
@@ -764,7 +772,7 @@ export class WorldScene extends Phaser.Scene {
     this.wardrobePanel = new WardrobePanel((outfit) =>
       this.room?.send(MESSAGE.outfitWear, { outfit } satisfies OutfitWearMessage),
     );
-    this.collection = new CollectionPanel();
+    this.collection = new CollectionPanel(() => this.gameTime().day);
     this.fishingUi = new FishingUI();
     this.craft = new CraftPanel(
       this.inv,

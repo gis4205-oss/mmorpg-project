@@ -9,6 +9,7 @@ import {
   type FarmTileRecord,
   type Inventory,
   type Collection,
+  type CritterBonds,
   type MapId,
   type SkillXp,
 } from '@mmo/shared';
@@ -152,6 +153,8 @@ export interface Economy {
   outfit?: string | null;
   /** 도감 (collection.ts). 없으면 저장하지 않음 */
   collection?: Collection;
+  /** 동물 친구 (critters.ts). 없으면 저장하지 않음 */
+  critters?: CritterBonds;
 }
 
 /** 새 캐릭터의 경제 */

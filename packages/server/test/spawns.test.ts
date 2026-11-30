@@ -30,6 +30,7 @@ interface Session {
   slots: Inventory;
   notices: NoticeMessage[];
   picked: string[];
+  charId: string;
 }
 
 const wait = (ms = 230) => new Promise((r) => setTimeout(r, ms));
@@ -71,7 +72,7 @@ describe('함께 채집', () => {
     );
     const sdk = new Client(`http://localhost:${PORT}`);
     sdk.auth.token = u.token;
-    const s: Session = { room: null!, slots: [], notices: [], picked: [] };
+    const s: Session = { room: null!, slots: [], notices: [], picked: [], charId: u.character.id };
     const room = await sdk.joinOrCreate('forest', {});
     s.room = room;
     for (const type of [
@@ -99,7 +100,7 @@ describe('함께 채집', () => {
   }
 
   /** 서버의 함께 채집물을 내 발밑으로 옮김 (테스트용: 자리가 무작위라서) */
-  function bring(s: Session, kind: 'rare' | 'dig' | 'giant') {
+  function bring(s: Session, kind: 'rare' | 'dig' | 'giant' | 'critter') {
     const room = t.colyseus.getRoomById(s.room.roomId) as unknown as { state: MapState };
     let found = '';
     room.state.spawns.forEach((sp, id) => {
@@ -120,13 +121,22 @@ describe('함께 채집', () => {
   const last = (s: Session) =>
     s.notices.filter((n) => !n.text.startsWith('도감')).at(-1)?.text ?? '';
 
-  it('숲에는 희귀 채집물 2개, 땅 파기 자리 3개, 큰 나무 1그루가 있음', async () => {
+  it('숲에는 희귀 채집물 2개, 땅 파기 자리 3개, 다람쥐 2마리, 큰 나무 1그루가 있음', async () => {
     const a = await user();
     const state = a.room.state as unknown as MapState;
-    await vi.waitFor(() => expect(state.spawns.size).toBe(6));
+    await vi.waitFor(() => expect(state.spawns.size).toBe(8));
     const kinds: string[] = [];
     state.spawns.forEach((s) => kinds.push(s.kind));
-    expect(kinds.sort()).toEqual(['dig', 'dig', 'dig', 'giant', 'rare', 'rare']);
+    expect(kinds.sort()).toEqual([
+      'critter',
+      'critter',
+      'dig',
+      'dig',
+      'dig',
+      'giant',
+      'rare',
+      'rare',
+    ]);
     await a.room.leave();
   });
 
@@ -168,6 +178,42 @@ describe('함께 채집', () => {
     expect(countItem(b.slots, 'pinecone')).toBe(2);
     await a.room.leave();
     await b.room.leave();
+  });
+
+  it('친해지기: 좋아하는 먹이만, 하루 한 번 하트 +1, 하트 3에 선물', async () => {
+    const a = await user([
+      ['wild_berry', 3],
+      ['stone', 1],
+    ]);
+    const id = bring(a, 'critter');
+    const room = t.colyseus.getRoomById(a.room.roomId) as unknown as {
+      sims: Map<string, { eco: { critters?: Record<string, { hearts: number; fedDay: number }> } }>;
+    };
+    const sim = room.sims.get(a.room.sessionId)!;
+    // 싫어하는 것 → 그대로, 만난 것으로 기록
+    await hit(a, id, 1);
+    expect(last(a)).toContain('고개를 돌렸어요');
+    expect(countItem(a.slots, 'stone')).toBe(1);
+    expect(sim.eco.critters?.squirrel).toEqual({ hearts: 0, fedDay: -1 });
+    // 좋아하는 산딸기 → 하트 1, 산딸기 하나 줄어듦
+    await hit(a, id, 0);
+    expect(last(a)).toContain('♥ 1/10');
+    expect(countItem(a.slots, 'wild_berry')).toBe(2);
+    // 같은 날 또 → 배불러요
+    await hit(a, id, 0);
+    expect(last(a)).toContain('오늘 배불러요');
+    expect(countItem(a.slots, 'wild_berry')).toBe(2);
+    // 어제 먹이를 준 하트 2 → 오늘 3이 되면서 선물 (솔방울 5)
+    sim.eco.critters!.squirrel = { hearts: 2, fedDay: -5 };
+    await hit(a, id, 0);
+    expect(countItem(a.slots, 'pinecone')).toBe(5);
+    expect(a.notices.some((n) => n.text.includes('선물을 줬어요: 솔방울 ×5'))).toBe(true);
+    await a.room.leave();
+    // 나가면 저장됨
+    await vi.waitFor(async () => {
+      const eco = await t.store.loadEconomy(a.charId);
+      expect(eco.critters?.squirrel?.hearts).toBe(3);
+    });
   });
 
   it('큰 나무: 도끼가 필요하고, 친 사람 모두 같은 전리품을 받음', async () => {

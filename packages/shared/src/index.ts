@@ -25,3 +25,4 @@ export * from './spawns.ts';
 export * from './rarity.ts';
 export * from './itemSources.ts';
 export * from './collection.ts';
+export * from './critters.ts';

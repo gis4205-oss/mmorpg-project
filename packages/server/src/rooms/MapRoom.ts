@@ -151,6 +151,12 @@ import {
   RARE_RESPAWN_MS,
   RARE_SPAWNS,
   DIG_SPOTS,
+  type CrittersMessage,
+  FEED_XP,
+  critterById,
+  crittersOn,
+  feed,
+  wanderStep,
   DIG_ENERGY,
   DIG_XP,
   rollDig,
@@ -497,6 +503,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     >();
     private rareRespawns: { at: number; kind: 'rare' | 'dig' }[] = [];
     private spawnSeq = 0;
+    /** 친해지기 동물: spawn id → 처음 자리 (그 근처만 돌아다님) */
+    private critterHomes = new Map<string, { x: number; y: number }>();
     /** 큰 나무 등: 남은 체력(소수), 친 캐릭터, 오늘 쓰러졌는지 */
     private giant: { id: string; hp: number; hitBy: Set<string>; down: boolean } | null = null;
 
@@ -507,7 +515,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.state.day = clock.today();
       this.state.weather = clock.weather(this.state.day);
       // 함께 채집물: 1초마다 사라짐·다시 나타남·큰 나무 체력 회복
-      if (RARE_SPAWNS[mapId] || GIANTS[mapId] || DIG_SPOTS[mapId]) {
+      if (RARE_SPAWNS[mapId] || GIANTS[mapId] || DIG_SPOTS[mapId] || crittersOn(mapId).length) {
+        for (const c of crittersOn(mapId))
+          for (let i = 0; i < c.count; i++) this.spawnCritter(c.id);
         for (let i = 0; i < (RARE_SPAWNS[mapId]?.count ?? 0); i++) this.spawnRare('rare');
         for (let i = 0; i < (DIG_SPOTS[mapId]?.count ?? 0); i++) this.spawnRare('dig');
         this.spawnGiant();
@@ -556,6 +566,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onMessage(MESSAGE.wardrobe, (client) => {
         const sim = this.sims.get(client.sessionId);
         if (sim) client.send(MESSAGE.wardrobe, this.wardrobeOf(sim) satisfies WardrobeMessage);
+      });
+      this.onMessage(MESSAGE.critters, (client) => {
+        const sim = this.sims.get(client.sessionId);
+        if (sim) this.sendCritters(sim);
       });
       this.onMessage(MESSAGE.collection, (client) => {
         const sim = this.sims.get(client.sessionId);
@@ -2481,6 +2495,38 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.rares.set(id, { kind, firstPickAt: null, pickedBy: new Set() });
     }
 
+    /** 친해지기 동물 하나 (item = 동물 id) */
+    private spawnCritter(critterId: string) {
+      const spot = pickSpot(mapId, this.spawnTaken(), ctx.rand);
+      if (!spot) return;
+      const s = new Spawn();
+      s.kind = 'critter';
+      s.item = critterId;
+      s.x = spot.x;
+      s.y = spot.y;
+      s.hp = 0;
+      s.maxHp = 0;
+      const id = `c${++this.spawnSeq}`;
+      this.state.spawns.set(id, s);
+      this.critterHomes.set(id, spot);
+    }
+
+    /** 동물이 한 칸씩 돌아다님 (처음 자리 근처, 지나갈 수 있는 칸만) */
+    private wanderCritters() {
+      const grid = mapInfo(mapId).grid;
+      for (const [id, home] of this.critterHomes) {
+        const s = this.state.spawns.get(id);
+        if (!s) continue;
+        const next = wanderStep({ x: s.x, y: s.y }, home, ctx.rand, (x, y) =>
+          tileBlocked(grid, x, y),
+        );
+        if (next.x !== s.x || next.y !== s.y) {
+          s.x = next.x;
+          s.y = next.y;
+        }
+      }
+    }
+
     /** 큰 나무 등 (오늘 것): 새 자리, 체력 가득 */
     private spawnGiant() {
       const def = GIANTS[mapId];
@@ -2503,6 +2549,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     /** 1초마다: 날짜 확인, 남은 시간이 지난 희귀 채집물 치우기·다시 놓기, 큰 나무 회복 */
     private updateSpawns() {
       this.checkDay();
+      this.wanderCritters();
       const now = Date.now();
       for (const [id, r] of this.rares) {
         if (r.firstPickAt === null || now - r.firstPickAt < RARE_LINGER_MS) continue;
@@ -2540,6 +2587,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.broadcastAct(client, player);
       if (spawn.kind === 'rare') this.pickRare(sim, m.id, spawn);
       else if (spawn.kind === 'dig') this.dig(sim, player, m.slot, m.id);
+      else if (spawn.kind === 'critter') this.feedCritter(sim, m.slot, m.id, spawn);
       else this.hitGiant(sim, player, m.slot, m.id);
     }
 
@@ -2577,6 +2625,76 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.sendUpdate(sim, { slots: [...added.changed, ...lucky] });
       sim.client.send(MESSAGE.spawnPicked, { id } satisfies SpawnPickedMessage);
       void spawn;
+    }
+
+    private sendCritters(sim: Sim, fed?: string) {
+      sim.client.send(MESSAGE.critters, {
+        bonds: { ...(sim.eco.critters ?? {}) },
+        ...(fed ? { fed } : {}),
+      } satisfies CrittersMessage);
+    }
+
+    /** 친해지기: 들고 있는 먹이를 동물에게 (좋아하는 것만, 동물마다 하루 한 번) */
+    private feedCritter(sim: Sim, slot: number, id: string, spawn: Spawn) {
+      const def = critterById(spawn.item);
+      if (!def) return;
+      const bonds = (sim.eco.critters ??= {});
+      const met = !!bonds[def.id];
+      // 만나기만 해도 동물 친구에 오름 (도감에서 좋아하는 먹이를 볼 수 있게)
+      if (!met) {
+        bonds[def.id] = { hearts: 0, fedDay: -1 };
+        sim.ecoDirty = true;
+        this.sendCritters(sim);
+      }
+      const held = sim.eco.inventory[slot];
+      const r = feed(def, bonds[def.id], held?.itemId ?? '', clock.today(), ctx.rand);
+      if (!r.ok) {
+        if (r.reason === 'fed_today')
+          return this.notice(sim.client, `${def.name}는 오늘 배불러요. 내일 또 와요.`, 'info');
+        const what = held ? itemById(held.itemId)?.name : null;
+        return this.notice(
+          sim.client,
+          what
+            ? `${def.name}가 ${what}에 고개를 돌렸어요. 도감(B)의 동물 친구에서 좋아하는 먹이를 볼 수 있어요.`
+            : `${def.name}가 궁금한 듯 쳐다봐요. 좋아하는 먹이를 들고 다가가 보세요. (도감 B → 동물 친구)`,
+          'info',
+        );
+      }
+      const name = itemById(held!.itemId)?.name ?? held!.itemId;
+      sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
+      bonds[def.id] = r.bond;
+      const changed = [slot];
+      this.gainXp(sim, 'foraging', FEED_XP, false);
+      this.notice(
+        sim.client,
+        r.gained
+          ? `${def.name}가 ${name}을(를) 냠냠! ♥ ${r.bond.hearts}/10`
+          : `단짝 ${def.name}가 ${name}을(를) 냠냠!`,
+        'harvest',
+      );
+      if (r.gift) {
+        const gift = itemById(r.gift.itemId)?.name ?? r.gift.itemId;
+        const added = addItem(sim.eco.inventory, r.gift.itemId, r.gift.quantity);
+        if (added.ok) {
+          sim.eco.inventory = added.inventory;
+          changed.push(...added.changed);
+          this.notice(
+            sim.client,
+            `${def.name}가 선물을 줬어요: ${gift} ×${r.gift.quantity}`,
+            'town',
+          );
+        } else
+          this.notice(
+            sim.client,
+            `${def.name}가 ${gift}을(를) 주려 했지만 가방이 가득 찼어요…`,
+            'error',
+          );
+      }
+      if (r.gained && r.bond.hearts >= 10)
+        this.notice(sim.client, `${def.name}와 단짝이 됐어요! 이제 가끔 선물을 줘요.`, 'town');
+      void this.queueEconomySave(sim, []);
+      this.sendUpdate(sim, { slots: changed });
+      this.sendCritters(sim, id);
     }
 
     /** 땅 파기 자리: 괭이로 한 사람이 한 번씩 (흙 속 물건 하나 + 땅 파기 행운 굴림), 처음 파면 2분 뒤 사라짐 */

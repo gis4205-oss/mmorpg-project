@@ -82,3 +82,31 @@
   padding-left: 16px;
   font-size: 12px;
 }
+
+/* 동물 친구 */
+.critter-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 6px 0;
+  border-top: 1px solid var(--paper-lo);
+}
+
+.critter-icon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+  background-repeat: no-repeat;
+}
+
+.critter-icon.unfound {
+  filter: brightness(0);
+  opacity: 0.35;
+}
+
+.critter-hearts {
+  color: #d84a6a;
+  font-size: 13px;
+  letter-spacing: 1px;
+}
