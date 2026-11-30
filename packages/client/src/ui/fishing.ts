@@ -1,5 +1,6 @@
 // 낚시 미니게임 화면 (HTML). 움직이는 물고기를 잡기 칸 안에 3초 동안 두면 성공.
 // 스페이스(또는 마우스)를 누르고 있으면 칸이 올라가고, 떼면 내려감. 판정은 서버가 같은 규칙으로 다시 돌려서 함
+import { isTouchDevice } from './touch.ts';
 import { GAUGE, itemById, type CatchState } from '@mmo/shared';
 import './fishing.css';
 
@@ -42,14 +43,16 @@ export class FishingUI {
   waiting(bait: boolean) {
     this.root.hidden = false;
     this.root.dataset.phase = 'wait';
-    this.status.textContent = `찌를 던졌어요… 입질을 기다리는 중${bait ? ' (미끼 사용)' : ''}`;
+    this.status.textContent = `찌를 던졌어요… 입질을 기다리는 중${bait ? ' (미끼 사용)' : ''} · 한 번 더 누르면 그만`;
     this.fill.style.height = '30%';
   }
 
   /** 미니게임 한 틱 그리기 */
   draw(s: CatchState, bar: number) {
     this.root.dataset.phase = 'play';
-    this.status.textContent = '입질! 스페이스(또는 클릭)를 누르고 있으면 칸이 올라가요';
+    this.status.textContent = isTouchDevice()
+      ? '입질! 사용 버튼을 누르고 있으면 칸이 올라가요'
+      : '입질! 스페이스(또는 클릭)를 누르고 있으면 칸이 올라가요';
     this.bar.style.height = `${(bar / GAUGE) * 100}%`;
     this.bar.style.bottom = `${(s.barPos / GAUGE) * 100}%`;
     this.fish.style.bottom = `calc(${(s.fish / GAUGE) * 100}% - 6px)`;

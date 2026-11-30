@@ -1,0 +1,9 @@
+{
+  "name": "Project Meadow",
+  "short_name": "Meadow",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#1b2430",
+  "theme_color": "#1b2430"
+}

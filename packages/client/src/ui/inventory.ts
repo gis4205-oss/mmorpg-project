@@ -20,6 +20,7 @@ import {
 import './inventory.css';
 import { audio } from '../audio/engine.ts';
 import { ITEM_TABS, inItemTab, tabBar, type ItemTab } from './tabs.ts';
+import { isTouchDevice } from './touch.ts';
 
 /** 아이콘 그림판 (shared ICON_SHEETS) */
 const SHEET = Object.fromEntries(
@@ -77,6 +78,7 @@ export class InventoryUI {
   private bagEl: HTMLElement;
   private bagGrid: HTMLElement;
   private bagTabs: HTMLElement;
+  private bagClose: HTMLButtonElement;
   /** 가방에서 고른 분류 (전체면 모두 그대로) */
   private bagTab: ItemTab = 'all';
   private bagTitle!: HTMLElement;
@@ -86,6 +88,12 @@ export class InventoryUI {
   private water = WATER_CAN_CAPACITY;
 
   constructor(private onMove: (from: number, to: number) => void) {
+    this.bagClose = Object.assign(document.createElement('button'), {
+      type: 'button',
+      className: 'inv-bag-close',
+      textContent: '닫기',
+    });
+    this.bagClose.addEventListener('click', () => this.toggleBag());
     this.root = document.createElement('div');
     this.root.className = 'inv-root';
     this.status = document.createElement('div');
@@ -150,11 +158,36 @@ export class InventoryUI {
   select(i: number) {
     if (i < 0 || i >= TOOLBAR_SIZE) return;
     this.selected = i;
+    this.onSelect?.(i);
     this.render();
+  }
+
+  /** 툴바 칸을 고를 때 (맵을 옮겨도 그대로 들고 있게) */
+  onSelect: ((i: number) => void) | null = null;
+  /** 옮기려고 누른 칸 (다른 칸을 누르면 그리로 옮김. 손가락으로도 되게) */
+  private picked: number | null = null;
+
+  /** 칸을 누름: 가방 칸은 집기 → 다른 칸을 누르면 옮김. 툴바는 집은 게 없으면 그 도구를 듦 */
+  private tapSlot(i: number, inBag: boolean) {
+    if (this.picked !== null) {
+      const from = this.picked;
+      this.picked = null;
+      if (from !== i) this.onMove(from, i);
+      this.render();
+      return;
+    }
+    if (inBag) {
+      if (this.slots[i]) this.picked = i;
+      this.render();
+    } else this.select(i);
   }
 
   toggleBag() {
     this.bagEl.hidden = !this.bagEl.hidden;
+    if (this.bagEl.hidden && this.picked !== null) {
+      this.picked = null;
+      this.render();
+    }
   }
 
   selectedItem() {
@@ -164,9 +197,18 @@ export class InventoryUI {
   private render() {
     this.renderStatus();
     this.toolbar.replaceChildren(
-      ...Array.from({ length: TOOLBAR_SIZE }, (_, i) => this.slotEl(i, String((i + 1) % 10))),
+      ...Array.from({ length: TOOLBAR_SIZE }, (_, i) =>
+        this.slotEl(i, String((i + 1) % 10), false),
+      ),
     );
-    this.bagTitle.textContent = `가방 ${this.slots.length}/${BAG_MAX}칸 (I 닫기 · 끌어서 옮기기 · 앞 10칸 = 툴바 · K 숙련도)`;
+    this.bagTitle.replaceChildren(
+      document.createTextNode(
+        isTouchDevice()
+          ? `가방 ${this.slots.length}/${BAG_MAX}칸 · 칸을 누르고 옮길 칸을 누르면 옮겨요 (앞 10칸 = 툴바)`
+          : `가방 ${this.slots.length}/${BAG_MAX}칸 (I 닫기 · 누르거나 끌어서 옮기기 · 앞 10칸 = 툴바 · K 숙련도)`,
+      ),
+      this.bagClose,
+    );
     this.bagTabs.replaceChildren(
       tabBar(ITEM_TABS, this.bagTab, (id) => {
         this.bagTab = id;
@@ -175,7 +217,7 @@ export class InventoryUI {
     );
     this.bagGrid.replaceChildren(
       ...Array.from({ length: this.slots.length }, (_, i) => {
-        const el = this.slotEl(i, i < TOOLBAR_SIZE ? String((i + 1) % 10) : '');
+        const el = this.slotEl(i, i < TOOLBAR_SIZE ? String((i + 1) % 10) : '', true);
         // 고른 분류가 아니면 흐리게 (칸 자리는 그대로 → 끌어서 옮기기·툴바 번호가 바뀌지 않음)
         const kind = itemById(this.slots[i]?.itemId)?.kind;
         if (this.bagTab !== 'all' && !inItemTab(kind, this.bagTab)) el.classList.add('dim');
@@ -202,19 +244,24 @@ export class InventoryUI {
     energy.append(fill);
     const label = document.createElement('span');
     label.className = 'inv-label';
-    label.textContent = def
-      ? def.tool === 'water'
-        ? `${def.name} ${this.water}/${WATER_CAN_CAPACITY}`
-        : def.name
-      : '빈 칸';
+    const picked = this.picked !== null ? this.slots[this.picked] : null;
+    const pickedDef = itemById(picked?.itemId);
+    label.textContent = pickedDef
+      ? `${pickedDef.name}${picked!.quantity > 1 ? ` ×${picked!.quantity}` : ''} → 옮길 칸을 누르세요`
+      : def
+        ? def.tool === 'water'
+          ? `${def.name} ${this.water}/${WATER_CAN_CAPACITY}`
+          : def.name
+        : '빈 칸';
     this.status.append(gold, energy, label);
   }
 
-  private slotEl(i: number, key: string): HTMLElement {
+  private slotEl(i: number, key: string, inBag: boolean): HTMLElement {
     const s = this.slots[i];
     const el = document.createElement('div');
     el.className = 'inv-slot';
     if (i === this.selected) el.classList.add('selected');
+    if (inBag && i === this.picked) el.classList.add('picked');
     el.dataset.index = String(i);
     if (key) {
       const k = document.createElement('span');
@@ -243,7 +290,7 @@ export class InventoryUI {
       const from = Number(e.dataTransfer?.getData('text/plain'));
       if (Number.isInteger(from) && from !== i) this.onMove(from, i);
     });
-    if (i < TOOLBAR_SIZE) el.addEventListener('click', () => this.select(i));
+    if (inBag || i < TOOLBAR_SIZE) el.addEventListener('click', () => this.tapSlot(i, inBag));
     return el;
   }
 }

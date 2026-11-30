@@ -6,7 +6,6 @@ import {
   WEATHER_LABEL,
   formatGameTime,
   isMapId,
-  pixelZoom,
   toGameTime,
   type NoticeMessage,
   type Weather,
@@ -16,6 +15,8 @@ import type { WorldScene, WorldStatus } from './WorldScene.ts';
 import { Ambience, DARK_MAPS, precipFor } from '../world/ambience.ts';
 import { audio } from '../audio/engine.ts';
 import { PIXEL_FONT } from '../ui/theme.ts';
+import { gameZoom } from '../world/zoom.ts';
+import { isTouchDevice } from '../ui/touch.ts';
 
 /** 도트 폰트(Galmuri11)는 12px 배수에서 선명함 */
 const FONT = `${PIXEL_FONT}, system-ui, sans-serif`;
@@ -189,7 +190,7 @@ export class HudScene extends Phaser.Scene {
 
   private layout() {
     const { width, height } = this.scale;
-    this.zoom = pixelZoom(width, height, VIEW_WIDTH, VIEW_HEIGHT);
+    this.zoom = gameZoom(width, height, VIEW_WIDTH, VIEW_HEIGHT);
     const z = this.zoom;
     const size = this.fontSize();
     const pad = Math.round(size / 2);
@@ -207,7 +208,8 @@ export class HudScene extends Phaser.Scene {
   private layoutToasts() {
     const { width, height } = this.scale;
     const size = this.fontSize();
-    let y = height - 130;
+    // 휴대폰은 아래쪽에 툴바·채팅·조작 버튼이 있어서 화면 가운데쯤에
+    let y = isTouchDevice() ? Math.round(height * 0.45) : height - 130;
     for (let i = this.toasts.length - 1; i >= 0; i--) {
       const t = this.toasts[i]!;
       t.setFontSize(size).setPosition(width / 2, y);

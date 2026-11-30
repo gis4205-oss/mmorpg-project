@@ -1,0 +1,39 @@
+/* 휴대폰 전체 화면 단추 (오른쪽 단추 줄: 의견·로그아웃·소리·도움말 다음) */
+:root .fullscreen-open {
+  position: fixed;
+  right: 12px;
+  top: 200px;
+  z-index: 3;
+  font-family: var(--pixel-font);
+  font-size: 12px;
+  line-height: 1.2;
+  padding: 4px 8px;
+  color: var(--ink);
+  background: #ffe9a8;
+  border: 2px solid var(--ink);
+}
+
+/* 가로 화면(키가 작음): 위쪽 줄 왼쪽으로 */
+@media (orientation: landscape) and (max-height: 500px) {
+  :root .fullscreen-open {
+    top: 8px;
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}
+
+.fullscreen-tip {
+  position: fixed;
+  left: 50%;
+  top: 40%;
+  transform: translateX(-50%);
+  z-index: 20;
+  width: min(320px, calc(100% - 32px));
+  padding: 10px 12px;
+  font: 13px/1.5 var(--ui-font);
+  color: var(--ink);
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  box-shadow: 0 4px 0 #0006;
+}

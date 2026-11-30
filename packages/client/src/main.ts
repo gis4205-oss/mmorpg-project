@@ -9,6 +9,7 @@ import { loadPixelFont } from './ui/theme.ts';
 import { audio } from './audio/engine.ts';
 import { SoundUI } from './ui/sound.ts';
 import { helpPanel } from './ui/help.ts';
+import { installFullscreenButton } from './ui/fullscreen.ts';
 
 // 도트 폰트는 로그인 화면과 함께 불러오고, 게임(Phaser 글자)은 폰트가 준비된 뒤 시작
 const fontReady = loadPixelFont();
@@ -33,6 +34,8 @@ audio.install();
 new SoundUI();
 // 도움말 (H, 처음 접속한 기기에서는 저절로 한 번)
 helpPanel().showOnce();
+// 휴대폰: 가로로 돌렸을 때 크게 보이도록 전체 화면 단추
+installFullscreenButton();
 // 화면 위 단추를 누르면 톡 (게임 화면 클릭은 제외)
 document.addEventListener(
   'click',
