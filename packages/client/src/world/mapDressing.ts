@@ -2,6 +2,7 @@
 // 맵 파일(Tiled)은 그대로 두고, 바닥·장식 레이어를 보고 자동으로 계산함 → 어느 맵이든 같은 규칙
 import type Phaser from 'phaser';
 import { mapLayer, type TiledMap } from '@mmo/shared';
+import type { LightSource } from './ambience.ts';
 
 /** 타일 번호 (client/scripts/lib/tiles.mjs의 T와 같음, test/mapDressing.test.ts가 확인) */
 export const TILE = {
@@ -17,6 +18,7 @@ export const TILE = {
   WINDOW: 10,
   DOOR: 11,
   TREE_TRUNK: 15,
+  LAMP: 30,
   BUSH: 22,
   ROCK: 23,
 } as const;
@@ -57,6 +59,19 @@ export interface Dressing {
 
 /** 칸마다 정해진 값 (같은 맵은 언제나 같은 자리에 반짝임) */
 const hash = (x: number, y: number) => ((x * 73856093) ^ (y * 19349663)) >>> 0;
+
+/** 밤에 불이 켜지는 맵 장식 (가로등·창문). 월드 좌표(px)와 크기 */
+export function mapLights(map: TiledMap, tileSize: number): LightSource[] {
+  const decor = mapLayer(map, 'decor').data ?? [];
+  const out: LightSource[] = [];
+  decor.forEach((gid, i) => {
+    const x = (i % map.width) * tileSize + tileSize / 2;
+    const y = Math.floor(i / map.width) * tileSize + tileSize / 2;
+    if (gid === TILE.LAMP) out.push({ x, y: y - 5, size: 1.3 });
+    else if (gid === TILE.WINDOW) out.push({ x, y, size: 0.7 });
+  });
+  return out;
+}
 
 /** 맵의 바닥·장식 레이어를 보고 꾸밈 조각을 계산 (그리지 않음, 테스트용으로 따로) */
 export function dressMap(map: TiledMap): Dressing {

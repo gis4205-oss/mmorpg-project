@@ -89,7 +89,8 @@ import { FishingUI } from '../ui/fishing.ts';
 import { CraftPanel } from '../ui/craft.ts';
 import { ChestPanel } from '../ui/chest.ts';
 import { DecorView, type DecorState } from '../world/decorView.ts';
-import { drawDressing } from '../world/mapDressing.ts';
+import { drawDressing, mapLights } from '../world/mapDressing.ts';
+import type { LightSource } from '../world/ambience.ts';
 
 export interface WorldData {
   map: MapId;
@@ -215,6 +216,8 @@ export class WorldScene extends Phaser.Scene {
   /** 농장 확장 땅 (흙 그림), 등대 불빛 */
   private expansion: Phaser.GameObjects.Image[][] = [];
   private lighthouse: Phaser.GameObjects.Arc | null = null;
+  /** 밤에 켜지는 맵 장식 (가로등·창문) */
+  private staticLights: LightSource[] = [];
   /** 채집 지점 그림 (이름 → 그림), 오늘 이미 채집한 지점 */
   private nodes = new Map<string, { point: GatherPoint; sprite: Phaser.GameObjects.Sprite }>();
   private gathered = new Set<string>();
@@ -298,6 +301,7 @@ export class WorldScene extends Phaser.Scene {
     map.createLayer('ground', tiles)?.setDepth(-3);
     // 풀 가장자리·물가·그림자·물 반짝임 (바닥 위, 장식 아래)
     drawDressing(this, MAP_DATA[data.map], TILE_SIZE);
+    this.staticLights = mapLights(MAP_DATA[data.map], TILE_SIZE);
     map.createLayer('decor', tiles);
     // collision 레이어는 그리지 않음. 충돌 계산은 @mmo/shared의 stepMove가 함
 
@@ -1015,6 +1019,16 @@ export class WorldScene extends Phaser.Scene {
     if (prev?.energy !== p.energy || prev?.water !== p.water) {
       this.registry.set('me', { energy: p.energy, water: p.water } satisfies MeStatus);
     }
+  }
+
+  /** 밤 불빛 자리 (HUD의 화면 효과가 매 프레임 읽음): 가로등·창문 + 등불 꾸미기 + 등대 */
+  lightSources(hour: number): LightSource[] {
+    const lights = [...this.staticLights];
+    for (const d of this.decorView?.ofKind('lantern') ?? [])
+      lights.push({ x: (d.x + 0.5) * TILE_SIZE, y: (d.y + 0.5) * TILE_SIZE - 4, size: 1 });
+    if (this.lighthouse && this.unlocks.includes('lighthouse') && (hour >= 20 || hour < 6))
+      lights.push({ x: this.lighthouse.x, y: this.lighthouse.y, size: 3 });
+    return lights;
   }
 
   private gameTime() {

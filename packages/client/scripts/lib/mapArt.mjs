@@ -110,3 +110,68 @@ export function buildEdgeSheet() {
   frames.forEach((f, i) => sheet.blit(f, (i % cols) * S, Math.floor(i / cols) * S));
   return sheet;
 }
+
+// ── 화면 효과 그림 (docs/ART_STYLE.md 7장) ──
+
+/**
+ * fx.png (8×8 칸, 8열): 날씨 파티클. 칸 순서는 client/src/world/ambience.ts의 FX와 같아야 함
+ * 0 빗방울, 1 눈송이, 2 꽃잎(봄), 3 잎(여름), 4 낙엽(가을)
+ */
+export function buildFxSheet() {
+  const F = 8;
+  const sheet = new Pixels(F * 8, F);
+  const at = (i, draw) => {
+    const p = new Pixels(F, F);
+    draw(p);
+    sheet.blit(p, i * F, 0);
+  };
+  at(0, (p) => {
+    // 비스듬한 빗줄기
+    for (let i = 0; i < 4; i++)
+      p.set(4 - Math.floor(i / 2), 1 + i, i === 0 ? '#e6f6ffdd' : '#a8d8f0bb');
+  });
+  at(1, (p) => {
+    p.rect(3, 3, 2, 2, '#ffffff');
+    for (const [x, y] of [
+      [3, 2],
+      [4, 5],
+      [2, 4],
+      [5, 3],
+    ])
+      p.set(x, y, '#e6f2ffcc');
+  });
+  at(2, (p) => {
+    p.rect(2, 3, 3, 2, '#f8b4cc');
+    p.set(5, 3, '#f8b4cc');
+    p.set(2, 3, '#ffd8e6');
+    p.set(4, 4, '#e090ac');
+  });
+  const leafArt = (base, light, dark) => (p) => {
+    p.rect(2, 3, 4, 2, base);
+    p.set(3, 2, base);
+    p.set(5, 5, base);
+    p.set(2, 3, light);
+    p.set(5, 4, dark);
+    p.set(1, 5, dark);
+  };
+  at(3, leafArt('#6aae5c', '#93c47d', '#3b713c'));
+  at(4, leafArt('#e08a3a', '#f2b06a', '#a85a28'));
+  return sheet;
+}
+
+/** glow.png (32×32): 밤 불빛. 도트 느낌으로 계단처럼 밝아지는 원 (더하기 혼합으로 그림) */
+export function buildGlow() {
+  const G = 32;
+  const p = new Pixels(G, G);
+  const rings = [
+    [15.5, '#ffd27a18'],
+    [12, '#ffd27a30'],
+    [8.5, '#ffe0a050'],
+    [5, '#fff0c878'],
+  ];
+  for (const [r, c] of rings)
+    for (let y = 0; y < G; y++)
+      for (let x = 0; x < G; x++)
+        if ((x + 0.5 - 16) ** 2 + (y + 0.5 - 16) ** 2 <= r * r) p.set(x, y, c);
+  return p;
+}
