@@ -26,6 +26,8 @@ export class ChatUI {
   private channel: Exclude<ChatChannel, 'whisper'> = 'near';
   /** 마지막으로 귓속말을 보낸 사람 (/r) */
   private lastWhisper = '';
+  /** 휴대폰 가로 화면의 채팅 펼치기 단추 */
+  private toggle: HTMLButtonElement;
 
   constructor(private actions: ChatActions) {
     this.root = document.createElement('div');
@@ -75,7 +77,17 @@ export class ChatUI {
     });
     row.append(this.channelBtn, this.input);
     this.root.append(this.log, top, row);
-    document.body.append(this.root);
+    // 휴대폰 가로 화면: 채팅이 캐릭터를 가리지 않게 접어 두고 "채팅" 단추로 펼침 (social.css)
+    this.toggle = Object.assign(document.createElement('button'), {
+      type: 'button',
+      className: 'chat-toggle',
+      textContent: '채팅',
+    });
+    this.toggle.addEventListener('click', () => {
+      const open = document.body.classList.toggle('chat-open');
+      if (open) this.toggle.classList.remove('unread');
+    });
+    document.body.append(this.root, this.toggle);
     this.setChannel('near');
 
     // 입력창 밖에서 Enter → 채팅 입력 시작
@@ -135,6 +147,7 @@ export class ChatUI {
     el.textContent = text;
     const atBottom = this.log.scrollHeight - this.log.scrollTop - this.log.clientHeight < 20;
     this.log.append(el);
+    if (!document.body.classList.contains('chat-open')) this.toggle.classList.add('unread');
     while (this.log.childElementCount > MAX_LINES) this.log.firstElementChild?.remove();
     if (atBottom) this.log.scrollTop = this.log.scrollHeight;
   }
