@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CROPS,
+  RECIPES,
   REQUESTS_PER_DAY,
   SEASONS,
   cleanRequestProgress,
@@ -48,6 +49,34 @@ describe('주민 부탁', () => {
     expect(requestDay(at + 23 * 3_600_000)).toBe(requestDay(at));
     expect(nextRequestReset(before)).toBe(at);
     expect(nextRequestReset(at)).toBe(at + 86_400_000);
+  });
+
+  it('요리 부탁은 처음부터 만들 수 있고 재료를 이번 계절에 구할 수 있는 것만', () => {
+    for (const season of SEASONS) {
+      const c = requestCandidates(season);
+      const have = new Set([...c.forage, ...c.fish, ...c.crop]);
+      for (const id of c.food) {
+        const r = RECIPES.find((x) => x.output.itemId === id)!;
+        expect(r.level, id).toBe(1);
+        expect(
+          r.options.some((o) =>
+            o.every((g) => (g.itemId ? have.has(g.itemId) : c.fish.length > 0)),
+          ),
+          `${season} ${id}`,
+        ).toBe(true);
+      }
+    }
+  });
+
+  it('저장된 목록에서 아이템이 없어진 부탁을 빼도 들어준 번호가 밀리지 않음', () => {
+    const list = dailyRequests('c', 4, 'spring');
+    const gone = [{ ...list[0]!, itemId: 'no_such_item' }, list[1]!, list[2]!];
+    // 원래 2번(세 번째)을 들어줌 → 정리 뒤에는 1번(두 번째)
+    expect(cleanRequestProgress({ day: 4, list: gone, done: [2] })).toEqual({
+      day: 4,
+      list: [list[1], list[2]],
+      done: [1],
+    });
   });
 
   it('저장 값 정리: 목록이 없으면(예전 저장) 새로 정함, 이상한 번호는 버림', () => {

@@ -134,7 +134,8 @@ export class HudScene extends Phaser.Scene {
     for (const e of ev?.events ?? [])
       if (e.endsAt > serverNow) {
         // 휴대폰 폭에 맞게 두 줄: 이름·남은 시간 / 효과
-        parts.push(`✦ ${e.name} · 남은 ${remainText(e.endsAt - serverNow)}`);
+        const name = isTouchDevice() && e.name.length > 10 ? `${e.name.slice(0, 9)}…` : e.name;
+        parts.push(`✦ ${name} · 남은 ${remainText(e.endsAt - serverNow)}`);
         parts.push(
           `   ${[
             e.luck > 1 ? `행운 ${multText(e.luck)}` : '',

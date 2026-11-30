@@ -222,6 +222,12 @@ export function spawnSpots(id: MapId): readonly { x: number; y: number }[] {
         continue;
       if (info.gather.some((g) => Math.abs(g.tileX - x) <= 1 && Math.abs(g.tileY - y) <= 1))
         continue;
+      if (
+        Object.values(info.points).some(
+          (p) => Math.abs(p.tileX - x) <= 1 && Math.abs(p.tileY - y) <= 1,
+        )
+      )
+        continue;
       if (near(x, y, info.spawn.tileX, info.spawn.tileY, 1, 1, 2)) continue;
       const tile = 16;
       if (

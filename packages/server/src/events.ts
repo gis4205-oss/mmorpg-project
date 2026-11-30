@@ -22,6 +22,8 @@ const KEEP_ENDED_MS = 30 * 86_400_000;
 export class EventBoard {
   readonly ready: Promise<void>;
   private events: GameEvent[] = [];
+  /** 저장된 이벤트를 불러왔는지 (못 불러왔으면 만들기·끝내기를 막음 → 저장된 것을 덮어쓰지 않게) */
+  private loaded = false;
   /** 마지막으로 알린 진행 중 이벤트 (바뀌면 다시 알림) */
   private lastKey = '';
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -36,6 +38,7 @@ export class EventBoard {
       .then((raw) => {
         this.events = cleanEvents(raw);
         this.lastKey = this.key();
+        this.loaded = true;
       })
       .catch((err: unknown) => console.error('[events] 불러오기 실패', err));
   }
@@ -73,10 +76,13 @@ export class EventBoard {
   }
 
   async create(e: Omit<GameEvent, 'id'>): Promise<GameEvent> {
+    if (!this.loaded) throw new Error('저장된 이벤트를 불러오지 못했어요');
     const ev: GameEvent = { ...e, id: randomUUID().slice(0, 8) };
     const now = this.now();
-    this.events = [...this.events.filter((x) => now - eventEnd(x) < KEEP_ENDED_MS), ev];
-    await this.save();
+    const next = [...this.events.filter((x) => now - eventEnd(x) < KEEP_ENDED_MS), ev];
+    // 저장이 된 뒤에 바꿈 (저장 실패면 그대로)
+    await this.save(next);
+    this.events = next;
     this.check();
     return ev;
   }
@@ -84,16 +90,19 @@ export class EventBoard {
   /** 일찍 끝냄 (없거나 이미 끝났으면 null) */
   async end(id: string): Promise<GameEvent | null> {
     const now = this.now();
+    if (!this.loaded) throw new Error('저장된 이벤트를 불러오지 못했어요');
     const ev = this.events.find((e) => e.id === id);
     if (!ev || eventEnd(ev) <= now) return null;
-    ev.endedAt = now;
-    await this.save();
+    const ended = { ...ev, endedAt: now };
+    const next = this.events.map((e) => (e.id === id ? ended : e));
+    await this.save(next);
+    this.events = next;
     this.check();
-    return ev;
+    return ended;
   }
 
-  private save() {
-    return this.store.setServerState(EVENTS_STATE_KEY, this.events);
+  private save(events: GameEvent[]) {
+    return this.store.setServerState(EVENTS_STATE_KEY, events);
   }
 
   private key() {

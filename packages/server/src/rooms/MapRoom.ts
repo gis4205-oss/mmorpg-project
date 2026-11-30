@@ -2669,7 +2669,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const px = Math.floor(player.x / TILE_SIZE);
       const py = Math.floor(player.y / TILE_SIZE);
       // 동물은 움직이므로 한 칸 더 (화면에 보이는 자리와 조금 어긋날 수 있음)
-      const reach = INTERACT_RANGE + (spawn.kind === 'critter' ? 1 : 0);
+      const reach =
+        INTERACT_RANGE + (spawn.kind === 'critter' || spawn.kind === 'resident' ? 1 : 0);
       if (Math.max(Math.abs(px - spawn.x), Math.abs(py - spawn.y)) > reach)
         return this.notice(client, '너무 멀어요. 가까이 가세요.', 'error');
       sim.lastToolAt = now;
@@ -2761,7 +2762,12 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (this.seen(sim, m.req)) return;
       if (!this.near(client, 'npc_board'))
         return this.notice(client, '마을 게시판 앞에서 들어줄 수 있어요.', 'error');
-      const { list, progress } = this.todayRequests(sim);
+      const { day, list, progress } = this.todayRequests(sim);
+      // 오전 6시가 지나 목록이 바뀌었으면 거절하고 새 목록을 보여 줌 (엉뚱한 부탁을 들어주지 않게)
+      if (m.day !== day) {
+        this.notice(client, '새 부탁이 왔어요. 목록을 다시 확인해 주세요.', 'info');
+        return this.sendRequests(sim);
+      }
       const r = list[m.index!];
       if (!r) return;
       if (progress.done.includes(m.index!))
@@ -3124,7 +3130,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
 
     /** 숙련도 XP. 레벨이 오르면 알림 (보상은 바로 적용: 상점 목록·확률 등은 XP로 계산) */
     private gainXp(sim: Sim, skill: Skill, amount: number, markDirty = true) {
-      if (amount <= 0) return;
+      if (!(amount > 0)) return;
       // 운영자 이벤트: 숙련도 XP 배수
       amount = Math.round(amount * ctx.events.boost().xp);
       const r = addXp(sim.eco.skills, skill, amount);

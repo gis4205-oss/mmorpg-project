@@ -226,7 +226,7 @@ export function residentLine(
   const pool = [...def.lines, def.seasonLines[season]];
   if (weather === 'rain') pool.push(def.wetLine, def.wetLine);
   if (residentHearts(b?.points ?? 0) >= 3) pool.push(...def.closeLines);
-  const i = Math.abs((day * 31 + (b?.talkDay ?? 0) * 7 + def.id.length) % pool.length);
+  const i = Math.abs((day * 31 + def.id.length) % pool.length);
   return pool[i]!;
 }
 

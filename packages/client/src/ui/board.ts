@@ -30,7 +30,9 @@ export class BoardPanel {
   constructor(
     private inv: InventoryUI,
     private contribute: (slot: number, quantity: number) => void,
-    private turnIn: (index: number) => void,
+    private turnIn: (index: number, day: number) => void,
+    /** 새 부탁 목록 요청 (오전 6시가 지나면) */
+    private reloadRequests: () => void = () => {},
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel board-panel';
@@ -38,15 +40,21 @@ export class BoardPanel {
     document.body.append(this.root);
   }
 
+  private resetTimer: ReturnType<typeof setTimeout> | null = null;
+
   show() {
     this.open = true;
     this.root.hidden = false;
+    // 지난 날 목록이면 지우고 새로 받을 때까지 "불러오는 중"
+    if (this.requests && this.requests.resetsAt <= Date.now()) this.requests = null;
     this.render();
   }
 
   close() {
     this.open = false;
     this.root.hidden = true;
+    if (this.resetTimer) clearTimeout(this.resetTimer);
+    this.resetTimer = null;
   }
 
   destroy() {
@@ -60,6 +68,15 @@ export class BoardPanel {
 
   setRequests(data: RequestsMessage) {
     this.requests = data;
+    // 열어 둔 채로 오전 6시가 되면 새 목록을 받음
+    if (this.resetTimer) clearTimeout(this.resetTimer);
+    this.resetTimer = setTimeout(
+      () => {
+        this.resetTimer = null;
+        if (this.open) this.reloadRequests();
+      },
+      Math.max(1000, data.resetsAt - Date.now() + 1000),
+    );
     if (this.open) this.render();
   }
 
@@ -163,7 +180,7 @@ export class BoardPanel {
       if (x.done) acts.append(note('✔ 들어줬어요'));
       else {
         const b = button(`건네기 (${Math.min(have, x.quantity)}/${x.quantity})`, () =>
-          this.turnIn(i),
+          this.turnIn(i, q.day),
         );
         b.disabled = have < x.quantity;
         acts.append(b);
@@ -173,7 +190,7 @@ export class BoardPanel {
     });
     r.append(
       note(
-        `새 부탁까지 ${remainText(q.resetsAt - Date.now())} (매일 오전 6시). 필요한 물건은 도감(B)에서 어디서 얻는지 볼 수 있어요.`,
+        `새 부탁까지 ${remainText(q.resetsAt - Date.now())} (매일 오전 6시). 필요한 물건은 도감(${isTouchDevice() ? '⋯ → 도감' : 'B'})에서 어디서 얻는지 볼 수 있어요.`,
       ),
     );
   }

@@ -846,11 +846,13 @@ export class WorldScene extends Phaser.Scene {
           slot,
           quantity,
         } satisfies ContributeMessage),
-      (index) =>
+      (index, day) =>
         this.room?.send(MESSAGE.requestTurnIn, {
           req: req(),
           index,
+          day,
         } satisfies RequestTurnInMessage),
+      () => this.room?.send(MESSAGE.requests),
     );
     this.inv.onChange = () => {
       this.trade.refresh();
@@ -1339,7 +1341,7 @@ export class WorldScene extends Phaser.Scene {
     const now = performance.now();
     if (now - this.lastToolAt < TOOL_COOLDOWN_MS) return;
     this.lastToolAt = now;
-    this.playAct(this.sprite, this.skin, this.facing);
+    if (kind !== 'resident') this.playAct(this.sprite, this.skin, this.facing);
     if (kind === 'giant') audio.play(GIANTS[this.mapId]?.tool === 'axe' ? 'chop' : 'mine');
     else if (kind === 'dig') audio.play('till');
     this.room.send(MESSAGE.spawnHit, { id, slot: this.inv.selected } satisfies SpawnHitMessage);

@@ -317,6 +317,8 @@ export interface RequestsMessage {
 export interface RequestTurnInMessage {
   req: string;
   index: number;
+  /** 화면에 보이던 목록의 날짜 (오전 6시가 지나 목록이 바뀌었으면 서버가 거절하고 새 목록을 보냄) */
+  day: number;
 }
 
 /** 진행 중인 운영자 이벤트 (없으면 빈 목록) */
