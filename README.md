@@ -5,6 +5,7 @@
 
 - 기획/기술 명세서: [docs/SPEC.md](docs/SPEC.md)
 - 게임 데이터·수치: [docs/GAME_DATA.md](docs/GAME_DATA.md)
+- 아트·UI 스타일: [docs/ART_STYLE.md](docs/ART_STYLE.md)
 - 개발 마일스톤·완료 기준: [docs/MILESTONES.md](docs/MILESTONES.md)
 - 현재 단계: **M5 인벤토리와 상점 → MVP** (씨앗 구매 → 농사 → 판매·출하 → 다시 구매)
 - 운영 배포(홈서버): [docs/DEPLOY.md](docs/DEPLOY.md)

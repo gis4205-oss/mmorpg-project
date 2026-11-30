@@ -1,6 +1,6 @@
 .feedback-open,
 .feedback-panel {
-  font-family: system-ui, 'Malgun Gothic', sans-serif;
+  font-family: var(--ui-font);
   box-sizing: border-box;
 }
 
@@ -16,9 +16,9 @@
   z-index: 5;
   font-size: 14px;
   padding: 6px 10px;
-  border: 2px solid #2b2233;
+  border: 2px solid var(--ink);
   background: #ffe9a8dd;
-  color: #2b2233;
+  color: var(--ink);
   cursor: pointer;
 }
 
@@ -32,9 +32,9 @@
   flex-direction: column;
   gap: 8px;
   padding: 10px;
-  border: 3px solid #2b2233;
-  background: #fffaf0;
-  color: #2b2233;
+  border: 3px solid var(--ink);
+  background: var(--paper-hi);
+  color: var(--ink);
   box-shadow: 4px 4px 0 #2b223366;
 }
 
@@ -70,9 +70,9 @@
   font: inherit;
   font-size: 14px;
   padding: 6px;
-  border: 2px solid #2b2233;
+  border: 2px solid var(--ink);
   background: #fff;
-  color: #2b2233;
+  color: var(--ink);
 }
 
 .feedback-count {

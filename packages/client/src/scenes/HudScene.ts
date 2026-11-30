@@ -13,6 +13,10 @@ import {
 } from '@mmo/shared';
 import type { NetStatus } from '../network.ts';
 import type { WorldStatus } from './WorldScene.ts';
+import { PIXEL_FONT } from '../ui/theme.ts';
+
+/** 도트 폰트(Galmuri11)는 12px 배수에서 선명함 */
+const FONT = `${PIXEL_FONT}, system-ui, sans-serif`;
 
 const COLOR = {
   text: '#f4e9d8',
@@ -68,11 +72,15 @@ export class HudScene extends Phaser.Scene {
   create() {
     // 밤 화면은 맨 아래 (글자보다 먼저 추가)
     this.night = this.add.rectangle(0, 0, 10, 10, 0x0b1030, 1).setOrigin(0).setAlpha(0);
-    this.lines = this.add.text(0, 0, '', { color: COLOR.text, lineSpacing: 2 });
+    this.lines = this.add.text(0, 0, '', {
+      fontFamily: FONT,
+      color: COLOR.text,
+      lineSpacing: 4,
+    });
     this.lines.setShadow(1, 1, '#000000', 0, false, true).setBackgroundColor('#1b243099');
     this.weatherIcon = this.add.image(0, 0, 'ui', UI.sunny).setOrigin(0, 0).setVisible(false);
     this.fps = this.add
-      .text(0, 0, '', { color: COLOR.ok })
+      .text(0, 0, '', { fontFamily: FONT, color: COLOR.ok })
       .setShadow(1, 1, '#000000', 0, false, true);
     this.fps.setVisible(import.meta.env.DEV);
 
@@ -120,6 +128,8 @@ export class HudScene extends Phaser.Scene {
       this.fps.setText(
         `${Math.round(this.game.loop.actualFps)} fps · 최근 10초 최저 ${Number.isFinite(low) ? low : '-'}`,
       );
+      // 정보 상자 바로 아래 (오른쪽 위는 의견·로그아웃 버튼 자리)
+      this.fps.setPosition(this.lines.x, this.lines.y + this.lines.height + 4);
     }
   }
 
@@ -144,7 +154,7 @@ export class HudScene extends Phaser.Scene {
               : COLOR.text;
     const z = this.zoom;
     const text = this.add
-      .text(0, 0, n.text, { color, fontSize: `${this.fontSize()}px` })
+      .text(0, 0, n.text, { fontFamily: FONT, color, fontSize: `${this.fontSize()}px` })
       .setOrigin(0.5, 1)
       .setShadow(1, 1, '#000', 0)
       .setBackgroundColor('#1b2430cc')
@@ -165,8 +175,9 @@ export class HudScene extends Phaser.Scene {
     });
   }
 
+  /** 확대 배율에 맞춘 글자 크기, 도트 폰트가 선명한 12px 배수로 (배율 2~3: 12px, 4~6: 24px) */
   private fontSize() {
-    return Math.max(12, 5 * this.zoom + 1);
+    return 12 * Math.max(1, Math.round((5 * this.zoom + 1) / 12));
   }
 
   private layout() {
@@ -181,10 +192,7 @@ export class HudScene extends Phaser.Scene {
       .setPadding(pad, pad / 2, pad, pad / 2)
       .setPosition(pad, pad);
     this.weatherIcon.setScale(z);
-    this.fps
-      .setFontSize(size)
-      .setOrigin(1, 0)
-      .setPosition(width - pad, pad);
+    this.fps.setFontSize(size).setOrigin(0, 0);
 
     this.layoutToasts();
   }
