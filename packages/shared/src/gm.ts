@@ -24,7 +24,7 @@ export const PLAYER_HELP: readonly string[] = [
   'Enter 채팅 쓰기 · Tab 근처 ↔ 전체',
   '/귓 이름 내용 (또는 /w) 귓속말 · /r 내용 마지막 귓속말에 답장',
   '조작: 방향키·WASD 걷기 · 1~0 도구 고르기 · 스페이스 사용 · E 말 걸기·열기',
-  'I 가방 · K 숙련도 · F 친구 · F8 의견 보내기',
+  'I 가방 · K 숙련도 · F 친구 · F8 의견 보내기 · M 소리 끄기/켜기',
 ];
 
 export const GM_GROUPS: readonly GmGroup[] = ['조회', '지급', '이동', '관리', '월드'];

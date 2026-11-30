@@ -1,0 +1,104 @@
+/* 소리 설정 (버튼은 의견 보내기 버튼 왼쪽) — 공통 모양은 theme.css */
+.sound-open,
+.sound-panel {
+  font-family: var(--ui-font);
+  box-sizing: border-box;
+}
+
+.sound-open {
+  position: fixed;
+  right: 12px;
+  bottom: 92px;
+  z-index: 5;
+  font-size: 14px;
+  padding: 6px 10px;
+  border: 2px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.sound-panel {
+  position: fixed;
+  right: 12px;
+  bottom: 132px;
+  z-index: 7;
+  width: min(280px, calc(100% - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 3px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.sound-panel[hidden] {
+  display: none;
+}
+
+.sound-panel strong {
+  font-family: var(--pixel-font);
+  font-size: 24px;
+  line-height: 1.1;
+}
+
+.sound-row {
+  display: grid;
+  grid-template-columns: 64px 1fr 32px;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.sound-row input {
+  width: 100%;
+  accent-color: var(--good-dk);
+}
+
+.sound-value {
+  font-family: var(--pixel-font);
+  font-size: 12px;
+  text-align: right;
+}
+
+.sound-mute {
+  font-size: 13px;
+}
+
+.sound-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sound-close {
+  align-self: flex-end;
+}
+
+/* 좁은 화면·터치 기기: 의견·로그아웃과 함께 위쪽 줄로 */
+@media (max-width: 760px) {
+  body:not(.touch) .sound-open {
+    top: 8px;
+    bottom: auto;
+    right: 216px;
+    z-index: 3;
+  }
+  body:not(.touch) .sound-panel {
+    top: 44px;
+    bottom: auto;
+  }
+}
+
+body.touch .sound-open {
+  top: 132px;
+  bottom: auto;
+  font-size: 12px;
+  padding: 4px 8px;
+  z-index: 3;
+}
+
+body.touch .sound-panel {
+  top: 166px;
+  bottom: auto;
+}

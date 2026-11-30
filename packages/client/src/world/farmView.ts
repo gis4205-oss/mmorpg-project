@@ -2,6 +2,7 @@
 import Phaser from 'phaser';
 import { CROP_INDEX, TILE_SIZE, cropStage, tileKey } from '@mmo/shared';
 import { floatText, pop, splash } from './effects.ts';
+import { audio } from '../audio/engine.ts';
 
 /** 서버가 보내는 농장 칸 (MapRoom.ts의 FarmTile) */
 export interface FarmTileState {
@@ -61,12 +62,20 @@ export class FarmView {
           : '';
     if (this.live) {
       // 새로 간 흙, 새로 심은 작물·자란 단계·놓은 스프링클러
-      if (fresh) pop(this.scene, s.soil);
+      if (fresh) {
+        pop(this.scene, s.soil);
+        audio.play('till');
+      }
       if (look && look !== s.look) pop(this.scene, s.plant);
       // 막 심었으면 글자로도 (새싹이 캐릭터 발밑에 가려질 수 있음)
-      if (t.crop && !t.withered && t.growth === 0 && !s.look.startsWith(`${t.crop}:`))
+      if (t.crop && !t.withered && t.growth === 0 && !s.look.startsWith(`${t.crop}:`)) {
         floatText(this.scene, cx, cy, '새싹을 심었어요', '#b8f08a');
-      if (t.watered && !s.watered) splash(this.scene, cx, cy);
+        audio.play('plant');
+      }
+      if (t.watered && !s.watered) {
+        splash(this.scene, cx, cy);
+        audio.play('water');
+      }
     }
     s.look = look;
     s.watered = t.watered;

@@ -16,6 +16,7 @@ import {
   type Slot,
 } from '@mmo/shared';
 import './inventory.css';
+import { audio } from '../audio/engine.ts';
 
 const SHEET = {
   ui: { url: 'assets/ui.png', cols: 8, rows: 1 },
@@ -58,6 +59,7 @@ export function itemIcon(itemId: string | undefined): HTMLElement {
 
 export class InventoryUI {
   gold = 0;
+  private goldKnown = false;
   slots: (Slot | null)[] = Array.from({ length: INVENTORY_SIZE }, () => null);
   shipping: ShippingEntry[] = [];
   /** 내 농장 확장 단계 (잡화점 확장 표시) */
@@ -110,6 +112,7 @@ export class InventoryUI {
 
   setFull(m: InventoryMessage) {
     this.gold = m.gold;
+    this.goldKnown = true;
     this.slots = [...m.slots];
     this.shipping = m.shipping;
     this.farmLevel = m.farmLevel ?? 0;
@@ -118,7 +121,11 @@ export class InventoryUI {
   }
 
   applyUpdate(m: InventoryUpdateMessage) {
-    if (m.gold !== undefined) this.gold = m.gold;
+    if (m.gold !== undefined) {
+      // 골드가 바뀌면 짤랑 (처음 받은 값은 빼고)
+      if (this.goldKnown && m.gold !== this.gold) audio.play('coin');
+      this.gold = m.gold;
+    }
     for (const [i, s] of m.slots ?? []) this.slots[i] = s;
     if (m.shipping) this.shipping = m.shipping;
     if (m.farmLevel !== undefined) this.farmLevel = m.farmLevel;
