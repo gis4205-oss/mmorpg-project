@@ -139,6 +139,18 @@ import {
   useToolOn,
   walkSpeedFor,
   type BuyMessage,
+  type SpawnHitMessage,
+  type SpawnPickedMessage,
+  GIANTS,
+  GIANT_ENERGY,
+  RARE_LINGER_MS,
+  RARE_RESPAWN_MS,
+  RARE_SPAWNS,
+  RARE_XP,
+  giantDamage,
+  giantRegen,
+  pickSpot,
+  rollGiantLoot,
   type OutfitBuyMessage,
   type OutfitWearMessage,
   type WardrobeMessage,
@@ -262,6 +274,23 @@ export const Decor = schema(
 );
 export type Decor = InstanceType<typeof Decor>;
 
+/** 함께 채집물 (shared/src/spawns.ts): 반짝이는 희귀 채집물 또는 큰 나무·바위·수정 */
+export const Spawn = schema(
+  {
+    /** rare | giant */
+    kind: t.string(),
+    /** rare: 아이템 id, giant: GiantDef id */
+    item: t.string(),
+    x: t.uint8(),
+    y: t.uint8(),
+    /** giant만: 남은 체력·최대 체력 */
+    hp: t.uint16(),
+    maxHp: t.uint16(),
+  },
+  'Spawn',
+);
+export type Spawn = InstanceType<typeof Spawn>;
+
 export const MapState = schema(
   {
     players: t.map(Player),
@@ -276,6 +305,8 @@ export const MapState = schema(
     farmLevel: t.uint8(),
     /** 꾸미기·보관 상자 (town은 비어 있음). 키 "x,y" */
     decor: t.map(Decor),
+    /** 함께 채집물 (채집 맵만). 키 = id */
+    spawns: t.map(Spawn),
   },
   'MapState',
 );
@@ -444,6 +475,12 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     // 거래: sessionId → 거래 (양쪽 모두 같은 객체), 신청 "보낸>받는" → 만료 시각
     private trades = new Map<string, Trade>();
     private invites = new Map<string, number>();
+    // 함께 채집 (spawns.ts): 희귀 채집물 id → 처음 주운 시각·주운 캐릭터, 다시 나타날 시각들
+    private rares = new Map<string, { firstPickAt: number | null; pickedBy: Set<string> }>();
+    private rareRespawns: number[] = [];
+    private spawnSeq = 0;
+    /** 큰 나무 등: 남은 체력(소수), 친 캐릭터, 오늘 쓰러졌는지 */
+    private giant: { id: string; hp: number; hitBy: Set<string>; down: boolean } | null = null;
 
     override onCreate(options: Partial<JoinOptions> = {}) {
       this.setPatchRate(TICK_MS);
@@ -451,6 +488,12 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.clock.setInterval(() => void this.saveAll(), ctx.saveIntervalMs ?? SAVE_INTERVAL_MS);
       this.state.day = clock.today();
       this.state.weather = clock.weather(this.state.day);
+      // 함께 채집물: 1초마다 사라짐·다시 나타남·큰 나무 체력 회복
+      if (RARE_SPAWNS[mapId] || GIANTS[mapId]) {
+        for (let i = 0; i < (RARE_SPAWNS[mapId]?.count ?? 0); i++) this.spawnRare();
+        this.spawnGiant();
+        this.clock.setInterval(() => this.updateSpawns(), 1000);
+      }
 
       if (mapId === 'farm' && typeof options.owner === 'string') {
         this.owner = options.owner;
@@ -542,6 +585,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       );
       // 채집·숙련도
       this.onMessage(MESSAGE.gather, (client, msg: unknown) => this.handleGather(client, msg));
+      this.onMessage(MESSAGE.spawnHit, (client, msg: unknown) => this.handleSpawnHit(client, msg));
       this.onMessage(MESSAGE.gathered, (client) => {
         const sim = this.sims.get(client.sessionId);
         if (sim) this.sendGathered(sim);
@@ -810,6 +854,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           sim.hits.clear();
           this.sendGathered(sim);
         }
+        // 큰 나무 등은 새 날에 새 자리에서 다시
+        this.spawnGiant();
         const wet = sprinkledKeys(this.farm.values());
         for (const [key, rec] of this.farm)
           this.farm.set(key, advanceTile(rec, today, clock.weather, wet.has(key)));
@@ -2309,6 +2355,192 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const name = itemById(r.itemId)?.name ?? r.itemId;
       const bonus = r.doubled ? ' (숙련도 덕분에 2배!)' : r.rare ? ' (희귀!)' : '';
       this.notice(client, `+${r.quantity} ${name}${bonus}`, 'harvest');
+    }
+
+    // ── 함께 채집 (shared/src/spawns.ts) ────────────────────
+
+    private spawnTaken() {
+      const out: { x: number; y: number }[] = [];
+      this.state.spawns.forEach((s) => out.push({ x: s.x, y: s.y }));
+      return out;
+    }
+
+    /** 반짝이는 희귀 채집물 하나를 빈 자리에 */
+    private spawnRare() {
+      const def = RARE_SPAWNS[mapId];
+      const spot = def && pickSpot(mapId, this.spawnTaken(), ctx.rand);
+      if (!def || !spot) return;
+      const s = new Spawn();
+      s.kind = 'rare';
+      s.item = def.itemId;
+      s.x = spot.x;
+      s.y = spot.y;
+      s.hp = 0;
+      s.maxHp = 0;
+      const id = `r${++this.spawnSeq}`;
+      this.state.spawns.set(id, s);
+      this.rares.set(id, { firstPickAt: null, pickedBy: new Set() });
+    }
+
+    /** 큰 나무 등 (오늘 것): 새 자리, 체력 가득 */
+    private spawnGiant() {
+      const def = GIANTS[mapId];
+      if (!def) return;
+      if (this.giant) this.state.spawns.delete(this.giant.id);
+      const spot = pickSpot(mapId, this.spawnTaken(), ctx.rand);
+      if (!spot) return;
+      const s = new Spawn();
+      s.kind = 'giant';
+      s.item = def.id;
+      s.x = spot.x;
+      s.y = spot.y;
+      s.hp = def.hp;
+      s.maxHp = def.hp;
+      const id = `g${++this.spawnSeq}`;
+      this.state.spawns.set(id, s);
+      this.giant = { id, hp: def.hp, hitBy: new Set(), down: false };
+    }
+
+    /** 1초마다: 날짜 확인, 남은 시간이 지난 희귀 채집물 치우기·다시 놓기, 큰 나무 회복 */
+    private updateSpawns() {
+      this.checkDay();
+      const now = Date.now();
+      for (const [id, r] of this.rares) {
+        if (r.firstPickAt === null || now - r.firstPickAt < RARE_LINGER_MS) continue;
+        this.rares.delete(id);
+        this.state.spawns.delete(id);
+        const [lo, hi] = RARE_RESPAWN_MS;
+        this.rareRespawns.push(now + lo + Math.floor(ctx.rand() * (hi - lo)));
+      }
+      const due = this.rareRespawns.filter((at) => at <= now).length;
+      this.rareRespawns = this.rareRespawns.filter((at) => at > now);
+      for (let i = 0; i < due; i++) this.spawnRare();
+      const g = this.giant;
+      const def = GIANTS[mapId];
+      if (g && def && !g.down && g.hp < def.hp) {
+        g.hp = giantRegen(g.hp, def, 1);
+        const s = this.state.spawns.get(g.id);
+        if (s) s.hp = Math.ceil(g.hp);
+      }
+    }
+
+    private handleSpawnHit(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const player = this.state.players.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<SpawnHitMessage>;
+      if (!sim || !player || typeof m.id !== 'string' || !isSlotIndex(m.slot)) return;
+      const spawn = this.state.spawns.get(m.id);
+      if (!spawn) return this.notice(client, '벌써 사라졌어요.', 'error');
+      const now = Date.now();
+      if (now - sim.lastToolAt < TOOL_COOLDOWN_MS) return;
+      sim.lastToolAt = now;
+      const px = Math.floor(player.x / TILE_SIZE);
+      const py = Math.floor(player.y / TILE_SIZE);
+      if (Math.max(Math.abs(px - spawn.x), Math.abs(py - spawn.y)) > INTERACT_RANGE)
+        return this.notice(client, '너무 멀어요. 가까이 가세요.', 'error');
+      this.broadcastAct(client, player);
+      if (spawn.kind === 'rare') this.pickRare(sim, m.id, spawn);
+      else this.hitGiant(sim, player, m.slot, m.id);
+    }
+
+    /** 희귀 채집물: 한 사람이 한 번씩, 처음 주우면 2분 뒤 사라짐 */
+    private pickRare(sim: Sim, id: string, spawn: Spawn) {
+      const rec = this.rares.get(id);
+      if (!rec) return;
+      if (rec.pickedBy.has(sim.characterId))
+        return this.notice(
+          sim.client,
+          '이미 주웠어요. 다른 사람도 주울 수 있게 남겨 둘게요.',
+          'error',
+        );
+      const added = addItem(sim.eco.inventory, spawn.item, 1);
+      if (!added.ok)
+        return this.notice(sim.client, '가방이 가득 찼어요. 자리를 비우고 다시 주우세요.', 'error');
+      sim.eco.inventory = added.inventory;
+      rec.pickedBy.add(sim.characterId);
+      const name = itemById(spawn.item)?.name ?? spawn.item;
+      if (rec.firstPickAt === null) {
+        rec.firstPickAt = Date.now();
+        for (const [sid, other] of this.sims)
+          if (sid !== sim.client.sessionId)
+            this.notice(
+              other.client,
+              `${sim.name}님이 반짝이는 ${name}을(를) 찾았어요! 2분 동안 근처에서 함께 주울 수 있어요.`,
+              'social',
+            );
+      }
+      this.gainXp(sim, 'foraging', RARE_XP, false);
+      void this.queueEconomySave(sim, []);
+      this.sendUpdate(sim, { slots: added.changed });
+      sim.client.send(MESSAGE.spawnPicked, { id } satisfies SpawnPickedMessage);
+      this.notice(sim.client, `+1 ${name} (희귀!)`, 'harvest');
+    }
+
+    /** 큰 나무 등: 친 사람 모두가 쓰러질 때 같은 전리품 */
+    private hitGiant(sim: Sim, player: Player, slot: number, id: string) {
+      const def = GIANTS[mapId];
+      const g = this.giant;
+      if (!def || !g || g.id !== id || g.down) return;
+      const item = itemById(sim.eco.inventory[slot]?.itemId);
+      if (item?.gatherTool !== def.tool) {
+        const need = def.tool === 'axe' ? '도끼' : '곡괭이';
+        return this.notice(sim.client, `${need}가 필요해요. 툴바에서 ${need}를 고르세요.`, 'error');
+      }
+      if (player.energy < GIANT_ENERGY)
+        return this.notice(sim.client, '기력이 없어요. 내일 아침이면 회복돼요.', 'error');
+      player.energy -= GIANT_ENERGY;
+      if (g.hitBy.size === 0)
+        for (const [sid, other] of this.sims)
+          if (sid !== sim.client.sessionId)
+            this.notice(
+              other.client,
+              `${sim.name}님이 ${def.name}를 치기 시작했어요. 함께 치면 금방 쓰러져요!`,
+              'social',
+            );
+      g.hitBy.add(sim.characterId);
+      g.hp -= giantDamage(item.power ?? 0);
+      const s = this.state.spawns.get(id);
+      if (g.hp > 0) {
+        if (s) s.hp = Math.ceil(g.hp);
+        return;
+      }
+      // 쓰러짐: 이 맵에 있는, 한 번이라도 친 사람 모두에게 따로따로
+      g.down = true;
+      this.state.spawns.delete(id);
+      const helpers = [...this.sims.values()].filter((x) => g.hitBy.has(x.characterId));
+      for (const h of helpers) {
+        const loot = rollGiantLoot(def, ctx.rand);
+        const changed = new Set<number>();
+        const got: string[] = [];
+        const missed: string[] = [];
+        for (const l of loot) {
+          const name = itemById(l.itemId)?.name ?? l.itemId;
+          const r = addItem(h.eco.inventory, l.itemId, l.quantity);
+          if (!r.ok) {
+            missed.push(name);
+            continue;
+          }
+          h.eco.inventory = r.inventory;
+          for (const i of r.changed) changed.add(i);
+          got.push(`${name} ${l.quantity}`);
+        }
+        this.gainXp(h, 'foraging', def.xp, false);
+        void this.queueEconomySave(h, []);
+        this.sendUpdate(h, { slots: [...changed] });
+        this.notice(
+          h.client,
+          `${def.name}가 쓰러졌어요! 함께 친 ${helpers.length}명 모두 받았어요: ${got.join(', ')}` +
+            (missed.length ? ` (가방이 가득 차서 못 받음: ${missed.join(', ')})` : ''),
+          'harvest',
+        );
+      }
+      for (const other of this.sims.values())
+        if (!g.hitBy.has(other.characterId))
+          this.notice(
+            other.client,
+            `${def.name}가 쓰러졌어요. 내일 아침에 다른 자리에 다시 나타나요.`,
+            'info',
+          );
     }
 
     /** 이 맵에서 오늘 이미 채집한 지점 (전체) */

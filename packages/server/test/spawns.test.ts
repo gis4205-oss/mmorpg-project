@@ -1,0 +1,179 @@
+// 함께 채집: 반짝이는 희귀 채집물(모두 자기 몫), 큰 나무(친 사람 모두 전리품)
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { Client, type Room } from '@colyseus/sdk';
+import {
+  GIANTS,
+  MESSAGE,
+  addItem,
+  countItem,
+  emptyBag,
+  emptyInventory,
+  emptySkills,
+  mapInfo,
+  tileCenter,
+  type Inventory,
+  type InventoryMessage,
+  type InventoryUpdateMessage,
+  type NoticeMessage,
+} from '@mmo/shared';
+import type { MapState } from '../src/rooms/MapRoom.ts';
+import { WorldClock } from '../src/worldClock.ts';
+import { bootTestServer } from './helpers.ts';
+
+const PORT = 2625;
+const forest = mapInfo('forest');
+/** 숲 처음 위치 */
+const HERE = { map: 'forest', ...tileCenter(forest.spawn) };
+
+interface Session {
+  room: Room;
+  slots: Inventory;
+  notices: NoticeMessage[];
+  picked: string[];
+}
+
+const wait = (ms = 230) => new Promise((r) => setTimeout(r, ms));
+
+describe('함께 채집', () => {
+  let t: Awaited<ReturnType<typeof bootTestServer>>;
+  let n = 0;
+
+  beforeAll(async () => {
+    // 난수 0.99: 확률 전리품 없음, 자리는 목록 끝쪽
+    t = await bootTestServer(PORT, {
+      clock: new WorldClock(Date.now() - 60 * 5000),
+      saveIntervalMs: 60_000,
+      rand: () => 0.99,
+    });
+  });
+  afterAll(async () => {
+    await t.colyseus.shutdown();
+  });
+
+  async function user(items: [string, number][] = []) {
+    const u = await t.makeUser(`spw${++n}`, HERE);
+    let inventory = emptyInventory();
+    for (const [id, q] of items) inventory = addItem(inventory, id, q).inventory;
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory,
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: [],
+        bag: emptyBag(),
+      },
+      [],
+    );
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const s: Session = { room: null!, slots: [], notices: [], picked: [] };
+    const room = await sdk.joinOrCreate('forest', {});
+    s.room = room;
+    for (const type of [
+      MESSAGE.clock,
+      MESSAGE.gathered,
+      MESSAGE.skills,
+      MESSAGE.act,
+      MESSAGE.wardrobe,
+    ])
+      room.onMessage(type, () => {});
+    room.onMessage(MESSAGE.notice, (m: NoticeMessage) => s.notices.push(m));
+    room.onMessage(MESSAGE.spawnPicked, (m: { id: string }) => s.picked.push(m.id));
+    room.onMessage(MESSAGE.inventoryUpdate, (m: InventoryUpdateMessage) => {
+      for (const [i, slot] of m.slots ?? []) s.slots[i] = slot;
+    });
+    const ready = new Promise<void>((resolve) =>
+      room.onMessage(MESSAGE.inventory, (m: InventoryMessage) => {
+        s.slots = m.slots;
+        resolve();
+      }),
+    );
+    room.send(MESSAGE.inventory);
+    await ready;
+    return s;
+  }
+
+  /** 서버의 함께 채집물을 내 발밑으로 옮김 (테스트용: 자리가 무작위라서) */
+  function bring(s: Session, kind: 'rare' | 'giant') {
+    const room = t.colyseus.getRoomById(s.room.roomId) as unknown as { state: MapState };
+    let found = '';
+    room.state.spawns.forEach((sp, id) => {
+      if (!found && sp.kind === kind) {
+        sp.x = forest.spawn.tileX;
+        sp.y = forest.spawn.tileY - 1;
+        found = id;
+      }
+    });
+    return found;
+  }
+
+  const hit = async (s: Session, id: string, slot = 0) => {
+    s.room.send(MESSAGE.spawnHit, { id, slot });
+    await wait();
+  };
+  const last = (s: Session) => s.notices.at(-1)?.text ?? '';
+
+  it('숲에는 희귀 채집물 2개와 큰 나무 1그루가 있음', async () => {
+    const a = await user();
+    const state = a.room.state as unknown as MapState;
+    await vi.waitFor(() => expect(state.spawns.size).toBe(3));
+    const kinds: string[] = [];
+    state.spawns.forEach((s) => kinds.push(s.kind));
+    expect(kinds.sort()).toEqual(['giant', 'rare', 'rare']);
+    await a.room.leave();
+  });
+
+  it('희귀 채집물: 근처 사람은 각자 하나씩, 같은 사람은 한 번만', async () => {
+    const a = await user();
+    const b = await user();
+    const id = bring(a, 'rare');
+    await hit(a, id);
+    expect(countItem(a.slots, 'golden_mushroom')).toBe(1);
+    expect(a.picked).toEqual([id]);
+    expect(b.notices.some((x) => x.text.includes('반짝이는 황금버섯'))).toBe(true);
+    await hit(b, id);
+    expect(countItem(b.slots, 'golden_mushroom')).toBe(1);
+    await hit(a, id);
+    expect(last(a)).toContain('이미 주웠어요');
+    expect(countItem(a.slots, 'golden_mushroom')).toBe(1);
+    // 처음 주운 뒤에도 남아 있음 (2분)
+    expect((a.room.state as unknown as MapState).spawns.has(id)).toBe(true);
+    await a.room.leave();
+    await b.room.leave();
+  });
+
+  it('큰 나무: 도끼가 필요하고, 친 사람 모두 같은 전리품을 받음', async () => {
+    const def = GIANTS.forest!;
+    const a = await user([['axe', 1]]);
+    const b = await user([['axe', 1]]);
+    const c = await user([['axe', 1]]); // 치지 않은 사람
+    const id = bring(a, 'giant');
+    const room = t.colyseus.getRoomById(a.room.roomId) as unknown as {
+      giant: { hp: number };
+      state: MapState;
+    };
+    // 도끼 없이 (빈 칸)
+    await hit(a, id, 5);
+    expect(last(a)).toContain('도끼가 필요해요');
+    await hit(a, id);
+    await hit(b, id);
+    expect(room.giant.hp).toBeLessThan(def.hp);
+    // 거의 다 친 것으로 만들고 마지막 한 번
+    room.giant.hp = 1;
+    await hit(b, id);
+    for (const s of [a, b]) {
+      expect(countItem(s.slots, 'wood')).toBe(12);
+      expect(countItem(s.slots, 'old_wood')).toBe(3);
+      expect(last(s)).toContain('함께 친 2명');
+    }
+    expect(countItem(c.slots, 'wood')).toBe(0);
+    expect(last(c)).toContain('내일 아침');
+    expect(room.state.spawns.has(id)).toBe(false);
+    for (const s of [a, b, c]) await s.room.leave();
+  });
+});

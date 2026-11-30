@@ -11,6 +11,7 @@ import { LOOK_COUNT, outfitFromLook } from '@mmo/shared';
 import { drawOutfit } from '../src/art/character.ts';
 import { buildProduceSheet } from './lib/produce.mjs';
 import { buildEdgeSheet, buildFxSheet, buildGlow } from './lib/mapArt.mjs';
+import { buildGiants, drawRareIcons } from './lib/spawnArt.mjs';
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '../public/assets');
 const S = TILESET.size;
@@ -642,9 +643,9 @@ const props = new Pixels(48, 32);
   p.outline(0, 0, 48, 32, '#1b2430');
 }
 
-// ── 아이콘: items.png (16×16, 8열 × 8줄) ──
+// ── 아이콘: items.png (16×16, 8열 × 9줄) ──
 // 순서 = packages/shared/src/items.ts의 FORAGE 순서, 13 도끼, 14 곡괭이
-const items = new Pixels(S * 8, S * 8);
+const items = new Pixels(S * 8, S * 9);
 const itemIconAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -1349,6 +1350,8 @@ itemIconAt(62, (p) => {
   }
 });
 
+drawRareIcons(itemIconAt);
+
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, 'tiles.png'), sheet.toPng());
 writeFileSync(join(OUT, 'player.png'), player.toPng());
@@ -1359,6 +1362,8 @@ writeFileSync(join(OUT, 'edges.png'), buildEdgeSheet().toPng());
 // 화면 효과: 날씨 파티클, 밤 불빛
 writeFileSync(join(OUT, 'fx.png'), buildFxSheet().toPng());
 writeFileSync(join(OUT, 'glow.png'), buildGlow().toPng());
+// 함께 채집: 큰 나무·바위·수정 (희귀 채집물 아이콘은 items.png 63~68)
+writeFileSync(join(OUT, 'giants.png'), buildGiants().toPng());
 writeFileSync(join(OUT, 'ui.png'), ui.toPng());
 writeFileSync(join(OUT, 'emotes.png'), emotes.toPng());
 writeFileSync(join(OUT, 'props.png'), props.toPng());
@@ -1366,5 +1371,5 @@ writeFileSync(join(OUT, 'items.png'), items.toPng());
 writeFileSync(join(OUT, 'nodes.png'), nodes.toPng());
 writeFileSync(join(OUT, 'decor.png'), decor.toPng());
 console.log(
-  `tiles.png, player.png, crops.png (${crops.w}×${crops.h}), produce.png, edges.png, fx.png, glow.png, ui.png, emotes.png, props.png, items.png, nodes.png, decor.png → ${OUT}`,
+  `tiles.png, player.png, crops.png (${crops.w}×${crops.h}), produce.png, edges.png, fx.png, glow.png, giants.png, ui.png, emotes.png, props.png, items.png, nodes.png, decor.png → ${OUT}`,
 );

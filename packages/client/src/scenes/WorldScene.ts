@@ -53,6 +53,9 @@ import {
   type Station,
   type GatherHitMessage,
   type ActMessage,
+  type SpawnHitMessage,
+  type SpawnPickedMessage,
+  GIANTS,
   type OutfitBuyMessage,
   type OutfitWearMessage,
   type WardrobeMessage,
@@ -95,6 +98,7 @@ import { ChestPanel } from '../ui/chest.ts';
 import { DecorView, type DecorState } from '../world/decorView.ts';
 import { drawDressing, mapLights } from '../world/mapDressing.ts';
 import { WardrobePanel } from '../ui/wardrobe.ts';
+import { SpawnView, type SpawnState } from '../world/spawnView.ts';
 import { audio, type SfxName } from '../audio/engine.ts';
 import type { LightSource } from '../world/ambience.ts';
 
@@ -169,10 +173,12 @@ interface StateCallbacks {
   onAdd(prop: 'players', cb: (p: PlayerState, id: string) => void): () => void;
   onAdd(prop: 'tiles', cb: (t: FarmTileState, key: string) => void): () => void;
   onAdd(prop: 'decor', cb: (d: DecorState, key: string) => void): () => void;
+  onAdd(prop: 'spawns', cb: (s: SpawnState, id: string) => void): () => void;
   onRemove(prop: 'players', cb: (p: PlayerState, id: string) => void): () => void;
   onRemove(prop: 'tiles', cb: (t: FarmTileState, key: string) => void): () => void;
   onRemove(prop: 'decor', cb: (d: DecorState, key: string) => void): () => void;
-  onChange(instance: PlayerState | FarmTileState, cb: () => void): () => void;
+  onRemove(prop: 'spawns', cb: (s: SpawnState, id: string) => void): () => void;
+  onChange(instance: PlayerState | FarmTileState | SpawnState, cb: () => void): () => void;
   listen(prop: 'day' | 'weather' | 'ownerName', cb: () => void, immediate?: boolean): () => void;
 }
 
@@ -227,6 +233,8 @@ export class WorldScene extends Phaser.Scene {
   /** 농장 확장 땅 (흙 그림), 등대 불빛 */
   private expansion: Phaser.GameObjects.Image[][] = [];
   private lighthouse: Phaser.GameObjects.Arc | null = null;
+  /** 함께 채집물 (희귀·큰 나무) */
+  private spawnView!: SpawnView;
   /** 옷장 (서버가 보낸 것) */
   private wardrobe: WardrobeMessage | null = null;
   private wardrobePanel!: WardrobePanel;
@@ -316,6 +324,8 @@ export class WorldScene extends Phaser.Scene {
     // 풀 가장자리·물가·그림자·물 반짝임 (바닥 위, 장식 아래)
     drawDressing(this, MAP_DATA[data.map], TILE_SIZE);
     this.staticLights = mapLights(MAP_DATA[data.map], TILE_SIZE);
+    // 반짝이는 희귀 채집물·큰 나무 (서버 상태로 그림)
+    this.spawnView = new SpawnView(this, data.map);
     map.createLayer('decor', tiles);
     // collision 레이어는 그리지 않음. 충돌 계산은 @mmo/shared의 stepMove가 함
 
@@ -393,6 +403,10 @@ export class WorldScene extends Phaser.Scene {
       if (held?.kind === 'food') return this.room?.send(MESSAGE.eat, { slot: this.inv.selected });
       if (held?.kind === 'ticket')
         return this.room?.send(MESSAGE.bagTicket, { slot: this.inv.selected });
+      // 반짝이는 희귀 채집물·큰 나무가 먼저
+      const me = this.myTile();
+      const spawn = this.spawnView.target(me.x, me.y);
+      if (spawn) return this.hitSpawn(spawn.id, spawn.kind);
       const node = this.gatherTarget();
       if (node) return this.gather(node);
       const t = this.targetTile();
@@ -595,6 +609,12 @@ export class WorldScene extends Phaser.Scene {
     $.onRemove('tiles', (t: FarmTileState) => this.farmView.remove(t.x, t.y));
     $.onAdd('decor', (d: DecorState) => this.decorView.set(d));
     $.onRemove('decor', (d: DecorState) => this.decorView.remove(d.x, d.y));
+    $.onAdd('spawns', (s: SpawnState, id: string) => {
+      this.spawnView.add(id, s);
+      $.onChange(s, () => this.spawnView.change(id, s));
+    });
+    $.onRemove('spawns', (_s: SpawnState, id: string) => this.spawnView.remove(id));
+    room.onMessage(MESSAGE.spawnPicked, (m: SpawnPickedMessage) => this.spawnView.markPicked(m.id));
     room.onMessage(MESSAGE.chest, (m: ChestMessage) => this.chest.set(m));
     room.onMessage(MESSAGE.mail, (m: MailMessage) => {
       if (m.letters) this.mail.set(m.letters);
@@ -1226,6 +1246,17 @@ export class WorldScene extends Phaser.Scene {
           gatherAvailableIn(gatherKind(point.kind)!, season),
       )?.point;
     return ok(this.facingTile()) ?? ok(this.myTile());
+  }
+
+  /** 희귀 채집물 줍기 / 큰 나무 치기 (판정은 서버) */
+  private hitSpawn(id: string, kind: string) {
+    if (!this.room || this.leaving) return;
+    const now = performance.now();
+    if (now - this.lastToolAt < TOOL_COOLDOWN_MS) return;
+    this.lastToolAt = now;
+    this.playAct(this.sprite, this.skin, this.facing);
+    if (kind === 'giant') audio.play(GIANTS[this.mapId]?.tool === 'axe' ? 'chop' : 'mine');
+    this.room.send(MESSAGE.spawnHit, { id, slot: this.inv.selected } satisfies SpawnHitMessage);
   }
 
   private gather(point: GatherPoint) {

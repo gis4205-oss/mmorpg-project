@@ -1,0 +1,174 @@
+// 맵에 함께 나타나는 채집물 (docs/GAME_DATA.md 4장 "함께 채집") — 서버가 맵마다 하나씩 관리, 모두에게 보임
+// 1) 반짝이는 희귀 채집물: 맵마다 몇 개가 아무 곳에 나타남. 근처 사람은 누구나 자기 몫을 하나씩 주움
+//    처음 주운 뒤 RARE_LINGER_MS 동안 남아 있다가 사라지고, 잠시 뒤 다른 자리에 다시 나타남 (먼저 줍기 경쟁 없음)
+// 2) 큰 나무·큰 바위·큰 수정: 하루 한 번, 맵에 하나. 체력이 계속 회복돼서 여럿이 함께 치면 빨리 쓰러짐
+//    한 번이라도 친 사람은 쓰러질 때 모두 같은 전리품을 받음 (먼저 친 사람이 독차지하지 않음)
+import type { MapId } from './constants.ts';
+import type { GatherTool } from './gathering.ts';
+import { mapLayer, MAP_DATA } from './world/maps.ts';
+import { mapInfo } from './world/collision.ts';
+import { tileBlocked } from './world/collision.ts';
+
+export interface RareSpawnDef {
+  /** 주우면 얻는 아이템 (1개) */
+  itemId: string;
+  /** 맵에 한꺼번에 있는 수 */
+  count: number;
+}
+
+/** 맵마다 반짝이는 희귀 채집물 */
+export const RARE_SPAWNS: Partial<Record<MapId, RareSpawnDef>> = {
+  forest: { itemId: 'golden_mushroom', count: 2 },
+  deep_forest: { itemId: 'fairy_acorn', count: 2 },
+  beach: { itemId: 'pearl', count: 2 },
+  hill: { itemId: 'star_flower', count: 2 },
+  marsh: { itemId: 'white_lotus', count: 2 },
+  cave: { itemId: 'geode', count: 2 },
+};
+
+/** 처음 주운 뒤 다른 사람도 주울 수 있게 남아 있는 시간 */
+export const RARE_LINGER_MS = 120_000;
+/** 사라진 뒤 다른 자리에 다시 나타나기까지 (이 사이 아무 값) */
+export const RARE_RESPAWN_MS: readonly [number, number] = [180_000, 360_000];
+/** 희귀 채집물 하나 = 채집 숙련도 XP */
+export const RARE_XP = 15;
+
+export interface GiantDef {
+  id: string;
+  name: string;
+  tool: GatherTool;
+  /** 최대 체력 (한 번 치면 1, 구리 도구는 2) */
+  hp: number;
+  /** 1초마다 회복하는 체력 (혼자서는 오래, 여럿이면 금방) */
+  regen: number;
+  /** 쓰러뜨리면 친 사람 모두가 받는 것 (chance가 있으면 그 확률로) */
+  drops: readonly { itemId: string; quantity: number; chance?: number }[];
+  /** 친 사람마다 채집 숙련도 XP */
+  xp: number;
+  /** giants.png 칸 */
+  frame: number;
+}
+
+export const GIANTS: Partial<Record<MapId, GiantDef>> = {
+  forest: {
+    id: 'giant_tree',
+    name: '큰 나무',
+    tool: 'axe',
+    hp: 60,
+    regen: 2,
+    drops: [
+      { itemId: 'wood', quantity: 12 },
+      { itemId: 'old_wood', quantity: 3 },
+      { itemId: 'golden_mushroom', quantity: 1, chance: 0.3 },
+    ],
+    xp: 30,
+    frame: 0,
+  },
+  hill: {
+    id: 'giant_rock',
+    name: '큰 바위',
+    tool: 'pickaxe',
+    hp: 60,
+    regen: 2,
+    drops: [
+      { itemId: 'stone', quantity: 12 },
+      { itemId: 'copper_ore', quantity: 6 },
+      { itemId: 'iron_ore', quantity: 2 },
+    ],
+    xp: 30,
+    frame: 1,
+  },
+  cave: {
+    id: 'giant_crystal',
+    name: '큰 수정',
+    tool: 'pickaxe',
+    hp: 80,
+    regen: 3,
+    drops: [
+      { itemId: 'crystal', quantity: 2 },
+      { itemId: 'iron_ore', quantity: 6 },
+      { itemId: 'geode', quantity: 1, chance: 0.3 },
+    ],
+    xp: 40,
+    frame: 2,
+  },
+};
+
+/** 큰 나무 등을 한 번 칠 때 기력 (일반 채집보다 적게: 여러 번 쳐야 하므로) */
+export const GIANT_ENERGY = 1;
+
+/** 한 번 칠 때 깎는 체력: 기본 1 + 도구 힘(구리 1) */
+export const giantDamage = (power = 0) => 1 + power;
+
+/** 회복: dtSec초 동안 regen씩, 최대 체력까지 */
+export const giantRegen = (hp: number, def: GiantDef, dtSec: number) =>
+  Math.min(def.hp, hp + def.regen * dtSec);
+
+/** 쓰러뜨렸을 때 한 사람 몫 */
+export function rollGiantLoot(def: GiantDef, rand: () => number) {
+  return def.drops
+    .filter((d) => d.chance === undefined || rand() < d.chance)
+    .map((d) => ({ itemId: d.itemId, quantity: d.quantity }));
+}
+
+/** 함께 채집물이 나타날 수 있는 바닥: 풀·모래·돌바닥 (길·밭·물은 아님) */
+const SPAWN_GROUND = new Set([1, 2, 3, 5, 7]);
+
+const spotCache = new Map<MapId, { x: number; y: number }[]>();
+
+/**
+ * 함께 채집물이 나타날 수 있는 칸: 지나갈 수 있는 풀·모래·돌바닥이고,
+ * 포털·처음 위치 근처(2칸)와 일반 채집 지점이 아닌 곳. 위·아래 칸도 비어 있어야 함 (큰 그림이 겹치지 않게)
+ */
+export function spawnSpots(id: MapId): readonly { x: number; y: number }[] {
+  const hit = spotCache.get(id);
+  if (hit) return hit;
+  const info = mapInfo(id);
+  const ground = mapLayer(MAP_DATA[id], 'ground').data ?? [];
+  const w = info.grid.width;
+  const near = (
+    x: number,
+    y: number,
+    ax: number,
+    ay: number,
+    aw: number,
+    ah: number,
+    pad: number,
+  ) => x >= ax - pad && x < ax + aw + pad && y >= ay - pad && y < ay + ah + pad;
+  const out: { x: number; y: number }[] = [];
+  for (let y = 3; y < info.grid.height - 3; y++)
+    for (let x = 2; x < w - 2; x++) {
+      if (!SPAWN_GROUND.has(ground[y * w + x] ?? 0)) continue;
+      if (
+        tileBlocked(info.grid, x, y) ||
+        tileBlocked(info.grid, x, y - 1) ||
+        tileBlocked(info.grid, x, y + 1)
+      )
+        continue;
+      if (info.gather.some((g) => Math.abs(g.tileX - x) <= 1 && Math.abs(g.tileY - y) <= 1))
+        continue;
+      if (near(x, y, info.spawn.tileX, info.spawn.tileY, 1, 1, 2)) continue;
+      const tile = 16;
+      if (
+        info.portals.some((p) =>
+          near(x, y, p.x / tile, p.y / tile, p.width / tile, p.height / tile, 2),
+        )
+      )
+        continue;
+      out.push({ x, y });
+    }
+  spotCache.set(id, out);
+  return out;
+}
+
+/** 이미 쓰는 칸과 2칸 이상 떨어진 아무 칸 (없으면 null) */
+export function pickSpot(
+  id: MapId,
+  taken: readonly { x: number; y: number }[],
+  rand: () => number,
+): { x: number; y: number } | null {
+  const free = spawnSpots(id).filter((s) =>
+    taken.every((t) => Math.max(Math.abs(t.x - s.x), Math.abs(t.y - s.y)) > 2),
+  );
+  return free.length ? free[Math.floor(rand() * free.length)]! : null;
+}

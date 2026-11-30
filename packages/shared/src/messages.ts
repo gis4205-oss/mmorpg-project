@@ -47,6 +47,12 @@ export const MESSAGE = {
   /** S→C: 근처 사람이 도구를 휘두름 (ActMessage) → 그 캐릭터의 도구 쓰는 동작 */
   act: 'act',
 
+  // ── 함께 채집 (spawns.ts) ──
+  /** C→S: 반짝이는 희귀 채집물 줍기·큰 나무 치기 (SpawnHitMessage) */
+  spawnHit: 'spawnHit',
+  /** S→C: 내가 이 희귀 채집물을 주웠음 (SpawnPickedMessage) → 내 화면에서 숨김 */
+  spawnPicked: 'spawnPicked',
+
   // ── 캐릭터 옷 (docs/GAME_DATA.md 10장) ──
   /** 양방향: C→S 옷장 요청(내용 없음), S→C WardrobeMessage */
   wardrobe: 'wardrobe',
@@ -237,6 +243,16 @@ export interface EmoteMessage {
 
 export interface ActMessage {
   session: string;
+}
+
+export interface SpawnHitMessage {
+  id: string;
+  /** 큰 나무 등: 들고 있는 도구 칸 */
+  slot: number;
+}
+
+export interface SpawnPickedMessage {
+  id: string;
 }
 
 export interface WardrobeMessage {
