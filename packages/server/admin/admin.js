@@ -34,6 +34,7 @@ const GOLD_REASON_LABEL = {
   upgrade: '도구 강화',
   expand: '가방 늘리기',
   mail: '편지',
+  request: '주민 부탁',
   outfit: '옷 구매',
   collection: '도감 보상',
   admin: '운영자',

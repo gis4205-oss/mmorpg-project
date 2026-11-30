@@ -10,6 +10,7 @@ import {
   type Inventory,
   type Collection,
   type CritterBonds,
+  type RequestProgress,
   type MapId,
   type SkillXp,
 } from '@mmo/shared';
@@ -125,6 +126,7 @@ export interface GoldLogEntry {
     | 'mail'
     | 'outfit'
     | 'collection'
+    | 'request'
     | 'admin';
   delta: number;
   balance: number;
@@ -155,6 +157,8 @@ export interface Economy {
   collection?: Collection;
   /** 동물 친구 (critters.ts). 없으면 저장하지 않음 */
   critters?: CritterBonds;
+  /** 주민 부탁 진행 (requests.ts). 없으면 저장하지 않음 */
+  requests?: RequestProgress;
 }
 
 /** 새 캐릭터의 경제 */

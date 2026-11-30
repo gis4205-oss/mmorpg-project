@@ -153,6 +153,13 @@ import {
   RARE_SPAWNS,
   DIG_SPOTS,
   type CrittersMessage,
+  type RequestsMessage,
+  type RequestTurnInMessage,
+  REQUEST_BONUS_GOLD,
+  REQUEST_XP,
+  dailyRequests,
+  nextRequestReset,
+  requestDay,
   type EventMessage,
   FEED_XP,
   critterById,
@@ -579,6 +586,13 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onLive(MESSAGE.event, (client) => {
         client.send(MESSAGE.event, ctx.events.message() satisfies EventMessage);
       });
+      this.onLive(MESSAGE.requests, (client) => {
+        const sim = this.sims.get(client.sessionId);
+        if (sim) this.sendRequests(sim);
+      });
+      this.onLive(MESSAGE.requestTurnIn, (client, msg: unknown) =>
+        this.handleRequestTurnIn(client, msg),
+      );
       this.onLive(MESSAGE.critters, (client) => {
         const sim = this.sims.get(client.sessionId);
         if (sim) this.sendCritters(sim);
@@ -2677,6 +2691,100 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.sendUpdate(sim, { slots: [...added.changed, ...lucky] });
       sim.client.send(MESSAGE.spawnPicked, { id } satisfies SpawnPickedMessage);
       void spawn;
+    }
+
+    // ── 주민 부탁 (shared/src/requests.ts) ──────────────
+
+    /**
+     * 오늘의 부탁과 진행. 실제 하루(매일 오전 6시, 한국 시간)마다 새로 정해서 저장
+     * (그날 처음 볼 때의 게임 계절로 고르고, 하루 동안은 그대로)
+     */
+    private todayRequests(sim: Sim) {
+      const day = requestDay(Date.now());
+      if (sim.eco.requests?.day !== day) {
+        sim.eco.requests = {
+          day,
+          list: dailyRequests(sim.characterId, day, clock.time().season),
+          done: [],
+        };
+        sim.ecoDirty = true;
+      }
+      return { day, list: sim.eco.requests.list, progress: sim.eco.requests };
+    }
+
+    private sendRequests(sim: Sim) {
+      const { day, list, progress } = this.todayRequests(sim);
+      sim.client.send(MESSAGE.requests, {
+        day,
+        resetsAt: nextRequestReset(Date.now()),
+        list: list.map((r, i) => ({
+          itemId: r.itemId,
+          quantity: r.quantity,
+          reward: r.reward,
+          from: r.from,
+          skill: r.skill,
+          done: progress.done.includes(i),
+        })),
+        bonus: REQUEST_BONUS_GOLD,
+      } satisfies RequestsMessage);
+    }
+
+    /** 게시판에서 부탁 들어주기: 가방에서 개수만큼 내고 골드·XP, 3개 다 하면 보너스 */
+    private handleRequestTurnIn(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<RequestTurnInMessage>;
+      if (!sim || !isReq(m.req) || !Number.isInteger(m.index)) return;
+      if (this.seen(sim, m.req)) return;
+      if (!this.near(client, 'npc_board'))
+        return this.notice(client, '마을 게시판 앞에서 들어줄 수 있어요.', 'error');
+      const { list, progress } = this.todayRequests(sim);
+      const r = list[m.index!];
+      if (!r) return;
+      if (progress.done.includes(m.index!))
+        return this.notice(client, '오늘은 이미 들어준 부탁이에요.', 'info');
+      const name = itemById(r.itemId)?.name ?? r.itemId;
+      const have = countItem(sim.eco.inventory, r.itemId);
+      if (have < r.quantity)
+        return this.notice(
+          client,
+          `${name}이(가) ${r.quantity}개 필요해요. (가방에 ${have}개)`,
+          'error',
+        );
+      const before = sim.eco.inventory;
+      sim.eco.inventory = removeItem(sim.eco.inventory, r.itemId, r.quantity).inventory;
+      progress.done.push(m.index!);
+      sim.eco.gold += r.reward;
+      const logs: GoldLogEntry[] = [
+        {
+          reason: 'request',
+          delta: r.reward,
+          balance: sim.eco.gold,
+          detail: `${r.from}: ${name} ×${r.quantity}`,
+        },
+      ];
+      this.gainXp(sim, r.skill, REQUEST_XP, false);
+      this.notice(client, `${r.from}: 고마워요! +${r.reward}G`, 'harvest');
+      if (progress.done.length >= list.length) {
+        sim.eco.gold += REQUEST_BONUS_GOLD;
+        logs.push({
+          reason: 'request',
+          delta: REQUEST_BONUS_GOLD,
+          balance: sim.eco.gold,
+          detail: '오늘의 부탁 모두',
+        });
+        this.notice(
+          client,
+          `오늘의 부탁을 모두 들어줬어요! 보너스 +${REQUEST_BONUS_GOLD}G`,
+          'town',
+        );
+      }
+      void this.queueEconomySave(sim, logs);
+      this.sendUpdate(sim, {
+        slots: this.changedSlots(before, sim.eco.inventory),
+        gold: true,
+        collect: false,
+      });
+      this.sendRequests(sim);
     }
 
     private sendCritters(sim: Sim, fed?: string) {

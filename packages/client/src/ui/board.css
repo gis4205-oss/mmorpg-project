@@ -196,3 +196,8 @@
   color: var(--ink);
   font-weight: 700;
 }
+
+/* 오늘의 부탁: 들어준 줄은 흐리게 */
+.request-row.done {
+  opacity: 0.55;
+}

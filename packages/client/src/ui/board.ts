@@ -1,23 +1,36 @@
-// 마을 의뢰 게시판 창 (HTML). 게시판지기 앞에서 E.
-// 진행률·내 기여량·기여 순위를 보여 주고, 가방에서 맞는 물건을 골라 기여. 판정은 서버
+// 마을 게시판 창 (HTML). 게시판지기 앞에서 E.
+// 탭 1) 마을 의뢰: 진행률·내 기여량·기여 순위, 가방에서 맞는 물건을 골라 기여
+// 탭 2) 오늘의 부탁 (shared/src/requests.ts): 주민 3명의 부탁을 들어주고 골드·XP. 판정은 서버
 import {
   CONTRIBUTE_REWARD_RATE,
   goalAccepts,
   itemById,
+  countItem,
+  SKILL_NAMES,
+  type RequestsMessage,
+  remainText,
+  type Skill,
   type ProjectsMessage,
   type ProjectView,
 } from '@mmo/shared';
 import { itemIcon, type InventoryUI } from './inventory.ts';
+import { tabBar } from './tabs.ts';
+import { isTouchDevice } from './touch.ts';
+
+type BoardTab = 'projects' | 'requests';
 import './board.css';
 
 export class BoardPanel {
   private root: HTMLElement;
   private data: ProjectsMessage | null = null;
+  private requests: RequestsMessage | null = null;
+  private tab: BoardTab = 'requests';
   open = false;
 
   constructor(
     private inv: InventoryUI,
     private contribute: (slot: number, quantity: number) => void,
+    private turnIn: (index: number) => void,
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel board-panel';
@@ -45,6 +58,11 @@ export class BoardPanel {
     if (this.open) this.render();
   }
 
+  setRequests(data: RequestsMessage) {
+    this.requests = data;
+    if (this.open) this.render();
+  }
+
   /** 가방이 바뀌면 낼 수 있는 목록을 다시 그림 */
   refresh() {
     if (this.open) this.render();
@@ -56,15 +74,30 @@ export class BoardPanel {
     const head = document.createElement('div');
     head.className = 'trade-head';
     const title = document.createElement('strong');
-    title.textContent = '마을 의뢰 게시판';
+    title.textContent = '마을 게시판';
     const gold = document.createElement('span');
     gold.textContent = `${this.inv.gold.toLocaleString()}G`;
     head.append(
       title,
       gold,
-      button('닫기 (E)', () => this.close()),
+      button(isTouchDevice() ? '닫기' : '닫기 (E)', () => this.close()),
     );
     r.append(head);
+    const left = this.requests ? this.requests.list.filter((x) => !x.done).length : 0;
+    r.append(
+      tabBar<BoardTab>(
+        [
+          { id: 'requests', label: left ? `오늘의 부탁 (${left})` : '오늘의 부탁' },
+          { id: 'projects', label: '마을 의뢰' },
+        ],
+        this.tab,
+        (id) => {
+          this.tab = id;
+          this.render();
+        },
+      ),
+    );
+    if (this.tab === 'requests') return this.renderRequests();
 
     const d = this.data;
     if (!d) {
@@ -95,6 +128,54 @@ export class BoardPanel {
         r.append(el);
       }
     }
+  }
+
+  /** 오늘의 부탁: 주민마다 한 줄, 가방에 개수가 있으면 "건네기" */
+  private renderRequests() {
+    const r = this.root;
+    const q = this.requests;
+    if (!q) {
+      r.append(note('부탁을 불러오는 중…'));
+      return;
+    }
+    const done = q.list.filter((x) => x.done).length;
+    r.append(
+      note(
+        done >= q.list.length
+          ? `오늘의 부탁을 모두 들어줬어요! 매일 오전 6시에 새 부탁이 와요 (${remainText(q.resetsAt - Date.now())} 뒤).`
+          : `주민들의 오늘 부탁 (${done}/${q.list.length}). 모두 들어주면 보너스 +${q.bonus}G`,
+      ),
+    );
+    q.list.forEach((x, i) => {
+      const def = itemById(x.itemId);
+      const have = countItem(this.inv.slots, x.itemId);
+      const row = document.createElement('div');
+      row.className = 'trade-row request-row';
+      if (x.done) row.classList.add('done');
+      const label = document.createElement('span');
+      label.className = 'trade-name';
+      label.textContent = `${x.from}: ${def?.name ?? x.itemId} ×${x.quantity}`;
+      const price = document.createElement('span');
+      price.className = 'trade-price';
+      price.textContent = `${x.reward}G · ${SKILL_NAMES[x.skill as Skill] ?? ''} XP`;
+      const acts = document.createElement('span');
+      acts.className = 'trade-actions';
+      if (x.done) acts.append(note('✔ 들어줬어요'));
+      else {
+        const b = button(`건네기 (${Math.min(have, x.quantity)}/${x.quantity})`, () =>
+          this.turnIn(i),
+        );
+        b.disabled = have < x.quantity;
+        acts.append(b);
+      }
+      row.append(itemIcon(x.itemId), label, price, acts);
+      r.append(row);
+    });
+    r.append(
+      note(
+        `새 부탁까지 ${remainText(q.resetsAt - Date.now())} (매일 오전 6시). 필요한 물건은 도감(B)에서 어디서 얻는지 볼 수 있어요.`,
+      ),
+    );
   }
 
   private activeSection(p: ProjectView, d: ProjectsMessage) {

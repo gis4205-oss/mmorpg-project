@@ -3,6 +3,7 @@ import {
   cleanBag,
   cleanCollection,
   cleanBonds,
+  cleanRequestProgress,
   cleanChest,
   emptyInventory,
   isDecorKind,
@@ -197,6 +198,7 @@ export class PrismaStore implements Store {
         outfit: true,
         collection: true,
         critters: true,
+        requests: true,
       },
     });
     const bag = cleanBag({
@@ -233,6 +235,7 @@ export class PrismaStore implements Store {
       outfit: c?.outfit ?? null,
       collection: cleanCollection(c?.collection),
       critters: cleanBonds(c?.critters),
+      requests: cleanRequestProgress(c?.requests),
       decor: (c?.decor ?? []).flatMap(({ x, y, kind, items }): DecorRecord[] =>
         isDecorKind(kind)
           ? [kind === 'chest' ? { x, y, kind, items: cleanChest(items) } : { x, y, kind }]
@@ -277,6 +280,15 @@ export class PrismaStore implements Store {
           ...(e.wardrobe ? { wardrobe: e.wardrobe } : {}),
           ...(e.outfit !== undefined ? { outfit: e.outfit } : {}),
           ...(e.collection ? { collection: { ...e.collection } } : {}),
+          ...(e.requests
+            ? {
+                requests: {
+                  day: e.requests.day,
+                  done: [...e.requests.done],
+                  list: e.requests.list.map((r) => ({ ...r })),
+                },
+              }
+            : {}),
           ...(e.critters
             ? {
                 critters: Object.fromEntries(

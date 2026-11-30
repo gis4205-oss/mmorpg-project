@@ -27,3 +27,4 @@ export * from './itemSources.ts';
 export * from './collection.ts';
 export * from './critters.ts';
 export * from './events.ts';
+export * from './requests.ts';
