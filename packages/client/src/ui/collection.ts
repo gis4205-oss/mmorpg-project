@@ -26,6 +26,7 @@ import {
 } from '@mmo/shared';
 import { itemIcon } from './inventory.ts';
 import { tabBar } from './tabs.ts';
+import { isTouchDevice } from './touch.ts';
 import { outfitPreview } from './wardrobe.ts';
 import './collection.css';
 
@@ -207,7 +208,7 @@ export class CollectionPanel {
       el(
         'div',
         'collection-next',
-        '마을 광장의 주민에게 하루 한 번 말을 걸면(Space) +10, 그 주민의 부탁을 들어주면 +25. 100마다 하트 하나, 하트가 오르면 선물을 줘요.',
+        `마을 광장의 주민에게 하루 한 번 말을 걸면(${isTouchDevice() ? '사용 버튼' : 'Space'}) +10, 그 주민의 부탁을 들어주면 +25. 100마다 하트 하나, 하트가 오르면 선물을 줘요.`,
       ),
     );
     for (const def of RESIDENTS) {

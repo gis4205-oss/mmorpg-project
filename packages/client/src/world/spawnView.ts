@@ -42,6 +42,8 @@ interface Shown {
   label?: Phaser.GameObjects.Text;
   /** 주민 옷 코드 (걷기 애니메이션) */
   skin?: string;
+  /** 주민 말풍선 (하나만) */
+  bubble?: Phaser.GameObjects.Text;
   sparkle?: Phaser.GameObjects.Image;
   bar?: Phaser.GameObjects.Graphics;
 }
@@ -101,7 +103,9 @@ export class SpawnView {
     } else if (s.kind === 'resident') {
       // 주민 (residents.ts): 자기 옷을 입은 사람, 이름표, 걸을 때 걷기 애니메이션
       const def = residentById(s.item);
-      const skin = ensureOutfit(this.scene, encodeOutfit(def!.outfit));
+      // 서버가 더 새 버전이라 모르는 주민이면 그리지 않음
+      if (!def) return;
+      const skin = ensureOutfit(this.scene, encodeOutfit(def.outfit));
       const stand = idle(skin, 'down');
       const img = this.scene.add
         .sprite(cx, cy + TILE_SIZE / 2, stand.key, stand.frame)
@@ -115,7 +119,7 @@ export class SpawnView {
           color: '#c8f0a0',
           stroke: '#1b2430',
           strokeThickness: 2.5,
-          resolution: 4,
+          resolution: Math.max(this.scene.cameras.main.zoom, 2) * 2,
         })
         .setOrigin(0.5, 1)
         .setDepth(100000);
@@ -216,6 +220,7 @@ export class SpawnView {
       onUpdate: () => {
         spr.setDepth(spr.y);
         it.label?.setPosition(spr.x, spr.y - 18);
+        it.bubble?.setPosition(spr.x, spr.y - 28);
       },
       onComplete: () => {
         if (!it.skin) return;
@@ -230,6 +235,7 @@ export class SpawnView {
   say(id: string, text: string) {
     const it = this.shown.get(id);
     if (!it) return;
+    it.bubble?.destroy();
     const t = this.scene.add
       .text(it.img.x, it.img.y - 28, text, {
         fontFamily: 'sans-serif',
@@ -242,12 +248,16 @@ export class SpawnView {
       })
       .setOrigin(0.5, 1)
       .setDepth(200001);
+    it.bubble = t;
     this.scene.tweens.add({
       targets: t,
       alpha: 0,
       delay: 4500,
       duration: 400,
-      onComplete: () => t.destroy(),
+      onComplete: () => {
+        if (it.bubble === t) it.bubble = undefined;
+        t.destroy();
+      },
     });
   }
 
@@ -281,6 +291,7 @@ export class SpawnView {
     this.scene.tweens.killTweensOf([it.img, ...(it.sparkle ? [it.sparkle] : [])]);
     it.img.destroy();
     it.label?.destroy();
+    it.bubble?.destroy();
     it.sparkle?.destroy();
     it.bar?.destroy();
     this.shown.delete(id);
@@ -341,7 +352,10 @@ export class SpawnView {
           name,
           item: it.state.item,
           x: it.img.x,
-          y: it.img.y - (it.state.kind === 'giant' ? GIANT_H : 14),
+          // 주민은 이름표 위에
+          y:
+            it.img.y -
+            (it.state.kind === 'giant' ? GIANT_H : it.state.kind === 'resident' ? 27 : 14),
           d,
         };
     }

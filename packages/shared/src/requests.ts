@@ -78,9 +78,13 @@ export function requestCandidates(season: Season): Record<RequestKind, string[]>
       !f.unlock && !f.rain && !f.night && (!f.seasons || f.seasons.includes(season)) && cheap(f.id),
   ).map((f) => f.id);
   const crop = CROPS.filter((c) => c.season === season && !c.rare && cheap(c.id)).map((c) => c.id);
-  const food = RECIPES.filter((r) => r.station === 'cook' && r.level <= 2).map(
-    (r) => r.output.itemId,
-  );
+  // 요리: 처음부터 만들 수 있는(Lv1) 요리 중 재료를 이번 계절에 다 구할 수 있는 것만
+  const have = new Set([...forage, ...fish, ...crop]);
+  const ok = (ing: { itemId?: string; tag?: string }) =>
+    ing.itemId ? have.has(ing.itemId) : ing.tag?.startsWith('fish') ? fish.length > 0 : false;
+  const food = RECIPES.filter(
+    (r) => r.station === 'cook' && r.level <= 1 && r.options.some((opt) => opt.every(ok)),
+  ).map((r) => r.output.itemId);
   return { forage: [...forage], fish, crop, food: [...new Set(food)] };
 }
 
@@ -150,26 +154,36 @@ export function cleanRequestProgress(raw: unknown): RequestProgress {
   if (!raw || typeof raw !== 'object') return empty;
   const r = raw as Partial<RequestProgress>;
   const day = typeof r.day === 'number' && Number.isInteger(r.day) ? r.day : -1;
-  const list = Array.isArray(r.list)
-    ? r.list
-        .filter(
-          (x): x is DailyRequest =>
-            !!x &&
-            typeof x === 'object' &&
-            !!itemById(x.itemId) &&
-            Number.isInteger(x.quantity) &&
-            x.quantity > 0 &&
-            Number.isInteger(x.reward) &&
-            x.reward > 0 &&
-            KINDS.includes(x.kind),
-        )
-        .slice(0, REQUESTS_PER_DAY)
-        .map((x) => ({ ...x, from: REQUESTERS[x.kind], skill: SKILL_OF[x.kind] }))
-    : [];
+  const valid = (x: unknown): x is DailyRequest => {
+    if (!x || typeof x !== 'object') return false;
+    const o = x as Partial<DailyRequest>;
+    return (
+      !!itemById(o.itemId) &&
+      Number.isInteger(o.quantity) &&
+      o.quantity! > 0 &&
+      Number.isInteger(o.reward) &&
+      o.reward! > 0 &&
+      KINDS.includes(o.kind as RequestKind)
+    );
+  };
+  const raws = Array.isArray(r.list) ? r.list.slice(0, REQUESTS_PER_DAY) : [];
+  const doneRaw = new Set(Array.isArray(r.done) ? r.done : []);
+  // 원래 번호로 들어줬는지 보고 나서 걸러냄 (아이템이 없어진 부탁을 빼도 번호가 밀리지 않게)
+  const kept = raws.flatMap((x, i) =>
+    valid(x)
+      ? [
+          {
+            req: { ...x, from: REQUESTERS[x.kind], skill: SKILL_OF[x.kind] },
+            done: doneRaw.has(i),
+          },
+        ]
+      : [],
+  );
   // 목록이 없으면(예전 저장) 그날은 새로 정함
-  if (!list.length) return { ...empty, day: -1 };
-  const done = Array.isArray(r.done)
-    ? [...new Set(r.done.filter((i) => Number.isInteger(i) && i >= 0 && i < list.length))]
-    : [];
-  return { day, list, done };
+  if (!kept.length) return { ...empty, day: -1 };
+  return {
+    day,
+    list: kept.map((k) => k.req),
+    done: kept.flatMap((k, i) => (k.done ? [i] : [])),
+  };
 }

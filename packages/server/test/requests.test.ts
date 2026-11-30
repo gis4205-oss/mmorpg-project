@@ -87,7 +87,13 @@ describe('주민 부탁', () => {
       expect(s.req?.list.map((x) => x.itemId)).toEqual(today.map((r) => r.itemId)),
     );
 
-    today.forEach((_, i) => room.send(MESSAGE.requestTurnIn, { req: `r${i}`, index: i }));
+    // 지난 날 목록으로 건네면 거절 (오전 6시가 지난 뒤 화면이 오래된 경우)
+    room.send(MESSAGE.requestTurnIn, { req: 'old', index: 0, day: day - 1 });
+    await vi.waitFor(() =>
+      expect(s.notices.some((n) => n.includes('새 부탁이 왔어요'))).toBe(true),
+    );
+    expect(s.gold).toBe(0);
+    today.forEach((_, i) => room.send(MESSAGE.requestTurnIn, { req: `r${i}`, index: i, day }));
     const total = today.reduce((a, r) => a + r.reward, 0) + REQUEST_BONUS_GOLD;
     await vi.waitFor(() => expect(s.gold).toBe(total));
     for (const r of today) expect(countItem(s.slots, r.itemId)).toBe(0);
@@ -95,7 +101,7 @@ describe('주민 부탁', () => {
     expect(s.notices.some((n) => n.includes('모두 들어줬어요'))).toBe(true);
 
     // 다시 내면 거부 (골드 그대로)
-    room.send(MESSAGE.requestTurnIn, { req: 'again', index: 0 });
+    room.send(MESSAGE.requestTurnIn, { req: 'again', index: 0, day });
     await vi.waitFor(() => expect(s.notices.at(-1)).toContain('이미 들어준'));
     expect(s.gold).toBe(total);
 
@@ -119,7 +125,7 @@ describe('주민 부탁', () => {
     const notices: string[] = [];
     room.onMessage('*', () => {});
     room.onMessage(MESSAGE.notice, (m: NoticeMessage) => notices.push(m.text));
-    room.send(MESSAGE.requestTurnIn, { req: 'far', index: 0 });
+    room.send(MESSAGE.requestTurnIn, { req: 'far', index: 0, day: requestDay(Date.now()) });
     await vi.waitFor(() => expect(notices.some((n) => n.includes('게시판 앞에서'))).toBe(true));
     await room.leave();
   });
