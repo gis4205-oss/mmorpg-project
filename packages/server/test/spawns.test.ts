@@ -128,19 +128,20 @@ describe('함께 채집', () => {
     await a.room.leave();
   });
 
-  it('희귀 채집물: 근처 사람은 각자 하나씩, 같은 사람은 한 번만', async () => {
+  it('반짝이는 자리: 근처 사람은 각자 기본 보상, 같은 사람은 한 번만 (난수 0.99 → 희귀템 없음)', async () => {
     const a = await user();
     const b = await user();
     const id = bring(a, 'rare');
     await hit(a, id);
-    expect(countItem(a.slots, 'golden_mushroom')).toBe(1);
+    expect(countItem(a.slots, 'wild_berry')).toBe(3);
+    expect(countItem(a.slots, 'golden_mushroom')).toBe(0);
     expect(a.picked).toEqual([id]);
-    expect(b.notices.some((x) => x.text.includes('반짝이는 황금버섯'))).toBe(true);
+    expect(b.notices.some((x) => x.text.includes('반짝이는 자리를 찾았어요'))).toBe(true);
     await hit(b, id);
-    expect(countItem(b.slots, 'golden_mushroom')).toBe(1);
+    expect(countItem(b.slots, 'wild_berry')).toBe(3);
     await hit(a, id);
     expect(last(a)).toContain('이미 주웠어요');
-    expect(countItem(a.slots, 'golden_mushroom')).toBe(1);
+    expect(countItem(a.slots, 'wild_berry')).toBe(3);
     // 처음 주운 뒤에도 남아 있음 (2분)
     expect((a.room.state as unknown as MapState).spawns.has(id)).toBe(true);
     await a.room.leave();

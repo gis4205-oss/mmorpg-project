@@ -140,6 +140,10 @@ import {
   walkSpeedFor,
   type BuyMessage,
   type SpawnHitMessage,
+  type LuckSource,
+  GRADE_LABEL,
+  luckLevel,
+  rollLuck,
   type SpawnPickedMessage,
   GIANTS,
   GIANT_ENERGY,
@@ -2346,8 +2350,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       );
       sim.eco.gathered[key] = today;
       this.gainXp(sim, 'foraging', r.xp, false);
+      // 행운 굴림: 낮은 확률로 이 맵의 희귀·진귀템, 극악의 확률로 전설템 (rarity.ts)
+      const lucky = this.grantLuck(sim, 'normal', 'foraging');
       void this.queueEconomySave(sim, []);
-      this.sendUpdate(sim, { slots: added.changed });
+      this.sendUpdate(sim, { slots: [...added.changed, ...lucky] });
       client.send(MESSAGE.gathered, {
         reset: false,
         pointIds: [point.id],
@@ -2365,14 +2371,14 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       return out;
     }
 
-    /** 반짝이는 희귀 채집물 하나를 빈 자리에 */
+    /** 반짝이는 자리 하나를 빈 곳에 (item = 기본 보상 아이템) */
     private spawnRare() {
       const def = RARE_SPAWNS[mapId];
       const spot = def && pickSpot(mapId, this.spawnTaken(), ctx.rand);
       if (!def || !spot) return;
       const s = new Spawn();
       s.kind = 'rare';
-      s.item = def.itemId;
+      s.item = def.base.itemId;
       s.x = spot.x;
       s.y = spot.y;
       s.hp = 0;
@@ -2443,37 +2449,76 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       else this.hitGiant(sim, player, m.slot, m.id);
     }
 
-    /** 희귀 채집물: 한 사람이 한 번씩, 처음 주우면 2분 뒤 사라짐 */
+    /** 반짝이는 자리: 한 사람이 한 번씩 (기본 보상 + 사람마다 행운 굴림), 처음 주우면 2분 뒤 사라짐 */
     private pickRare(sim: Sim, id: string, spawn: Spawn) {
       const rec = this.rares.get(id);
-      if (!rec) return;
+      const def = RARE_SPAWNS[mapId];
+      if (!rec || !def) return;
       if (rec.pickedBy.has(sim.characterId))
         return this.notice(
           sim.client,
           '이미 주웠어요. 다른 사람도 주울 수 있게 남겨 둘게요.',
           'error',
         );
-      const added = addItem(sim.eco.inventory, spawn.item, 1);
+      const added = addItem(sim.eco.inventory, def.base.itemId, def.base.quantity);
       if (!added.ok)
         return this.notice(sim.client, '가방이 가득 찼어요. 자리를 비우고 다시 주우세요.', 'error');
       sim.eco.inventory = added.inventory;
       rec.pickedBy.add(sim.characterId);
-      const name = itemById(spawn.item)?.name ?? spawn.item;
       if (rec.firstPickAt === null) {
         rec.firstPickAt = Date.now();
         for (const [sid, other] of this.sims)
           if (sid !== sim.client.sessionId)
             this.notice(
               other.client,
-              `${sim.name}님이 반짝이는 ${name}을(를) 찾았어요! 2분 동안 근처에서 함께 주울 수 있어요.`,
+              `${sim.name}님이 반짝이는 자리를 찾았어요! 2분 동안 근처에서 함께 주울 수 있어요. (희귀템은 운!)`,
               'social',
             );
       }
       this.gainXp(sim, 'foraging', RARE_XP, false);
+      const name = itemById(def.base.itemId)?.name ?? def.base.itemId;
+      this.notice(sim.client, `반짝이는 자리: +${def.base.quantity} ${name}`, 'harvest');
+      const lucky = this.grantLuck(sim, 'sparkle', 'foraging');
       void this.queueEconomySave(sim, []);
-      this.sendUpdate(sim, { slots: added.changed });
+      this.sendUpdate(sim, { slots: [...added.changed, ...lucky] });
       sim.client.send(MESSAGE.spawnPicked, { id } satisfies SpawnPickedMessage);
-      this.notice(sim.client, `+1 ${name} (희귀!)`, 'harvest');
+      void spawn;
+    }
+
+    /**
+     * 행운 굴림 (rarity.ts): 낮은 확률로 희귀·진귀, 극악의 확률로 전설. 얻으면 가방에 넣고 바뀐 칸을 돌려줌.
+     * 진귀는 이 맵에, 전설은 서버 전체에 알림 (자랑)
+     */
+    private grantLuck(sim: Sim, source: LuckSource, skill: 'foraging' | 'fishing'): number[] {
+      const r = rollLuck(mapId, source, ctx.rand, luckLevel(sim.eco.skills, skill));
+      if (!r) return [];
+      const name = itemById(r.itemId)?.name ?? r.itemId;
+      const label = GRADE_LABEL[r.grade];
+      const added = addItem(sim.eco.inventory, r.itemId, 1);
+      if (!added.ok) {
+        this.notice(
+          sim.client,
+          `${label}템 ${name}을(를) 찾았지만 가방이 가득 차서 놓쳤어요…`,
+          'error',
+        );
+        return [];
+      }
+      sim.eco.inventory = added.inventory;
+      if (r.grade === 'legendary') {
+        const text = `✦ 전설 ✦ ${sim.name}님이 ${name}을(를) 얻었어요! (${MAP_NAMES[mapId]})`;
+        ctx.social.broadcast(MESSAGE.notice, { text, kind: 'town' } satisfies NoticeMessage);
+      } else {
+        this.notice(
+          sim.client,
+          `★ ${label}! ${name}을(를) 얻었어요!`,
+          r.grade === 'epic' ? 'town' : 'harvest',
+        );
+        if (r.grade === 'epic')
+          for (const [sid, other] of this.sims)
+            if (sid !== sim.client.sessionId)
+              this.notice(other.client, `${sim.name}님이 진귀한 ${name}을(를) 얻었어요!`, 'social');
+      }
+      return added.changed;
     }
 
     /** 큰 나무 등: 친 사람 모두가 쓰러질 때 같은 전리품 */
@@ -2525,6 +2570,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           got.push(`${name} ${l.quantity}`);
         }
         this.gainXp(h, 'foraging', def.xp, false);
+        for (const i of this.grantLuck(h, 'giant', 'foraging')) changed.add(i);
         void this.queueEconomySave(h, []);
         this.sendUpdate(h, { slots: [...changed] });
         this.notice(
@@ -2752,8 +2798,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       }
       sim.eco.inventory = added.inventory;
       this.gainXp(sim, 'fishing', FISH_XP[fish.grade!], false);
+      const lucky = this.grantLuck(sim, 'normal', 'fishing');
       void this.queueEconomySave(sim, []);
-      this.sendUpdate(sim, { slots: added.changed });
+      this.sendUpdate(sim, { slots: [...added.changed, ...lucky] });
       client.send(MESSAGE.fishEnd, { caught: true, itemId: fish.id } satisfies FishEndMessage);
       const label = fish.grade === 'rare' ? ' (희귀!)' : fish.grade === 'fine' ? ' (고급)' : '';
       this.notice(client, `+1 ${fish.name}${label}`, 'harvest');

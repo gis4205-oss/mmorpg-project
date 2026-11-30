@@ -161,4 +161,71 @@ export function drawRareIcons(itemIconAt) {
     p.set(6, 6, '#ffffff');
     p.rect(3, 13, 10, 1, '#565c66');
   });
+  // ── 진귀 69~74 · 전설 75 (rarity.ts) ──
+  // 69 천년 영지 (붉은 갈색 갓에 금빛 테)
+  itemIconAt(69, (p) => {
+    p.rect(7, 9, 2, 5, '#c8a878');
+    p.circle(8, 8, 6, '#8a3a2a');
+    p.circle(8, 7.5, 4.5, '#b8503a');
+    for (let x = 3; x <= 13; x++) p.set(x, 10, x % 2 ? '#ffd24a' : '#d9a83a');
+    p.set(6, 5, '#e88a6a');
+  });
+  // 70 요정 가루 (작은 병 속 반짝이)
+  itemIconAt(70, (p) => {
+    p.rect(5, 5, 6, 9, '#d8f0ff');
+    p.rect(6, 3, 4, 2, '#a8784a');
+    p.rect(6, 8, 4, 5, '#c8a8ff');
+    for (const [x, y] of [
+      [7, 9],
+      [9, 11],
+      [8, 7],
+    ])
+      p.set(x, y, '#ffffff');
+    p.rect(5, 5, 1, 9, '#ffffff');
+  });
+  // 71 흑진주
+  itemIconAt(71, (p) => {
+    p.rect(2, 10, 12, 3, '#e8c8b0');
+    p.rect(3, 13, 10, 1, '#c8a890');
+    p.circle(8, 8, 3.8, '#3a3048');
+    p.circle(7, 7, 1.5, '#7a6a98');
+    p.set(6, 6, '#e0d8ff');
+  });
+  // 72 유성 조각 (붉게 빛나는 운석)
+  itemIconAt(72, (p) => {
+    p.circle(9, 9, 5, '#5a4a4a');
+    p.circle(9, 9, 3, '#e86a3a');
+    p.circle(9, 9, 1.5, '#ffd24a');
+    for (let i = 0; i < 4; i++) p.set(2 + i, 2 + i, '#ffb03a');
+    p.set(6, 6, '#ffe38a');
+  });
+  // 73 금빛 연꽃
+  itemIconAt(73, (p) => {
+    p.circle(8, 11, 5, '#3f8f4a');
+    p.circle(8, 8, 3.8, '#ffd24a');
+    p.rect(4, 6, 1, 3, '#fff3c0');
+    p.rect(11, 6, 1, 3, '#d9a83a');
+    p.rect(7, 3, 2, 3, '#fff3c0');
+    p.set(8, 8, '#ffffff');
+  });
+  // 74 무지개 수정
+  itemIconAt(74, (p) => {
+    const cols = ['#ff7a7a', '#ffd24a', '#8fd066', '#6fb4ff', '#c88aff'];
+    cols.forEach((c, i) => p.rect(4 + i * 2, 3 + Math.abs(2 - i), 2, 11 - Math.abs(2 - i), c));
+    p.rect(4, 14, 10, 1, '#5a4a6a');
+    p.set(8, 4, '#ffffff');
+  });
+  // 75 무지개 깃털 (전설)
+  itemIconAt(75, (p) => {
+    for (let i = 0; i < 11; i++) p.set(3 + i, 13 - i, '#f4e9d8');
+    const cols = ['#ff7a7a', '#ffb03a', '#ffe38a', '#8fd066', '#6fb4ff', '#c88aff'];
+    for (let i = 0; i < 10; i++) {
+      const c = cols[Math.floor(i / 2) % cols.length];
+      p.set(4 + i, 11 - i, c);
+      p.set(5 + i, 12 - i, c);
+      p.set(4 + i, 10 - i, c);
+    }
+    p.set(13, 2, '#ffffff');
+    p.set(11, 3, '#ffffff');
+  });
 }

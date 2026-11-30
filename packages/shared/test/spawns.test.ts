@@ -30,7 +30,7 @@ describe('함께 채집', () => {
   });
 
   it('희귀 채집물·전리품 아이템이 모두 있음', () => {
-    for (const def of Object.values(RARE_SPAWNS)) expect(itemById(def.itemId)).toBeDefined();
+    for (const def of Object.values(RARE_SPAWNS)) expect(itemById(def.base.itemId)).toBeDefined();
     for (const def of Object.values(GIANTS))
       for (const d of def.drops) expect(itemById(d.itemId), d.itemId).toBeDefined();
   });

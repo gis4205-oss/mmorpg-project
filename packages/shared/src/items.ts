@@ -260,6 +260,14 @@ const FORAGE: [id: string, name: string, sellPrice: number, frame?: number][] = 
   ['star_flower', '별꽃', 180, 66],
   ['white_lotus', '흰 연꽃', 220, 67],
   ['geode', '정동석', 260, 68],
+  // 진귀 (맵마다 하나, 행운 굴림 rarity.ts) · 전설 (어디서나 극악의 확률)
+  ['ancient_reishi', '천년 영지', 900, 69],
+  ['fairy_dust', '요정 가루', 1200, 70],
+  ['black_pearl', '흑진주', 1500, 71],
+  ['meteor_shard', '유성 조각', 1000, 72],
+  ['golden_lotus', '금빛 연꽃', 1100, 73],
+  ['rainbow_crystal', '무지개 수정', 1400, 74],
+  ['rainbow_feather', '무지개 깃털', 20000, 75],
 ];
 const FORAGE_ITEMS: ItemDef[] = FORAGE.map(([id, name, sellPrice, frame], i) => ({
   id,

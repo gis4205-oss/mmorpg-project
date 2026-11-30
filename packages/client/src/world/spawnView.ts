@@ -1,6 +1,6 @@
-// 함께 채집물 그리기 (shared/src/spawns.ts): 반짝이는 희귀 채집물 + 큰 나무·바위·수정과 체력 막대
+// 함께 채집물 그리기 (shared/src/spawns.ts): 반짝이는 자리(빛무리) + 큰 나무·바위·수정과 체력 막대
 import type Phaser from 'phaser';
-import { GIANTS, TILE_SIZE, itemById, type GiantDef, type MapId } from '@mmo/shared';
+import { GIANTS, TILE_SIZE, type GiantDef, type MapId } from '@mmo/shared';
 
 /** 서버 상태 (MapRoom의 Spawn) */
 export interface SpawnState {
@@ -42,10 +42,21 @@ export class SpawnView {
     const cx = s.x * TILE_SIZE + TILE_SIZE / 2;
     const cy = s.y * TILE_SIZE + TILE_SIZE / 2;
     if (s.kind === 'rare') {
-      const frame = itemById(s.item)?.icon.frame ?? 0;
-      const img = this.scene.add.image(cx, cy, 'itemsheet', frame).setDepth(cy);
-      // 살짝 떠오르며 반짝임
-      this.scene.tweens.add({ targets: img, y: cy - 2, duration: 700, yoyo: true, repeat: -1 });
+      // 반짝이는 자리: 무엇이 나올지는 운 (rarity.ts) → 아이템 그림 대신 땅 위의 빛무리
+      const img = this.scene.add
+        .image(cx, cy + 2, 'glow')
+        .setScale(0.55)
+        .setBlendMode('ADD')
+        .setTint(0xfff0a0)
+        .setDepth(cy);
+      this.scene.tweens.add({
+        targets: img,
+        scale: 0.75,
+        alpha: 0.6,
+        duration: 900,
+        yoyo: true,
+        repeat: -1,
+      });
       const sparkle = this.scene.add
         .image(cx + 5, cy - 6, 'edges', 11)
         .setDepth(cy + 1)
@@ -137,10 +148,7 @@ export class SpawnView {
       if (it.state.kind === 'rare' && this.picked.has(id)) continue;
       const d = Math.max(Math.abs(it.state.x - tx), Math.abs(it.state.y - ty));
       if (d > 1) continue;
-      const name =
-        it.state.kind === 'rare'
-          ? (itemById(it.state.item)?.name ?? it.state.item)
-          : (this.giantDef?.name ?? '');
+      const name = it.state.kind === 'rare' ? '반짝이는 자리' : (this.giantDef?.name ?? '');
       if (!best || d < best.d) best = { id, kind: it.state.kind, name, d };
     }
     return best ? { id: best.id, kind: best.kind, name: best.name } : null;
