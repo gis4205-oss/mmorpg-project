@@ -12,12 +12,18 @@
     <meta name="theme-color" content="#1b2430" />
     <title>Project Meadow</title>
     <style>
+      /* 페이지는 절대 스크롤되지 않게 화면에 고정 (아이폰: 화면을 돌리거나 키보드가 닫힌 뒤
+         페이지가 살짝 밀려서 보이는 곳과 눌리는 곳이 어긋나던 문제) */
       html,
       body {
         margin: 0;
+        position: fixed;
+        inset: 0;
+        width: 100%;
         height: 100%;
-        /* 휴대폰 브라우저 주소창이 줄어들고 늘어나도 보이는 만큼 */
-        height: 100dvh;
+        overscroll-behavior: none;
+        /* 두 번 눌러 확대 막기 (버튼을 빨리 누를 때) */
+        touch-action: manipulation;
         background: #1b2430;
         overflow: hidden;
       }

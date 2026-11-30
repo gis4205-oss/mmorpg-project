@@ -281,7 +281,7 @@ export class InventoryUI {
         q.textContent = String(s.quantity);
         el.append(q);
       }
-      el.draggable = true;
+      el.draggable = !isTouchDevice();
       el.addEventListener('dragstart', (e) => e.dataTransfer?.setData('text/plain', String(i)));
     }
     el.addEventListener('dragover', (e) => e.preventDefault());

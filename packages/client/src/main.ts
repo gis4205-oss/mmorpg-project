@@ -34,6 +34,30 @@ audio.install();
 new SoundUI();
 // 도움말 (H, 처음 접속한 기기에서는 저절로 한 번)
 helpPanel().showOnce();
+// 아이폰: 화면을 돌리거나 키보드가 닫히면 페이지가 밀린 채로 남아 누르는 위치가 어긋남 → 맨 위로 되돌림
+const typing = () => {
+  const el = document.activeElement;
+  return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
+};
+const unshift = () => {
+  // 글을 쓰는 중에는 Safari가 입력 칸을 보이게 하려고 움직이는 것이니 그대로 둠
+  if (typing()) return;
+  if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+};
+// 키보드 높이 (채팅 칸을 키보드 위로 올리는 데 씀, social.css --kb)
+const keyboard = () => {
+  const vv = window.visualViewport;
+  const h = vv && typing() ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+  document.documentElement.style.setProperty('--kb', `${Math.round(h)}px`);
+  document.body.classList.toggle('typing', h > 0);
+};
+window.visualViewport?.addEventListener('resize', keyboard);
+document.addEventListener('focusin', () => setTimeout(keyboard, 300));
+document.addEventListener('focusout', () => setTimeout(keyboard, 50));
+for (const ev of ['resize', 'orientationchange']) window.addEventListener(ev, unshift);
+window.visualViewport?.addEventListener('resize', unshift);
+window.visualViewport?.addEventListener('scroll', unshift);
+document.addEventListener('focusout', () => setTimeout(unshift, 50));
 // 휴대폰: 가로로 돌렸을 때 크게 보이도록 전체 화면 단추
 installFullscreenButton();
 // 화면 위 단추를 누르면 톡 (게임 화면 클릭은 제외)

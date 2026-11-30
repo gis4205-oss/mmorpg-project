@@ -92,3 +92,17 @@ body.touch .fish-root {
   transform: none;
   pointer-events: none;
 }
+
+/* 휴대폰 가로: 키가 낮아 낚시 창이 조이스틱과 겹침 → 위쪽 가운데, 게이지를 짧게 */
+@media (max-height: 520px) {
+  body.touch .fish-root {
+    left: 50%;
+    top: 8px;
+    transform: translateX(-50%);
+    width: 220px;
+  }
+  body.touch .fish-gauge,
+  body.touch .fish-progress {
+    height: 130px;
+  }
+}
