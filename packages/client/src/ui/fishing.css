@@ -83,3 +83,12 @@
 .fish-root[data-phase='escaped'] {
   border-color: #c05a6a;
 }
+
+/* 휴대폰: 오른쪽 아래 사용 버튼을 가리지 않게 왼쪽 위로, 눌러도 아무 일 없게 (사용 버튼으로 감음) */
+body.touch .fish-root {
+  right: auto;
+  left: 12px;
+  top: 64px;
+  transform: none;
+  pointer-events: none;
+}

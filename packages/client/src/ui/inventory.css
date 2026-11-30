@@ -263,3 +263,27 @@
   image-rendering: pixelated;
   background-repeat: no-repeat;
 }
+
+/* 옮기려고 집은 칸 */
+.inv-slot.picked {
+  border-color: #ffe38a;
+  background: #6a5a30cc;
+}
+
+.inv-bag-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+:root .inv-bag-close {
+  margin-left: auto;
+  flex: none;
+  font-family: var(--pixel-font);
+  font-size: 12px;
+  padding: 3px 8px;
+  color: var(--ink);
+  background: var(--paper-hi);
+  border: 2px solid var(--ink);
+  cursor: pointer;
+}

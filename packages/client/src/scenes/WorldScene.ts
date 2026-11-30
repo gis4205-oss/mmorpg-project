@@ -30,7 +30,6 @@ import {
   inToolRange,
   itemById,
   mapInfo,
-  pixelZoom,
   portalAt,
   stepMove,
   tileCenter,
@@ -103,6 +102,7 @@ import { drawDressing, mapLights } from '../world/mapDressing.ts';
 import { WardrobePanel } from '../ui/wardrobe.ts';
 import { CollectionPanel } from '../ui/collection.ts';
 import { helpPanel } from '../ui/help.ts';
+import { gameZoom } from '../world/zoom.ts';
 import { SpawnView, type SpawnState } from '../world/spawnView.ts';
 import { audio, type SfxName } from '../audio/engine.ts';
 import type { LightSource } from '../world/ambience.ts';
@@ -405,7 +405,14 @@ export class WorldScene extends Phaser.Scene {
     kb.on('keydown-E', () => this.interact());
     // 스페이스·클릭 모두 같은 칸: 내가 서 있는 칸 (테두리로 표시)
     const act = () => {
-      if (this.fishing) return;
+      // 입질을 기다리는 중에 한 번 더 누르면 그만 (휴대폰에는 ESC가 없음)
+      if (this.fishing) {
+        if (this.fishing.phase === 'wait') {
+          this.fishing = null;
+          this.fishingUi.close();
+        }
+        return;
+      }
       const held = itemById(this.inv.selectedItem()?.itemId);
       if (held?.rod) return this.cast();
       const me = this.myTile();
@@ -456,7 +463,8 @@ export class WorldScene extends Phaser.Scene {
           );
           return;
         }
-        if (pointer.leftButtonDown()) act();
+        // 휴대폰: 화면을 잘못 눌러 밭을 갈거나 물을 주지 않게 (도구는 사용 버튼으로)
+        if (pointer.leftButtonDown() && !this.touch) act();
       },
     );
 
@@ -751,6 +759,7 @@ export class WorldScene extends Phaser.Scene {
   private createUi() {
     this.inv = new InventoryUI((from, to) => this.room?.send(MESSAGE.moveItem, { from, to }));
     this.inv.select((this.registry.get('selectedSlot') as number | undefined) ?? 0);
+    this.inv.onSelect = (i) => this.registry.set('selectedSlot', i);
     const req = newReqId;
     this.trade = new TradePanel(
       this.inv,
@@ -1495,10 +1504,11 @@ export class WorldScene extends Phaser.Scene {
     return this.add
       .text(0, 0, text, {
         fontFamily: 'sans-serif',
-        fontSize: '6px',
+        fontSize: '7px',
+        fontStyle: 'bold',
         color,
         stroke: '#1b2430',
-        strokeThickness: 2,
+        strokeThickness: 2.5,
         resolution: Math.max(zoom, 2) * 2,
       })
       .setOrigin(0.5, 1);
@@ -1603,6 +1613,6 @@ export class WorldScene extends Phaser.Scene {
 
   private applyZoom() {
     const { width, height } = this.scale;
-    this.cameras.main.setZoom(pixelZoom(width, height, VIEW_WIDTH, VIEW_HEIGHT));
+    this.cameras.main.setZoom(gameZoom(width, height, VIEW_WIDTH, VIEW_HEIGHT));
   }
 }

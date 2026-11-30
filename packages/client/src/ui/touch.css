@@ -144,3 +144,15 @@ body.touch .feedback-panel {
     height: 34px;
   }
 }
+
+/* 휴대폰 세로: 상점 같은 창이 아래 조작 버튼을 가리지 않게 */
+body.touch .trade-panel {
+  max-height: calc(100% - var(--touch-bottom, 270px) - 80px);
+}
+
+/* 손가락으로 누르기 쉬운 크기 */
+:root body.touch .trade-panel button,
+:root body.touch .social-btn {
+  min-height: 36px;
+  padding: 6px 10px;
+}

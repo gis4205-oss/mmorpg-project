@@ -2,13 +2,21 @@
 <html lang="ko">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- 휴대폰: 홈 화면에 추가하면 주소창 없이 전체 화면 -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="theme-color" content="#1b2430" />
     <title>Project Meadow</title>
     <style>
       html,
       body {
         margin: 0;
         height: 100%;
+        /* 휴대폰 브라우저 주소창이 줄어들고 늘어나도 보이는 만큼 */
+        height: 100dvh;
         background: #1b2430;
         overflow: hidden;
       }
