@@ -7,7 +7,8 @@ import type { FishGrade } from './items.ts';
 import { levelOf } from './skills.ts';
 import type { Weather } from './weather.ts';
 
-export type FishSpot = 'pond' | 'sea' | 'dock';
+/** pond 연못, sea 바다, dock 선착장 끝, marsh 물안개 습지, cave 바람골 동굴 호수 */
+export type FishSpot = 'pond' | 'sea' | 'dock' | 'marsh' | 'cave';
 
 export interface FishDef {
   id: string;

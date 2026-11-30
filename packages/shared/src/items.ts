@@ -157,7 +157,7 @@ const UPGRADED_TOOLS: ItemDef[] = [
   },
 ];
 
-/** 물고기 (GAME_DATA.md 5장). items.png 16번부터 */
+/** 물고기 (GAME_DATA.md 5장). items.png 16번부터 (frame이 있으면 그 칸: 습지·동굴 물고기는 53번부터) */
 const FISH_ITEMS: ItemDef[] = fishData.fish.map((f, i) => ({
   id: f.id,
   name: f.name,
@@ -165,10 +165,10 @@ const FISH_ITEMS: ItemDef[] = fishData.fish.map((f, i) => ({
   grade: f.grade as FishGrade,
   sellPrice: f.sellPrice,
   stack: STACK_MAX,
-  icon: { sheet: 'items', frame: 16 + i },
+  icon: { sheet: 'items', frame: (f as { frame?: number }).frame ?? 16 + i },
 }));
 
-/** 음식 (GAME_DATA.md 8장). items.png 24번부터 */
+/** 음식 (GAME_DATA.md 8장). items.png 24번부터 (frame이 있으면 그 칸: 60번부터) */
 const FOOD_ITEMS: ItemDef[] = recipeData.foods.map((f, i) => ({
   id: f.id,
   name: f.name,
@@ -176,7 +176,7 @@ const FOOD_ITEMS: ItemDef[] = recipeData.foods.map((f, i) => ({
   energy: f.energy,
   sellPrice: f.sellPrice,
   stack: STACK_MAX,
-  icon: { sheet: 'items', frame: 24 + i },
+  icon: { sheet: 'items', frame: (f as { frame?: number }).frame ?? 24 + i },
 }));
 
 /** 제작품 (GAME_DATA.md 9장): 미끼(낚시 게이지 +5%, 1회용), 스프링클러(옆 4칸 매일 물) */
@@ -232,8 +232,8 @@ const TICKET_ITEMS: ItemDef[] = [
   },
 ];
 
-/** 채집물 (GAME_DATA.md 4장). items.png 프레임 = 이 순서 */
-const FORAGE: [id: string, name: string, sellPrice: number][] = [
+/** 채집물 (GAME_DATA.md 4장). items.png 프레임 = 이 순서 (frame이 있으면 그 칸: 습지·동굴 채집물은 48번부터) */
+const FORAGE: [id: string, name: string, sellPrice: number, frame?: number][] = [
   ['twig', '나뭇가지', 2],
   ['wood', '나무', 5],
   ['wild_berry', '산딸기', 15],
@@ -247,14 +247,20 @@ const FORAGE: [id: string, name: string, sellPrice: number][] = [
   ['copper_ore', '구리 광석', 15],
   ['moss_bloom', '이끼꽃', 60],
   ['old_wood', '고목', 30],
+  // 물안개 습지·바람골 동굴
+  ['reed', '갈대', 8, 48],
+  ['lotus_root', '연근', 35, 49],
+  ['cave_mushroom', '동굴버섯', 30, 50],
+  ['iron_ore', '철광석', 25, 51],
+  ['crystal', '수정', 120, 52],
 ];
-const FORAGE_ITEMS: ItemDef[] = FORAGE.map(([id, name, sellPrice], frame) => ({
+const FORAGE_ITEMS: ItemDef[] = FORAGE.map(([id, name, sellPrice, frame], i) => ({
   id,
   name,
   kind: 'forage',
   sellPrice,
   stack: STACK_MAX,
-  icon: { sheet: 'items', frame },
+  icon: { sheet: 'items', frame: frame ?? i },
 }));
 
 /** crops.png: 1줄부터 작물, 열 0 = 씨앗, 3 = 다 자람 */

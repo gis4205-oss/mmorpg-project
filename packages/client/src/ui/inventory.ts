@@ -23,7 +23,7 @@ const SHEET = {
   ui: { url: 'assets/ui.png', cols: 8, rows: 1 },
   // 0줄 = 흙·덩굴, 그 아래로 작물마다 한 줄
   crops: { url: 'assets/crops.png', cols: 4, rows: CROPS.length + 1 },
-  items: { url: 'assets/items.png', cols: 8, rows: 6 },
+  items: { url: 'assets/items.png', cols: 8, rows: 8 },
   // 수확한 작물 (crops.json 순서)
   produce: { url: 'assets/produce.png', cols: 8, rows: Math.ceil(CROPS.length / 8) },
 } as const;

@@ -1,8 +1,20 @@
 {
-  "$comment": "물고기 8종 (docs/GAME_DATA.md 5장). spots: pond(연못), sea(바다), dock(선착장 끝). 확률: 일반 70 / 고급 25 / 희귀 5 + 낚시 숙련도",
+  "$comment": "물고기 15종 (docs/GAME_DATA.md 5장). spots: pond(연못), sea(바다), dock(선착장 끝), marsh(물안개 습지), cave(바람골 동굴 호수). frame = items.png 칸 (없으면 16번부터 순서대로). 확률: 일반 70 / 고급 25 / 희귀 5 + 낚시 숙련도",
   "fish": [
-    { "id": "crucian", "name": "붕어", "grade": "common", "spots": ["pond"], "sellPrice": 30 },
-    { "id": "carp", "name": "잉어", "grade": "fine", "spots": ["pond"], "sellPrice": 90 },
+    {
+      "id": "crucian",
+      "name": "붕어",
+      "grade": "common",
+      "spots": ["pond"],
+      "sellPrice": 30
+    },
+    {
+      "id": "carp",
+      "name": "잉어",
+      "grade": "fine",
+      "spots": ["pond"],
+      "sellPrice": 90
+    },
     {
       "id": "golden_carp",
       "name": "금빛잉어",
@@ -48,6 +60,63 @@
       "sellPrice": 300,
       "night": true,
       "unlock": "lighthouse"
+    },
+    {
+      "id": "catfish",
+      "name": "메기",
+      "grade": "common",
+      "spots": ["marsh"],
+      "sellPrice": 40,
+      "frame": 53
+    },
+    {
+      "id": "loach",
+      "name": "미꾸라지",
+      "grade": "common",
+      "spots": ["marsh"],
+      "sellPrice": 30,
+      "frame": 54
+    },
+    {
+      "id": "snakehead",
+      "name": "가물치",
+      "grade": "fine",
+      "spots": ["marsh"],
+      "sellPrice": 100,
+      "frame": 55
+    },
+    {
+      "id": "eel",
+      "name": "뱀장어",
+      "grade": "rare",
+      "spots": ["marsh"],
+      "sellPrice": 260,
+      "night": true,
+      "frame": 56
+    },
+    {
+      "id": "blind_fish",
+      "name": "눈먼물고기",
+      "grade": "common",
+      "spots": ["cave"],
+      "sellPrice": 45,
+      "frame": 57
+    },
+    {
+      "id": "crystal_shrimp",
+      "name": "수정새우",
+      "grade": "fine",
+      "spots": ["cave"],
+      "sellPrice": 130,
+      "frame": 58
+    },
+    {
+      "id": "lantern_fish",
+      "name": "등불고기",
+      "grade": "rare",
+      "spots": ["cave"],
+      "sellPrice": 300,
+      "frame": 59
     }
   ]
 }
