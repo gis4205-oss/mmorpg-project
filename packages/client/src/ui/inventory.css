@@ -266,7 +266,7 @@
 
 /* 옮기려고 집은 칸 */
 .inv-slot.picked {
-  border-color: #ffe38a;
+  border-color: var(--accent);
   background: #6a5a30cc;
 }
 
