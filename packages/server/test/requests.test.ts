@@ -7,6 +7,8 @@ import {
   addItem,
   countItem,
   dailyRequests,
+  REQUEST_POINTS,
+  residentOfKind,
   requestDay,
   emptyBag,
   emptyInventory,
@@ -102,6 +104,9 @@ describe('주민 부탁', () => {
       const eco = await t.store.loadEconomy(u.character.id);
       expect(eco.gold).toBe(total);
       expect(eco.requests).toMatchObject({ day, done: [0, 1, 2] });
+      // 부탁한 주민마다 친밀도 +25
+      for (const r of today)
+        expect(eco.residents?.[residentOfKind(r.kind)!.id]?.points).toBe(REQUEST_POINTS);
       expect(eco.requests?.list.map((r) => r.itemId)).toEqual(today.map((r) => r.itemId));
     });
   });

@@ -60,6 +60,12 @@ export const MESSAGE = {
   outfitBuy: 'outfitBuy',
   /** C→S: 옷장에서 골라 입기 (OutfitWearMessage) */
   outfitWear: 'outfitWear',
+  // ── 주민과 친해지기 (residents.ts, docs/GAME_DATA.md 19장) ──
+  /** 양방향: C→S 주민 친밀도 요청(내용 없음), S→C ResidentsMessage */
+  residents: 'residents',
+  /** S→C: 주민이 한 말 (말풍선) ResidentTalkMessage */
+  residentTalk: 'residentTalk',
+
   // ── 주민 부탁 (requests.ts, docs/GAME_DATA.md 18장) ──
   /** 양방향: C→S 오늘의 부탁 요청(내용 없음), S→C RequestsMessage */
   requests: 'requests',
@@ -277,6 +283,19 @@ export interface WardrobeMessage {
   owned: string[];
   /** 지금 입은 옷 (encodeOutfit) */
   outfit: string;
+}
+
+/** 내 주민 친밀도 (주민 id → 친밀도·마지막으로 말 건 날·받은 선물 수) */
+export interface ResidentsMessage {
+  bonds: Record<string, { points: number; talkDay: number; gifted: number }>;
+  /** 오늘 날짜 (requestDay, 오늘 말을 걸었는지 보려고) */
+  day: number;
+}
+
+export interface ResidentTalkMessage {
+  /** spawn id (말풍선 위치) */
+  id: string;
+  text: string;
 }
 
 /** 오늘의 부탁 (게임 날짜, 3개와 들어줬는지) */

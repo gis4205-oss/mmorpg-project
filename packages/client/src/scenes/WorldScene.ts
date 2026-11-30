@@ -62,6 +62,8 @@ import {
   type CollectionMessage,
   type CrittersMessage,
   type RequestsMessage,
+  type ResidentsMessage,
+  type ResidentTalkMessage,
   type RequestTurnInMessage,
   type EventMessage,
   type GatheredMessage,
@@ -420,6 +422,8 @@ export class WorldScene extends Phaser.Scene {
       if (held?.rod) return this.cast();
       const me = this.myTile();
       const spawn = this.spawnView.target(me.x, me.y);
+      // 주민 옆이면 말 걸기 (무엇을 들고 있든)
+      if (spawn?.kind === 'resident') return this.hitSpawn(spawn.id, spawn.kind);
       // 동물 옆이면 들고 있는 것을 먹이로. 좋아하지 않는 음식이면 그냥 먹음
       const likes = spawn?.kind === 'critter' ? critterById(spawn.item)?.likes : undefined;
       if (spawn && likes && !(held?.kind === 'food' && !likes.includes(held.id)))
@@ -699,6 +703,11 @@ export class WorldScene extends Phaser.Scene {
     room.onMessage(MESSAGE.inventory, (m: InventoryMessage) => this.inv.setFull(m));
     room.onMessage(MESSAGE.projects, (m: ProjectsMessage) => this.onProjects(m));
     room.onMessage(MESSAGE.requests, (m: RequestsMessage) => this.board.setRequests(m));
+    room.onMessage(MESSAGE.residentTalk, (m: ResidentTalkMessage) =>
+      this.spawnView.say(m.id, m.text),
+    );
+    room.onMessage(MESSAGE.residents, (m: ResidentsMessage) => this.collection.setResidents(m));
+    room.send(MESSAGE.residents);
     room.onMessage(MESSAGE.gathered, (m: GatheredMessage) => this.onGathered(m));
     room.onMessage(MESSAGE.act, (m: ActMessage) => {
       const r = this.remotes.get(m.session);

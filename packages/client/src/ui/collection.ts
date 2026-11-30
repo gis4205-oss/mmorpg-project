@@ -9,6 +9,13 @@ import {
   heartsText,
   itemById,
   type CritterBonds,
+  type Outfit,
+  type ResidentsMessage,
+  RESIDENTS,
+  RESIDENT_MAX_HEARTS,
+  POINTS_PER_HEART,
+  giftDue,
+  residentHearts,
   COLLECTION_TABS,
   GRADE_LABEL,
   collectionTab,
@@ -19,9 +26,10 @@ import {
 } from '@mmo/shared';
 import { itemIcon } from './inventory.ts';
 import { tabBar } from './tabs.ts';
+import { outfitPreview } from './wardrobe.ts';
 import './collection.css';
 
-type Tab = 'all' | CollectionTab | 'critters';
+type Tab = 'all' | CollectionTab | 'critters' | 'residents';
 
 export class CollectionPanel {
   private root: HTMLElement;
@@ -32,6 +40,8 @@ export class CollectionPanel {
   private fresh = new Set<string>();
   /** 동물 친구 (critters.ts) */
   private bonds: CritterBonds = {};
+  /** 주민 친밀도 (residents.ts) */
+  private residents: ResidentsMessage | null = null;
 
   /** today: 지금 게임 날짜 (오늘 먹이를 줬는지 표시) */
   constructor(private today: () => number = () => -1) {
@@ -49,6 +59,11 @@ export class CollectionPanel {
     this.state = state;
     for (const id of state.added ?? []) this.fresh.add(id);
     if (this.open) this.render();
+  }
+
+  setResidents(m: ResidentsMessage) {
+    this.residents = m;
+    if (this.open && this.tab === 'residents') this.render();
   }
 
   setBonds(bonds: CritterBonds) {
@@ -109,6 +124,7 @@ export class CollectionPanel {
           { id: 'all' as Tab, label: '전체' },
           ...COLLECTION_TABS,
           { id: 'critters' as Tab, label: '동물 친구' },
+          { id: 'residents' as Tab, label: '주민' },
         ],
         this.tab,
         (id) => {
@@ -118,6 +134,7 @@ export class CollectionPanel {
       ),
     );
     if (this.tab === 'critters') return this.renderCritters();
+    if (this.tab === 'residents') return this.renderResidents();
 
     const list = COLLECTIBLES.filter((i) => this.tab === 'all' || collectionTab(i) === this.tab);
     const inTab = list.filter((i) => i.id in found).length;
@@ -182,6 +199,54 @@ export class CollectionPanel {
     r.append(info);
   }
 
+  /** 주민: 친밀도 하트(5), 다음 하트까지, 오늘 말을 걸었는지, 다음 선물 */
+  private renderResidents() {
+    const r = this.root;
+    const m = this.residents;
+    r.append(
+      el(
+        'div',
+        'collection-next',
+        '마을 광장의 주민에게 하루 한 번 말을 걸면(Space) +10, 그 주민의 부탁을 들어주면 +25. 100마다 하트 하나, 하트가 오르면 선물을 줘요.',
+      ),
+    );
+    for (const def of RESIDENTS) {
+      const b = m?.bonds[def.id];
+      const points = b?.points ?? 0;
+      const hearts = residentHearts(points);
+      const row = el('div', 'critter-row');
+      const text = el('div', 'critter-text');
+      text.append(el('div', 'collection-name', def.name));
+      const h = el(
+        'div',
+        'critter-hearts',
+        '♥'.repeat(hearts) + '♡'.repeat(RESIDENT_MAX_HEARTS - hearts),
+      );
+      text.append(h);
+      text.append(
+        el(
+          'div',
+          'collection-meta',
+          hearts >= RESIDENT_MAX_HEARTS
+            ? '가장 친한 사이예요!'
+            : `다음 하트까지 ${POINTS_PER_HEART - (points % POINTS_PER_HEART)}`,
+        ),
+      );
+      if (m && b?.talkDay === m.day) text.append(el('div', 'collection-meta', '오늘 이야기했어요'));
+      const due = b ? giftDue(def, b) : null;
+      if (due)
+        text.append(
+          el(
+            'div',
+            'collection-meta',
+            `선물이 기다려요: ${itemById(due.itemId)?.name ?? ''} (말을 걸면)`,
+          ),
+        );
+      row.append(residentIcon(def.outfit), text);
+      r.append(row);
+    }
+  }
+
   /** 동물 친구: 만난 동물은 하트·좋아하는 먹이, 못 만난 동물은 그림자 + 사는 곳 */
   private renderCritters() {
     const r = this.root;
@@ -221,6 +286,21 @@ export class CollectionPanel {
       ),
     );
   }
+}
+
+/** 주민 얼굴 그림 (옷장 미리보기와 같은 그림, 아래를 본 모습 2배) */
+function residentIcon(outfit: Outfit) {
+  const c = outfitPreview(outfit);
+  const out = document.createElement('canvas');
+  out.width = 32;
+  out.height = 32;
+  out.className = 'critter-icon';
+  const ctx = out.getContext('2d');
+  if (ctx) {
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(c, 0, 0, 16, 16, 0, 0, 32, 32);
+  }
+  return out;
 }
 
 /** 동물 그림 (critters.png 서 있는 칸, 2배) */
