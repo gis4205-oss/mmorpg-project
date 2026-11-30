@@ -59,6 +59,7 @@ import {
   type OutfitBuyMessage,
   type OutfitWearMessage,
   type WardrobeMessage,
+  type CollectionMessage,
   type GatheredMessage,
   type GatherPoint,
   type SkillsMessage,
@@ -98,6 +99,7 @@ import { ChestPanel } from '../ui/chest.ts';
 import { DecorView, type DecorState } from '../world/decorView.ts';
 import { drawDressing, mapLights } from '../world/mapDressing.ts';
 import { WardrobePanel } from '../ui/wardrobe.ts';
+import { CollectionPanel } from '../ui/collection.ts';
 import { SpawnView, type SpawnState } from '../world/spawnView.ts';
 import { audio, type SfxName } from '../audio/engine.ts';
 import type { LightSource } from '../world/ambience.ts';
@@ -238,6 +240,7 @@ export class WorldScene extends Phaser.Scene {
   /** 옷장 (서버가 보낸 것) */
   private wardrobe: WardrobeMessage | null = null;
   private wardrobePanel!: WardrobePanel;
+  private collection!: CollectionPanel;
   /** 밤에 켜지는 맵 장식 (가로등·창문) */
   private staticLights: LightSource[] = [];
   /** 채집 지점 그림 (이름 → 그림), 오늘 이미 채집한 지점 */
@@ -388,6 +391,7 @@ export class WorldScene extends Phaser.Scene {
     kb.on('keydown-I', () => this.inv.toggleBag());
     kb.on('keydown-K', () => this.skills.toggle());
     kb.on('keydown-O', () => this.wardrobePanel.toggle());
+    kb.on('keydown-B', () => this.collection.toggle());
     kb.on('keydown-ESC', () => {
       if (this.fishing?.phase === 'wait') {
         this.fishing = null;
@@ -421,6 +425,7 @@ export class WorldScene extends Phaser.Scene {
           skills: () => this.skills.toggle(),
           friends: () => this.social.toggleFriends(),
           wardrobe: () => this.wardrobePanel.toggle(),
+          collection: () => this.collection.toggle(),
         })
       : null;
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -695,7 +700,9 @@ export class WorldScene extends Phaser.Scene {
       this.trade.refresh();
     });
     room.send(MESSAGE.gathered);
+    room.onMessage(MESSAGE.collection, (m: CollectionMessage) => this.collection.set(m));
     room.send(MESSAGE.wardrobe);
+    room.send(MESSAGE.collection);
     room.send(MESSAGE.skills);
     room.send(MESSAGE.projects);
     room.onMessage(MESSAGE.inventoryUpdate, (m: InventoryUpdateMessage) => this.inv.applyUpdate(m));
@@ -757,6 +764,7 @@ export class WorldScene extends Phaser.Scene {
     this.wardrobePanel = new WardrobePanel((outfit) =>
       this.room?.send(MESSAGE.outfitWear, { outfit } satisfies OutfitWearMessage),
     );
+    this.collection = new CollectionPanel();
     this.fishingUi = new FishingUI();
     this.craft = new CraftPanel(
       this.inv,
@@ -812,6 +820,7 @@ export class WorldScene extends Phaser.Scene {
       this.board.destroy();
       this.skills.destroy();
       this.wardrobePanel.destroy();
+      this.collection.destroy();
       this.fishingUi.destroy();
       this.craft.destroy();
       this.chest.destroy();

@@ -60,6 +60,9 @@ export const MESSAGE = {
   outfitBuy: 'outfitBuy',
   /** C→S: 옷장에서 골라 입기 (OutfitWearMessage) */
   outfitWear: 'outfitWear',
+  // ── 도감 (collection.ts, docs/GAME_DATA.md 15장) ──
+  /** 양방향: C→S 도감 요청(내용 없음), S→C CollectionMessage (새로 기록될 때마다) */
+  collection: 'collection',
   /** 양방향: C→S 친구 목록 요청(내용 없음), S→C FriendsMessage */
   friends: 'friends',
   /** C→S: 이름으로 친구 추가 (FriendAddMessage) */
@@ -260,6 +263,14 @@ export interface WardrobeMessage {
   owned: string[];
   /** 지금 입은 옷 (encodeOutfit) */
   outfit: string;
+}
+
+/** 내 도감 (아이템 id → 처음 얻은 시각 ms, 받은 보상 수) */
+export interface CollectionMessage {
+  found: Record<string, number>;
+  rewarded: number;
+  /** 방금 새로 기록된 것 (화면에서 표시) */
+  added?: string[];
 }
 
 export interface OutfitBuyMessage {

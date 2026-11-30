@@ -1,0 +1,95 @@
+// 플레이어 도감 (docs/GAME_DATA.md 15장): 물고기·채집물·작물·요리를 처음 얻으면 기록.
+// 모은 수가 정해진 수에 닿으면 골드 보상 (서버가 한 번씩만 줌)
+import { ITEMS, type ItemDef, type ItemKind } from './items.ts';
+
+export type CollectionTab = 'fish' | 'forage' | 'crop' | 'food';
+
+export const COLLECTION_TABS: readonly { id: CollectionTab; label: string }[] = [
+  { id: 'fish', label: '물고기' },
+  { id: 'forage', label: '채집물' },
+  { id: 'crop', label: '작물' },
+  { id: 'food', label: '요리·제작' },
+];
+
+const KIND_TAB: Partial<Record<ItemKind, CollectionTab>> = {
+  fish: 'fish',
+  forage: 'forage',
+  crop: 'crop',
+  food: 'food',
+  craft: 'food',
+};
+
+/** 이 아이템이 도감의 어느 쪽에 들어가는지 (도구·씨앗·꾸미기는 없음) */
+export const collectionTab = (item: ItemDef | undefined): CollectionTab | null =>
+  (item && KIND_TAB[item.kind]) ?? null;
+
+/** 도감에 실리는 아이템 (아이템 목록 순서) */
+export const COLLECTIBLES: readonly ItemDef[] = ITEMS.filter((i) => collectionTab(i) !== null);
+const COLLECTIBLE_IDS = new Set(COLLECTIBLES.map((i) => i.id));
+export const isCollectible = (itemId: string) => COLLECTIBLE_IDS.has(itemId);
+
+export interface Milestone {
+  count: number;
+  gold: number;
+}
+
+/** 모은 수 → 보상. 마지막은 전부 (전설 무지개 깃털 포함이라 아주 오래 걸림) */
+export const COLLECTION_MILESTONES: readonly Milestone[] = [
+  { count: 10, gold: 200 },
+  { count: 25, gold: 500 },
+  { count: 40, gold: 1000 },
+  { count: 55, gold: 2000 },
+  { count: COLLECTIBLES.length, gold: 5000 },
+];
+
+export interface Collection {
+  /** 아이템 id → 처음 얻은 시각 (ms) */
+  found: Record<string, number>;
+  /** 받은 보상 수 (COLLECTION_MILESTONES 앞에서부터) */
+  rewarded: number;
+}
+
+export const emptyCollection = (): Collection => ({ found: {}, rewarded: 0 });
+
+/** DB 값 → 도감 (모르는 아이템·이상한 값은 버림) */
+export function cleanCollection(raw: unknown): Collection {
+  const out = emptyCollection();
+  if (!raw || typeof raw !== 'object') return out;
+  const r = raw as { found?: unknown; rewarded?: unknown };
+  if (r.found && typeof r.found === 'object')
+    for (const [id, at] of Object.entries(r.found as Record<string, unknown>))
+      if (isCollectible(id) && typeof at === 'number' && Number.isFinite(at)) out.found[id] = at;
+  if (typeof r.rewarded === 'number' && Number.isInteger(r.rewarded))
+    out.rewarded = Math.max(0, Math.min(COLLECTION_MILESTONES.length, r.rewarded));
+  return out;
+}
+
+export const foundCount = (c: Collection) => Object.keys(c.found).length;
+
+/** 새로 얻은 아이템을 기록. 처음 보는 도감 아이템 id만 돌려줌 (c를 바꿈) */
+export function discover(c: Collection, itemIds: Iterable<string>, now: number): string[] {
+  const added: string[] = [];
+  for (const id of itemIds) {
+    if (!isCollectible(id) || id in c.found) continue;
+    c.found[id] = now;
+    added.push(id);
+  }
+  return added;
+}
+
+/** 이제 받을 수 있는 보상들. 받으면 rewarded를 올림 (c를 바꿈) */
+export function claimMilestones(c: Collection): Milestone[] {
+  const n = foundCount(c);
+  const due: Milestone[] = [];
+  while (c.rewarded < COLLECTION_MILESTONES.length) {
+    const m = COLLECTION_MILESTONES[c.rewarded]!;
+    if (n < m.count) break;
+    due.push(m);
+    c.rewarded++;
+  }
+  return due;
+}
+
+/** 다음 보상 (다 받았으면 null) */
+export const nextMilestone = (c: Collection): Milestone | null =>
+  COLLECTION_MILESTONES[c.rewarded] ?? null;

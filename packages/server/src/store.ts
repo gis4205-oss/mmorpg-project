@@ -8,6 +8,7 @@ import {
   emptySkills,
   type FarmTileRecord,
   type Inventory,
+  type Collection,
   type MapId,
   type SkillXp,
 } from '@mmo/shared';
@@ -122,6 +123,7 @@ export interface GoldLogEntry {
     | 'expand'
     | 'mail'
     | 'outfit'
+    | 'collection'
     | 'admin';
   delta: number;
   balance: number;
@@ -148,6 +150,8 @@ export interface Economy {
   wardrobe?: string[];
   /** 입은 옷 (encodeOutfit). null이면 외형 프리셋 */
   outfit?: string | null;
+  /** 도감 (collection.ts). 없으면 저장하지 않음 */
+  collection?: Collection;
 }
 
 /** 새 캐릭터의 경제 */
