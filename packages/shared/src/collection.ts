@@ -47,15 +47,18 @@ export interface Collection {
   found: Record<string, number>;
   /** 받은 보상 수 (COLLECTION_MILESTONES 앞에서부터) */
   rewarded: number;
+  /** 도감이 생기기 전에 가진 것(가방·상자)을 한 번 채웠는지 */
+  filled: boolean;
 }
 
-export const emptyCollection = (): Collection => ({ found: {}, rewarded: 0 });
+export const emptyCollection = (): Collection => ({ found: {}, rewarded: 0, filled: false });
 
 /** DB 값 → 도감 (모르는 아이템·이상한 값은 버림) */
 export function cleanCollection(raw: unknown): Collection {
   const out = emptyCollection();
   if (!raw || typeof raw !== 'object') return out;
-  const r = raw as { found?: unknown; rewarded?: unknown };
+  const r = raw as { found?: unknown; rewarded?: unknown; filled?: unknown };
+  out.filled = r.filled === true;
   if (r.found && typeof r.found === 'object')
     for (const [id, at] of Object.entries(r.found as Record<string, unknown>))
       if (isCollectible(id) && typeof at === 'number' && Number.isFinite(at)) out.found[id] = at;

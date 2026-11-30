@@ -50,6 +50,10 @@ describe('도감', () => {
     expect(cleanCollection(null)).toEqual(emptyCollection());
     expect(
       cleanCollection({ found: { wild_berry: 3, hoe: 1, nope: 2, carp: 'x' }, rewarded: 99 }),
-    ).toEqual({ found: { wild_berry: 3 }, rewarded: COLLECTION_MILESTONES.length });
+    ).toEqual({
+      found: { wild_berry: 3 },
+      rewarded: COLLECTION_MILESTONES.length,
+      filled: false,
+    });
   });
 });
