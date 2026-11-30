@@ -65,6 +65,11 @@ export class DecorView {
     this.onChange();
   }
 
+  /** 이 종류의 꾸미기가 놓인 칸들 */
+  ofKind(kind: DecorKind): DecorRecord[] {
+    return [...this.items.values()].map((i) => i.rec).filter((r) => r.kind === kind);
+  }
+
   at(x: number, y: number): DecorKind | undefined {
     return this.items.get(tileKey(x, y))?.rec.kind;
   }

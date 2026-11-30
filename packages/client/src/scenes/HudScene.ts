@@ -12,7 +12,8 @@ import {
   type Weather,
 } from '@mmo/shared';
 import type { NetStatus } from '../network.ts';
-import type { WorldStatus } from './WorldScene.ts';
+import type { WorldScene, WorldStatus } from './WorldScene.ts';
+import { Ambience, precipFor } from '../world/ambience.ts';
 import { PIXEL_FONT } from '../ui/theme.ts';
 
 /** 도트 폰트(Galmuri11)는 12px 배수에서 선명함 */
@@ -39,23 +40,14 @@ const STATUS: Record<NetStatus['state'], { text: string; color: string }> = {
 /** ui.png 프레임: 괭이·물뿌리개·씨앗·낫·맑음·비·바람·기력 */
 const UI = { sunny: 4, rain: 5, wind: 6 } as const;
 
-/** 밤 어둡기: 18~20시 점점 어두워지고, 4~6시 점점 밝아짐 */
-function nightAlpha(hour: number, minute: number): number {
-  const h = hour + minute / 60;
-  const MAX = 0.45;
-  if (h >= 20 || h < 4) return MAX;
-  if (h >= 18) return ((h - 18) / 2) * MAX;
-  if (h < 6) return ((6 - h) / 2) * MAX;
-  return 0;
-}
-
 /**
  * 화면 위 정보 (확대하지 않은 카메라 → 글자가 선명함).
  * WorldScene이 registry('net', 'clock', 'world', 'me', 'hotbar')에 넣어 준 값을 그림.
  * F3: FPS 표시. 채팅·개발 명령 입력은 HTML 채팅창(ui/chat.ts)
  */
 export class HudScene extends Phaser.Scene {
-  private night!: Phaser.GameObjects.Rectangle;
+  /** 시간대 색·밤 불빛·날씨 파티클 */
+  private ambience!: Ambience;
   private lines!: Phaser.GameObjects.Text;
   private weatherIcon!: Phaser.GameObjects.Image;
   private fps!: Phaser.GameObjects.Text;
@@ -70,8 +62,8 @@ export class HudScene extends Phaser.Scene {
   }
 
   create() {
-    // 밤 화면은 맨 아래 (글자보다 먼저 추가)
-    this.night = this.add.rectangle(0, 0, 10, 10, 0x0b1030, 1).setOrigin(0).setAlpha(0);
+    // 시간대 색·불빛·날씨는 글자 아래 (depth 음수)
+    this.ambience = new Ambience(this);
     this.lines = this.add.text(0, 0, '', {
       fontFamily: FONT,
       color: COLOR.text,
@@ -108,7 +100,15 @@ export class HudScene extends Phaser.Scene {
       const t = toGameTime(Date.now() + clock.clockOffsetMs, clock.worldEpochMs);
       const weather = world ? ` · ${WEATHER_LABEL[world.weather as Weather] ?? ''}` : '';
       parts.push(`${formatGameTime(t)}${weather}`);
-      this.night.setAlpha(nightAlpha(t.hour, t.minute));
+      const worldScene = this.scene.get('world') as WorldScene | undefined;
+      const live = worldScene?.sys.isActive();
+      this.ambience.update(
+        t.hour,
+        t.minute,
+        live ? worldScene!.lightSources(t.hour) : [],
+        live ? worldScene!.cameras.main : undefined,
+      );
+      this.ambience.setPrecip(world ? precipFor(world.weather, t.season) : null);
     }
     const status = STATUS[net?.state ?? 'connecting'];
     let line = status.text;
@@ -186,7 +186,7 @@ export class HudScene extends Phaser.Scene {
     const z = this.zoom;
     const size = this.fontSize();
     const pad = Math.round(size / 2);
-    this.night.setSize(width, height);
+    this.ambience.layout(width, height, z);
     this.lines
       .setFontSize(size)
       .setPadding(pad, pad / 2, pad, pad / 2)
