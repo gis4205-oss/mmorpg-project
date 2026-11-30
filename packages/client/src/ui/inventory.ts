@@ -2,7 +2,6 @@
 // 원본은 서버. 여기서는 서버가 보낸 inventory / inventoryUpdate를 그대로 보여 주고, 옮기기 요청만 보냄
 import {
   BAG_MAX,
-  CROPS,
   ENERGY_MAX,
   emptyBag,
   type BagState,
@@ -15,20 +14,20 @@ import {
   type ShippingEntry,
   type Slot,
   GRADE_LABEL,
+  ICON_SHEETS,
   gradeOf,
 } from '@mmo/shared';
 import './inventory.css';
 import { audio } from '../audio/engine.ts';
 import { ITEM_TABS, inItemTab, tabBar, type ItemTab } from './tabs.ts';
 
-const SHEET = {
-  ui: { url: 'assets/ui.png', cols: 8, rows: 1 },
-  // 0줄 = 흙·덩굴, 그 아래로 작물마다 한 줄
-  crops: { url: 'assets/crops.png', cols: 4, rows: CROPS.length + 1 },
-  items: { url: 'assets/items.png', cols: 8, rows: 10 },
-  // 수확한 작물 (crops.json 순서)
-  produce: { url: 'assets/produce.png', cols: 8, rows: Math.ceil(CROPS.length / 8) },
-} as const;
+/** 아이콘 그림판 (shared ICON_SHEETS) */
+const SHEET = Object.fromEntries(
+  Object.entries(ICON_SHEETS).map(([k, v]) => [
+    k,
+    { url: `assets/${v.file}`, cols: v.cols, rows: v.rows },
+  ]),
+) as Record<keyof typeof ICON_SHEETS, { url: string; cols: number; rows: number }>;
 const ICON_PX = 32;
 
 /** 스프라이트 시트의 한 프레임을 size px로 */

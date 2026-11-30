@@ -18,6 +18,12 @@ import {
   GM_COMMANDS,
   GM_GROUPS,
   ITEMS,
+  ICON_SHEETS,
+  GRADES,
+  GRADE_COLOR,
+  GRADE_LABEL,
+  itemCatalog,
+  itemGrade,
   REVERTIBLE,
   TILE_SIZE,
   WEATHERS,
@@ -353,7 +359,29 @@ export function adminRouter(deps: AdminHttpDeps) {
   });
 
   router.get('/items', (_req, res) => {
-    res.json(ITEMS.map((i) => ({ id: i.id, name: i.name, kind: i.kind })));
+    res.json(
+      ITEMS.map((i) => ({
+        id: i.id,
+        name: i.name,
+        kind: i.kind,
+        grade: itemGrade(i),
+        icon: i.icon,
+      })),
+    );
+  });
+
+  // 아이템 도감 (읽기 전용): 등급·가격·아이콘·얻는 곳·확률. 아이콘 그림은 게임과 같은 /assets
+  router.get('/items/catalog', (_req, res) => {
+    res.json({
+      sheets: Object.fromEntries(
+        Object.entries(ICON_SHEETS).map(([k, s]) => [
+          k,
+          { url: `/assets/${s.file}`, cols: s.cols, rows: s.rows },
+        ]),
+      ),
+      grades: GRADES.map((g) => ({ id: g, label: GRADE_LABEL[g], color: GRADE_COLOR[g] })),
+      items: itemCatalog(),
+    });
   });
 
   router.post('/action', async (req, res) => {

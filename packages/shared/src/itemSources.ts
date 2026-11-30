@@ -1,0 +1,167 @@
+// 아이템을 어디서 얻는지 (운영자 페이지 "아이템 도감"용, 읽기 전용)
+// 데이터 파일·규칙에서 계산하므로 아이템·확률을 바꾸면 도감도 저절로 맞음
+import { MAP_IDS, MAP_NAMES, type MapId } from './constants.ts';
+import { RECIPES, UPGRADES } from './crafting.ts';
+import { CROPS, cropById } from './data/crops.ts';
+import { FISH } from './fishing.ts';
+import { GATHER_KINDS } from './gathering.ts';
+import { ITEMS, START_ITEMS, itemById, isPremiumSeed, type ItemDef } from './items.ts';
+import { MERCHANT_DECOR } from './merchant.ts';
+import { LEGENDARY_ITEM, LUCK_ODDS, MAP_TREASURE, itemGrade, type Grade } from './rarity.ts';
+import { GIANTS, RARE_SPAWNS } from './spawns.ts';
+import { mapInfo } from './world/collision.ts';
+import { SEASON_NAMES, type Season } from './gameClock.ts';
+
+/** 확률을 "1/1,000 (0.1%)"처럼 */
+export function oddsText(p: number): string {
+  if (p <= 0) return '0%';
+  const pct = p * 100;
+  const pctText = pct >= 1 ? `${+pct.toFixed(1)}%` : `${+pct.toPrecision(2)}%`;
+  return `1/${Math.round(1 / p).toLocaleString('ko-KR')} (${pctText})`;
+}
+
+const seasonText = (seasons: readonly Season[] | undefined) =>
+  seasons?.length ? ` (${seasons.map((s) => SEASON_NAMES[s]).join('·')})` : '';
+
+const FISH_PLACE: Record<string, string> = {
+  pond: '연못',
+  sea: '조개해변 바다',
+  dock: '조개해변 선착장 끝',
+  marsh: '물안개 습지',
+  cave: '바람골 동굴 호수',
+};
+
+const STATION_TEXT = { cook: '요리 (농장 화덕·광장 작업대)', craft: '제작 (광장 작업대)' } as const;
+
+/** 채집 지점 종류 → 그 지점이 있는 맵 이름들 */
+function mapsWithGather(kind: string): string[] {
+  return MAP_IDS.filter((id) => mapInfo(id).gather.some((g) => g.kind === kind)).map(
+    (id) => MAP_NAMES[id],
+  );
+}
+
+/** 이 아이템을 얻는 곳 (한 줄씩, 한국어) */
+export function itemSources(itemId: string): string[] {
+  const item = itemById(itemId);
+  if (!item) return [];
+  const out: string[] = [];
+
+  const start = START_ITEMS.find((s) => s.itemId === itemId);
+  if (start) out.push(`처음 접속 선물 ×${start.quantity}`);
+
+  // 상점
+  if (item.kind === 'seed') {
+    const crop = cropById(item.crop);
+    if (crop?.rare) out.push(`떠돌이 상인 (주말, ${SEASON_NAMES[crop.season]})`);
+    else if (crop)
+      out.push(
+        `잡화점 ${item.buyPrice ?? 0}G (${SEASON_NAMES[crop.season]})${isPremiumSeed(item) ? ' · 농사 Lv2부터' : ''}`,
+      );
+  } else if (item.buyPrice && item.kind === 'tool') out.push(`잡화점 ${item.buyPrice}G`);
+  const merchant = MERCHANT_DECOR.find((d) => d.itemId === itemId);
+  if (merchant) out.push(`떠돌이 상인 한정 꾸미기 ${merchant.price}G (주마다 2종)`);
+  const upgrade = UPGRADES.find((u) => u.to === itemId);
+  if (upgrade)
+    out.push(
+      `잡화점 업그레이드: ${itemById(upgrade.from)?.name ?? upgrade.from}에서, ${upgrade.gold.toLocaleString('ko-KR')}G${upgrade.items.length ? ' + 재료' : ''}`,
+    );
+
+  // 농사
+  if (item.kind === 'crop') {
+    const crop = CROPS.find((c) => c.id === itemId);
+    if (crop)
+      out.push(
+        `밭에서 키움: ${crop.name} 씨앗, ${crop.growDays}일${crop.regrowDays ? ` (다시 ${crop.regrowDays}일마다)` : ''}`,
+      );
+  }
+
+  // 채집 지점
+  for (const k of GATHER_KINDS)
+    for (const d of k.drops) {
+      if (d.itemId !== itemId) continue;
+      const where = mapsWithGather(k.id);
+      if (where.length === 0) continue;
+      const chance = d.chance !== undefined ? `, ${Math.round(d.chance * 100)}%` : '';
+      const tool = k.tool === 'axe' ? ' · 도끼' : k.tool === 'pickaxe' ? ' · 곡괭이' : '';
+      out.push(
+        `채집: ${where.join('·')} ${k.name} ×${d.quantity}${seasonText(d.seasons)}${tool}${chance}`,
+      );
+    }
+
+  // 낚시
+  const fish = FISH.find((f) => f.id === itemId);
+  if (fish) {
+    const cond = [
+      fish.rain ? '비 오는 날' : '',
+      fish.night ? '밤' : '',
+      fish.seasons ? fish.seasons.map((s) => SEASON_NAMES[s]).join('·') : '',
+      fish.unlock === 'lighthouse' ? '등대 복구 후' : fish.unlock ? `해금: ${fish.unlock}` : '',
+    ].filter(Boolean);
+    out.push(
+      `낚시: ${fish.spots.map((s) => FISH_PLACE[s] ?? s).join('·')}${cond.length ? ` (${cond.join(', ')})` : ''}`,
+    );
+  }
+
+  // 요리·제작
+  for (const r of RECIPES)
+    if (r.output.itemId === itemId)
+      out.push(
+        `${STATION_TEXT[r.station]} · ${r.skill === 'cooking' ? '요리' : '제작'} Lv${r.level}`,
+      );
+
+  // 함께 채집
+  for (const id of MAP_IDS) {
+    const sp = RARE_SPAWNS[id];
+    if (sp?.base.itemId === itemId)
+      out.push(`반짝이는 자리 기본 보상: ${MAP_NAMES[id]} ×${sp.base.quantity}`);
+    const g = GIANTS[id];
+    for (const d of g?.drops ?? [])
+      if (d.itemId === itemId)
+        out.push(`${MAP_NAMES[id]} ${g!.name} (함께 쓰러뜨리면) ×${d.quantity}`);
+  }
+
+  // 행운 굴림
+  if (itemId === LEGENDARY_ITEM) {
+    out.push(
+      `행운 굴림 (어디서나): 보통 채집·낚시 ${oddsText(LUCK_ODDS.normal.legendary)}, 반짝이는 자리 ${oddsText(LUCK_ODDS.sparkle.legendary)}, 큰 나무 ${oddsText(LUCK_ODDS.giant.legendary)}`,
+    );
+  }
+  for (const id of MAP_IDS) {
+    const t = MAP_TREASURE[id as MapId];
+    if (!t) continue;
+    const tier = t.rare === itemId ? 'rare' : t.epic === itemId ? 'epic' : null;
+    if (!tier) continue;
+    out.push(
+      `행운 굴림 (${MAP_NAMES[id]}): 보통 채집·낚시 ${oddsText(LUCK_ODDS.normal[tier])}, 반짝이는 자리 ${oddsText(LUCK_ODDS.sparkle[tier])}` +
+        (GIANTS[id] ? `, ${GIANTS[id]!.name} ${oddsText(LUCK_ODDS.giant[tier])}` : ''),
+    );
+  }
+
+  if (item.kind === 'ticket') out.push('숙련도 합계 8·12·16 보상');
+  return out;
+}
+
+export interface CatalogEntry {
+  id: string;
+  name: string;
+  kind: ItemDef['kind'];
+  grade: Grade;
+  sellPrice: number | null;
+  buyPrice: number | null;
+  icon: ItemDef['icon'];
+  sources: string[];
+}
+
+/** 모든 아이템 + 등급 + 얻는 곳 */
+export function itemCatalog(): CatalogEntry[] {
+  return ITEMS.map((i) => ({
+    id: i.id,
+    name: i.name,
+    kind: i.kind,
+    grade: itemGrade(i),
+    sellPrice: i.sellPrice ?? null,
+    buyPrice: i.buyPrice ?? null,
+    icon: i.icon,
+    sources: itemSources(i.id),
+  }));
+}

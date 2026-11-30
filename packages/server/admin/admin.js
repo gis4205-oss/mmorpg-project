@@ -14,6 +14,15 @@ const KIND_LABEL = {
   ticket: '이용권',
 };
 
+const GRADE_NAME = {
+  common: '일반',
+  uncommon: '고급',
+  rare: '희귀',
+  epic: '진귀',
+  legendary: '전설',
+};
+const GRADE_ORDER = ['legendary', 'epic', 'rare', 'uncommon', 'common'];
+
 const GOLD_REASON_LABEL = {
   start: '처음 골드',
   buy: '구매',
@@ -256,6 +265,7 @@ const TABS = [
   ['world', '월드', renderWorld],
   ['log', '운영 기록', renderLog],
   ['feedback', '의견함', renderFeedback],
+  ['items', '아이템 도감', renderItems],
   ['commands', '명령어 안내', renderCommands],
 ];
 let currentTab = 'dashboard';
@@ -607,7 +617,8 @@ function actionForms(d, reload) {
   for (const it of [...(itemsCache ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'ko'))) {
     if (!groups.has(it.kind))
       groups.set(it.kind, el('optgroup', { label: KIND_LABEL[it.kind] ?? it.kind }));
-    groups.get(it.kind).append(el('option', { value: it.id }, it.name));
+    const tag = it.grade && it.grade !== 'common' ? `[${GRADE_NAME[it.grade] ?? it.grade}] ` : '';
+    groups.get(it.kind).append(el('option', { value: it.id }, `${tag}${it.name}`));
   }
   itemSel.append(...groups.values());
   const qty = el('input', { type: 'number', min: '1', max: '999', value: '1', class: 'num' });
@@ -949,6 +960,132 @@ function renderFeedback(view) {
 }
 
 // ── 명령어 안내 ─────────────────────────────────────
+
+// ── 아이템 도감 (읽기 전용) ───────────────────────────
+
+/** 아이템 아이콘: 게임 그림판(/assets)의 한 칸 (스타일은 CSSOM으로만 → CSP에 걸리지 않음) */
+function itemIconEl(sheets, icon, size = 32) {
+  const box = el('span', { class: 'item-icon' });
+  const s = sheets[icon.sheet];
+  if (!s) return box;
+  const col = icon.frame % s.cols;
+  const row = Math.floor(icon.frame / s.cols);
+  box.style.width = `${size}px`;
+  box.style.height = `${size}px`;
+  box.style.backgroundImage = `url(${s.url})`;
+  box.style.backgroundSize = `${s.cols * size}px ${s.rows * size}px`;
+  box.style.backgroundPosition = `-${col * size}px -${row * size}px`;
+  return box;
+}
+
+function renderItems(view) {
+  const box = el('div', {}, '불러오는 중…');
+  view.append(
+    el(
+      'p',
+      { class: 'muted' },
+      '모든 아이템의 등급·가격·얻는 곳·확률이에요 (읽기 전용). 값은 게임 데이터에서 바로 계산해요. 지급은 캐릭터 화면에서 해요.',
+    ),
+    box,
+  );
+  api('/api/admin/items/catalog')
+    .then(({ sheets, grades, items: list }) => {
+      clear(box);
+      const q = el('input', { type: 'search', placeholder: '이름이나 id로 찾기', class: 'grow' });
+      const kind = select(
+        [['종류 전체', ''], ...Object.entries(KIND_LABEL).map(([k, v]) => [v, k])],
+        {},
+      );
+      const grade = select([['등급 전체', ''], ...grades.map((g) => [g.label, g.id])], {});
+      const sort = select(
+        [
+          ['등급 높은 순', 'grade'],
+          ['이름 순', 'name'],
+          ['판매가 높은 순', 'price'],
+        ],
+        {},
+      );
+      const counts = el('p', { class: 'muted' });
+      const body = el('tbody');
+      const draw = () => {
+        const text = q.value.trim().toLowerCase();
+        let rows = list.filter(
+          (i) =>
+            (!text || i.name.toLowerCase().includes(text) || i.id.includes(text)) &&
+            (!kind.value || i.kind === kind.value) &&
+            (!grade.value || i.grade === grade.value),
+        );
+        rows = rows.sort((a, b) =>
+          sort.value === 'name'
+            ? a.name.localeCompare(b.name, 'ko')
+            : sort.value === 'price'
+              ? (b.sellPrice ?? 0) - (a.sellPrice ?? 0)
+              : GRADE_ORDER.indexOf(a.grade) - GRADE_ORDER.indexOf(b.grade) ||
+                (b.sellPrice ?? 0) - (a.sellPrice ?? 0),
+        );
+        const byGrade = GRADE_ORDER.map(
+          (g) => `${GRADE_NAME[g]} ${list.filter((i) => i.grade === g).length}`,
+        ).join(' · ');
+        counts.textContent = `${rows.length}개 보임 / 전체 ${list.length}개 (${byGrade})`;
+        clear(body);
+        for (const i of rows) {
+          const name = el('strong', {}, i.name);
+          // 밝은 바탕용 등급 색 (admin.css의 .grade-*)
+          if (i.grade !== 'common') name.className = `grade-${i.grade}`;
+          body.append(
+            el(
+              'tr',
+              { 'data-grade': i.grade },
+              el('td', {}, itemIconEl(sheets, i.icon)),
+              el('td', {}, name, el('div', { class: 'muted' }, el('code', {}, i.id))),
+              el('td', {}, KIND_LABEL[i.kind] ?? i.kind),
+              el('td', {}, el('span', { class: `grade grade-${i.grade}` }, GRADE_NAME[i.grade])),
+              el('td', { class: 'num' }, i.sellPrice === null ? '–' : gold(i.sellPrice)),
+              el('td', { class: 'num' }, i.buyPrice === null ? '–' : gold(i.buyPrice)),
+              el(
+                'td',
+                {},
+                i.sources.length
+                  ? el(
+                      'ul',
+                      { class: 'sources' },
+                      i.sources.map((s) => el('li', {}, s)),
+                    )
+                  : el('span', { class: 'muted' }, '–'),
+              ),
+            ),
+          );
+        }
+      };
+      for (const c of [q, kind, grade, sort]) c.addEventListener('input', draw);
+      box.append(
+        el('div', { class: 'card row' }, q, kind, grade, sort),
+        counts,
+        el(
+          'div',
+          { class: 'card table-wrap' },
+          el(
+            'table',
+            { class: 'catalog' },
+            el(
+              'thead',
+              {},
+              el(
+                'tr',
+                {},
+                ['', '이름', '종류', '등급', '판매가', '사는 값', '얻는 곳 · 확률'].map((h) =>
+                  el('th', {}, h),
+                ),
+              ),
+            ),
+            body,
+          ),
+        ),
+      );
+      draw();
+    })
+    .catch((err) => loadError(box, err));
+}
 
 function renderCommands(view) {
   const box = el('div', {}, '불러오는 중…');

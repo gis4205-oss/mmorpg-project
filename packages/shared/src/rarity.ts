@@ -77,7 +77,7 @@ export type LuckSource = 'normal' | 'sparkle' | 'giant';
 export const LUCK_ODDS: Record<LuckSource, { rare: number; epic: number; legendary: number }> = {
   normal: { rare: 0.01, epic: 0.001, legendary: 0.00005 }, // 1/100, 1/1,000, 1/20,000
   sparkle: { rare: 0.08, epic: 0.008, legendary: 0.0004 }, // 1/12.5, 1/125, 1/2,500
-  giant: { rare: 0.12, epic: 0.012, legendary: 0.0006 }, // 1/8, 1/80, 1/1,600
+  giant: { rare: 0.12, epic: 0.012, legendary: 0.0006 }, // 1/8, 1/80, 약 1/1,667
 };
 
 /** 숙련도 보정: 레벨마다 +5% (Lv10이면 1.45배). 확률이 너무 커지지 않게 상한 1.5배 */

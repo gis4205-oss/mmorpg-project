@@ -275,3 +275,78 @@ code {
     flex: 1 1 120px;
   }
 }
+
+/* ── 아이템 도감 ── */
+.item-icon {
+  display: inline-block;
+  image-rendering: pixelated;
+  background-repeat: no-repeat;
+  vertical-align: middle;
+}
+
+.catalog td {
+  vertical-align: top;
+}
+
+.catalog .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.catalog .sources {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 13px;
+}
+
+.grade {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-size: 12px;
+  white-space: nowrap;
+  border: 1px solid currentColor;
+}
+
+.grade-common {
+  color: #8a8a8a;
+}
+.grade-uncommon {
+  color: #3f8a2e;
+}
+.grade-rare {
+  color: #2f6ab8;
+}
+.grade-epic {
+  color: #8a4ac8;
+}
+.grade-legendary {
+  color: #c8701a;
+  font-weight: 700;
+}
+
+.catalog tr[data-grade='legendary'] {
+  background: #fff4e0;
+}
+.catalog tr[data-grade='epic'] {
+  background: #f6eefe;
+}
+
+.grow {
+  flex: 1;
+  min-width: 160px;
+}
+
+/* 좁은 화면: 칸이 깨지지 않게 최소 폭을 두고 표 전체를 가로로 스크롤 (.table-wrap) */
+.catalog td:nth-child(3),
+.catalog td:nth-child(4) {
+  white-space: nowrap;
+}
+
+.catalog .sources {
+  min-width: 260px;
+}
+
+.catalog th {
+  white-space: nowrap;
+}
