@@ -29,3 +29,4 @@ export * from './critters.ts';
 export * from './events.ts';
 export * from './requests.ts';
 export * from './residents.ts';
+export * from './festival.ts';

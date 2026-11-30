@@ -22,11 +22,15 @@ import {
   type Weather,
   eventEffectText,
   eventProblem,
+  FESTIVAL_THEMES,
+  festivalProblem,
+  type FestivalTheme,
 } from '@mmo/shared';
 import type { AdminActionEntry, CharacterSummary, Store } from '../store.ts';
 import { DuplicateError } from '../store.ts';
 import type { SocialHub } from '../social.ts';
 import type { EventBoard } from '../events.ts';
+import { FestivalError, type FestivalBoard } from '../festival.ts';
 import type { TownBoard } from '../townBoard.ts';
 import type { WorldClock } from '../worldClock.ts';
 import type { AdminHub, LiveInfo, LivePlayer, Location } from './hub.ts';
@@ -78,6 +82,7 @@ export interface AdminDeps {
   board: TownBoard;
   clock: WorldClock;
   events: EventBoard;
+  festival: FestivalBoard;
 }
 
 /** 요청 하나 (웹·명령이 같은 모양으로 부름) */
@@ -108,7 +113,15 @@ export type AdminRequest =
       startsAt: number;
       endsAt: number;
     }
-  | { action: 'eventEnd'; id: string };
+  | { action: 'eventEnd'; id: string }
+  | {
+      action: 'festivalStart';
+      name: string;
+      theme: FestivalTheme;
+      startsAt: number;
+      endsAt: number;
+    }
+  | { action: 'festivalEnd' };
 
 export class AdminService {
   constructor(private deps: AdminDeps) {}
@@ -274,6 +287,10 @@ export class AdminService {
         return this.eventStart(actor, req, reason, rid);
       case 'eventEnd':
         return this.eventEnd(actor, req.id, reason, rid);
+      case 'festivalStart':
+        return this.festivalStart(actor, req, reason, rid);
+      case 'festivalEnd':
+        return this.festivalEnd(actor, reason, rid);
     }
   }
 
@@ -768,6 +785,54 @@ export class AdminService {
       after: ev,
     });
     return ok(`#${id} 이벤트 "${ev.name}"을(를) 끝냈어요.`, id);
+  }
+
+  // ── 마을 축제 (festival.ts) ────────────────────────
+
+  private async festivalStart(
+    actor: Actor,
+    req: Extract<AdminRequest, { action: 'festivalStart' }>,
+    reason: string,
+    rid: string,
+  ) {
+    const { festival } = this.deps;
+    await festival.ready;
+    const f = {
+      name: req.name.trim(),
+      theme: req.theme,
+      startsAt: req.startsAt,
+      endsAt: req.endsAt,
+    };
+    const problem = festivalProblem(f, Date.now());
+    if (problem) return fail(problem);
+    let made;
+    try {
+      made = await festival.create(f);
+    } catch (err) {
+      if (err instanceof FestivalError) return fail(err.message);
+      throw err;
+    }
+    const id = await this.record(actor, 'festivalStart', null, made, reason, rid, {
+      ok: true,
+      after: made,
+    });
+    const when = made.startsAt <= Date.now() ? '열었어요' : '예약했어요';
+    return ok(
+      `#${id} 마을 축제 "${made.name}" (주제: ${FESTIVAL_THEMES[made.theme]})를 ${when}.`,
+      id,
+    );
+  }
+
+  private async festivalEnd(actor: Actor, reason: string, rid: string) {
+    const { festival } = this.deps;
+    await festival.ready;
+    const ended = await festival.end();
+    if (!ended) return fail('진행 중이거나 예정된 축제가 없어요.');
+    const id = await this.record(actor, 'festivalEnd', null, { id: ended.id }, reason, rid, {
+      ok: true,
+      after: ended,
+    });
+    return ok(`#${id} 마을 축제 "${ended.name}"을(를) 끝내고 상을 보냈어요.`, id);
   }
 
   // ── 기록 ────────────────────────────────────────────

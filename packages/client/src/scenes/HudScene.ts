@@ -12,6 +12,7 @@ import {
   multText,
   remainText,
   type EventMessage,
+  type FestivalMessage,
 } from '@mmo/shared';
 import type { NetStatus } from '../network.ts';
 import type { WorldScene, WorldStatus } from './WorldScene.ts';
@@ -127,6 +128,17 @@ export class HudScene extends Phaser.Scene {
       if (net.db === 'unavailable') line += ' · DB 연결 안 됨';
     }
     parts.push(line);
+    // 마을 축제: "✿ 봄 축제 · 남은 5시간" (예정이면 "시작까지")
+    const fest = (this.registry.get('festival') as FestivalMessage | undefined)?.festival;
+    if (fest && fest.endsAt > Date.now()) {
+      const name =
+        isTouchDevice() && fest.name.length > 10 ? `${fest.name.slice(0, 9)}…` : fest.name;
+      parts.push(
+        fest.startsAt > Date.now()
+          ? `✿ ${name} · 시작까지 ${remainText(fest.startsAt - Date.now())}`
+          : `✿ ${name} · 남은 ${remainText(fest.endsAt - Date.now())} (게시판에서 출품)`,
+      );
+    }
     // 운영자 이벤트 (행운·XP 배수): "✦ 주말 행운 축제 · 행운 ×2 · 남은 1일 3시간"
     const ev = this.registry.get('event') as EventMessage | undefined;
     // 이벤트 시각은 실제 시각 (게임 시계는 운영자가 앞당길 수 있어서 쓰지 않음)

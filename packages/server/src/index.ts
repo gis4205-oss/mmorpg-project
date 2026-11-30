@@ -26,7 +26,7 @@ if (!dbOk) {
   store = new MemoryStore();
 }
 
-const { server, sessions, clock, events } = createGameServer({
+const { server, sessions, clock, events, festival } = createGameServer({
   worldEpochMs: config.worldEpochMs,
   dbStatus: () => (dbOk ? 'ok' : 'unavailable'),
   store: store!,
@@ -38,6 +38,8 @@ const { server, sessions, clock, events } = createGameServer({
 });
 // 운영자 이벤트: 시작·끝을 30초마다 확인해서 접속한 모두에게 알림
 events.start();
+// 마을 축제: 시작·끝을 30초마다 확인 (끝나면 상금 편지)
+festival.start();
 if (config.townProjectScale !== 1)
   console.log(`[dev] town project goals × ${config.townProjectScale}`);
 if (config.devCommands) console.log('[dev] dev commands enabled (/time, /day, /season, /weather)');

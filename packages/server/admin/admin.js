@@ -1143,9 +1143,126 @@ function renderEvents(view) {
       el('div', { class: 'row' }, el('span', { class: 'label' }, '이유'), reason, startBtn),
     ),
     el('div', { class: 'card' }, el('h2', {}, '이벤트 목록'), list),
+    festivalCard(reason),
   );
   view.append(box);
   load();
+}
+
+const FESTIVAL_STATUS = {
+  scheduled: '예정',
+  active: '진행 중',
+  ending: '정산 중',
+  settled: '끝남 (상 보냄)',
+};
+
+/** 마을 축제: 열기(이름·주제·기간)·지금 끝내기, 지금 축제와 순위 */
+function festivalCard(reason) {
+  const card = el('div', { class: 'card' });
+  const name = el('input', {
+    type: 'text',
+    maxlength: '20',
+    placeholder: '예: 봄 수확 축제',
+    size: '20',
+  });
+  const theme = select(
+    [
+      ['작물', 'crop'],
+      ['물고기', 'fish'],
+      ['무엇이든 (작물·물고기·채집물·요리)', 'any'],
+    ],
+    {},
+  );
+  const now = Date.now();
+  const start = el('input', { type: 'datetime-local', value: localInput(now) });
+  const end = el('input', { type: 'datetime-local', value: localInput(now + 86_400_000) });
+  const openBtn = el('button', { type: 'button' }, '축제 열기');
+  const info = el('div', {});
+
+  const load = async () => {
+    try {
+      const { festival: f, top, count } = await api('/api/admin/festival');
+      clear(info);
+      if (!f) {
+        info.append(el('p', { class: 'muted' }, '아직 연 축제가 없어요.'));
+        return;
+      }
+      const endBtn = el('button', { type: 'button', class: 'danger' }, '지금 끝내고 상 보내기');
+      endBtn.addEventListener('click', async () => {
+        if (
+          await sendAction(
+            endBtn,
+            { action: 'festivalEnd' },
+            reason.value,
+            `축제 "${f.name}"을(를) 지금 끝내고 순위대로 상을 보낼까요?`,
+          )
+        )
+          load();
+      });
+      info.append(
+        el(
+          'p',
+          {},
+          el('strong', {}, f.name),
+          ` · ${{ crop: '작물', fish: '물고기', any: '무엇이든' }[f.theme]} · ${new Date(f.startsAt).toLocaleString('ko-KR')} ~ ${new Date(f.endedAt ?? f.endsAt).toLocaleString('ko-KR')} · `,
+          el(
+            'span',
+            {
+              class: `ev-status ev-${f.status === 'active' ? 'active' : f.status === 'scheduled' ? 'scheduled' : 'done'}`,
+            },
+            FESTIVAL_STATUS[f.status],
+          ),
+          ` · 참가 ${count}명 `,
+          f.status === 'active' || f.status === 'scheduled' ? endBtn : '',
+        ),
+      );
+      if (top.length)
+        info.append(
+          el(
+            'ol',
+            {},
+            top.map((e) => el('li', {}, `${e.name} — ${itemName(e.itemId)} ${e.score}점`)),
+          ),
+        );
+    } catch (err) {
+      loadError(info, err);
+    }
+  };
+
+  openBtn.addEventListener('click', async () => {
+    const request = {
+      action: 'festivalStart',
+      name: name.value.trim(),
+      theme: theme.value,
+      startsAt: new Date(start.value).getTime(),
+      endsAt: new Date(end.value).getTime(),
+    };
+    if (
+      await sendAction(
+        openBtn,
+        request,
+        reason.value,
+        `마을 축제 "${request.name}" (${theme.options[theme.selectedIndex].textContent})
+${new Date(request.startsAt).toLocaleString('ko-KR')} ~ ${new Date(request.endsAt).toLocaleString('ko-KR')}
+열까요? 끝나면 1~3등 상금 3,000·1,500·800G와 참가상 200G를 편지로 보내요.`,
+      )
+    )
+      load();
+  });
+
+  card.append(
+    el('h2', {}, '마을 축제'),
+    el(
+      'p',
+      { class: 'muted' },
+      '기간 동안 광장이 꾸며지고, 플레이어가 마을 게시판에서 주제에 맞는 물건 하나를 출품해요 (점수 = 판매가). 끝나면 순위대로 편지로 상을 보내요. 한 번에 하나만 열 수 있어요. 위의 "이유"를 같이 써요.',
+    ),
+    el('div', { class: 'row' }, el('span', { class: 'label' }, '이름'), name, theme),
+    el('div', { class: 'row' }, el('span', { class: 'label' }, '기간'), start, '~', end, openBtn),
+    info,
+  );
+  load();
+  return card;
 }
 
 function renderItems(view) {

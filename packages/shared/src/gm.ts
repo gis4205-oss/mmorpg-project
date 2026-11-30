@@ -314,6 +314,8 @@ export const ADMIN_ACTIONS = [
   'logout',
   'eventStart',
   'eventEnd',
+  'festivalStart',
+  'festivalEnd',
 ] as const;
 export type AdminActionKind = (typeof ADMIN_ACTIONS)[number];
 
@@ -341,6 +343,8 @@ export const ADMIN_ACTION_LABEL: Record<AdminActionKind, string> = {
   logout: '강제 로그아웃',
   eventStart: '이벤트 시작',
   eventEnd: '이벤트 끝',
+  festivalStart: '축제 열기',
+  festivalEnd: '축제 끝',
 };
 
 /** 되돌릴 수 있는 기록 종류 */

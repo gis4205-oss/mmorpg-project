@@ -63,6 +63,8 @@ import {
   type CrittersMessage,
   type RequestsMessage,
   type ResidentsMessage,
+  type FestivalMessage,
+  type FestivalEnterMessage,
   type ResidentTalkMessage,
   type RequestTurnInMessage,
   type EventMessage,
@@ -108,6 +110,7 @@ import { WardrobePanel } from '../ui/wardrobe.ts';
 import { CollectionPanel } from '../ui/collection.ts';
 import { helpPanel } from '../ui/help.ts';
 import { gameZoom } from '../world/zoom.ts';
+import { FestivalDecor } from '../world/festivalDecor.ts';
 import { SpawnView, type SpawnState } from '../world/spawnView.ts';
 import { audio, type SfxName } from '../audio/engine.ts';
 import type { LightSource } from '../world/ambience.ts';
@@ -263,6 +266,7 @@ export class WorldScene extends Phaser.Scene {
   private merchant: Phaser.GameObjects.GameObject[] = [];
   /** 마을 의뢰 3 "광장 꽃밭 가꾸기" 달성 후 광장 화분 */
   private flowers: Phaser.GameObjects.Image[] = [];
+  private festivalDecor: FestivalDecor | null = null;
   private spots: {
     mode: TradeMode | 'board' | Station | 'mailbox';
     tileX: number;
@@ -707,6 +711,16 @@ export class WorldScene extends Phaser.Scene {
       this.spawnView.say(m.id, m.text),
     );
     room.onMessage(MESSAGE.residents, (m: ResidentsMessage) => this.collection.setResidents(m));
+    // 마을 축제: HUD 남은 시간, 광장 장식(마을에서만), 게시판 축제 탭
+    room.onMessage(MESSAGE.festival, (m: FestivalMessage) => {
+      // 모두에게 보내는 순위에는 내 출품이 없으니 이전 것을 지킴
+      const prev = this.registry.get('festival') as FestivalMessage | undefined;
+      const msg = m.mine || !prev?.mine || !m.festival ? m : { ...m, mine: prev.mine };
+      this.registry.set('festival', msg);
+      this.board.setFestival(msg);
+      this.festivalDecor?.show(this.mapId === 'town' && !!msg.festival?.active);
+    });
+    room.send(MESSAGE.festival);
     room.send(MESSAGE.residents);
     room.onMessage(MESSAGE.gathered, (m: GatheredMessage) => this.onGathered(m));
     room.onMessage(MESSAGE.act, (m: ActMessage) => {
@@ -853,6 +867,8 @@ export class WorldScene extends Phaser.Scene {
           day,
         } satisfies RequestTurnInMessage),
       () => this.room?.send(MESSAGE.requests),
+      (slot) =>
+        this.room?.send(MESSAGE.festivalEnter, { req: req(), slot } satisfies FestivalEnterMessage),
     );
     this.inv.onChange = () => {
       this.trade.refresh();
@@ -869,6 +885,7 @@ export class WorldScene extends Phaser.Scene {
       this.skills.destroy();
       this.wardrobePanel.destroy();
       this.collection.destroy();
+      this.festivalDecor?.destroy();
       this.fishingUi.destroy();
       this.craft.destroy();
       this.chest.destroy();
@@ -916,6 +933,7 @@ export class WorldScene extends Phaser.Scene {
       );
     }
     this.flowers = [];
+    this.festivalDecor = this.mapId === 'town' ? new FestivalDecor(this) : null;
     if (this.mapId === 'town') {
       for (const [x, y] of [
         [23, 14],
