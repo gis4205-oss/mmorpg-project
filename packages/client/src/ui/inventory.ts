@@ -247,7 +247,7 @@ export class InventoryUI {
     const picked = this.picked !== null ? this.slots[this.picked] : null;
     const pickedDef = itemById(picked?.itemId);
     label.textContent = pickedDef
-      ? `${pickedDef.name}${picked!.quantity > 1 ? ` ×${picked!.quantity}` : ''} → 옮길 칸을 누르세요`
+      ? `${pickedDef.name}${picked!.quantity > 1 ? ` ×${picked!.quantity}` : ''}${gradeOf(pickedDef.id) !== 'common' ? ` · ${GRADE_LABEL[gradeOf(pickedDef.id)]}` : ''} → 옮길 칸을 누르세요`
       : def
         ? def.tool === 'water'
           ? `${def.name} ${this.water}/${WATER_CAN_CAPACITY}`

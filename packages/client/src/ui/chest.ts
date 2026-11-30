@@ -1,6 +1,14 @@
 // 보관 상자 창 (HTML). 내 농장의 상자 앞에서 E. 가방 칸을 누르면 상자로, 상자 칸을 누르면 가방으로 (통째로).
 // 원본은 서버: 서버가 보낸 chest 메시지와 가방을 그대로 보여 주고 옮기기 요청만 보냄
-import { CHEST_SIZE, itemById, type ChestMessage, type Slot } from '@mmo/shared';
+import {
+  CHEST_SIZE,
+  GRADE_LABEL,
+  gradeOf,
+  itemById,
+  type ChestMessage,
+  type Slot,
+} from '@mmo/shared';
+import { isTouchDevice } from './touch.ts';
 import { itemIcon, type InventoryUI } from './inventory.ts';
 import './board.css';
 
@@ -29,8 +37,12 @@ export class ChestPanel {
     this.render();
   }
 
+  /** 휴대폰: 이름을 보려고 한 번 누른 칸 */
+  private picked: { dir: 'put' | 'take'; i: number } | null = null;
+
   close() {
     this.at = null;
+    this.picked = null;
     this.root.hidden = true;
   }
 
@@ -56,9 +68,21 @@ export class ChestPanel {
     close.addEventListener('click', () => this.close());
     head.append(title, close);
 
+    close.textContent = isTouchDevice() ? '닫기' : '닫기 (E)';
     const hint = document.createElement('div');
     hint.className = 'trade-empty';
-    hint.textContent = '칸을 누르면 통째로 옮겨요. 가방 → 상자, 상자 → 가방';
+    // 휴대폰: 처음 누르면 이름을 보여 주고, 한 번 더 누르면 옮김 (마우스를 올려 이름을 볼 수 없어서)
+    const picked =
+      this.picked && (this.picked.dir === 'take' ? this.items : this.inv.slots)[this.picked.i];
+    if (picked) {
+      const def = itemById(picked.itemId);
+      const grade = gradeOf(picked.itemId);
+      hint.classList.add('chest-picked');
+      hint.textContent = `${def?.name ?? picked.itemId} ×${picked.quantity}${grade !== 'common' ? ` · ${GRADE_LABEL[grade]}` : ''} — 한 번 더 누르면 ${this.picked!.dir === 'take' ? '가방으로' : '상자로'} 옮겨요`;
+    } else
+      hint.textContent = isTouchDevice()
+        ? '칸을 누르면 이름이 보이고, 한 번 더 누르면 통째로 옮겨요. 가방 ↔ 상자'
+        : '칸을 누르면 통째로 옮겨요. 가방 → 상자, 상자 → 가방';
 
     r.append(
       head,
@@ -89,8 +113,15 @@ export class ChestPanel {
           q.textContent = String(s.quantity);
           el.append(q);
         }
+        if (this.picked?.dir === dir && this.picked.i === i) el.classList.add('picked');
         el.addEventListener('click', () => {
-          if (this.at) this.move(this.at.x, this.at.y, dir, i);
+          if (!this.at) return;
+          if (isTouchDevice() && !(this.picked?.dir === dir && this.picked.i === i)) {
+            this.picked = { dir, i };
+            return this.render();
+          }
+          this.picked = null;
+          this.move(this.at.x, this.at.y, dir, i);
         });
       }
       grid.append(el);
