@@ -129,7 +129,9 @@ body.touch .feedback-panel {
 /* 가로 화면(키가 낮음): 조이스틱·버튼을 화면 아래 양옆으로, 채팅은 조이스틱 오른쪽 */
 @media (max-height: 520px) {
   .touch-root {
-    --touch-bottom: 12px;
+    /* 아이폰 가로: 화면 아래 끝은 홈 막대(쓸어 올리기) 자리라서 조이스틱을 아래로 끌면 시스템이 가로챔
+       → 조이스틱·버튼을 조금 올림 */
+    --touch-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
   }
   /* 툴바가 조이스틱·버튼 사이에 들어가게 칸을 줄임 (667px 폭 폰에서도) */
   body.touch .inv-toolbar {
@@ -199,4 +201,11 @@ body.touch .trade-panel {
 :root body.touch .social-btn {
   min-height: 36px;
   padding: 6px 10px;
+}
+
+/* 아이폰: 16px보다 작은 입력 칸을 누르면 화면이 확대되고 그대로 남음 → 휴대폰에서는 16px */
+:root body.touch input,
+:root body.touch textarea,
+:root body.touch select {
+  font-size: 16px;
 }

@@ -34,6 +34,14 @@ audio.install();
 new SoundUI();
 // 도움말 (H, 처음 접속한 기기에서는 저절로 한 번)
 helpPanel().showOnce();
+// 아이폰: 화면을 돌리거나 키보드가 닫히면 페이지가 밀린 채로 남아 누르는 위치가 어긋남 → 맨 위로 되돌림
+const unshift = () => {
+  if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+};
+for (const ev of ['resize', 'orientationchange']) window.addEventListener(ev, unshift);
+window.visualViewport?.addEventListener('resize', unshift);
+window.visualViewport?.addEventListener('scroll', unshift);
+document.addEventListener('focusout', () => setTimeout(unshift, 50));
 // 휴대폰: 가로로 돌렸을 때 크게 보이도록 전체 화면 단추
 installFullscreenButton();
 // 화면 위 단추를 누르면 톡 (게임 화면 클릭은 제외)
