@@ -34,6 +34,8 @@ export class PreloadScene extends Phaser.Scene {
     this.load.spritesheet('tilesheet', 'assets/tiles.png', { frameWidth: 16, frameHeight: 16 });
     this.load.spritesheet('itemsheet', 'assets/items.png', { frameWidth: 16, frameHeight: 16 });
     this.load.spritesheet('decor', 'assets/decor.png', { frameWidth: 16, frameHeight: 16 });
+    // 맵 꾸밈 조각 (풀 가장자리·물가·그림자·물 반짝임)
+    this.load.spritesheet('edges', 'assets/edges.png', { frameWidth: 16, frameHeight: 16 });
     for (const id of MAP_IDS) this.load.tilemapTiledJSON(id, MAP_DATA[id]);
   }
 

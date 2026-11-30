@@ -1,0 +1,131 @@
+// 맵 꾸밈: 타일 위에 풀 가장자리·물가·그림자·물 반짝임을 겹쳐 그림 (docs/ART_STYLE.md 6장)
+// 맵 파일(Tiled)은 그대로 두고, 바닥·장식 레이어를 보고 자동으로 계산함 → 어느 맵이든 같은 규칙
+import type Phaser from 'phaser';
+import { mapLayer, type TiledMap } from '@mmo/shared';
+
+/** 타일 번호 (client/scripts/lib/tiles.mjs의 T와 같음, test/mapDressing.test.ts가 확인) */
+export const TILE = {
+  GRASS: 1,
+  GRASS_FLOWERS: 2,
+  GRASS_TUFT: 3,
+  PATH: 4,
+  PLAZA: 5,
+  WATER: 6,
+  SAND: 7,
+  SOIL: 8,
+  WALL: 9,
+  WINDOW: 10,
+  DOOR: 11,
+  TREE_TRUNK: 15,
+  BUSH: 22,
+  ROCK: 23,
+} as const;
+
+/** edges.png 칸 (scripts/lib/mapArt.mjs의 buildEdgeSheet 순서) */
+export const EDGE = {
+  /** + 방향(0 위, 1 오른쪽, 2 아래, 3 왼쪽) */
+  grass: 0,
+  /** + 방향 */
+  shore: 4,
+  blobShadow: 8,
+  wallShadow: 9,
+  sparkleSmall: 10,
+  sparkleBig: 11,
+} as const;
+
+const GRASS = new Set<number>([TILE.GRASS, TILE.GRASS_FLOWERS, TILE.GRASS_TUFT]);
+/** 풀보다 낮아 보이는 바닥 (풀이 가장자리를 살짝 덮음) */
+const LOW = new Set<number>([TILE.PATH, TILE.PLAZA, TILE.SAND, TILE.SOIL]);
+const WALLS = new Set<number>([TILE.WALL, TILE.WINDOW, TILE.DOOR]);
+const ROUND_SHADOW = new Set<number>([TILE.TREE_TRUNK, TILE.BUSH, TILE.ROCK]);
+/** 위·오른쪽·아래·왼쪽 */
+const DIRS = [
+  [0, -1],
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+] as const;
+/** 반짝임은 맵마다 이 개수까지 */
+export const SPARKLE_MAX = 40;
+
+export interface Dressing {
+  /** 바닥 바로 위에 한 번 그려 두는 조각 (풀 가장자리·물가·그림자) */
+  pieces: { x: number; y: number; frame: number }[];
+  /** 반짝이는 물 칸 */
+  sparkles: { x: number; y: number }[];
+}
+
+/** 칸마다 정해진 값 (같은 맵은 언제나 같은 자리에 반짝임) */
+const hash = (x: number, y: number) => ((x * 73856093) ^ (y * 19349663)) >>> 0;
+
+/** 맵의 바닥·장식 레이어를 보고 꾸밈 조각을 계산 (그리지 않음, 테스트용으로 따로) */
+export function dressMap(map: TiledMap): Dressing {
+  const { width: w, height: h } = map;
+  const ground = mapLayer(map, 'ground').data ?? [];
+  const decor = mapLayer(map, 'decor').data ?? [];
+  const at = (layer: number[], x: number, y: number) =>
+    x < 0 || y < 0 || x >= w || y >= h ? 0 : (layer[y * w + x] ?? 0);
+  const pieces: Dressing['pieces'] = [];
+  const sparkles: Dressing['sparkles'] = [];
+
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const g = at(ground, x, y);
+      const d = at(decor, x, y);
+      if (LOW.has(g)) {
+        DIRS.forEach(([dx, dy], i) => {
+          if (GRASS.has(at(ground, x + dx, y + dy))) pieces.push({ x, y, frame: EDGE.grass + i });
+        });
+      } else if (g === TILE.WATER) {
+        let shore = false;
+        DIRS.forEach(([dx, dy], i) => {
+          const n = at(ground, x + dx, y + dy);
+          if (n !== 0 && n !== TILE.WATER) {
+            pieces.push({ x, y, frame: EDGE.shore + i });
+            shore = true;
+          }
+        });
+        if (!shore && hash(x, y) % 7 === 0 && sparkles.length < SPARKLE_MAX)
+          sparkles.push({ x, y });
+      }
+      if (ROUND_SHADOW.has(d)) pieces.push({ x, y, frame: EDGE.blobShadow });
+      if (WALLS.has(d) && !WALLS.has(at(decor, x, y + 1)) && y + 1 < h)
+        pieces.push({ x, y: y + 1, frame: EDGE.wallShadow });
+    }
+  return { pieces, sparkles };
+}
+
+/**
+ * 계산한 꾸밈을 화면에 그림. 조각은 RenderTexture 하나에 한 번만 그려서 가볍게.
+ * depth: 바닥 레이어(-3) < 조각(-2) < 반짝임(-1) < 장식 레이어·밭(0 이상)
+ */
+export function drawDressing(scene: Phaser.Scene, map: TiledMap, tileSize: number) {
+  const { pieces, sparkles } = dressMap(map);
+  const rt = scene.add
+    .renderTexture(0, 0, map.width * tileSize, map.height * tileSize)
+    .setOrigin(0)
+    .setDepth(-2);
+  rt.beginDraw();
+  for (const p of pieces) rt.batchDrawFrame('edges', p.frame, p.x * tileSize, p.y * tileSize);
+  rt.endDraw();
+
+  for (const s of sparkles) {
+    const img = scene.add
+      .image((s.x + 0.5) * tileSize, (s.y + 0.5) * tileSize, 'edges', EDGE.sparkleSmall)
+      .setDepth(-1)
+      .setAlpha(0);
+    const wait = 600 + (hash(s.x, s.y) % 4000);
+    scene.tweens.add({
+      targets: img,
+      alpha: 1,
+      duration: 350,
+      yoyo: true,
+      hold: 250,
+      delay: wait,
+      repeat: -1,
+      repeatDelay: 2500 + (hash(s.y, s.x) % 3000),
+      onYoyo: () => img.setFrame(EDGE.sparkleBig),
+      onRepeat: () => img.setFrame(EDGE.sparkleSmall),
+    });
+  }
+}
