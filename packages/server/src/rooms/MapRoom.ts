@@ -86,6 +86,10 @@ import {
   TRADE_INVITE_MS,
   TRADE_RANGE,
   INTERACT_RANGE,
+  SLEEP_BONUS,
+  sleepProblem,
+  type SleepMessage,
+  type SleptMessage,
   START_GOLD,
   startItemsFor,
   ITEMS,
@@ -636,6 +640,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         MESSAGE.festivalEnter,
         (client, msg: unknown) => void this.handleFestivalEnter(client, msg),
       );
+      this.onLive(MESSAGE.sleep, (client, msg: unknown) => this.handleSleep(client, msg));
       this.onLive(MESSAGE.residents, (client) => {
         const sim = this.sims.get(client.sessionId);
         if (sim) this.sendResidents(sim);
@@ -818,7 +823,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const restored = fresh.energyDay < today;
       const energyMax = this.energyMax();
       player.energyMax = energyMax;
-      player.energy = restored ? energyMax : Math.max(0, Math.min(energyMax, fresh.energy));
+      // 침대에서 자고 받은 덤(SLEEP_BONUS)은 최대치를 넘어 남음
+      player.energy = restored
+        ? energyMax
+        : Math.max(0, Math.min(energyMax + SLEEP_BONUS, fresh.energy));
       player.water = Math.max(0, fresh.water);
       this.state.players.set(client.sessionId, player);
       const sim: Sim = {
@@ -2195,6 +2203,38 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         console.error('[feedback] save failed', err);
         this.notice(client, '의견을 저장하지 못했어요. 잠시 뒤에 다시 보내 주세요.', 'error');
       }
+    }
+
+    /**
+     * 침대에서 자기 (sleep.ts): 밤에 내 집 침대 가까이에서. 기력 가득 + SLEEP_BONUS,
+     * 내일 아침 회복을 미리 받은 것으로 (energyDay = 내일) → 하룻밤에 한 번
+     */
+    private handleSleep(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const player = this.state.players.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<SleepMessage>;
+      if (!sim || !player || !Number.isInteger(m.x) || !Number.isInteger(m.y)) return;
+      const bed = this.decor.get(tileKey(m.x!, m.y!));
+      const px = Math.floor(player.x / TILE_SIZE);
+      const py = Math.floor(player.y / TILE_SIZE);
+      const today = clock.today();
+      const problem = sleepProblem({
+        ownHouse: mapId === 'house' && sim.accountId === this.owner,
+        nearBed: bed?.kind === 'bed' && decorDistance(px, py, bed) <= INTERACT_RANGE,
+        hour: clock.time().hour,
+        slept: sim.energyDay > today,
+      });
+      if (problem) return this.notice(client, problem, 'error');
+      player.energy = player.energyMax + SLEEP_BONUS;
+      sim.energyDay = today + 1;
+      client.send(MESSAGE.sleep, { energy: player.energy } satisfies SleptMessage);
+      this.notice(
+        client,
+        `푹 잤어요! 기력이 가득 차고 +${SLEEP_BONUS} 더 (내일 아침 회복을 미리 받았어요)`,
+        'info',
+      );
+      // 위치·기력 바로 저장 (나갔다 들어와도 그대로)
+      void this.saveAll();
     }
 
     private notice(client: Client, text: string, kind: NoticeMessage['kind']) {
