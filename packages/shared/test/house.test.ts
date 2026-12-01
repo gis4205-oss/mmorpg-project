@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   FURNITURE,
+  decorDistance,
+  decorGrid,
+  decorKey,
+  decorTiles,
+  placeAnchor,
   decorAllowed,
   decorMapOf,
   furnitureStock,
@@ -59,5 +64,30 @@ describe('집 안 꾸미기', () => {
         )
           free++;
     expect(free).toBeGreaterThan(100);
+  });
+
+  it('여러 칸 가구: 차지하는 칸, 바라보는 쪽으로 뻗기, 거리, 충돌', () => {
+    expect(decorTiles({ x: 3, y: 4, kind: 'bed' })).toEqual([
+      [3, 4],
+      [4, 4],
+      [3, 5],
+      [4, 5],
+    ]);
+    expect(placeAnchor('bed', { x: 5, y: 5 }, 'down')).toEqual({ x: 5, y: 5 });
+    expect(placeAnchor('bed', { x: 5, y: 5 }, 'up')).toEqual({ x: 5, y: 4 });
+    expect(placeAnchor('rug', { x: 5, y: 5 }, 'left')).toEqual({ x: 3, y: 5 });
+    expect(placeAnchor('chair', { x: 5, y: 5 }, 'left')).toEqual({ x: 5, y: 5 });
+    // 왼쪽으로 뻗은 러그(3칸)도 가장 가까운 칸은 바로 앞
+    expect(decorDistance(6, 5, { x: 3, y: 5, kind: 'rug' })).toBe(1);
+    expect(decorDistance(9, 9, { x: 3, y: 5, kind: 'rug' })).toBe(4);
+    expect(decorKey({ x: 1, y: 2, kind: 'rug' })).toBe('1,2/u');
+    expect(decorKey({ x: 1, y: 2, kind: 'table' })).toBe('1,2');
+    const g = decorGrid(mapInfo('house').grid, [
+      { x: 2, y: 4, kind: 'bed', map: 'house' },
+      { x: 6, y: 6, kind: 'rug', map: 'house' },
+    ]);
+    const w = g.width;
+    expect([g.blocked[4 * w + 2], g.blocked[5 * w + 3]]).toEqual([1, 1]);
+    expect(g.blocked[6 * w + 7]).toBe(0); // 러그는 밟고 지나감
   });
 });

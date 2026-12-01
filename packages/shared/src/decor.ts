@@ -74,6 +74,59 @@ export function decorAllowed(kind: DecorKind, map: DecorMap): boolean {
 /** 꾸미기가 놓인 맵 (map이 없으면 농장: 집이 생기기 전 기록) */
 export const decorMapOf = (d: { map?: DecorMap }): DecorMap => d.map ?? 'farm';
 
+/** 차지하는 칸 [가로, 세로] (없으면 1칸). (x, y)는 왼쪽 위 칸 */
+export const DECOR_FOOT: Partial<Record<DecorKind, readonly [number, number]>> = {
+  bed: [2, 2],
+  table: [2, 1],
+  bookshelf: [2, 1],
+  sofa: [2, 1],
+  rug: [3, 2],
+};
+export const decorFoot = (kind: DecorKind): readonly [number, number] => DECOR_FOOT[kind] ?? [1, 1];
+
+/** 바닥에 깔려서 위에 다른 가구를 놓을 수 있는 것 (러그). 러그끼리는 겹치지 않음 */
+export const isUnderlay = (kind: DecorKind) => kind === 'rug';
+
+/** 룸·상태에서 꾸미기를 찾는 키: 왼쪽 위 칸 (러그는 위에 놓인 가구와 겹치지 않게 따로) */
+export const decorKey = (d: { x: number; y: number; kind: DecorKind }) =>
+  isUnderlay(d.kind) ? `${d.x},${d.y}/u` : tileKey(d.x, d.y);
+
+/** 꾸미기가 차지하는 칸들 */
+export function decorTiles(d: { x: number; y: number; kind: DecorKind }): [number, number][] {
+  const [w, h] = decorFoot(d.kind);
+  const out: [number, number][] = [];
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) out.push([d.x + i, d.y + j]);
+  return out;
+}
+
+/**
+ * 바라보는 칸(front)에 놓을 때 왼쪽 위 칸: 바라보는 쪽으로 뻗어 나감
+ * (위를 보면 위로, 왼쪽을 보면 왼쪽으로. 아래·오른쪽은 오른쪽 아래로)
+ */
+export function placeAnchor(
+  kind: DecorKind,
+  front: { x: number; y: number },
+  facing: 'down' | 'left' | 'right' | 'up',
+): { x: number; y: number } {
+  const [w, h] = decorFoot(kind);
+  return {
+    x: facing === 'left' ? front.x - w + 1 : front.x,
+    y: facing === 'up' ? front.y - h + 1 : front.y,
+  };
+}
+
+/** (px, py)에서 꾸미기의 가장 가까운 칸까지 (칸 수, 대각선도 1) */
+export function decorDistance(
+  px: number,
+  py: number,
+  d: { x: number; y: number; kind: DecorKind },
+) {
+  const [w, h] = decorFoot(d.kind);
+  const dx = px < d.x ? d.x - px : px > d.x + w - 1 ? px - (d.x + w - 1) : 0;
+  const dy = py < d.y ? d.y - py : py > d.y + h - 1 ? py - (d.y + h - 1) : 0;
+  return Math.max(dx, dy);
+}
+
 /** 보관 상자 칸 수 */
 export const CHEST_SIZE = 36;
 /** 농장에 놓을 수 있는 꾸미기 수 (DB·화면 부담 상한) */
@@ -154,12 +207,15 @@ export function placeProblem(c: PlaceContext): string | null {
   return null;
 }
 
-/** 맵 충돌 + 지나갈 수 없는 꾸미기 (농장 룸마다 따로) */
+/** 맵 충돌 + 지나갈 수 없는 꾸미기 (농장 룸마다 따로). 여러 칸 가구는 모든 칸이 막힘 */
 export function decorGrid(base: CollisionGrid, decor: Iterable<DecorRecord>): CollisionGrid {
   const blocked = base.blocked.slice();
   for (const d of decor) {
-    if (!DECOR_BLOCKS[d.kind] || tileBlocked(base, d.x, d.y)) continue;
-    blocked[d.y * base.width + d.x] = 1;
+    if (!DECOR_BLOCKS[d.kind]) continue;
+    for (const [x, y] of decorTiles(d)) {
+      if (tileBlocked(base, x, y)) continue;
+      blocked[y * base.width + x] = 1;
+    }
   }
   return { width: base.width, height: base.height, blocked };
 }

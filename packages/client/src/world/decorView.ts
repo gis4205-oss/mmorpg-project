@@ -1,13 +1,19 @@
-// 농장 꾸미기·집 안 가구 그리기: 울타리(옆 울타리와 이어짐)·돌길·화분·보관 상자·가구. 서버 상태(decor)를 그대로 따라 그림
+// 농장 꾸미기·집 안 가구 그리기: 울타리(옆 울타리와 이어짐)·돌길·화분·보관 상자·가구.
+// 서버 상태(decor)를 그대로 따라 그림. 가구는 여러 칸 (furniture.png, 아래 가운데 기준)
 import Phaser from 'phaser';
 import { pop } from './effects.ts';
 import { audio } from '../audio/engine.ts';
 import {
   DECOR_FLAT,
+  FURNITURE,
   TILE_SIZE,
+  decorFoot,
   decorGrid,
+  decorKey,
+  decorTiles,
   fenceMask,
   isDecorKind,
+  isUnderlay,
   tileKey,
   type CollisionGrid,
   type DecorKind,
@@ -21,22 +27,14 @@ export interface DecorState {
   kind: string;
 }
 
-// decor.png 프레임: 0~15 울타리(이어진 방향), 16 돌길, 17 화분, 18 상자
-const FRAME: Record<Exclude<DecorKind, 'fence'>, number> = {
+// decor.png 프레임: 0~15 울타리(이어진 방향), 16 돌길, 17 화분, 18 상자, 19~21 상인 꾸미기
+const FRAME: Partial<Record<DecorKind, number>> = {
   stone_path: 16,
   flower_pot: 17,
   chest: 18,
   lantern: 19,
   bench: 20,
   scarecrow: 21,
-  bed: 22,
-  table: 23,
-  chair: 24,
-  rug: 25,
-  bookshelf: 26,
-  sofa: 27,
-  floor_lamp: 28,
-  grandfather_clock: 29,
 };
 
 export class DecorView {
@@ -52,14 +50,26 @@ export class DecorView {
 
   set(d: DecorState) {
     if (!isDecorKind(d.kind)) return;
-    const key = tileKey(d.x, d.y);
+    const rec: DecorRecord = { x: d.x, y: d.y, kind: d.kind };
+    const key = decorKey(rec);
     this.items.get(key)?.img.destroy();
-    const cx = d.x * TILE_SIZE + TILE_SIZE / 2;
-    const cy = d.y * TILE_SIZE + TILE_SIZE / 2;
-    const img = this.scene.add.image(cx, cy, 'decor', 0);
-    // 돌길·러그는 바닥(작물 아래), 나머지는 캐릭터와 앞뒤로 겹침
-    img.setDepth(DECOR_FLAT.includes(d.kind) ? 0.25 : cy + 7);
-    this.items.set(key, { rec: { x: d.x, y: d.y, kind: d.kind }, img });
+    const [fw, fh] = decorFoot(d.kind);
+    const bottom = (d.y + fh) * TILE_SIZE;
+    const furniture = FURNITURE.indexOf(d.kind);
+    const img =
+      furniture >= 0
+        ? this.scene.add
+            .image((d.x + fw / 2) * TILE_SIZE, bottom, 'furniture', furniture)
+            .setOrigin(0.5, 1)
+        : this.scene.add.image(
+            d.x * TILE_SIZE + TILE_SIZE / 2,
+            d.y * TILE_SIZE + TILE_SIZE / 2,
+            'decor',
+            0,
+          );
+    // 돌길·러그는 바닥(작물 아래), 나머지는 아래쪽 끝 기준으로 캐릭터와 앞뒤로 겹침
+    img.setDepth(DECOR_FLAT.includes(d.kind) ? 0.25 : bottom - 1);
+    this.items.set(key, { rec, img });
     this.redraw(d.x, d.y);
     if (this.live) {
       pop(this.scene, img);
@@ -68,23 +78,37 @@ export class DecorView {
     this.onChange();
   }
 
-  remove(x: number, y: number) {
-    const key = tileKey(x, y);
+  remove(d: DecorState) {
+    if (!isDecorKind(d.kind)) return;
+    const key = decorKey({ x: d.x, y: d.y, kind: d.kind });
     const it = this.items.get(key);
     if (!it) return;
     it.img.destroy();
     this.items.delete(key);
-    this.redraw(x, y);
+    this.redraw(d.x, d.y);
     this.onChange();
   }
 
-  /** 이 종류의 꾸미기가 놓인 칸들 */
+  /** 이 종류의 꾸미기가 놓인 곳들 */
   ofKind(kind: DecorKind): DecorRecord[] {
     return [...this.items.values()].map((i) => i.rec).filter((r) => r.kind === kind);
   }
 
+  /** (x, y) 칸을 차지한 꾸미기: 위에 놓인 가구가 먼저, 없으면 러그 (서버 decorAt과 같음) */
   at(x: number, y: number): DecorKind | undefined {
-    return this.items.get(tileKey(x, y))?.rec.kind;
+    const covering = [...this.items.values()]
+      .map((i) => i.rec)
+      .filter((r) => decorTiles(r).some(([tx, ty]) => tx === x && ty === y));
+    return (covering.find((r) => !isUnderlay(r.kind)) ?? covering[0])?.kind;
+  }
+
+  /** 이 칸들 중 하나라도 같은 층(러그 / 그 밖)의 꾸미기가 있는지 (놓기 미리보기) */
+  occupied(tiles: [number, number][], underlay: boolean): boolean {
+    return [...this.items.values()].some(
+      ({ rec }) =>
+        isUnderlay(rec.kind) === underlay &&
+        decorTiles(rec).some(([x, y]) => tiles.some(([tx, ty]) => tx === x && ty === y)),
+    );
   }
 
   /** 맵 충돌 + 지나갈 수 없는 꾸미기 (서버와 같은 함수) */
@@ -101,7 +125,8 @@ export class DecorView {
 
   /** 이 칸과 옆 칸들의 울타리 모양 다시 */
   private redraw(x: number, y: number) {
-    const isFence = (fx: number, fy: number) => this.at(fx, fy) === 'fence';
+    const isFence = (fx: number, fy: number) =>
+      this.items.get(tileKey(fx, fy))?.rec.kind === 'fence';
     for (const [dx, dy] of [
       [0, 0],
       [0, -1],
@@ -112,7 +137,8 @@ export class DecorView {
       const it = this.items.get(tileKey(x + dx!, y + dy!));
       if (!it) continue;
       const { rec } = it;
-      it.img.setFrame(rec.kind === 'fence' ? fenceMask(isFence, rec.x, rec.y) : FRAME[rec.kind]);
+      if (rec.kind === 'fence') it.img.setFrame(fenceMask(isFence, rec.x, rec.y));
+      else if (FRAME[rec.kind] !== undefined) it.img.setFrame(FRAME[rec.kind]!);
     }
   }
 }

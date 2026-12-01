@@ -76,6 +76,8 @@ describe('집 안 꾸미기', () => {
       ['sickle', 1],
       ['bed', 2],
       ['rug', 1],
+      ['chair', 1],
+      ['table', 1],
       ['fence', 1],
     ] as const)
       inv = addItem(inv, id, q).inventory;
@@ -100,19 +102,32 @@ describe('집 안 꾸미기', () => {
 
     const s = await join(u.token, 'house', u.account.id);
     expect(state(s).decor.size).toBe(0);
+    // 침대는 2×2칸: (6,6)~(7,7)
     await tool(s, 'bed', 6, 6);
     expect(state(s).decor.get('6,6')?.kind).toBe('bed');
     expect(countItem(s.slots, 'bed')).toBe(1);
-    // 러그는 밟고 지나갈 수 있는 바닥 가구
+    // 침대의 다른 칸에 의자를 놓을 수 없음
+    await tool(s, 'chair', 7, 7);
+    expect(s.notices.at(-1)).toContain('이미');
+    // 러그(3×2)는 침대 밑에도 깔 수 있고, 러그 위에 식탁(2×1)을 놓을 수 있음
     await tool(s, 'rug', 5, 7);
-    expect(state(s).decor.get('5,7')?.kind).toBe('rug');
+    expect(state(s).decor.get('5,7/u')?.kind).toBe('rug');
+    await tool(s, 'table', 4, 8);
+    expect(state(s).decor.get('4,8')?.kind).toBe('table');
     // 울타리는 집 안에 못 놓음
     await tool(s, 'fence', 4, 6);
     expect(s.notices.at(-1)).toContain('집 밖');
     expect(state(s).decor.has('4,6')).toBe(false);
-    // 낫으로 거두면 가방으로
-    await tool(s, 'sickle', 5, 7);
-    expect(state(s).decor.has('5,7')).toBe(false);
+    // 낫: 침대는 어느 칸을 바라봐도 거둠, 식탁이 있는 칸은 식탁 먼저, 빈 러그 칸은 러그
+    await tool(s, 'sickle', 7, 6);
+    expect(state(s).decor.has('6,6')).toBe(false);
+    expect(countItem(s.slots, 'bed')).toBe(2);
+    await tool(s, 'bed', 6, 6);
+    await tool(s, 'sickle', 5, 8);
+    expect(state(s).decor.has('4,8')).toBe(false);
+    expect(state(s).decor.has('5,7/u')).toBe(true);
+    await tool(s, 'sickle', 5, 8);
+    expect(state(s).decor.has('5,7/u')).toBe(false);
     expect(countItem(s.slots, 'rug')).toBe(1);
     await s.room.leave();
     await wait(300);

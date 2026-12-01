@@ -13,6 +13,7 @@ import { buildProduceSheet } from './lib/produce.mjs';
 import { buildEdgeSheet, buildFxSheet, buildGlow } from './lib/mapArt.mjs';
 import { buildGiants, drawRareIcons } from './lib/spawnArt.mjs';
 import { buildCritters } from './lib/critterArt.mjs';
+import { BIG_FURNITURE } from './lib/furnitureArt.mjs';
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '../public/assets');
 const S = TILESET.size;
@@ -1160,7 +1161,7 @@ node(22, (p) => {
 // ── 꾸미기·보관 상자 ──
 // 그림: decor.png (16×16, 8열 × 3줄) 0~15 울타리 (이어진 방향: 위 1, 오른쪽 2, 아래 4, 왼쪽 8),
 // 16 돌길, 17 화분, 18 보관 상자. 아이콘: items.png 37 울타리, 38 돌길, 39 화분, 40 상자
-const decor = new Pixels(S * 8, S * 4);
+const decor = new Pixels(S * 8, S * 3);
 const decorAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -1267,7 +1268,7 @@ decorAt(21, scarecrowArt);
 itemIconAt(42, lanternArt);
 itemIconAt(43, benchArt);
 itemIconAt(44, scarecrowArt);
-// 집 안 가구 (잡화점): decor.png 22~29 / items.png 88~95
+// 집 안 가구 (잡화점) 가방 아이콘: items.png 88~95
 // 침대·식탁·의자·러그·책장·소파·스탠드·괘종시계 (모두 한 칸)
 const bedArt = (p) => {
   p.rect(2, 1, 12, 14, WOOD_D);
@@ -1351,9 +1352,9 @@ const clockArt = (p) => {
   p.rect(6, 10, 4, 4, '#4a4252');
   p.rect(7, 10, 2, 3, '#ffd24a');
 };
+// 가방 아이콘 (한 칸 그림). 집 안에 놓인 큰 그림은 furniture.png (lib/furnitureArt.mjs)
 [bedArt, tableArt, chairArt, rugArt, shelfArt, sofaArt, floorLampArt, clockArt].forEach(
   (art, i) => {
-    decorAt(22 + i, art);
     itemIconAt(88 + i, art);
   },
 );
@@ -1592,6 +1593,25 @@ writeFileSync(join(OUT, 'props.png'), props.toPng());
 writeFileSync(join(OUT, 'items.png'), items.toPng());
 writeFileSync(join(OUT, 'nodes.png'), nodes.toPng());
 writeFileSync(join(OUT, 'decor.png'), decor.toPng());
+// 집 안 가구 (여러 칸): 48 × 48 칸에 아래 가운데 맞춰 그림. 순서 = shared FURNITURE
+const FURN_ORDER = [
+  'bed',
+  'table',
+  'chair',
+  'rug',
+  'bookshelf',
+  'sofa',
+  'floor_lamp',
+  'grandfather_clock',
+];
+const furniture = new Pixels(48 * FURN_ORDER.length, 48);
+FURN_ORDER.forEach((kind, i) => {
+  const def = BIG_FURNITURE[kind];
+  const p = new Pixels(def.w, def.h);
+  def.draw(p);
+  furniture.blit(p, i * 48 + (48 - def.w) / 2, 48 - def.h);
+});
+writeFileSync(join(OUT, 'furniture.png'), furniture.toPng());
 console.log(
-  `tiles.png, player.png, crops.png (${crops.w}×${crops.h}), produce.png, edges.png, fx.png, glow.png, giants.png, critters.png, ui.png, emotes.png, props.png, items.png, nodes.png, decor.png → ${OUT}`,
+  `tiles.png, player.png, crops.png (${crops.w}×${crops.h}), produce.png, edges.png, fx.png, glow.png, giants.png, critters.png, ui.png, emotes.png, props.png, items.png, nodes.png, decor.png, furniture.png → ${OUT}`,
 );

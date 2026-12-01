@@ -226,7 +226,8 @@ model FarmDecor {
   /// 보관 상자 내용: [{ itemId, quantity } | null] (36칸)
   items       Json?
 
-  @@id([characterId, map, x, y])
+  /// 러그 위에 가구를 놓으면 같은 칸에 둘 (종류가 다름)
+  @@id([characterId, map, x, y, kind])
 }
 
 /// 플레이테스트 의견 (게임 안에서 보냄). 계정을 지워도 의견은 남도록 관계 없이 id·이름만 기록
