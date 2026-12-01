@@ -33,6 +33,8 @@ import {
   type AdminActionKind,
   type Weather,
   EVENT_LIMITS,
+  FESTIVAL_THEMES,
+  isFestivalActive,
   eventEffectText,
   isEventActive,
 } from '@mmo/shared';
@@ -43,6 +45,7 @@ import { banMessage } from './ban.ts';
 import type { Store } from '../store.ts';
 import type { TownBoard } from '../townBoard.ts';
 import type { EventBoard } from '../events.ts';
+import type { FestivalBoard } from '../festival.ts';
 import type { WorldClock } from '../worldClock.ts';
 import type { AdminHub } from './hub.ts';
 import { describeAction, type AdminRequest, type AdminService } from './service.ts';
@@ -61,6 +64,7 @@ export interface AdminHttpDeps {
   clock: WorldClock;
   board: TownBoard;
   events: EventBoard;
+  festival: FestivalBoard;
   version: string;
   cfAccess?: CfAccessConfig;
   /** 로그인 시도 제한 (게임 로그인과 같은 것) */
@@ -127,6 +131,8 @@ export const WEB_ACTIONS = [
   'project',
   'eventStart',
   'eventEnd',
+  'festivalStart',
+  'festivalEnd',
 ] as const;
 type WebAction = (typeof WEB_ACTIONS)[number];
 
@@ -224,6 +230,23 @@ export function parseWebRequest(raw: unknown): AdminRequest | string {
         endsAt: num(r.endsAt),
       };
     }
+    case 'festivalStart': {
+      if (!onlyKeys(r, ['name', 'theme', 'startsAt', 'endsAt'])) return bad;
+      const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : NaN);
+      if (typeof r.name !== 'string') return '축제 이름을 적어 주세요.';
+      if (typeof r.theme !== 'string' || !(r.theme in FESTIVAL_THEMES))
+        return '주제를 골라 주세요.';
+      return {
+        action: 'festivalStart',
+        name: r.name,
+        theme: r.theme as 'crop' | 'fish' | 'any',
+        startsAt: num(r.startsAt),
+        endsAt: num(r.endsAt),
+      };
+    }
+    case 'festivalEnd':
+      if (!onlyKeys(r, [])) return bad;
+      return { action: 'festivalEnd' };
     case 'eventEnd':
       if (!onlyKeys(r, ['id']) || typeof r.id !== 'string' || !/^[A-Za-z0-9-]{1,40}$/.test(r.id))
         return bad;
@@ -234,7 +257,7 @@ export function parseWebRequest(raw: unknown): AdminRequest | string {
 // ── /api/admin ────────────────────────────────────────
 
 export function adminRouter(deps: AdminHttpDeps) {
-  const { store, tokens, adminService, adminHub, clock, board, events } = deps;
+  const { store, tokens, adminService, adminHub, clock, board, events, festival } = deps;
   const router = express.Router();
 
   router.use((_req, res, next) => {
@@ -405,6 +428,29 @@ export function adminRouter(deps: AdminHttpDeps) {
       ),
       grades: GRADES.map((g) => ({ id: g, label: GRADE_LABEL[g], color: GRADE_COLOR[g] })),
       items: itemCatalog(),
+    });
+  });
+
+  router.get('/festival', async (_req, res) => {
+    await festival.ready;
+    const f = festival.current();
+    const m = festival.message();
+    res.json({
+      themes: FESTIVAL_THEMES,
+      festival: f
+        ? {
+            ...f,
+            status: f.settled
+              ? 'settled'
+              : f.startsAt > Date.now()
+                ? 'scheduled'
+                : isFestivalActive(f, Date.now())
+                  ? 'active'
+                  : 'ending',
+          }
+        : null,
+      top: m.top,
+      count: m.count,
     });
   });
 

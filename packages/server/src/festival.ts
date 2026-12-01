@@ -1,0 +1,205 @@
+// 마을 축제 보관 (shared/src/festival.ts): 서버 상태(ServerState 'festival')에 축제 하나와 출품을 저장.
+// 30초마다 시작·끝을 확인: 시작하면 알림, 끝나면 순위대로 편지로 상금을 보내고 1~3등을 알림
+import { randomUUID } from 'node:crypto';
+import {
+  FESTIVAL_THEMES,
+  MESSAGE,
+  cleanFestivalState,
+  festivalEnd,
+  festivalPrize,
+  festivalRanking,
+  isFestivalActive,
+  itemById,
+  type Festival,
+  type FestivalEntry,
+  type FestivalMessage,
+  type NoticeMessage,
+} from '@mmo/shared';
+import type { SocialHub } from './social.ts';
+import type { Store } from './store.ts';
+
+export const FESTIVAL_STATE_KEY = 'festival';
+/** 화면에 보여 줄 순위 수 */
+const TOP = 10;
+
+export class FestivalBoard {
+  readonly ready: Promise<void>;
+  private festival: Festival | null = null;
+  private entries: FestivalEntry[] = [];
+  private loaded = false;
+  /** 마지막으로 알린 상태 (시작·끝이 바뀌면 다시 알림) */
+  private lastActive = false;
+  private timer: ReturnType<typeof setInterval> | null = null;
+  /** 끝난 축제 정산 중 (두 번 하지 않게) */
+  private settling: Promise<void> | null = null;
+
+  constructor(
+    private store: Store,
+    private social: SocialHub,
+    private now: () => number = Date.now,
+  ) {
+    this.ready = store
+      .getServerState(FESTIVAL_STATE_KEY)
+      .then((raw) => {
+        const s = cleanFestivalState(raw);
+        this.festival = s.festival;
+        this.entries = s.entries;
+        this.lastActive = isFestivalActive(this.festival, this.now());
+        this.loaded = true;
+      })
+      .catch((err: unknown) => console.error('[festival] 불러오기 실패', err));
+  }
+
+  start() {
+    this.timer ??= setInterval(() => void this.check(), 30_000);
+    this.timer.unref?.();
+  }
+
+  current(): Festival | null {
+    return this.festival;
+  }
+
+  /** 지금 진행 중인 축제 (없으면 null) */
+  active(): Festival | null {
+    return isFestivalActive(this.festival, this.now()) ? this.festival : null;
+  }
+
+  /** 화면에 보낼 축제 상태 (mine = 이 캐릭터의 출품) */
+  message(characterId?: string): FestivalMessage {
+    const f = this.festival;
+    const now = this.now();
+    const ranking = festivalRanking(this.entries);
+    const mine = characterId ? ranking.findIndex((e) => e.characterId === characterId) : -1;
+    return {
+      festival:
+        f && !f.settled && festivalEnd(f) > now
+          ? {
+              name: f.name,
+              theme: f.theme,
+              startsAt: f.startsAt,
+              endsAt: festivalEnd(f),
+              active: isFestivalActive(f, now),
+            }
+          : null,
+      top: ranking.slice(0, TOP).map((e) => ({ name: e.name, itemId: e.itemId, score: e.score })),
+      count: ranking.length,
+      mine:
+        mine >= 0
+          ? { rank: mine + 1, itemId: ranking[mine]!.itemId, score: ranking[mine]!.score }
+          : null,
+    };
+  }
+
+  /** 새 축제 (진행 중이거나 예정된 축제가 있으면 거절) */
+  async create(f: Omit<Festival, 'id'>): Promise<Festival> {
+    if (!this.loaded) throw new Error('저장된 축제를 불러오지 못했어요');
+    const cur = this.festival;
+    if (cur && !cur.settled && festivalEnd(cur) > this.now())
+      throw new FestivalError('이미 진행 중이거나 예정된 축제가 있어요. 먼저 끝내 주세요.');
+    const next: Festival = { ...f, id: randomUUID().slice(0, 8) };
+    await this.save(next, []);
+    this.festival = next;
+    this.entries = [];
+    await this.check();
+    return next;
+  }
+
+  /** 일찍 끝냄 → 바로 정산 */
+  async end(): Promise<Festival | null> {
+    if (!this.loaded) throw new Error('저장된 축제를 불러오지 못했어요');
+    const cur = this.festival;
+    const now = this.now();
+    if (!cur || cur.settled || festivalEnd(cur) <= now) return null;
+    const ended = { ...cur, endedAt: now };
+    await this.save(ended, this.entries);
+    this.festival = ended;
+    await this.check();
+    return ended;
+  }
+
+  /**
+   * 출품 (진행 중일 때만). 이미 냈으면 점수가 더 높을 때만 바꿈.
+   * 가방에서 빼는 것은 부르는 쪽(MapRoom)이 성공한 뒤에 함
+   */
+  async enter(
+    e: Omit<FestivalEntry, 'at'>,
+  ): Promise<{ ok: true; rank: number } | { ok: false; reason: string }> {
+    const f = this.active();
+    if (!f) return { ok: false, reason: '지금은 축제 기간이 아니에요.' };
+    const old = this.entries.find((x) => x.characterId === e.characterId);
+    if (old && old.score >= e.score)
+      return {
+        ok: false,
+        reason: `이미 낸 ${itemById(old.itemId)?.name ?? old.itemId}(${old.score}점)보다 점수가 높아야 바꿀 수 있어요.`,
+      };
+    const next = [
+      ...this.entries.filter((x) => x.characterId !== e.characterId),
+      { ...e, at: this.now() },
+    ];
+    await this.save(f, next);
+    this.entries = next;
+    const rank = festivalRanking(next).findIndex((x) => x.characterId === e.characterId) + 1;
+    this.social.broadcast(MESSAGE.festival, this.message());
+    return { ok: true, rank };
+  }
+
+  private save(festival: Festival | null, entries: FestivalEntry[]) {
+    return this.store.setServerState(FESTIVAL_STATE_KEY, { festival, entries });
+  }
+
+  /** 시작·끝 확인: 시작하면 알림, 끝났으면 정산 (한 번만) */
+  async check() {
+    const f = this.festival;
+    const now = this.now();
+    const active = isFestivalActive(f, now);
+    if (active !== this.lastActive) {
+      this.lastActive = active;
+      if (active && f)
+        this.social.broadcast(MESSAGE.notice, {
+          text: `✿ 마을 축제 "${f.name}" 시작! 주제: ${FESTIVAL_THEMES[f.theme]}. 마을 게시판에서 출품하세요`,
+          kind: 'town',
+        } satisfies NoticeMessage);
+      this.social.broadcast(MESSAGE.festival, this.message());
+    }
+    if (f && !f.settled && festivalEnd(f) <= now) {
+      this.settling ??= this.settle(f).finally(() => (this.settling = null));
+      await this.settling;
+    }
+  }
+
+  /** 끝난 축제: 순위대로 상금 편지, 1~3등 알림, 정산 표시 */
+  private async settle(f: Festival) {
+    const ranking = festivalRanking(this.entries);
+    // 먼저 정산했다고 저장 (중간에 서버가 꺼져도 두 번 보내지 않게. 못 보낸 편지는 로그로)
+    const settled = { ...f, settled: true };
+    await this.save(settled, this.entries);
+    this.festival = settled;
+    for (const [i, e] of ranking.entries()) {
+      const gold = festivalPrize(i);
+      const place = i < 3 ? `${i + 1}등! 상금과 ` : '';
+      await this.store
+        .sendSystemMail({
+          toCharacterId: e.characterId,
+          fromCharacterId: 'system',
+          fromName: '마을 축제',
+          text: `"${f.name}"에 참가해 줘서 고마워요. ${place}참가상을 보내요. (${i + 1}등 / ${ranking.length}명, ${itemById(e.itemId)?.name ?? e.itemId} ${e.score}점)`,
+          quantity: 0,
+          gold,
+        })
+        .catch((err: unknown) => console.error(`[festival] ${e.name} 상금 편지 실패`, err));
+    }
+    const podium = ranking
+      .slice(0, 3)
+      .map((e, i) => `${i + 1}등 ${e.name}(${itemById(e.itemId)?.name ?? e.itemId})`)
+      .join(' · ');
+    this.social.broadcast(MESSAGE.notice, {
+      text: ranking.length
+        ? `✿ 마을 축제 "${f.name}" 끝! ${podium}. 참가자 모두에게 편지로 상을 보냈어요`
+        : `✿ 마을 축제 "${f.name}"이(가) 끝났어요.`,
+      kind: 'town',
+    } satisfies NoticeMessage);
+    this.social.broadcast(MESSAGE.festival, this.message());
+  }
+}
+
+export class FestivalError extends Error {}

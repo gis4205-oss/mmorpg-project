@@ -8,6 +8,11 @@ import {
   countItem,
   SKILL_NAMES,
   type RequestsMessage,
+  type FestivalMessage,
+  FESTIVAL_THEMES,
+  FESTIVAL_PRIZES,
+  FESTIVAL_PARTICIPATION,
+  festivalScore,
   remainText,
   type Skill,
   type ProjectsMessage,
@@ -17,13 +22,14 @@ import { itemIcon, type InventoryUI } from './inventory.ts';
 import { tabBar } from './tabs.ts';
 import { isTouchDevice } from './touch.ts';
 
-type BoardTab = 'projects' | 'requests';
+type BoardTab = 'projects' | 'requests' | 'festival';
 import './board.css';
 
 export class BoardPanel {
   private root: HTMLElement;
   private data: ProjectsMessage | null = null;
   private requests: RequestsMessage | null = null;
+  private festival: FestivalMessage | null = null;
   private tab: BoardTab = 'requests';
   open = false;
 
@@ -33,6 +39,8 @@ export class BoardPanel {
     private turnIn: (index: number, day: number) => void,
     /** 새 부탁 목록 요청 (오전 6시가 지나면) */
     private reloadRequests: () => void = () => {},
+    /** 축제 출품 (가방 칸) */
+    private enterFestival: (slot: number) => void = () => {},
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel board-panel';
@@ -63,6 +71,13 @@ export class BoardPanel {
 
   set(data: ProjectsMessage) {
     this.data = data;
+    if (this.open) this.render();
+  }
+
+  setFestival(data: FestivalMessage) {
+    this.festival = data;
+    // 축제가 열리면 축제 탭부터
+    if (!data.festival && this.tab === 'festival') this.tab = 'requests';
     if (this.open) this.render();
   }
 
@@ -104,6 +119,7 @@ export class BoardPanel {
     r.append(
       tabBar<BoardTab>(
         [
+          ...(this.festival?.festival ? [{ id: 'festival' as BoardTab, label: '✿ 축제' }] : []),
           { id: 'requests', label: left ? `오늘의 부탁 (${left})` : '오늘의 부탁' },
           { id: 'projects', label: '마을 의뢰' },
         ],
@@ -115,6 +131,7 @@ export class BoardPanel {
       ),
     );
     if (this.tab === 'requests') return this.renderRequests();
+    if (this.tab === 'festival') return this.renderFestival();
 
     const d = this.data;
     if (!d) {
@@ -144,6 +161,83 @@ export class BoardPanel {
         el.textContent = `${p.name}: ${p.goals.map((g) => `${g.label} ${g.amount}`).join(', ')}`;
         r.append(el);
       }
+    }
+  }
+
+  /** 축제: 주제·남은 시간, 내 출품, 순위 10위, 가방에서 낼 수 있는 것 (점수 = 판매가) */
+  private renderFestival() {
+    const r = this.root;
+    const m = this.festival;
+    const f = m?.festival;
+    if (!m || !f) {
+      r.append(note('지금은 축제가 없어요.'));
+      return;
+    }
+    const now = Date.now();
+    r.append(
+      note(
+        f.active
+          ? `"${f.name}" · 주제: ${FESTIVAL_THEMES[f.theme]} · 남은 ${remainText(f.endsAt - now)}`
+          : `"${f.name}" · 주제: ${FESTIVAL_THEMES[f.theme]} · 시작까지 ${remainText(f.startsAt - now)}`,
+      ),
+    );
+    r.append(
+      note(
+        `가장 좋은 것 하나를 내요 (점수 = 판매가). 1·2·3등 ${FESTIVAL_PRIZES.map((g) => `${g.toLocaleString()}G`).join('·')}, 참가자 모두 ${FESTIVAL_PARTICIPATION}G (끝나면 편지로)`,
+      ),
+    );
+    if (m.mine)
+      r.append(
+        note(
+          `내 출품: ${itemById(m.mine.itemId)?.name ?? m.mine.itemId} ${m.mine.score}점 · 지금 ${m.mine.rank}등 / ${m.count}명`,
+        ),
+      );
+    r.append(section(`순위 (참가 ${m.count}명)`));
+    if (!m.top.length) r.append(note('아직 아무도 내지 않았어요. 첫 출품자가 되어 보세요!'));
+    else {
+      const ol = document.createElement('ol');
+      ol.className = 'board-ranking';
+      for (const e of m.top) {
+        const li = document.createElement('li');
+        li.textContent = `${e.name} — ${itemById(e.itemId)?.name ?? e.itemId} ${e.score}점`;
+        ol.append(li);
+      }
+      r.append(ol);
+    }
+    if (!f.active) return;
+    r.append(
+      section(
+        m.mine ? '더 좋은 것으로 바꾸기 (먼저 낸 것은 돌려받지 못해요)' : '출품하기 (가방에서)',
+      ),
+    );
+    const best = m.mine?.score ?? 0;
+    const choices = this.inv.slots
+      .map((s, i) => ({ s, i, score: s ? festivalScore(s.itemId, f.theme) : 0 }))
+      .filter((x) => x.s && x.score > best)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 8);
+    if (!choices.length)
+      r.append(
+        note(
+          m.mine
+            ? '지금 낸 것보다 좋은 물건이 가방에 없어요.'
+            : '주제에 맞는 물건이 가방에 없어요.',
+        ),
+      );
+    for (const { s, i, score } of choices) {
+      const row = document.createElement('div');
+      row.className = 'trade-row';
+      const label = document.createElement('span');
+      label.className = 'trade-name';
+      label.textContent = itemById(s!.itemId)?.name ?? s!.itemId;
+      const price = document.createElement('span');
+      price.className = 'trade-price';
+      price.textContent = `${score}점`;
+      const acts = document.createElement('span');
+      acts.className = 'trade-actions';
+      acts.append(button('출품', () => this.enterFestival(i)));
+      row.append(itemIcon(s!.itemId), label, price, acts);
+      r.append(row);
     }
   }
 

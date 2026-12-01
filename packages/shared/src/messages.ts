@@ -60,6 +60,12 @@ export const MESSAGE = {
   outfitBuy: 'outfitBuy',
   /** C→S: 옷장에서 골라 입기 (OutfitWearMessage) */
   outfitWear: 'outfitWear',
+  // ── 마을 축제 (festival.ts, docs/GAME_DATA.md 20장) ──
+  /** 양방향: C→S 축제 요청(내용 없음), S→C FestivalMessage (시작·끝·출품마다) */
+  festival: 'festival',
+  /** C→S: 게시판에서 출품 (FestivalEnterMessage) */
+  festivalEnter: 'festivalEnter',
+
   // ── 주민과 친해지기 (residents.ts, docs/GAME_DATA.md 19장) ──
   /** 양방향: C→S 주민 친밀도 요청(내용 없음), S→C ResidentsMessage */
   residents: 'residents',
@@ -283,6 +289,25 @@ export interface WardrobeMessage {
   owned: string[];
   /** 지금 입은 옷 (encodeOutfit) */
   outfit: string;
+}
+
+/** 마을 축제 (예정·진행 중이 없으면 festival null), 순위 10위까지, 내 출품 */
+export interface FestivalMessage {
+  festival: {
+    name: string;
+    theme: 'crop' | 'fish' | 'any';
+    startsAt: number;
+    endsAt: number;
+    active: boolean;
+  } | null;
+  top: { name: string; itemId: string; score: number }[];
+  count: number;
+  mine: { rank: number; itemId: string; score: number } | null;
+}
+
+export interface FestivalEnterMessage {
+  req: string;
+  slot: number;
 }
 
 /** 내 주민 친밀도 (주민 id → 친밀도·마지막으로 말 건 날·받은 선물 수) */
