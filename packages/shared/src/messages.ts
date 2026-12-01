@@ -66,6 +66,10 @@ export const MESSAGE = {
   /** C→S: 게시판에서 출품 (FestivalEnterMessage) */
   festivalEnter: 'festivalEnter',
 
+  // ── 침대에서 자기 (sleep.ts, docs/GAME_DATA.md 22장) ──
+  /** 양방향: C→S 침대에서 자기 (SleepMessage), S→C 잔 결과 (SleptMessage) */
+  sleep: 'sleep',
+
   // ── 주민과 친해지기 (residents.ts, docs/GAME_DATA.md 19장) ──
   /** 양방향: C→S 주민 친밀도 요청(내용 없음), S→C ResidentsMessage */
   residents: 'residents',
@@ -308,6 +312,17 @@ export interface FestivalMessage {
 export interface FestivalEnterMessage {
   req: string;
   slot: number;
+}
+
+/** 침대에서 자기: 침대가 놓인 왼쪽 위 칸 */
+export interface SleepMessage {
+  x: number;
+  y: number;
+}
+
+/** 잔 결과 (화면이 어두워졌다 밝아짐) */
+export interface SleptMessage {
+  energy: number;
 }
 
 /** 내 주민 친밀도 (주민 id → 친밀도·마지막으로 말 건 날·받은 선물 수) */

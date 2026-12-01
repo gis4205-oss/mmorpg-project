@@ -8,6 +8,7 @@ import {
   type DecorKind,
   isUnderlay,
   isWallDecor,
+  type SleepMessage,
   decorLayerAt,
   decorDistance,
   decorFoot,
@@ -255,6 +256,7 @@ export class WorldScene extends Phaser.Scene {
   private decorView!: DecorView;
   private grid!: CollisionGrid;
   private chestHint!: Phaser.GameObjects.Text;
+  private bedHint!: Phaser.GameObjects.Text;
   private spawnHint!: Phaser.GameObjects.Text;
   /** 지금 낚시 중 (입질 기다림 → 미니게임 → 서버 판정) */
   private fishing: {
@@ -671,6 +673,7 @@ export class WorldScene extends Phaser.Scene {
     $.onRemove('spawns', (_s: SpawnState, id: string) => this.spawnView.remove(id));
     room.onMessage(MESSAGE.spawnPicked, (m: SpawnPickedMessage) => this.spawnView.markPicked(m.id));
     room.onMessage(MESSAGE.chest, (m: ChestMessage) => this.chest.set(m));
+    room.onMessage(MESSAGE.sleep, () => this.sleepFade());
     room.onMessage(MESSAGE.mail, (m: MailMessage) => {
       if (m.letters) this.mail.set(m.letters);
       if (m.sent) this.mail.sent();
@@ -1046,6 +1049,7 @@ export class WorldScene extends Phaser.Scene {
       this.spots.push({ mode: 'bin', ...bin, hint: this.hint(c.x, c.y - 10) });
     }
     this.chestHint = this.hint(0, 0);
+    this.bedHint = this.hint(0, 0).setText('E 자기');
     this.spawnHint = this.nameLabel('', '#ffe38a').setDepth(100001).setVisible(false);
     // 맵 가장자리 나가는 곳: "← 농장" (어디로 가는지)
     const W = this.info.grid.width * TILE_SIZE;
@@ -1087,6 +1091,29 @@ export class WorldScene extends Phaser.Scene {
     );
   }
 
+  /** 내 집에서 바로 옆(1칸)의 침대: 바라보는 침대가 먼저 */
+  private nearBed() {
+    if (this.mapId !== 'house' || this.owner) return undefined;
+    const beds = this.decorView.ofKind('bed');
+    const front = this.facingTile();
+    const me = this.myTile();
+    return (
+      beds.find((b) => decorDistance(front.x, front.y, b) === 0) ??
+      beds.find((b) => decorDistance(me.x, me.y, b) <= 1)
+    );
+  }
+
+  /** 잠: 화면 전체(밤 불빛·UI 포함)가 어두워졌다가 밝아짐 */
+  private sleepFade() {
+    const veil = document.createElement('div');
+    veil.className = 'sleep-veil';
+    veil.textContent = 'Z z z';
+    document.body.append(veil);
+    requestAnimationFrame(() => veil.classList.add('on'));
+    window.setTimeout(() => veil.classList.remove('on'), 1500);
+    window.setTimeout(() => veil.remove(), 2400);
+  }
+
   /** 내 농장에서 바라보는(없으면 바로 옆) 보관 상자 */
   private nearChest() {
     if (!isOwnedMap(this.mapId) || this.owner) return undefined;
@@ -1109,6 +1136,12 @@ export class WorldScene extends Phaser.Scene {
     const chest = this.nearChest();
     if (chest && this.room) {
       this.room.send(MESSAGE.chestOpen, { x: chest.x, y: chest.y });
+      return;
+    }
+    // 내 집 침대: 자기 (밤인지·오늘 잤는지는 서버가 알려 줌)
+    const bed = this.nearBed();
+    if (bed && this.room) {
+      this.room.send(MESSAGE.sleep, { x: bed.x, y: bed.y } satisfies SleepMessage);
       return;
     }
     const spot = this.nearSpot();
@@ -1137,8 +1170,11 @@ export class WorldScene extends Phaser.Scene {
       !!this.chest.at ||
       this.mail.open;
     const chest = this.ready ? this.nearChest() : undefined;
-    for (const p of this.spots) p.hint.setVisible(p === near && !busy && !chest);
+    const bed = this.ready && !chest ? this.nearBed() : undefined;
+    for (const p of this.spots) p.hint.setVisible(p === near && !busy && !chest && !bed);
     this.chestHint.setVisible(!!chest && !busy);
+    this.bedHint.setVisible(!!bed && !busy);
+    if (bed) this.bedHint.setPosition((bed.x + 1) * TILE_SIZE, bed.y * TILE_SIZE - 10);
     // 손이 닿는 땅 파기 자리·반짝이는 자리·동물·큰 나무: "Space 다람쥐"
     const me = this.myTile();
     const sp = this.ready && !busy && !near && !chest ? this.spawnView.target(me.x, me.y) : null;

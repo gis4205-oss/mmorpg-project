@@ -230,7 +230,7 @@ export class InventoryUI {
   private renderStatus() {
     const s = this.selectedItem();
     const def = itemById(s?.itemId);
-    const pct = Math.round((this.energy / this.energyMax) * 100);
+    const pct = Math.min(100, Math.round((this.energy / this.energyMax) * 100));
     this.status.innerHTML = '';
     const gold = document.createElement('span');
     gold.className = 'inv-gold';
@@ -240,7 +240,16 @@ export class InventoryUI {
     energy.title = `기력 ${this.energy}/${this.energyMax}`;
     const fill = document.createElement('i');
     fill.style.width = `${pct}%`;
-    fill.dataset.level = this.energy > 30 ? 'ok' : this.energy > 0 ? 'low' : 'empty';
+    // 침대에서 자고 최대치를 넘은 기력은 빛나는 색
+    fill.dataset.level =
+      this.energy > this.energyMax
+        ? 'rested'
+        : this.energy > 30
+          ? 'ok'
+          : this.energy > 0
+            ? 'low'
+            : 'empty';
+    if (this.energy > this.energyMax) energy.title += ` (푹 자서 +${this.energy - this.energyMax})`;
     energy.append(fill);
     const label = document.createElement('span');
     label.className = 'inv-label';
