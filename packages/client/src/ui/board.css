@@ -201,3 +201,29 @@
 .request-row.done {
   opacity: 0.55;
 }
+
+/* 집 방명록 (우편함 모양을 같이 씀) */
+.guestbook-likes {
+  font-size: 18px;
+  font-weight: 700;
+  color: #d95b4b;
+  margin: 2px 0 6px;
+}
+
+.guestbook-like {
+  width: 100%;
+  margin-bottom: 6px;
+}
+
+.guestbook-like.on {
+  background: #ffd6dc;
+}
+
+.guestbook-form input {
+  flex: 1;
+  min-width: 0;
+}
+
+.guestbook-form {
+  margin-bottom: 6px;
+}

@@ -686,6 +686,9 @@ function house() {
   // 아래 가운데 문 (밟으면 농장으로)
   m.clearDecor(9, 11);
   m.g(9, 11, T.DOORMAT);
+  // 문 옆 방명록 받침대: 손님이 ♥·한마디를 남기는 곳 (E)
+  m.d(11, 10, T.GUESTBOOK);
+  m.point('guestbook', 11, 10);
   m.spawn(9, 9);
   m.portal('to_farm', 9, 11, 1, 1, 'farm', 9, 8);
   return m;

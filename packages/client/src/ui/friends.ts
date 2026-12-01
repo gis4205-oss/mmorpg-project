@@ -1,4 +1,4 @@
-// 친구 창 (HTML, F키): 이름으로 추가, 목록(접속 여부·있는 곳), 귓속말·농장 방문·삭제
+// 친구 창 (HTML, F키): 이름으로 추가, 목록(접속 여부·있는 곳), 귓속말·농장 방문·집 구경·삭제
 import { NAME_MAX_LENGTH, type FriendInfo } from '@mmo/shared';
 
 export interface FriendActions {
@@ -6,7 +6,7 @@ export interface FriendActions {
   add(name: string): void;
   remove(characterId: string): void;
   whisper(name: string): void;
-  visit(friend: FriendInfo): void;
+  visit(friend: FriendInfo, map: 'farm' | 'house'): void;
 }
 
 export class FriendsUI {
@@ -77,7 +77,8 @@ export class FriendsUI {
 
     const help = document.createElement('div');
     help.className = 'friends-help';
-    help.textContent = '내가 친구로 추가한 사람은 내 농장에 놀러 와서 물을 줄 수 있어요.';
+    help.textContent =
+      '내가 친구로 추가한 사람은 내 농장에 놀러 와 물을 주고, 내 집을 구경하며 방명록에 ♥와 한마디를 남길 수 있어요.';
     r.append(head, form, help);
 
     if (this.list.length === 0) {
@@ -102,7 +103,11 @@ export class FriendsUI {
       const acts = document.createElement('div');
       acts.className = 'friend-actions';
       if (f.online) acts.append(btn('귓속말', () => this.actions.whisper(f.name)));
-      if (f.addedMe) acts.append(btn('농장 방문', () => this.actions.visit(f)));
+      if (f.addedMe)
+        acts.append(
+          btn('농장 방문', () => this.actions.visit(f, 'farm')),
+          btn('집 구경', () => this.actions.visit(f, 'house')),
+        );
       if (!f.added) acts.append(btn('친구 추가', () => this.actions.add(f.name)));
       else acts.append(btn('삭제', () => this.actions.remove(f.characterId)));
       row.append(name, sub, acts);

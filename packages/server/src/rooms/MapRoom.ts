@@ -26,6 +26,16 @@ import {
   type MailDeleteMessage,
   type MailInfo,
   type MailLimiter,
+  type GuestNoteLimiter,
+  type GuestbookMessage,
+  type GuestEraseMessage,
+  type GuestLikeMessage,
+  type GuestNoteMessage,
+  GUEST_NOTICE_GAP_MS,
+  cleanGuestNote,
+  countLikes,
+  guestProblem,
+  guestbookView,
   type MailMessage,
   type MailSendMessage,
   type MailboxMessage,
@@ -401,6 +411,8 @@ export interface ServerContext {
   version: string;
   /** 편지 보내기 제한 (계정별) */
   mail: MailLimiter;
+  /** 집 방명록 한마디 간격 */
+  guestNote: GuestNoteLimiter;
   /** 운영자 도구: 접속 중인 사람에게 할 일을 받는 곳 */
   admin: AdminHub;
   adminService: AdminService;
@@ -532,6 +544,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     private sims = new Map<string, Sim>();
     // 농장
     private owner: string | null = null;
+    /** 주인 캐릭터 id (농장·집을 불러온 뒤) */
+    private ownerCharacterId: string | null = null;
+    /** 집 방명록: 손님 캐릭터 id → 주인에게 마지막으로 알린 때 */
+    private guestNoticeAt = new Map<string, number>();
     private farm = new Map<string, FarmTileRecord>();
     /** 꾸미기·상자 (농장 룸이 원본. 주인이 바꾸면 주인 경제와 같이 저장) */
     private decor = new Map<string, DecorRecord>();
@@ -641,6 +657,21 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         (client, msg: unknown) => void this.handleFestivalEnter(client, msg),
       );
       this.onLive(MESSAGE.sleep, (client, msg: unknown) => this.handleSleep(client, msg));
+      if (mapId === 'house') {
+        this.onLive(MESSAGE.guestbook, (client) => void this.sendGuestbook(client));
+        this.onLive(
+          MESSAGE.guestLike,
+          (client, msg: unknown) => void this.handleGuest(client, msg, 'like'),
+        );
+        this.onLive(
+          MESSAGE.guestNote,
+          (client, msg: unknown) => void this.handleGuest(client, msg, 'note'),
+        );
+        this.onLive(
+          MESSAGE.guestErase,
+          (client, msg: unknown) => void this.handleGuestErase(client, msg),
+        );
+      }
       this.onLive(MESSAGE.residents, (client) => {
         const sim = this.sims.get(client.sessionId);
         if (sim) this.sendResidents(sim);
@@ -998,6 +1029,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const today = clock.today();
       const ownerChar = await ctx.store.findCharacterByAccount(owner);
       this.state.ownerName = ownerChar?.name ?? '';
+      this.ownerCharacterId = ownerChar?.id ?? null;
       if (ownerChar) {
         const eco = await ctx.store.loadEconomy(ownerChar.id);
         this.state.farmLevel = eco.farmLevel;
@@ -2235,6 +2267,90 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       );
       // 위치·기력 바로 저장 (나갔다 들어와도 그대로)
       void this.saveAll();
+    }
+
+    // ── 집 구경 방명록 (houseVisit.ts) ─────────────────────
+
+    private async guestbookMessage(): Promise<GuestbookMessage | null> {
+      await this.farmReady;
+      if (!this.ownerCharacterId) return null;
+      const all = await ctx.store.listHouseGuests(this.ownerCharacterId);
+      return {
+        ownerName: this.state.ownerName,
+        likes: countLikes(all),
+        entries: guestbookView(all),
+      };
+    }
+
+    private async sendGuestbook(client: Client) {
+      const m = await this.guestbookMessage();
+      if (m) client.send(MESSAGE.guestbook, m);
+    }
+
+    /** 바뀐 방명록을 집 안 모두에게 */
+    private async broadcastGuestbook() {
+      const m = await this.guestbookMessage();
+      if (m) this.broadcast(MESSAGE.guestbook, m);
+    }
+
+    /** 손님이 ♥를 누르거나 한마디를 남김 (한 손님에 한 줄) */
+    private async handleGuest(client: Client, msg: unknown, what: 'like' | 'note') {
+      const sim = this.sims.get(client.sessionId);
+      if (!sim) return;
+      await this.farmReady;
+      const problem = guestProblem({
+        inHouse: mapId === 'house' && !!this.ownerCharacterId,
+        isOwner: sim.accountId === this.owner,
+      });
+      if (problem) return this.notice(client, problem, 'error');
+      const m = (msg ?? {}) as Partial<GuestLikeMessage & GuestNoteMessage>;
+      let change: { liked?: boolean; note?: string };
+      if (what === 'like') {
+        if (typeof m.liked !== 'boolean') return;
+        change = { liked: m.liked };
+      } else {
+        if (typeof m.text !== 'string') return;
+        if (sim.mutedUntil > Date.now())
+          return this.notice(client, '채팅 금지 중에는 방명록을 쓸 수 없어요.', 'error');
+        const wait = ctx.guestNote.check(sim.accountId, Date.now());
+        if (wait) return this.notice(client, wait, 'error');
+        change = { note: cleanGuestNote(m.text) };
+      }
+      try {
+        await ctx.store.saveHouseGuest(this.ownerCharacterId!, sim.characterId, change);
+      } catch (err) {
+        console.error('[house] 방명록 저장 실패', err);
+        return this.notice(client, '방명록을 남기지 못했어요. 잠시 뒤 다시 해 주세요.', 'error');
+      }
+      await this.broadcastGuestbook();
+      if (change.liked === false || change.note === '') return;
+      this.notice(
+        client,
+        what === 'like' ? '♥를 남겼어요!' : '방명록에 한마디를 남겼어요!',
+        'info',
+      );
+      // 주인에게 알림 (같은 손님은 1분에 한 번)
+      const now = Date.now();
+      if (now - (this.guestNoticeAt.get(sim.characterId) ?? 0) < GUEST_NOTICE_GAP_MS) return;
+      this.guestNoticeAt.set(sim.characterId, now);
+      ctx.social.notice(
+        this.ownerCharacterId!,
+        what === 'like'
+          ? `${sim.name}님이 내 집에 ♥를 남겼어요.`
+          : `${sim.name}님이 내 집 방명록에 한마디를 남겼어요.`,
+      );
+    }
+
+    /** 집 주인이 방명록 한 줄 지우기 */
+    private async handleGuestErase(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<GuestEraseMessage>;
+      if (!sim || typeof m.characterId !== 'string') return;
+      await this.farmReady;
+      if (sim.accountId !== this.owner || !this.ownerCharacterId)
+        return this.notice(client, '내 집 방명록만 지울 수 있어요.', 'error');
+      await ctx.store.deleteHouseGuest(this.ownerCharacterId, m.characterId);
+      await this.broadcastGuestbook();
     }
 
     private notice(client: Client, text: string, kind: NoticeMessage['kind']) {

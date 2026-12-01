@@ -22,6 +22,7 @@ import { WorldClock } from './worldClock.ts';
 import {
   FeedbackLimiter,
   MailLimiter,
+  GuestNoteLimiter,
   TOWN_PROJECTS,
   scaleProjects,
   type WelcomeMessage,
@@ -104,6 +105,7 @@ export function createGameServer(options: AppOptions) {
     adminService,
     feedback: new FeedbackLimiter(),
     mail: new MailLimiter(),
+    guestNote: new GuestNoteLimiter(),
     mailClaims: new Set<number>(),
     version: options.version ?? 'dev',
   };

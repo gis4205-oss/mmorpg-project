@@ -30,8 +30,8 @@ export interface SocialHost {
   bubble(session: string, text: string): void;
   /** 머리 위 이모트 */
   emote(session: string, id: EmoteId): void;
-  /** 친구 농장으로 이동 */
-  visitFarm(friend: FriendInfo): void;
+  /** 친구 농장·집으로 이동 */
+  visitFarm(friend: FriendInfo, map: 'farm' | 'house'): void;
   /** 내 가방·골드·고른 툴바 칸 */
   mine(): { slots: (Slot | null)[]; gold: number; selected: number };
   /** /time 같은 개발 명령 */
@@ -62,9 +62,9 @@ export class SocialUI {
       add: (name) => this.send(MESSAGE.friendAdd, { name }),
       remove: (characterId) => this.send(MESSAGE.friendRemove, { characterId }),
       whisper: (name) => this.chat.startWhisper(name),
-      visit: (f) => {
+      visit: (f, map) => {
         this.friends.close();
-        this.host?.visitFarm(f);
+        this.host?.visitFarm(f, map);
       },
     });
     this.exchange = new ExchangeUI({

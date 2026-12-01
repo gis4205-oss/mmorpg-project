@@ -5,6 +5,7 @@ import type { ChatChannel, EmoteId, TradeOffer } from './social.ts';
 import type { SkillXp } from './skills.ts';
 import type { BagState } from './bag.ts';
 import type { FeedbackKind } from './feedback.ts';
+import type { GuestbookEntry } from './houseVisit.ts';
 
 /**
  * 메시지 이름.
@@ -69,6 +70,16 @@ export const MESSAGE = {
   // ── 침대에서 자기 (sleep.ts, docs/GAME_DATA.md 22장) ──
   /** 양방향: C→S 침대에서 자기 (SleepMessage), S→C 잔 결과 (SleptMessage) */
   sleep: 'sleep',
+
+  // ── 집 구경 방명록 (houseVisit.ts, docs/GAME_DATA.md 23장) ──
+  /** 양방향: C→S 방명록 요청(내용 없음), S→C GuestbookMessage (바뀔 때마다 집 안 모두에게) */
+  guestbook: 'guestbook',
+  /** C→S: ♥ 누르기/거두기 (GuestLikeMessage) */
+  guestLike: 'guestLike',
+  /** C→S: 한마디 남기기 (GuestNoteMessage, 빈 글 = 지우기) */
+  guestNote: 'guestNote',
+  /** C→S: 집 주인이 한 줄 지우기 (GuestEraseMessage) */
+  guestErase: 'guestErase',
 
   // ── 주민과 친해지기 (residents.ts, docs/GAME_DATA.md 19장) ──
   /** 양방향: C→S 주민 친밀도 요청(내용 없음), S→C ResidentsMessage */
@@ -318,6 +329,25 @@ export interface FestivalEnterMessage {
 export interface SleepMessage {
   x: number;
   y: number;
+}
+
+/** 집 방명록: 주인 이름, 받은 ♥ 수, 보여 줄 줄들 */
+export interface GuestbookMessage {
+  ownerName: string;
+  likes: number;
+  entries: GuestbookEntry[];
+}
+
+export interface GuestLikeMessage {
+  liked: boolean;
+}
+
+export interface GuestNoteMessage {
+  text: string;
+}
+
+export interface GuestEraseMessage {
+  characterId: string;
 }
 
 /** 잔 결과 (화면이 어두워졌다 밝아짐) */
