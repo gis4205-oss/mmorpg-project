@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { Pixels, rng } from './lib/pixels.mjs';
 import { T, TILESET } from './lib/tiles.mjs';
 import { C } from './lib/palette.mjs';
-import { LOOK_COUNT, outfitFromLook } from '@mmo/shared';
+import { FURNITURE, LOOK_COUNT, outfitFromLook } from '@mmo/shared';
 import { drawOutfit } from '../src/art/character.ts';
 import { buildProduceSheet } from './lib/produce.mjs';
 import { buildEdgeSheet, buildFxSheet, buildGlow } from './lib/mapArt.mjs';
@@ -711,7 +711,7 @@ const props = new Pixels(48, 32);
 
 // ── 아이콘: items.png (16×16, 8열 × 10줄) ──
 // 순서 = packages/shared/src/items.ts의 FORAGE 순서, 13 도끼, 14 곡괭이
-const items = new Pixels(S * 8, S * 12);
+const items = new Pixels(S * 8, S * 14);
 const itemIconAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -1594,16 +1594,7 @@ writeFileSync(join(OUT, 'items.png'), items.toPng());
 writeFileSync(join(OUT, 'nodes.png'), nodes.toPng());
 writeFileSync(join(OUT, 'decor.png'), decor.toPng());
 // 집 안 가구 (여러 칸): 48 × 48 칸에 아래 가운데 맞춰 그림. 순서 = shared FURNITURE
-const FURN_ORDER = [
-  'bed',
-  'table',
-  'chair',
-  'rug',
-  'bookshelf',
-  'sofa',
-  'floor_lamp',
-  'grandfather_clock',
-];
+const FURN_ORDER = FURNITURE;
 const furniture = new Pixels(48 * FURN_ORDER.length, 48);
 FURN_ORDER.forEach((kind, i) => {
   const def = BIG_FURNITURE[kind];
@@ -1612,6 +1603,27 @@ FURN_ORDER.forEach((kind, i) => {
   furniture.blit(p, i * 48 + (48 - def.w) / 2, 48 - def.h);
 });
 writeFileSync(join(OUT, 'furniture.png'), furniture.toPng());
+// 늘어난 가구(9번째부터)의 가방 아이콘 = 큰 그림을 16 × 16 안에 맞춰 줄임. items.png 96번부터
+FURN_ORDER.slice(8).forEach((kind, i) => {
+  const def = BIG_FURNITURE[kind];
+  const big = new Pixels(def.w, def.h);
+  def.draw(big);
+  const k = Math.max(def.w, def.h) / 16;
+  const w = Math.round(def.w / k);
+  const h = Math.round(def.h / k);
+  const icon = new Pixels(16, 16);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const j = (Math.floor(y * k) * def.w + Math.floor(x * k)) * 4;
+      if (big.data[j + 3] === 0) continue;
+      icon.data.set(
+        big.data.subarray(j, j + 4),
+        ((y + 16 - h) * 16 + x + Math.floor((16 - w) / 2)) * 4,
+      );
+    }
+  items.blit(icon, ((96 + i) % 8) * S, Math.floor((96 + i) / 8) * S);
+});
+writeFileSync(join(OUT, 'items.png'), items.toPng());
 console.log(
   `tiles.png, player.png, crops.png (${crops.w}×${crops.h}), produce.png, edges.png, fx.png, glow.png, giants.png, critters.png, ui.png, emotes.png, props.png, items.png, nodes.png, decor.png, furniture.png → ${OUT}`,
 );

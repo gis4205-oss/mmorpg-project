@@ -179,4 +179,42 @@ describe('집 안 꾸미기', () => {
     expect(g.notices.at(-1)).toContain('내 집에만');
     await g.room.leave();
   });
+
+  it('벽에 거는 것은 벽지 칸에만 (바닥·창문은 안 됨), 낫으로 거둠', async () => {
+    const u = await t.makeUser('hs4', { map: 'house', ...tileCenter({ tileX: 6, tileY: 3 }) });
+    let inv = emptyInventory();
+    for (const [id, q] of [
+      ['sickle', 1],
+      ['painting', 2],
+    ] as const)
+      inv = addItem(inv, id, q).inventory;
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory: inv,
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: [],
+        bag: emptyBag(),
+      },
+      [],
+    );
+    const s = await join(u.token, 'house', u.account.id);
+    await tool(s, 'painting', 6, 4);
+    expect(s.notices.at(-1)).toContain('벽');
+    await tool(s, 'painting', 4, 1); // 창문
+    expect(s.notices.at(-1)).toContain('벽');
+    await tool(s, 'painting', 6, 2);
+    expect(state(s).decor.get('6,2')?.kind).toBe('painting');
+    await tool(s, 'painting', 6, 2);
+    expect(s.notices.at(-1)).toContain('이미');
+    await tool(s, 'sickle', 6, 2);
+    expect(state(s).decor.has('6,2')).toBe(false);
+    expect(countItem(s.slots, 'painting')).toBe(2);
+    await s.room.leave();
+  });
 });
