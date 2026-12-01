@@ -46,7 +46,16 @@ import {
   chestEmpty,
   decorGrid,
   emptyChest,
+  decorAllowed,
+  decorDistance,
+  decorFoot,
+  decorKey,
+  decorTiles,
+  isUnderlay,
+  TOOL_RANGE,
+  decorMapOf,
   isDecorKind,
+  isOwnedMap,
   placeProblem,
   putInChest,
   reservedTiles,
@@ -56,6 +65,7 @@ import {
   type ChestMoveMessage,
   type ChestOpenMessage,
   type CollisionGrid,
+  type DecorKind,
   type DecorRecord,
   CATCH_MAX_TICKS,
   CATCH_TICK_MS,
@@ -133,6 +143,7 @@ import {
   moveSlot,
   removeAt,
   shopStock,
+  furnitureStock,
   merchantStock,
   stepMove,
   tileCenter,
@@ -508,7 +519,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
   const { clock } = ctx;
 
   return class MapRoom extends Room<{ state: MapState }> {
-    override maxClients = mapId === 'farm' ? 8 : 100;
+    override maxClients = isOwnedMap(mapId) ? 8 : 100;
     override state = new MapState();
     readonly mapId = mapId;
     private info: MapInfo = mapInfo(mapId);
@@ -566,7 +577,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         this.clock.setInterval(() => this.updateSpawns(), 1000);
       }
 
-      if (mapId === 'farm' && typeof options.owner === 'string') {
+      if (isOwnedMap(mapId) && typeof options.owner === 'string') {
         this.owner = options.owner;
         this.farmReady = this.loadFarm(options.owner);
         // 잡화점에서 농장을 넓히면 바로 새 땅
@@ -757,12 +768,12 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
             '숲 다리가 아직 끊겨 있어요. 마을 의뢰 "숲 다리 수리"를 함께 채워 주세요.',
           );
       }
-      if (mapId === 'farm') {
+      if (isOwnedMap(mapId)) {
         if (typeof options.owner !== 'string') throw new ServerError(400, '농장 주인이 없어요.');
-        // 내 농장, 또는 주인이 나를 친구로 추가해 준 농장
+        // 내 농장·집, 또는 주인이 나를 친구로 추가해 준 농장·집
         const ok =
           options.owner === claims.sub ||
-          ctx.admin.hasPendingFarm(claims.sub, options.owner) ||
+          ctx.admin.hasPendingFarm(claims.sub, options.owner, mapId) ||
           (await ctx.store.canVisitFarm(options.owner, claims.sub));
         if (!ok) throw new ServerError(403, '나를 친구로 추가한 사람의 농장에만 갈 수 있어요.');
       }
@@ -834,8 +845,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         counts: new Map(),
       };
       player.outfit = this.wardrobeOf(sim).outfit;
-      // 내 농장: 꾸미기는 이 룸이 원본 (주인 경제의 decor를 같은 내용으로)
-      if (this.owner && claims.sub === this.owner) sim.eco.decor = [...this.decor.values()];
+      // 내 농장·집: 이 맵의 꾸미기는 이 룸이 원본 (주인 경제의 decor 중 이 맵 것을 같은 내용으로)
+      if (this.owner && claims.sub === this.owner)
+        sim.eco.decor = this.withRoomDecor(sim.eco.decor);
       this.sims.set(client.sessionId, sim);
       ctx.social.register({
         accountId: claims.sub,
@@ -979,9 +991,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (ownerChar) {
         const eco = await ctx.store.loadEconomy(ownerChar.id);
         this.state.farmLevel = eco.farmLevel;
-        for (const d of eco.decor) this.decor.set(tileKey(d.x, d.y), d);
+        const here = mapId === 'house' ? 'house' : 'farm';
+        for (const d of eco.decor) if (decorMapOf(d) === here) this.decor.set(decorKey(d), d);
         this.syncDecor();
       }
+      if (mapId !== 'farm') return;
       let changed = false;
       const records = await ctx.store.loadFarm(owner);
       const wet = sprinkledKeys(records);
@@ -1017,7 +1031,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const sim = this.sims.get(client.sessionId);
       const player = this.state.players.get(client.sessionId);
       if (!sim || !player || !isUseToolMessage(msg)) return;
-      if (mapId !== 'farm') return this.notice(client, '도구는 농장에서 쓸 수 있어요.', 'error');
+      if (!isOwnedMap(mapId)) return this.notice(client, '도구는 농장에서 쓸 수 있어요.', 'error');
 
       const now = Date.now();
       if (now - sim.lastToolAt < TOOL_COOLDOWN_MS) return;
@@ -1025,28 +1039,42 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
 
       const px = Math.floor(player.x / TILE_SIZE);
       const py = Math.floor(player.y / TILE_SIZE);
-      if (!inToolRange(px, py, msg.x, msg.y)) {
+      const item = itemById(sim.eco.inventory[msg.slot]?.itemId);
+      // 여러 칸 가구는 (x, y) = 왼쪽 위 칸. 가장 가까운 칸이 2칸 안이면 됨
+      const placing = item?.kind === 'decor' && isDecorKind(item.id);
+      const near = placing
+        ? decorDistance(px, py, { x: msg.x, y: msg.y, kind: item.id as DecorKind }) <= TOOL_RANGE
+        : inToolRange(px, py, msg.x, msg.y);
+      if (!near) {
         return this.notice(client, '너무 멀어요. 2칸 안으로 다가가세요.', 'error');
       }
       this.broadcastAct(client, player);
 
       this.checkDay();
       const guest = !!this.owner && sim.accountId !== this.owner;
-      const item = itemById(sim.eco.inventory[msg.slot]?.itemId);
 
       // 꾸미기 놓기 / 낫으로 거두기 (주인만)
       if (item?.kind === 'decor')
         return this.placeDecor(client, sim, msg.slot, msg.x, msg.y, guest);
-      const decorHere = this.decor.get(tileKey(msg.x, msg.y));
+      const decorHere = this.decorAt(msg.x, msg.y);
       if (decorHere && item?.tool === 'sickle')
         return this.pickUpDecor(client, sim, decorHere, guest);
+      // 집 안에서는 가구 놓기·거두기만
+      if (mapId === 'house')
+        return this.notice(
+          client,
+          decorHere
+            ? '낫을 들고 바라보면 거둘 수 있어요.'
+            : '가방에서 가구를 고르고 놓을 자리를 바라보세요.',
+          'error',
+        );
 
       // 스프링클러 놓기: 갈아 둔 빈 칸에 (주인만)
       if (item?.id === 'sprinkler') {
         if (guest) return this.notice(client, '친구 농장에서는 물주기만 할 수 있어요.', 'error');
         const key = tileKey(msg.x, msg.y);
         const t = this.farm.get(key);
-        if (!t || t.crop || t.withered || t.sprinkler || this.decor.has(key))
+        if (!t || t.crop || t.withered || t.sprinkler || this.decorAt(msg.x, msg.y))
           return this.notice(client, '갈아 둔 빈 땅에 놓을 수 있어요.', 'error');
         const placed = { ...t, sprinkler: true, wateredDay: -1 };
         this.farm.set(key, placed);
@@ -1095,7 +1123,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const key = tileKey(x, y);
       const current = this.farm.get(key);
       const item = itemById(sim.eco.inventory[slotIndex]?.itemId);
-      if (this.decor.has(key)) return fail('꾸미기가 놓여 있어요. 낫으로 거둘 수 있어요.');
+      if (this.decorAt(x, y)) return fail('꾸미기가 놓여 있어요. 낫으로 거둘 수 있어요.');
       // 고른 칸의 아이템이 정하는 행동. 다 자란 작물은 무엇을 들고 있든 수확
       let tool: Tool | null = item?.tool ?? (item?.kind === 'seed' ? 'seed' : null);
       const ripe = !!current && isRipe(current);
@@ -1194,12 +1222,39 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       }
     }
 
+    /** 주인 경제의 꾸미기 중 이 맵 것만 이 룸의 것으로 바꿈 (다른 맵 것은 그대로) */
+    private withRoomDecor(all: DecorRecord[]): DecorRecord[] {
+      const here = mapId === 'house' ? 'house' : 'farm';
+      return [...all.filter((d) => decorMapOf(d) !== here), ...this.decor.values()];
+    }
+
     /** 꾸미기가 바뀜: 주인 경제에 넣고 가방과 한 트랜잭션으로 바로 저장 */
     private decorChanged(sim: Sim) {
       this.syncDecor();
-      sim.eco.decor = [...this.decor.values()];
+      sim.eco.decor = this.withRoomDecor(sim.eco.decor);
       sim.decorDirty = true;
       void this.queueEconomySave(sim, []);
+    }
+
+    /** (x, y) 칸을 차지한 가구·꾸미기 (러그는 빼고) */
+    private objectAt(x: number, y: number): DecorRecord | undefined {
+      const one = this.decor.get(tileKey(x, y));
+      if (one && decorFoot(one.kind)[0] * decorFoot(one.kind)[1] === 1) return one;
+      for (const d of this.decor.values())
+        if (!isUnderlay(d.kind) && decorTiles(d).some(([tx, ty]) => tx === x && ty === y)) return d;
+      return undefined;
+    }
+
+    /** (x, y) 칸에 깔린 러그 */
+    private underAt(x: number, y: number): DecorRecord | undefined {
+      for (const d of this.decor.values())
+        if (isUnderlay(d.kind) && decorTiles(d).some(([tx, ty]) => tx === x && ty === y)) return d;
+      return undefined;
+    }
+
+    /** (x, y) 칸의 꾸미기: 위에 놓인 가구가 먼저, 없으면 러그 */
+    private decorAt(x: number, y: number): DecorRecord | undefined {
+      return this.objectAt(x, y) ?? this.underAt(x, y);
     }
 
     /** 누가 (x, y) 칸에 발을 걸치고 서 있는지 */
@@ -1225,21 +1280,37 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       guest: boolean,
     ) {
       if (guest || !this.owner)
-        return this.notice(client, '꾸미기는 내 농장에만 놓을 수 있어요.', 'error');
+        return this.notice(
+          client,
+          mapId === 'house'
+            ? '가구는 내 집에만 놓을 수 있어요.'
+            : '꾸미기는 내 농장에만 놓을 수 있어요.',
+          'error',
+        );
       const kind = sim.eco.inventory[slot]?.itemId;
       if (!isDecorKind(kind)) return;
-      const key = tileKey(x, y);
+      const here = mapId === 'house' ? 'house' : 'farm';
+      // 여러 칸 가구: 차지하는 칸 모두 검사. 러그 위에는 가구를 놓을 수 있고, 러그끼리는 안 겹침
+      const tiles = decorTiles({ x, y, kind });
+      const under = isUnderlay(kind);
       const problem = placeProblem({
-        mapBlocked: tileBlocked(this.info.grid, x, y),
-        water: groundAt(mapId, x, y) === TILE_GID.WATER,
-        reserved: reservedTiles(mapId).has(key),
-        tilled: this.farm.has(key),
-        occupied: this.decor.has(key),
-        someoneThere: DECOR_BLOCKS[kind] && this.someoneOn(x, y),
+        ...(decorAllowed(kind, here) ? {} : { wrongMap: here === 'house' ? 'farm' : 'house' }),
+        mapBlocked: tiles.some(([tx, ty]) => tileBlocked(this.info.grid, tx, ty)),
+        water: tiles.some(([tx, ty]) => groundAt(mapId, tx, ty) === TILE_GID.WATER),
+        reserved: tiles.some(([tx, ty]) => reservedTiles(mapId).has(tileKey(tx, ty))),
+        tilled: tiles.some(([tx, ty]) => this.farm.has(tileKey(tx, ty))),
+        occupied: tiles.some(([tx, ty]) => (under ? this.underAt(tx, ty) : this.objectAt(tx, ty))),
+        someoneThere: DECOR_BLOCKS[kind] && tiles.some(([tx, ty]) => this.someoneOn(tx, ty)),
         count: this.decor.size,
       });
       if (problem) return this.notice(client, problem, 'error');
-      this.decor.set(key, kind === 'chest' ? { x, y, kind, items: emptyChest() } : { x, y, kind });
+      this.decor.set(decorKey({ x, y, kind }), {
+        x,
+        y,
+        kind,
+        ...(here === 'house' ? { map: 'house' as const } : {}),
+        ...(kind === 'chest' ? { items: emptyChest() } : {}),
+      });
       sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
       this.sendUpdate(sim, { slots: [slot] });
       this.decorChanged(sim);
@@ -1251,7 +1322,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         return this.notice(client, '상자를 비운 뒤에 거둘 수 있어요.', 'error');
       const r = addItem(sim.eco.inventory, d.kind, 1);
       if (!r.ok) return this.notice(client, '가방이 가득 찼어요.', 'error');
-      this.decor.delete(tileKey(d.x, d.y));
+      this.decor.delete(decorKey(d));
       sim.eco.inventory = r.inventory;
       this.sendUpdate(sim, { slots: r.changed });
       this.decorChanged(sim);
@@ -1263,7 +1334,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const sim = this.sims.get(client.sessionId);
       const player = this.state.players.get(client.sessionId);
       if (!sim || !player || !Number.isInteger(x) || !Number.isInteger(y)) return null;
-      const d = this.decor.get(tileKey(x as number, y as number));
+      const d = this.objectAt(x as number, y as number);
       if (d?.kind !== 'chest') return null;
       if (sim.accountId !== this.owner) {
         this.notice(client, '보관 상자는 농장 주인만 열 수 있어요.', 'error');
@@ -1375,7 +1446,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         : undefined;
       const shopItem = merchant
         ? undefined
-        : shopStock(clock.time().season, sim.eco.skills.farming).find((i) => i.id === m.itemId);
+        : [...shopStock(clock.time().season, sim.eco.skills.farming), ...furnitureStock()].find(
+            (i) => i.id === m.itemId,
+          );
       const item = offer?.item ?? shopItem;
       const unit = offer?.price ?? shopItem?.buyPrice;
       if (!item || !unit) return this.notice(client, '지금은 팔지 않는 물건이에요.', 'error');
@@ -2110,7 +2183,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
 
     /** 친구 목록에 보일 "있는 곳" */
     private where(): string {
-      return mapId === 'farm' ? `${this.state.ownerName || '누군가'}의 농장` : MAP_NAMES[mapId];
+      if (mapId === 'farm') return `${this.state.ownerName || '누군가'}의 농장`;
+      if (mapId === 'house') return `${this.state.ownerName || '누군가'}의 집`;
+      return MAP_NAMES[mapId];
     }
 
     private handleChat(client: Client, msg: unknown) {

@@ -16,7 +16,7 @@ import {
 } from '@mmo/shared';
 import type { NetStatus } from '../network.ts';
 import type { WorldScene, WorldStatus } from './WorldScene.ts';
-import { Ambience, DARK_MAPS, precipFor } from '../world/ambience.ts';
+import { Ambience, DARK_MAPS, INDOOR_MAPS, precipFor } from '../world/ambience.ts';
 import { audio } from '../audio/engine.ts';
 import { PIXEL_FONT } from '../ui/theme.ts';
 import { gameZoom } from '../world/zoom.ts';
@@ -115,8 +115,8 @@ export class HudScene extends Phaser.Scene {
         live ? worldScene!.cameras.main : undefined,
         typeof map === 'string' && DARK_MAPS.includes(map),
       );
-      // 동굴 안에는 비·눈이 오지 않음
-      const indoor = typeof map === 'string' && DARK_MAPS.includes(map);
+      // 동굴·집 안에는 비·눈이 오지 않음
+      const indoor = typeof map === 'string' && INDOOR_MAPS.includes(map);
       this.ambience.setPrecip(world && !indoor ? precipFor(world.weather, t.season) : null);
       // 배경음악: 계절·낮밤, 비 오는 소리
       audio.setScene(t.season, t.hour, world?.weather === 'rain' && t.season !== 'winter');

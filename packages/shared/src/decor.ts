@@ -1,5 +1,5 @@
-// 꾸미기(울타리·돌길·화분)와 보관 상자 (docs/GAME_DATA.md 9장).
-// 농장 주인만 내 농장에 놓고 거둠. 서버가 판정하고 클라이언트는 그림·충돌 예측에 같은 함수를 씀
+// 꾸미기(울타리·돌길·화분)와 보관 상자 (docs/GAME_DATA.md 9장), 집 안 가구 (21장).
+// 주인만 내 농장·내 집에 놓고 거둠. 서버가 판정하고 클라이언트는 그림·충돌 예측에 같은 함수를 씀
 import { MAP_IDS, TILE_SIZE } from './constants.ts';
 import { addItem, itemById, type Inventory } from './items.ts';
 import { arrivalTile, mapInfo, tileBlocked, type CollisionGrid } from './world/collision.ts';
@@ -14,6 +14,15 @@ export const DECOR_KINDS = [
   'lantern',
   'bench',
   'scarecrow',
+  // 집 안 가구 (잡화점)
+  'bed',
+  'table',
+  'chair',
+  'rug',
+  'bookshelf',
+  'sofa',
+  'floor_lamp',
+  'grandfather_clock',
 ] as const;
 export type DecorKind = (typeof DECOR_KINDS)[number];
 export const isDecorKind = (v: unknown): v is DecorKind => DECOR_KINDS.includes(v as DecorKind);
@@ -27,7 +36,96 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   lantern: true,
   bench: true,
   scarecrow: true,
+  bed: true,
+  table: true,
+  chair: true,
+  rug: false,
+  bookshelf: true,
+  sofa: true,
+  floor_lamp: true,
+  grandfather_clock: true,
 };
+
+/** 꾸미기를 놓는 맵 */
+export type DecorMap = 'farm' | 'house';
+/** 바닥에 까는 꾸미기 (캐릭터 아래에 그림) */
+export const DECOR_FLAT: readonly DecorKind[] = ['stone_path', 'rug'];
+/** 집 안 가구 (집 안에만) */
+export const FURNITURE: readonly DecorKind[] = [
+  'bed',
+  'table',
+  'chair',
+  'rug',
+  'bookshelf',
+  'sofa',
+  'floor_lamp',
+  'grandfather_clock',
+];
+/** 밖에만 놓는 꾸미기 (나머지 화분·상자·등불·벤치는 어디든) */
+const OUTDOOR_ONLY: readonly DecorKind[] = ['fence', 'stone_path', 'scarecrow'];
+
+/** 이 꾸미기를 이 맵에 놓을 수 있는지 */
+export function decorAllowed(kind: DecorKind, map: DecorMap): boolean {
+  if (FURNITURE.includes(kind)) return map === 'house';
+  if (OUTDOOR_ONLY.includes(kind)) return map === 'farm';
+  return true;
+}
+
+/** 꾸미기가 놓인 맵 (map이 없으면 농장: 집이 생기기 전 기록) */
+export const decorMapOf = (d: { map?: DecorMap }): DecorMap => d.map ?? 'farm';
+
+/** 차지하는 칸 [가로, 세로] (없으면 1칸). (x, y)는 왼쪽 위 칸 */
+export const DECOR_FOOT: Partial<Record<DecorKind, readonly [number, number]>> = {
+  bed: [2, 2],
+  table: [2, 1],
+  bookshelf: [2, 1],
+  sofa: [2, 1],
+  rug: [3, 2],
+};
+export const decorFoot = (kind: DecorKind): readonly [number, number] => DECOR_FOOT[kind] ?? [1, 1];
+
+/** 바닥에 깔려서 위에 다른 가구를 놓을 수 있는 것 (러그). 러그끼리는 겹치지 않음 */
+export const isUnderlay = (kind: DecorKind) => kind === 'rug';
+
+/** 룸·상태에서 꾸미기를 찾는 키: 왼쪽 위 칸 (러그는 위에 놓인 가구와 겹치지 않게 따로) */
+export const decorKey = (d: { x: number; y: number; kind: DecorKind }) =>
+  isUnderlay(d.kind) ? `${d.x},${d.y}/u` : tileKey(d.x, d.y);
+
+/** 꾸미기가 차지하는 칸들 */
+export function decorTiles(d: { x: number; y: number; kind: DecorKind }): [number, number][] {
+  const [w, h] = decorFoot(d.kind);
+  const out: [number, number][] = [];
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) out.push([d.x + i, d.y + j]);
+  return out;
+}
+
+/**
+ * 바라보는 칸(front)에 놓을 때 왼쪽 위 칸: 바라보는 쪽으로 뻗어 나감
+ * (위를 보면 위로, 왼쪽을 보면 왼쪽으로. 아래·오른쪽은 오른쪽 아래로)
+ */
+export function placeAnchor(
+  kind: DecorKind,
+  front: { x: number; y: number },
+  facing: 'down' | 'left' | 'right' | 'up',
+): { x: number; y: number } {
+  const [w, h] = decorFoot(kind);
+  return {
+    x: facing === 'left' ? front.x - w + 1 : front.x,
+    y: facing === 'up' ? front.y - h + 1 : front.y,
+  };
+}
+
+/** (px, py)에서 꾸미기의 가장 가까운 칸까지 (칸 수, 대각선도 1) */
+export function decorDistance(
+  px: number,
+  py: number,
+  d: { x: number; y: number; kind: DecorKind },
+) {
+  const [w, h] = decorFoot(d.kind);
+  const dx = px < d.x ? d.x - px : px > d.x + w - 1 ? px - (d.x + w - 1) : 0;
+  const dy = py < d.y ? d.y - py : py > d.y + h - 1 ? py - (d.y + h - 1) : 0;
+  return Math.max(dx, dy);
+}
 
 /** 보관 상자 칸 수 */
 export const CHEST_SIZE = 36;
@@ -39,6 +137,8 @@ export interface DecorRecord {
   x: number;
   y: number;
   kind: DecorKind;
+  /** 집 안이면 'house' (없으면 농장) */
+  map?: DecorMap;
   items?: Inventory;
 }
 
@@ -77,6 +177,8 @@ export function reservedTiles(mapId: (typeof MAP_IDS)[number]): Set<string> {
 }
 
 export interface PlaceContext {
+  /** 이 맵에 놓을 수 없는 종류 (가구는 집 안, 울타리 등은 밖) */
+  wrongMap?: DecorMap;
   /** 맵 자체 충돌 (나무·울타리·집) */
   mapBlocked: boolean;
   reserved: boolean;
@@ -94,6 +196,8 @@ export interface PlaceContext {
 
 /** 놓을 수 없는 이유 (놓을 수 있으면 null) */
 export function placeProblem(c: PlaceContext): string | null {
+  if (c.wrongMap === 'house') return '가구는 집 안에 놓을 수 있어요.';
+  if (c.wrongMap === 'farm') return '이건 집 밖(농장)에 놓을 수 있어요.';
   if (c.count >= DECOR_MAX) return `꾸미기는 ${DECOR_MAX}개까지 놓을 수 있어요.`;
   if (c.mapBlocked || c.water) return '여기에는 놓을 수 없어요.';
   if (c.reserved) return '길목이나 시설 가까이에는 놓을 수 없어요.';
@@ -103,12 +207,15 @@ export function placeProblem(c: PlaceContext): string | null {
   return null;
 }
 
-/** 맵 충돌 + 지나갈 수 없는 꾸미기 (농장 룸마다 따로) */
+/** 맵 충돌 + 지나갈 수 없는 꾸미기 (농장 룸마다 따로). 여러 칸 가구는 모든 칸이 막힘 */
 export function decorGrid(base: CollisionGrid, decor: Iterable<DecorRecord>): CollisionGrid {
   const blocked = base.blocked.slice();
   for (const d of decor) {
-    if (!DECOR_BLOCKS[d.kind] || tileBlocked(base, d.x, d.y)) continue;
-    blocked[d.y * base.width + d.x] = 1;
+    if (!DECOR_BLOCKS[d.kind]) continue;
+    for (const [x, y] of decorTiles(d)) {
+      if (tileBlocked(base, x, y)) continue;
+      blocked[y * base.width + x] = 1;
+    }
   }
   return { width: base.width, height: base.height, blocked };
 }

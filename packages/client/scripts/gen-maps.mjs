@@ -626,8 +626,9 @@ function farm() {
   m.sprinkle(T.GRASS_TUFT, 40, 5, [2, 3, 36, 24]);
   m.border();
 
-  // 집 (내부 없음, 문만) + 출하함·보관 상자
+  // 집 (문으로 들어가면 집 안 house) + 출하함·보관 상자
   m.building(6, 3, 7, 3, [1, 5]);
+  m.d(9, 7, T.DOOR_OPEN);
   m.d(14, 7, T.BIN);
   m.d(15, 7, T.CHEST);
   m.d(5, 7, T.FLOWER_POT);
@@ -663,6 +664,30 @@ function farm() {
   m.point('shipping_bin', 14, 7); // 출하함 (decor의 BIN)
   m.point('stove', 11, 9); // 집 앞 화덕 (요리)
   m.portal('to_town', 39, 14, 1, 2, 'town', 2, 19);
+  m.portal('to_house', 9, 7, 1, 1, 'house', 9, 9);
+  return m;
+}
+
+// ── 집 안 house (18 × 12): 가구를 놓고 꾸미는 곳 ─────────
+function house() {
+  const m = new MapBuilder(18, 12);
+  m.fillGround(0, 0, 18, 12, T.FLOOR);
+  // 위: 천장 1줄 + 벽 2줄 (창문 둘), 옆·아래: 테두리
+  for (let x = 0; x < 18; x++) {
+    m.d(x, 0, T.IN_TOP);
+    m.d(x, 1, x === 4 || x === 13 ? T.IN_WINDOW : T.IN_WALL);
+    m.d(x, 2, T.IN_WALL);
+    m.d(x, 11, T.IN_TOP);
+  }
+  for (let y = 0; y < 12; y++) {
+    m.d(0, y, T.IN_TOP);
+    m.d(17, y, T.IN_TOP);
+  }
+  // 아래 가운데 문 (밟으면 농장으로)
+  m.clearDecor(9, 11);
+  m.g(9, 11, T.DOORMAT);
+  m.spawn(9, 9);
+  m.portal('to_farm', 9, 11, 1, 1, 'farm', 9, 8);
   return m;
 }
 
@@ -676,6 +701,7 @@ for (const [id, build] of Object.entries({
   hill,
   marsh,
   cave,
+  house,
 })) {
   const m = build();
   writeFileSync(join(OUT, `${id}.json`), JSON.stringify(m.toTiled()));

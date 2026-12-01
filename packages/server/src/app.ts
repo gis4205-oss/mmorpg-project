@@ -114,6 +114,8 @@ export function createGameServer(options: AppOptions) {
       // 룸 이름 = 맵 id. town은 모두 함께, farm은 주인(owner)마다 따로
       town: defineRoom(createMapRoom('town', ctx)),
       farm: defineRoom(createMapRoom('farm', ctx)).filterBy(['owner']),
+      // 집 안 (주인마다 따로): 가구를 놓고 꾸밈
+      house: defineRoom(createMapRoom('house', ctx)).filterBy(['owner']),
       // M8: 공용 채집 지역 (채집 지점은 플레이어마다 따로 다시 생김)
       forest: defineRoom(createMapRoom('forest', ctx)),
       deep_forest: defineRoom(createMapRoom('deep_forest', ctx)),

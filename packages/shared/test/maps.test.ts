@@ -16,6 +16,7 @@ const SIZE: Record<MapId, [number, number]> = {
   hill: [40, 40],
   marsh: [50, 36],
   cave: [40, 30],
+  house: [18, 12],
 };
 
 const layer = (m: TiledMap, name: string) => {

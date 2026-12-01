@@ -220,6 +220,31 @@ const DECOR_ITEMS: ItemDef[] = (
   icon: { sheet: 'items', frame },
 }));
 
+/** 집 안 가구 (GAME_DATA.md 21장): 잡화점에서 사서 내 집에 놓음. items.png 88번부터 */
+const FURNITURE_ITEMS: ItemDef[] = (
+  [
+    ['bed', '나무 침대', 400, 88],
+    ['table', '식탁', 250, 89],
+    ['chair', '나무 의자', 120, 90],
+    ['rug', '꽃무늬 러그', 150, 91],
+    ['bookshelf', '책장', 300, 92],
+    ['sofa', '풀빛 소파', 350, 93],
+    ['floor_lamp', '스탠드', 200, 94],
+    ['grandfather_clock', '괘종시계', 500, 95],
+  ] as const
+).map(([id, name, buyPrice, frame]) => ({
+  id,
+  name,
+  kind: 'decor',
+  buyPrice,
+  sellPrice: Math.floor(buyPrice / 2),
+  stack: STACK_MAX,
+  icon: { sheet: 'items', frame },
+}));
+
+/** 잡화점 가구 */
+export const furnitureStock = (): ItemDef[] => FURNITURE_ITEMS;
+
 /** 가방 확장권 (숙련도 합계 보상, 쓰면 가방 +2칸). 귀속. items.png 41번 */
 const TICKET_ITEMS: ItemDef[] = [
   {
@@ -319,6 +344,7 @@ export const ITEMS: readonly ItemDef[] = [
   ...FOOD_ITEMS,
   ...CRAFT_ITEMS,
   ...DECOR_ITEMS,
+  ...FURNITURE_ITEMS,
   ...TICKET_ITEMS,
 ];
 const byId = new Map(ITEMS.map((i) => [i.id, i]));
@@ -362,7 +388,7 @@ export const ICON_SHEETS: Record<
   ui: { file: 'ui.png', cols: 8, rows: 1 },
   // 0줄 = 흙·덩굴, 그 아래로 작물마다 한 줄
   crops: { file: 'crops.png', cols: 4, rows: CROPS.length + 1 },
-  items: { file: 'items.png', cols: 8, rows: 11 },
+  items: { file: 'items.png', cols: 8, rows: 12 },
   // 수확한 작물 (crops.json 순서)
   produce: { file: 'produce.png', cols: 8, rows: Math.ceil(CROPS.length / 8) },
 };

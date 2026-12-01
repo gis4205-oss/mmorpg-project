@@ -1,4 +1,4 @@
-// 도트 그림 생성기: tiles.png(16×16 타일 32칸), player.png(외형 프리셋 4방향 걷기) 등
+// 도트 그림 생성기: tiles.png(16×16 타일 40칸), player.png(외형 프리셋 4방향 걷기) 등
 // 실행: pnpm gen:art   — 출력: packages/client/public/assets/
 // 나중에 진짜 에셋으로 바꿀 때는 같은 크기·같은 칸 순서로 PNG만 교체하면 됨.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -13,6 +13,7 @@ import { buildProduceSheet } from './lib/produce.mjs';
 import { buildEdgeSheet, buildFxSheet, buildGlow } from './lib/mapArt.mjs';
 import { buildGiants, drawRareIcons } from './lib/spawnArt.mjs';
 import { buildCritters } from './lib/critterArt.mjs';
+import { BIG_FURNITURE } from './lib/furnitureArt.mjs';
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '../public/assets');
 const S = TILESET.size;
@@ -263,6 +264,70 @@ tile(T.COLLIDE, (p) => {
     p.set(i, i, '#ff3b3bcc');
     p.set(S - 1 - i, i, '#ff3b3bcc');
   }
+});
+
+// ── 열린 문·집 안 ─────────────────────────────────────
+tile(T.DOOR_OPEN, (p) => {
+  wall(p);
+  p.rect(3, 2, 10, 14, C.woodDark);
+  p.rect(4, 3, 8, 13, C.ink);
+  // 안쪽 마루가 살짝 보임
+  p.rect(4, 12, 8, 4, C.trunk);
+  p.rect(4, 12, 8, 1, C.woodDark);
+});
+/** 마룻바닥: 가로 널빤지 4장, 이음매는 줄마다 엇갈림 */
+const floor = (p, rand) => {
+  p.rect(0, 0, S, S, C.wood);
+  for (const y of [3, 7, 11, 15]) p.rect(0, y, S, 1, C.woodDark);
+  for (const [x, y] of [
+    [5, 0],
+    [12, 4],
+    [2, 8],
+    [10, 12],
+  ])
+    p.rect(x, y, 1, 3, C.woodDark);
+  for (let n = 0; n < 5; n++) p.set(Math.floor(rand() * S), Math.floor(rand() * S), C.woodLight);
+};
+tile(T.FLOOR, floor);
+/** 벽지: 크림색에 분홍 세로줄, 아래 나무 걸레받이 */
+const inWall = (p) => {
+  p.rect(0, 0, S, S, C.wall);
+  for (const x of [2, 10]) p.rect(x, 0, 2, 13, C.wallDark);
+  for (const [x, y] of [
+    [6, 3],
+    [14, 8],
+  ])
+    p.set(x, y, C.pink);
+  p.rect(0, 13, S, 3, C.wood);
+  p.rect(0, 13, S, 1, C.woodLight);
+  p.rect(0, 15, S, 1, C.woodDark);
+};
+tile(T.IN_WALL, inWall);
+tile(T.IN_WINDOW, (p) => {
+  inWall(p);
+  p.rect(2, 2, 12, 10, C.woodDark);
+  p.rect(3, 3, 10, 8, C.glass);
+  p.rect(7, 3, 2, 8, C.woodDark);
+  p.rect(3, 6, 10, 1, C.woodDark);
+  p.rect(4, 4, 2, 1, C.white);
+  // 커튼
+  p.rect(1, 1, 2, 11, C.pink);
+  p.rect(13, 1, 2, 11, C.pink);
+});
+tile(T.IN_TOP, (p) => {
+  p.rect(0, 0, S, S, C.trunk);
+  p.rect(0, 0, S, 1, C.woodDark);
+  for (const [x, y] of [
+    [3, 4],
+    [11, 10],
+  ])
+    p.rect(x, y, 3, 1, C.woodDark);
+});
+tile(T.DOORMAT, (p, rand) => {
+  floor(p, rand);
+  p.rect(2, 3, 12, 11, C.roofDark);
+  p.rect(3, 4, 10, 9, C.red);
+  for (let y = 5; y < 12; y += 2) p.rect(4, y, 8, 1, C.roofDark);
 });
 
 // ── 플레이어: 외형 프리셋 4종의 옷 조합을 게임과 같은 코드로 그림 → src/art/character.ts ──
@@ -646,7 +711,7 @@ const props = new Pixels(48, 32);
 
 // ── 아이콘: items.png (16×16, 8열 × 10줄) ──
 // 순서 = packages/shared/src/items.ts의 FORAGE 순서, 13 도끼, 14 곡괭이
-const items = new Pixels(S * 8, S * 11);
+const items = new Pixels(S * 8, S * 12);
 const itemIconAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -1203,6 +1268,96 @@ decorAt(21, scarecrowArt);
 itemIconAt(42, lanternArt);
 itemIconAt(43, benchArt);
 itemIconAt(44, scarecrowArt);
+// 집 안 가구 (잡화점) 가방 아이콘: items.png 88~95
+// 침대·식탁·의자·러그·책장·소파·스탠드·괘종시계 (모두 한 칸)
+const bedArt = (p) => {
+  p.rect(2, 1, 12, 14, WOOD_D);
+  p.rect(3, 2, 10, 12, '#fbf6ea');
+  p.rect(4, 2, 8, 3, '#ffffff');
+  p.rect(4, 4, 8, 1, '#e8dcc6');
+  p.rect(3, 6, 10, 8, '#5a8fd0');
+  p.rect(3, 6, 10, 1, '#8ab4e8');
+  for (const y of [8, 11]) p.rect(3, y, 10, 1, '#3a6aa8');
+  p.rect(2, 15, 12, 1, '#00000033');
+};
+const tableArt = (p) => {
+  p.rect(1, 4, 14, 7, WOOD);
+  p.rect(1, 4, 14, 1, '#b8844f');
+  p.rect(1, 10, 14, 1, WOOD_D);
+  p.rect(2, 11, 2, 4, WOOD_D);
+  p.rect(12, 11, 2, 4, WOOD_D);
+  // 꽃병
+  p.rect(7, 2, 2, 4, '#a8dcea');
+  p.set(7, 1, '#f4b6c8');
+  p.set(8, 0, '#ffe38a');
+};
+const chairArt = (p) => {
+  p.rect(4, 1, 8, 7, WOOD);
+  p.rect(4, 1, 8, 1, '#b8844f');
+  p.rect(6, 3, 4, 3, '#cf6b5c');
+  p.rect(3, 8, 10, 3, WOOD);
+  p.rect(3, 8, 10, 1, '#b8844f');
+  p.rect(4, 11, 2, 4, WOOD_D);
+  p.rect(10, 11, 2, 4, WOOD_D);
+};
+const rugArt = (p) => {
+  p.rect(0, 2, 16, 12, '#a9514a');
+  p.rect(1, 3, 14, 10, '#cf6b5c');
+  p.rect(3, 5, 10, 6, '#ffe38a');
+  p.rect(5, 7, 6, 2, '#cf6b5c');
+  for (const x of [0, 3, 6, 9, 12, 15]) {
+    p.set(x, 1, '#efe2c9');
+    p.set(x, 14, '#efe2c9');
+  }
+};
+const shelfArt = (p) => {
+  p.rect(1, 0, 14, 16, WOOD_D);
+  p.rect(2, 1, 12, 14, WOOD);
+  for (const y of [5, 10]) p.rect(2, y, 12, 1, WOOD_D);
+  const books = ['#cf6b5c', '#5a8fd0', '#8fd066', '#ffe38a', '#f4b6c8', '#a87c53'];
+  for (const [row, y] of [
+    [0, 1],
+    [1, 6],
+    [2, 11],
+  ])
+    for (let i = 0; i < 5; i++) {
+      const h = 3 + ((i + row) % 2);
+      p.rect(3 + i * 2, y + 4 - h, 2, h, books[(i + row * 2) % books.length]);
+    }
+};
+const sofaArt = (p) => {
+  p.rect(1, 3, 14, 6, '#6a9c58');
+  p.rect(1, 3, 14, 1, '#93c47d');
+  p.rect(0, 7, 3, 7, '#4f8f4d');
+  p.rect(13, 7, 3, 7, '#4f8f4d');
+  p.rect(3, 9, 10, 4, '#7fb069');
+  p.rect(7, 9, 1, 4, '#6a9c58');
+  p.rect(1, 14, 2, 2, WOOD_D);
+  p.rect(13, 14, 2, 2, WOOD_D);
+};
+const floorLampArt = (p) => {
+  p.rect(7, 6, 2, 8, '#4a4252');
+  p.rect(4, 14, 8, 2, '#2b2233');
+  p.rect(3, 1, 10, 6, '#f2d6a0');
+  p.rect(3, 6, 10, 1, '#d9b06a');
+  p.rect(5, 2, 6, 4, '#fff3c0');
+};
+const clockArt = (p) => {
+  p.rect(4, 0, 8, 16, WOOD_D);
+  p.rect(5, 1, 6, 14, WOOD);
+  p.circle(8, 5, 3, '#fbf6ea');
+  p.set(8, 3, '#2b2233');
+  p.set(8, 4, '#2b2233');
+  p.set(9, 5, '#2b2233');
+  p.rect(6, 10, 4, 4, '#4a4252');
+  p.rect(7, 10, 2, 3, '#ffd24a');
+};
+// 가방 아이콘 (한 칸 그림). 집 안에 놓인 큰 그림은 furniture.png (lib/furnitureArt.mjs)
+[bedArt, tableArt, chairArt, rugArt, shelfArt, sofaArt, floorLampArt, clockArt].forEach(
+  (art, i) => {
+    itemIconAt(88 + i, art);
+  },
+);
 // 41 가방 확장권: 노란 표 + 가방 그림
 itemIconAt(41, (p) => {
   p.rect(1, 3, 14, 10, '#ffe38a');
@@ -1438,6 +1593,25 @@ writeFileSync(join(OUT, 'props.png'), props.toPng());
 writeFileSync(join(OUT, 'items.png'), items.toPng());
 writeFileSync(join(OUT, 'nodes.png'), nodes.toPng());
 writeFileSync(join(OUT, 'decor.png'), decor.toPng());
+// 집 안 가구 (여러 칸): 48 × 48 칸에 아래 가운데 맞춰 그림. 순서 = shared FURNITURE
+const FURN_ORDER = [
+  'bed',
+  'table',
+  'chair',
+  'rug',
+  'bookshelf',
+  'sofa',
+  'floor_lamp',
+  'grandfather_clock',
+];
+const furniture = new Pixels(48 * FURN_ORDER.length, 48);
+FURN_ORDER.forEach((kind, i) => {
+  const def = BIG_FURNITURE[kind];
+  const p = new Pixels(def.w, def.h);
+  def.draw(p);
+  furniture.blit(p, i * 48 + (48 - def.w) / 2, 48 - def.h);
+});
+writeFileSync(join(OUT, 'furniture.png'), furniture.toPng());
 console.log(
-  `tiles.png, player.png, crops.png (${crops.w}×${crops.h}), produce.png, edges.png, fx.png, glow.png, giants.png, critters.png, ui.png, emotes.png, props.png, items.png, nodes.png, decor.png → ${OUT}`,
+  `tiles.png, player.png, crops.png (${crops.w}×${crops.h}), produce.png, edges.png, fx.png, glow.png, giants.png, critters.png, ui.png, emotes.png, props.png, items.png, nodes.png, decor.png, furniture.png → ${OUT}`,
 );

@@ -368,10 +368,14 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
     const decor: DecorRecord[] = [
       { x: 19, y: 12, kind: 'fence' },
       { x: 17, y: 12, kind: 'chest', items },
+      // 집 안 같은 칸 (맵이 다르면 따로)
+      { x: 19, y: 12, kind: 'bed', map: 'house' },
     ];
     await store.saveEconomy(ch.id, { ...base, decor }, [], true);
     const saved = await store.loadEconomy(ch.id);
-    expect(saved.decor).toHaveLength(2);
+    expect(saved.decor).toHaveLength(3);
+    expect(saved.decor.find((d) => d.kind === 'bed')?.map).toBe('house');
+    expect(saved.decor.find((d) => d.kind === 'fence')?.map).toBeUndefined();
     expect(saved.decor.find((d) => d.kind === 'chest')?.items?.[3]).toEqual({
       itemId: 'wood',
       quantity: 20,
@@ -381,7 +385,7 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
     await store.saveEconomy(ch.id, { ...saved, gold: 7, decor: [] }, []);
     const kept = await store.loadEconomy(ch.id);
     expect(kept.gold).toBe(7);
-    expect(kept.decor).toHaveLength(2);
+    expect(kept.decor).toHaveLength(3);
   });
 
   it('가방 확장: 칸 수만큼 가방을 읽고, 진행을 저장', async () => {

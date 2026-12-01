@@ -3,6 +3,15 @@ import { Callbacks, type Room } from '@colyseus/sdk';
 import {
   CLOSE_CODE,
   isMapId,
+  isOwnedMap,
+  isDecorKind,
+  isUnderlay,
+  decorDistance,
+  decorFoot,
+  decorTiles,
+  placeAnchor,
+  tileBlocked,
+  TOOL_RANGE,
   INTERACT_RANGE,
   MAP_DATA,
   MAP_LAYERS,
@@ -325,7 +334,7 @@ export class WorldScene extends Phaser.Scene {
     this.bubbles = new Map();
     this.social = this.registry.get('social') as SocialUI;
     this.owner =
-      data.map === 'farm' && data.owner !== this.registry.get('session')?.accountId
+      isOwnedMap(data.map) && data.owner !== this.registry.get('session')?.accountId
         ? data.owner
         : undefined;
 
@@ -480,7 +489,6 @@ export class WorldScene extends Phaser.Scene {
     );
 
     const cam = this.cameras.main;
-    cam.setBounds(0, 0, this.info.widthPx, this.info.heightPx);
     cam.startFollow(this.sprite, true);
     cam.setRoundPixels(true);
     this.applyZoom();
@@ -571,7 +579,9 @@ export class WorldScene extends Phaser.Scene {
         } satisfies NoticeMessage);
       }
     } else if (portal) {
-      this.travel({ map: portal.targetMap, from: this.mapId, facing: this.facing });
+      // 친구 농장 ↔ 친구 집은 같은 주인
+      const owner = this.owner && isOwnedMap(portal.targetMap) ? { owner: this.owner } : {};
+      this.travel({ map: portal.targetMap, from: this.mapId, facing: this.facing, ...owner });
     }
   }
 
@@ -641,7 +651,7 @@ export class WorldScene extends Phaser.Scene {
     });
     $.onRemove('tiles', (t: FarmTileState) => this.farmView.remove(t.x, t.y));
     $.onAdd('decor', (d: DecorState) => this.decorView.set(d));
-    $.onRemove('decor', (d: DecorState) => this.decorView.remove(d.x, d.y));
+    $.onRemove('decor', (d: DecorState) => this.decorView.remove(d));
     $.onAdd('spawns', (s: SpawnState, id: string) => {
       this.spawnView.add(id, s);
       $.onChange(s, () => this.spawnView.change(id, s));
@@ -687,8 +697,8 @@ export class WorldScene extends Phaser.Scene {
       'ownerName',
       () => {
         const ownerName = (room.state as { ownerName?: string }).ownerName;
-        if (this.mapId === 'farm' && this.owner && ownerName) {
-          this.registry.set('mapLabel', `${ownerName}의 농장`);
+        if (isOwnedMap(this.mapId) && this.owner && ownerName) {
+          this.registry.set('mapLabel', `${ownerName}의 ${this.mapId === 'house' ? '집' : '농장'}`);
         }
       },
       true,
@@ -1067,7 +1077,7 @@ export class WorldScene extends Phaser.Scene {
 
   /** 내 농장에서 바라보는(없으면 바로 옆) 보관 상자 */
   private nearChest() {
-    if (this.mapId !== 'farm' || this.owner) return undefined;
+    if (!isOwnedMap(this.mapId) || this.owner) return undefined;
     const chests = this.decorView.chests();
     if (chests.length === 0) return undefined;
     const front = this.facingTile();
@@ -1189,6 +1199,9 @@ export class WorldScene extends Phaser.Scene {
     const lights = [...this.staticLights];
     for (const d of this.decorView?.ofKind('lantern') ?? [])
       lights.push({ x: (d.x + 0.5) * TILE_SIZE, y: (d.y + 0.5) * TILE_SIZE - 4, size: 1 });
+    // 스탠드: 키 큰 그림의 갓 자리
+    for (const d of this.decorView?.ofKind('floor_lamp') ?? [])
+      lights.push({ x: (d.x + 0.5) * TILE_SIZE, y: (d.y + 1) * TILE_SIZE - 26, size: 1.2 });
     if (this.lighthouse && this.unlocks.includes('lighthouse') && (hour >= 20 || hour < 6))
       lights.push({ x: this.lighthouse.x, y: this.lighthouse.y, size: 3 });
     return lights;
@@ -1215,13 +1228,15 @@ export class WorldScene extends Phaser.Scene {
   /**
    * 도구가 닿을 칸 = 내가 서 있는 칸.
    * 예외: 물뿌리개를 들고 연못을 바라보면 그 물 칸(물 채우기). 연못 안에는 설 수 없으니까.
-   * 꾸미기는 바라보는 앞 칸에 놓고, 낫을 들고 꾸미기를 바라보면 그 꾸미기를 거둠
+   * 꾸미기는 바라보는 앞 칸에 놓고(여러 칸 가구는 바라보는 쪽으로 뻗음: 왼쪽 위 칸을 돌려줌),
+   * 낫을 들고 꾸미기를 바라보면 그 꾸미기를 거둠
    */
   private targetTile() {
     const front = this.facingTile();
     const held = itemById(this.inv.selectedItem()?.itemId);
-    if (this.mapId === 'farm') {
-      if (held?.kind === 'decor') return front;
+    if (isOwnedMap(this.mapId)) {
+      if (held?.kind === 'decor' && isDecorKind(held.id))
+        return placeAnchor(held.id, front, this.facing);
       if (held?.tool === 'sickle' && this.decorView.at(front.x, front.y)) return front;
     }
     const water =
@@ -1237,11 +1252,27 @@ export class WorldScene extends Phaser.Scene {
     const fishingSpot =
       !!itemById(this.inv.selectedItem()?.itemId)?.rod &&
       groundAt(this.mapId, front.x, front.y) === TILE_GID.WATER;
-    const show = (this.mapId === 'farm' || !!node || fishingSpot) && this.ready && !this.leaving;
+    const show =
+      (this.mapId === 'farm' || this.houseTarget() || !!node || fishingSpot) &&
+      this.ready &&
+      !this.leaving;
     this.target.setVisible(show);
     if (!show) return;
     const t = node ? { x: node.tileX, y: node.tileY } : this.targetTile();
-    this.target.setPosition(t.x * TILE_SIZE + TILE_SIZE / 2, t.y * TILE_SIZE + TILE_SIZE / 2);
+    // 꾸미기를 들었으면 차지할 칸 전체를 테두리로 (다른 가구와 겹치면 빨갛게)
+    const held = itemById(this.inv.selectedItem()?.itemId);
+    const kind = !node && held?.kind === 'decor' && isDecorKind(held.id) ? held.id : null;
+    const [w, h] = kind ? decorFoot(kind) : [1, 1];
+    const blocked =
+      !!kind &&
+      (this.decorView.occupied(decorTiles({ x: t.x, y: t.y, kind }), isUnderlay(kind)) ||
+        decorTiles({ x: t.x, y: t.y, kind }).some(([x, y]) => tileBlocked(this.info.grid, x, y)));
+    this.target
+      .setSize(w * TILE_SIZE, h * TILE_SIZE)
+      .setStrokeStyle(1, blocked ? 0xff6b5c : 0xffffff, 0.8)
+      .setPosition(t.x * TILE_SIZE + (w * TILE_SIZE) / 2, t.y * TILE_SIZE + (h * TILE_SIZE) / 2);
+    // setSize는 그리는 크기만 바꿔서 기준점을 다시 맞춤
+    this.target.setDisplayOrigin(this.target.width / 2, this.target.height / 2);
   }
 
   // ── 낚시 ───────────────────────────────────────────────
@@ -1397,11 +1428,18 @@ export class WorldScene extends Phaser.Scene {
 
   /** 도구 사용 요청. 결과(칸·기력)는 서버 상태로 돌아옴 */
   private useTool(x: number, y: number) {
-    if (!this.room || this.leaving || this.mapId !== 'farm') return;
+    if (!this.room || this.leaving || !isOwnedMap(this.mapId)) return;
+    // 집 안: 가구를 들었거나 낫으로 가구를 바라볼 때만 (그 밖의 클릭은 아무 일 없음)
+    if (this.mapId === 'house' && !this.houseAction()) return;
     const now = performance.now();
     if (now - this.lastToolAt < TOOL_COOLDOWN_MS) return;
     const me = this.myTile();
-    if (!inToolRange(me.x, me.y, x, y)) {
+    const held = itemById(this.inv.selectedItem()?.itemId);
+    const near =
+      held?.kind === 'decor' && isDecorKind(held.id)
+        ? decorDistance(me.x, me.y, { x, y, kind: held.id }) <= TOOL_RANGE
+        : inToolRange(me.x, me.y, x, y);
+    if (!near) {
       const notice: NoticeMessage = { text: '너무 멀어요. 2칸 안으로 다가가세요.', kind: 'error' };
       this.game.events.emit('notice', notice);
       return;
@@ -1660,6 +1698,34 @@ export class WorldScene extends Phaser.Scene {
 
   private applyZoom() {
     const { width, height } = this.scale;
-    this.cameras.main.setZoom(gameZoom(width, height, VIEW_WIDTH, VIEW_HEIGHT));
+    const cam = this.cameras.main;
+    // 집 안은 최대 1.5배 (가구·캐릭터를 크게). 단 집 가로 전체가 화면에 들어오는 만큼까지만
+    // (세로로 든 휴대폰은 그대로)
+    const base = gameZoom(width, height, VIEW_WIDTH, VIEW_HEIGHT);
+    cam.setZoom(
+      this.mapId === 'house'
+        ? Math.max(base, Math.min(base * 1.5, cam.width / this.info.widthPx))
+        : base,
+    );
+    // 화면보다 작은 맵(집 안)은 가운데에: 경계를 화면 크기만큼 넓힘
+    const W = this.info.widthPx;
+    const H = this.info.heightPx;
+    const bw = Math.max(W, cam.width / cam.zoom);
+    const bh = Math.max(H, cam.height / cam.zoom);
+    cam.setBounds((W - bw) / 2, (H - bh) / 2, bw, bh);
+  }
+
+  /** 집 안에서 가구를 들었거나, 낫으로 가구를 바라볼 때 (놓을·거둘 칸 표시) */
+  private houseTarget(): boolean {
+    return this.mapId === 'house' && !this.owner && this.houseAction();
+  }
+
+  /** 가구를 들었거나 낫으로 가구를 바라봄 (손님이면 서버가 안 된다고 알려 줌) */
+  private houseAction(): boolean {
+    const held = itemById(this.inv.selectedItem()?.itemId);
+    const front = this.facingTile();
+    return (
+      held?.kind === 'decor' || (held?.tool === 'sickle' && !!this.decorView.at(front.x, front.y))
+    );
   }
 }

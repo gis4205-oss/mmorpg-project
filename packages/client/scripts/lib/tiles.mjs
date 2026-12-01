@@ -1,5 +1,5 @@
-// 타일셋 tiles.png의 타일 번호 (Tiled GID, 1부터). 8열 × 4행 = 32칸
-export const TILESET = { name: 'tiles', columns: 8, rows: 4, size: 16 };
+// 타일셋 tiles.png의 타일 번호 (Tiled GID, 1부터). 8열 × 5행 = 40칸 (5행은 집 안)
+export const TILESET = { name: 'tiles', columns: 8, rows: 5, size: 16 };
 
 export const T = {
   GRASS: 1,
@@ -35,8 +35,16 @@ export const T = {
   CHEST: 28,
   FLOWER_POT: 29,
   LAMP: 30,
-  // 31: 비어 있음
+  /** 열린 문 (지나갈 수 있음: 농장 집 → 집 안) */
+  DOOR_OPEN: 31,
   COLLIDE: 32,
+
+  // 집 안
+  FLOOR: 33,
+  IN_WALL: 34,
+  IN_WINDOW: 35,
+  IN_TOP: 36,
+  DOORMAT: 37,
 };
 
 /** decor 레이어에 놓이면 지나갈 수 없는 타일 */
@@ -63,6 +71,9 @@ export const BLOCKING_DECOR = new Set([
   T.CHEST,
   T.FLOWER_POT,
   T.LAMP,
+  T.IN_WALL,
+  T.IN_WINDOW,
+  T.IN_TOP,
 ]);
 
 /** ground 레이어에 있으면 지나갈 수 없는 타일 */

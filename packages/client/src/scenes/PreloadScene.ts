@@ -25,6 +25,8 @@ export class PreloadScene extends Phaser.Scene {
     this.load.spritesheet('tilesheet', 'assets/tiles.png', { frameWidth: 16, frameHeight: 16 });
     this.load.spritesheet('itemsheet', 'assets/items.png', { frameWidth: 16, frameHeight: 16 });
     this.load.spritesheet('decor', 'assets/decor.png', { frameWidth: 16, frameHeight: 16 });
+    // 집 안 가구 (여러 칸): 48 × 48 칸에 아래 가운데 맞춤
+    this.load.spritesheet('furniture', 'assets/furniture.png', { frameWidth: 48, frameHeight: 48 });
     // 맵 꾸밈 조각 (풀 가장자리·물가·그림자·물 반짝임)
     this.load.spritesheet('edges', 'assets/edges.png', { frameWidth: 16, frameHeight: 16 });
     // 화면 효과: 날씨 파티클(8×8), 밤 불빛

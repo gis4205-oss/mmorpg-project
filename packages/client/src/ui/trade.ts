@@ -23,6 +23,7 @@ import {
   itemById,
   lockedSeeds,
   shopStock,
+  furnitureStock,
   type Season,
   outfitStock,
   gradeOf,
@@ -34,10 +35,11 @@ import { tabBar, type Tab } from './tabs.ts';
 export type TradeMode = 'shop' | 'bin' | 'merchant';
 
 /** 잡화점 분류 */
-type ShopTab = 'all' | 'buy' | 'outfit' | 'upgrade' | 'bag' | 'sell';
+type ShopTab = 'all' | 'buy' | 'furniture' | 'outfit' | 'upgrade' | 'bag' | 'sell';
 const SHOP_TABS: readonly Tab<ShopTab>[] = [
   { id: 'all', label: '전체' },
   { id: 'buy', label: '씨앗·도구' },
+  { id: 'furniture', label: '가구' },
   { id: 'outfit', label: '옷' },
   { id: 'upgrade', label: '업그레이드' },
   { id: 'bag', label: '가방' },
@@ -280,6 +282,11 @@ export class TradePanel {
         for (const item of lockedSeeds(this.season, this.skills()?.farming ?? 0)) {
           r.append(row(item.id, item.name, `농사 Lv${PREMIUM_FARMING_LEVEL}부터`, []));
         }
+      }
+      if (show('furniture')) {
+        r.append(section('가구 (내 집 안에 놓기 · 농장 집 문으로 들어가요)'));
+        for (const item of furnitureStock())
+          r.append(this.buyRow(item, item.buyPrice ?? 0, `${item.buyPrice ?? 0}G`, false));
       }
       if (show('outfit')) this.renderOutfits(r);
       if (show('upgrade')) this.renderUpgrades(r);

@@ -1,0 +1,182 @@
+// 집 안 꾸미기 (docs/GAME_DATA.md 21장): 농장 집 문 → 집 안. 가구는 집 안에만, 울타리 등은 밖에만.
+// 같은 칸이라도 농장과 집 안의 꾸미기는 따로 저장
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Client, type Room } from '@colyseus/sdk';
+import {
+  MESSAGE,
+  addItem,
+  countItem,
+  emptyBag,
+  emptyInventory,
+  emptySkills,
+  tileCenter,
+  type DecorRecord,
+  type Inventory,
+  type InventoryMessage,
+  type InventoryUpdateMessage,
+  type NoticeMessage,
+} from '@mmo/shared';
+import type { MapState } from '../src/rooms/MapRoom.ts';
+import { WorldClock } from '../src/worldClock.ts';
+import { bootTestServer } from './helpers.ts';
+
+const PORT = 2633;
+const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
+
+interface Session {
+  room: Room;
+  slots: Inventory;
+  notices: string[];
+}
+
+describe('집 안 꾸미기', () => {
+  let t: Awaited<ReturnType<typeof bootTestServer>>;
+
+  beforeAll(async () => {
+    t = await bootTestServer(PORT, {
+      clock: new WorldClock(Date.now() - 60 * 5000),
+      saveIntervalMs: 60_000,
+    });
+  });
+  afterAll(async () => {
+    await t.colyseus.shutdown();
+  });
+
+  async function join(token: string, map: 'farm' | 'house', owner: string): Promise<Session> {
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = token;
+    const room = await sdk.joinOrCreate(map, { owner });
+    const s: Session = { room, slots: [], notices: [] };
+    room.onMessage('*', () => {});
+    room.onMessage(MESSAGE.notice, (m: NoticeMessage) => s.notices.push(m.text));
+    room.onMessage(MESSAGE.inventoryUpdate, (m: InventoryUpdateMessage) => {
+      for (const [i, slot] of m.slots ?? []) s.slots[i] = slot;
+    });
+    await new Promise<void>((resolve) => {
+      room.onMessage(MESSAGE.inventory, (m: InventoryMessage) => {
+        s.slots = m.slots;
+        resolve();
+      });
+      room.send(MESSAGE.inventory);
+    });
+    await wait(100);
+    return s;
+  }
+  const state = (s: Session) => s.room.state as unknown as MapState;
+  const slotOf = (s: Session, id: string) => s.slots.findIndex((x) => x?.itemId === id);
+  const tool = async (s: Session, id: string, x: number, y: number) => {
+    s.room.send(MESSAGE.useTool, { slot: slotOf(s, id), x, y });
+    await wait();
+  };
+
+  it('가구는 집 안에, 울타리는 밖에. 농장 꾸미기와 따로 저장', async () => {
+    const u = await t.makeUser('hs1', { map: 'house', ...tileCenter({ tileX: 5, tileY: 6 }) });
+    let inv = emptyInventory();
+    for (const [id, q] of [
+      ['sickle', 1],
+      ['bed', 2],
+      ['rug', 1],
+      ['chair', 1],
+      ['table', 1],
+      ['fence', 1],
+    ] as const)
+      inv = addItem(inv, id, q).inventory;
+    // 농장 (6,6)에는 이미 울타리가 있음 (집 안 같은 칸과 섞이면 안 됨)
+    const farmFence: DecorRecord = { x: 18, y: 12, kind: 'fence' };
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory: inv,
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: [farmFence],
+        bag: emptyBag(),
+      },
+      [],
+      true,
+    );
+
+    const s = await join(u.token, 'house', u.account.id);
+    expect(state(s).decor.size).toBe(0);
+    // 침대는 2×2칸: (6,6)~(7,7)
+    await tool(s, 'bed', 6, 6);
+    expect(state(s).decor.get('6,6')?.kind).toBe('bed');
+    expect(countItem(s.slots, 'bed')).toBe(1);
+    // 침대의 다른 칸에 의자를 놓을 수 없음
+    await tool(s, 'chair', 7, 7);
+    expect(s.notices.at(-1)).toContain('이미');
+    // 러그(3×2)는 침대 밑에도 깔 수 있고, 러그 위에 식탁(2×1)을 놓을 수 있음
+    await tool(s, 'rug', 5, 7);
+    expect(state(s).decor.get('5,7/u')?.kind).toBe('rug');
+    await tool(s, 'table', 4, 8);
+    expect(state(s).decor.get('4,8')?.kind).toBe('table');
+    // 울타리는 집 안에 못 놓음
+    await tool(s, 'fence', 4, 6);
+    expect(s.notices.at(-1)).toContain('집 밖');
+    expect(state(s).decor.has('4,6')).toBe(false);
+    // 낫: 침대는 어느 칸을 바라봐도 거둠, 식탁이 있는 칸은 식탁 먼저, 빈 러그 칸은 러그
+    await tool(s, 'sickle', 7, 6);
+    expect(state(s).decor.has('6,6')).toBe(false);
+    expect(countItem(s.slots, 'bed')).toBe(2);
+    await tool(s, 'bed', 6, 6);
+    await tool(s, 'sickle', 5, 8);
+    expect(state(s).decor.has('4,8')).toBe(false);
+    expect(state(s).decor.has('5,7/u')).toBe(true);
+    await tool(s, 'sickle', 5, 8);
+    expect(state(s).decor.has('5,7/u')).toBe(false);
+    expect(countItem(s.slots, 'rug')).toBe(1);
+    await s.room.leave();
+    await wait(300);
+
+    const saved = await t.store.loadEconomy(u.character.id);
+    expect(saved.decor.map((d) => `${d.map ?? 'farm'}:${d.kind}@${d.x},${d.y}`).sort()).toEqual([
+      'farm:fence@18,12',
+      'house:bed@6,6',
+    ]);
+
+    // 농장에는 울타리만 (집 안 침대는 안 보임), 가구는 농장에 못 놓음
+    const f = await join(u.token, 'farm', u.account.id);
+    expect([...state(f).decor.values()].map((d) => d.kind)).toEqual(['fence']);
+    const me = state(f).players.get(f.room.sessionId)!;
+    const tx = Math.floor(me.x / 16);
+    const ty = Math.floor(me.y / 16);
+    await tool(f, 'bed', tx + 1, ty);
+    expect(f.notices.at(-1)).toContain('집 안');
+    await f.room.leave();
+    await wait(300);
+    const again = await t.store.loadEconomy(u.character.id);
+    expect(again.decor).toHaveLength(2);
+  });
+
+  it('친구가 아니면 남의 집에 못 들어가고, 친구도 가구는 못 놓음', async () => {
+    const owner = await t.makeUser('hs2', { map: 'house', ...tileCenter({ tileX: 5, tileY: 6 }) });
+    const guest = await t.makeUser('hs3', { map: 'house', ...tileCenter({ tileX: 5, tileY: 6 }) });
+    await expect(join(guest.token, 'house', owner.account.id)).rejects.toThrow();
+    await t.store.addFriend(owner.character.id, guest.character.id);
+    let inv = emptyInventory();
+    inv = addItem(inv, 'chair', 1).inventory;
+    await t.store.saveEconomy(
+      guest.character.id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory: inv,
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: [],
+        bag: emptyBag(),
+      },
+      [],
+    );
+    const g = await join(guest.token, 'house', owner.account.id);
+    await tool(g, 'chair', 6, 6);
+    expect(g.notices.at(-1)).toContain('내 집에만');
+    await g.room.leave();
+  });
+});
