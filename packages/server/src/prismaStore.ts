@@ -7,6 +7,7 @@ import {
   cleanResidentBonds,
   cleanChest,
   emptyInventory,
+  decorMapOf,
   isDecorKind,
   type DecorRecord,
   type FarmTileRecord,
@@ -239,9 +240,17 @@ export class PrismaStore implements Store {
       critters: cleanBonds(c?.critters),
       requests: cleanRequestProgress(c?.requests),
       residents: cleanResidentBonds(c?.residents),
-      decor: (c?.decor ?? []).flatMap(({ x, y, kind, items }): DecorRecord[] =>
+      decor: (c?.decor ?? []).flatMap(({ map, x, y, kind, items }): DecorRecord[] =>
         isDecorKind(kind)
-          ? [kind === 'chest' ? { x, y, kind, items: cleanChest(items) } : { x, y, kind }]
+          ? [
+              {
+                x,
+                y,
+                kind,
+                ...(map === 'house' ? { map: 'house' as const } : {}),
+                ...(kind === 'chest' ? { items: cleanChest(items) } : {}),
+              },
+            ]
           : [],
       ),
     };
@@ -333,6 +342,7 @@ export class PrismaStore implements Store {
       db.farmDecor.createMany({
         data: decor.map((d) => ({
           characterId,
+          map: decorMapOf(d),
           x: d.x,
           y: d.y,
           kind: d.kind,

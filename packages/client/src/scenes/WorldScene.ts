@@ -3,6 +3,7 @@ import { Callbacks, type Room } from '@colyseus/sdk';
 import {
   CLOSE_CODE,
   isMapId,
+  isOwnedMap,
   INTERACT_RANGE,
   MAP_DATA,
   MAP_LAYERS,
@@ -325,7 +326,7 @@ export class WorldScene extends Phaser.Scene {
     this.bubbles = new Map();
     this.social = this.registry.get('social') as SocialUI;
     this.owner =
-      data.map === 'farm' && data.owner !== this.registry.get('session')?.accountId
+      isOwnedMap(data.map) && data.owner !== this.registry.get('session')?.accountId
         ? data.owner
         : undefined;
 
@@ -480,7 +481,6 @@ export class WorldScene extends Phaser.Scene {
     );
 
     const cam = this.cameras.main;
-    cam.setBounds(0, 0, this.info.widthPx, this.info.heightPx);
     cam.startFollow(this.sprite, true);
     cam.setRoundPixels(true);
     this.applyZoom();
@@ -571,7 +571,9 @@ export class WorldScene extends Phaser.Scene {
         } satisfies NoticeMessage);
       }
     } else if (portal) {
-      this.travel({ map: portal.targetMap, from: this.mapId, facing: this.facing });
+      // 친구 농장 ↔ 친구 집은 같은 주인
+      const owner = this.owner && isOwnedMap(portal.targetMap) ? { owner: this.owner } : {};
+      this.travel({ map: portal.targetMap, from: this.mapId, facing: this.facing, ...owner });
     }
   }
 
@@ -687,8 +689,8 @@ export class WorldScene extends Phaser.Scene {
       'ownerName',
       () => {
         const ownerName = (room.state as { ownerName?: string }).ownerName;
-        if (this.mapId === 'farm' && this.owner && ownerName) {
-          this.registry.set('mapLabel', `${ownerName}의 농장`);
+        if (isOwnedMap(this.mapId) && this.owner && ownerName) {
+          this.registry.set('mapLabel', `${ownerName}의 ${this.mapId === 'house' ? '집' : '농장'}`);
         }
       },
       true,
@@ -1067,7 +1069,7 @@ export class WorldScene extends Phaser.Scene {
 
   /** 내 농장에서 바라보는(없으면 바로 옆) 보관 상자 */
   private nearChest() {
-    if (this.mapId !== 'farm' || this.owner) return undefined;
+    if (!isOwnedMap(this.mapId) || this.owner) return undefined;
     const chests = this.decorView.chests();
     if (chests.length === 0) return undefined;
     const front = this.facingTile();
@@ -1187,7 +1189,10 @@ export class WorldScene extends Phaser.Scene {
   /** 밤 불빛 자리 (HUD의 화면 효과가 매 프레임 읽음): 가로등·창문 + 등불 꾸미기 + 등대 */
   lightSources(hour: number): LightSource[] {
     const lights = [...this.staticLights];
-    for (const d of this.decorView?.ofKind('lantern') ?? [])
+    for (const d of [
+      ...(this.decorView?.ofKind('lantern') ?? []),
+      ...(this.decorView?.ofKind('floor_lamp') ?? []),
+    ])
       lights.push({ x: (d.x + 0.5) * TILE_SIZE, y: (d.y + 0.5) * TILE_SIZE - 4, size: 1 });
     if (this.lighthouse && this.unlocks.includes('lighthouse') && (hour >= 20 || hour < 6))
       lights.push({ x: this.lighthouse.x, y: this.lighthouse.y, size: 3 });
@@ -1220,7 +1225,7 @@ export class WorldScene extends Phaser.Scene {
   private targetTile() {
     const front = this.facingTile();
     const held = itemById(this.inv.selectedItem()?.itemId);
-    if (this.mapId === 'farm') {
+    if (isOwnedMap(this.mapId)) {
       if (held?.kind === 'decor') return front;
       if (held?.tool === 'sickle' && this.decorView.at(front.x, front.y)) return front;
     }
@@ -1237,7 +1242,10 @@ export class WorldScene extends Phaser.Scene {
     const fishingSpot =
       !!itemById(this.inv.selectedItem()?.itemId)?.rod &&
       groundAt(this.mapId, front.x, front.y) === TILE_GID.WATER;
-    const show = (this.mapId === 'farm' || !!node || fishingSpot) && this.ready && !this.leaving;
+    const show =
+      (this.mapId === 'farm' || this.houseTarget() || !!node || fishingSpot) &&
+      this.ready &&
+      !this.leaving;
     this.target.setVisible(show);
     if (!show) return;
     const t = node ? { x: node.tileX, y: node.tileY } : this.targetTile();
@@ -1397,7 +1405,9 @@ export class WorldScene extends Phaser.Scene {
 
   /** 도구 사용 요청. 결과(칸·기력)는 서버 상태로 돌아옴 */
   private useTool(x: number, y: number) {
-    if (!this.room || this.leaving || this.mapId !== 'farm') return;
+    if (!this.room || this.leaving || !isOwnedMap(this.mapId)) return;
+    // 집 안: 가구를 들었거나 낫으로 가구를 바라볼 때만 (그 밖의 클릭은 아무 일 없음)
+    if (this.mapId === 'house' && !this.houseAction()) return;
     const now = performance.now();
     if (now - this.lastToolAt < TOOL_COOLDOWN_MS) return;
     const me = this.myTile();
@@ -1660,6 +1670,27 @@ export class WorldScene extends Phaser.Scene {
 
   private applyZoom() {
     const { width, height } = this.scale;
-    this.cameras.main.setZoom(gameZoom(width, height, VIEW_WIDTH, VIEW_HEIGHT));
+    const cam = this.cameras.main;
+    cam.setZoom(gameZoom(width, height, VIEW_WIDTH, VIEW_HEIGHT));
+    // 화면보다 작은 맵(집 안)은 가운데에: 경계를 화면 크기만큼 넓힘
+    const W = this.info.widthPx;
+    const H = this.info.heightPx;
+    const bw = Math.max(W, cam.width / cam.zoom);
+    const bh = Math.max(H, cam.height / cam.zoom);
+    cam.setBounds((W - bw) / 2, (H - bh) / 2, bw, bh);
+  }
+
+  /** 집 안에서 가구를 들었거나, 낫으로 가구를 바라볼 때 (놓을·거둘 칸 표시) */
+  private houseTarget(): boolean {
+    return this.mapId === 'house' && !this.owner && this.houseAction();
+  }
+
+  /** 가구를 들었거나 낫으로 가구를 바라봄 (손님이면 서버가 안 된다고 알려 줌) */
+  private houseAction(): boolean {
+    const held = itemById(this.inv.selectedItem()?.itemId);
+    const front = this.facingTile();
+    return (
+      held?.kind === 'decor' || (held?.tool === 'sickle' && !!this.decorView.at(front.x, front.y))
+    );
   }
 }

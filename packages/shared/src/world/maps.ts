@@ -7,6 +7,7 @@ import beach from '../../maps/beach.json' with { type: 'json' };
 import hill from '../../maps/hill.json' with { type: 'json' };
 import marsh from '../../maps/marsh.json' with { type: 'json' };
 import cave from '../../maps/cave.json' with { type: 'json' };
+import house from '../../maps/house.json' with { type: 'json' };
 import type { MapId } from '../constants.ts';
 import type { TiledObject } from './tiled.ts';
 
@@ -34,6 +35,7 @@ export const MAP_DATA: Record<MapId, TiledMap> = {
   hill: hill as TiledMap,
   marsh: marsh as TiledMap,
   cave: cave as TiledMap,
+  house: house as TiledMap,
 };
 
 export function mapLayer(map: TiledMap, name: string): TiledLayer {

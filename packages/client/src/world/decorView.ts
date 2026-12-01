@@ -1,8 +1,9 @@
-// 농장 꾸미기 그리기: 울타리(옆 울타리와 이어짐)·돌길·화분·보관 상자. 서버 상태(decor)를 그대로 따라 그림
+// 농장 꾸미기·집 안 가구 그리기: 울타리(옆 울타리와 이어짐)·돌길·화분·보관 상자·가구. 서버 상태(decor)를 그대로 따라 그림
 import Phaser from 'phaser';
 import { pop } from './effects.ts';
 import { audio } from '../audio/engine.ts';
 import {
+  DECOR_FLAT,
   TILE_SIZE,
   decorGrid,
   fenceMask,
@@ -28,6 +29,14 @@ const FRAME: Record<Exclude<DecorKind, 'fence'>, number> = {
   lantern: 19,
   bench: 20,
   scarecrow: 21,
+  bed: 22,
+  table: 23,
+  chair: 24,
+  rug: 25,
+  bookshelf: 26,
+  sofa: 27,
+  floor_lamp: 28,
+  grandfather_clock: 29,
 };
 
 export class DecorView {
@@ -48,8 +57,8 @@ export class DecorView {
     const cx = d.x * TILE_SIZE + TILE_SIZE / 2;
     const cy = d.y * TILE_SIZE + TILE_SIZE / 2;
     const img = this.scene.add.image(cx, cy, 'decor', 0);
-    // 돌길은 바닥(작물 아래), 나머지는 캐릭터와 앞뒤로 겹침
-    img.setDepth(d.kind === 'stone_path' ? 0.25 : cy + 7);
+    // 돌길·러그는 바닥(작물 아래), 나머지는 캐릭터와 앞뒤로 겹침
+    img.setDepth(DECOR_FLAT.includes(d.kind) ? 0.25 : cy + 7);
     this.items.set(key, { rec: { x: d.x, y: d.y, kind: d.kind }, img });
     this.redraw(d.x, d.y);
     if (this.live) {

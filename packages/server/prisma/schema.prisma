@@ -217,14 +217,16 @@ model GatheredPoint {
 model FarmDecor {
   characterId String
   character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  /// farm (농장) | house (집 안)
+  map         String    @default("farm")
   x           Int
   y           Int
-  /// fence | stone_path | flower_pot | chest
+  /// packages/shared/src/decor.ts의 DECOR_KINDS
   kind        String
   /// 보관 상자 내용: [{ itemId, quantity } | null] (36칸)
   items       Json?
 
-  @@id([characterId, x, y])
+  @@id([characterId, map, x, y])
 }
 
 /// 플레이테스트 의견 (게임 안에서 보냄). 계정을 지워도 의견은 남도록 관계 없이 id·이름만 기록

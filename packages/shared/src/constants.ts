@@ -1,5 +1,5 @@
 /** 클라이언트·서버가 같은 값을 쓰는 상수 */
-export const PROTOCOL_VERSION = 25;
+export const PROTOCOL_VERSION = 26;
 
 export const DEFAULT_SERVER_PORT = 2567;
 export const DEFAULT_CLIENT_PORT = 5173;
@@ -22,6 +22,7 @@ export const MAP_IDS = [
   'hill',
   'marsh',
   'cave',
+  'house',
 ] as const;
 export type MapId = (typeof MAP_IDS)[number];
 export const isMapId = (v: unknown): v is MapId => MAP_IDS.includes(v as MapId);
@@ -38,7 +39,12 @@ export const MAP_NAMES: Record<MapId, string> = {
   hill: '등대언덕',
   marsh: '물안개 습지',
   cave: '바람골 동굴',
+  house: '내 집',
 };
+
+/** 주인이 있는 맵 (룸이 주인마다 따로): 농장과 집 안 */
+export const OWNED_MAPS: readonly MapId[] = ['farm', 'house'];
+export const isOwnedMap = (v: unknown): v is 'farm' | 'house' => v === 'farm' || v === 'house';
 
 /** 서버 시뮬레이션·상태 전송 주기 (20Hz). 클라이언트 예측도 같은 간격으로 계산 */
 export const TICK_MS = 50;

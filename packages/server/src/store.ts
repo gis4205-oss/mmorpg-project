@@ -146,7 +146,7 @@ export interface Economy {
   gathered: Record<string, number>;
   /** 농장 확장 단계 (0, 1, 2) */
   farmLevel: number;
-  /** 내 농장에 놓은 꾸미기·보관 상자 (decorDirty일 때만 저장) */
+  /** 내 농장·내 집에 놓은 꾸미기·가구·보관 상자 (decorDirty일 때만 저장) */
   decor: DecorRecord[];
   /** 가방 확장 진행 (칸 수 = inventory 길이) */
   bag: BagState;

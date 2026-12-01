@@ -4,6 +4,7 @@
 // - 바꾸는 일은 모두 운영자 기록(AdminAction)에 남김. 같은 요청 번호는 한 번만 처리
 import { randomUUID } from 'node:crypto';
 import {
+  isOwnedMap,
   ADMIN_ACTION_LABEL,
   CLOSE_CODE,
   MAP_NAMES,
@@ -423,7 +424,7 @@ export class AdminService {
 
   /** 접속 중인 사람을 위치로 옮김 (같은 맵이면 바로, 다른 맵이면 그 맵으로 옮겨 감) */
   private moveLive(live: LivePlayer, to: Location) {
-    const sameRoom = live.mapId === to.map && (to.map !== 'farm' || live.owner === to.owner);
+    const sameRoom = live.mapId === to.map && (!isOwnedMap(to.map) || live.owner === to.owner);
     if (sameRoom) return live.apply({ kind: 'place', x: to.x, y: to.y });
     this.deps.hub.pendingMoves.set(live.accountId, to);
     return live.apply({ kind: 'travel', map: to.map, owner: to.owner });
