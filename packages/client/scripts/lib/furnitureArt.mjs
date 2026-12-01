@@ -181,7 +181,292 @@ function bigClock(p) {
   p.rect(2, 31, 12, 1, SHADOW);
 }
 
-/** 집 안 가구. foot = 차지하는 칸, flat = 바닥에 깔림 */
+// ── 작업대 가구 ─────────────────────────────────────────
+
+/** 협탁: 1칸, 서랍 둘 + 작은 촛대 */
+function nightstand(p) {
+  p.rect(7, 0, 2, 3, '#fbf6ea');
+  p.set(7, 0, '#ffe38a');
+  p.rect(6, 3, 4, 1, '#d9b06a');
+  p.rect(1, 4, 14, 13, WOOD_D);
+  p.rect(2, 4, 12, 12, WOOD);
+  p.rect(2, 4, 12, 2, WOOD_L);
+  p.rect(2, 9, 12, 1, WOOD_D);
+  p.rect(7, 7, 2, 1, '#ffd24a');
+  p.rect(7, 12, 2, 1, '#ffd24a');
+  p.rect(2, 17, 2, 2, WOOD_D);
+  p.rect(12, 17, 2, 2, WOOD_D);
+  p.rect(2, 19, 12, 1, SHADOW);
+}
+
+/** 화분 선반: 2×1칸, 위로 16px. 선반 셋에 화분 다섯 */
+function plantShelf(p) {
+  p.rect(1, 0, 2, 32, WOOD_D);
+  p.rect(29, 0, 2, 32, WOOD_D);
+  for (const y of [12, 22, 30]) {
+    p.rect(1, y, 30, 2, WOOD);
+    p.rect(1, y, 30, 1, WOOD_L);
+  }
+  const pot = (x, y, leaf, flower) => {
+    p.rect(x, y - 4, 6, 4, '#cf6b5c');
+    p.rect(x, y - 4, 6, 1, '#e8907e');
+    p.circle(x + 3, y - 7, 3, leaf);
+    if (flower) p.set(x + 3, y - 9, flower);
+  };
+  pot(5, 12, '#6aae5c', '#f4b6c8');
+  pot(19, 12, '#4f8f4d', null);
+  pot(4, 22, '#6aae5c', '#ffe38a');
+  pot(13, 22, '#4f8f4d', '#fbf6ea');
+  pot(22, 22, '#6aae5c', '#f4b6c8');
+  // 늘어진 덩굴
+  for (let y = 13; y < 20; y += 2) p.set(25, y, '#6aae5c');
+  p.rect(2, 31, 28, 1, SHADOW);
+}
+
+/** 무쇠 난로: 1칸, 연통이 위로 16px. 불빛 */
+function woodStove(p) {
+  p.rect(6, 0, 4, 12, '#4a4252');
+  p.rect(7, 0, 1, 12, '#5a5262');
+  p.rect(5, 10, 6, 2, INK);
+  p.rect(1, 12, 14, 16, INK);
+  p.rect(2, 12, 12, 15, '#4a4252');
+  p.rect(2, 12, 12, 2, '#6a6272');
+  p.rect(4, 16, 8, 8, INK);
+  p.rect(5, 18, 6, 6, '#e8784a');
+  p.rect(6, 19, 4, 4, '#ffd24a');
+  p.set(7, 20, '#fff3c0');
+  p.rect(2, 28, 2, 3, INK);
+  p.rect(12, 28, 2, 3, INK);
+  p.rect(2, 31, 12, 1, SHADOW);
+}
+
+/** 어항: 2×1칸, 위로 8px. 물고기 둘, 물풀, 거품 */
+function fishTank(p) {
+  p.rect(0, 0, 32, 16, '#a8dcea');
+  p.rect(0, 0, 32, 1, '#fbf6ea');
+  p.rect(0, 0, 1, 16, '#d8f0f6');
+  p.rect(31, 0, 1, 16, '#d8f0f6');
+  p.rect(1, 3, 30, 13, '#5aaad0');
+  p.rect(1, 3, 30, 1, '#8fd0e8');
+  p.rect(1, 13, 30, 3, '#eedca4');
+  for (const x of [4, 6, 25]) p.rect(x, 7, 1, 6, '#4f8f4d');
+  p.rect(12, 7, 4, 2, '#ffd24a');
+  p.set(11, 8, '#ffd24a');
+  p.set(15, 7, INK);
+  p.rect(20, 10, 4, 2, '#cf6b5c');
+  p.set(24, 11, '#cf6b5c');
+  p.set(20, 10, INK);
+  p.set(18, 5, '#fbf6ea');
+  p.set(19, 3, '#fbf6ea');
+  // 받침
+  p.rect(0, 16, 32, 6, WOOD_D);
+  p.rect(1, 16, 30, 5, WOOD);
+  p.rect(1, 16, 30, 1, WOOD_L);
+  p.rect(1, 22, 3, 1, WOOD_D);
+  p.rect(28, 22, 3, 1, WOOD_D);
+  p.rect(1, 23, 30, 1, SHADOW);
+}
+
+// ── 계절 가구 (잡화점) ──────────────────────────────────
+
+/** 봄: 벚꽃 꽃병, 1칸 위로 8px */
+function cherryVase(p) {
+  for (const [x, y, c] of [
+    [3, 2, '#f4b6c8'],
+    [5, 0, '#fbf6ea'],
+    [9, 1, '#f4b6c8'],
+    [12, 3, '#f4b6c8'],
+    [4, 6, '#fbf6ea'],
+    [11, 6, '#f4b6c8'],
+    [7, 3, '#e8a0b8'],
+  ])
+    p.rect(x, y, 2, 2, c);
+  p.rect(6, 4, 1, 8, '#7a5236');
+  p.rect(9, 3, 1, 9, '#7a5236');
+  p.rect(5, 12, 6, 9, '#5a8fd0');
+  p.rect(5, 12, 6, 1, '#8ab4e8');
+  p.rect(6, 15, 4, 1, '#fbf6ea');
+  p.rect(4, 20, 8, 3, WOOD);
+  p.rect(4, 23, 8, 1, SHADOW);
+}
+
+/** 봄: 파스텔 러그 3×2 */
+function pastelRug(p) {
+  p.rect(1, 1, 46, 30, '#a8dcea');
+  p.rect(2, 2, 44, 28, '#d8f0f6');
+  for (let x = 4; x < 44; x += 8) p.rect(x, 4, 4, 24, '#f4b6c8');
+  for (let y = 8; y < 26; y += 8) p.rect(4, y, 40, 2, '#fbf6ea');
+  for (let x = 2; x < 46; x += 3) {
+    p.set(x, 0, '#fbf6ea');
+    p.set(x, 31, '#fbf6ea');
+  }
+}
+
+/** 여름: 조개 등, 1칸 위로 8px. 불빛 */
+function shellLamp(p) {
+  p.circle(8, 6, 6, '#f4b6c8');
+  p.circle(8, 6, 4, '#fff3c0');
+  for (const x of [4, 8, 12]) p.rect(x, 1, 1, 9, '#e8a0b8');
+  p.rect(2, 10, 12, 2, '#e8a0b8');
+  p.rect(7, 12, 2, 7, '#eedca4');
+  p.rect(4, 19, 8, 3, '#dcc68b');
+  p.rect(4, 19, 8, 1, '#eedca4');
+  p.rect(4, 22, 8, 1, SHADOW);
+}
+
+/** 여름: 해먹, 2×1칸 위로 8px. 기둥 둘 사이에 줄무늬 천이 처짐 + 베개 */
+function hammock(p) {
+  p.rect(0, 1, 3, 21, WOOD_D);
+  p.rect(29, 1, 3, 21, WOOD_D);
+  p.rect(1, 1, 1, 20, WOOD);
+  p.rect(30, 1, 1, 20, WOOD);
+  p.rect(0, 0, 3, 2, WOOD_L);
+  p.rect(29, 0, 3, 2, WOOD_L);
+  const sag = (x) => Math.round(6 * Math.sin(((x - 5) / 21) * Math.PI));
+  // 줄: 기둥 위에서 천 끝까지
+  for (let k = 0; k < 3; k++) {
+    p.set(3 + k, 3 + k, '#efe2c9');
+    p.set(28 - k, 3 + k, '#efe2c9');
+  }
+  // 천 (아래 그늘 + 줄무늬)
+  for (let x = 5; x <= 26; x++) {
+    const y = 6 + sag(x);
+    p.rect(x, y, 1, 7, '#a9514a');
+    p.rect(x, y, 1, 6, x % 4 < 2 ? '#ffe38a' : '#cf6b5c');
+    p.set(x, y, '#fbf6ea');
+  }
+  // 베개
+  p.rect(6, 6, 6, 4, '#fbf6ea');
+  p.rect(6, 9, 6, 1, '#e8dcc6');
+  p.rect(1, 22, 30, 2, SHADOW);
+}
+
+/** 가을: 호박 등, 1칸. 불빛 */
+function pumpkinLamp(p) {
+  p.rect(7, 1, 2, 3, '#4f8f4d');
+  p.circle(8, 9, 6, '#e8784a');
+  p.rect(2, 7, 12, 6, '#e8784a');
+  p.rect(5, 4, 1, 10, '#c85a3a');
+  p.rect(10, 4, 1, 10, '#c85a3a');
+  p.rect(5, 7, 2, 2, '#ffe38a');
+  p.rect(9, 7, 2, 2, '#ffe38a');
+  p.rect(6, 11, 4, 1, '#ffe38a');
+  p.rect(3, 15, 10, 1, SHADOW);
+}
+
+/** 가을: 단풍 러그 3×2 */
+function mapleRug(p) {
+  p.rect(1, 1, 46, 30, '#7e3a35');
+  p.rect(2, 2, 44, 28, '#c85a3a');
+  p.rect(5, 5, 38, 22, '#e8784a');
+  const leaf = (cx, cy, c) => {
+    p.rect(cx - 1, cy - 3, 2, 6, c);
+    p.rect(cx - 3, cy - 1, 6, 2, c);
+    p.set(cx - 2, cy - 2, c);
+    p.set(cx + 1, cy - 2, c);
+    p.set(cx, cy + 3, '#7e3a35');
+  };
+  leaf(12, 11, '#ffd24a');
+  leaf(24, 16, '#ffe38a');
+  leaf(36, 11, '#ffd24a');
+  leaf(17, 21, '#cf6b5c');
+  leaf(31, 21, '#cf6b5c');
+  for (let x = 2; x < 46; x += 3) {
+    p.set(x, 0, '#efe2c9');
+    p.set(x, 31, '#efe2c9');
+  }
+}
+
+/** 겨울: 벽난로, 2×1칸 위로 16px. 불빛 */
+function fireplace(p) {
+  p.rect(0, 0, 32, 4, '#aea594');
+  p.rect(0, 0, 32, 1, '#e2dccf');
+  p.rect(2, 4, 28, 27, '#cfc7b8');
+  for (const [x, y] of [
+    [2, 8],
+    [10, 12],
+    [22, 8],
+    [4, 20],
+    [24, 22],
+  ])
+    p.rect(x, y, 6, 1, '#aea594');
+  p.rect(8, 12, 16, 19, INK);
+  p.rect(9, 13, 14, 18, '#4a4252');
+  // 장작과 불
+  p.rect(10, 27, 12, 3, '#7a5236');
+  p.rect(11, 19, 10, 8, '#e8784a');
+  p.rect(13, 16, 6, 11, '#ffd24a');
+  p.rect(15, 20, 2, 6, '#fff3c0');
+  // 선반 위 양말
+  p.rect(5, 4, 3, 5, '#cf6b5c');
+  p.rect(5, 4, 3, 1, '#fbf6ea');
+  p.rect(24, 4, 3, 5, '#4f8f4d');
+  p.rect(24, 4, 3, 1, '#fbf6ea');
+  p.rect(1, 31, 30, 1, SHADOW);
+}
+
+/** 겨울: 눈사람 인형, 1칸 위로 4px */
+function snowmanDoll(p) {
+  p.rect(5, 0, 6, 3, INK);
+  p.rect(4, 3, 8, 1, INK);
+  p.circle(8, 7, 4, '#fbf6ea');
+  p.set(6, 6, INK);
+  p.set(9, 6, INK);
+  p.rect(8, 8, 2, 1, '#e8784a');
+  p.rect(4, 10, 8, 2, '#cf6b5c');
+  p.rect(10, 11, 2, 3, '#cf6b5c');
+  p.circle(8, 15, 4, '#ffffff');
+  p.set(8, 13, INK);
+  p.set(8, 15, INK);
+  p.rect(3, 19, 10, 1, SHADOW);
+}
+
+// ── 벽에 거는 것 (한 칸, 벽지 위) ───────────────────────
+
+function painting(p) {
+  p.rect(1, 2, 14, 11, '#d9a83a');
+  p.rect(2, 3, 12, 9, '#a8dcea');
+  p.rect(2, 8, 12, 4, '#7fb069');
+  p.rect(2, 8, 12, 1, '#93c47d');
+  p.circle(10, 5, 1, '#ffe38a');
+  p.set(4, 9, '#f4b6c8');
+  p.set(7, 10, '#fbf6ea');
+  p.rect(5, 6, 3, 2, '#6aae5c');
+  p.set(6, 8, '#7a5236');
+  p.rect(1, 13, 14, 1, '#00000022');
+}
+
+function wallClock(p) {
+  p.circle(8, 7, 6, WOOD_D);
+  p.circle(8, 7, 5, '#fbf6ea');
+  for (const [x, y] of [
+    [8, 3],
+    [12, 7],
+    [8, 11],
+    [4, 7],
+  ])
+    p.set(x, y, INK);
+  p.rect(8, 4, 1, 4, INK);
+  p.rect(8, 7, 3, 1, INK);
+  p.rect(2, 14, 12, 1, '#00000022');
+}
+
+function wreath(p) {
+  p.circle(8, 7, 6, '#4f8f4d');
+  p.circle(8, 7, 3, '#efe2c9');
+  for (const [x, y, c] of [
+    [4, 4, '#f4b6c8'],
+    [11, 3, '#ffe38a'],
+    [12, 9, '#f4b6c8'],
+    [5, 11, '#ffe38a'],
+    [3, 8, '#fbf6ea'],
+  ])
+    p.rect(x, y, 2, 2, c);
+  p.rect(6, 12, 4, 2, '#cf6b5c');
+  p.rect(7, 12, 2, 4, '#cf6b5c');
+}
+
+/** 집 안 가구. foot = 차지하는 칸, flat = 바닥에 깔림, wall = 벽에 걺 */
 export const BIG_FURNITURE = {
   bed: { w: 32, h: 40, foot: [2, 2], draw: bigBed },
   table: { w: 32, h: 24, foot: [2, 1], draw: bigTable },
@@ -191,4 +476,19 @@ export const BIG_FURNITURE = {
   sofa: { w: 32, h: 24, foot: [2, 1], draw: bigSofa },
   floor_lamp: { w: 16, h: 32, foot: [1, 1], draw: bigLamp },
   grandfather_clock: { w: 16, h: 32, foot: [1, 1], draw: bigClock },
+  nightstand: { w: 16, h: 20, foot: [1, 1], draw: nightstand },
+  plant_shelf: { w: 32, h: 32, foot: [2, 1], draw: plantShelf },
+  wood_stove: { w: 16, h: 32, foot: [1, 1], draw: woodStove },
+  fish_tank: { w: 32, h: 24, foot: [2, 1], draw: fishTank },
+  cherry_vase: { w: 16, h: 24, foot: [1, 1], draw: cherryVase },
+  pastel_rug: { w: 48, h: 32, foot: [3, 2], draw: pastelRug, flat: true },
+  shell_lamp: { w: 16, h: 24, foot: [1, 1], draw: shellLamp },
+  hammock: { w: 32, h: 24, foot: [2, 1], draw: hammock },
+  pumpkin_lamp: { w: 16, h: 16, foot: [1, 1], draw: pumpkinLamp },
+  maple_rug: { w: 48, h: 32, foot: [3, 2], draw: mapleRug, flat: true },
+  fireplace: { w: 32, h: 32, foot: [2, 1], draw: fireplace },
+  snowman_doll: { w: 16, h: 20, foot: [1, 1], draw: snowmanDoll },
+  painting: { w: 16, h: 16, foot: [1, 1], draw: painting, wall: true },
+  wall_clock: { w: 16, h: 16, foot: [1, 1], draw: wallClock, wall: true },
+  wreath: { w: 16, h: 16, foot: [1, 1], draw: wreath, wall: true },
 };

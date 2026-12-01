@@ -586,6 +586,98 @@
         "itemId": "clam_soup",
         "quantity": 1
       }
+    },
+    {
+      "id": "nightstand",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "wood",
+            "quantity": 10
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "nightstand",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "plant_shelf",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "wood",
+            "quantity": 15
+          },
+          {
+            "itemId": "wildflower",
+            "quantity": 3
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "plant_shelf",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "wood_stove",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "iron_ore",
+            "quantity": 8
+          },
+          {
+            "itemId": "stone",
+            "quantity": 20
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "wood_stove",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "fish_tank",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "crystal",
+            "quantity": 2
+          },
+          {
+            "itemId": "iron_ore",
+            "quantity": 4
+          },
+          {
+            "tag": "fish:common",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "fish_tank",
+        "quantity": 1
+      }
     }
   ]
 }

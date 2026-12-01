@@ -220,30 +220,63 @@ const DECOR_ITEMS: ItemDef[] = (
   icon: { sheet: 'items', frame },
 }));
 
-/** 집 안 가구 (GAME_DATA.md 21장): 잡화점에서 사서 내 집에 놓음. items.png 88번부터 */
-const FURNITURE_ITEMS: ItemDef[] = (
-  [
-    ['bed', '나무 침대', 400, 88],
-    ['table', '식탁', 250, 89],
-    ['chair', '나무 의자', 120, 90],
-    ['rug', '꽃무늬 러그', 150, 91],
-    ['bookshelf', '책장', 300, 92],
-    ['sofa', '풀빛 소파', 350, 93],
-    ['floor_lamp', '스탠드', 200, 94],
-    ['grandfather_clock', '괘종시계', 500, 95],
-  ] as const
-).map(([id, name, buyPrice, frame]) => ({
-  id,
-  name,
+/** 집 안 가구 (GAME_DATA.md 21장). items.png 88번부터 (88~95 처음 8종, 96~ 늘어난 것)
+ * buy: 잡화점 값 (없으면 작업대에서 만듦), season: 그 계절에만 잡화점에서 팖 */
+const FURNITURE_DEFS: {
+  id: string;
+  name: string;
+  frame: number;
+  buy?: number;
+  sell?: number;
+  season?: Season;
+}[] = [
+  { id: 'bed', name: '나무 침대', frame: 88, buy: 400 },
+  { id: 'table', name: '식탁', frame: 89, buy: 250 },
+  { id: 'chair', name: '나무 의자', frame: 90, buy: 120 },
+  { id: 'rug', name: '꽃무늬 러그', frame: 91, buy: 150 },
+  { id: 'bookshelf', name: '책장', frame: 92, buy: 300 },
+  { id: 'sofa', name: '풀빛 소파', frame: 93, buy: 350 },
+  { id: 'floor_lamp', name: '스탠드', frame: 94, buy: 200 },
+  { id: 'grandfather_clock', name: '괘종시계', frame: 95, buy: 500 },
+  // 작업대
+  { id: 'nightstand', name: '협탁', frame: 96, sell: 60 },
+  { id: 'plant_shelf', name: '화분 선반', frame: 97, sell: 120 },
+  { id: 'wood_stove', name: '무쇠 난로', frame: 98, sell: 250 },
+  { id: 'fish_tank', name: '어항', frame: 99, sell: 400 },
+  // 계절
+  { id: 'cherry_vase', name: '벚꽃 꽃병', frame: 100, buy: 300, season: 'spring' },
+  { id: 'pastel_rug', name: '파스텔 러그', frame: 101, buy: 450, season: 'spring' },
+  { id: 'shell_lamp', name: '조개 등', frame: 102, buy: 350, season: 'summer' },
+  { id: 'hammock', name: '해먹', frame: 103, buy: 600, season: 'summer' },
+  { id: 'pumpkin_lamp', name: '호박 등', frame: 104, buy: 300, season: 'autumn' },
+  { id: 'maple_rug', name: '단풍 러그', frame: 105, buy: 450, season: 'autumn' },
+  { id: 'fireplace', name: '벽난로', frame: 106, buy: 900, season: 'winter' },
+  { id: 'snowman_doll', name: '눈사람 인형', frame: 107, buy: 350, season: 'winter' },
+  // 벽에 거는 것
+  { id: 'painting', name: '들판 그림', frame: 108, buy: 300 },
+  { id: 'wall_clock', name: '벽시계', frame: 109, buy: 250 },
+  { id: 'wreath', name: '꽃 화환', frame: 110, buy: 200 },
+];
+const FURNITURE_ITEMS: ItemDef[] = FURNITURE_DEFS.map((d) => ({
+  id: d.id,
+  name: d.name,
   kind: 'decor',
-  buyPrice,
-  sellPrice: Math.floor(buyPrice / 2),
+  ...(d.buy ? { buyPrice: d.buy } : {}),
+  sellPrice: d.sell ?? Math.floor((d.buy ?? 0) / 2),
   stack: STACK_MAX,
-  icon: { sheet: 'items', frame },
+  icon: { sheet: 'items', frame: d.frame },
 }));
 
-/** 잡화점 가구 */
-export const furnitureStock = (): ItemDef[] => FURNITURE_ITEMS;
+/** 그 계절에만 파는 가구의 계절 */
+export const furnitureSeason = (id: string): Season | undefined =>
+  FURNITURE_DEFS.find((d) => d.id === id)?.season;
+
+/** 잡화점 가구: 늘 파는 것 + 이번 계절 가구 (작업대에서 만드는 것은 빠짐) */
+export const furnitureStock = (season: Season): ItemDef[] =>
+  FURNITURE_ITEMS.filter((i) => {
+    const s = furnitureSeason(i.id);
+    return i.buyPrice && (!s || s === season);
+  });
 
 /** 가방 확장권 (숙련도 합계 보상, 쓰면 가방 +2칸). 귀속. items.png 41번 */
 const TICKET_ITEMS: ItemDef[] = [
@@ -388,7 +421,7 @@ export const ICON_SHEETS: Record<
   ui: { file: 'ui.png', cols: 8, rows: 1 },
   // 0줄 = 흙·덩굴, 그 아래로 작물마다 한 줄
   crops: { file: 'crops.png', cols: 4, rows: CROPS.length + 1 },
-  items: { file: 'items.png', cols: 8, rows: 12 },
+  items: { file: 'items.png', cols: 8, rows: 14 },
   // 수확한 작물 (crops.json 순서)
   produce: { file: 'produce.png', cols: 8, rows: Math.ceil(CROPS.length / 8) },
 };

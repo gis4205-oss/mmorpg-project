@@ -52,6 +52,8 @@ import {
   decorKey,
   decorTiles,
   isUnderlay,
+  isWallDecor,
+  decorLayerAt,
   TOOL_RANGE,
   decorMapOf,
   isDecorKind,
@@ -1293,16 +1295,35 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 여러 칸 가구: 차지하는 칸 모두 검사. 러그 위에는 가구를 놓을 수 있고, 러그끼리는 안 겹침
       const tiles = decorTiles({ x, y, kind });
       const under = isUnderlay(kind);
-      const problem = placeProblem({
-        ...(decorAllowed(kind, here) ? {} : { wrongMap: here === 'house' ? 'farm' : 'house' }),
-        mapBlocked: tiles.some(([tx, ty]) => tileBlocked(this.info.grid, tx, ty)),
-        water: tiles.some(([tx, ty]) => groundAt(mapId, tx, ty) === TILE_GID.WATER),
-        reserved: tiles.some(([tx, ty]) => reservedTiles(mapId).has(tileKey(tx, ty))),
-        tilled: tiles.some(([tx, ty]) => this.farm.has(tileKey(tx, ty))),
-        occupied: tiles.some(([tx, ty]) => (under ? this.underAt(tx, ty) : this.objectAt(tx, ty))),
-        someoneThere: DECOR_BLOCKS[kind] && tiles.some(([tx, ty]) => this.someoneOn(tx, ty)),
-        count: this.decor.size,
-      });
+      const wrong = decorAllowed(kind, here)
+        ? {}
+        : { wrongMap: here === 'house' ? ('farm' as const) : ('house' as const) };
+      const occupied = tiles.some(([tx, ty]) =>
+        under ? this.underAt(tx, ty) : this.objectAt(tx, ty),
+      );
+      const problem = isWallDecor(kind)
+        ? // 벽에 거는 것: 벽지 칸에만 (벽은 원래 막힌 칸이라 다른 검사는 없음)
+          placeProblem({
+            ...wrong,
+            notWall: tiles.some(([tx, ty]) => decorLayerAt(mapId, tx, ty) !== TILE_GID.IN_WALL),
+            mapBlocked: false,
+            water: false,
+            reserved: false,
+            tilled: false,
+            occupied,
+            someoneThere: false,
+            count: this.decor.size,
+          })
+        : placeProblem({
+            ...wrong,
+            mapBlocked: tiles.some(([tx, ty]) => tileBlocked(this.info.grid, tx, ty)),
+            water: tiles.some(([tx, ty]) => groundAt(mapId, tx, ty) === TILE_GID.WATER),
+            reserved: tiles.some(([tx, ty]) => reservedTiles(mapId).has(tileKey(tx, ty))),
+            tilled: tiles.some(([tx, ty]) => this.farm.has(tileKey(tx, ty))),
+            occupied,
+            someoneThere: DECOR_BLOCKS[kind] && tiles.some(([tx, ty]) => this.someoneOn(tx, ty)),
+            count: this.decor.size,
+          });
       if (problem) return this.notice(client, problem, 'error');
       this.decor.set(decorKey({ x, y, kind }), {
         x,
@@ -1446,9 +1467,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         : undefined;
       const shopItem = merchant
         ? undefined
-        : [...shopStock(clock.time().season, sim.eco.skills.farming), ...furnitureStock()].find(
-            (i) => i.id === m.itemId,
-          );
+        : [
+            ...shopStock(clock.time().season, sim.eco.skills.farming),
+            ...furnitureStock(clock.time().season),
+          ].find((i) => i.id === m.itemId);
       const item = offer?.item ?? shopItem;
       const unit = offer?.price ?? shopItem?.buyPrice;
       if (!item || !unit) return this.notice(client, '지금은 팔지 않는 물건이에요.', 'error');

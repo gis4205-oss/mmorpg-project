@@ -5,7 +5,10 @@ import {
   isMapId,
   isOwnedMap,
   isDecorKind,
+  type DecorKind,
   isUnderlay,
+  isWallDecor,
+  decorLayerAt,
   decorDistance,
   decorFoot,
   decorTiles,
@@ -206,6 +209,15 @@ interface StateCallbacks {
 
 const asFacing = (v: string): Facing =>
   (DIRECTIONS as readonly string[]).includes(v) ? (v as Facing) : 'down';
+
+/** 집 안 불빛 가구: [종류, 아래쪽 끝에서 불까지(px), 크기] */
+const FURNITURE_LIGHTS: readonly [DecorKind, number, number][] = [
+  ['floor_lamp', 26, 1.2],
+  ['wood_stove', 11, 1],
+  ['shell_lamp', 18, 0.9],
+  ['pumpkin_lamp', 7, 0.9],
+  ['fireplace', 9, 1.6],
+];
 
 export class WorldScene extends Phaser.Scene {
   private mapId!: MapId;
@@ -1199,9 +1211,14 @@ export class WorldScene extends Phaser.Scene {
     const lights = [...this.staticLights];
     for (const d of this.decorView?.ofKind('lantern') ?? [])
       lights.push({ x: (d.x + 0.5) * TILE_SIZE, y: (d.y + 0.5) * TILE_SIZE - 4, size: 1 });
-    // 스탠드: 키 큰 그림의 갓 자리
-    for (const d of this.decorView?.ofKind('floor_lamp') ?? [])
-      lights.push({ x: (d.x + 0.5) * TILE_SIZE, y: (d.y + 1) * TILE_SIZE - 26, size: 1.2 });
+    // 집 안 불빛 가구: 그림에서 불이 있는 자리 (아래쪽 끝에서 위로 몇 px, 가로는 차지한 칸 가운데)
+    for (const [kind, up, size] of FURNITURE_LIGHTS)
+      for (const d of this.decorView?.ofKind(kind) ?? [])
+        lights.push({
+          x: (d.x + decorFoot(kind)[0] / 2) * TILE_SIZE,
+          y: (d.y + decorFoot(kind)[1]) * TILE_SIZE - up,
+          size,
+        });
     if (this.lighthouse && this.unlocks.includes('lighthouse') && (hour >= 20 || hour < 6))
       lights.push({ x: this.lighthouse.x, y: this.lighthouse.y, size: 3 });
     return lights;
@@ -1263,10 +1280,13 @@ export class WorldScene extends Phaser.Scene {
     const held = itemById(this.inv.selectedItem()?.itemId);
     const kind = !node && held?.kind === 'decor' && isDecorKind(held.id) ? held.id : null;
     const [w, h] = kind ? decorFoot(kind) : [1, 1];
+    const tiles = kind ? decorTiles({ x: t.x, y: t.y, kind }) : [];
     const blocked =
       !!kind &&
-      (this.decorView.occupied(decorTiles({ x: t.x, y: t.y, kind }), isUnderlay(kind)) ||
-        decorTiles({ x: t.x, y: t.y, kind }).some(([x, y]) => tileBlocked(this.info.grid, x, y)));
+      (this.decorView.occupied(tiles, isUnderlay(kind)) ||
+        (isWallDecor(kind)
+          ? tiles.some(([x, y]) => decorLayerAt(this.mapId, x, y) !== TILE_GID.IN_WALL)
+          : tiles.some(([x, y]) => tileBlocked(this.info.grid, x, y))));
     this.target
       .setSize(w * TILE_SIZE, h * TILE_SIZE)
       .setStrokeStyle(1, blocked ? 0xff6b5c : 0xffffff, 0.8)

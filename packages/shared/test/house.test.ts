@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   FURNITURE,
+  RECIPES,
+  WALL_DECOR,
+  isWallDecor,
   decorDistance,
   decorGrid,
   decorKey,
@@ -39,13 +42,31 @@ describe('집 안 꾸미기', () => {
     expect(decorMapOf({})).toBe('farm');
   });
 
-  it('잡화점 가구는 모두 놓을 수 있는 꾸미기, 판매가는 사는 값의 절반', () => {
-    expect(furnitureStock().map((i) => i.id)).toEqual([...FURNITURE]);
-    for (const i of furnitureStock()) {
-      expect(i.kind).toBe('decor');
-      expect(i.sellPrice).toBe(Math.floor(i.buyPrice! / 2));
-      expect(itemById(i.id)).toBe(i);
-    }
+  it('잡화점 가구: 늘 파는 것 + 이번 계절 둘, 판매가는 사는 값의 절반', () => {
+    const spring = furnitureStock('spring').map((i) => i.id);
+    expect(spring).toContain('bed');
+    expect(spring).toContain('painting');
+    expect(spring).toContain('cherry_vase');
+    expect(spring).not.toContain('fireplace');
+    expect(furnitureStock('winter').map((i) => i.id)).toContain('fireplace');
+    // 작업대 가구는 잡화점에 없음
+    expect(spring).not.toContain('fish_tank');
+    for (const season of ['spring', 'summer', 'autumn', 'winter'] as const)
+      for (const i of furnitureStock(season)) {
+        expect(i.kind).toBe('decor');
+        expect(i.sellPrice).toBe(Math.floor(i.buyPrice! / 2));
+        expect(itemById(i.id)).toBe(i);
+        expect(FURNITURE).toContain(i.id);
+      }
+    // 모든 가구는 잡화점에서 사거나 작업대에서 만듦
+    for (const k of FURNITURE)
+      expect(!!itemById(k)?.buyPrice || RECIPES.some((r) => r.output.itemId === k), k).toBe(true);
+  });
+
+  it('벽에 거는 것은 벽지 칸에만 (창문·바닥은 안 됨)', () => {
+    for (const k of WALL_DECOR) expect(isWallDecor(k)).toBe(true);
+    expect(isWallDecor('bed')).toBe(false);
+    expect(placeProblem({ ...ok, notWall: true })).toContain('벽');
   });
 
   it('농장 집 문 ↔ 집 안 문이 이어지고, 문 앞은 비워 둠', () => {

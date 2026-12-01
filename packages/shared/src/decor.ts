@@ -23,6 +23,24 @@ export const DECOR_KINDS = [
   'sofa',
   'floor_lamp',
   'grandfather_clock',
+  // 작업대에서 만드는 가구
+  'nightstand',
+  'plant_shelf',
+  'wood_stove',
+  'fish_tank',
+  // 계절 가구 (잡화점, 계절마다 둘)
+  'cherry_vase',
+  'pastel_rug',
+  'shell_lamp',
+  'hammock',
+  'pumpkin_lamp',
+  'maple_rug',
+  'fireplace',
+  'snowman_doll',
+  // 벽에 거는 것
+  'painting',
+  'wall_clock',
+  'wreath',
 ] as const;
 export type DecorKind = (typeof DECOR_KINDS)[number];
 export const isDecorKind = (v: unknown): v is DecorKind => DECOR_KINDS.includes(v as DecorKind);
@@ -44,12 +62,27 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   sofa: true,
   floor_lamp: true,
   grandfather_clock: true,
+  nightstand: true,
+  plant_shelf: true,
+  wood_stove: true,
+  fish_tank: true,
+  cherry_vase: true,
+  pastel_rug: false,
+  shell_lamp: true,
+  hammock: true,
+  pumpkin_lamp: true,
+  maple_rug: false,
+  fireplace: true,
+  snowman_doll: true,
+  painting: false,
+  wall_clock: false,
+  wreath: false,
 };
 
 /** 꾸미기를 놓는 맵 */
 export type DecorMap = 'farm' | 'house';
 /** 바닥에 까는 꾸미기 (캐릭터 아래에 그림) */
-export const DECOR_FLAT: readonly DecorKind[] = ['stone_path', 'rug'];
+export const DECOR_FLAT: readonly DecorKind[] = ['stone_path', 'rug', 'pastel_rug', 'maple_rug'];
 /** 집 안 가구 (집 안에만) */
 export const FURNITURE: readonly DecorKind[] = [
   'bed',
@@ -60,7 +93,25 @@ export const FURNITURE: readonly DecorKind[] = [
   'sofa',
   'floor_lamp',
   'grandfather_clock',
+  'nightstand',
+  'plant_shelf',
+  'wood_stove',
+  'fish_tank',
+  'cherry_vase',
+  'pastel_rug',
+  'shell_lamp',
+  'hammock',
+  'pumpkin_lamp',
+  'maple_rug',
+  'fireplace',
+  'snowman_doll',
+  'painting',
+  'wall_clock',
+  'wreath',
 ];
+/** 벽에 거는 것: 집 안 벽(벽지 칸)에만, 벽을 바라보고 걸음 */
+export const WALL_DECOR: readonly DecorKind[] = ['painting', 'wall_clock', 'wreath'];
+export const isWallDecor = (kind: DecorKind) => WALL_DECOR.includes(kind);
 /** 밖에만 놓는 꾸미기 (나머지 화분·상자·등불·벤치는 어디든) */
 const OUTDOOR_ONLY: readonly DecorKind[] = ['fence', 'stone_path', 'scarecrow'];
 
@@ -81,11 +132,18 @@ export const DECOR_FOOT: Partial<Record<DecorKind, readonly [number, number]>> =
   bookshelf: [2, 1],
   sofa: [2, 1],
   rug: [3, 2],
+  plant_shelf: [2, 1],
+  fish_tank: [2, 1],
+  pastel_rug: [3, 2],
+  hammock: [2, 1],
+  maple_rug: [3, 2],
+  fireplace: [2, 1],
 };
 export const decorFoot = (kind: DecorKind): readonly [number, number] => DECOR_FOOT[kind] ?? [1, 1];
 
 /** 바닥에 깔려서 위에 다른 가구를 놓을 수 있는 것 (러그). 러그끼리는 겹치지 않음 */
-export const isUnderlay = (kind: DecorKind) => kind === 'rug';
+export const isUnderlay = (kind: DecorKind) =>
+  kind === 'rug' || kind === 'pastel_rug' || kind === 'maple_rug';
 
 /** 룸·상태에서 꾸미기를 찾는 키: 왼쪽 위 칸 (러그는 위에 놓인 가구와 겹치지 않게 따로) */
 export const decorKey = (d: { x: number; y: number; kind: DecorKind }) =>
@@ -177,6 +235,8 @@ export function reservedTiles(mapId: (typeof MAP_IDS)[number]): Set<string> {
 }
 
 export interface PlaceContext {
+  /** 벽에 거는 것인데 벽지 칸이 아님 (창문·천장·바닥) */
+  notWall?: boolean;
   /** 이 맵에 놓을 수 없는 종류 (가구는 집 안, 울타리 등은 밖) */
   wrongMap?: DecorMap;
   /** 맵 자체 충돌 (나무·울타리·집) */
@@ -198,6 +258,7 @@ export interface PlaceContext {
 export function placeProblem(c: PlaceContext): string | null {
   if (c.wrongMap === 'house') return '가구는 집 안에 놓을 수 있어요.';
   if (c.wrongMap === 'farm') return '이건 집 밖(농장)에 놓을 수 있어요.';
+  if (c.notWall) return '벽(벽지)을 바라보고 걸어 주세요.';
   if (c.count >= DECOR_MAX) return `꾸미기는 ${DECOR_MAX}개까지 놓을 수 있어요.`;
   if (c.mapBlocked || c.water) return '여기에는 놓을 수 없어요.';
   if (c.reserved) return '길목이나 시설 가까이에는 놓을 수 없어요.';

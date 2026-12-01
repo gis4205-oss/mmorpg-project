@@ -24,6 +24,8 @@ import {
   lockedSeeds,
   shopStock,
   furnitureStock,
+  furnitureSeason,
+  SEASON_NAMES,
   type Season,
   outfitStock,
   gradeOf,
@@ -285,8 +287,13 @@ export class TradePanel {
       }
       if (show('furniture')) {
         r.append(section('가구 (내 집 안에 놓기 · 농장 집 문으로 들어가요)'));
-        for (const item of furnitureStock())
+        const stock = furnitureStock(this.season);
+        for (const item of stock.filter((i) => !furnitureSeason(i.id)))
           r.append(this.buyRow(item, item.buyPrice ?? 0, `${item.buyPrice ?? 0}G`, false));
+        r.append(section(`${SEASON_NAMES[this.season]} 가구 (이번 계절에만)`));
+        for (const item of stock.filter((i) => furnitureSeason(i.id)))
+          r.append(this.buyRow(item, item.buyPrice ?? 0, `${item.buyPrice ?? 0}G`, false));
+        r.append(empty('작업대에서 협탁·화분 선반·무쇠 난로·어항을 만들 수 있어요.'));
       }
       if (show('outfit')) this.renderOutfits(r);
       if (show('upgrade')) this.renderUpgrades(r);
