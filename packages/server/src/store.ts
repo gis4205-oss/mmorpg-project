@@ -4,6 +4,7 @@ import {
   emptyBag,
   type BagState,
   type DecorRecord,
+  type GuestbookEntry,
   emptyInventory,
   emptySkills,
   type FarmTileRecord,
@@ -305,6 +306,16 @@ export interface Store {
   friendedBy(characterId: string): Promise<string[]>;
   /** 농장 방문 허락: 주인(계정)이 손님(계정)을 친구로 추가했는지 */
   canVisitFarm(ownerAccountId: string, visitorAccountId: string): Promise<boolean>;
+  /** 집 방명록 전부 (주인 캐릭터 id) */
+  listHouseGuests(ownerId: string): Promise<GuestbookEntry[]>;
+  /** 손님 한 줄 바꾸기 (없으면 만듦). 바꾼 뒤의 줄 */
+  saveHouseGuest(
+    ownerId: string,
+    guestId: string,
+    change: { liked?: boolean; note?: string },
+  ): Promise<GuestbookEntry>;
+  /** 주인이 한 줄 지우기 */
+  deleteHouseGuest(ownerId: string, guestId: string): Promise<void>;
   /** 마을 의뢰: 달성 기록과 기여 합계 전부 (서버가 켜질 때) */
   loadTownProjects(): Promise<TownProjectsRecord>;
   /** 기여 한 번 = 기여 합계 + 기여한 사람의 골드·가방 + (달성이면) 달성 기록을 한 트랜잭션으로 */
@@ -729,6 +740,34 @@ export class MemoryStore implements Store {
     this.contributions.set(key, (this.contributions.get(key) ?? 0) + c.add);
     if (c.completeProject) this.completedProjects.add(c.projectId);
     await this.saveEconomy(economy.characterId, economy.economy, economy.logs);
+  }
+
+  houseGuests = new Map<string, { liked: boolean; note: string; at: number }>();
+
+  async listHouseGuests(ownerId: string): Promise<GuestbookEntry[]> {
+    const out: GuestbookEntry[] = [];
+    for (const [key, g] of this.houseGuests) {
+      const [owner, guestId] = key.split('→') as [string, string];
+      if (owner !== ownerId) continue;
+      out.push({ characterId: guestId, name: this.characters.get(guestId)?.name ?? '?', ...g });
+    }
+    return out;
+  }
+
+  async saveHouseGuest(
+    ownerId: string,
+    guestId: string,
+    change: { liked?: boolean; note?: string },
+  ) {
+    const key = `${ownerId}→${guestId}`;
+    const prev = this.houseGuests.get(key) ?? { liked: false, note: '', at: 0 };
+    const next = { ...prev, ...change, at: Math.max(Date.now(), prev.at + 1) };
+    this.houseGuests.set(key, next);
+    return { characterId: guestId, name: this.characters.get(guestId)?.name ?? '?', ...next };
+  }
+
+  async deleteHouseGuest(ownerId: string, guestId: string) {
+    this.houseGuests.delete(`${ownerId}→${guestId}`);
   }
 
   async canVisitFarm(ownerAccountId: string, visitorAccountId: string) {

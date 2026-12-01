@@ -45,6 +45,8 @@ export const T = {
   IN_WINDOW: 35,
   IN_TOP: 36,
   DOORMAT: 37,
+  /** 집 안 방명록 받침대 (decor 레이어, 지나갈 수 없음) */
+  GUESTBOOK: 38,
 };
 
 /** decor 레이어에 놓이면 지나갈 수 없는 타일 */
@@ -74,6 +76,7 @@ export const BLOCKING_DECOR = new Set([
   T.IN_WALL,
   T.IN_WINDOW,
   T.IN_TOP,
+  T.GUESTBOOK,
 ]);
 
 /** ground 레이어에 있으면 지나갈 수 없는 타일 */

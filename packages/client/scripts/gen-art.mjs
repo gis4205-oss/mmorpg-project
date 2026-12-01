@@ -329,6 +329,22 @@ tile(T.DOORMAT, (p, rand) => {
   p.rect(3, 4, 10, 9, C.red);
   for (let y = 5; y < 12; y += 2) p.rect(4, y, 8, 1, C.roofDark);
 });
+// 방명록 받침대: 나무 받침 위에 펼친 책 (오른쪽 쪽에 작은 하트)
+tile(T.GUESTBOOK, (p) => {
+  p.rect(7, 9, 2, 6, C.woodDark);
+  p.rect(4, 14, 8, 2, C.woodDark);
+  p.rect(5, 14, 6, 1, C.wood);
+  p.rect(2, 6, 12, 4, C.wood);
+  p.rect(2, 9, 12, 1, C.woodDark);
+  p.rect(3, 3, 5, 5, C.white);
+  p.rect(8, 3, 5, 5, C.white);
+  p.rect(7, 3, 2, 5, '#d8cfc0');
+  for (const y of [4, 6]) p.rect(4, y, 3, 1, '#9a8f86');
+  p.rect(9, 4, 1, 1, C.red);
+  p.rect(11, 4, 1, 1, C.red);
+  p.rect(9, 5, 3, 1, C.red);
+  p.rect(10, 6, 1, 1, C.red);
+});
 
 // ── 플레이어: 외형 프리셋 4종의 옷 조합을 게임과 같은 코드로 그림 → src/art/character.ts ──
 // (NPC·캐릭터 만들기 미리보기용. 플레이어는 게임이 입은 옷대로 바로 그림 → art/outfitSprites.ts)

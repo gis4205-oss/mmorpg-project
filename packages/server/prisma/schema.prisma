@@ -38,41 +38,41 @@ model Account {
 
 /// 계정당 캐릭터 1명 (프로토타입)
 model Character {
-  id         String   @id @default(uuid())
-  accountId  String   @unique
-  account    Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  id             String          @id @default(uuid())
+  accountId      String          @unique
+  account        Account         @relation(fields: [accountId], references: [id], onDelete: Cascade)
   /// 머리 위 이름. 2~12자, 서버 전체에서 하나
-  name       String   @unique
+  name           String          @unique
   /// 외형 프리셋 번호 (0~3)
-  look       Int      @default(0)
+  look           Int             @default(0)
   /// 마지막 위치 (발 위치, px). 30초마다 + 나갈 때 저장
-  currentMap String   @default("town")
-  x          Float
-  y          Float
-  facing     String   @default("down")
+  currentMap     String          @default("town")
+  x              Float
+  y              Float
+  facing         String          @default("down")
   /// 기력 (최대 150). energyDay보다 게임 날짜가 지나면 다시 150
-  energy     Int      @default(150)
+  energy         Int             @default(150)
   /// 기력을 마지막으로 채운 게임 날짜 (absoluteDay)
-  energyDay  Int      @default(-1)
+  energyDay      Int             @default(-1)
   /// 물뿌리개에 남은 물 (최대 40)
-  water      Int      @default(40)
+  water          Int             @default(40)
   /// 골드. 바뀔 때마다 GoldLog에 한 줄 (합계 = 지금 골드)
-  gold           Int      @default(0)
+  gold           Int             @default(0)
   /// 시작 아이템·골드를 받았는지 (처음 접속할 때 한 번)
-  inventoryReady Boolean  @default(false)
+  inventoryReady Boolean         @default(false)
   /// 숙련도 누적 경험치 (레벨은 packages/shared/src/skills.ts의 표로 계산)
-  farmingXp      Int      @default(0)
-  foragingXp     Int      @default(0)
-  fishingXp      Int      @default(0)
-  cookingXp      Int      @default(0)
+  farmingXp      Int             @default(0)
+  foragingXp     Int             @default(0)
+  fishingXp      Int             @default(0)
+  cookingXp      Int             @default(0)
   /// 농장 확장 단계 (0 처음, 1·2 확장. 영역은 packages/shared/src/crafting.ts)
-  farmLevel      Int      @default(0)
+  farmLevel      Int             @default(0)
   /// 가방 칸 수 (24 → 확장권 3장 → 30 → 특수 의뢰 3개 → 36. 규칙은 packages/shared/src/bag.ts)
-  bagSize        Int      @default(24)
+  bagSize        Int             @default(24)
   /// 지금까지 받은 가방 확장권 수 (숙련도 합계 8·12·16)
-  bagTickets     Int      @default(0)
+  bagTickets     Int             @default(0)
   /// 끝낸 가방 특수 의뢰 수
-  bagQuestsDone  Int      @default(0)
+  bagQuestsDone  Int             @default(0)
   /// 지금 특수 의뢰에 낸 개수 { itemId: 개수 }
   bagProgress    Json?
   /// 옷장: 산 옷 id 목록 (packages/shared/src/outfit.ts). 처음 옷은 외형에서 정해져 저장하지 않아도 있음
@@ -92,15 +92,19 @@ model Character {
   shipping       ShippingItem[]
   goldLogs       GoldLog[]
   /// 내가 친구로 추가한 사람들
-  friends        Friendship[] @relation("friendOf")
+  friends        Friendship[]    @relation("friendOf")
   /// 나를 친구로 추가한 사람들
-  friendedBy     Friendship[] @relation("friend")
+  friendedBy     Friendship[]    @relation("friend")
+  /// 내 집 방명록 (손님들이 남긴 ♥·한마디)
+  houseGuests    HouseGuest[]    @relation("houseOwner")
+  /// 내가 다른 집에 남긴 방명록
+  guestVisits    HouseGuest[]    @relation("houseGuest")
   contributions  Contribution[]
   /// 내 농장에 놓은 꾸미기·보관 상자
   decor          FarmDecor[]
   mail           Mail[]
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
 }
 
 /// 내 농장의 경작한 칸 (경작 안 한 칸은 행이 없음). 계산 규칙은 packages/shared/src/farm.ts
@@ -176,12 +180,27 @@ model Friendship {
   @@index([friendId])
 }
 
+/// 집 방명록: 손님 한 명에 한 줄 (♥·한마디). 다시 남기면 그 줄이 바뀜 (docs/GAME_DATA.md 23장)
+model HouseGuest {
+  ownerId   String
+  owner     Character @relation("houseOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  guestId   String
+  guest     Character @relation("houseGuest", fields: [guestId], references: [id], onDelete: Cascade)
+  liked     Boolean   @default(false)
+  /// 한마디 (40자까지, 빈 글 = 없음)
+  note      String    @default("")
+  updatedAt DateTime  @updatedAt
+
+  @@id([ownerId, guestId])
+  @@index([guestId])
+}
+
 /// 마을 의뢰 (공동 목표). 의뢰 내용은 packages/shared/data/town_projects.json, 여기는 달성 기록만.
 /// 진행률은 Contribution 합계로 계산 (따로 세는 숫자가 없어 어긋날 일이 없음)
 model TownProject {
   /// town_projects.json의 id (market, bridge, …)
-  id          String         @id
-  completedAt DateTime?
+  id            String         @id
+  completedAt   DateTime?
   contributions Contribution[]
 }
 

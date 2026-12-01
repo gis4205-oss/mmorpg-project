@@ -10,6 +10,7 @@ import {
   decorMapOf,
   isDecorKind,
   type DecorRecord,
+  type GuestbookEntry,
   type FarmTileRecord,
 } from '@mmo/shared';
 import type { Db } from './db.ts';
@@ -407,6 +408,44 @@ export class PrismaStore implements Store {
       where: { character: { accountId: ownerAccountId }, friend: { accountId: visitorAccountId } },
     });
     return n > 0;
+  }
+
+  async listHouseGuests(ownerId: string): Promise<GuestbookEntry[]> {
+    const rows = await this.db.houseGuest.findMany({
+      where: { ownerId },
+      include: { guest: { select: { name: true } } },
+    });
+    return rows.map((r) => ({
+      characterId: r.guestId,
+      name: r.guest.name,
+      liked: r.liked,
+      note: r.note,
+      at: r.updatedAt.getTime(),
+    }));
+  }
+
+  async saveHouseGuest(
+    ownerId: string,
+    guestId: string,
+    change: { liked?: boolean; note?: string },
+  ) {
+    const r = await this.db.houseGuest.upsert({
+      where: { ownerId_guestId: { ownerId, guestId } },
+      create: { ownerId, guestId, ...change },
+      update: change,
+      include: { guest: { select: { name: true } } },
+    });
+    return {
+      characterId: r.guestId,
+      name: r.guest.name,
+      liked: r.liked,
+      note: r.note,
+      at: r.updatedAt.getTime(),
+    };
+  }
+
+  async deleteHouseGuest(ownerId: string, guestId: string) {
+    await this.db.houseGuest.deleteMany({ where: { ownerId, guestId } });
   }
 
   async loadTownProjects(): Promise<TownProjectsRecord> {

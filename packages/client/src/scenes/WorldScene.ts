@@ -59,6 +59,7 @@ import {
   type AdminMoveMessage,
   type MailboxMessage,
   type MailSendMessage,
+  type GuestbookMessage,
   type CraftMessage,
   type FishEndMessage,
   type FishResultMessage,
@@ -110,6 +111,7 @@ import { TradePanel, type TradeMode } from '../ui/trade.ts';
 import type { SocialUI } from '../ui/social.ts';
 import { FeedbackUI } from '../ui/feedback.ts';
 import { MailPanel } from '../ui/mail.ts';
+import { GuestbookPanel } from '../ui/guestbook.ts';
 import { TouchControls, isTouchDevice } from '../ui/touch.ts';
 import { BoardPanel } from '../ui/board.ts';
 import { SkillsPanel } from '../ui/skills.ts';
@@ -249,6 +251,9 @@ export class WorldScene extends Phaser.Scene {
   /** 보관 상자 창, 꾸미기 그림, 맵 충돌 + 꾸미기 (농장) */
   private chest!: ChestPanel;
   private mail!: MailPanel;
+  /** 집 방명록 (집 안에서만) */
+  private guestbook: GuestbookPanel | null = null;
+  private guestbookLabel: Phaser.GameObjects.Text | null = null;
   /** 휴대폰·태블릿이면 조이스틱과 버튼 */
   private touch: TouchControls | null = null;
   /** 우편함 그림 (편지가 오면 깃발) */
@@ -291,7 +296,7 @@ export class WorldScene extends Phaser.Scene {
   private flowers: Phaser.GameObjects.Image[] = [];
   private festivalDecor: FestivalDecor | null = null;
   private spots: {
-    mode: TradeMode | 'board' | Station | 'mailbox';
+    mode: TradeMode | 'board' | Station | 'mailbox' | 'guestbook';
     tileX: number;
     tileY: number;
     hint: Phaser.GameObjects.Text;
@@ -722,14 +727,18 @@ export class WorldScene extends Phaser.Scene {
       room,
       bubble: (session, text) => this.showBubble(session, text),
       emote: (session, id) => this.showEmote(session, id),
-      visitFarm: (friend) => {
+      visitFarm: (friend, map) => {
         if (this.leaving) return;
-        this.travel({ map: 'farm', from: 'town', owner: friend.accountId });
+        this.travel({ map, from: 'town', owner: friend.accountId });
       },
       mine: () => ({ slots: this.inv.slots, gold: this.inv.gold, selected: this.inv.selected }),
       dev: (command) => room.send(MESSAGE.dev, { command }),
     });
     room.onMessage(MESSAGE.inventory, (m: InventoryMessage) => this.inv.setFull(m));
+    room.onMessage(MESSAGE.guestbook, (m: GuestbookMessage) => {
+      this.guestbook?.set(m);
+      this.guestbookLabel?.setText(`방명록 ♥${m.likes}`);
+    });
     room.onMessage(MESSAGE.projects, (m: ProjectsMessage) => this.onProjects(m));
     room.onMessage(MESSAGE.requests, (m: RequestsMessage) => this.board.setRequests(m));
     room.onMessage(MESSAGE.residentTalk, (m: ResidentTalkMessage) =>
@@ -873,6 +882,14 @@ export class WorldScene extends Phaser.Scene {
       claim: (id) => this.room?.send(MESSAGE.mailClaim, { req: req(), id }),
       remove: (id) => this.room?.send(MESSAGE.mailDelete, { id }),
     });
+    this.guestbook =
+      this.mapId === 'house'
+        ? new GuestbookPanel(this.session.character?.name ?? '', !this.owner, {
+            like: (liked) => this.room?.send(MESSAGE.guestLike, { liked }),
+            note: (text) => this.room?.send(MESSAGE.guestNote, { text }),
+            erase: (characterId) => this.room?.send(MESSAGE.guestErase, { characterId }),
+          })
+        : null;
     this.chest = new ChestPanel(this.inv, (x, y, dir, slot) =>
       this.room?.send(MESSAGE.chestMove, { x, y, dir, slot } satisfies ChestMoveMessage),
     );
@@ -916,6 +933,7 @@ export class WorldScene extends Phaser.Scene {
       this.chest.destroy();
       this.feedback.destroy();
       this.mail.destroy();
+      this.guestbook?.destroy();
     });
 
     this.spots = [];
@@ -1018,6 +1036,16 @@ export class WorldScene extends Phaser.Scene {
         .setDepth(100000);
       this.spots.push({ mode: 'mailbox', ...post, hint: this.hint(c.x, c.y - 34) });
     }
+    // 집 방명록 받침대 (문 옆): 손님은 ♥·한마디, 주인은 받은 것 보기
+    this.guestbookLabel = null;
+    const book = this.info.points.guestbook;
+    if (book) {
+      const c = tileCenter(book);
+      this.guestbookLabel = this.nameLabel('방명록', '#ffe38a')
+        .setPosition(c.x, c.y - 14)
+        .setDepth(100000);
+      this.spots.push({ mode: 'guestbook', ...book, hint: this.hint(c.x, c.y - 22) });
+    }
     // 등대 불빛 (의뢰 4 달성 후 밤에)
     this.lighthouse = null;
     const lh = this.info.points.lighthouse;
@@ -1063,7 +1091,14 @@ export class WorldScene extends Phaser.Scene {
       const bottom = cy > H - TILE_SIZE * 2;
       const arrow = left ? '← ' : right ? '' : top ? '↑ ' : bottom ? '↓ ' : '';
       const tail = right ? ' →' : '';
-      this.nameLabel(`${arrow}${MAP_NAMES[p.targetMap]}${tail}`, '#fff4c0')
+      // 친구 농장·집에서는 "내 농장"이 아니라 그 친구의 농장·집으로 감
+      const place =
+        this.owner && isOwnedMap(p.targetMap)
+          ? p.targetMap === 'house'
+            ? '집'
+            : '농장'
+          : MAP_NAMES[p.targetMap];
+      this.nameLabel(`${arrow}${place}${tail}`, '#fff4c0')
         .setPosition(
           Phaser.Math.Clamp(cx, TILE_SIZE * 2.5, W - TILE_SIZE * 2.5),
           Phaser.Math.Clamp(cy - 6, TILE_SIZE * 2, H - TILE_SIZE),
@@ -1133,6 +1168,7 @@ export class WorldScene extends Phaser.Scene {
     if (this.craft.station) return this.craft.close();
     if (this.chest.at) return this.chest.close();
     if (this.mail.open) return this.mail.close();
+    if (this.guestbook?.open) return this.guestbook.close();
     const chest = this.nearChest();
     if (chest && this.room) {
       this.room.send(MESSAGE.chestOpen, { x: chest.x, y: chest.y });
@@ -1155,6 +1191,9 @@ export class WorldScene extends Phaser.Scene {
     } else if (spot.mode === 'mailbox') {
       this.mail.show();
       this.room.send(MESSAGE.mailOpen);
+    } else if (spot.mode === 'guestbook') {
+      this.guestbook?.show();
+      this.room.send(MESSAGE.guestbook);
     } else {
       this.trade.open(spot.mode, this.gameTime());
     }
@@ -1168,7 +1207,8 @@ export class WorldScene extends Phaser.Scene {
       this.board.open ||
       !!this.craft.station ||
       !!this.chest.at ||
-      this.mail.open;
+      this.mail.open ||
+      !!this.guestbook?.open;
     const chest = this.ready ? this.nearChest() : undefined;
     const bed = this.ready && !chest ? this.nearBed() : undefined;
     for (const p of this.spots) p.hint.setVisible(p === near && !busy && !chest && !bed);
@@ -1196,6 +1236,7 @@ export class WorldScene extends Phaser.Scene {
     if (this.trade.mode && near?.mode !== this.trade.mode) this.trade.close();
     if (this.board.open && near?.mode !== 'board') this.board.close();
     if (this.mail.open && near?.mode !== 'mailbox') this.mail.close();
+    if (this.guestbook?.open && near?.mode !== 'guestbook') this.guestbook.close();
     if (this.craft.station && near?.mode !== this.craft.station) this.craft.close();
     const t = this.gameTime();
     this.lighthouse?.setVisible(
@@ -1513,6 +1554,8 @@ export class WorldScene extends Phaser.Scene {
     // 처음 받은 농장 칸·꾸미기는 다 그렸으니, 이제부터 바뀌는 것만 튀어 보이게
     this.farmView.live = true;
     this.decorView.live = true;
+    // 집: 방명록 ♥ 수 (받침대 위 이름표)
+    if (this.guestbook) this.room?.send(MESSAGE.guestbook);
   }
 
   /**
