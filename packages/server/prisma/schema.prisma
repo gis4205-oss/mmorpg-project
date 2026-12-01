@@ -242,6 +242,8 @@ model FarmDecor {
   y           Int
   /// packages/shared/src/decor.ts의 DECOR_KINDS
   kind        String
+  /// 돌린 방향 (shared DECOR_TURNS: 0 앞모습, 1 옆, 2 반대쪽 옆)
+  rot         Int       @default(0)
   /// 보관 상자 내용: [{ itemId, quantity } | null] (36칸)
   items       Json?
 

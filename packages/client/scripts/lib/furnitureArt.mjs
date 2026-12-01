@@ -466,6 +466,176 @@ function wreath(p) {
   p.rect(7, 12, 2, 4, '#cf6b5c');
 }
 
+// ── 옆모습 (가구 돌리기, shared DECOR_TURNS) ──────────────────
+// 오른쪽을 보는 그림. 왼쪽을 볼 때는 게임에서 좌우로 뒤집음. 가로·세로 칸이 바뀜 (2×1 → 1×2)
+
+/** 의자 옆모습: 등받이가 왼쪽, 앉는 곳이 오른쪽 */
+function sideChair(p) {
+  p.rect(2, 0, 4, 18, WOOD_D);
+  p.rect(3, 1, 2, 16, WOOD);
+  p.rect(3, 1, 2, 1, WOOD_L);
+  p.rect(2, 11, 12, 5, WOOD_D);
+  p.rect(3, 11, 11, 4, WOOD);
+  p.rect(3, 11, 11, 1, WOOD_L);
+  p.rect(6, 12, 6, 2, '#cf6b5c');
+  p.rect(3, 16, 2, 7, WOOD_D);
+  p.rect(12, 16, 2, 7, WOOD_D);
+  p.rect(2, 23, 12, 1, SHADOW);
+}
+
+/** 식탁 세로: 1×2칸, 위로 8px */
+function sideTable(p) {
+  p.rect(0, 4, 16, 30, WOOD_D);
+  p.rect(1, 4, 14, 28, WOOD);
+  p.rect(1, 4, 14, 2, WOOD_L);
+  p.rect(4, 8, 8, 20, '#fbf6ea');
+  for (let y = 8; y < 28; y += 2) p.set(11, y, '#f4b6c8');
+  p.rect(6, 2, 4, 6, '#a8dcea');
+  p.rect(7, 2, 1, 5, '#d8f0f6');
+  p.set(5, 0, '#f4b6c8');
+  p.set(8, 1, '#ffe38a');
+  p.set(10, 1, '#6aae5c');
+  p.rect(6, 12, 4, 3, '#efe2c9');
+  p.rect(6, 23, 4, 3, '#efe2c9');
+  p.rect(1, 34, 3, 5, WOOD_D);
+  p.rect(12, 34, 3, 5, WOOD_D);
+  p.rect(1, 39, 14, 1, SHADOW);
+}
+
+/** 소파 옆모습: 1×2칸, 등받이가 왼쪽 벽 쪽, 위로 8px */
+function sideSofa(p) {
+  // 위·아래 팔걸이
+  p.rect(1, 0, 14, 7, '#3b713c');
+  p.rect(2, 1, 12, 5, '#4f8f4d');
+  p.rect(1, 31, 14, 7, '#3b713c');
+  p.rect(2, 32, 12, 5, '#4f8f4d');
+  // 등받이 (왼쪽)
+  p.rect(0, 5, 6, 28, '#3b713c');
+  p.rect(1, 6, 4, 26, '#6a9c58');
+  p.rect(1, 6, 1, 26, '#93c47d');
+  // 앉는 곳
+  p.rect(6, 7, 9, 24, '#7fb069');
+  p.rect(6, 7, 1, 24, '#93c47d');
+  p.rect(6, 19, 9, 1, '#6a9c58');
+  // 쿠션
+  p.rect(5, 9, 4, 6, '#ffe38a');
+  p.rect(5, 23, 4, 6, '#f4b6c8');
+  p.rect(2, 38, 2, 1, WOOD_D);
+  p.rect(12, 38, 2, 1, WOOD_D);
+  p.rect(1, 39, 14, 1, SHADOW);
+}
+
+/** 책장 옆모습: 1×2칸, 왼쪽 벽에 기대고 책등이 오른쪽, 위로 16px */
+function sideShelf(p) {
+  p.rect(0, 0, 16, 48, WOOD_D);
+  p.rect(1, 1, 14, 46, WOOD);
+  p.rect(1, 1, 14, 1, WOOD_L);
+  p.rect(1, 1, 3, 46, WOOD_L);
+  const books = ['#cf6b5c', '#5a8fd0', '#8fd066', '#ffe38a', '#f4b6c8', '#a87c53', '#4a4252'];
+  let k = 0;
+  for (const y0 of [3, 18, 33]) {
+    p.rect(4, y0 + 13, 11, 1, WOOD_D);
+    let y = y0;
+    while (y < y0 + 12) {
+      const h = 2 + (k % 3 === 0 ? 1 : 0);
+      const w = 7 + ((k * 5) % 4);
+      p.rect(15 - w, y, w, h, books[k % books.length]);
+      p.set(15 - w, y, '#ffffff55');
+      y += h + 1;
+      k++;
+    }
+  }
+  p.rect(0, 47, 16, 1, SHADOW);
+}
+
+/** 화분 선반 옆모습: 1×2칸, 위로 16px. 선반 기둥이 왼쪽·오른쪽, 화분이 위아래로 줄지어 */
+function sidePlantShelf(p) {
+  p.rect(1, 0, 2, 48, WOOD_D);
+  p.rect(13, 0, 2, 48, WOOD_D);
+  for (const y of [12, 28, 46]) {
+    p.rect(1, y, 14, 2, WOOD);
+    p.rect(1, y, 14, 1, WOOD_L);
+  }
+  const pot = (x, y, leaf, flower) => {
+    p.rect(x, y - 4, 6, 4, '#cf6b5c');
+    p.rect(x, y - 4, 6, 1, '#e8907e');
+    p.circle(x + 3, y - 7, 3, leaf);
+    if (flower) p.set(x + 3, y - 9, flower);
+  };
+  pot(5, 12, '#6aae5c', '#f4b6c8');
+  pot(5, 28, '#4f8f4d', '#ffe38a');
+  pot(5, 46, '#6aae5c', '#fbf6ea');
+  for (let y = 13; y < 22; y += 2) p.set(12, y, '#6aae5c');
+  p.rect(2, 47, 12, 1, SHADOW);
+}
+
+/** 어항 세로: 1×2칸, 위로 8px */
+function sideFishTank(p) {
+  p.rect(0, 0, 16, 32, '#a8dcea');
+  p.rect(0, 0, 16, 1, '#fbf6ea');
+  p.rect(0, 0, 1, 32, '#d8f0f6');
+  p.rect(15, 0, 1, 32, '#d8f0f6');
+  p.rect(1, 3, 14, 29, '#5aaad0');
+  p.rect(1, 3, 14, 1, '#8fd0e8');
+  p.rect(1, 28, 14, 4, '#eedca4');
+  for (const y of [18, 21]) p.rect(3, y, 1, 7, '#4f8f4d');
+  p.rect(12, 16, 1, 12, '#4f8f4d');
+  p.rect(5, 8, 4, 2, '#ffd24a');
+  p.set(4, 9, '#ffd24a');
+  p.set(8, 8, INK);
+  p.rect(7, 20, 4, 2, '#cf6b5c');
+  p.set(11, 21, '#cf6b5c');
+  p.set(7, 20, INK);
+  p.set(10, 5, '#fbf6ea');
+  p.set(11, 3, '#fbf6ea');
+  p.rect(0, 32, 16, 6, WOOD_D);
+  p.rect(1, 32, 14, 5, WOOD);
+  p.rect(1, 32, 14, 1, WOOD_L);
+  p.rect(1, 38, 3, 1, WOOD_D);
+  p.rect(12, 38, 3, 1, WOOD_D);
+  p.rect(1, 39, 14, 1, SHADOW);
+}
+
+/** 해먹 세로: 1×2칸, 위로 8px. 위·아래 기둥 사이에 천 */
+function sideHammock(p) {
+  p.rect(6, 0, 4, 12, WOOD_D);
+  p.rect(7, 0, 2, 11, WOOD);
+  p.rect(6, 34, 4, 5, WOOD_D);
+  p.rect(7, 34, 2, 4, WOOD);
+  for (let k = 0; k < 3; k++) p.set(8, 12 + k, '#efe2c9');
+  for (let k = 0; k < 3; k++) p.set(8, 31 + k, '#efe2c9');
+  for (let y = 15; y <= 30; y++) {
+    const bulge = Math.round(2 * Math.sin(((y - 15) / 15) * Math.PI));
+    p.rect(3 - bulge, y, 10 + bulge * 2, 1, y % 4 < 2 ? '#ffe38a' : '#cf6b5c');
+    p.set(3 - bulge, y, '#fbf6ea');
+    p.set(12 + bulge, y, '#a9514a');
+  }
+  p.rect(4, 15, 8, 4, '#fbf6ea');
+  p.rect(4, 18, 8, 1, '#e8dcc6');
+  p.rect(1, 38, 14, 2, SHADOW);
+}
+
+/** 벽난로 옆모습: 1×2칸, 왼쪽 벽에 붙고 불 구멍이 오른쪽, 위로 16px */
+function sideFireplace(p) {
+  p.rect(0, 0, 16, 48, '#aea594');
+  p.rect(1, 1, 14, 46, '#cfc7b8');
+  p.rect(1, 1, 3, 46, '#e2dccf');
+  for (const [x, y] of [
+    [5, 4],
+    [9, 9],
+    [5, 40],
+    [9, 44],
+  ])
+    p.rect(x, y, 5, 1, '#aea594');
+  p.rect(7, 14, 9, 24, INK);
+  p.rect(8, 15, 8, 22, '#4a4252');
+  p.rect(9, 32, 6, 4, '#7a5236');
+  p.rect(9, 18, 6, 14, '#e8784a');
+  p.rect(10, 21, 4, 11, '#ffd24a');
+  p.rect(11, 25, 2, 6, '#fff3c0');
+  p.rect(1, 47, 14, 1, SHADOW);
+}
+
 /** 집 안 가구. foot = 차지하는 칸, flat = 바닥에 깔림, wall = 벽에 걺 */
 export const BIG_FURNITURE = {
   bed: { w: 32, h: 40, foot: [2, 2], draw: bigBed },
@@ -491,4 +661,22 @@ export const BIG_FURNITURE = {
   painting: { w: 16, h: 16, foot: [1, 1], draw: painting, wall: true },
   wall_clock: { w: 16, h: 16, foot: [1, 1], draw: wallClock, wall: true },
   wreath: { w: 16, h: 16, foot: [1, 1], draw: wreath, wall: true },
+};
+
+/**
+ * 옆모습 (오른쪽을 봄). foot = 돌린 뒤 차지하는 칸 (원래의 가로·세로를 바꾼 것).
+ * rotate = 러그처럼 위에서 내려다본 그림은 원래 그림을 90° 돌림
+ */
+export const SIDE_FURNITURE = {
+  chair: { w: 16, h: 24, foot: [1, 1], draw: sideChair },
+  table: { w: 16, h: 40, foot: [1, 2], draw: sideTable },
+  rug: { w: 32, h: 48, foot: [2, 3], rotate: true, flat: true },
+  bookshelf: { w: 16, h: 48, foot: [1, 2], draw: sideShelf },
+  sofa: { w: 16, h: 40, foot: [1, 2], draw: sideSofa },
+  plant_shelf: { w: 16, h: 48, foot: [1, 2], draw: sidePlantShelf },
+  fish_tank: { w: 16, h: 40, foot: [1, 2], draw: sideFishTank },
+  pastel_rug: { w: 32, h: 48, foot: [2, 3], rotate: true, flat: true },
+  hammock: { w: 16, h: 40, foot: [1, 2], draw: sideHammock },
+  maple_rug: { w: 32, h: 48, foot: [2, 3], rotate: true, flat: true },
+  fireplace: { w: 16, h: 48, foot: [1, 2], draw: sideFireplace },
 };

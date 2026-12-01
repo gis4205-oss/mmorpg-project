@@ -29,6 +29,9 @@ import {
   type GuestNoteLimiter,
   type GuestbookMessage,
   type GuestEraseMessage,
+  type DecorTurnMessage,
+  canTurn,
+  nextRot,
   type GuestLikeMessage,
   type GuestNoteMessage,
   GUEST_NOTICE_GAP_MS,
@@ -343,6 +346,8 @@ export const Decor = schema(
     y: t.uint8(),
     /** fence | stone_path | flower_pot | chest */
     kind: t.string(),
+    /** 돌린 방향 (shared DECOR_TURNS) */
+    rot: t.uint8(),
   },
   'Decor',
 );
@@ -671,6 +676,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           MESSAGE.guestErase,
           (client, msg: unknown) => void this.handleGuestErase(client, msg),
         );
+        this.onLive(MESSAGE.decorTurn, (client, msg: unknown) => this.handleDecorTurn(client, msg));
       }
       this.onLive(MESSAGE.residents, (client) => {
         const sim = this.sims.get(client.sessionId);
@@ -1255,11 +1261,17 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       for (const key of [...this.state.decor.keys()])
         if (!this.decor.has(key)) this.state.decor.delete(key);
       for (const [key, d] of this.decor) {
-        if (this.state.decor.get(key)?.kind === d.kind) continue;
+        const cur = this.state.decor.get(key);
+        if (cur?.kind === d.kind) {
+          // 돌리기: 같은 가구의 방향만 바꿈 (클라이언트는 onChange로 다시 그림)
+          if (cur.rot !== (d.rot ?? 0)) cur.rot = d.rot ?? 0;
+          continue;
+        }
         const v = new Decor();
         v.x = d.x;
         v.y = d.y;
         v.kind = d.kind;
+        v.rot = d.rot ?? 0;
         this.state.decor.set(key, v);
       }
     }
@@ -1388,6 +1400,47 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.sendUpdate(sim, { slots: r.changed });
       this.decorChanged(sim);
       this.notice(client, `+1 ${itemById(d.kind)?.name ?? d.kind}`, 'harvest');
+    }
+
+    /** 내 집 가구 돌리기: 앞모습 → 옆으로 → (좌우가 다르면) 반대쪽 옆 → 앞모습 */
+    private handleDecorTurn(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const player = this.state.players.get(client.sessionId);
+      if (!sim || !player) return;
+      const m = msg as Partial<DecorTurnMessage> | null;
+      if (!Number.isInteger(m?.x) || !Number.isInteger(m?.y)) return;
+      if (!this.owner || sim.accountId !== this.owner)
+        return this.notice(client, '가구는 내 집에서만 돌릴 수 있어요.', 'error');
+      const now = Date.now();
+      if (now - sim.lastToolAt < TOOL_COOLDOWN_MS) return;
+      sim.lastToolAt = now;
+      const d = this.objectAt(m!.x!, m!.y!) ?? this.underAt(m!.x!, m!.y!);
+      if (!d) return;
+      if (!canTurn(d.kind)) return this.notice(client, '이 가구는 돌릴 수 없어요.', 'error');
+      const px = Math.floor(player.x / TILE_SIZE);
+      const py = Math.floor(player.y / TILE_SIZE);
+      if (decorDistance(px, py, d) > TOOL_RANGE)
+        return this.notice(client, '너무 멀어요. 2칸 안으로 다가가세요.', 'error');
+      const rot = nextRot(d.kind, d.rot);
+      const turned = { ...d, rot };
+      // 칸이 바뀌면 새로 차지하는 칸을 놓을 때처럼 검사 (자기 자신은 빼고)
+      const before = new Set(decorTiles(d).map(([tx, ty]) => tileKey(tx, ty)));
+      const added = decorTiles(turned).filter(([tx, ty]) => !before.has(tileKey(tx, ty)));
+      const under = isUnderlay(d.kind);
+      const problem = placeProblem({
+        mapBlocked: added.some(([tx, ty]) => tileBlocked(this.info.grid, tx, ty)),
+        water: false,
+        reserved: added.some(([tx, ty]) => reservedTiles(mapId).has(tileKey(tx, ty))),
+        tilled: false,
+        occupied: added.some(([tx, ty]) => (under ? this.underAt(tx, ty) : this.objectAt(tx, ty))),
+        someoneThere: DECOR_BLOCKS[d.kind] && added.some(([tx, ty]) => this.someoneOn(tx, ty)),
+        count: 0,
+      });
+      if (problem) return this.notice(client, `돌릴 자리가 없어요. ${problem}`, 'error');
+      if (rot) d.rot = rot;
+      else delete d.rot;
+      this.broadcastAct(client, player);
+      this.decorChanged(sim);
     }
 
     /** 내 농장의 상자 가까이(2칸)에 있으면 그 상자 */
