@@ -161,7 +161,12 @@ describe('/api', () => {
 
     const made = await post('/character', { name: '바다', look: 2 }, s.token);
     expect(made.status).toBe(201);
-    expect(made.body as CharacterInfo).toEqual({ name: '바다', look: 2, currentMap: 'town' });
+    expect(made.body as CharacterInfo).toEqual({
+      name: '바다',
+      look: 2,
+      currentMap: 'town',
+      island: 'classic',
+    });
     expect((await post('/character', { name: '하늘', look: 0 }, s.token)).status).toBe(409);
 
     const other = (await post('/signup', { username: 'grace', password: 'password1' }))

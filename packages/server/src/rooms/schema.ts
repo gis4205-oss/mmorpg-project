@@ -92,6 +92,8 @@ export const MapState = schema(
     ownerName: t.string(),
     /** 농장 확장 단계 (새로 갈 수 있는 땅) */
     farmLevel: t.uint8(),
+    /** 농장 섬 시드 (farm만, island.ts). 화면이 이 섬 지도를 그림 */
+    island: t.string(),
     /** 집 안 벽지·바닥 (house만, houseStyle.ts의 id. 빈 문자열이면 처음 것) */
     wall: t.string(),
     floor: t.string(),

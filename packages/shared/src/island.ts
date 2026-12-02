@@ -2,7 +2,8 @@
 // 서버(충돌·판정)와 클라이언트(그리기)가 같은 함수로 같은 지도를 만들어서 DB에는 시드만 저장.
 // - 고정 뼈대: 집·집 문·출하함·상자·화덕·집 앞 길·동쪽 마을 문·처음 서는 자리는 모든 섬이 지금 농장(classic)과 같은 자리
 // - 섬마다 다른 것: 해안선, 연못, 경작지 위치, 1·2차 확장 구역, 나무·바위·꽃 (섬 성격에 따라)
-import type { TiledMap } from './world/maps.ts';
+import { MAP_DATA, type TiledMap } from './world/maps.ts';
+import { mapInfoOf, type MapInfo } from './world/collision.ts';
 import {
   BLOCKING_DECOR_TILES,
   BLOCKING_GROUND_TILES,
@@ -540,4 +541,49 @@ export function reachableFrom(map: TiledMap, x: number, y: number): Set<number> 
     }
   }
   return seen;
+}
+
+// ── 섬 지도 꺼내기 (서버 농장 룸·클라이언트) ─────────────
+
+/** classic(지금 농장)의 경작지·확장 구역 (crafting.ts FARM_EXPANSIONS와 같아야 함, 테스트) */
+export const CLASSIC_FIELD: Rect = [14, 18, 14, 8];
+export const CLASSIC_EXPANSIONS: readonly [Rect, Rect] = [
+  [3, 17, 9, 10],
+  [22, 3, 15, 9],
+];
+
+const layouts = new Map<string, IslandLayout>();
+const infos = new Map<string, MapInfo>();
+/** 기억해 두는 섬 수 (농장 룸이 열릴 때마다 하나씩) */
+const CACHE_MAX = 64;
+
+const remember = <T>(cache: Map<string, T>, key: string, value: T) => {
+  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!);
+  cache.set(key, value);
+  return value;
+};
+
+/** 시드의 섬 (classic = 지금 농장 farm.json). 모르는 시드 모양이면 classic */
+export function islandLayout(seed: string | null | undefined): IslandLayout {
+  const key = seed && isIslandSeed(seed) ? seed : CLASSIC_ISLAND;
+  const hit = layouts.get(key);
+  if (hit) return hit;
+  const layout: IslandLayout =
+    key === CLASSIC_ISLAND
+      ? {
+          seed: CLASSIC_ISLAND,
+          mood: 'flower',
+          name: '첫 섬',
+          map: MAP_DATA.farm,
+          field: CLASSIC_FIELD,
+          expansions: CLASSIC_EXPANSIONS,
+        }
+      : generateIsland(key);
+  return remember(layouts, key, layout);
+}
+
+/** 시드의 섬 충돌·포털·지점 (농장 룸이 씀) */
+export function islandInfo(seed: string | null | undefined): MapInfo {
+  const layout = islandLayout(seed);
+  return infos.get(layout.seed) ?? remember(infos, layout.seed, mapInfoOf('farm', layout.map));
 }

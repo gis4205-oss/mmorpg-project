@@ -20,6 +20,7 @@ import {
   type ApiError,
   type CharacterInfo,
   type SessionInfo,
+  CLASSIC_ISLAND,
 } from '@mmo/shared';
 import type { LoginGuard } from './auth/loginGuard.ts';
 import { hashPassword } from './auth/password.ts';
@@ -37,6 +38,7 @@ export const toCharacterInfo = (c: CharacterRecord): CharacterInfo => ({
   name: c.name,
   look: c.look,
   currentMap: toMapId(c.currentMap),
+  island: c.island ?? CLASSIC_ISLAND,
 });
 
 function fail(res: Response, status: number, error: string, extra: Partial<ApiError> = {}) {

@@ -125,21 +125,35 @@ const cache = new Map<MapId, MapInfo>();
 export function mapInfo(id: MapId): MapInfo {
   let info = cache.get(id);
   if (!info) {
-    const map = MAP_DATA[id];
-    const objects = mapObjects(map);
-    info = {
-      id,
-      grid: collisionGrid(map),
-      portals: readPortals(objects),
-      spawn: readSpawn(objects),
-      points: readPoints(objects),
-      gather: readGatherPoints(objects),
-      widthPx: map.width * TILE_SIZE,
-      heightPx: map.height * TILE_SIZE,
-    };
+    info = mapInfoOf(id, MAP_DATA[id]);
     cache.set(id, info);
   }
   return info;
+}
+
+/** 지도 데이터에서 MapInfo 만들기 (섬처럼 주인마다 다른 지도) */
+export function mapInfoOf(id: MapId, map: TiledMap): MapInfo {
+  const objects = mapObjects(map);
+  return {
+    id,
+    grid: collisionGrid(map),
+    portals: readPortals(objects),
+    spawn: readSpawn(objects),
+    points: readPoints(objects),
+    gather: readGatherPoints(objects),
+    widthPx: map.width * TILE_SIZE,
+    heightPx: map.height * TILE_SIZE,
+  };
+}
+
+/** 지도 데이터의 바닥·장식 타일 (맵 밖이면 0) */
+export function groundOf(map: TiledMap, tx: number, ty: number): number {
+  if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return 0;
+  return mapLayer(map, 'ground').data?.[ty * map.width + tx] ?? 0;
+}
+export function decorOf(map: TiledMap, tx: number, ty: number): number {
+  if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return 0;
+  return mapLayer(map, 'decor').data?.[ty * map.width + tx] ?? 0;
 }
 
 /**

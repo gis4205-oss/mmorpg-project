@@ -82,3 +82,31 @@ describe('섬 생성기', () => {
     expect(moods.size).toBe(5);
   });
 });
+
+describe('섬 꺼내기 (농장 룸·화면)', () => {
+  it('classic = 지금 농장 그대로, 확장 구역도 FARM_EXPANSIONS와 같음', async () => {
+    const {
+      islandLayout,
+      islandInfo,
+      CLASSIC_EXPANSIONS,
+      CLASSIC_FIELD,
+      FARM_EXPANSIONS,
+      MAP_DATA,
+      mapInfo,
+      inExpansion,
+    } = await import('../src/index.ts');
+    expect(islandLayout('classic').map).toBe(MAP_DATA.farm);
+    expect(islandLayout(null).seed).toBe('classic');
+    expect(islandLayout('NOT A SEED').seed).toBe('classic');
+    expect(CLASSIC_EXPANSIONS).toEqual(FARM_EXPANSIONS.map((e) => e.area));
+    expect(CLASSIC_FIELD).toEqual([14, 18, 14, 8]);
+    expect(islandInfo('classic').spawn).toEqual(mapInfo('farm').spawn);
+    // 섬마다 다른 확장 구역으로 판정
+    const isl = islandLayout('abc12345');
+    const [ex, ey] = isl.expansions[0];
+    expect(inExpansion(ex, ey, 1, isl.expansions)).toBe(true);
+    expect(inExpansion(ex, ey, 0, isl.expansions)).toBe(false);
+    expect(islandInfo('abc12345').spawn).toEqual(mapInfo('farm').spawn);
+    expect(islandInfo('abc12345')).toBe(islandInfo('abc12345'));
+  });
+});

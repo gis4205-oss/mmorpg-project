@@ -16,6 +16,7 @@ import {
   type ResidentBonds,
   type MapId,
   type SkillXp,
+  CLASSIC_ISLAND,
 } from '@mmo/shared';
 import type { HouseStyle, ReportStatus, SmeltJob } from '@mmo/shared';
 import type { DayReasonRow, EconomyRaw, ItemLogRow } from './economyReport.ts';
@@ -105,6 +106,8 @@ export interface CharacterRecord {
   /** 든든한 아침을 마지막으로 먹은 게임 날짜 (없으면 안 먹음) */
   breakfastDay?: number;
   water: number;
+  /** 내 농장 섬 시드 (없으면 classic) */
+  island?: string;
 }
 
 /** 접속 중인 캐릭터의 저장 내용 (위치 + 기력·물) */
@@ -232,6 +235,8 @@ export interface FriendRecord {
   added: boolean;
   /** 상대가 나를 추가함 (상대 농장 방문 가능) */
   addedMe: boolean;
+  /** 상대 농장 섬 시드 */
+  island: string;
 }
 
 /** 마을 의뢰 기여 합계 한 줄 */
@@ -897,6 +902,7 @@ export class MemoryStore implements Store {
         name: c.name,
         added: this.friendships.has(`${characterId}→${id}`),
         addedMe: this.friendships.has(`${id}→${characterId}`),
+        island: c.island ?? CLASSIC_ISLAND,
       });
     }
     return out.sort((a, b) => a.name.localeCompare(b.name));

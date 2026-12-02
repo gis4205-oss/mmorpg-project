@@ -41,6 +41,8 @@ export interface CharacterInfo {
   look: number;
   /** 마지막으로 있던 맵. 로그인하면 이 맵의 룸에 들어감 */
   currentMap: MapId;
+  /** 내 농장 섬 시드 (island.ts, 없으면 classic) */
+  island?: string;
 }
 
 /** POST /api/signup, POST /api/login, GET /api/me 응답 */
