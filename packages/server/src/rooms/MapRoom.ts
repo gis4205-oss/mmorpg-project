@@ -113,7 +113,9 @@ import {
   OVERFULL_MAX,
   breakfastEnergy,
   isBreakfast,
-  MORNING_NOTICE,
+  morningNotice,
+  suitsWeather,
+  WEATHER_BONUS,
   wantsMorningNotice,
   type BreakfastMessage,
   sleepProblem,
@@ -653,7 +655,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (!sim?.freshLogin) return;
         sim.freshLogin = false;
         if (wantsMorningNotice(clock.time().hour, sim.breakfastDay >= clock.today()))
-          this.notice(client, MORNING_NOTICE, 'info');
+          this.notice(
+            client,
+            morningNotice(this.state.weather as Weather, clock.time().season),
+            'info',
+          );
       });
       this.onLive(MESSAGE.move, (client, msg: unknown) => {
         const sim = this.sims.get(client.sessionId);
@@ -1065,7 +1071,12 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
             sim.energyDay = today;
           }
           // 아침 6시: 든든한 아침 알림 (breakfast.ts)
-          if (sim.breakfastDay < today) this.notice(sim.client, MORNING_NOTICE, 'info');
+          if (sim.breakfastDay < today)
+            this.notice(
+              sim.client,
+              morningNotice(this.state.weather as Weather, clock.time().season),
+              'info',
+            );
           void this.settleShipping(sim, today);
           // 채집 지점은 06:00에 다시 생김
           sim.hits.clear();
@@ -3889,18 +3900,30 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       ) {
         sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
         const before = player.energy;
+        // 날씨에 맞는 요리면 날씨 덤 (비·바람·겨울엔 따뜻한 것, 여름 맑은 날엔 시원한 것)
+        const weatherMatch = suitsWeather(
+          item.id,
+          this.state.weather as Weather,
+          clock.time().season,
+        );
         player.energy = breakfastEnergy(
           player.energy,
           player.energyMax,
           foodEnergy(item, sim.eco.skills.cooking),
+          weatherMatch,
         );
         sim.breakfastDay = today;
         sim.ecoDirty = true;
         this.sendUpdate(sim, { slots: [slot] });
-        client.send(MESSAGE.breakfast, { energy: player.energy } satisfies BreakfastMessage);
+        client.send(MESSAGE.breakfast, {
+          energy: player.energy,
+          weatherMatch,
+        } satisfies BreakfastMessage);
         this.notice(
           client,
-          `든든한 아침! ${item.name}을(를) 먹고 기력 +${player.energy - before} (아침 덤 +${BREAKFAST_BONUS} 포함)`,
+          weatherMatch
+            ? `날씨에 딱 맞는 든든한 아침! ${item.name}을(를) 먹고 기력 +${player.energy - before} (아침 덤 +${BREAKFAST_BONUS}, 날씨 덤 +${WEATHER_BONUS} 포함)`
+            : `든든한 아침! ${item.name}을(를) 먹고 기력 +${player.energy - before} (아침 덤 +${BREAKFAST_BONUS} 포함)`,
           'harvest',
         );
         // 하루 한 번이라 바로 저장 (나갔다 들어와도 다시 못 받음)

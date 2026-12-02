@@ -8,6 +8,7 @@ import {
   MESSAGE,
   MORNING_NOTICE,
   OVERFULL_MAX,
+  SLEEP_BONUS,
   REAL_MS_PER_GAME_MINUTE,
   addItem,
   countItem,
@@ -76,6 +77,34 @@ describe('든든한 아침', () => {
     await wait();
   };
 
+  it('비 오는 날 아침 따뜻한 국물: 날씨 덤까지, 최대치 위로 OVERFULL_MAX', async () => {
+    const u = await t.makeUser('bf2', { map: 'house', ...tileCenter({ tileX: 5, tileY: 6 }) });
+    const inv = addItem(emptyInventory(), 'seaweed_soup', 1).inventory;
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory: inv,
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: [],
+        bag: emptyBag(),
+      },
+      [],
+    );
+    const s = await join(u.token, u.account.id);
+    // 이 방의 날씨를 비로 (테스트 시계의 첫날은 늘 맑음)
+    (t.colyseus.getRoomById(s.room.roomId)!.state as MapState).weather = 'rain';
+    await wait(100);
+    await eat(s, 'seaweed_soup');
+    expect(s.breakfast).toEqual({ energy: ENERGY_MAX + OVERFULL_MAX, weatherMatch: true });
+    expect(s.notices.at(-1)).toContain('날씨에 딱 맞는');
+    await s.room.leave();
+  });
+
   it('아침 첫 요리는 가득해도 먹고 +덤, 두 번째는 배부름, 다시 들어와도 그대로', async () => {
     const u = await t.makeUser('bf1', { map: 'house', ...tileCenter({ tileX: 5, tileY: 6 }) });
     let inv = emptyInventory();
@@ -99,10 +128,11 @@ describe('든든한 아침', () => {
     expect(me(s).energy).toBe(ENERGY_MAX);
     // 아침에 새로 접속했고 아직 안 먹음 → 아침 알림
     expect(s.notices).toContain(MORNING_NOTICE);
-    // 감자구이 30 + 아침 덤 20 → 최대치 위로 50이지만 OVERFULL_MAX(40)까지
+    // 감자구이 30 + 아침 덤 20 → 최대치 위로 50이지만 잠 덤 + 아침 덤(40)까지 (맑은 봄날이라 날씨 덤 없음)
+    const cap = ENERGY_MAX + SLEEP_BONUS + BREAKFAST_BONUS;
     await eat(s, 'baked_potato');
-    expect(s.breakfast?.energy).toBe(ENERGY_MAX + Math.min(OVERFULL_MAX, 30 + BREAKFAST_BONUS));
-    expect(me(s).energy).toBe(ENERGY_MAX + OVERFULL_MAX);
+    expect(s.breakfast).toEqual({ energy: cap, weatherMatch: false });
+    expect(me(s).energy).toBe(cap);
     expect(countItem(s.slots, 'baked_potato')).toBe(2);
     expect(s.notices.at(-1)).toContain('든든한 아침');
     // 두 번째 요리: 이미 가득 (보통 먹기)
@@ -114,7 +144,7 @@ describe('든든한 아침', () => {
 
     // 다시 들어와도 넘친 기력은 남고, 오늘 아침은 이미 먹음
     const again = await join(u.token, u.account.id);
-    expect(me(again).energy).toBe(ENERGY_MAX + OVERFULL_MAX);
+    expect(me(again).energy).toBe(cap);
     // 이미 먹었으니 아침 알림은 없음
     expect(again.notices).not.toContain(MORNING_NOTICE);
     await eat(again, 'baked_potato');
