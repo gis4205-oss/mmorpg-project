@@ -409,6 +409,8 @@ export interface Store {
   /** 마을 의뢰 달성 기록 (운영자 /의뢰완료) */
   completeTownProject(id: string, mails?: MailNew[]): Promise<void>;
   economySummary(since: Date): Promise<EconomySummary>;
+  /** DB 응답 시간·크기 (운영자 대시보드). 메모리 저장소는 0·null */
+  health(): Promise<{ pingMs: number; sizeMb: number | null }>;
   /** 이 시각 이후 의견 (오래된 것부터) */
   listFeedback(since?: Date): Promise<FeedbackEntry[]>;
 }
@@ -701,6 +703,10 @@ export class MemoryStore implements Store {
   async completeTownProject(id: string, mails: MailNew[] = []) {
     this.completedProjects.add(id);
     for (const m of mails) await this.sendSystemMail(m);
+  }
+
+  async health() {
+    return { pingMs: 0, sizeMb: null };
   }
 
   async economySummary(since: Date) {

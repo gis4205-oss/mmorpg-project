@@ -49,6 +49,7 @@ import type { FestivalBoard } from '../festival.ts';
 import type { WorldClock } from '../worldClock.ts';
 import type { AdminHub } from './hub.ts';
 import { describeAction, type AdminRequest, type AdminService } from './service.ts';
+import { errorCounter, statsHistory } from '../stats.ts';
 
 export interface CfAccessConfig {
   /** 예: myteam.cloudflareaccess.com */
@@ -312,6 +313,16 @@ export function adminRouter(deps: AdminHttpDeps) {
       version: deps.version,
       uptimeSec: Math.floor((Date.now() - startedAt) / 1000),
       memoryMb: Math.round(process.memoryUsage().rss / 1024 / 1024),
+      // 최근 1시간 그래프 (30초마다), DB 응답·크기, 켠 뒤 오류 수
+      stats: statsHistory.samples().map((s) => ({
+        at: s.at,
+        online: s.online,
+        cpuPct: Math.round(s.cpuPct * 10) / 10,
+        rssMb: Math.round(s.rssMb),
+        lagP99Ms: Math.round(s.lagP99Ms * 10) / 10,
+      })),
+      db: await store.health().catch(() => null),
+      errors: { count: errorCounter.count, last: errorCounter.last },
       online: adminHub.list().map((p) => {
         const { x, y } = p.position();
         return {

@@ -19,8 +19,57 @@ export function formatStats(s: StatsSample): string {
   );
 }
 
+/** 최근 기록 (운영자 대시보드 그래프). 오래된 것부터 버림 */
+export class StatsHistory {
+  private list: (StatsSample & { at: number })[] = [];
+  constructor(readonly size: number) {}
+  push(s: StatsSample, at = Date.now()) {
+    this.list.push({ ...s, at });
+    if (this.list.length > this.size) this.list.splice(0, this.list.length - this.size);
+  }
+  samples() {
+    return [...this.list];
+  }
+}
+
+/** 30초마다 120개 = 최근 1시간 */
+export const STATS_SAMPLE_SEC = 30;
+export const statsHistory = new StatsHistory(120);
+
+/** 서버를 켠 뒤 console.error 수 (운영자 대시보드) */
+export const errorCounter = { count: 0, since: Date.now(), last: '' };
+
+/** console.error를 세도록 감쌈 (한 번만) */
+export function countErrors() {
+  const orig = console.error.bind(console);
+  if ((console.error as { counted?: boolean }).counted) return;
+  const wrapped = (...args: unknown[]) => {
+    errorCounter.count++;
+    errorCounter.last = String(args[0] ?? '').slice(0, 200);
+    orig(...args);
+  };
+  (wrapped as { counted?: boolean }).counted = true;
+  console.error = wrapped;
+}
+
+/** 대시보드용 기록을 STATS_SAMPLE_SEC마다 남기고, logEverySec(0이면 끔)마다 로그에도 */
+export function startStatsSampler(online: () => number, logEverySec: number, log = console.log) {
+  let lastLog = 0;
+  return startStatsLog(online, STATS_SAMPLE_SEC, (line, sample) => {
+    if (sample) statsHistory.push(sample);
+    if (logEverySec > 0 && Date.now() - lastLog >= logEverySec * 1000) {
+      lastLog = Date.now();
+      log(line);
+    }
+  });
+}
+
 /** everySec마다 기록. 끄는 함수를 돌려줌 */
-export function startStatsLog(online: () => number, everySec: number, log = console.log) {
+export function startStatsLog(
+  online: () => number,
+  everySec: number,
+  log: (line: string, sample?: StatsSample) => void = console.log,
+) {
   const lag = monitorEventLoopDelay({ resolution: 10 });
   lag.enable();
   let cpu = process.cpuUsage();
@@ -35,7 +84,7 @@ export function startStatsLog(online: () => number, everySec: number, log = cons
       lagP99Ms: lag.percentile(99) / 1e6,
       lagMaxMs: lag.max / 1e6,
     };
-    log(formatStats(sample));
+    log(formatStats(sample), sample);
     cpu = process.cpuUsage();
     at = now;
     lag.reset();

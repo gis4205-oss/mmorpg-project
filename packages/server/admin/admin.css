@@ -370,3 +370,25 @@ code {
 .ev-ended {
   color: #8a8a8a;
 }
+
+/* 대시보드 상태 그래프 */
+.spark-row {
+  align-items: center;
+  gap: 8px;
+}
+
+.spark {
+  width: 160px;
+  height: 32px;
+  flex: none;
+}
+
+.spark polyline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+
+.small {
+  font-size: 12px;
+}
