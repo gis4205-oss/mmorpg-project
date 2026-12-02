@@ -28,6 +28,8 @@ describe('아이템 등급', () => {
   it('도구는 업그레이드한 것만 고급, 물고기는 정해진 등급', () => {
     expect(gradeOf('hoe')).toBe('common');
     expect(gradeOf('copper_hoe')).toBe('uncommon');
+    expect(gradeOf('iron_hoe')).toBe('rare');
+    expect(gradeOf('iron_pickaxe')).toBe('rare');
     expect(gradeOf('golden_carp')).toBe('rare');
     expect(gradeOf('carp')).toBe('uncommon');
   });

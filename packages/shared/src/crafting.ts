@@ -132,7 +132,45 @@ export const UPGRADES: readonly Upgrade[] = [
     items: [{ itemId: 'copper_ore', quantity: 8 }],
   },
   { from: 'fishing_rod', to: 'good_rod', gold: 1200, items: [{ itemId: 'wood', quantity: 20 }] },
+  // 철 도구: 구리 도구에서 한 번 더
+  {
+    from: 'copper_watering_can',
+    to: 'iron_watering_can',
+    gold: 4000,
+    items: [{ itemId: 'iron_ore', quantity: 10 }],
+    skill: 'farming',
+    level: 6,
+  },
+  {
+    from: 'copper_hoe',
+    to: 'iron_hoe',
+    gold: 4000,
+    items: [{ itemId: 'iron_ore', quantity: 10 }],
+    skill: 'farming',
+    level: 5,
+  },
+  {
+    from: 'copper_axe',
+    to: 'iron_axe',
+    gold: 2500,
+    items: [{ itemId: 'iron_ore', quantity: 8 }],
+    skill: 'foraging',
+    level: 4,
+  },
+  {
+    from: 'copper_pickaxe',
+    to: 'iron_pickaxe',
+    gold: 2500,
+    items: [{ itemId: 'iron_ore', quantity: 8 }],
+    skill: 'foraging',
+    level: 4,
+  },
 ];
+
+/** 철 도구 (업그레이드를 두 번 한 것) */
+export const IRON_TOOL_IDS: ReadonlySet<string> = new Set(
+  UPGRADES.filter((u) => UPGRADES.some((v) => v.to === u.from)).map((u) => u.to),
+);
 
 // ── 농장 확장 ───────────────────────────────────────────
 

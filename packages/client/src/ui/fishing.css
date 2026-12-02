@@ -55,8 +55,8 @@
   width: 22px;
   height: 12px;
   background-image: url('/assets/items.png');
-  /* items.png 8열 × 15줄, 한 칸 16px → 22px */
-  background-size: 176px 330px;
+  /* items.png 8열 × 16줄, 한 칸 16px → 22px */
+  background-size: 176px 352px;
   background-position: -0px -44px;
   image-rendering: pixelated;
 }

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { IRON_TOOL_IDS, UPGRADES } from '../src/crafting.ts';
 import {
+  ICON_SHEETS,
   INVENTORY_SIZE,
   START_ITEMS,
   addItem,
@@ -44,6 +46,40 @@ describe('아이템', () => {
     ]);
     expect(lockedSeeds('spring', 0).map((i) => i.id)).toEqual(['strawberry_seed']);
     expect(lockedSeeds('spring', 100)).toEqual([]);
+  });
+});
+
+describe('도구 업그레이드', () => {
+  it('철 도구는 구리 도구에서만, 구리보다 셈 (앞 5칸·용량 120·power 2)', () => {
+    expect([...IRON_TOOL_IDS].sort()).toEqual([
+      'iron_axe',
+      'iron_hoe',
+      'iron_pickaxe',
+      'iron_watering_can',
+    ]);
+    for (const u of UPGRADES) {
+      expect(itemById(u.from), u.from).toBeDefined();
+      expect(itemById(u.to), u.to).toBeDefined();
+    }
+    for (const id of IRON_TOOL_IDS) {
+      const up = UPGRADES.find((u) => u.to === id)!;
+      expect(up.from.startsWith('copper_')).toBe(true);
+      const iron = itemById(id)!;
+      const copper = itemById(up.from)!;
+      expect(iron.tool ?? iron.gatherTool).toBe(copper.tool ?? copper.gatherTool);
+      expect((iron.area ?? 0) + (iron.power ?? 0)).toBeGreaterThan(
+        (copper.area ?? 0) + (copper.power ?? 0),
+      );
+    }
+    expect(itemById('iron_watering_can')).toMatchObject({ area: 5, capacity: 120 });
+  });
+
+  it('아이콘 칸이 그림판 안에 있음', () => {
+    for (const id of IRON_TOOL_IDS) {
+      const { sheet, frame } = itemById(id)!.icon;
+      const s = ICON_SHEETS[sheet];
+      expect(frame).toBeLessThan(s.cols * s.rows);
+    }
   });
 });
 

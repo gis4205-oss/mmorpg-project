@@ -5,9 +5,9 @@
 import type { MapId } from './constants.ts';
 import { itemById, type ItemDef } from './items.ts';
 import { levelOf, type SkillXp } from './skills.ts';
-import { UPGRADES } from './crafting.ts';
+import { IRON_TOOL_IDS, UPGRADES } from './crafting.ts';
 
-/** 잡화점에서 업그레이드해야 얻는 도구 (구리 도구·좋은 낚싯대) */
+/** 잡화점에서 업그레이드해야 얻는 도구 (구리·철 도구·좋은 낚싯대) */
 const UPGRADED = new Set(UPGRADES.map((u) => u.to));
 
 export const GRADES = ['common', 'uncommon', 'rare', 'epic', 'legendary'] as const;
@@ -44,8 +44,9 @@ export function itemGrade(item: ItemDef | undefined): Grade {
   if (item.grade === 'rare') return 'rare';
   if (item.grade === 'fine') return 'uncommon';
   if (item.grade === 'common') return 'common';
-  // 도구: 업그레이드한 것(구리 도구·좋은 낚싯대)만 고급. 확장권도 일반
-  if (item.kind === 'tool') return UPGRADED.has(item.id) ? 'uncommon' : 'common';
+  // 도구: 철 도구는 희귀, 구리 도구·좋은 낚싯대는 고급, 나머지·확장권은 일반
+  if (item.kind === 'tool')
+    return IRON_TOOL_IDS.has(item.id) ? 'rare' : UPGRADED.has(item.id) ? 'uncommon' : 'common';
   if (item.kind === 'ticket') return 'common';
   const price = item.sellPrice ?? 0;
   if (price >= GRADE_PRICE.legendary) return 'legendary';
