@@ -96,7 +96,7 @@ describe('든든한 아침', () => {
       [],
     );
     const s = await join(u.token, u.account.id);
-    expect((me(s) as unknown as { title: string }).title).toBe('마을의 요리사');
+    expect((me(s) as unknown as { title: string }).title).toBe('섬의 요리사');
     await s.room.leave();
   });
 

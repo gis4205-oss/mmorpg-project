@@ -29,7 +29,7 @@ describe('숙련도 보상', () => {
     expect(titleOf({ ...emptySkills(), fishing: at(9) })).toBe('');
     expect(titleOf({ ...emptySkills(), fishing: at(10) })).toBe(SKILL_TITLES.fishing);
     expect(titleOf({ ...emptySkills(), fishing: at(10), cooking: at(10) + 50 })).toBe(
-      '마을의 요리사',
+      '섬의 요리사',
     );
     // 보상 표에도 Lv8·Lv10이 빠짐없이
     for (const s of ['farming', 'foraging', 'fishing', 'cooking'] as const) {
