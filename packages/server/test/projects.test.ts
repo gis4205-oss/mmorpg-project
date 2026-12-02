@@ -172,6 +172,15 @@ describe('마을 의뢰', () => {
       expect(s.board?.activeId).toBe('bridge');
     }
     expect(a.board?.projects[0]?.completed).toBe(true);
+    expect(a.notices.find((x) => x.kind === 'town')?.text).toContain('감사 선물');
+    // 기여한 a(2개, 1등)·b(1개, 2등)에게 감사 선물 편지, 기여 안 한 사람은 없음
+    await vi.waitFor(async () => {
+      const ma = await t.store.listMail(a.user.character.id);
+      const mb = await t.store.listMail(b.user.character.id);
+      expect(ma.map((m) => [m.fromName, m.gold])).toEqual([['마을 게시판', 300]]);
+      expect(mb.map((m) => [m.fromName, m.gold])).toEqual([['마을 게시판', 200]]);
+    });
+    expect(await t.store.listMail(far.user.character.id)).toEqual([]);
 
     // 다음 의뢰(나무·돌)에는 작물을 낼 수 없음
     await contribute(b, 'spinach', 1);
