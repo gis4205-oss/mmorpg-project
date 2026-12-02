@@ -57,6 +57,7 @@ describe('든든한 아침', () => {
     expect(morningNotice('sunny', 'spring')).toBe(MORNING_NOTICE);
     expect(morningNotice('rain', 'spring')).toContain('따뜻한 국물');
     expect(morningNotice('sunny', 'summer')).toContain('시원한');
+    expect(morningNotice('sunny', 'spring', 'rain')).toBe(`${MORNING_NOTICE} 내일은 비 예보예요.`);
   });
 
   it('음식 + 덤, 최대치 위로 잠 덤과 합쳐 (날씨 덤까지 OVERFULL_MAX)', () => {

@@ -661,7 +661,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (wantsMorningNotice(clock.time().hour, sim.breakfastDay >= clock.today()))
           this.notice(
             client,
-            morningNotice(this.state.weather as Weather, clock.time().season),
+            morningNotice(
+              this.state.weather as Weather,
+              clock.time().season,
+              clock.weather(this.state.day + 1),
+            ),
             'info',
           );
       });
@@ -1079,7 +1083,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           if (sim.breakfastDay < today)
             this.notice(
               sim.client,
-              morningNotice(this.state.weather as Weather, clock.time().season),
+              morningNotice(
+                this.state.weather as Weather,
+                clock.time().season,
+                clock.weather(this.state.day + 1),
+              ),
               'info',
             );
           void this.settleShipping(sim, today);
