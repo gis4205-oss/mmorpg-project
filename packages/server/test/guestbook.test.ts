@@ -1,7 +1,13 @@
 // 집 구경 방명록 (shared/src/houseVisit.ts): 친구 집에 ♥·한마디, 주인은 보고 지우기, 낯선 사람은 못 들어감
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
-import { MESSAGE, tileCenter, type GuestbookMessage, type NoticeMessage } from '@mmo/shared';
+import {
+  MESSAGE,
+  tileCenter,
+  type GuestbookMessage,
+  type GuestVisitsMessage,
+  type NoticeMessage,
+} from '@mmo/shared';
 import { bootTestServer } from './helpers.ts';
 
 const PORT = 2635;
@@ -102,6 +108,16 @@ describe('집 방명록', () => {
     expect(o.book?.entries[0]).toMatchObject({ note: '안녕하세요', reply: '와 줘서 고마워요!' });
     expect(g.book?.entries[0]?.reply).toBe('와 줘서 고마워요!');
     expect(g.notices.at(-1)).toContain('답글');
+    // 손님의 친구 창 "내 방명록 글"에도 답글이 보임
+    const visits = new Promise<GuestVisitsMessage>((r) => g.room.onMessage(MESSAGE.guestVisits, r));
+    g.room.send(MESSAGE.guestVisits);
+    expect((await visits).visits).toEqual([
+      expect.objectContaining({
+        ownerName: owner.character.name,
+        note: '안녕하세요',
+        reply: '와 줘서 고마워요!',
+      }),
+    ]);
 
     // 손님이 한마디를 고치면 예전 답글은 지움
     g.room.send(MESSAGE.guestNote, { text: '또 놀러 올게요' });

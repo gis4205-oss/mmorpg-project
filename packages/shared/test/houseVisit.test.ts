@@ -8,6 +8,7 @@ import {
   guestbookView,
   replyAfter,
   replyProblem,
+  visitsView,
 } from '../src/index.ts';
 
 describe('집 방명록 규칙', () => {
@@ -32,6 +33,23 @@ describe('집 방명록 규칙', () => {
     expect(replyAfter(prev, {})).toBe('고마워요');
     expect(replyAfter(prev, { note: '안녕' })).toBe('고마워요');
     expect(replyAfter(prev, { note: '또 왔어요' })).toBe('');
+  });
+
+  it('내 방명록 글: 빈 줄은 빼고, 답글 달린 것 먼저, 그다음 최근 것부터', () => {
+    const v = (name: string, at: number, note = '', reply = '', liked = false) => ({
+      ownerName: name,
+      liked,
+      note,
+      reply,
+      at,
+    });
+    const view = visitsView([
+      v('a', 1, '안녕'),
+      v('b', 5),
+      v('c', 3, '또 올게', '고마워'),
+      v('d', 4, '', '', true),
+    ]);
+    expect(view.map((x) => x.ownerName)).toEqual(['c', 'd', 'a']);
   });
 
   it('♥ 수, 빈 줄은 빼고 최근 것부터 GUESTBOOK_SHOW개', () => {

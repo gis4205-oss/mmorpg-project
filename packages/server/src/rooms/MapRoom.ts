@@ -30,6 +30,8 @@ import {
   type GuestbookMessage,
   type GuestEraseMessage,
   type GuestReplyMessage,
+  type GuestVisitsMessage,
+  visitsView,
   replyAfter,
   replyProblem,
   type DecorTurnMessage,
@@ -740,6 +742,19 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onLive(MESSAGE.friends, (client) => {
         const sim = this.sims.get(client.sessionId);
         if (sim) void ctx.social.pushFriends(sim.characterId);
+      });
+      // 친구 창 "내 방명록 글": 내가 남긴 ♥·한마디와 받은 답글
+      this.onLive(MESSAGE.guestVisits, (client) => {
+        const sim = this.sims.get(client.sessionId);
+        if (!sim) return;
+        void ctx.store
+          .listGuestVisits(sim.characterId)
+          .then((all) =>
+            client.send(MESSAGE.guestVisits, {
+              visits: visitsView(all),
+            } satisfies GuestVisitsMessage),
+          )
+          .catch((err) => console.error('[house] 내 방명록 글 읽기 실패', err));
       });
       this.onLive(MESSAGE.friendAdd, (client, msg: unknown) => {
         void this.handleFriendAdd(client, msg);
