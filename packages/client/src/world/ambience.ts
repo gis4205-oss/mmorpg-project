@@ -2,6 +2,7 @@
 // HUD 장면(확대하지 않은 화면 좌표)에 그림. 불빛 자리는 월드 카메라로 화면 좌표를 계산
 import type Phaser from 'phaser';
 import type { Season, Weather } from '@mmo/shared';
+import { motion, precipFactor } from '../ui/motion.ts';
 
 /** fx.png 칸 (scripts/lib/mapArt.mjs의 buildFxSheet 순서) */
 export const FX = {
@@ -231,6 +232,7 @@ export class Ambience {
   private emitter: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
   private fireflyEmitter: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
   private precip: Precip = null;
+  private precipReduced = false;
   private fireflies = false;
   private warm = false;
   private zoom = 1;
@@ -302,14 +304,16 @@ export class Ambience {
   /** weatherFx() 결과를 한꺼번에 (같은 것은 그대로) */
   setWeather(fx: WeatherFx) {
     this.setPrecip(fx.precip);
-    this.setFireflies(fx.fireflies);
+    // 움직임 줄이기: 반딧불 없음
+    this.setFireflies(fx.fireflies && !motion.reduced);
     this.warm = fx.warm;
   }
 
   /** 날씨 파티클 바꾸기 (같으면 그대로) */
   setPrecip(p: Precip) {
-    if (p === this.precip) return;
+    if (p === this.precip && motion.reduced === this.precipReduced) return;
     this.precip = p;
+    this.precipReduced = motion.reduced;
     this.emitter?.destroy();
     this.emitter = null;
     if (!p) return;
@@ -328,7 +332,7 @@ export class Ambience {
       scale: z,
       rotate: s.rotate ? { min: 0, max: 360 } : 0,
       alpha: { start: 1, end: 0.6 },
-      frequency: 1000 / Math.max(0.5, (s.rate * width) / 1000),
+      frequency: 1000 / Math.max(0.5, (s.rate * precipFactor(motion.reduced) * width) / 1000),
       quantity: 1,
     });
     // 색·불빛보다 아래 (밤에는 파티클도 어두워 보이게)
