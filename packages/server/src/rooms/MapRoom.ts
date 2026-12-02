@@ -116,6 +116,7 @@ import {
   breakfastEnergy,
   isBreakfast,
   morningNotice,
+  titleOf,
   isSeasonStart,
   seasonNotice,
   isFrozenWater,
@@ -339,6 +340,8 @@ export const Player = schema(
     energyMax: t.uint8(),
     /** 물뿌리개에 남은 물 */
     water: t.uint8(),
+    /** 숙련도 Lv10 칭호 (shared skills.ts titleOf, 없으면 빈 글) */
+    title: t.string(),
   },
   'Player',
 );
@@ -964,6 +967,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (this.owner && claims.sub === this.owner)
         sim.eco.decor = this.withRoomDecor(sim.eco.decor);
       this.sims.set(client.sessionId, sim);
+      player.title = titleOf(sim.eco.skills);
       ctx.social.register({
         accountId: claims.sub,
         characterId: fresh.id,
@@ -3684,6 +3688,12 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (r.levelUp) {
         this.notice(sim.client, `${SKILL_NAMES[skill]} 숙련도 Lv${r.levelUp}!`, 'town');
         this.grantTickets(sim);
+        const title = titleOf(sim.eco.skills);
+        const p = this.state.players.get(sim.client.sessionId);
+        if (p && p.title !== title) {
+          p.title = title;
+          if (title) this.notice(sim.client, `새 칭호: "${title}"! 이름 아래에 보여요.`, 'town');
+        }
       }
     }
 

@@ -162,7 +162,13 @@ interface PlayerState {
   energy: number;
   energyMax: number;
   water: number;
+  /** 숙련도 Lv10 칭호 (없으면 빈 글) */
+  title?: string;
 }
+
+/** 이름표: 이름, 칭호가 있으면 아래 줄에 */
+const nameText = (p: { name: string; title?: string }) =>
+  p.title ? `${p.name}\n« ${p.title} »` : p.name;
 
 /** HUD가 읽는 내 상태 (registry 'me') */
 export interface MeStatus {
@@ -410,7 +416,9 @@ export class WorldScene extends Phaser.Scene {
     const stand = idle(this.skin, this.facing);
     this.sprite = this.add.sprite(start.x, start.y - FEET_DY, stand.key, stand.frame);
     this.sprite.setVisible(false);
-    this.label = this.nameLabel(this.session.character?.name ?? '', '#fff6c8').setVisible(false);
+    this.label = this.nameLabel(this.session.character?.name ?? '', '#fff6c8')
+      .setAlign('center')
+      .setVisible(false);
 
     const K = Phaser.Input.Keyboard.KeyCodes;
     this.keys = this.input.keyboard!.addKeys({
@@ -676,8 +684,10 @@ export class WorldScene extends Phaser.Scene {
         this.look = p.look;
         this.skin = ensureOutfit(this, p.outfit || lookCode(p.look));
         this.updateMe(p);
+        this.label.setText(nameText(p));
         $.onChange(p, () => {
           this.reconcile(p);
+          if (this.label.text !== nameText(p)) this.label.setText(nameText(p));
           // 옷장에서 옷을 갈아입으면
           if (p.outfit && p.outfit !== this.skin) this.skin = ensureOutfit(this, p.outfit);
         });
@@ -1694,7 +1704,7 @@ export class WorldScene extends Phaser.Scene {
     const stand = idle(skin, asFacing(p.facing));
     const sprite = this.add.sprite(p.x, p.y - FEET_DY, stand.key, stand.frame);
     sprite.setInteractive({ cursor: 'pointer' }).setData({ session: id, name: p.name });
-    const label = this.nameLabel(p.name, '#ffffff');
+    const label = this.nameLabel(nameText(p), '#ffffff').setAlign('center');
     this.remotes.set(id, {
       sprite,
       label,
@@ -1714,7 +1724,7 @@ export class WorldScene extends Phaser.Scene {
     if (r.snaps.length > 30) r.snaps.splice(0, r.snaps.length - 30);
     r.facing = asFacing(p.facing);
     r.moving = p.moving;
-    r.label.setText(p.name);
+    if (r.label.text !== nameText(p)) r.label.setText(nameText(p));
   }
 
   private removeRemote(id: string) {
