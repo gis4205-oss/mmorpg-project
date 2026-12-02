@@ -13,9 +13,30 @@ import {
   isBreakfast,
   isBreakfastTime,
   isDish,
+  isSeasonStart,
+  seasonNotice,
   MORNING_NOTICE,
   wantsMorningNotice,
 } from '../src/index.ts';
+
+describe('계절이 바뀌는 날', () => {
+  it('계절 첫날만, 이번 계절 작물 이름과 시든 작물 안내', () => {
+    expect([0, 1, 27, 28, 56, 84, 112].map(isSeasonStart)).toEqual([
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+    ]);
+    const winter = seasonNotice('winter');
+    expect(winter).toContain('겨울이 왔어요');
+    expect(winter).toContain('쪽파');
+    expect(winter).toContain('시들었으니');
+    expect(seasonNotice('autumn')).toContain('호박');
+  });
+});
 
 describe('든든한 아침', () => {
   it('아침 6시부터 10시 전까지', () => {
