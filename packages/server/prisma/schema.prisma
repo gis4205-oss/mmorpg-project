@@ -54,6 +54,8 @@ model Character {
   energy         Int             @default(150)
   /// 기력을 마지막으로 채운 게임 날짜 (absoluteDay)
   energyDay      Int             @default(-1)
+  /// 든든한 아침을 마지막으로 먹은 게임 날짜 (shared breakfast.ts, 하루에 한 번)
+  breakfastDay   Int             @default(-1)
   /// 물뿌리개에 남은 물 (최대 40)
   water          Int             @default(40)
   /// 골드. 바뀔 때마다 GoldLog에 한 줄 (합계 = 지금 골드)

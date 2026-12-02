@@ -240,7 +240,7 @@ export class InventoryUI {
     energy.title = `기력 ${this.energy}/${this.energyMax}`;
     const fill = document.createElement('i');
     fill.style.width = `${pct}%`;
-    // 침대에서 자고 최대치를 넘은 기력은 빛나는 색
+    // 침대에서 자거나 든든한 아침을 먹고 최대치를 넘은 기력은 빛나는 색
     fill.dataset.level =
       this.energy > this.energyMax
         ? 'rested'
@@ -249,7 +249,8 @@ export class InventoryUI {
           : this.energy > 0
             ? 'low'
             : 'empty';
-    if (this.energy > this.energyMax) energy.title += ` (푹 자서 +${this.energy - this.energyMax})`;
+    if (this.energy > this.energyMax)
+      energy.title += ` (푹 자거나 든든한 아침으로 +${this.energy - this.energyMax})`;
     energy.append(fill);
     const label = document.createElement('span');
     label.className = 'inv-label';

@@ -70,6 +70,8 @@ export const MESSAGE = {
   // ── 침대에서 자기 (sleep.ts, docs/GAME_DATA.md 22장) ──
   /** 양방향: C→S 침대에서 자기 (SleepMessage), S→C 잔 결과 (SleptMessage) */
   sleep: 'sleep',
+  /** S→C: 든든한 아침을 먹음 (BreakfastMessage, breakfast.ts) */
+  breakfast: 'breakfast',
 
   // ── 집 구경 방명록 (houseVisit.ts, docs/GAME_DATA.md 23장) ──
   /** 양방향: C→S 방명록 요청(내용 없음), S→C GuestbookMessage (바뀔 때마다 집 안 모두에게) */
@@ -358,6 +360,11 @@ export interface DecorTurnMessage {
 }
 
 /** 잔 결과 (화면이 어두워졌다 밝아짐) */
+export interface BreakfastMessage {
+  /** 먹은 뒤 기력 */
+  energy: number;
+}
+
 export interface SleptMessage {
   energy: number;
 }
