@@ -22,7 +22,7 @@ import {
   type TownProjectDef,
 } from '@mmo/shared';
 import type { SocialHub } from './social.ts';
-import type { Store } from './store.ts';
+import type { MailNew, Store } from './store.ts';
 
 const RANKING_SIZE = 5;
 
@@ -163,7 +163,7 @@ export class TownBoard {
     if (!def) return { ok: false, reason: '없는 의뢰예요.' };
     if (this.completed.has(id))
       return { ok: false, reason: `"${def.name}"은(는) 이미 달성했어요.` };
-    await this.store.completeTownProject(id);
+    await this.store.completeTownProject(id, this.thanksMails(def));
     this.completed.add(id);
     this.announce(def);
     this.broadcast();
@@ -219,41 +219,36 @@ export class TownBoard {
     return () => this.unlockListeners.delete(fn);
   }
 
-  /** 의뢰 달성: 모두에게 알림 + 해금 알림 + 기여한 모두에게 감사 선물 편지 */
+  /** 의뢰 달성: 모두에게 알림 + 해금 알림 (감사 편지는 달성 기록과 같은 트랜잭션으로 이미 저장) */
   announce(project: TownProjectDef) {
     for (const fn of this.unlockListeners) fn(project.unlock);
-    const thanks = projectThanksList(
+    const notice: NoticeMessage = {
+      text: `마을 의뢰 "${project.name}" 달성! ${project.unlockText}${this.thanksOf(project).length ? ' 기여한 모두에게 편지로 감사 선물을 보냈어요.' : ''}`,
+      kind: 'town',
+    };
+    this.social.broadcast(MESSAGE.notice, notice);
+  }
+
+  private thanksOf(project: TownProjectDef) {
+    return projectThanksList(
       [...(this.players.get(project.id)?.entries() ?? [])].map(([characterId, p]) => ({
         characterId,
         name: p.name,
         amount: p.goals.reduce((a, b) => a + b, 0),
       })),
     );
-    const notice: NoticeMessage = {
-      text: `마을 의뢰 "${project.name}" 달성! ${project.unlockText}${thanks.length ? ' 기여한 모두에게 편지로 감사 선물을 보냈어요.' : ''}`,
-      kind: 'town',
-    };
-    this.social.broadcast(MESSAGE.notice, notice);
-    void this.sendThanks(project, thanks);
   }
 
-  /** 기여 순위대로 감사 선물 편지 (못 보낸 편지는 로그로) */
-  private async sendThanks(
-    project: TownProjectDef,
-    thanks: { characterId: string; name: string; amount: number }[],
-  ) {
-    for (const [i, p] of thanks.entries()) {
-      const place = i < PROJECT_THANKS_GOLD.length ? `기여 ${i + 1}등! ` : '';
-      await this.store
-        .sendSystemMail({
-          toCharacterId: p.characterId,
-          fromCharacterId: 'system',
-          fromName: '마을 게시판',
-          text: `마을 의뢰 "${project.name}"을(를) 함께 이뤄 줘서 고마워요. ${place}감사 선물을 보내요. (기여 ${p.amount}개, ${i + 1}등 / ${thanks.length}명)`,
-          quantity: 0,
-          gold: projectThanksGold(i),
-        })
-        .catch((err: unknown) => console.error(`[town] ${p.name} 감사 편지 실패`, err));
-    }
+  /** 달성할 때 보낼 감사 선물 편지 (기여 순위대로). 달성 기록과 한 트랜잭션으로 저장할 것 */
+  thanksMails(project: TownProjectDef): MailNew[] {
+    const thanks = this.thanksOf(project);
+    return thanks.map((p, i) => ({
+      toCharacterId: p.characterId,
+      fromCharacterId: 'system',
+      fromName: '마을 게시판',
+      text: `마을 의뢰 "${project.name}"을(를) 함께 이뤄 줘서 고마워요. ${i < PROJECT_THANKS_GOLD.length ? `기여 ${i + 1}등! ` : ''}감사 선물을 보내요. (기여 ${p.amount}개, ${i + 1}등 / ${thanks.length}명)`,
+      quantity: 0,
+      gold: projectThanksGold(i),
+    }));
   }
 }

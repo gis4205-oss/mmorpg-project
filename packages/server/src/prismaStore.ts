@@ -548,7 +548,15 @@ export class PrismaStore implements Store {
         update: { amount: { increment: add } },
       }),
       ...this.economyOps(e.characterId, e.economy, e.logs),
+      ...this.systemMailOps(c.mails),
     ]);
+  }
+
+  /** 시스템 편지 여러 통 (다른 저장과 같은 트랜잭션에 넣으려고) */
+  private systemMailOps(mails: MailNew[] = []) {
+    return mails.length
+      ? [this.db.mail.createMany({ data: mails.map((m) => ({ ...m, itemId: m.itemId ?? null })) })]
+      : [];
   }
 
   async sendMail(mail: MailNew, s: EconomySave) {
@@ -720,21 +728,27 @@ export class PrismaStore implements Store {
     return r?.value ?? null;
   }
 
-  async setServerState(key: string, value: unknown) {
+  async setServerState(key: string, value: unknown, mails?: MailNew[]) {
     const v = value as Prisma.InputJsonValue;
-    await this.db.serverState.upsert({
-      where: { key },
-      create: { key, value: v },
-      update: { value: v },
-    });
+    await this.db.$transaction([
+      this.db.serverState.upsert({
+        where: { key },
+        create: { key, value: v },
+        update: { value: v },
+      }),
+      ...this.systemMailOps(mails),
+    ]);
   }
 
-  async completeTownProject(id: string) {
-    await this.db.townProject.upsert({
-      where: { id },
-      create: { id, completedAt: new Date() },
-      update: { completedAt: new Date() },
-    });
+  async completeTownProject(id: string, mails?: MailNew[]) {
+    await this.db.$transaction([
+      this.db.townProject.upsert({
+        where: { id },
+        create: { id, completedAt: new Date() },
+        update: { completedAt: new Date() },
+      }),
+      ...this.systemMailOps(mails),
+    ]);
   }
 
   async economySummary(since: Date): Promise<EconomySummary> {

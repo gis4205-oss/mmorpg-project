@@ -186,6 +186,38 @@ describe('인벤토리·상점·출하함', () => {
     await goldMatchesLog(u.account.id);
   });
 
+  it('경제 저장이 한 번 실패해도 그때의 골드 기록은 다음 저장에 실려 합계가 맞음', async () => {
+    const u = await newUser();
+    const s = await join(u, 'town');
+    await vi.waitFor(async () =>
+      expect(await t.store.goldLogs(u.character.id)).not.toHaveLength(0),
+    );
+    const orig = t.store.saveEconomy.bind(t.store);
+    let failed = 0;
+    const spy = vi.spyOn(t.store, 'saveEconomy').mockImplementation(async (...args) => {
+      if (args[0] === u.character.id && failed === 0) {
+        failed++;
+        throw new Error('DB 잠깐 끊김');
+      }
+      return orig(...args);
+    });
+    try {
+      await buy(s, 'spinach_seed', 2); // -40G, 이 저장이 실패
+      expect(failed).toBe(1);
+      expect(s.gold).toBe(START_GOLD - 40);
+      // 다음 저장(바로 저장 주기 또는 다음 구매)에 실패한 기록까지 함께
+      await buy(s, 'spinach_seed', 1); // -20G
+      await vi.waitFor(async () => {
+        const logs = await t.store.goldLogs(u.character.id);
+        expect(logs.filter((l) => l.reason === 'buy').map((l) => l.delta)).toEqual([-40, -20]);
+      });
+    } finally {
+      spy.mockRestore();
+    }
+    await s.room.leave();
+    await goldMatchesLog(u.account.id);
+  });
+
   it('잡화점에서 멀면 사고팔 수 없고, 도구는 팔 수 없고, 골드가 모자라면 못 삼', async () => {
     const u = await newUser({ map: 'town', ...tileCenter({ tileX: 29, tileY: 22 }) });
     const far = await join(u, 'town');
