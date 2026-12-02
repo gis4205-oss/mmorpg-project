@@ -37,6 +37,8 @@ import {
   isFestivalActive,
   eventEffectText,
   isEventActive,
+  REPORT_STATUSES,
+  type ReportStatus,
 } from '@mmo/shared';
 import { bearerToken } from '../api.ts';
 import { tokenCurrent, type TokenClaims, type TokenService } from '../auth/token.ts';
@@ -134,6 +136,7 @@ export const WEB_ACTIONS = [
   'eventEnd',
   'festivalStart',
   'festivalEnd',
+  'reportResolve',
 ] as const;
 type WebAction = (typeof WEB_ACTIONS)[number];
 
@@ -248,6 +251,20 @@ export function parseWebRequest(raw: unknown): AdminRequest | string {
     case 'festivalEnd':
       if (!onlyKeys(r, [])) return bad;
       return { action: 'festivalEnd' };
+    case 'reportResolve': {
+      if (!onlyKeys(r, ['id', 'status', 'note'])) return bad;
+      if (!isInt(r.id) || r.id < 1) return '신고 번호가 이상해요.';
+      if (!(REPORT_STATUSES as readonly unknown[]).includes(r.status))
+        return '신고 상태가 이상해요.';
+      if (r.note !== undefined && (typeof r.note !== 'string' || r.note.length > 200))
+        return '메모는 200자까지예요.';
+      return {
+        action: 'reportResolve',
+        id: r.id,
+        status: r.status as ReportStatus,
+        ...(r.note ? { note: r.note as string } : {}),
+      };
+    }
     case 'eventEnd':
       if (!onlyKeys(r, ['id']) || typeof r.id !== 'string' || !/^[A-Za-z0-9-]{1,40}$/.test(r.id))
         return bad;
@@ -337,6 +354,27 @@ export function adminRouter(deps: AdminHttpDeps) {
       unlocks: board.unlocks(),
       projects: board.defs.map((d, i) => ({ index: i + 1, name: d.name })),
       activeProject: active ? active.name : null,
+    });
+  });
+
+  /** 신고 목록 (?status=open|resolved|dismissed, 없으면 모두). 새 신고 수와 많이 신고된 사람 */
+  router.get('/reports', async (req, res) => {
+    const q = req.query.status;
+    const status = (REPORT_STATUSES as readonly unknown[]).includes(q)
+      ? (q as ReportStatus)
+      : undefined;
+    const list = await store.listReports(200, status);
+    const open = await store.listReports(500, 'open');
+    const byTarget = new Map<string, number>();
+    for (const r of open) byTarget.set(r.targetName, (byTarget.get(r.targetName) ?? 0) + 1);
+    res.json({
+      reports: list,
+      openCount: open.length,
+      // 새 신고가 2번 이상인 사람 (여러 사람이 같은 사람을 신고)
+      repeat: [...byTarget]
+        .filter(([, n]) => n >= 2)
+        .sort((a, b) => b[1] - a[1])
+        .map(([name, count]) => ({ name, count })),
     });
   });
 

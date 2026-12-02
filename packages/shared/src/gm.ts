@@ -343,6 +343,7 @@ export const ADMIN_ACTIONS = [
   'eventEnd',
   'festivalStart',
   'festivalEnd',
+  'reportResolve',
 ] as const;
 export type AdminActionKind = (typeof ADMIN_ACTIONS)[number];
 
@@ -372,6 +373,16 @@ export const ADMIN_ACTION_LABEL: Record<AdminActionKind, string> = {
   eventEnd: '이벤트 끝',
   festivalStart: '축제 열기',
   festivalEnd: '축제 끝',
+  reportResolve: '신고 처리',
+};
+
+/** 신고 상태: 새 신고 · 처리함 · 무시 */
+export const REPORT_STATUSES = ['open', 'resolved', 'dismissed'] as const;
+export type ReportStatus = (typeof REPORT_STATUSES)[number];
+export const REPORT_STATUS_LABEL: Record<ReportStatus, string> = {
+  open: '새 신고',
+  resolved: '처리함',
+  dismissed: '무시',
 };
 
 /** 되돌릴 수 있는 기록 종류 */

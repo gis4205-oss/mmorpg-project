@@ -26,6 +26,8 @@ import {
   FESTIVAL_THEMES,
   festivalProblem,
   type FestivalTheme,
+  REPORT_STATUS_LABEL,
+  type ReportStatus,
 } from '@mmo/shared';
 import type { AdminActionEntry, CharacterSummary, Store } from '../store.ts';
 import { DuplicateError } from '../store.ts';
@@ -122,7 +124,8 @@ export type AdminRequest =
       startsAt: number;
       endsAt: number;
     }
-  | { action: 'festivalEnd' };
+  | { action: 'festivalEnd' }
+  | { action: 'reportResolve'; id: number; status: ReportStatus; note?: string };
 
 export class AdminService {
   constructor(private deps: AdminDeps) {}
@@ -219,7 +222,7 @@ export class AdminService {
     return ok(
       rows.map(
         (r) =>
-          `#${r.id} ${r.createdAt.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} ${r.reporterName} → ${r.targetName}: ${r.reason}`,
+          `#${r.id} [${REPORT_STATUS_LABEL[r.status]}] ${r.createdAt.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} ${r.reporterName} → ${r.targetName}: ${r.reason}${r.handledBy ? ` (${r.handledBy}${r.note ? `: ${r.note}` : ''})` : ''}`,
       ),
     );
   }
@@ -303,6 +306,8 @@ export class AdminService {
         return this.festivalStart(actor, req, reason, rid);
       case 'festivalEnd':
         return this.festivalEnd(actor, reason, rid);
+      case 'reportResolve':
+        return this.reportResolve(actor, req, reason, rid);
     }
   }
 
@@ -845,6 +850,37 @@ export class AdminService {
       after: ended,
     });
     return ok(`#${id} 마을 축제 "${ended.name}"을(를) 끝내고 상을 보냈어요.`, id);
+  }
+
+  /** 신고 처리·무시·다시 열기 (기록에 남음, 되돌리기 대신 다시 열기) */
+  private async reportResolve(
+    actor: Actor,
+    req: { id: number; status: ReportStatus; note?: string },
+    reason: string,
+    rid: string,
+  ) {
+    const before = await this.deps.store.getReport(req.id);
+    if (!before) return fail(`#${req.id} 신고가 없어요.`);
+    const note = (req.note ?? '').trim().slice(0, 200);
+    await this.deps.store.setReportStatus(req.id, req.status, actor.name, note);
+    const target = await this.target(before.targetName);
+    const id = await this.record(
+      actor,
+      'reportResolve',
+      target,
+      { report: req.id, status: req.status },
+      reason,
+      rid,
+      {
+        ok: true,
+        before: { status: before.status },
+        after: { status: req.status, note },
+      },
+    );
+    return ok(
+      `#${id} 신고 #${req.id}을(를) "${REPORT_STATUS_LABEL[req.status]}"(으)로 바꿨어요.`,
+      id,
+    );
   }
 
   // ── 기록 ────────────────────────────────────────────

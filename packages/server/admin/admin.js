@@ -267,6 +267,7 @@ const TABS = [
   ['online', '접속자', renderOnline],
   ['characters', '캐릭터', renderCharacters],
   ['world', '월드', renderWorld],
+  ['reports', '신고', renderReports],
   ['log', '운영 기록', renderLog],
   ['feedback', '의견함', renderFeedback],
   ['events', '이벤트', renderEvents],
@@ -437,6 +438,119 @@ function sparkRow(label, values, unit) {
 
 function stat(label, value) {
   return el('div', { class: 'stat' }, el('span', { class: 'muted' }, label), el('span', {}, value));
+}
+
+// ── 신고 ────────────────────────────────────────────
+
+const REPORT_LABEL = { open: '새 신고', resolved: '처리함', dismissed: '무시' };
+
+function renderReports(view) {
+  const filter = select(
+    [
+      ['새 신고', 'open'],
+      ['처리함', 'resolved'],
+      ['무시', 'dismissed'],
+      ['모두', ''],
+    ],
+    { 'aria-label': '신고 상태' },
+  );
+  const head = el('div', { class: 'card' });
+  const list = el('div', {});
+  view.append(el('div', { class: 'toolbar' }, el('label', {}, '보기 ', filter)), head, list);
+
+  const load = async () => {
+    try {
+      const data = await api(`/api/admin/reports${filter.value ? `?status=${filter.value}` : ''}`);
+      clear(head);
+      head.append(
+        el('h2', {}, `새 신고 ${data.openCount}건`),
+        data.repeat.length
+          ? el(
+              'p',
+              {},
+              '여러 번 신고된 사람: ',
+              data.repeat.map((r) => `${r.name} ${r.count}건`).join(' · '),
+            )
+          : el('p', { class: 'muted' }, '여러 번 신고된 사람은 없어요.'),
+      );
+      clear(list);
+      if (!data.reports.length) return list.append(el('p', { class: 'muted' }, '신고가 없어요.'));
+      list.append(
+        el(
+          'ul',
+          { class: 'list' },
+          data.reports.map((r) => reportRow(r, load)),
+        ),
+      );
+    } catch (err) {
+      loadError(list, err);
+    }
+  };
+  filter.addEventListener('change', load);
+  load();
+}
+
+/** 신고 한 줄: 내용 + 바로 처리 단추 (채팅 금지 30분·차단 1일은 대상에게, 처리·무시·다시 열기는 신고에) */
+function reportRow(r, reload) {
+  const when = new Date(r.createdAt).toLocaleString('ko-KR');
+  const li = el(
+    'li',
+    {},
+    el('span', { class: `tag rep-${r.status}` }, REPORT_LABEL[r.status] ?? r.status),
+    ' ',
+    el('strong', {}, `#${r.id}`),
+    ` ${when} · ${r.reporterName} → `,
+    el('strong', {}, r.targetName),
+    `: ${r.reason}`,
+    r.handledBy
+      ? el('span', { class: 'muted small' }, ` (${r.handledBy}${r.note ? `: ${r.note}` : ''})`)
+      : '',
+  );
+  const btn = (label, fn) => {
+    const b = el('button', { type: 'button', class: 'small ghost' }, label);
+    b.addEventListener('click', () => fn(b));
+    return b;
+  };
+  const resolve = (status, question) => async (b) => {
+    const note = prompt(`${question} 메모 (선택)`) ?? null;
+    if (note === null) return;
+    if (
+      await sendAction(
+        b,
+        { action: 'reportResolve', id: r.id, status, ...(note ? { note } : {}) },
+        `신고 #${r.id}`,
+        question,
+      )
+    )
+      reload();
+  };
+  const punish = (action, durationMs, label) => async (b) => {
+    const ok = await sendAction(
+      b,
+      { action, target: r.targetName, durationMs },
+      `신고 #${r.id}: ${r.reason}`.slice(0, 200),
+      `${r.targetName}에게 ${label}?`,
+    );
+    if (!ok) return;
+    await sendAction(
+      null,
+      { action: 'reportResolve', id: r.id, status: 'resolved', note: label },
+      `신고 #${r.id}`,
+      `신고 #${r.id}도 "처리함"으로 바꿀까요?`,
+    );
+    reload();
+  };
+  const acts = el('span', { class: 'row-actions' });
+  if (r.status === 'open')
+    acts.append(
+      btn('채팅 금지 30분', punish('mute', 30 * 60_000, '채팅 금지 30분')),
+      btn('차단 1일', punish('ban', 24 * 3_600_000, '차단 1일')),
+      btn('처리함', resolve('resolved', `신고 #${r.id}을(를) 처리함으로?`)),
+      btn('무시', resolve('dismissed', `신고 #${r.id}을(를) 무시할까요?`)),
+    );
+  else acts.append(btn('다시 열기', resolve('open', `신고 #${r.id}을(를) 다시 열까요?`)));
+  li.append(' ', acts);
+  return li;
 }
 
 // ── 접속자 ──────────────────────────────────────────

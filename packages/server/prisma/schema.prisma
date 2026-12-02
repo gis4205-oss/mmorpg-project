@@ -364,6 +364,13 @@ model Report {
   /// 사유 (200자까지)
   reason     String
   createdAt  DateTime  @default(now())
+  /// open(새 신고) | resolved(처리함) | dismissed(무시)
+  status     String    @default("open")
+  /// 처리한 운영자 이름·시각·메모
+  handledBy  String?
+  handledAt  DateTime?
+  note       String?
 
   @@index([createdAt])
+  @@index([status])
 }
