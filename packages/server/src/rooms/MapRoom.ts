@@ -30,6 +30,8 @@ import {
   type GuestbookMessage,
   type GuestEraseMessage,
   type GuestReplyMessage,
+  type ChestLabelMessage,
+  cleanChestLabel,
   type GuestVisitsMessage,
   visitsView,
   replyAfter,
@@ -366,6 +368,8 @@ export const Decor = schema(
     kind: t.string(),
     /** 돌린 방향 (shared DECOR_TURNS) */
     rot: t.uint8(),
+    /** 상자 이름표 (손님에게도 보임) */
+    label: t.string(),
   },
   'Decor',
 );
@@ -822,6 +826,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         (client, msg: unknown) => void this.handleFeedback(client, msg),
       );
       this.onLive(MESSAGE.chestMove, (client, msg: unknown) => this.handleChestMove(client, msg));
+      this.onLive(MESSAGE.chestLabel, (client, msg: unknown) => this.handleChestLabel(client, msg));
       this.onLive(MESSAGE.skills, (client) => {
         const sim = this.sims.get(client.sessionId);
         if (sim) this.sendSkills(sim);
@@ -1326,8 +1331,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       for (const [key, d] of this.decor) {
         const cur = this.state.decor.get(key);
         if (cur?.kind === d.kind) {
-          // 돌리기: 같은 가구의 방향만 바꿈 (클라이언트는 onChange로 다시 그림)
+          // 돌리기·이름표: 같은 꾸미기의 값만 바꿈 (클라이언트는 onChange로 다시 그림)
           if (cur.rot !== (d.rot ?? 0)) cur.rot = d.rot ?? 0;
+          if (cur.label !== (d.label ?? '')) cur.label = d.label ?? '';
           continue;
         }
         const v = new Decor();
@@ -1335,6 +1341,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         v.y = d.y;
         v.kind = d.kind;
         v.rot = d.rot ?? 0;
+        v.label = d.label ?? '';
         this.state.decor.set(key, v);
       }
     }
@@ -1572,7 +1579,22 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         x: d.x,
         y: d.y,
         items: d.items ?? emptyChest(),
+        label: d.label ?? '',
       } satisfies ChestMessage);
+    }
+
+    /** 상자 이름표 붙이기·떼기 (주인만, 상자 가까이에서) */
+    private handleChestLabel(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<ChestLabelMessage>;
+      if (!sim || typeof m.text !== 'string') return;
+      const d = this.chestFor(client, m.x, m.y);
+      if (!d) return;
+      const label = cleanChestLabel(m.text);
+      if (label) d.label = label;
+      else delete d.label;
+      this.decorChanged(sim);
+      this.sendChest(client, d);
     }
 
     private handleChestOpen(client: Client, msg: unknown) {

@@ -1,6 +1,7 @@
 // 보관 상자 창 (HTML). 내 농장의 상자 앞에서 E. 가방 칸을 누르면 상자로, 상자 칸을 누르면 가방으로 (통째로).
 // 원본은 서버: 서버가 보낸 chest 메시지와 가방을 그대로 보여 주고 옮기기 요청만 보냄
 import {
+  CHEST_LABEL_MAX,
   CHEST_SIZE,
   GRADE_LABEL,
   gradeOf,
@@ -17,14 +18,22 @@ export class ChestPanel {
   /** 열려 있는 상자 칸 (없으면 닫힘) */
   at: { x: number; y: number } | null = null;
   private items: (Slot | null)[] = Array.from({ length: CHEST_SIZE }, () => null);
+  /** 이름표 */
+  private label = '';
 
   constructor(
     private inv: InventoryUI,
     private move: (x: number, y: number, dir: 'put' | 'take', slot: number) => void,
+    /** 이름표 붙이기 (빈 글 = 떼기) */
+    private setLabel: (x: number, y: number, text: string) => void,
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel board-panel chest-panel';
     this.root.hidden = true;
+    // 이름표를 쓰는 동안 게임 키(E·숫자)가 먹지 않게
+    this.root.addEventListener('keydown', (e) => {
+      if ((e.target as HTMLElement).closest('input')) e.stopPropagation();
+    });
     document.body.append(this.root);
   }
 
@@ -33,6 +42,7 @@ export class ChestPanel {
     if (m.closed) return this.close();
     this.at = { x: m.x, y: m.y };
     this.items = m.items;
+    this.label = m.label ?? '';
     this.root.hidden = false;
     this.render();
   }
@@ -61,7 +71,7 @@ export class ChestPanel {
     head.className = 'trade-head';
     const title = document.createElement('strong');
     const used = this.items.filter(Boolean).length;
-    title.textContent = `보관 상자 (${used}/${CHEST_SIZE})`;
+    title.textContent = `${this.label || '보관 상자'} (${used}/${CHEST_SIZE})`;
     const close = document.createElement('button');
     close.type = 'button';
     close.textContent = '닫기 (E)';
@@ -86,10 +96,42 @@ export class ChestPanel {
 
     r.append(
       head,
+      this.labelForm(),
       this.section('상자', this.items, 'take'),
       this.section('가방', this.inv.slots, 'put'),
       hint,
     );
+  }
+
+  /** 이름표 칸: 한 줄 + 붙이기 (붙어 있으면 떼기도) */
+  private labelForm() {
+    const form = document.createElement('form');
+    form.className = 'mail-form chest-label';
+    const row = document.createElement('div');
+    row.className = 'mail-row';
+    const input = Object.assign(document.createElement('input'), {
+      placeholder: '이름표 (예: 씨앗, 물고기)',
+      maxLength: CHEST_LABEL_MAX,
+      value: this.label,
+    });
+    const ok = document.createElement('button');
+    ok.type = 'submit';
+    ok.textContent = '붙이기';
+    row.append(input, ok);
+    if (this.label) {
+      const off = document.createElement('button');
+      off.type = 'button';
+      off.textContent = '떼기';
+      off.addEventListener('click', () => this.at && this.setLabel(this.at.x, this.at.y, ''));
+      row.append(off);
+    }
+    form.append(row);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (text && this.at) this.setLabel(this.at.x, this.at.y, text);
+    });
+    return form;
   }
 
   private section(label: string, slots: (Slot | null)[], dir: 'put' | 'take') {

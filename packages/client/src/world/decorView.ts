@@ -30,6 +30,8 @@ export interface DecorState {
   kind: string;
   /** 돌린 방향 (shared DECOR_TURNS) */
   rot?: number;
+  /** 상자 이름표 */
+  label?: string;
 }
 
 /** furniture.png: 앞모습 FURNITURE 순서, 그 뒤에 옆모습 TURN_FRAMES 순서 (gen-art.mjs와 같음) */
@@ -51,7 +53,10 @@ const FRAME: Partial<Record<DecorKind, number>> = {
 };
 
 export class DecorView {
-  private items = new Map<string, { rec: DecorRecord; img: Phaser.GameObjects.Image }>();
+  private items = new Map<
+    string,
+    { rec: DecorRecord; img: Phaser.GameObjects.Image; tag?: Phaser.GameObjects.Text }
+  >();
   /** 처음 받은 꾸미기를 다 그린 뒤 true → 새로 놓은 것만 효과 */
   live = false;
 
@@ -64,9 +69,18 @@ export class DecorView {
   set(d: DecorState, effect = true) {
     if (!isDecorKind(d.kind)) return;
     const rot = cleanRot(d.kind, d.rot);
-    const rec: DecorRecord = { x: d.x, y: d.y, kind: d.kind, ...(rot ? { rot } : {}) };
+    const label = d.kind === 'chest' ? (d.label ?? '') : '';
+    const rec: DecorRecord = {
+      x: d.x,
+      y: d.y,
+      kind: d.kind,
+      ...(rot ? { rot } : {}),
+      ...(label ? { label } : {}),
+    };
     const key = decorKey(rec);
-    this.items.get(key)?.img.destroy();
+    const old = this.items.get(key);
+    old?.img.destroy();
+    old?.tag?.destroy();
     const [fw, fh] = decorFoot(d.kind, rot);
     const bottom = (d.y + fh) * TILE_SIZE;
     const furniture = FURNITURE.includes(d.kind) ? furnitureFrame(d.kind, rot) : null;
@@ -83,7 +97,9 @@ export class DecorView {
         );
     // 돌길·러그는 바닥(작물 아래), 나머지는 아래쪽 끝 기준으로 캐릭터와 앞뒤로 겹침
     img.setDepth(DECOR_FLAT.includes(d.kind) ? 0.25 : bottom - 1);
-    this.items.set(key, { rec, img });
+    // 상자 이름표: 상자 위에 작은 글씨
+    const tag = label ? this.labelText(d.x, d.y, label) : undefined;
+    this.items.set(key, { rec, img, tag });
     this.redraw(d.x, d.y);
     if (this.live && effect) {
       pop(this.scene, img);
@@ -92,17 +108,34 @@ export class DecorView {
     this.onChange();
   }
 
-  /** 서버가 방향을 바꿈: 다시 그리고 살짝 튀는 효과 */
-  turn(d: DecorState) {
+  /** 서버가 방향이나 이름표를 바꿈: 다시 그림 (돌리면 살짝 튀는 효과) */
+  update(d: DecorState) {
     if (!isDecorKind(d.kind)) return;
     const prev = this.items.get(decorKey({ x: d.x, y: d.y, kind: d.kind }))?.rec;
-    if ((prev?.rot ?? 0) === cleanRot(d.kind, d.rot)) return;
+    const turned = (prev?.rot ?? 0) !== cleanRot(d.kind, d.rot);
+    const relabeled = (prev?.label ?? '') !== (d.kind === 'chest' ? (d.label ?? '') : '');
+    if (!turned && !relabeled) return;
     this.set(d, false);
     const it = this.items.get(decorKey({ x: d.x, y: d.y, kind: d.kind }));
-    if (it && this.live) {
+    if (it && this.live && turned) {
       pop(this.scene, it.img);
       audio.play('pop');
     }
+  }
+
+  private labelText(x: number, y: number, text: string) {
+    const zoom = this.scene.cameras.main.zoom;
+    return this.scene.add
+      .text((x + 0.5) * TILE_SIZE, y * TILE_SIZE - 1, text, {
+        fontFamily: 'sans-serif',
+        fontSize: '6px',
+        color: '#fff6c8',
+        stroke: '#1b2430',
+        strokeThickness: 2,
+        resolution: Math.max(zoom, 2) * 2,
+      })
+      .setOrigin(0.5, 1)
+      .setDepth((y + 1) * TILE_SIZE);
   }
 
   /** (x, y) 칸을 차지한 바닥 가구 (위에 놓인 가구가 먼저, 서버 handleDecorPush와 같음) */
@@ -120,6 +153,7 @@ export class DecorView {
     const it = this.items.get(key);
     if (!it) return;
     it.img.destroy();
+    it.tag?.destroy();
     this.items.delete(key);
     this.redraw(d.x, d.y);
     this.onChange();

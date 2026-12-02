@@ -250,6 +250,8 @@ model FarmDecor {
   rot         Int       @default(0)
   /// 보관 상자 내용: [{ itemId, quantity } | null] (36칸)
   items       Json?
+  /// 상자 이름표 (8자까지, 빈 글 = 없음)
+  label       String    @default("")
 
   /// 러그 위에 가구를 놓으면 같은 칸에 둘 (종류가 다름)
   @@id([characterId, map, x, y, kind])

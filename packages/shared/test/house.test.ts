@@ -6,6 +6,8 @@ import {
   isWallDecor,
   canTurn,
   canPush,
+  cleanChestLabel,
+  CHEST_LABEL_MAX,
   isPushDir,
   pushedDecor,
   cleanRot,
@@ -92,6 +94,13 @@ describe('집 안 꾸미기', () => {
         )
           free++;
     expect(free).toBeGreaterThan(100);
+  });
+
+  it('상자 이름표: 한 줄, 8자까지, 빈 글은 떼기', () => {
+    expect(cleanChestLabel('  씨앗   상자  ')).toBe('씨앗 상자');
+    expect(cleanChestLabel('아주아주긴상자이름이에요')).toHaveLength(CHEST_LABEL_MAX);
+    expect(cleanChestLabel('   ')).toBe('');
+    expect(cleanChestLabel(42)).toBe('');
   });
 
   it('가구 밀기: 벽에 건 것만 빼고, 바라보는 쪽으로 한 칸 (방향·상자 내용은 그대로)', () => {
