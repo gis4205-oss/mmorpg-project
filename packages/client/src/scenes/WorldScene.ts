@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { Callbacks, type Room } from '@colyseus/sdk';
 import {
   CLOSE_CODE,
+  type SmeltMessage,
+  type SmeltingMessage,
   GRADE_COLOR,
   gradeOf,
   isMapId,
@@ -737,6 +739,7 @@ export class WorldScene extends Phaser.Scene {
     $.onRemove('spawns', (_s: SpawnState, id: string) => this.spawnView.remove(id));
     room.onMessage(MESSAGE.spawnPicked, (m: SpawnPickedMessage) => this.spawnView.markPicked(m.id));
     room.onMessage(MESSAGE.chest, (m: ChestMessage) => this.chest.set(m));
+    room.onMessage(MESSAGE.smelting, (m: SmeltingMessage) => this.craft.setSmelting(m.jobs));
     room.onMessage(MESSAGE.sleep, () => this.sleepFade());
     // 든든한 아침: 머리 위로 글자가 떠오름
     room.onMessage(MESSAGE.breakfast, (m: BreakfastMessage) => {
@@ -936,6 +939,9 @@ export class WorldScene extends Phaser.Scene {
       () => this.skills.xp,
       (recipeId, quantity) =>
         this.room?.send(MESSAGE.craft, { req: req(), recipeId, quantity } satisfies CraftMessage),
+      (recipeId, quantity) =>
+        this.room?.send(MESSAGE.smelt, { req: req(), recipeId, quantity } satisfies SmeltMessage),
+      () => this.room?.state.day ?? 0,
     );
     this.skills = new SkillsPanel();
     this.feedback = new FeedbackUI(
@@ -1330,6 +1336,7 @@ export class WorldScene extends Phaser.Scene {
       this.room.send(MESSAGE.requests);
     } else if (spot.mode === 'stove' || spot.mode === 'workbench') {
       this.craft.open(spot.mode);
+      if (spot.mode === 'workbench') this.room?.send(MESSAGE.smelting);
     } else if (spot.mode === 'mailbox') {
       this.mail.show();
       this.room.send(MESSAGE.mailOpen);

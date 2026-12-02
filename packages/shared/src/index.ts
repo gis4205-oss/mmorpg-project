@@ -35,3 +35,4 @@ export * from './sleep.ts';
 export * from './breakfast.ts';
 export * from './seasonChange.ts';
 export * from './houseVisit.ts';
+export * from './smelting.ts';

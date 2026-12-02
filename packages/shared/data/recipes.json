@@ -328,8 +328,8 @@
       "options": [
         [
           {
-            "itemId": "copper_ore",
-            "quantity": 5
+            "itemId": "copper_bar",
+            "quantity": 1
           },
           {
             "itemId": "stone",
