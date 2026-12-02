@@ -667,6 +667,15 @@ export class PrismaStore implements Store {
     });
   }
 
+  async changePassword(accountId: string, passwordHash: string) {
+    const a = await this.db.account.update({
+      where: { id: accountId },
+      data: { passwordHash, tokenVersion: { increment: 1 } },
+      select: { tokenVersion: true },
+    });
+    return a.tokenVersion;
+  }
+
   async setMute(accountId: string, until: Date | null) {
     await this.db.account.update({ where: { id: accountId }, data: { mutedUntil: until } });
   }

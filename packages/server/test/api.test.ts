@@ -85,6 +85,51 @@ describe('/api', () => {
     expect((none.body as ApiError).error).toBe((bad.body as ApiError).error);
   });
 
+  it('비밀번호 바꾸기: 지금 비밀번호가 맞아야, 바꾸면 예전 토큰·비밀번호는 못 씀', async () => {
+    const s = (await post('/signup', { username: 'pwchange1', password: 'password1' }))
+      .body as SessionInfo;
+    // 로그인하지 않으면 안 됨, 새 비밀번호 규칙, 같은 비밀번호는 안 됨
+    expect((await post('/password', { current: 'password1', next: 'password2' })).status).toBe(401);
+    expect((await post('/password', { current: 'password1', next: 'short' }, s.token)).status).toBe(
+      400,
+    );
+    const same = await post('/password', { current: 'password1', next: 'password1' }, s.token);
+    expect((same.body as ApiError).error).toContain('다른 비밀번호');
+    // 지금 비밀번호가 틀리면 400 (로그인과 같은 시도 제한에 기록)
+    const wrong = await post('/password', { current: 'nope-nope', next: 'password2' }, s.token);
+    expect(wrong.status).toBe(400);
+    expect((wrong.body as ApiError).error).toContain('맞지 않아요');
+
+    const ok = await post('/password', { current: 'password1', next: 'password2' }, s.token);
+    expect(ok.status).toBe(200);
+    const fresh = ok.body as SessionInfo;
+    expect(fresh.token).not.toBe(s.token);
+    // 예전 토큰(다른 기기)은 로그아웃, 새 토큰은 그대로
+    expect((await get('/me', s.token)).status).toBe(401);
+    expect((await get('/me', fresh.token)).status).toBe(200);
+    // 예전 비밀번호로는 로그인 안 되고 새 비밀번호로 됨
+    expect(
+      (
+        await post(
+          '/login',
+          { username: 'pwchange1', password: 'password1' },
+          undefined,
+          '10.0.0.9',
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await post(
+          '/login',
+          { username: 'pwchange1', password: 'password2' },
+          undefined,
+          '10.0.0.9',
+        )
+      ).status,
+    ).toBe(200);
+  });
+
   it('틀린 비밀번호 5번이면 막히고, 잠시 후 풀림', async () => {
     await post('/signup', { username: 'dave', password: 'password1' });
     // 테스트 서버는 trustCloudflare가 꺼져 있으므로 IP는 실제 접속 주소(127.0.0.1) 기준

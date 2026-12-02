@@ -10,6 +10,7 @@ import { audio } from './audio/engine.ts';
 import { SoundUI } from './ui/sound.ts';
 import { helpPanel } from './ui/help.ts';
 import { installFullscreenButton } from './ui/fullscreen.ts';
+import { PasswordPanel } from './ui/password.ts';
 
 // 도트 폰트는 로그인 화면과 함께 불러오고, 게임(Phaser 글자)은 폰트가 준비된 뒤 시작
 const fontReady = loadPixelFont();
@@ -31,7 +32,8 @@ const social = new SocialUI();
 
 // 소리: 첫 클릭·키 입력 때 켜짐. 설정 창(소리 버튼, M = 끄기)
 audio.install();
-new SoundUI();
+new SoundUI(() => passwordPanel.open());
+const passwordPanel = new PasswordPanel(session);
 // 도움말 (H, 처음 접속한 기기에서는 저절로 한 번)
 helpPanel().showOnce();
 // 아이폰: 화면을 돌리거나 키보드가 닫히면 페이지가 밀린 채로 남아 누르는 위치가 어긋남 → 맨 위로 되돌림
