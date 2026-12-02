@@ -51,8 +51,8 @@ describe('꾸미기·보관 상자', () => {
     await t.colyseus.shutdown();
   });
 
-  async function user(items: [string, number][]) {
-    const u = await t.makeUser(`dc${++n}`, AT_LAWN);
+  async function user(items: [string, number][], at = AT_LAWN) {
+    const u = await t.makeUser(`dc${++n}`, at);
     let inventory = emptyInventory();
     for (const [id, q] of items) inventory = addItem(inventory, id, q).inventory;
     await t.store.saveEconomy(
@@ -185,6 +185,49 @@ describe('꾸미기·보관 상자', () => {
     expect(countItem(again.slots, 'chest')).toBe(1);
     await again.room.leave();
   }, 20_000);
+
+  it('농장 꾸미기 밀기: 한 칸씩, 갈아 둔 땅으로는 못 밂, 상자는 안의 것과 함께', async () => {
+    // 경작지 (20,18) 바로 위 풀밭 근처에 섬
+    const u = await user(
+      [
+        ['hoe', 1],
+        ['fence', 1],
+        ['chest', 1],
+        ['wood', 5],
+      ],
+      { map: 'farm', ...tileCenter({ tileX: 21, tileY: 16 }) },
+    );
+    const s = await join(u);
+    const push = async (x: number, y: number, dir: string) => {
+      s.room.send(MESSAGE.decorPush, { x, y, dir });
+      await wait();
+    };
+    // 울타리 (20,17): 아래 갈아 둔 땅 (20,18)으로는 못 밂
+    await tool(s, 'hoe', 20, 18);
+    await tool(s, 'fence', 20, 17);
+    expect(state(s).decor.get('20,17')?.kind).toBe('fence');
+    await push(20, 17, 'down');
+    expect(lastNotice(s)).toContain('갈아 둔 땅');
+    expect(state(s).decor.get('20,17')?.kind).toBe('fence');
+    // 위로는 한 칸 (20,16)
+    await push(20, 17, 'up');
+    expect(state(s).decor.has('20,17')).toBe(false);
+    expect(state(s).decor.get('20,16')?.kind).toBe('fence');
+
+    // 상자에 나무를 넣고 밀어도 그대로: (22,16) → (22,15)
+    await tool(s, 'chest', 22, 16);
+    expect(state(s).decor.get('22,16')?.kind).toBe('chest');
+    s.room.send(MESSAGE.chestMove, { x: 22, y: 16, dir: 'put', slot: slotOf(s, 'wood') });
+    await wait();
+    await push(22, 16, 'up');
+    expect(state(s).decor.get('22,15')?.kind).toBe('chest');
+    await s.room.leave();
+    await wait(300);
+    const saved = await t.store.loadEconomy(u.character.id);
+    const chest = saved.decor.find((d) => d.kind === 'chest')!;
+    expect([chest.x, chest.y]).toEqual([22, 15]);
+    expect(countItem(chest.items!, 'wood')).toBe(5);
+  });
 
   it('친구 농장에서는 꾸미기를 놓거나 상자를 열 수 없음', async () => {
     const owner = await user([['chest', 1]]);

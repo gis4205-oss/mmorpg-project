@@ -208,8 +208,8 @@ export function placeAnchor(
   };
 }
 
-/** 밀어서 옮길 수 있는 것: 집 안 바닥 가구 (벽에 건 것은 낫으로 거둔 뒤 다시 걺) */
-export const canPush = (kind: DecorKind) => FURNITURE.includes(kind) && !isWallDecor(kind);
+/** 밀어서 옮길 수 있는 것: 집 안 가구와 농장 꾸미기 (벽에 건 것은 낫으로 거둔 뒤 다시 걺) */
+export const canPush = (kind: DecorKind) => !isWallDecor(kind);
 
 /** 미는 쪽 (바라보는 방향) */
 export const PUSH_DIRS = ['down', 'left', 'right', 'up'] as const;

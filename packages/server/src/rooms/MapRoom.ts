@@ -707,8 +707,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           (client, msg: unknown) => void this.handleGuestReply(client, msg),
         );
         this.onLive(MESSAGE.decorTurn, (client, msg: unknown) => this.handleDecorTurn(client, msg));
-        this.onLive(MESSAGE.decorPush, (client, msg: unknown) => this.handleDecorPush(client, msg));
       }
+      // 꾸미기 밀기: 내 집 가구와 내 농장 꾸미기
+      if (isOwnedMap(mapId))
+        this.onLive(MESSAGE.decorPush, (client, msg: unknown) => this.handleDecorPush(client, msg));
       this.onLive(MESSAGE.residents, (client) => {
         const sim = this.sims.get(client.sessionId);
         if (sim) this.sendResidents(sim);
@@ -1465,23 +1467,24 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.decorChanged(sim);
     }
 
-    /** 집 안 가구가 자리를 바꿀 때(돌리기·밀기): 새로 차지하는 칸을 놓을 때처럼 검사 (자기 자신은 빼고) */
+    /** 꾸미기가 자리를 바꿀 때(돌리기·밀기): 새로 차지하는 칸을 놓을 때처럼 검사 (자기 자신은 빼고) */
     private moveProblem(d: DecorRecord, next: DecorRecord): string | null {
       const before = new Set(decorTiles(d).map(([tx, ty]) => tileKey(tx, ty)));
       const added = decorTiles(next).filter(([tx, ty]) => !before.has(tileKey(tx, ty)));
       const under = isUnderlay(d.kind);
       return placeProblem({
         mapBlocked: added.some(([tx, ty]) => tileBlocked(this.info.grid, tx, ty)),
-        water: false,
+        water: added.some(([tx, ty]) => groundAt(mapId, tx, ty) === TILE_GID.WATER),
         reserved: added.some(([tx, ty]) => reservedTiles(mapId).has(tileKey(tx, ty))),
-        tilled: false,
+        // 농장: 갈아 둔 땅·작물·스프링클러 칸으로는 못 밂
+        tilled: added.some(([tx, ty]) => this.farm.has(tileKey(tx, ty))),
         occupied: added.some(([tx, ty]) => (under ? this.underAt(tx, ty) : this.objectAt(tx, ty))),
         someoneThere: DECOR_BLOCKS[d.kind] && added.some(([tx, ty]) => this.someoneOn(tx, ty)),
         count: 0,
       });
     }
 
-    /** 내 집 가구를 바라보는 쪽으로 한 칸 밀기 (상자 내용·방향은 그대로) */
+    /** 내 집 가구·내 농장 꾸미기를 바라보는 쪽으로 한 칸 밀기 (상자 내용·방향은 그대로) */
     private handleDecorPush(client: Client, msg: unknown) {
       const sim = this.sims.get(client.sessionId);
       const player = this.state.players.get(client.sessionId);
@@ -1490,7 +1493,13 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (!Number.isInteger(m?.x) || !Number.isInteger(m?.y)) return;
       if (!isPushDir(m!.dir)) return;
       if (!this.owner || sim.accountId !== this.owner)
-        return this.notice(client, '가구는 내 집에서만 옮길 수 있어요.', 'error');
+        return this.notice(
+          client,
+          mapId === 'house'
+            ? '가구는 내 집에서만 옮길 수 있어요.'
+            : '꾸미기는 내 농장에서만 옮길 수 있어요.',
+          'error',
+        );
       const now = Date.now();
       if (now - sim.lastToolAt < TOOL_COOLDOWN_MS) return;
       sim.lastToolAt = now;

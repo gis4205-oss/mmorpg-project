@@ -1152,9 +1152,9 @@ export class WorldScene extends Phaser.Scene {
     );
   }
 
-  /** 내 집에서 바로 앞 칸의 바닥 가구 (가구를 들고 있으면 놓기가 먼저라 없음) */
+  /** 내 집·내 농장에서 바로 앞 칸의 가구·꾸미기 (꾸미기를 들고 있으면 놓기가 먼저라 없음) */
   private furnitureTarget() {
-    if (this.mapId !== 'house' || this.owner) return undefined;
+    if (!isOwnedMap(this.mapId) || this.owner) return undefined;
     if (itemById(this.inv.selectedItem()?.itemId)?.kind === 'decor') return undefined;
     const front = this.facingTile();
     const d = this.decorView.furnitureAt(front.x, front.y);
@@ -1271,16 +1271,21 @@ export class WorldScene extends Phaser.Scene {
       !!this.chest.at ||
       this.mail.open ||
       !!this.guestbook?.open;
-    // 바라보는 내 가구: "E 돌리기 · Q 밀기" (침대면 "E 자기 · Q 밀기", 휴대폰은 밀기 버튼)
+    // 바라보는 내 가구·꾸미기: "E 돌리기 · Q 밀기" (침대 "E 자기", 상자 "E 열기", 휴대폰은 밀기 버튼)
     const furn = this.ready && !busy ? this.furnitureTarget() : undefined;
     const turn = furn && canTurn(furn.kind) ? furn : undefined;
     const chest = this.ready && !turn ? this.nearChest() : undefined;
     const bed = this.ready && !chest && !turn ? this.nearBed() : undefined;
     const bedInFront = !!bed && furn?.kind === 'bed';
+    const chestInFront =
+      !!chest && furn?.kind === 'chest' && furn.x === chest.x && furn.y === chest.y;
     for (const p of this.spots) p.hint.setVisible(p === near && !busy && !chest && !bed && !furn);
-    this.chestHint.setVisible(!!chest && !busy);
+    this.chestHint.setVisible(!!chest && !busy && !chestInFront);
     this.bedHint.setVisible(!!bed && !busy && !bedInFront);
-    const label = [turn ? 'E 돌리기' : bedInFront ? 'E 자기' : '', this.touch ? '' : 'Q 밀기']
+    const label = [
+      turn ? 'E 돌리기' : bedInFront ? 'E 자기' : chestInFront ? 'E 열기' : '',
+      this.touch ? '' : 'Q 밀기',
+    ]
       .filter(Boolean)
       .join(' · ');
     this.turnHint.setVisible(!!furn && label !== '');

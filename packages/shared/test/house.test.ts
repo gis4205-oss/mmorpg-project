@@ -94,11 +94,12 @@ describe('집 안 꾸미기', () => {
     expect(free).toBeGreaterThan(100);
   });
 
-  it('가구 밀기: 바닥 가구만, 바라보는 쪽으로 한 칸 (방향·상자 내용은 그대로)', () => {
+  it('가구 밀기: 벽에 건 것만 빼고, 바라보는 쪽으로 한 칸 (방향·상자 내용은 그대로)', () => {
     expect(canPush('sofa')).toBe(true);
     expect(canPush('maple_rug')).toBe(true);
     expect(canPush('painting')).toBe(false);
-    expect(canPush('fence')).toBe(false);
+    expect(canPush('fence')).toBe(true);
+    expect(canPush('chest')).toBe(true);
     expect(isPushDir('left')).toBe(true);
     expect(isPushDir('north')).toBe(false);
     expect(pushedDecor({ x: 4, y: 5, kind: 'table' as const, rot: 1 }, 'left')).toEqual({
