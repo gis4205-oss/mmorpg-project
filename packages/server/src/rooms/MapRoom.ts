@@ -167,6 +167,8 @@ import {
   gatherKey,
   gatherKind,
   harvestDoubleChance,
+  harvestDoubleFor,
+  fertilize,
   rollGather,
   sellPriceFor,
   advanceTile,
@@ -389,6 +391,8 @@ export const FarmTile = schema(
     withered: t.boolean(),
     /** 스프링클러가 놓인 칸 */
     sprinkler: t.boolean(),
+    /** 비료를 뿌린 칸 (흙이 짙어 보임) */
+    fertilized: t.boolean(),
   },
   'FarmTile',
 );
@@ -1224,6 +1228,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       );
       tile.withered = rec.withered;
       tile.sprinkler = !!rec.sprinkler;
+      tile.fertilized = !!rec.fertilized;
       if (!this.state.tiles.has(key)) this.state.tiles.set(key, tile);
     }
 
@@ -1284,6 +1289,25 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         this.sendUpdate(sim, { slots: [msg.slot] });
         this.syncAllTiles();
         return this.notice(client, '스프링클러를 놓았어요. 옆 4칸에 매일 물을 줘요.', 'info');
+      }
+
+      // 비료 뿌리기: 갈아 둔 칸에 (주인만), 그 칸 수확 때 2개 나올 확률 +20%
+      if (item?.id === 'fertilizer') {
+        if (guest) return this.notice(client, '친구 농장에서는 물주기만 할 수 있어요.', 'error');
+        const key = tileKey(msg.x, msg.y);
+        const r = fertilize(this.farm.get(key));
+        if (!r.ok) return this.notice(client, r.reason, 'error');
+        this.farm.set(key, r.tile);
+        this.farmDirty = true;
+        sim.eco.inventory = removeAt(sim.eco.inventory, msg.slot, 1).inventory;
+        sim.ecoDirty = true;
+        this.sendUpdate(sim, { slots: [msg.slot] });
+        this.syncTile(r.tile);
+        return this.notice(
+          client,
+          '비료를 뿌렸어요. 이 칸은 수확 때 2개 나올 확률이 높아요.',
+          'info',
+        );
       }
 
       // 구리 괭이·물뿌리개: 앞으로 3칸 한 번에 (첫 칸 실패만 알림)
@@ -1383,8 +1407,12 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
 
       // 인벤토리: 심었으면 씨앗 1개 빼고, 수확했으면 작물 1개 넣기
       if (result.harvested) {
-        // 농사 Lv5부터 5% 확률로 2개 (가방에 자리가 있을 때)
-        const extra = ctx.rand() < harvestDoubleChance(sim.eco.skills.farming) ? 1 : 0;
+        // 숙련도(농사 Lv4부터)·비료 뿌린 칸이면 2개 (가방에 자리가 있을 때)
+        const chance = harvestDoubleFor(
+          harvestDoubleChance(sim.eco.skills.farming),
+          current?.fertilized,
+        );
+        const extra = ctx.rand() < chance ? 1 : 0;
         let got = 1 + extra;
         let r = addItem(sim.eco.inventory, result.harvested.id, got);
         if (!r.ok) {

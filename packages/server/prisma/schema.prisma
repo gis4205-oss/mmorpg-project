@@ -131,6 +131,8 @@ model FarmTile {
   withered   Boolean @default(false)
   /// 스프링클러가 놓인 칸 (옆 4칸에 매일 물)
   sprinkler  Boolean @default(false)
+  /// 비료를 뿌린 칸 (수확 때 2개 나올 확률 +20%, 수확하면 다 씀)
+  fertilized Boolean @default(false)
   /// 이 칸을 마지막으로 계산한 게임 날짜
   day        Int
 

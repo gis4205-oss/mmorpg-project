@@ -1165,6 +1165,17 @@ const barArt = (p, base, light, dark) => {
 };
 itemIconAt(124, (p) => barArt(p, COPPER, COPPER_L, '#a8602e'));
 itemIconAt(125, (p) => barArt(p, IRON, IRON_L, IRON_D));
+// 126 비료: 갈색 자루 + 묶은 끈 + 초록 새싹 표시
+itemIconAt(126, (p) => {
+  p.rect(4, 5, 8, 9, '#a07848');
+  p.rect(5, 4, 6, 1, '#a07848');
+  p.rect(4, 6, 8, 1, '#7a5634'); // 끈
+  p.rect(6, 3, 4, 1, '#c79a64');
+  p.rect(7, 9, 2, 3, '#6fbf4a'); // 새싹 줄기
+  p.set(6, 9, '#8fd066');
+  p.set(9, 8, '#8fd066');
+  p.rect(4, 13, 8, 1, '#7a5634');
+});
 
 // ── 화덕·작업대 (nodes.png 14·15번, 16×32) ──
 node(14, (p) => {

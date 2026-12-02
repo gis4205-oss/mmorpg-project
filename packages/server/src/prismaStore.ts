@@ -173,7 +173,11 @@ export class PrismaStore implements Store {
 
   async loadFarm(ownerId: string): Promise<FarmTileRecord[]> {
     const rows = await this.db.farmTile.findMany({ where: { ownerId } });
-    return rows.map(({ ownerId: _o, sprinkler, ...t }) => (sprinkler ? { ...t, sprinkler } : t));
+    return rows.map(({ ownerId: _o, sprinkler, fertilized, ...t }) => ({
+      ...t,
+      ...(sprinkler ? { sprinkler } : {}),
+      ...(fertilized ? { fertilized } : {}),
+    }));
   }
 
   async saveFarm(ownerId: string, tiles: FarmTileRecord[]) {
@@ -185,7 +189,12 @@ export class PrismaStore implements Store {
     return [
       this.db.farmTile.deleteMany({ where: { ownerId } }),
       this.db.farmTile.createMany({
-        data: tiles.map((t) => ({ ownerId, ...t, sprinkler: t.sprinkler ?? false })),
+        data: tiles.map((t) => ({
+          ownerId,
+          ...t,
+          sprinkler: t.sprinkler ?? false,
+          fertilized: t.fertilized ?? false,
+        })),
       }),
     ];
   }

@@ -58,7 +58,8 @@ export function itemSources(itemId: string): string[] {
       out.push(
         `잡화점 ${item.buyPrice ?? 0}G (${SEASON_NAMES[crop.season]})${isPremiumSeed(item) ? ' · 농사 Lv2부터' : ''}`,
       );
-  } else if (item.buyPrice && item.kind === 'tool') out.push(`잡화점 ${item.buyPrice}G`);
+  } else if (item.buyPrice && (item.kind === 'tool' || item.id === 'fertilizer'))
+    out.push(`잡화점 ${item.buyPrice}G`);
   else if (item.buyPrice && item.kind === 'decor') out.push(`잡화점 가구 ${item.buyPrice}G`);
   const merchant = MERCHANT_DECOR.find((d) => d.itemId === itemId);
   if (merchant) out.push(`떠돌이 상인 한정 꾸미기 ${merchant.price}G (주마다 2종)`);

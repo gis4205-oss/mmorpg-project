@@ -223,6 +223,16 @@ const FOOD_ITEMS: ItemDef[] = recipeData.foods.map((f, i) => ({
 /** 제작품 (GAME_DATA.md 9장): 미끼(낚시 게이지 +5%, 1회용), 스프링클러(옆 4칸 매일 물), 주괴(화로 제련, smelting.ts) */
 const CRAFT_ITEMS: ItemDef[] = [
   {
+    // 잡화점에서 사는 소모품: 갈아 둔 칸에 뿌리면 그 칸 수확 때 2개 나올 확률 +20% (수확하면 다 씀)
+    id: 'fertilizer',
+    name: '비료',
+    kind: 'craft',
+    buyPrice: 30,
+    sellPrice: 10,
+    stack: STACK_MAX,
+    icon: { sheet: 'items', frame: 126 },
+  },
+  {
     id: 'copper_bar',
     name: '구리 주괴',
     kind: 'craft',
@@ -468,6 +478,7 @@ export const shopStock = (season: Season, farmingXp = 0): ItemDef[] => [
     (s) => !isPremiumSeed(s) || levelOf(farmingXp) >= PREMIUM_FARMING_LEVEL,
   ),
   ...GATHER_TOOL_ITEMS,
+  itemById('fertilizer')!,
 ];
 
 /** 이번 계절 씨앗 중 아직 잠긴 고급 씨앗 (상점에 "농사 Lv2" 안내) */
