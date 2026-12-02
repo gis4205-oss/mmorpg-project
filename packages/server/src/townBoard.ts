@@ -8,6 +8,10 @@ import {
   activeProject,
   goalAvailable,
   planContribution,
+  weekDaysLeft,
+  weekOfDay,
+  weeklyProject,
+  weeklyWeek,
   projectThanksGold,
   projectThanksList,
   PROJECT_THANKS_GOLD,
@@ -39,11 +43,22 @@ export class TownBoard {
   private readonly store: Store;
   private readonly social: SocialHub;
   readonly defs: readonly TownProjectDef[];
+  /** 오늘 게임 날짜 (이번 주 목표를 고름). 없으면 주간 목표 없음 */
+  private readonly today?: () => number;
+  /** 개발 서버에서 목표량 줄이기 (주간 목표에도 같게) */
+  private readonly scale: number;
 
-  constructor(store: Store, social: SocialHub, defs: readonly TownProjectDef[]) {
+  constructor(
+    store: Store,
+    social: SocialHub,
+    defs: readonly TownProjectDef[],
+    opts: { today?: () => number; scale?: number } = {},
+  ) {
     this.store = store;
     this.social = social;
     this.defs = defs;
+    this.today = opts.today;
+    this.scale = opts.scale ?? 1;
     this.ready = this.load().catch((err: unknown) => {
       console.error('[town] 마을 의뢰를 불러오지 못함', err);
     });
@@ -52,7 +67,7 @@ export class TownBoard {
   private async load() {
     const rec = await this.store.loadTownProjects();
     for (const c of rec.contributions) {
-      const def = this.defs.find((d) => d.id === c.projectId);
+      const def = this.defOf(c.projectId);
       if (!def || c.goalIndex < 0 || c.goalIndex >= def.goals.length) continue;
       const sum = this.goalsOf(this.progress, c.projectId, def);
       sum[c.goalIndex]! += c.amount;
@@ -90,8 +105,26 @@ export class TownBoard {
     return this.unlocks().includes(unlock);
   }
 
+  /** 고정 의뢰 또는 주간 목표 ("week-12") */
+  defOf(id: string): TownProjectDef | undefined {
+    const fixed = this.defs.find((d) => d.id === id);
+    if (fixed) return fixed;
+    const week = weeklyWeek(id);
+    return week === null ? undefined : weeklyProject(week, this.scale);
+  }
+
+  /** 고정 의뢰를 다 끝냈으면 이번 주 목표 (달성 여부와 상관없이) */
+  private thisWeek(): TownProjectDef | undefined {
+    if (!this.today || activeProject(this.defs, this.completed)) return undefined;
+    return weeklyProject(weekOfDay(this.today()), this.scale);
+  }
+
+  /** 진행 중인 의뢰: 고정 의뢰를 순서대로, 다 끝나면 이번 주 목표 (이번 주 것을 이뤘으면 없음) */
   active(): TownProjectDef | undefined {
-    return activeProject(this.defs, this.completed);
+    const fixed = activeProject(this.defs, this.completed);
+    if (fixed) return fixed;
+    const week = this.thisWeek();
+    return week && !this.completed.has(week.id) ? week : undefined;
   }
 
   /**
@@ -107,7 +140,13 @@ export class TownBoard {
     if (!this.loaded)
       return { ok: false, reason: '게시판을 준비하는 중이에요. 잠시 뒤에 다시 해 주세요.' };
     const project = this.active();
-    if (!project) return { ok: false, reason: '모든 마을 의뢰를 끝냈어요. 고마워요!' };
+    if (!project)
+      return {
+        ok: false,
+        reason: this.today
+          ? '이번 주 마을 목표를 이뤘어요! 다음 주에 새 목표가 열려요.'
+          : '모든 마을 의뢰를 끝냈어요. 고마워요!',
+      };
     const progress = this.goalsOf(this.progress, project.id, project);
     const plan = planContribution(project, progress, itemId, quantity);
     if (!plan) return { ok: false, reason: '지금 의뢰에 필요한 물건이 아니에요.' };
@@ -120,7 +159,7 @@ export class TownBoard {
 
   /** 운영자 /의뢰완료: 바로 달성 + 기록 + 모두에게 알림 */
   async forceComplete(id: string): Promise<{ ok: true } | { ok: false; reason: string }> {
-    const def = this.defs.find((d) => d.id === id);
+    const def = this.defOf(id);
     if (!def) return { ok: false, reason: '없는 의뢰예요.' };
     if (this.completed.has(id))
       return { ok: false, reason: `"${def.name}"은(는) 이미 달성했어요.` };
@@ -134,7 +173,8 @@ export class TownBoard {
   /** 이 사람에게 보여 줄 게시판 */
   view(characterId: string): ProjectsMessage {
     const active = this.active();
-    const projects = this.defs.map((d) => {
+    const week = this.thisWeek();
+    const projects = [...this.defs, ...(week ? [week] : [])].map((d) => {
       const progress = this.progress.get(d.id);
       return {
         id: d.id,
@@ -164,6 +204,7 @@ export class TownBoard {
       unlocks: this.unlocks(),
       mine: active ? (byChar?.get(characterId)?.goals ?? active.goals.map(() => 0)) : [],
       ranking,
+      ...(week && this.today ? { weekDaysLeft: weekDaysLeft(this.today()) } : {}),
     };
   }
 

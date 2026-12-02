@@ -67,6 +67,7 @@ export function createGameServer(options: AppOptions) {
     options.store,
     social,
     scale === 1 ? TOWN_PROJECTS : scaleProjects(TOWN_PROJECTS, scale),
+    { today: () => clock.today(), scale },
   );
   const guard = new LoginGuard({
     store: options.store,

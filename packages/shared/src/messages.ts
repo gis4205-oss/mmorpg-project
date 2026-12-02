@@ -598,6 +598,8 @@ export interface ProjectsMessage {
   mine: number[];
   /** 진행 중인 의뢰 기여 순위 (많이 낸 순, 최대 5명) */
   ranking: { name: string; amount: number }[];
+  /** 고정 의뢰를 다 끝낸 뒤 이번 주 목표가 끝날 때까지 남은 날 (오늘 포함) */
+  weekDaysLeft?: number;
 }
 
 export interface ContributeMessage {
