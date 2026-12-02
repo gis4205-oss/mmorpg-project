@@ -36,6 +36,7 @@ const GOLD_REASON_LABEL = {
   mail: '편지',
   request: '주민 부탁',
   outfit: '옷 구매',
+  house: '집 고치기',
   collection: '도감 보상',
   admin: '운영자',
 };
@@ -973,6 +974,9 @@ function characterMoreSections(m) {
     stat('농장 확장', `${m.farmLevel}단계`),
     stat('도감', `${m.collection}종`),
     stat('옷장', `${m.wardrobe}벌`),
+    ...(m.house
+      ? [stat('집', `${m.house.wall} · ${m.house.floor} (산 것 ${m.house.owned}개)`)]
+      : []),
     stat(
       '오늘 부탁',
       m.requests && m.requests.day >= 0

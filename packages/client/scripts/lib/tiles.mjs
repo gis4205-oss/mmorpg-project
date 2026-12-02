@@ -1,5 +1,5 @@
-// 타일셋 tiles.png의 타일 번호 (Tiled GID, 1부터). 8열 × 5행 = 40칸 (5행은 집 안)
-export const TILESET = { name: 'tiles', columns: 8, rows: 5, size: 16 };
+// 타일셋 tiles.png의 타일 번호 (Tiled GID, 1부터). 8열 × 7행 = 56칸 (5행은 집 안, 6·7행은 집 고치기 벽지·바닥)
+export const TILESET = { name: 'tiles', columns: 8, rows: 7, size: 16 };
 
 export const T = {
   GRASS: 1,
@@ -47,6 +47,20 @@ export const T = {
   DOORMAT: 37,
   /** 집 안 방명록 받침대 (decor 레이어, 지나갈 수 없음) */
   GUESTBOOK: 38,
+
+  // 집 고치기 (shared houseStyle.ts). 맵에는 없고, 집 안 화면에서 벽지·바닥 칸을 바꿔 그림
+  WALL_MINT: 41,
+  WINDOW_MINT: 42,
+  WALL_SKY: 43,
+  WINDOW_SKY: 44,
+  WALL_ROSE: 45,
+  WINDOW_ROSE: 46,
+  WALL_PANEL: 47,
+  WINDOW_PANEL: 48,
+  FLOOR_CHECK: 49,
+  FLOOR_DARK: 50,
+  FLOOR_STONE: 51,
+  FLOOR_CARPET: 52,
 };
 
 /** decor 레이어에 놓이면 지나갈 수 없는 타일 */

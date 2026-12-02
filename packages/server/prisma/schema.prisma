@@ -81,6 +81,8 @@ model Character {
   wardrobe       Json?
   /// 입은 옷 (encodeOutfit 문자열). 없으면 외형 프리셋 그대로
   outfit         String?
+  /// 집 고치기: { owned: 산 벽지·바닥 id, wall, floor } (packages/shared/src/houseStyle.ts)
+  house          Json?
   /// 도감: { found: { 아이템 id: 처음 얻은 시각 ms }, rewarded: 받은 보상 수 } (packages/shared/src/collection.ts)
   collection     Json?
   /// 동물 친구: { 동물 id: { hearts, fedDay } } (packages/shared/src/critters.ts)
