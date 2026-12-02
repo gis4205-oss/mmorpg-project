@@ -31,11 +31,11 @@ export interface ItemDef {
   gatherTool?: GatherTool;
   /** 낚싯대 */
   rod?: boolean;
-  /** 구리 도구: 괭이·물뿌리개가 한 번에 닿는 칸 수 (앞으로) */
+  /** 구리·철 도구: 괭이·물뿌리개가 한 번에 닿는 칸 수 (앞으로) */
   area?: number;
-  /** 구리 물뿌리개 용량 */
+  /** 구리·철 물뿌리개 용량 */
   capacity?: number;
-  /** 구리 도끼·곡괭이: 덜 쳐도 되는 횟수 */
+  /** 구리·철 도끼·곡괭이: 덜 쳐도 되는 횟수 (큰 나무·바위는 한 번에 1 + power) */
   power?: number;
   /** 낚싯대 게이지 보너스 (0.1 = +10%) */
   gauge?: number;
@@ -154,6 +154,47 @@ const UPGRADED_TOOLS: ItemDef[] = [
     gauge: 0.1,
     stack: 1,
     icon: { sheet: 'items', frame: 36 },
+  },
+];
+
+/** 철 도구 (구리 도구를 잡화점에서 한 번 더 업그레이드, GAME_DATA.md 7장). items.png 120번부터 */
+const IRON_TOOLS: ItemDef[] = [
+  {
+    id: 'iron_watering_can',
+    name: '철 물뿌리개',
+    kind: 'tool',
+    tool: 'water',
+    area: 5,
+    capacity: 120,
+    stack: 1,
+    icon: { sheet: 'items', frame: 120 },
+  },
+  {
+    id: 'iron_hoe',
+    name: '철 괭이',
+    kind: 'tool',
+    tool: 'hoe',
+    area: 5,
+    stack: 1,
+    icon: { sheet: 'items', frame: 121 },
+  },
+  {
+    id: 'iron_axe',
+    name: '철 도끼',
+    kind: 'tool',
+    gatherTool: 'axe',
+    power: 2,
+    stack: 1,
+    icon: { sheet: 'items', frame: 122 },
+  },
+  {
+    id: 'iron_pickaxe',
+    name: '철 곡괭이',
+    kind: 'tool',
+    gatherTool: 'pickaxe',
+    power: 2,
+    stack: 1,
+    icon: { sheet: 'items', frame: 123 },
   },
 ];
 
@@ -376,6 +417,7 @@ export const ITEMS: readonly ItemDef[] = [
   ...CROP_ITEMS,
   ...FORAGE_ITEMS,
   ...UPGRADED_TOOLS,
+  ...IRON_TOOLS,
   ...FISH_ITEMS,
   ...FOOD_ITEMS,
   ...CRAFT_ITEMS,
@@ -424,7 +466,7 @@ export const ICON_SHEETS: Record<
   ui: { file: 'ui.png', cols: 9, rows: 1 },
   // 0줄 = 흙·덩굴, 그 아래로 작물마다 한 줄
   crops: { file: 'crops.png', cols: 4, rows: CROPS.length + 1 },
-  items: { file: 'items.png', cols: 8, rows: 15 },
+  items: { file: 'items.png', cols: 8, rows: 16 },
   // 수확한 작물 (crops.json 순서)
   produce: { file: 'produce.png', cols: 8, rows: Math.ceil(CROPS.length / 8) },
 };

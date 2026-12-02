@@ -272,6 +272,49 @@ describe('낚시·요리·제작·업그레이드·확장', () => {
     await s.room.leave();
   });
 
+  it('철 도구(잡화점): 구리 도끼 → 철 도끼는 채집 Lv4부터, 철광석 8 + 2,500G', async () => {
+    const low = await join(
+      await user(
+        AT_SHOP,
+        [
+          ['copper_axe', 1],
+          ['iron_ore', 10],
+        ],
+        {},
+        3000,
+      ),
+      'town',
+    );
+    low.room.send(MESSAGE.upgrade, { req: `u${++req}`, from: 'copper_axe' });
+    await wait();
+    expect(lastNotice(low)).toContain('채집 Lv4');
+    expect(low.slots[0]).toEqual({ itemId: 'copper_axe', quantity: 1 });
+    await low.room.leave();
+
+    const s = await join(
+      await user(
+        AT_SHOP,
+        [
+          ['copper_axe', 1],
+          ['iron_ore', 10],
+        ],
+        { foraging: 450 },
+        3000,
+      ),
+      'town',
+    );
+    s.room.send(MESSAGE.upgrade, { req: `u${++req}`, from: 'copper_axe' });
+    await wait();
+    expect(s.slots[0]).toEqual({ itemId: 'iron_axe', quantity: 1 });
+    expect(countItem(s.slots, 'iron_ore')).toBe(2);
+    expect(s.gold).toBe(500);
+    // 기본 도끼는 철 도끼로 바로 못 감 (구리를 거쳐야)
+    s.room.send(MESSAGE.upgrade, { req: `u${++req}`, from: 'axe' });
+    await wait();
+    expect(lastNotice(s)).toContain('가방에 그 도구가 없어요');
+    await s.room.leave();
+  });
+
   it('농장 확장 → 새 땅을 구리 괭이로 앞 3칸 한 번에, 스프링클러 옆은 물 안 줘도 자람', async () => {
     const u = await user(
       AT_SHOP,

@@ -754,9 +754,9 @@ const props = new Pixels(48, 32);
   p.outline(0, 0, 48, 32, '#1b2430');
 }
 
-// ── 아이콘: items.png (16×16, 8열 × 15줄) ──
+// ── 아이콘: items.png (16×16, 8열 × 16줄) ──
 // 순서 = packages/shared/src/items.ts의 FORAGE 순서, 13 도끼, 14 곡괭이
-const items = new Pixels(S * 8, S * 15);
+const items = new Pixels(S * 8, S * 16);
 const itemIconAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -1114,6 +1114,45 @@ itemIconAt(35, (p) => {
   p.rect(12, 5, 2, 2, COPPER);
 });
 itemIconAt(36, (p) => rodArt(p, COPPER_L));
+
+// ── 철 도구 (items.png 120~123): 구리 도구와 같은 모양, 푸른 회색 쇠 + 날 끝 반짝임 ──
+const IRON = '#8e9aa8';
+const IRON_L = '#c9d3dd';
+const IRON_D = '#5d6876';
+// 120 철 물뿌리개 (구리보다 조금 크고 테두리 띠)
+itemIconAt(120, (p) => {
+  p.rect(3, 6, 9, 7, IRON);
+  p.rect(3, 9, 9, 1, IRON_D);
+  p.rect(11, 8, 3, 2, IRON);
+  p.rect(13, 5, 2, 3, IRON);
+  p.rect(5, 4, 5, 2, IRON_L);
+  p.set(14, 5, IRON_L);
+});
+// 121 철 괭이
+itemIconAt(121, (p) => {
+  p.rect(7, 4, 2, 11, WOOD);
+  p.rect(3, 2, 8, 3, IRON);
+  p.rect(3, 2, 2, 6, IRON);
+  p.rect(3, 2, 8, 1, IRON_L);
+  p.set(3, 7, IRON_L);
+});
+// 122 철 도끼
+itemIconAt(122, (p) => {
+  p.rect(7, 4, 2, 11, WOOD);
+  p.rect(8, 2, 5, 6, IRON);
+  p.rect(12, 2, 1, 6, IRON_L);
+  p.rect(8, 7, 4, 1, IRON_D);
+});
+// 123 철 곡괭이
+itemIconAt(123, (p) => {
+  p.rect(7, 4, 2, 11, WOOD);
+  p.rect(2, 3, 12, 2, IRON);
+  p.rect(2, 3, 12, 1, IRON_L);
+  p.rect(2, 5, 2, 2, IRON);
+  p.rect(12, 5, 2, 2, IRON);
+  p.set(2, 6, IRON_L);
+  p.set(13, 6, IRON_L);
+});
 
 // ── 화덕·작업대 (nodes.png 14·15번, 16×32) ──
 node(14, (p) => {
