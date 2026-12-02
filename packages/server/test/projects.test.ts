@@ -330,4 +330,40 @@ describe('마을 의뢰', () => {
     expect(restarted.view('nobody').activeId).toBe(next.id);
     expect(restarted.defOf(week.id)?.name).toBe(week.name);
   });
+
+  it('기여 저장이 한 번 실패해도 기여량·골드 기록은 다음 경제 저장에 다시 실림', async () => {
+    const week = weeklyProject(weekOfDay(clock.today()), SCALE);
+    const itemId =
+      week.goals[0]!.itemId ??
+      ({ fish: 'crucian', food: 'baked_potato' } as Record<string, string>)[week.goals[0]!.kind!]!;
+    const s = await join(await user(AT_BOARD, [[itemId, 1]]));
+    const id = s.user.character.id;
+    const mine = async () =>
+      (await t.store.loadTownProjects()).contributions
+        .filter((c) => c.projectId === week.id && c.characterId === id)
+        .reduce((a, c) => a + c.amount, 0);
+    const spy = vi
+      .spyOn(t.store, 'saveContribution')
+      .mockRejectedValueOnce(new Error('DB 잠깐 끊김'));
+    try {
+      await contribute(s, itemId, 1);
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(await mine()).toBe(0);
+      // 다음 경제 저장(5초 주기)에 기여와 골드 기록이 함께
+      const server = t.colyseus.getRoomById(s.room.roomId) as unknown as {
+        flushEconomies(): void;
+        sims: Map<string, { saveChain: Promise<void> }>;
+      };
+      server.flushEconomies();
+      await server.sims.get(s.room.sessionId)!.saveChain;
+      expect(await mine()).toBe(1);
+      const logs = await t.store.goldLogs(id);
+      expect(logs.some((l) => l.reason === 'project')).toBe(true);
+      const eco = await t.store.loadEconomy(id);
+      expect(logs.reduce((a, l) => a + l.delta, 0)).toBe(eco.gold);
+    } finally {
+      spy.mockRestore();
+    }
+    await s.room.leave();
+  });
 });

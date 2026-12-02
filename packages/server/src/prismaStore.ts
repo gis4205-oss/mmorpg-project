@@ -23,6 +23,8 @@ import {
   type Economy,
   type ContributionSave,
   type EconomySave,
+  type EconomyExtra,
+  type FarmSave,
   type TownProjectsRecord,
   type FriendRecord,
   type GoldLogEntry,
@@ -174,13 +176,17 @@ export class PrismaStore implements Store {
   }
 
   async saveFarm(ownerId: string, tiles: FarmTileRecord[]) {
-    // 칸 수가 많지 않아서(최대 백여 칸) 통째로 바꿈
-    await this.db.$transaction([
+    await this.db.$transaction(this.farmOps({ ownerId, tiles }));
+  }
+
+  /** 칸 수가 많지 않아서(최대 백여 칸) 통째로 바꿈 */
+  private farmOps({ ownerId, tiles }: FarmSave) {
+    return [
       this.db.farmTile.deleteMany({ where: { ownerId } }),
       this.db.farmTile.createMany({
         data: tiles.map((t) => ({ ownerId, ...t, sprinkler: t.sprinkler ?? false })),
       }),
-    ]);
+    ];
   }
 
   async loadEconomy(characterId: string): Promise<Economy> {
@@ -264,8 +270,14 @@ export class PrismaStore implements Store {
     };
   }
 
-  async saveEconomy(characterId: string, e: Economy, logs: GoldLogEntry[], withDecor = false) {
-    await this.saveEconomies([{ characterId, economy: e, logs, withDecor }]);
+  async saveEconomy(
+    characterId: string,
+    e: Economy,
+    logs: GoldLogEntry[],
+    withDecor = false,
+    extra: EconomyExtra = {},
+  ) {
+    await this.saveEconomies([{ characterId, economy: e, logs, withDecor, ...extra }]);
   }
 
   /** 여러 캐릭터를 한 트랜잭션으로 (거래·선물) */
@@ -274,6 +286,8 @@ export class PrismaStore implements Store {
       saves.flatMap((s) => [
         ...this.economyOps(s.characterId, s.economy, s.logs),
         ...(s.withDecor ? this.decorOps(s.characterId, s.economy.decor) : []),
+        ...(s.farm ? this.farmOps(s.farm) : []),
+        ...(s.contributions ?? []).flatMap((c) => this.contributionOps(c)),
       ]),
     );
   }
@@ -535,8 +549,13 @@ export class PrismaStore implements Store {
   }
 
   async saveContribution(c: ContributionSave, e: EconomySave) {
+    await this.saveEconomies([{ ...e, contributions: [c] }]);
+  }
+
+  /** 기여 합계 더하기 + 달성 표시 + 감사 편지 */
+  private contributionOps(c: ContributionSave) {
     const { projectId, characterId, goalIndex, add } = c;
-    await this.db.$transaction([
+    return [
       this.db.townProject.upsert({
         where: { id: projectId },
         create: { id: projectId, completedAt: c.completeProject ? new Date() : null },
@@ -547,9 +566,8 @@ export class PrismaStore implements Store {
         create: { projectId, characterId, goalIndex, amount: add },
         update: { amount: { increment: add } },
       }),
-      ...this.economyOps(e.characterId, e.economy, e.logs),
       ...this.systemMailOps(c.mails),
-    ]);
+    ];
   }
 
   /** 시스템 편지 여러 통 (다른 저장과 같은 트랜잭션에 넣으려고) */
