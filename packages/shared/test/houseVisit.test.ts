@@ -6,6 +6,8 @@ import {
   countLikes,
   guestProblem,
   guestbookView,
+  replyAfter,
+  replyProblem,
 } from '../src/index.ts';
 
 describe('집 방명록 규칙', () => {
@@ -22,12 +24,23 @@ describe('집 방명록 규칙', () => {
     expect(guestProblem({ inHouse: false, isOwner: false })).toContain('친구 집');
   });
 
+  it('답글: 주인만, 한마디가 있는 줄에만. 한마디를 고치면 답글은 지움', () => {
+    expect(replyProblem({ isOwner: true, hasNote: true })).toBeNull();
+    expect(replyProblem({ isOwner: false, hasNote: true })).toContain('내 집');
+    expect(replyProblem({ isOwner: true, hasNote: false })).toContain('한마디가 있는');
+    const prev = { note: '안녕', reply: '고마워요' };
+    expect(replyAfter(prev, {})).toBe('고마워요');
+    expect(replyAfter(prev, { note: '안녕' })).toBe('고마워요');
+    expect(replyAfter(prev, { note: '또 왔어요' })).toBe('');
+  });
+
   it('♥ 수, 빈 줄은 빼고 최근 것부터 GUESTBOOK_SHOW개', () => {
     const e = (i: number, liked: boolean, note = '') => ({
       characterId: `c${i}`,
       name: `n${i}`,
       liked,
       note,
+      reply: '',
       at: i,
     });
     const all = [e(1, true), e(2, false), e(3, false, '안녕'), e(4, true, '와')];

@@ -82,6 +82,8 @@ export const MESSAGE = {
   guestNote: 'guestNote',
   /** C→S: 집 주인이 한 줄 지우기 (GuestEraseMessage) */
   guestErase: 'guestErase',
+  /** C→S: 집 주인이 한 줄에 답글 달기 (GuestReplyMessage, 빈 글 = 답글 지우기) */
+  guestReply: 'guestReply',
   /** C→S: 내 집 가구 돌리기 (DecorTurnMessage, (x, y) = 가구가 차지한 칸 하나) */
   decorTurn: 'decorTurn',
   /** C→S: 내 집 가구를 바라보는 쪽으로 한 칸 밀기 (DecorPushMessage) */
@@ -354,6 +356,12 @@ export interface GuestNoteMessage {
 
 export interface GuestEraseMessage {
   characterId: string;
+}
+
+export interface GuestReplyMessage {
+  /** 답글을 달 손님 캐릭터 */
+  characterId: string;
+  text: string;
 }
 
 export interface DecorTurnMessage {

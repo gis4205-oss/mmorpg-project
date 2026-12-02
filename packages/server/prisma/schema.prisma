@@ -191,6 +191,8 @@ model HouseGuest {
   liked     Boolean   @default(false)
   /// 한마디 (40자까지, 빈 글 = 없음)
   note      String    @default("")
+  /// 주인의 답글 (40자까지, 빈 글 = 없음). 손님이 한마디를 고치면 지워짐
+  reply     String    @default("")
   updatedAt DateTime  @updatedAt
 
   @@id([ownerId, guestId])

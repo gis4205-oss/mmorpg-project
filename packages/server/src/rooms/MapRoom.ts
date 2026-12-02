@@ -29,6 +29,9 @@ import {
   type GuestNoteLimiter,
   type GuestbookMessage,
   type GuestEraseMessage,
+  type GuestReplyMessage,
+  replyAfter,
+  replyProblem,
   type DecorTurnMessage,
   type DecorPushMessage,
   canPush,
@@ -698,6 +701,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         this.onLive(
           MESSAGE.guestErase,
           (client, msg: unknown) => void this.handleGuestErase(client, msg),
+        );
+        this.onLive(
+          MESSAGE.guestReply,
+          (client, msg: unknown) => void this.handleGuestReply(client, msg),
         );
         this.onLive(MESSAGE.decorTurn, (client, msg: unknown) => this.handleDecorTurn(client, msg));
         this.onLive(MESSAGE.decorPush, (client, msg: unknown) => this.handleDecorPush(client, msg));
@@ -2418,7 +2425,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       });
       if (problem) return this.notice(client, problem, 'error');
       const m = (msg ?? {}) as Partial<GuestLikeMessage & GuestNoteMessage>;
-      let change: { liked?: boolean; note?: string };
+      let change: { liked?: boolean; note?: string; reply?: string };
       if (what === 'like') {
         if (typeof m.liked !== 'boolean') return;
         change = { liked: m.liked };
@@ -2428,7 +2435,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           return this.notice(client, '채팅 금지 중에는 방명록을 쓸 수 없어요.', 'error');
         const wait = ctx.guestNote.check(sim.accountId, Date.now());
         if (wait) return this.notice(client, wait, 'error');
-        change = { note: cleanGuestNote(m.text) };
+        const note = cleanGuestNote(m.text);
+        // 한마디를 고치면 예전 글에 단 답글은 지움
+        const all = await ctx.store.listHouseGuests(this.ownerCharacterId!);
+        const prev = all.find((e) => e.characterId === sim.characterId);
+        change = prev?.reply ? { note, reply: replyAfter(prev, { note }) } : { note };
       }
       try {
         await ctx.store.saveHouseGuest(this.ownerCharacterId!, sim.characterId, change);
@@ -2453,6 +2464,37 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           ? `${sim.name}님이 내 집에 ♥를 남겼어요.`
           : `${sim.name}님이 내 집 방명록에 한마디를 남겼어요.`,
       );
+    }
+
+    /** 집 주인이 손님 한마디에 답글 (빈 글 = 답글 지우기). 손님에게 알림 */
+    private async handleGuestReply(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<GuestReplyMessage>;
+      if (!sim || typeof m.characterId !== 'string' || typeof m.text !== 'string') return;
+      await this.farmReady;
+      if (!this.ownerCharacterId) return;
+      const all = await ctx.store.listHouseGuests(this.ownerCharacterId);
+      const entry = all.find((e) => e.characterId === m.characterId);
+      const problem = replyProblem({
+        isOwner: sim.accountId === this.owner,
+        hasNote: !!entry?.note,
+      });
+      if (problem) return this.notice(client, problem, 'error');
+      if (sim.mutedUntil > Date.now())
+        return this.notice(client, '채팅 금지 중에는 방명록을 쓸 수 없어요.', 'error');
+      const wait = ctx.guestNote.check(sim.accountId, Date.now());
+      if (wait) return this.notice(client, wait, 'error');
+      const reply = cleanGuestNote(m.text);
+      try {
+        await ctx.store.saveHouseGuest(this.ownerCharacterId, m.characterId, { reply });
+      } catch (err) {
+        console.error('[house] 방명록 답글 저장 실패', err);
+        return this.notice(client, '답글을 달지 못했어요. 잠시 뒤 다시 해 주세요.', 'error');
+      }
+      await this.broadcastGuestbook();
+      if (!reply) return;
+      this.notice(client, `${entry!.name}님의 글에 답글을 달았어요!`, 'info');
+      ctx.social.notice(m.characterId, `${sim.name}님이 내 방명록 글에 답글을 달았어요.`);
     }
 
     /** 집 주인이 방명록 한 줄 지우기 */

@@ -1,5 +1,5 @@
 // 집 방명록 창 (HTML). 집 문 옆 방명록 받침대 앞에서 E.
-// 손님: ♥ 누르기/거두기, 한마디 남기기. 주인: 받은 ♥ 수와 손님들의 한마디, 한 줄 지우기.
+// 손님: ♥ 누르기/거두기, 한마디 남기기. 주인: 받은 ♥ 수와 손님들의 한마디, 답글 달기, 한 줄 지우기.
 // 원본은 서버: 서버가 보낸 guestbook 메시지를 그대로 보여 주고, 요청만 보냄
 import { GUEST_NOTE_MAX, type GuestbookMessage } from '@mmo/shared';
 import './board.css';
@@ -8,6 +8,8 @@ export interface GuestbookActions {
   like(liked: boolean): void;
   note(text: string): void;
   erase(characterId: string): void;
+  /** 주인이 한 줄에 답글 (빈 글 = 답글 지우기) */
+  reply(characterId: string, text: string): void;
 }
 
 export class GuestbookPanel {
@@ -16,6 +18,9 @@ export class GuestbookPanel {
   private book: GuestbookMessage | null = null;
   /** 쓰던 한마디 (창을 닫았다 열어도 남음) */
   private draft = '';
+  /** 주인이 답글을 쓰고 있는 줄 (손님 캐릭터 id)과 쓰던 답글 */
+  private replying: string | null = null;
+  private replyDraft = '';
 
   constructor(
     /** 내 캐릭터 이름 (내가 남긴 줄 찾기) */
@@ -54,6 +59,18 @@ export class GuestbookPanel {
     // 처음 받을 때 내가 남긴 한마디를 입력 칸에
     if (first && !this.draft) this.draft = this.mine()?.note ?? '';
     if (this.open) this.render();
+  }
+
+  private replyForm(e: { characterId: string; reply: string }) {
+    return replyFormFor(
+      { draft: this.replyDraft, setDraft: (v) => (this.replyDraft = v) },
+      !!e.reply,
+      (text) => {
+        this.replying = null;
+        this.replyDraft = '';
+        this.actions.reply(e.characterId, text);
+      },
+    );
   }
 
   private mine() {
@@ -143,6 +160,14 @@ export class GuestbookPanel {
         day: 'numeric',
       });
       top.append(who, when);
+      if (this.owner && e.note)
+        top.append(
+          button(e.reply ? '답글 고치기' : '답글', () => {
+            this.replying = this.replying === e.characterId ? null : e.characterId;
+            this.replyDraft = e.reply;
+            this.render();
+          }),
+        );
       if (this.owner) top.append(button('지우기', () => this.actions.erase(e.characterId)));
       el.append(top);
       if (e.note) {
@@ -151,9 +176,46 @@ export class GuestbookPanel {
         t.textContent = e.note;
         el.append(t);
       }
+      if (e.reply) {
+        const t = document.createElement('div');
+        t.className = 'mail-text guestbook-reply';
+        t.textContent = `↳ ${book.ownerName}: ${e.reply}`;
+        el.append(t);
+      }
+      if (this.owner && this.replying === e.characterId) el.append(this.replyForm(e));
       r.append(el);
     }
   }
+}
+
+/** 주인 답글 칸: 한 줄 + 달기 (답글이 있으면 지우기도) */
+function replyFormFor(
+  panel: { draft: string; setDraft(v: string): void },
+  hasReply: boolean,
+  send: (text: string) => void,
+) {
+  const form = document.createElement('form');
+  form.className = 'mail-form guestbook-form guestbook-reply-form';
+  const input = Object.assign(document.createElement('input'), {
+    placeholder: '답글 (예: 와 줘서 고마워요!)',
+    maxLength: GUEST_NOTE_MAX,
+    value: panel.draft,
+  });
+  input.addEventListener('input', () => panel.setDraft(input.value));
+  const row = document.createElement('div');
+  row.className = 'mail-row';
+  const ok = button('달기', () => {});
+  ok.type = 'submit';
+  row.append(input, ok);
+  if (hasReply) row.append(button('답글 지우기', () => send('')));
+  form.append(row);
+  form.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const text = input.value.trim();
+    if (text) send(text);
+  });
+  queueMicrotask(() => input.focus());
+  return form;
 }
 
 function button(text: string, onClick: () => void) {

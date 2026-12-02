@@ -38,8 +38,22 @@ export interface GuestbookEntry {
   name: string;
   liked: boolean;
   note: string;
+  /** 주인의 답글 (빈 글 = 없음). 손님이 한마디를 고치면 지워짐 */
+  reply: string;
   /** 마지막으로 남긴 때 (ms) */
   at: number;
+}
+
+/** 답글을 달 수 없으면 이유 (주인만, 한마디가 있는 줄에만) */
+export function replyProblem(c: { isOwner: boolean; hasNote: boolean }): string | null {
+  if (!c.isOwner) return '내 집 방명록에만 답글을 달 수 있어요.';
+  if (!c.hasNote) return '한마디가 있는 글에만 답글을 달 수 있어요.';
+  return null;
+}
+
+/** 손님이 바꾼 뒤 답글: 한마디 내용이 바뀌면 예전 답글은 지움 (♥만 바꾸면 그대로) */
+export function replyAfter(prev: { note: string; reply: string }, change: { note?: string }) {
+  return change.note !== undefined && change.note !== prev.note ? '' : prev.reply;
 }
 
 /** 받은 ♥ 수 */
