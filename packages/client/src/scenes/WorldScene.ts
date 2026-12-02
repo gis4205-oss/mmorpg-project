@@ -11,6 +11,8 @@ import {
   isWallDecor,
   type SleepMessage,
   type DecorTurnMessage,
+  type UnshipMessage,
+  type DiscardMessage,
   type BreakfastMessage,
   type GuestReplyMessage,
   type ChestLabelMessage,
@@ -878,6 +880,11 @@ export class WorldScene extends Phaser.Scene {
     this.inv.select((this.registry.get('selectedSlot') as number | undefined) ?? 0);
     this.inv.onSelect = (i) => this.registry.set('selectedSlot', i);
     const req = newReqId;
+    this.inv.bagActions = {
+      sort: () => this.room?.send(MESSAGE.sortBag),
+      discard: (slot, quantity) =>
+        this.room?.send(MESSAGE.discard, { req: req(), slot, quantity } satisfies DiscardMessage),
+    };
     this.trade = new TradePanel(
       this.inv,
       {
@@ -892,6 +899,8 @@ export class WorldScene extends Phaser.Scene {
           this.room?.send(MESSAGE.sell, { req: req(), slot, quantity } satisfies SellMessage),
         ship: (slot, quantity) =>
           this.room?.send(MESSAGE.ship, { req: req(), slot, quantity } satisfies SellMessage),
+        unship: (index) =>
+          this.room?.send(MESSAGE.unship, { req: req(), index } satisfies UnshipMessage),
         upgrade: (from) => this.room?.send(MESSAGE.upgrade, { req: req(), from }),
         expand: () => this.room?.send(MESSAGE.expand, { req: req() }),
         bagQuest: (itemId) => this.room?.send(MESSAGE.bagQuest, { req: req(), itemId }),

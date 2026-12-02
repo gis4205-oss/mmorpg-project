@@ -82,10 +82,15 @@ export class InventoryUI {
   /** 가방에서 고른 분류 (전체면 모두 그대로) */
   private bagTab: ItemTab = 'all';
   private bagTitle!: HTMLElement;
+  /** 가방 아래 버튼 줄: 정리 · (집은 칸이 있으면) 버리기 */
+  private bagTools: HTMLElement;
   private status: HTMLElement;
   private energy = ENERGY_MAX;
   private energyMax = ENERGY_MAX;
   private water = WATER_CAN_CAPACITY;
+
+  /** 가방 버튼: 정리·버리기 (WorldScene이 연결) */
+  bagActions: { sort(): void; discard(slot: number, quantity: number): void } | null = null;
 
   constructor(private onMove: (from: number, to: number) => void) {
     this.bagClose = Object.assign(document.createElement('button'), {
@@ -107,10 +112,12 @@ export class InventoryUI {
     title.className = 'inv-bag-title';
     title.textContent = '가방';
     this.bagTitle = title;
+    this.bagTools = document.createElement('div');
+    this.bagTools.className = 'inv-bag-tools';
     this.bagGrid = document.createElement('div');
     this.bagGrid.className = 'inv-grid';
     this.bagTabs = document.createElement('div');
-    this.bagEl.append(title, this.bagTabs, this.bagGrid);
+    this.bagEl.append(title, this.bagTabs, this.bagGrid, this.bagTools);
     this.root.append(this.bagEl, this.status, this.toolbar);
     document.body.append(this.root);
     this.render();
@@ -194,8 +201,40 @@ export class InventoryUI {
     return this.slots[this.selected] ?? null;
   }
 
+  /** 가방 아래 버튼: 정리, 집은 칸이 있으면 버리기 (되돌릴 수 없어서 한 번 더 물음) */
+  private renderBagTools() {
+    const sort = Object.assign(document.createElement('button'), {
+      type: 'button',
+      textContent: '정리',
+      title: '같은 물건을 모으고 종류 순으로 (툴바는 그대로)',
+    });
+    sort.addEventListener('click', () => {
+      this.picked = null;
+      this.bagActions?.sort();
+    });
+    const tools: HTMLElement[] = [sort];
+    const slot = this.picked !== null ? this.slots[this.picked] : null;
+    const def = itemById(slot?.itemId);
+    if (slot && def && !def.bound) {
+      const at = this.picked!;
+      const drop = Object.assign(document.createElement('button'), {
+        type: 'button',
+        textContent: `버리기 (${def.name}${slot.quantity > 1 ? ` ×${slot.quantity}` : ''})`,
+      });
+      drop.addEventListener('click', () => {
+        if (!window.confirm(`${def.name} ${slot.quantity}개를 버릴까요? 되돌릴 수 없어요.`)) return;
+        this.picked = null;
+        this.bagActions?.discard(at, slot.quantity);
+        this.render();
+      });
+      tools.push(drop);
+    }
+    this.bagTools.replaceChildren(...tools);
+  }
+
   private render() {
     this.renderStatus();
+    this.renderBagTools();
     this.toolbar.replaceChildren(
       ...Array.from({ length: TOOLBAR_SIZE }, (_, i) =>
         this.slotEl(i, String((i + 1) % 10), false),

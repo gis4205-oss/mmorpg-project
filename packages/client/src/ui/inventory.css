@@ -149,6 +149,19 @@
   color: #c9d6e2;
 }
 
+/* 가방 아래 버튼 줄: 정리 · 버리기 */
+.inv-bag-tools {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.inv-bag-tools button {
+  font-size: 12px;
+  padding: 2px 8px;
+}
+
 .trade-panel {
   position: fixed;
   right: 16px;
