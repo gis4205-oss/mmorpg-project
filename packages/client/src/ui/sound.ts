@@ -3,6 +3,7 @@ import { audio } from '../audio/engine.ts';
 import './sound.css';
 import { registerPanel } from './panelStack.ts';
 import { motion } from './motion.ts';
+import { textSize } from './textSize.ts';
 
 const isField = (el: EventTarget | null) =>
   el instanceof HTMLElement && !!el.closest('input, textarea, select');
@@ -63,6 +64,13 @@ export class SoundUI {
     });
     calmBox.addEventListener('change', () => motion.set(calmBox.checked));
     calm.append(calmBox, document.createTextNode(' 움직임 줄이기 (눈·비·반딧불·튀는 효과)'));
+    const big = Object.assign(document.createElement('label'), { className: 'sound-mute' });
+    const bigBox = Object.assign(document.createElement('input'), {
+      type: 'checkbox',
+      checked: textSize.large,
+    });
+    bigBox.addEventListener('change', () => textSize.set(bigBox.checked));
+    big.append(bigBox, document.createTextNode(' 글자 크게 (창·채팅·이름·화면 위 정보)'));
     const close = Object.assign(document.createElement('button'), {
       type: 'button',
       className: 'sound-close',
@@ -90,6 +98,7 @@ export class SoundUI {
       slider('환경음', 'amb'),
       mute,
       calm,
+      big,
       note,
       pw,
       close,

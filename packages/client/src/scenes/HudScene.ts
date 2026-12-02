@@ -21,6 +21,8 @@ import type { WorldScene, WorldStatus } from './WorldScene.ts';
 import { Ambience, DARK_MAPS, NO_WEATHER_FX, weatherFx } from '../world/ambience.ts';
 import { ambienceFor, audio } from '../audio/engine.ts';
 import { PIXEL_FONT, PIXEL_SIZE } from '../ui/theme.ts';
+import { textSize } from '../ui/textSize.ts';
+import { WORLD_FONT } from '../world/worldText.ts';
 import { gameZoom } from '../world/zoom.ts';
 import { isTouchDevice } from '../ui/touch.ts';
 
@@ -90,6 +92,9 @@ export class HudScene extends Phaser.Scene {
     const onNotice = (n: NoticeMessage) => this.toast(n);
     this.game.events.on('notice', onNotice);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off('notice', onNotice));
+    // 글자 크게를 바꾸면 바로
+    const offSize = textSize.onChange(() => this.layout());
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, offSize);
 
     this.layout();
     this.scale.on(Phaser.Scale.Events.RESIZE, this.layout, this);
@@ -214,7 +219,7 @@ export class HudScene extends Phaser.Scene {
     const z = this.zoom;
     const text = this.add
       .text(0, 0, n.text, {
-        fontFamily: FONT,
+        fontFamily: this.fontFamily(),
         color,
         fontSize: `${this.fontSize()}px`,
         align: 'center',
@@ -247,9 +252,17 @@ export class HudScene extends Phaser.Scene {
     return Math.min(this.scale.width - 48, this.fontSize() * 40);
   }
 
-  /** 2·3배 화면 15px, 4배(1080p 전체 화면) 이상 30px (도트 폰트가 선명한 15px 배수) */
+  /**
+   * 2·3배 화면 15px, 4배(1080p 전체 화면) 이상 30px (도트 폰트가 선명한 15px 배수).
+   * 글자 크게: 시스템 한글 글꼴로 1.25배 (19·38px)
+   */
   private fontSize() {
-    return PIXEL_SIZE * (this.zoom >= 4 ? 2 : 1);
+    const base = PIXEL_SIZE * (this.zoom >= 4 ? 2 : 1);
+    return textSize.large ? Math.round(base * 1.25) : base;
+  }
+
+  private fontFamily() {
+    return textSize.large ? WORLD_FONT : FONT;
   }
 
   private layout() {
@@ -260,11 +273,12 @@ export class HudScene extends Phaser.Scene {
     const pad = Math.round(size / 2);
     this.ambience.layout(width, height, z);
     this.lines
+      .setFontFamily(this.fontFamily())
       .setFontSize(size)
       .setPadding(pad, pad / 2, pad, pad / 2)
       .setPosition(pad, pad);
     this.weatherIcon.setScale(z);
-    this.fps.setFontSize(size).setOrigin(0, 0);
+    this.fps.setFontFamily(this.fontFamily()).setFontSize(size).setOrigin(0, 0);
 
     this.layoutToasts();
   }

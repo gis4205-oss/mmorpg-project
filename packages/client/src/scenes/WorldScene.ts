@@ -153,7 +153,14 @@ import { floatText } from '../world/effects.ts';
 import type { LightSource } from '../world/ambience.ts';
 import { setEscFallback } from '../ui/panelStack.ts';
 import { ResidentChatPanel } from '../ui/residentChat.ts';
-import { WORLD_FONT, WORLD_STROKE, WORLD_TEXT, textResolution } from '../world/worldText.ts';
+import {
+  WORLD_FONT,
+  WORLD_STROKE,
+  resizeWorldTexts,
+  worldTextSize,
+  textResolution,
+} from '../world/worldText.ts';
+import { textSize } from '../ui/textSize.ts';
 import {
   ACT_BUFFER_MS,
   BUBBLE_MS,
@@ -910,6 +917,9 @@ export class WorldScene extends Phaser.Scene {
       } satisfies ResidentChoiceMessage),
     );
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.residentChat.destroy());
+    // 글자 크게를 바꾸면 이미 있는 이름·말풍선도 바로
+    const offSize = textSize.onChange(() => resizeWorldTexts(this.children.list));
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, offSize);
     this.feedback = new FeedbackUI(
       (kind, text, client) =>
         this.room?.send(MESSAGE.feedback, {
@@ -1842,7 +1852,7 @@ export class WorldScene extends Phaser.Scene {
     return this.add
       .text(0, 0, text, {
         fontFamily: WORLD_FONT,
-        fontSize: WORLD_TEXT.name,
+        fontSize: worldTextSize('name'),
         fontStyle: 'bold',
         color,
         stroke: '#1b2430',
@@ -1865,7 +1875,7 @@ export class WorldScene extends Phaser.Scene {
     const t = this.add
       .text(0, 0, text.length > 40 ? text.slice(0, 39) + '…' : text, {
         fontFamily: WORLD_FONT,
-        fontSize: WORLD_TEXT.small,
+        fontSize: worldTextSize('small'),
         color: '#2b2233',
         backgroundColor: '#fffaf0',
         padding: { x: 3, y: 2 },

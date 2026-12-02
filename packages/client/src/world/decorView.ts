@@ -22,7 +22,7 @@ import {
   type DecorKind,
   type DecorRecord,
 } from '@mmo/shared';
-import { WORLD_FONT, WORLD_STROKE, WORLD_TEXT, textResolution } from './worldText.ts';
+import { WORLD_FONT, WORLD_STROKE, worldTextSize, textResolution } from './worldText.ts';
 
 /** 서버가 보내는 꾸미기 (MapRoom.ts의 Decor) */
 export interface DecorState {
@@ -129,7 +129,7 @@ export class DecorView {
     return this.scene.add
       .text((x + 0.5) * TILE_SIZE, y * TILE_SIZE - 1, text, {
         fontFamily: WORLD_FONT,
-        fontSize: WORLD_TEXT.small,
+        fontSize: worldTextSize('small'),
         color: '#fff6c8',
         stroke: '#1b2430',
         strokeThickness: WORLD_STROKE,
