@@ -138,6 +138,8 @@ export const WEB_ACTIONS = [
   'festivalStart',
   'festivalEnd',
   'reportResolve',
+  'snapshot',
+  'restore',
 ] as const;
 type WebAction = (typeof WEB_ACTIONS)[number];
 
@@ -252,6 +254,20 @@ export function parseWebRequest(raw: unknown): AdminRequest | string {
     case 'festivalEnd':
       if (!onlyKeys(r, [])) return bad;
       return { action: 'festivalEnd' };
+    case 'snapshot':
+      if (!onlyKeys(r, ['target', 'note'])) return bad;
+      if (!isName(r.target)) return '캐릭터 이름을 적어 주세요.';
+      if (r.note !== undefined && (typeof r.note !== 'string' || r.note.length > 100))
+        return '메모는 100자까지예요.';
+      return {
+        action: 'snapshot',
+        target: r.target.trim(),
+        ...(r.note ? { note: r.note as string } : {}),
+      };
+    case 'restore':
+      if (!onlyKeys(r, ['id'])) return bad;
+      if (!isInt(r.id) || r.id < 1) return '스냅샷 번호가 이상해요.';
+      return { action: 'restore', id: r.id };
     case 'reportResolve': {
       if (!onlyKeys(r, ['id', 'status', 'note'])) return bad;
       if (!isInt(r.id) || r.id < 1) return '신고 번호가 이상해요.';
@@ -421,6 +437,14 @@ export function adminRouter(deps: AdminHttpDeps) {
         50,
       ),
     );
+  });
+
+  /** 스냅샷 목록 (최근 30개) */
+  router.get('/characters/:name/snapshots', async (req, res) => {
+    const name = String(req.params.name ?? '').slice(0, MAX_NAME);
+    const c = await store.characterSummary(name);
+    if (!c) return fail(res, 404, `'${name}' 이름의 캐릭터가 없어요.`);
+    res.json(await store.listSnapshots(c.characterId, 30));
   });
 
   router.get('/characters/:name', async (req, res) => {

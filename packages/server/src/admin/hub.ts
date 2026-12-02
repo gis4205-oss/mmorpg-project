@@ -22,7 +22,9 @@ export type LiveOp =
   | { kind: 'travel'; map: MapId; owner?: string }
   | { kind: 'mute'; until: number | null }
   | { kind: 'kick'; code: number; text: string }
-  | { kind: 'info' };
+  | { kind: 'info' }
+  /** 지금 경제 전체 (스냅샷용, 결과의 after에 복사본) */
+  | { kind: 'economy' };
 
 export interface LiveInfo {
   gold: number;

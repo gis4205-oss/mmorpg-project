@@ -346,6 +346,7 @@ import type { EventBoard } from '../events.ts';
 import type { FestivalBoard } from '../festival.ts';
 import type { TownBoard } from '../townBoard.ts';
 import type { FarmEvents } from '../farms.ts';
+import { AUTO_SNAPSHOT_MS } from '../snapshot.ts';
 import type {
   CharacterRecord,
   Economy,
@@ -1043,6 +1044,14 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         look: fresh.look,
         counts: new Map(),
       };
+      // 로그인하고 처음 들어온 룸: 운영자 되돌리기용 자동 스냅샷 (하루 한 번쯤, 실패해도 접속은 그대로)
+      if (!from)
+        void ctx.store
+          .autoSnapshot(
+            { characterId: fresh.id, characterName: fresh.name, economy: structuredClone(sim.eco) },
+            AUTO_SNAPSHOT_MS,
+          )
+          .catch((err) => console.error('[snapshot] 자동 저장 실패', err));
       player.outfit = this.wardrobeOf(sim).outfit;
       // 내 농장·집: 이 맵의 꾸미기는 이 룸이 원본 (주인 경제의 decor 중 이 맵 것을 같은 내용으로)
       if (this.owner && claims.sub === this.owner)
@@ -2608,6 +2617,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const player = this.state.players.get(client.sessionId);
       if (!sim || !player) return { ok: false, reason: '방금 나갔어요. 다시 해 주세요.' };
       switch (op.kind) {
+        case 'economy':
+          return { ok: true, after: structuredClone(sim.eco) };
         case 'info': {
           const items = new Map<string, number>();
           for (const s of sim.eco.inventory)

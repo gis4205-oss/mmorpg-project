@@ -40,6 +40,7 @@ import type { EventBoard } from '../events.ts';
 import { FestivalError, type FestivalBoard } from '../festival.ts';
 import type { TownBoard } from '../townBoard.ts';
 import type { WorldClock } from '../worldClock.ts';
+import { SNAPSHOT_KIND_LABEL, economyFromJson, itemCount } from '../snapshot.ts';
 import type { AdminHub, LiveInfo, LivePlayer, Location } from './hub.ts';
 
 export interface Actor {
@@ -129,7 +130,9 @@ export type AdminRequest =
       endsAt: number;
     }
   | { action: 'festivalEnd' }
-  | { action: 'reportResolve'; id: number; status: ReportStatus; note?: string };
+  | { action: 'reportResolve'; id: number; status: ReportStatus; note?: string }
+  | { action: 'snapshot'; target: string; note?: string }
+  | { action: 'restore'; id: number };
 
 export class AdminService {
   constructor(private deps: AdminDeps) {}
@@ -234,6 +237,24 @@ export class AdminService {
     );
   }
 
+  /** 캐릭터 스냅샷 목록 (최근 것부터) */
+  async snapshots(name: string, limit = 10): Promise<AdminResult> {
+    const t = await this.target(name);
+    if (!t) return this.notFound(name);
+    const rows = await this.deps.store.listSnapshots(
+      t.characterId,
+      Math.min(Math.max(limit, 1), 30),
+    );
+    if (rows.length === 0) return ok(`${t.name}의 스냅샷이 없어요.`);
+    return ok([
+      `${t.name}의 스냅샷 (복원: /복원 번호)`,
+      ...rows.map(
+        (r) =>
+          `#${r.id} ${fmtDate(r.createdAt)} [${SNAPSHOT_KIND_LABEL[r.kind]}${r.takenBy ? ` ${r.takenBy}` : ''}] 골드 ${r.gold.toLocaleString()}G · 아이템 ${r.items}개${r.note ? ` — ${r.note}` : ''}`,
+      ),
+    ]);
+  }
+
   async log(limit = 10): Promise<AdminResult> {
     const rows = await this.deps.store.listAdminActions(Math.min(Math.max(limit, 1), 50));
     if (rows.length === 0) return ok('운영자 기록이 없어요.');
@@ -315,6 +336,10 @@ export class AdminService {
         return this.festivalEnd(actor, reason, rid);
       case 'reportResolve':
         return this.reportResolve(actor, req, reason, rid);
+      case 'snapshot':
+        return this.snapshot(actor, req.target, req.note ?? '', reason, rid);
+      case 'restore':
+        return this.restore(actor, req.id, reason, rid);
     }
   }
 
@@ -860,6 +885,90 @@ export class AdminService {
   }
 
   /** 신고 처리·무시·다시 열기 (기록에 남음, 되돌리기 대신 다시 열기) */
+  /** 지금 경제 (접속 중이면 서버 메모리, 아니면 DB) */
+  private async economyNow(t: CharacterSummary): Promise<Economy | null> {
+    const live = this.deps.hub.get(t.accountId);
+    if (!live) return this.deps.store.loadEconomy(t.characterId);
+    const r = live.apply({ kind: 'economy' });
+    return r.ok ? (r.after as Economy) : null;
+  }
+
+  private async snapshot(actor: Actor, name: string, note: string, reason: string, rid: string) {
+    const t = await this.target(name);
+    if (!t) return this.notFound(name);
+    const economy = await this.economyNow(t);
+    if (!economy) return fail(`${t.name}: 방금 나갔어요. 다시 해 주세요.`);
+    const memo = note.trim().slice(0, 100);
+    const snapId = await this.deps.store.addSnapshot({
+      characterId: t.characterId,
+      characterName: t.name,
+      kind: 'manual',
+      takenBy: actor.name,
+      note: memo || reason.slice(0, 100),
+      economy,
+    });
+    const id = await this.record(actor, 'snapshot', t, { snapshotId: snapId }, reason, rid, {
+      ok: true,
+      after: { snapshotId: snapId, gold: economy.gold, items: itemCount(economy) },
+    });
+    return ok(
+      `#${id} ${t.name}의 스냅샷 #${snapId}를 저장했어요 (골드 ${economy.gold.toLocaleString()}G · 아이템 ${itemCount(economy)}개).`,
+      id,
+    );
+  }
+
+  /** 스냅샷 때로 되돌림: 접속 중이 아닐 때만. 되돌리기 전 상태를 먼저 스냅샷으로 남김 */
+  private async restore(actor: Actor, snapId: number, reason: string, rid: string) {
+    const snap = await this.deps.store.getSnapshot(snapId);
+    if (!snap) return fail(`스냅샷 #${snapId}가 없어요.`);
+    const t = await this.target(snap.characterName);
+    if (!t || t.characterId !== snap.characterId) return fail('스냅샷의 캐릭터가 없어요.');
+    if (this.deps.hub.get(t.accountId))
+      return fail(`${t.name}이(가) 접속 중이에요. /추방 으로 내보낸 뒤 되돌려 주세요.`);
+    const target = economyFromJson(snap.data);
+    if (!target) return fail(`스냅샷 #${snapId}가 깨져 있어 되돌릴 수 없어요.`);
+    const now = await this.deps.store.loadEconomy(t.characterId);
+    const backup = await this.deps.store.addSnapshot({
+      characterId: t.characterId,
+      characterName: t.name,
+      kind: 'before-restore',
+      takenBy: actor.name,
+      note: `#${snapId} 복원 전`,
+      economy: now,
+    });
+    // 골드 기록 합계 = 골드가 되도록 차이를 한 줄로
+    const delta = target.gold - now.gold;
+    await this.deps.store.saveEconomy(
+      t.characterId,
+      target,
+      delta
+        ? [{ reason: 'admin', delta, balance: target.gold, detail: `스냅샷 #${snapId} 복원` }]
+        : [],
+      true,
+    );
+    const id = await this.record(
+      actor,
+      'restore',
+      t,
+      { snapshotId: snapId, backupId: backup },
+      reason,
+      rid,
+      {
+        ok: true,
+        before: { gold: now.gold, items: itemCount(now), snapshotId: backup },
+        after: { gold: target.gold, items: itemCount(target), snapshotId: snapId },
+      },
+    );
+    return ok(
+      [
+        `#${id} ${t.name}을(를) 스냅샷 #${snapId} (${fmtDate(snap.createdAt)})로 되돌렸어요.`,
+        `골드 ${now.gold.toLocaleString()} → ${target.gold.toLocaleString()}G · 아이템 ${itemCount(now)} → ${itemCount(target)}개`,
+        `되돌리기 전 상태는 스냅샷 #${backup}에 남겼어요.`,
+      ],
+      id,
+    );
+  }
+
   private async reportResolve(
     actor: Actor,
     req: { id: number; status: ReportStatus; note?: string },

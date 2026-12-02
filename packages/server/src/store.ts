@@ -19,6 +19,13 @@ import {
 } from '@mmo/shared';
 import type { HouseStyle, ReportStatus, SmeltJob } from '@mmo/shared';
 import type { DayReasonRow, EconomyRaw, ItemLogRow } from './economyReport.ts';
+import {
+  SNAPSHOT_KEEP,
+  economyToJson,
+  itemCount,
+  type SnapshotNew,
+  type SnapshotRow,
+} from './snapshot.ts';
 
 export interface AccountRecord {
   id: string;
@@ -439,6 +446,16 @@ export interface Store {
   health(): Promise<{ pingMs: number; sizeMb: number | null }>;
   /** 이 시각 이후 의견 (오래된 것부터) */
   listFeedback(since?: Date): Promise<FeedbackEntry[]>;
+  /** 캐릭터 스냅샷 저장 (snapshot.ts). 캐릭터마다 SNAPSHOT_KEEP개만 남김 */
+  addSnapshot(s: SnapshotNew): Promise<number>;
+  /** 마지막 자동 스냅샷이 minAgeMs보다 오래됐을 때만 저장. 저장했으면 번호 */
+  autoSnapshot(
+    s: Omit<SnapshotNew, 'kind' | 'takenBy' | 'note'>,
+    minAgeMs: number,
+  ): Promise<number | null>;
+  /** 최근 것부터 */
+  listSnapshots(characterId: string, limit: number): Promise<SnapshotRow[]>;
+  getSnapshot(id: number): Promise<(SnapshotRow & { data: unknown }) | null>;
 }
 
 export class MemoryStore implements Store {
@@ -733,6 +750,49 @@ export class MemoryStore implements Store {
 
   async health() {
     return { pingMs: 0, sizeMb: null };
+  }
+
+  snapshots: (SnapshotRow & { data: unknown })[] = [];
+
+  async addSnapshot(s: SnapshotNew) {
+    const id = (this.snapshots.at(-1)?.id ?? 0) + 1;
+    this.snapshots.push({
+      id,
+      characterId: s.characterId,
+      characterName: s.characterName,
+      createdAt: new Date(),
+      kind: s.kind,
+      takenBy: s.takenBy,
+      note: s.note,
+      gold: s.economy.gold,
+      items: itemCount(s.economy),
+      data: economyToJson(s.economy),
+    });
+    const mine = this.snapshots.filter((x) => x.characterId === s.characterId);
+    const drop = new Set(mine.slice(0, Math.max(0, mine.length - SNAPSHOT_KEEP)).map((x) => x.id));
+    this.snapshots = this.snapshots.filter((x) => !drop.has(x.id));
+    return id;
+  }
+
+  async autoSnapshot(s: Omit<SnapshotNew, 'kind' | 'takenBy' | 'note'>, minAgeMs: number) {
+    const last = [...this.snapshots]
+      .reverse()
+      .find((x) => x.characterId === s.characterId && x.kind === 'auto');
+    if (last && Date.now() - last.createdAt.getTime() < minAgeMs) return null;
+    return this.addSnapshot({ ...s, kind: 'auto', takenBy: null, note: '' });
+  }
+
+  async listSnapshots(characterId: string, limit: number) {
+    return this.snapshots
+      .filter((x) => x.characterId === characterId)
+      .reverse()
+      .slice(0, limit)
+      .map(({ data: _data, ...row }) => row);
+  }
+
+  async getSnapshot(id: number) {
+    const s = this.snapshots.find((x) => x.id === id);
+    return s ? structuredClone(s) : null;
   }
 
   /** 메모리 저장소는 시각이 없어서 모든 기록을 오늘 것으로 */

@@ -117,6 +117,28 @@ model Character {
   /// 내가 한 신고 / 나에 대한 신고
   reportsMade    Report[]        @relation("reporter")
   reportsAgainst Report[]        @relation("reportTarget")
+  /// 운영자 되돌리기용 스냅샷
+  snapshots      CharacterSnapshot[]
+}
+
+/// 캐릭터 스냅샷: 경제 전체(골드·가방·상자·꾸미기 등)를 JSON으로 (server/src/snapshot.ts)
+model CharacterSnapshot {
+  id            Int       @id @default(autoincrement())
+  characterId   String
+  character     Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  characterName String
+  createdAt     DateTime  @default(now())
+  /// auto | manual | before-restore
+  kind          String
+  /// 찍은 운영자 이름 (자동이면 null)
+  takenBy       String?
+  note          String    @default("")
+  gold          Int
+  /// 가방 + 상자 아이템 개수 합
+  items         Int
+  data          Json
+
+  @@index([characterId, createdAt])
 }
 
 /// 내 농장의 경작한 칸 (경작 안 한 칸은 행이 없음). 계산 규칙은 packages/shared/src/farm.ts

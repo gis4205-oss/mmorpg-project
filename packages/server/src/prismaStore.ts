@@ -20,6 +20,14 @@ import {
 } from '@mmo/shared';
 import type { Db } from './db.ts';
 import type { EconomyRaw } from './economyReport.ts';
+import {
+  SNAPSHOT_KEEP,
+  economyToJson,
+  itemCount,
+  type SnapshotKind,
+  type SnapshotNew,
+  type SnapshotRow,
+} from './snapshot.ts';
 import { REPORT_STATUSES, type ReportStatus } from '@mmo/shared';
 import {
   DuplicateError,
@@ -888,6 +896,57 @@ export class PrismaStore implements Store {
       golds: chars.map((c) => c.gold),
       active7d,
     };
+  }
+
+  async addSnapshot(s: SnapshotNew) {
+    const row = await this.db.characterSnapshot.create({
+      data: {
+        characterId: s.characterId,
+        characterName: s.characterName,
+        kind: s.kind,
+        takenBy: s.takenBy,
+        note: s.note,
+        gold: s.economy.gold,
+        items: itemCount(s.economy),
+        data: economyToJson(s.economy) as Prisma.InputJsonValue,
+      },
+      select: { id: true },
+    });
+    // 오래된 것 지우기
+    const old = await this.db.characterSnapshot.findMany({
+      where: { characterId: s.characterId },
+      orderBy: { id: 'desc' },
+      skip: SNAPSHOT_KEEP,
+      select: { id: true },
+    });
+    if (old.length)
+      await this.db.characterSnapshot.deleteMany({ where: { id: { in: old.map((o) => o.id) } } });
+    return row.id;
+  }
+
+  async autoSnapshot(s: Omit<SnapshotNew, 'kind' | 'takenBy' | 'note'>, minAgeMs: number) {
+    const last = await this.db.characterSnapshot.findFirst({
+      where: { characterId: s.characterId, kind: 'auto' },
+      orderBy: { id: 'desc' },
+      select: { createdAt: true },
+    });
+    if (last && Date.now() - last.createdAt.getTime() < minAgeMs) return null;
+    return this.addSnapshot({ ...s, kind: 'auto', takenBy: null, note: '' });
+  }
+
+  async listSnapshots(characterId: string, limit: number): Promise<SnapshotRow[]> {
+    const rows = await this.db.characterSnapshot.findMany({
+      where: { characterId },
+      orderBy: { id: 'desc' },
+      take: limit,
+      omit: { data: true },
+    });
+    return rows.map((r) => ({ ...r, kind: r.kind as SnapshotKind }));
+  }
+
+  async getSnapshot(id: number) {
+    const r = await this.db.characterSnapshot.findUnique({ where: { id } });
+    return r ? { ...r, kind: r.kind as SnapshotKind } : null;
   }
 
   async health() {

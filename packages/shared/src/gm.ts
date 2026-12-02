@@ -160,6 +160,32 @@ export const GM_COMMANDS: readonly GmCommandDef[] = [
     example: '/차단해제 바다',
   },
   {
+    name: '스냅샷',
+    aliases: ['snapshot'],
+    group: '관리',
+    usage: '/스냅샷 캐릭터이름 [메모]',
+    summary:
+      '캐릭터의 지금 골드·가방·상자·꾸미기·집 등을 저장 (접속할 때 하루 한 번 자동으로도 저장)',
+    example: '/스냅샷 새내기 아이템 사라짐 문의 전',
+  },
+  {
+    name: '스냅샷목록',
+    aliases: ['snapshots'],
+    group: '조회',
+    usage: '/스냅샷목록 캐릭터이름',
+    summary: '캐릭터의 최근 스냅샷 10개 (번호·시각·골드·아이템 수)',
+    example: '/스냅샷목록 새내기',
+  },
+  {
+    name: '복원',
+    aliases: ['restore'],
+    group: '관리',
+    usage: '/복원 스냅샷번호 [이유]',
+    summary:
+      '캐릭터를 스냅샷 때로 되돌림 (접속 중이 아닐 때만, 되돌리기 전 상태도 스냅샷으로 남김, /확인 필요)',
+    example: '/복원 42 버그로 아이템 사라짐',
+  },
+  {
     name: '되돌리기',
     aliases: ['revert'],
     group: '관리',
@@ -344,6 +370,8 @@ export const ADMIN_ACTIONS = [
   'festivalStart',
   'festivalEnd',
   'reportResolve',
+  'snapshot',
+  'restore',
 ] as const;
 export type AdminActionKind = (typeof ADMIN_ACTIONS)[number];
 
@@ -374,6 +402,8 @@ export const ADMIN_ACTION_LABEL: Record<AdminActionKind, string> = {
   festivalStart: '축제 열기',
   festivalEnd: '축제 끝',
   reportResolve: '신고 처리',
+  snapshot: '스냅샷',
+  restore: '스냅샷 복원',
 };
 
 /** 신고 상태: 새 신고 · 처리함 · 무시 */

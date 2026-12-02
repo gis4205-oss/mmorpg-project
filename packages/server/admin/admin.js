@@ -946,8 +946,90 @@ function characterDetail(d, reload) {
     card.append(el('div', { class: 'table-wrap' }, table), more);
   }
 
+  card.append(snapshotSection(d, reload));
   card.append(actionForms(d, reload));
   return card;
+}
+
+const SNAPSHOT_KIND = { auto: '자동', manual: '운영자', 'before-restore': '복원 전' };
+
+/** 스냅샷: 지금 저장 · 목록 · 복원 (접속 중이 아닐 때만) */
+function snapshotSection(d, reload) {
+  const box = el('div', {});
+  const reason = el('input', {
+    type: 'text',
+    maxlength: '100',
+    placeholder: '이유·메모 (예: 아이템 사라짐 문의)',
+  });
+  const save = el('button', { type: 'button', class: 'small' }, '지금 저장');
+  save.addEventListener('click', async () => {
+    if (
+      await sendAction(
+        save,
+        { action: 'snapshot', target: d.name, note: reason.value.trim() },
+        reason.value,
+        `${d.name}의 지금 상태를 스냅샷으로 저장할까요?`,
+      )
+    )
+      reload();
+  });
+  const list = el('div', {}, el('p', { class: 'muted' }, '불러오는 중…'));
+  box.append(
+    el('h3', {}, '스냅샷 (하루 첫 접속마다 자동 · 최근 30개)'),
+    el('div', { class: 'row' }, reason, save),
+    list,
+  );
+  api(`/api/admin/characters/${encodeURIComponent(d.name)}/snapshots`)
+    .then((rows) => {
+      clear(list);
+      if (!rows.length) return list.append(el('p', { class: 'muted' }, '아직 없어요.'));
+      const table = el(
+        'table',
+        {},
+        el(
+          'tr',
+          {},
+          el('th', {}, '번호'),
+          el('th', {}, '시각'),
+          el('th', {}, '종류'),
+          el('th', {}, '골드'),
+          el('th', {}, '아이템'),
+          el('th', {}, '메모'),
+          el('th', {}, ''),
+        ),
+        rows.map((r) => {
+          const back = el('button', { type: 'button', class: 'small ghost' }, '복원');
+          back.disabled = !!d.online;
+          if (d.online) back.title = '접속 중이에요. 추방한 뒤 되돌려 주세요.';
+          back.addEventListener('click', async () => {
+            if (
+              await sendAction(
+                back,
+                { action: 'restore', id: r.id },
+                reason.value,
+                `${d.name}을(를) 스냅샷 #${r.id} (${new Date(r.createdAt).toLocaleString('ko-KR')}) 때로 되돌릴까요?
+지금 상태는 새 스냅샷으로 남아요.`,
+              )
+            )
+              reload();
+          });
+          return el(
+            'tr',
+            {},
+            el('td', {}, `#${r.id}`),
+            el('td', {}, new Date(r.createdAt).toLocaleString('ko-KR')),
+            el('td', {}, `${SNAPSHOT_KIND[r.kind] ?? r.kind}${r.takenBy ? ` (${r.takenBy})` : ''}`),
+            el('td', {}, gold(r.gold)),
+            el('td', {}, `${r.items}개`),
+            el('td', {}, r.note),
+            el('td', {}, back),
+          );
+        }),
+      );
+      list.append(el('div', { class: 'table-wrap' }, table));
+    })
+    .catch((err) => loadError(list, err));
+  return box;
 }
 
 const SKILL_LABEL = { farming: '농사', foraging: '채집', fishing: '낚시', cooking: '요리' };
