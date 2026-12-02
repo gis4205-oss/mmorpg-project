@@ -1,7 +1,10 @@
 // 주민 하루 일과 (docs/GAME_DATA.md 19장): 시간대마다 정해진 자리로 걸어가서 그 근처를 돌아다님.
 // 비·눈이 오는 낮에는 처마 밑으로 (어부 물결은 비 오는 날이 낚시하기 좋다며 연못에 그대로).
-// 자리는 마을(town) 타일 좌표. 실제로는 지나갈 수 있는 가장 가까운 칸으로 맞춤 (nearestSpot)
+// 자리는 마을(town) 타일 좌표. 실제로는 등장 칸(spawnSpots) 중 가장 가까운 칸으로 맞추고,
+// 걸어가는 길은 플레이어가 걸을 수 있는 칸(walkableTiles) 위로
+import type { MapId } from './constants.ts';
 import type { Weather } from './weather.ts';
+import { mapInfo, tileBlocked } from './world/collision.ts';
 
 export type ResidentPeriod = 'morning' | 'day' | 'evening' | 'night';
 
@@ -77,12 +80,29 @@ const STEPS = [
   [0, -1],
 ] as const;
 
-/** 지나갈 수 있는 칸 중 시작 지점에서 걸어서 닿는 칸만 (울타리 안 같은 갇힌 곳 빼기) */
-export function reachableFrom(spots: readonly TilePos[], start: TilePos): TilePos[] {
-  const from = nearestSpot(spots, start);
-  if (!from) return [];
-  const field = distanceField(new Set(spots.map((p) => key(p.x, p.y))), from);
-  return spots.filter((p) => field.has(key(p.x, p.y)));
+const walkCache = new Map<MapId, ReadonlySet<string>>();
+
+/** 처음 위치에서 걸어서 닿는 모든 칸 ("x,y"). 맵마다 한 번만 계산 */
+export function walkableTiles(id: MapId): ReadonlySet<string> {
+  const hit = walkCache.get(id);
+  if (hit) return hit;
+  const { grid, spawn } = mapInfo(id);
+  const seen = new Set<string>([key(spawn.tileX, spawn.tileY)]);
+  const queue: TilePos[] = [{ x: spawn.tileX, y: spawn.tileY }];
+  for (let i = 0; i < queue.length; i++) {
+    const p = queue[i]!;
+    for (const [dx, dy] of STEPS) {
+      const x = p.x + dx;
+      const y = p.y + dy;
+      const k = key(x, y);
+      if (x < 0 || y < 0 || x >= grid.width || y >= grid.height) continue;
+      if (seen.has(k) || tileBlocked(grid, x, y)) continue;
+      seen.add(k);
+      queue.push({ x, y });
+    }
+  }
+  walkCache.set(id, seen);
+  return seen;
 }
 
 /** 지나갈 수 있는 칸 중 target에 가장 가까운 칸 */

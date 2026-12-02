@@ -247,7 +247,7 @@ import {
   WANDER_RADIUS,
   residentAnchor,
   nearestSpot,
-  reachableFrom,
+  walkableTiles,
   distanceField,
   stepToward,
   DIG_ENERGY,
@@ -635,7 +635,6 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     private walkable: Set<string> | null = null;
     /** 주민 일과 자리 → 실제 칸, 그 칸까지 걸음 수 (자리마다 한 번만 계산) */
     private anchorSpots = new Map<string, { x: number; y: number }>();
-    private reachable: { x: number; y: number }[] | null = null;
     private fields = new Map<string, Map<string, number>>();
     /** 큰 나무 등: 남은 체력(소수), 친 캐릭터, 오늘 쓰러졌는지 */
     private giant: { id: string; hp: number; hitBy: Set<string>; down: boolean } | null = null;
@@ -3305,21 +3304,19 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const k = `${anchor.x},${anchor.y}`;
       let spot = this.anchorSpots.get(k);
       if (!spot) {
-        // 시작 지점에서 걸어서 닿는 칸 중에서만 (울타리 안 같은 갇힌 곳에 서 있지 않게)
-        const sp = mapInfo(mapId).spawn;
-        this.reachable ??= reachableFrom(spawnSpots(mapId), { x: sp.tileX, y: sp.tileY });
-        spot = nearestSpot(this.reachable, anchor);
+        // 등장 칸은 모두 걸어서 닿음 (shared 테스트로 고정)
+        spot = nearestSpot(spawnSpots(mapId), anchor);
         if (!spot) return undefined;
         this.anchorSpots.set(k, spot);
       }
       return spot;
     }
 
-    /** 이 칸까지 걸음 수 (자리마다 한 번만 계산) */
-    private fieldTo(target: { x: number; y: number }, ok: ReadonlySet<string>) {
+    /** 이 칸까지 걸음 수 (플레이어가 걸을 수 있는 칸 위로, 자리마다 한 번만 계산) */
+    private fieldTo(target: { x: number; y: number }) {
       const k = `${target.x},${target.y}`;
       let f = this.fields.get(k);
-      if (!f) this.fields.set(k, (f = distanceField(ok, target)));
+      if (!f) this.fields.set(k, (f = distanceField(walkableTiles(mapId), target)));
       return f;
     }
 
@@ -3343,7 +3340,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           home = target;
           if (Math.abs(s.x - target.x) + Math.abs(s.y - target.y) > WANDER_RADIUS) {
             // 걸어갈 때는 벽만 피함 (다른 주민·반짝이는 자리가 길목에 있어도 지나감, 멈춰 버리지 않게)
-            const next = stepToward({ x: s.x, y: s.y }, this.fieldTo(target, ok), () => false);
+            const next = stepToward({ x: s.x, y: s.y }, this.fieldTo(target), () => false);
             s.x = next.x;
             s.y = next.y;
             continue;

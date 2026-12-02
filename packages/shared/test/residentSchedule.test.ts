@@ -4,18 +4,17 @@ import {
   RESIDENTS,
   RESIDENT_SCHEDULES,
   distanceField,
-  mapInfo,
   nearestSpot,
-  reachableFrom,
   residentAnchor,
   residentPeriod,
   spawnSpots,
   stepToward,
+  walkableTiles,
+  MAP_IDS,
 } from '../src/index.ts';
 
 const spots = spawnSpots('town');
-const walkable = new Set(spots.map((p) => `${p.x},${p.y}`));
-const spawn = mapInfo('town').spawn;
+const walkable = walkableTiles('town');
 
 describe('주민 하루 일과', () => {
   it('시간대: 06 아침, 11 낮, 17 저녁, 21 밤 (자정 넘어 06 전까지 밤)', () => {
@@ -40,17 +39,24 @@ describe('주민 하루 일과', () => {
     expect(residentAnchor('nobody', 12, 'sunny')).toBeUndefined();
   });
 
-  it('모든 자리가 마을 시작 지점에서 걸어서 닿는 칸 바로 옆 (2칸 안)', () => {
-    const reach = reachableFrom(spots, { x: spawn.tileX, y: spawn.tileY });
-    expect(reach.length).toBeGreaterThan(500);
-    for (const [id, s] of Object.entries(RESIDENT_SCHEDULES))
-      for (const [period, at] of Object.entries(s)) {
-        const spot = nearestSpot(reach, at)!;
+  it('모든 자리가 등장 칸 바로 옆(2칸 안)이고 걸어서 닿음', () => {
+    for (const [id, sc] of Object.entries(RESIDENT_SCHEDULES))
+      for (const [period, at] of Object.entries(sc)) {
+        const spot = nearestSpot(spots, at)!;
         expect(
           Math.abs(spot.x - at.x) + Math.abs(spot.y - at.y),
           `${id} ${period}`,
         ).toBeLessThanOrEqual(2);
+        expect(walkable.has(`${spot.x},${spot.y}`), `${id} ${period} 닿음`).toBe(true);
       }
+  });
+
+  it('모든 맵의 등장 칸(반짝이는 자리·땅 파기·큰 나무·동물)은 처음 위치에서 걸어서 닿음', () => {
+    for (const id of MAP_IDS) {
+      const w = walkableTiles(id);
+      const stuck = spawnSpots(id).filter((p) => !w.has(`${p.x},${p.y}`));
+      expect(stuck, id).toEqual([]);
+    }
   });
 
   it('한 칸씩 다가가서 결국 도착, 막힌 칸은 피해 감', () => {
