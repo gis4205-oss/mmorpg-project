@@ -244,6 +244,12 @@ import {
   crittersOn,
   feed,
   wanderStep,
+  WANDER_RADIUS,
+  residentAnchor,
+  nearestSpot,
+  reachableFrom,
+  distanceField,
+  stepToward,
   DIG_ENERGY,
   DIG_XP,
   rollDig,
@@ -627,6 +633,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     private critterHomes = new Map<string, { x: number; y: number }>();
     /** 동물이 설 수 있는 칸 (spawnSpots, 처음 쓸 때 만듦) */
     private walkable: Set<string> | null = null;
+    /** 주민 일과 자리 → 실제 칸, 그 칸까지 걸음 수 (자리마다 한 번만 계산) */
+    private anchorSpots = new Map<string, { x: number; y: number }>();
+    private reachable: { x: number; y: number }[] | null = null;
+    private fields = new Map<string, Map<string, number>>();
     /** 큰 나무 등: 남은 체력(소수), 친 캐릭터, 오늘 쓰러졌는지 */
     private giant: { id: string; hp: number; hitBy: Set<string>; down: boolean } | null = null;
 
@@ -3270,9 +3280,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       return true;
     }
 
-    /** 친해지기 동물 하나 (item = 동물 id) */
+    /** 친해지기 동물 하나 (item = 동물 id). 주민은 지금 시간대의 일과 자리에서 시작 */
     private spawnCritter(critterId: string, kind: 'critter' | 'resident' = 'critter') {
-      const spot = pickSpot(mapId, this.spawnTaken(), ctx.rand);
+      const spot =
+        (kind === 'resident' && this.residentTarget(critterId)) ||
+        pickSpot(mapId, this.spawnTaken(), ctx.rand);
       if (!spot) return;
       const s = new Spawn();
       s.kind = kind;
@@ -3286,22 +3298,58 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.critterHomes.set(id, spot);
     }
 
-    /** 동물이 한 칸씩 돌아다님 (처음 자리 근처, 지나갈 수 있는 칸만) */
+    /** 주민이 지금 가야 할 칸 (일과 자리에 가장 가까운 지나갈 수 있는 칸) */
+    private residentTarget(residentId: string): { x: number; y: number } | undefined {
+      const anchor = residentAnchor(residentId, clock.time().hour, this.state.weather as Weather);
+      if (!anchor) return undefined;
+      const k = `${anchor.x},${anchor.y}`;
+      let spot = this.anchorSpots.get(k);
+      if (!spot) {
+        // 시작 지점에서 걸어서 닿는 칸 중에서만 (울타리 안 같은 갇힌 곳에 서 있지 않게)
+        const sp = mapInfo(mapId).spawn;
+        this.reachable ??= reachableFrom(spawnSpots(mapId), { x: sp.tileX, y: sp.tileY });
+        spot = nearestSpot(this.reachable, anchor);
+        if (!spot) return undefined;
+        this.anchorSpots.set(k, spot);
+      }
+      return spot;
+    }
+
+    /** 이 칸까지 걸음 수 (자리마다 한 번만 계산) */
+    private fieldTo(target: { x: number; y: number }, ok: ReadonlySet<string>) {
+      const k = `${target.x},${target.y}`;
+      let f = this.fields.get(k);
+      if (!f) this.fields.set(k, (f = distanceField(ok, target)));
+      return f;
+    }
+
+    /**
+     * 동물이 한 칸씩 돌아다님 (처음 자리 근처, 지나갈 수 있는 칸만).
+     * 주민은 일과 자리가 멀면 그쪽으로 한 칸씩 걸어가고(1초에 한 칸), 가까우면 그 자리 근처를 돌아다님
+     */
     private wanderCritters() {
       const ok = (this.walkable ??= new Set(spawnSpots(mapId).map((p) => `${p.x},${p.y}`)));
-      for (const [id, home] of this.critterHomes) {
+      for (const [id, start] of this.critterHomes) {
         const s = this.state.spawns.get(id);
         if (!s) continue;
         const taken = new Set<string>();
         this.state.spawns.forEach((o, oid) => {
           if (oid !== id) taken.add(`${o.x},${o.y}`);
         });
-        const next = wanderStep(
-          { x: s.x, y: s.y },
-          home,
-          ctx.rand,
-          (x, y) => !ok.has(`${x},${y}`) || taken.has(`${x},${y}`),
-        );
+        const blocked = (x: number, y: number) => !ok.has(`${x},${y}`) || taken.has(`${x},${y}`);
+        let home = start;
+        const target = s.kind === 'resident' ? this.residentTarget(s.item) : undefined;
+        if (target) {
+          home = target;
+          if (Math.abs(s.x - target.x) + Math.abs(s.y - target.y) > WANDER_RADIUS) {
+            // 걸어갈 때는 벽만 피함 (다른 주민·반짝이는 자리가 길목에 있어도 지나감, 멈춰 버리지 않게)
+            const next = stepToward({ x: s.x, y: s.y }, this.fieldTo(target, ok), () => false);
+            s.x = next.x;
+            s.y = next.y;
+            continue;
+          }
+        }
+        const next = wanderStep({ x: s.x, y: s.y }, home, ctx.rand, blocked);
         if (next.x !== s.x || next.y !== s.y) {
           s.x = next.x;
           s.y = next.y;

@@ -4,6 +4,11 @@ import { Client, type Room } from '@colyseus/sdk';
 import {
   MESSAGE,
   RESIDENTS,
+  RESIDENT_SCHEDULES,
+  WANDER_RADIUS,
+  nearestSpot,
+  reachableFrom,
+  spawnSpots,
   TALK_POINTS,
   countItem,
   emptyBag,
@@ -28,9 +33,11 @@ const solip = RESIDENTS[0]!;
 describe('주민과 친해지기', () => {
   let t: Awaited<ReturnType<typeof bootTestServer>>;
 
+  const clock = new WorldClock(Date.now() - 60 * 5000);
+
   beforeAll(async () => {
     t = await bootTestServer(PORT, {
-      clock: new WorldClock(Date.now() - 60 * 5000),
+      clock,
       saveIntervalMs: 60_000,
       rand: () => 0.99, // 주민이 돌아다니지 않게
     });
@@ -119,5 +126,52 @@ describe('주민과 친해지기', () => {
       const eco = await t.store.loadEconomy(u.character.id);
       expect(eco.residents?.[solip.id]?.gifted).toBe(1);
     });
+  });
+
+  it('하루 일과: 시간대가 바뀌면 그 자리로 한 칸씩 걸어가서 근처에 머묾', async () => {
+    const u = await t.makeUser('rs-sched');
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const room: Room = await sdk.joinOrCreate('town', {});
+    room.onMessage('*', () => {});
+    const server = t.colyseus.getRoomById(room.roomId) as unknown as {
+      wanderCritters(): void;
+      state: MapState;
+    };
+    const reach = reachableFrom(spawnSpots('town'), { x: town.spawn.tileX, y: town.spawn.tileY });
+    const bori = () => {
+      let at: { x: number; y: number } | undefined;
+      server.state.spawns.forEach((s) => {
+        if (s.kind === 'resident' && s.item === 'bori') at = { x: s.x, y: s.y };
+      });
+      return at!;
+    };
+    const walkTo = (anchor: { x: number; y: number }) => {
+      const target = nearestSpot(reach, anchor)!;
+      const dist = () => Math.abs(bori().x - target.x) + Math.abs(bori().y - target.y);
+      let steps = 0;
+      while (dist() > WANDER_RADIUS && steps < 300) {
+        const before = bori();
+        server.wanderCritters();
+        const after = bori();
+        // 멀 때는 한 번에 한 칸씩만
+        expect(Math.abs(after.x - before.x) + Math.abs(after.y - before.y)).toBeLessThanOrEqual(1);
+        steps++;
+      }
+      return { dist: dist(), steps };
+    };
+    clock.setWeather('sunny');
+    clock.setTime(12, 0); // 낮: 장터
+    const day = walkTo(RESIDENT_SCHEDULES.bori!.day);
+    expect(day.dist).toBeLessThanOrEqual(WANDER_RADIUS);
+    clock.setTime(18, 0); // 저녁: 게시판
+    const evening = walkTo(RESIDENT_SCHEDULES.bori!.evening);
+    expect(evening.dist).toBeLessThanOrEqual(WANDER_RADIUS);
+    expect(evening.steps).toBeGreaterThan(5); // 장터에서 게시판까지 실제로 걸어감
+    // 도착하면 그 근처에만 (rand 0.99라 제자리)
+    const here = bori();
+    for (let i = 0; i < 10; i++) server.wanderCritters();
+    expect(bori()).toEqual(here);
+    await room.leave();
   });
 });
