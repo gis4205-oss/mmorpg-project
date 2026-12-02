@@ -1,0 +1,44 @@
+/* 주민 고르기 대화: 화면 아래 가운데 (툴바 위), 대답 단추 셋 */
+.rchat {
+  position: fixed;
+  left: 50%;
+  bottom: 140px;
+  transform: translateX(-50%);
+  z-index: 6;
+  width: min(420px, calc(100vw - 32px));
+  padding: 10px 12px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--bevel), var(--drop);
+  border: 2px solid var(--ink);
+  font-family: var(--ui-font);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rchat strong {
+  font-size: 13px;
+}
+
+.rchat button {
+  text-align: left;
+  padding: 6px 8px;
+  background: var(--paper-hi);
+  color: var(--ink);
+  border: 2px solid var(--ink-soft);
+  box-shadow: var(--btn-bevel);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.rchat button:hover,
+.rchat button:focus-visible {
+  background: var(--accent);
+}
+
+.rchat small {
+  color: var(--muted);
+  font-size: 11px;
+}

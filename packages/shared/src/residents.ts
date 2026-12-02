@@ -186,6 +186,8 @@ export const residentOfKind = (kind: RequestKind) => RESIDENTS.find((r) => r.req
 export const TALK_POINTS = 10;
 export const REQUEST_POINTS = 25;
 export const POINTS_PER_HEART = 100;
+/** 고르기 대화가 열리는 하트 (residentTalk.ts) */
+export const CHAT_HEARTS: readonly number[] = [2, 4];
 export const RESIDENT_MAX_HEARTS = 5;
 const MAX_POINTS = POINTS_PER_HEART * RESIDENT_MAX_HEARTS;
 
@@ -195,6 +197,8 @@ export interface ResidentBond {
   talkDay: number;
   /** 선물을 받은 하트 수 */
   gifted: number;
+  /** 끝낸 고르기 대화 (하트 2·4, residentTalk.ts). 없으면 아직 */
+  chats?: number[];
 }
 
 export type ResidentBonds = Record<string, ResidentBond>;
@@ -239,10 +243,14 @@ export function cleanResidentBonds(raw: unknown): ResidentBonds {
     const o = v as Partial<ResidentBond>;
     const int = (x: unknown, d: number) => (typeof x === 'number' && Number.isInteger(x) ? x : d);
     const points = Math.max(0, Math.min(MAX_POINTS, int(o.points, 0)));
+    const chats = Array.isArray(o.chats)
+      ? [...new Set(o.chats.filter((h): h is number => CHAT_HEARTS.includes(h as number)))]
+      : [];
     out[id] = {
       points,
       talkDay: int(o.talkDay, -1),
       gifted: Math.max(0, Math.min(residentHearts(points), int(o.gifted, 0))),
+      ...(chats.length ? { chats } : {}),
     };
   }
   return out;

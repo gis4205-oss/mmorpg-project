@@ -41,7 +41,7 @@ export const REQUESTERS: Record<RequestKind, string> = {
   food: '식당 주인 모락',
 };
 
-const SKILL_OF: Record<RequestKind, Skill> = {
+export const SKILL_OF: Record<RequestKind, Skill> = {
   forage: 'foraging',
   fish: 'fishing',
   crop: 'farming',
