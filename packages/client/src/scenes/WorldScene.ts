@@ -2049,6 +2049,10 @@ export class WorldScene extends Phaser.Scene {
         ? Math.max(base, Math.min(base * 1.5, cam.width / this.info.widthPx))
         : base,
     );
+    // 이미 만든 월드 글자(이름·말풍선 등)도 새 배율에 맞춰 다시 그림 (처음 만들 때는 배율이 1일 수 있음)
+    const res = textResolution(cam.zoom);
+    for (const o of this.children.list)
+      if (o instanceof Phaser.GameObjects.Text && o.style.resolution !== res) o.setResolution(res);
     // 화면보다 작은 맵(집 안)은 가운데에: 경계를 화면 크기만큼 넓힘
     const W = this.info.widthPx;
     const H = this.info.heightPx;

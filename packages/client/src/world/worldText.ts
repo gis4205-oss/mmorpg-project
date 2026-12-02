@@ -16,7 +16,10 @@ export const WORLD_TEXT = {
 /** 외곽선 두께 (월드 px). 두꺼우면 한글 획 사이가 메워져 뭉쳐 보임 */
 export const WORLD_STROKE = 2;
 
-/** 글자 그림 해상도 (월드 px 1칸을 몇 픽셀로 그릴지). 화면 배율보다 넉넉히 (최소 4) */
+/**
+ * 글자 그림 해상도 (월드 px 1칸을 몇 픽셀로 그릴지) = 화면 배율 (올림).
+ * 캔버스는 CSS px 크기라 이보다 크게 그리면 메모리만 더 쓰고(2배면 4배), pixelArt(가까운 점) 축소로 획이 들쭉날쭉해짐
+ */
 export function textResolution(zoom: number): number {
-  return Math.max(zoom, 2) * 2;
+  return Math.max(1, Math.ceil(zoom - 1e-6));
 }
