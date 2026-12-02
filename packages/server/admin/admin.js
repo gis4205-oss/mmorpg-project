@@ -433,7 +433,7 @@ function sparkRow(label, values, unit) {
     { class: 'stat spark-row' },
     el('span', { class: 'muted' }, label),
     svg,
-    el('span', {}, `${now}${unit}`, el('span', { class: 'muted small' }, ` (최대 ${max}${unit})`)),
+    el('span', { title: `최근 1시간 최대 ${max}${unit}` }, `${now}${unit}`),
   );
 }
 
@@ -975,7 +975,7 @@ function characterMoreSections(m) {
     stat('옷장', `${m.wardrobe}벌`),
     stat(
       '오늘 부탁',
-      m.requests
+      m.requests && m.requests.day >= 0
         ? `${m.requests.done}/${m.requests.total} (게임 날짜 ${m.requests.day})`
         : '아직 없음',
     ),
