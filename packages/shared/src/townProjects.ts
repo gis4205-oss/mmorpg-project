@@ -1,6 +1,9 @@
 // 마을 의뢰 (공동 목표) 규칙. 서버가 판정하고 클라이언트는 게시판 표시에 같은 함수를 씀
 import data from '../data/town_projects.json' with { type: 'json' };
+import { cropsForSeason } from './data/crops.ts';
+import type { Season } from './gameClock.ts';
 import { itemById, type ItemDef } from './items.ts';
+import { seasonOfDay } from './weather.ts';
 
 export interface ProjectGoal {
   /** 이 아이템만 */
@@ -56,7 +59,9 @@ export function goalAccepts(goal: ProjectGoal, item: ItemDef | undefined): boole
 
 /** 목표를 채울 수 있는 아이템이 게임에 있는지 */
 export const goalAvailable = (goal: ProjectGoal) =>
-  goal.itemId ? !!itemById(goal.itemId) : goal.kind === 'crop' || goal.kind === 'fish';
+  goal.itemId
+    ? !!itemById(goal.itemId)
+    : goal.kind === 'crop' || goal.kind === 'fish' || goal.kind === 'food';
 
 /** 진행 상황: 의뢰 id → 목표별 모인 양 */
 export type ProjectProgress = Record<string, number[]>;
@@ -114,4 +119,77 @@ export function scaleProjects(defs: readonly TownProjectDef[], scale: number): T
     ...d,
     goals: d.goals.map((g) => ({ ...g, amount: Math.max(1, Math.round(g.amount * scale)) })),
   }));
+}
+
+// ── 이번 주 마을 목표 (고정 의뢰 4개를 다 끝낸 뒤, 게임 7일마다 새로) ──
+
+/** 한 주 = 게임 7일 (계절 28일 = 4주, 계절 첫날이 주의 첫날) */
+export const WEEK_DAYS = 7;
+export const WEEKLY_PREFIX = 'week-';
+export const weekOfDay = (absoluteDay: number) => Math.floor(absoluteDay / WEEK_DAYS);
+/** 이번 주가 끝날 때까지 남은 날 (오늘 포함, 1~7) */
+export const weekDaysLeft = (absoluteDay: number) => WEEK_DAYS - (absoluteDay % WEEK_DAYS);
+/** "week-12" → 12 (주간 목표가 아니면 null) */
+export function weeklyWeek(id: string): number | null {
+  if (!id.startsWith(WEEKLY_PREFIX)) return null;
+  const n = Number(id.slice(WEEKLY_PREFIX.length));
+  return Number.isInteger(n) && n >= 0 ? n : null;
+}
+
+const WEEKLY_THEME: Record<Season, { name: string; description: string }> = {
+  spring: {
+    name: '봄맞이 마을 잔치',
+    description: '광장에서 봄맞이 잔치를 열어요. 이번 주 안에 함께 모아요!',
+  },
+  summer: {
+    name: '여름 물놀이 축제 준비',
+    description: '해변 물놀이 축제를 준비해요. 이번 주 안에 함께 모아요!',
+  },
+  autumn: {
+    name: '가을 추수 감사 창고',
+    description: '마을 창고를 가을걷이로 채워요. 이번 주 안에 함께 모아요!',
+  },
+  winter: {
+    name: '겨울나기 양식 모으기',
+    description: '긴 겨울을 함께 나도록 양식을 모아요. 이번 주 안에 함께 모아요!',
+  },
+};
+
+/** 두 번째 목표 (주마다 돌아가며) */
+const WEEKLY_EXTRA: readonly ProjectGoal[] = [
+  { itemId: 'wood', label: '나무', amount: 300 },
+  { itemId: 'stone', label: '돌', amount: 250 },
+  { kind: 'fish', label: '생선 (아무 종류)', amount: 80 },
+  { itemId: 'copper_ore', label: '구리 광석', amount: 120 },
+  { kind: 'food', label: '요리 (아무거나)', amount: 60 },
+  { itemId: 'clam', label: '조개', amount: 120 },
+];
+
+/** 주 번호로 정해지는 값 (같은 주면 누구에게나 같은 목표) */
+const weekHash = (week: number, salt: number) =>
+  ((Math.imul(week + 1, 0x9e3779b1) ^ salt) >>> 0) % 997;
+
+/**
+ * 이 주의 마을 목표: 그 계절 작물 하나(값이 쌀수록 많이) + 돌아가며 하나.
+ * 해금은 없고, 기여 보상(판매가 120%)과 달성 감사 선물은 고정 의뢰와 같음
+ */
+export function weeklyProject(week: number, scale = 1): TownProjectDef {
+  const season = seasonOfDay(week * WEEK_DAYS);
+  const crops = cropsForSeason(season).filter((c) => !c.rare);
+  const crop = crops[weekHash(week, 0x51) % crops.length]!;
+  const cropAmount = Math.min(200, Math.max(60, Math.round(4000 / crop.sellPrice / 10) * 10));
+  const extra = WEEKLY_EXTRA[weekHash(week, 0xa7) % WEEKLY_EXTRA.length]!;
+  const theme = WEEKLY_THEME[season];
+  const scaled = (n: number) => Math.max(1, Math.round(n * scale));
+  return {
+    id: `${WEEKLY_PREFIX}${week}`,
+    name: `이번 주 목표: ${theme.name}`,
+    description: theme.description,
+    unlock: '',
+    unlockText: '기여한 모두에게 감사 선물 편지가 가요.',
+    goals: [
+      { itemId: crop.id, label: crop.name, amount: scaled(cropAmount) },
+      { ...extra, amount: scaled(extra.amount) },
+    ],
+  };
 }

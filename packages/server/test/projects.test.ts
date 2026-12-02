@@ -9,6 +9,9 @@ import {
   emptyInventory,
   isWeekend,
   scaleProjects,
+  weekDaysLeft,
+  weekOfDay,
+  weeklyProject,
   tileCenter,
   type Inventory,
   type InventoryMessage,
@@ -275,5 +278,56 @@ describe('마을 의뢰', () => {
     expect(lastNotice(shop)).toContain('팔지 않는');
     expect(shop.gold).toBe(2000);
     await shop.room.leave();
+  });
+
+  it('고정 의뢰를 다 끝내면 이번 주 목표: 기여·달성·감사 선물, 다음 주엔 새 목표', async () => {
+    for (const id of ['bridge', 'flowers', 'lighthouse']) await t.board.forceComplete(id);
+    const day = clock.today();
+    const week = weeklyProject(weekOfDay(day), SCALE);
+    // 둘째 목표가 종류(생선·요리)면 그 종류의 아무것으로
+    const extraItem =
+      week.goals[1]!.itemId ??
+      ({ fish: 'crucian', food: 'baked_potato' } as Record<string, string>)[week.goals[1]!.kind!]!;
+    const s = await join(
+      await user(AT_BOARD, [
+        [week.goals[0]!.itemId!, week.goals[0]!.amount],
+        [extraItem, week.goals[1]!.amount + 1],
+      ]),
+    );
+    expect(s.board?.activeId).toBe(week.id);
+    expect(s.board?.weekDaysLeft).toBe(weekDaysLeft(day));
+    expect(s.board?.projects.at(-1)?.name).toBe(week.name);
+
+    await contribute(s, week.goals[0]!.itemId!, week.goals[0]!.amount);
+    await contribute(s, extraItem, week.goals[1]!.amount);
+    await vi.waitFor(() =>
+      expect(s.notices.some((x) => x.kind === 'town' && x.text.includes(week.name))).toBe(true),
+    );
+    expect(s.board?.activeId).toBeUndefined();
+    expect(s.board?.projects.at(-1)?.completed).toBe(true);
+    await vi.waitFor(async () => {
+      const mail = await t.store.listMail(s.user.character.id);
+      expect(mail.some((m) => m.text.includes(week.name) && m.gold === 300)).toBe(true);
+    });
+    // 이번 주는 더 받지 않음
+    await contribute(s, extraItem, 1);
+    expect(lastNotice(s)).toContain('다음 주');
+    await s.room.leave();
+
+    // 다음 주 첫날: 새 목표
+    clock.addDays(weekDaysLeft(day));
+    const next = weeklyProject(weekOfDay(clock.today()), SCALE);
+    expect(next.id).not.toBe(week.id);
+    expect(t.board.view('nobody').activeId).toBe(next.id);
+    // 서버를 다시 켜도 지난주 달성 기록은 그대로
+    const restarted = new TownBoard(
+      t.store,
+      new SocialHub(t.store),
+      scaleProjects(TOWN_PROJECTS, SCALE),
+      { today: () => clock.today(), scale: SCALE },
+    );
+    await restarted.ready;
+    expect(restarted.view('nobody').activeId).toBe(next.id);
+    expect(restarted.defOf(week.id)?.name).toBe(week.name);
   });
 });

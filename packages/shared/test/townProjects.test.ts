@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  WEEK_DAYS,
+  cropById,
+  goalAccepts,
+  seasonOfDay,
+  weekDaysLeft,
+  weekOfDay,
+  weeklyProject,
+  weeklyWeek,
   projectThanksGold,
   projectThanksList,
   TOWN_PROJECTS,
@@ -15,6 +23,35 @@ import {
 const market = TOWN_PROJECTS[0]!;
 
 describe('마을 의뢰', () => {
+  it('이번 주 목표: 같은 주면 같은 목표, 그 계절 작물 + 하나, 기한 7일', () => {
+    expect(weeklyProject(30)).toEqual(weeklyProject(30));
+    for (let w = 0; w < 32; w++) {
+      const p = weeklyProject(w);
+      const season = seasonOfDay(w * WEEK_DAYS);
+      expect(p.id).toBe(`week-${w}`);
+      expect(weeklyWeek(p.id)).toBe(w);
+      expect(p.goals).toHaveLength(2);
+      expect(cropById(p.goals[0]!.itemId!)?.season, `${w}`).toBe(season);
+      expect(p.goals[0]!.amount).toBeGreaterThanOrEqual(60);
+      expect(p.goals[0]!.amount).toBeLessThanOrEqual(200);
+      for (const g of p.goals) expect(goalAvailable(g), g.label).toBe(true);
+      expect(p.unlock).toBe('');
+    }
+    // 주마다 바뀜
+    expect(
+      new Set(Array.from({ length: 8 }, (_, w) => JSON.stringify(weeklyProject(w).goals))).size,
+    ).toBeGreaterThan(3);
+    expect(weeklyProject(5, 0.01).goals.every((g) => g.amount >= 1 && g.amount <= 2)).toBe(true);
+    expect(weeklyWeek('market')).toBeNull();
+    expect(weeklyWeek('week-x')).toBeNull();
+    expect([0, 3, 6, 7].map(weekDaysLeft)).toEqual([7, 4, 1, 7]);
+    expect(weekOfDay(13)).toBe(1);
+    // 요리 아무거나 목표는 요리를 받음
+    expect(goalAccepts({ kind: 'food', label: '요리', amount: 1 }, itemById('baked_potato'))).toBe(
+      true,
+    );
+  });
+
   it('달성 감사 선물: 많이 낸 순서(같으면 이름순), 1·2·3등 300·200·150G, 그 밖 100G', () => {
     const list = projectThanksList([
       { name: '나', amount: 3 },

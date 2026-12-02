@@ -140,7 +140,20 @@ export class BoardPanel {
     }
     const active = d.projects.find((p) => p.id === d.activeId);
     if (active) r.append(this.activeSection(active, d));
+    else if (d.weekDaysLeft)
+      r.append(
+        note(
+          `이번 주 마을 목표를 이뤘어요! 모두 고마워요. ${d.weekDaysLeft}일 뒤(다음 주 첫날)에 새 목표가 열려요.`,
+        ),
+      );
     else r.append(note('모든 마을 의뢰를 끝냈어요. 모두 고마워요!'));
+    // 이번 주 목표: 남은 날
+    if (active && d.weekDaysLeft)
+      r.append(
+        note(
+          `고정 의뢰를 모두 끝낸 마을에는 게임 7일마다 새 목표가 열려요. 이번 주는 ${d.weekDaysLeft}일 남았어요 (못 채우면 그냥 넘어가요).`,
+        ),
+      );
 
     const done = d.projects.filter((p) => p.completed);
     if (done.length > 0) {
