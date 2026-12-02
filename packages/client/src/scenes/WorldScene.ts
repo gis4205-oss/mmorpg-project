@@ -10,6 +10,7 @@ import {
   isWallDecor,
   type SleepMessage,
   type DecorTurnMessage,
+  type BreakfastMessage,
   type GuestReplyMessage,
   type DecorPushMessage,
   canTurn,
@@ -695,8 +696,14 @@ export class WorldScene extends Phaser.Scene {
     room.onMessage(MESSAGE.chest, (m: ChestMessage) => this.chest.set(m));
     room.onMessage(MESSAGE.sleep, () => this.sleepFade());
     // 든든한 아침: 머리 위로 글자가 떠오름
-    room.onMessage(MESSAGE.breakfast, () => {
-      floatText(this, this.sprite.x, this.sprite.y, '든든한 아침!', '#ffe38a');
+    room.onMessage(MESSAGE.breakfast, (m: BreakfastMessage) => {
+      floatText(
+        this,
+        this.sprite.x,
+        this.sprite.y,
+        m.weatherMatch ? '날씨 딱 맞는 아침!' : '든든한 아침!',
+        '#ffe38a',
+      );
       audio.play('harvest');
     });
     room.onMessage(MESSAGE.mail, (m: MailMessage) => {

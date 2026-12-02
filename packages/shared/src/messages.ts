@@ -387,6 +387,8 @@ export interface DecorPushMessage {
 export interface BreakfastMessage {
   /** 먹은 뒤 기력 */
   energy: number;
+  /** 날씨에 맞는 요리였는지 (날씨 덤) */
+  weatherMatch: boolean;
 }
 
 export interface SleptMessage {

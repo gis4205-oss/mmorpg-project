@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   BREAKFAST_BONUS,
   OVERFULL_MAX,
+  WEATHER_BONUS,
+  WARM_DISHES,
+  COOL_DISHES,
+  breakfastMood,
+  suitsWeather,
+  morningNotice,
   SLEEP_BONUS,
   breakfastEnergy,
   isBreakfast,
@@ -36,8 +42,27 @@ describe('든든한 아침', () => {
     expect(MORNING_NOTICE).toContain('든든한 아침');
   });
 
-  it('음식 + 덤, 최대치 위로 잠 덤과 합쳐 OVERFULL_MAX까지', () => {
-    expect(OVERFULL_MAX).toBe(SLEEP_BONUS + BREAKFAST_BONUS);
+  it('날씨에 맞는 아침: 비·바람·겨울엔 따뜻한 국물, 여름 맑은 날엔 시원한 것', () => {
+    expect(breakfastMood('rain', 'spring')).toBe('warm');
+    expect(breakfastMood('wind', 'autumn')).toBe('warm');
+    expect(breakfastMood('sunny', 'winter')).toBe('warm');
+    expect(breakfastMood('sunny', 'summer')).toBe('cool');
+    expect(breakfastMood('sunny', 'spring')).toBeNull();
+    expect(suitsWeather('seaweed_soup', 'rain', 'spring')).toBe(true);
+    expect(suitsWeather('berry_juice', 'rain', 'spring')).toBe(false);
+    expect(suitsWeather('berry_juice', 'sunny', 'summer')).toBe(true);
+    expect(suitsWeather('baked_potato', 'sunny', 'spring')).toBe(false);
+    // 날씨 요리는 모두 실제 요리
+    for (const id of [...WARM_DISHES, ...COOL_DISHES]) expect(isDish(id), id).toBe(true);
+    expect(morningNotice('sunny', 'spring')).toBe(MORNING_NOTICE);
+    expect(morningNotice('rain', 'spring')).toContain('따뜻한 국물');
+    expect(morningNotice('sunny', 'summer')).toContain('시원한');
+  });
+
+  it('음식 + 덤, 최대치 위로 잠 덤과 합쳐 (날씨 덤까지 OVERFULL_MAX)', () => {
+    expect(OVERFULL_MAX).toBe(SLEEP_BONUS + BREAKFAST_BONUS + WEATHER_BONUS);
+    expect(breakfastEnergy(150, 150, 30, true)).toBe(200);
+    expect(breakfastEnergy(50, 150, 30, true)).toBe(50 + 30 + BREAKFAST_BONUS + WEATHER_BONUS);
     expect(breakfastEnergy(50, 150, 30)).toBe(50 + 30 + BREAKFAST_BONUS);
     expect(breakfastEnergy(150, 150, 30)).toBe(190);
     // 자고 일어나 +20인 상태에서도 아침 덤만큼 더
