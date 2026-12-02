@@ -370,9 +370,9 @@ export const Player = schema(
     look: t.uint8(),
     /** 입은 옷 (encodeOutfit 문자열, shared/src/outfit.ts) */
     outfit: t.string(),
-    /** 발 위치 (px) */
-    x: t.number(),
-    y: t.number(),
+    /** 발 위치 (px). float32로 보냄 (float64 9바이트 → 5바이트, 오차 0.001px 아래라 예측 보정에 걸리지 않음) */
+    x: t.float32(),
+    y: t.float32(),
     facing: t.string(),
     moving: t.boolean(),
     /** 서버가 마지막으로 처리한 이동 입력 번호 (클라이언트 예측 보정용) */
