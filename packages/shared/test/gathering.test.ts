@@ -36,7 +36,8 @@ describe('숙련도', () => {
   });
 
   it('레벨 보상: 농사 Lv5 수확 2배, 채집 Lv3 깊은숲 판매가 +10%', () => {
-    expect(harvestDoubleChance(699)).toBe(0);
+    expect(harvestDoubleChance(449)).toBe(0);
+    expect(harvestDoubleChance(699)).toBe(0.03); // Lv4
     expect(harvestDoubleChance(700)).toBe(0.05);
     const xp = { ...emptySkills(), foraging: 250 };
     expect(sellPriceFor('moss_bloom', 60, xp)).toBe(66);
