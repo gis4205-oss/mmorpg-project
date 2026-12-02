@@ -116,6 +116,9 @@ import {
   breakfastEnergy,
   isBreakfast,
   morningNotice,
+  sortBag,
+  type UnshipMessage,
+  type DiscardMessage,
   titleOf,
   isSeasonStart,
   seasonNotice,
@@ -756,6 +759,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onLive(MESSAGE.outfitWear, (client, msg: unknown) => this.handleOutfitWear(client, msg));
       this.onLive(MESSAGE.sell, (client, msg: unknown) => this.handleSell(client, msg, 'sell'));
       this.onLive(MESSAGE.ship, (client, msg: unknown) => this.handleSell(client, msg, 'ship'));
+      this.onLive(MESSAGE.unship, (client, msg: unknown) => this.handleUnship(client, msg));
+      this.onLive(MESSAGE.discard, (client, msg: unknown) => this.handleDiscard(client, msg));
+      this.onLive(MESSAGE.sortBag, (client) => this.handleSortBag(client));
       // 소셜
       this.onLive(MESSAGE.chat, (client, msg: unknown) => this.handleChat(client, msg));
       this.onLive(MESSAGE.emote, (client, msg: unknown) => this.handleEmote(client, msg));
@@ -1786,6 +1792,61 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     }
 
     /** 팔기(잡화점, 바로 골드) 또는 출하(출하함, 다음 날 06:00 정산) */
+    /** 출하함에 넣은 것을 아침 6시 전에 되찾기 (통째로, 가방에 자리가 있어야) */
+    private handleUnship(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<UnshipMessage>;
+      if (!sim || !isReq(m.req) || !Number.isInteger(m.index)) return;
+      if (this.seen(sim, m.req)) return;
+      if (!this.near(client, 'shipping_bin'))
+        return this.notice(client, '출하함 가까이에서 꺼낼 수 있어요.', 'error');
+      const entry = sim.eco.shipping[m.index!];
+      if (!entry) return;
+      const r = addItem(sim.eco.inventory, entry.itemId, entry.quantity);
+      if (!r.ok) return this.notice(client, '가방에 자리가 없어요.', 'error');
+      sim.eco.inventory = r.inventory;
+      sim.eco.shipping = sim.eco.shipping.filter((_, i) => i !== m.index);
+      void this.queueEconomySave(sim, []);
+      this.sendUpdate(sim, { slots: r.changed, shipping: true });
+      this.notice(
+        client,
+        `${itemById(entry.itemId)?.name ?? entry.itemId} ${entry.quantity}개를 출하함에서 꺼냈어요.`,
+        'info',
+      );
+    }
+
+    /** 가방 칸 버리기 (귀속 물건은 안 됨). 되돌릴 수 없어서 화면에서 한 번 더 물어봄 */
+    private handleDiscard(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<DiscardMessage>;
+      if (!sim || !isReq(m.req) || !isSlotIndex(m.slot) || !isQty(m.quantity)) return;
+      if (this.seen(sim, m.req)) return;
+      const item = itemById(sim.eco.inventory[m.slot]?.itemId);
+      if (!item) return;
+      if (item.bound) return this.notice(client, `${item.name}은(는) 버릴 수 없어요.`, 'error');
+      const removed = removeAt(sim.eco.inventory, m.slot, m.quantity);
+      if (!removed.ok) return this.notice(client, '개수가 모자라요.', 'error');
+      sim.eco.inventory = removed.inventory;
+      void this.queueEconomySave(sim, []);
+      this.sendUpdate(sim, { slots: [m.slot] });
+      this.notice(client, `${item.name} ${m.quantity}개를 버렸어요.`, 'info');
+    }
+
+    /** 가방 정리: 툴바는 그대로, 같은 물건 모으고 종류 순으로 */
+    private handleSortBag(client: Client) {
+      const sim = this.sims.get(client.sessionId);
+      if (!sim) return;
+      const before = sim.eco.inventory;
+      const after = sortBag(before);
+      const changed = after.flatMap((s, i) =>
+        s?.itemId === before[i]?.itemId && s?.quantity === before[i]?.quantity ? [] : [i],
+      );
+      if (changed.length === 0) return;
+      sim.eco.inventory = after;
+      void this.queueEconomySave(sim, []);
+      this.sendUpdate(sim, { slots: changed });
+    }
+
     private handleSell(client: Client, msg: unknown, mode: 'sell' | 'ship') {
       const sim = this.sims.get(client.sessionId);
       const m = (msg ?? {}) as Partial<SellMessage>;

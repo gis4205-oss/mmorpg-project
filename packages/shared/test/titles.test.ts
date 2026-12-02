@@ -11,6 +11,9 @@ import {
   itemById,
   skillGauge,
   titleOf,
+  sortBag,
+  emptyInventory,
+  TOOLBAR_SIZE,
 } from '../src/index.ts';
 
 const at = (level: number) => LEVEL_XP[level - 1]!;
@@ -36,5 +39,27 @@ describe('숙련도 보상', () => {
       expect(LEVEL_REWARDS[s]?.[8], s).toBeTruthy();
       expect(LEVEL_REWARDS[s]?.[10], s).toContain(SKILL_TITLES[s]);
     }
+  });
+});
+
+describe('가방 정리', () => {
+  it('툴바는 그대로, 같은 물건은 모으고(묶음 최대까지) 종류 순, 빈 칸은 뒤로', () => {
+    const inv = emptyInventory();
+    inv[0] = { itemId: 'hoe', quantity: 1 };
+    inv[12] = { itemId: 'baked_potato', quantity: 2 };
+    inv[15] = { itemId: 'wood', quantity: 90 };
+    inv[18] = { itemId: 'wood', quantity: 30 };
+    inv[20] = { itemId: 'potato_seed', quantity: 5 };
+    inv[22] = { itemId: 'baked_potato', quantity: 1 };
+    const out = sortBag(inv);
+    expect(out[0]).toEqual({ itemId: 'hoe', quantity: 1 });
+    expect(out.slice(TOOLBAR_SIZE, TOOLBAR_SIZE + 4)).toEqual([
+      { itemId: 'potato_seed', quantity: 5 },
+      { itemId: 'wood', quantity: 99 },
+      { itemId: 'wood', quantity: 21 },
+      { itemId: 'baked_potato', quantity: 3 },
+    ]);
+    expect(out.slice(TOOLBAR_SIZE + 4).every((s) => s === null)).toBe(true);
+    expect(out).toHaveLength(inv.length);
   });
 });

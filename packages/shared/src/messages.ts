@@ -35,6 +35,12 @@ export const MESSAGE = {
   sell: 'sell',
   /** 클라이언트 → 서버: 출하함에 넣기 (ShipMessage) */
   ship: 'ship',
+  /** C→S: 출하함에 넣은 것 되찾기 (UnshipMessage, 아침 6시 전까지) */
+  unship: 'unship',
+  /** C→S: 가방 칸 버리기 (DiscardMessage) */
+  discard: 'discard',
+  /** C→S: 가방 정리 (내용 없음, 툴바 칸은 그대로) */
+  sortBag: 'sortBag',
   /** 서버 → 클라이언트: 내 인벤토리 전체. 클라이언트가 같은 이름으로 요청하면 다시 보냄. InventoryMessage */
   inventory: 'inventory',
   /** 서버 → 클라이언트: 바뀐 칸·골드만. InventoryUpdateMessage */
@@ -240,6 +246,18 @@ export type ShipMessage = SellMessage;
 
 export interface ShippingEntry {
   itemId: string;
+  quantity: number;
+}
+
+export interface UnshipMessage {
+  req: string;
+  /** 출하함 목록의 몇 번째 */
+  index: number;
+}
+
+export interface DiscardMessage {
+  req: string;
+  slot: number;
   quantity: number;
 }
 

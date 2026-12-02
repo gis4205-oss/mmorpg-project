@@ -60,6 +60,8 @@ export interface TradeActions {
   buy(itemId: string, quantity: number, merchant: boolean): void;
   sell(slot: number, quantity: number): void;
   ship(slot: number, quantity: number): void;
+  /** 출하함 목록 index번째를 되찾기 */
+  unship(index: number): void;
   upgrade(from: string): void;
   expand(): void;
   /** 가방 특수 의뢰에 이 아이템을 가진 만큼 내기 */
@@ -320,7 +322,7 @@ export class TradePanel {
       r.append(section('출하함 안'));
       if (this.inv.shipping.length === 0) r.append(empty('비어 있어요.'));
       let total = 0;
-      for (const e of this.inv.shipping) {
+      this.inv.shipping.forEach((e, index) => {
         const def = itemById(e.itemId);
         total += (def?.sellPrice ?? 0) * e.quantity;
         r.append(
@@ -328,10 +330,11 @@ export class TradePanel {
             e.itemId,
             `${def?.name ?? e.itemId} ×${e.quantity}`,
             `${(def?.sellPrice ?? 0) * e.quantity}G`,
-            [],
+            // 아침 6시 전에는 다시 꺼낼 수 있음
+            [button('꺼내기', () => this.actions.unship(index))],
           ),
         );
-      }
+      });
       if (total > 0) r.append(empty(`내일 아침 받을 골드: ${total}G`));
     }
   }

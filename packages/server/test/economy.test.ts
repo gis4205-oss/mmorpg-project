@@ -4,6 +4,8 @@ import {
   INVENTORY_SIZE,
   MESSAGE,
   START_GOLD,
+  TOOLBAR_SIZE,
+  countItem,
   addItem,
   emptyInventory,
   tileCenter,
@@ -253,6 +255,42 @@ describe('인벤토리·상점·출하함', () => {
     await vi.waitFor(() => expect(s.gold).toBe(START_GOLD + 105));
     expect(s.shipping).toEqual([]);
     expect(s.notices.some((x) => x.text.includes('출하 정산'))).toBe(true);
+    await s.room.leave();
+    await goldMatchesLog(u.account.id);
+  });
+
+  it('출하함에서 꺼내기 · 가방 버리기(귀속은 안 됨) · 가방 정리', async () => {
+    const u = await newUser(AT_BIN);
+    const s = await join(u, 'farm');
+    const sim = serverSim(s);
+    sim.eco.inventory = addItem(sim.eco.inventory, 'spinach', 3).inventory;
+    sim.eco.inventory = addItem(sim.eco.inventory, 'bag_ticket', 1).inventory;
+    const slotOf = (id: string) => sim.eco.inventory.findIndex((x) => x?.itemId === id);
+    await send(s, MESSAGE.ship, {
+      req: `r${++req}`,
+      slot: slotOf('spinach'),
+      quantity: 3,
+    } satisfies SellMessage);
+    expect(s.shipping).toEqual([{ itemId: 'spinach', quantity: 3 }]);
+    // 아침 6시 전에는 되찾을 수 있음
+    await send(s, MESSAGE.unship, { req: `r${++req}`, index: 0 });
+    expect(s.shipping).toEqual([]);
+    expect(countItem(sim.eco.inventory, 'spinach')).toBe(3);
+    // 버리기: 시금치 2개, 확장권(귀속)은 안 됨
+    await send(s, MESSAGE.discard, { req: `r${++req}`, slot: slotOf('spinach'), quantity: 2 });
+    expect(countItem(sim.eco.inventory, 'spinach')).toBe(1);
+    await send(s, MESSAGE.discard, { req: `r${++req}`, slot: slotOf('bag_ticket'), quantity: 1 });
+    expect(s.notices.at(-1)?.text).toContain('버릴 수 없어요');
+    expect(countItem(sim.eco.inventory, 'bag_ticket')).toBe(1);
+    // 정리: 흩어진 시금치를 모음, 툴바는 그대로, 물건 수는 그대로
+    const bar = sim.eco.inventory.slice(0, TOOLBAR_SIZE);
+    sim.eco.inventory[TOOLBAR_SIZE + 5] = { itemId: 'spinach', quantity: 4 };
+    await send(s, MESSAGE.sortBag, {});
+    expect(sim.eco.inventory.slice(0, TOOLBAR_SIZE)).toEqual(bar);
+    expect(sim.eco.inventory.filter((x) => x?.itemId === 'spinach')).toHaveLength(
+      bar.some((x) => x?.itemId === 'spinach') ? 2 : 1,
+    );
+    expect(countItem(sim.eco.inventory, 'spinach')).toBe(5);
     await s.room.leave();
     await goldMatchesLog(u.account.id);
   });
