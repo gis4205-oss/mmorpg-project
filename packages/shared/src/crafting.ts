@@ -95,11 +95,12 @@ export function craftOnce(recipe: Recipe, inv: Inventory, xp: SkillXp): CraftRes
   };
 }
 
-/** 음식 기력 회복: 요리 Lv5부터 +10% */
+/** 음식 기력 회복: 요리 Lv5 +10%, Lv8 +20%, Lv9 +30% */
 export function foodEnergy(item: ItemDef, cookingXp: number): number {
   const base = item.energy ?? 0;
   const level = levelOf(cookingXp);
-  return level >= 8 ? Math.round(base * 1.2) : level >= 5 ? Math.round(base * 1.1) : base;
+  const bonus = level >= 9 ? 1.3 : level >= 8 ? 1.2 : level >= 5 ? 1.1 : 1;
+  return Math.round(base * bonus);
 }
 
 // ── 도구 업그레이드 ─────────────────────────────────────

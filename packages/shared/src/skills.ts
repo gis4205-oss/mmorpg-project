@@ -35,10 +35,12 @@ export const LEVEL_REWARDS: Partial<Record<Skill, Record<number, string>>> = {
   farming: {
     2: '딸기·수박·호박·브로콜리 같은 고급 씨앗을 잡화점에서 살 수 있어요',
     3: '물뿌리개를 구리 물뿌리개로 업그레이드할 수 있어요',
+    4: '수확할 때 3% 확률로 2개',
     5: '수확할 때 5% 확률로 2개 · 구리 괭이를 철 괭이로 업그레이드할 수 있어요',
     6: '구리 물뿌리개를 철 물뿌리개로 업그레이드할 수 있어요',
     7: '스프링클러를 만들 수 있어요',
     8: '수확할 때 2개 나올 확률 10%',
+    9: '수확할 때 2개 나올 확률 15%',
     10: '칭호 "섬의 농부" (이름 아래에 보여요)',
   },
   foraging: {
@@ -46,20 +48,27 @@ export const LEVEL_REWARDS: Partial<Record<Skill, Record<number, string>>> = {
     3: '깊은숲 채집물(이끼꽃·고목)을 10% 비싸게 팔아요',
     4: '구리 도끼·곡괭이를 철 도끼·곡괭이로 업그레이드할 수 있어요',
     5: '채집할 때 2개 나올 확률 35%',
+    6: '깊은숲 채집물을 20% 비싸게 팔아요',
+    7: '채집할 때 2개 나올 확률 42%',
     8: '채집할 때 2개 나올 확률 50%',
+    9: '채집할 때 2개 나올 확률 60%',
     10: '칭호 "숲의 친구" (이름 아래에 보여요)',
   },
   fishing: {
     2: '낚시 잡기 칸 +5%',
     3: '미끼를 만들 수 있어요 (작업대)',
+    4: '낚시 잡기 칸 +7%',
     5: '낚시 잡기 칸 +10%',
+    6: '낚시 잡기 칸 +12%',
     7: '희귀 물고기 확률 +1%p',
     8: '낚시 잡기 칸 +15%',
+    9: '희귀 물고기 확률 +1%p 더',
     10: '칭호 "바다의 친구" (이름 아래에 보여요)',
   },
   cooking: {
     ...cookingRewards(),
     8: '음식 기력 회복 +20%',
+    9: '음식 기력 회복 +30%',
     10: '칭호 "섬의 요리사" (이름 아래에 보여요)',
   },
 };
@@ -98,17 +107,19 @@ function cookingRewards(): Record<number, string> {
 export const PREMIUM_GROW_DAYS = 7;
 export const PREMIUM_FARMING_LEVEL = 2;
 
-/** 농사 Lv5부터 수확 2배 확률 (Lv8부터 더) */
+/** 수확 2배 확률: 농사 Lv4 3%, Lv5 5%, Lv8 10%, Lv9 15% */
 export const harvestDoubleChance = (farmingXp: number) => {
   const level = levelOf(farmingXp);
-  return level >= 8 ? 0.1 : level >= 5 ? 0.05 : 0;
+  return level >= 9 ? 0.15 : level >= 8 ? 0.1 : level >= 5 ? 0.05 : level >= 4 ? 0.03 : 0;
 };
 
-/** 깊은숲 채집물: 채집 Lv3부터 판매가 +10% */
+/** 깊은숲 채집물: 채집 Lv3부터 판매가 +10%, Lv6부터 +20% */
 export const DEEP_FOREST_ITEMS: readonly string[] = ['moss_bloom', 'old_wood'];
 export function sellPriceFor(itemId: string, base: number, xp: SkillXp): number {
-  if (DEEP_FOREST_ITEMS.includes(itemId) && levelOf(xp.foraging) >= 3)
-    return Math.floor(base * 1.1);
+  if (!DEEP_FOREST_ITEMS.includes(itemId)) return base;
+  const level = levelOf(xp.foraging);
+  if (level >= 6) return Math.floor(base * 1.2);
+  if (level >= 3) return Math.floor(base * 1.1);
   return base;
 }
 

@@ -55,10 +55,10 @@ export function fishAvailable(spot: FishSpot, c: FishConditions): FishDef[] {
   );
 }
 
-/** 희귀 확률: 기본 5% + 레벨마다 0.5%p (Lv1은 0), Lv7부터 +1%p 더 */
+/** 희귀 확률: 기본 5% + 레벨마다 0.5%p (Lv1은 0), Lv7부터 +1%p, Lv9부터 +1%p 더 */
 export function rareChance(fishingXp: number): number {
   const level = levelOf(fishingXp);
-  return 0.05 + 0.005 * (level - 1) + (level >= 7 ? 0.01 : 0);
+  return 0.05 + 0.005 * (level - 1) + (level >= 7 ? 0.01 : 0) + (level >= 9 ? 0.01 : 0);
 }
 
 /** 어떤 물고기가 무는지. 그 등급이 없으면 한 단계 낮은 등급 */
@@ -105,10 +105,15 @@ const FISH_MOVE = 0.8;
 /** 등급별 물고기 움직임 속도 */
 export const FISH_SPEED: Record<FishGrade, number> = { common: 1, fine: 1.6, rare: 2.4 };
 
-/** 낚시 숙련도 게이지 보너스: Lv2 +5%, Lv5 +10%, Lv8 +15% */
+/** 낚시 숙련도 게이지 보너스: Lv2 +5%, Lv4 +7%, Lv5 +10%, Lv6 +12%, Lv8 +15% */
 export function skillGauge(fishingXp: number): number {
   const level = levelOf(fishingXp);
-  return level >= 8 ? 0.15 : level >= 5 ? 0.1 : level >= 2 ? 0.05 : 0;
+  if (level >= 8) return 0.15;
+  if (level >= 6) return 0.12;
+  if (level >= 5) return 0.1;
+  if (level >= 4) return 0.07;
+  if (level >= 2) return 0.05;
+  return 0;
 }
 
 /** 잡기 칸 크기 = 기본 × (1 + 숙련도 + 낚싯대 + 미끼) */

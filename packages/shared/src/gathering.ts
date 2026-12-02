@@ -66,9 +66,11 @@ export interface GatherResult {
   doubled: boolean;
 }
 
-/** 채집 숙련도 보상: Lv2부터 가끔 2배, Lv5부터 더 자주 */
+/** 채집 숙련도 보상: 2개 나올 확률 Lv2 20%, Lv5 35%, Lv7 42%, Lv8 50%, Lv9 60% */
 export function doubleChance(foragingLevel: number): number {
+  if (foragingLevel >= 9) return 0.6;
   if (foragingLevel >= 8) return 0.5;
+  if (foragingLevel >= 7) return 0.42;
   if (foragingLevel >= 5) return 0.35;
   if (foragingLevel >= 2) return 0.2;
   return 0;
