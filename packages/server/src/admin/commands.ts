@@ -79,6 +79,8 @@ export async function runGmCommand(
       return name ? service.info(name) : usage('정보');
     case '기록':
       return service.log(args[0] ? Number(args[0]) || 10 : 10);
+    case '신고목록':
+      return service.reports(args[0] ? Number(args[0]) || 10 : 10);
     case '지급':
     case '회수': {
       if (!name) return usage(def.name);

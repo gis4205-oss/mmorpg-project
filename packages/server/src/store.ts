@@ -228,6 +228,14 @@ export interface ContributionSave {
 }
 
 /** 새 편지 */
+export interface ReportRecord {
+  id: number;
+  reporterName: string;
+  targetName: string;
+  reason: string;
+  createdAt: Date;
+}
+
 export interface MailNew {
   toCharacterId: string;
   fromCharacterId: string;
@@ -322,6 +330,16 @@ export interface Store {
   deleteHouseGuest(ownerId: string, guestId: string): Promise<void>;
   /** 내가(손님) 여러 집 방명록에 남긴 것 전부 */
   listGuestVisits(guestId: string): Promise<GuestVisit[]>;
+  /** 내가 차단한 사람들 */
+  listBlocks(ownerId: string): Promise<{ characterId: string; name: string }[]>;
+  /** 차단하기(on)·풀기 */
+  setBlock(ownerId: string, blockedId: string, on: boolean): Promise<void>;
+  /** owner가 other를 차단했는지 */
+  isBlocked(ownerId: string, otherId: string): Promise<boolean>;
+  /** 신고 남기기 */
+  saveReport(r: { reporterId: string; targetId: string; reason: string }): Promise<void>;
+  /** 최근 신고 (최근 것부터) */
+  listReports(limit: number): Promise<ReportRecord[]>;
   /** 마을 의뢰: 달성 기록과 기여 합계 전부 (서버가 켜질 때) */
   loadTownProjects(): Promise<TownProjectsRecord>;
   /** 기여 한 번 = 기여 합계 + 기여한 사람의 골드·가방 + (달성이면) 달성 기록을 한 트랜잭션으로 */
@@ -775,6 +793,46 @@ export class MemoryStore implements Store {
 
   async deleteHouseGuest(ownerId: string, guestId: string) {
     this.houseGuests.delete(`${ownerId}→${guestId}`);
+  }
+
+  blockPairs = new Set<string>();
+  reports: { id: number; reporterId: string; targetId: string; reason: string; createdAt: Date }[] =
+    [];
+
+  async listBlocks(ownerId: string) {
+    const out: { characterId: string; name: string }[] = [];
+    for (const key of this.blockPairs) {
+      const [owner, blocked] = key.split('→') as [string, string];
+      if (owner === ownerId)
+        out.push({ characterId: blocked, name: this.characters.get(blocked)?.name ?? '?' });
+    }
+    return out;
+  }
+
+  async setBlock(ownerId: string, blockedId: string, on: boolean) {
+    if (on) this.blockPairs.add(`${ownerId}→${blockedId}`);
+    else this.blockPairs.delete(`${ownerId}→${blockedId}`);
+  }
+
+  async isBlocked(ownerId: string, otherId: string) {
+    return this.blockPairs.has(`${ownerId}→${otherId}`);
+  }
+
+  async saveReport(r: { reporterId: string; targetId: string; reason: string }) {
+    this.reports.push({ id: this.reports.length + 1, ...r, createdAt: new Date() });
+  }
+
+  async listReports(limit: number): Promise<ReportRecord[]> {
+    return [...this.reports]
+      .reverse()
+      .slice(0, limit)
+      .map((r) => ({
+        id: r.id,
+        reporterName: this.characters.get(r.reporterId)?.name ?? '?',
+        targetName: this.characters.get(r.targetId)?.name ?? '?',
+        reason: r.reason,
+        createdAt: r.createdAt,
+      }));
   }
 
   async listGuestVisits(guestId: string): Promise<GuestVisit[]> {

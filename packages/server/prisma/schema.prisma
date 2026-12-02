@@ -107,6 +107,12 @@ model Character {
   mail           Mail[]
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
+  /// 내가 차단한 사람 / 나를 차단한 사람
+  blocks         Block[]         @relation("blockOwner")
+  blockedBy      Block[]         @relation("blockTarget")
+  /// 내가 한 신고 / 나에 대한 신고
+  reportsMade    Report[]        @relation("reporter")
+  reportsAgainst Report[]        @relation("reportTarget")
 }
 
 /// 내 농장의 경작한 칸 (경작 안 한 칸은 행이 없음). 계산 규칙은 packages/shared/src/farm.ts
@@ -330,4 +336,30 @@ model ServerState {
   key       String   @id
   value     Json
   updatedAt DateTime @updatedAt
+}
+
+/// 차단: owner는 blocked에게서 귓속말·채팅·편지·방명록·거래·선물을 받지 않음 (packages/shared/src/social.ts)
+model Block {
+  ownerId   String
+  owner     Character @relation("blockOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  blockedId String
+  blocked   Character @relation("blockTarget", fields: [blockedId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+
+  @@id([ownerId, blockedId])
+  @@index([blockedId])
+}
+
+/// 플레이어 신고 (운영자가 /신고목록으로 봄)
+model Report {
+  id         Int       @id @default(autoincrement())
+  reporterId String
+  reporter   Character @relation("reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  targetId   String
+  target     Character @relation("reportTarget", fields: [targetId], references: [id], onDelete: Cascade)
+  /// 사유 (200자까지)
+  reason     String
+  createdAt  DateTime  @default(now())
+
+  @@index([createdAt])
 }

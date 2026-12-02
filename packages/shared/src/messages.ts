@@ -35,6 +35,14 @@ export const MESSAGE = {
   sell: 'sell',
   /** 클라이언트 → 서버: 출하함에 넣기 (ShipMessage) */
   ship: 'ship',
+  /** C→S: 이 사람 차단 (BlockMessage) — 귓속말·채팅·편지·방명록·거래·선물을 받지 않음 */
+  block: 'block',
+  /** C→S: 차단 풀기 (BlockMessage) */
+  unblock: 'unblock',
+  /** 양방향: C→S 차단 목록 요청(내용 없음), S→C BlocksMessage */
+  blocks: 'blocks',
+  /** C→S: 운영자에게 신고 (ReportMessage) */
+  report: 'report',
   /** C→S: 출하함에 넣은 것 되찾기 (UnshipMessage, 아침 6시 전까지) */
   unship: 'unship',
   /** C→S: 가방 칸 버리기 (DiscardMessage) */
@@ -247,6 +255,21 @@ export type ShipMessage = SellMessage;
 export interface ShippingEntry {
   itemId: string;
   quantity: number;
+}
+
+export interface BlockMessage {
+  /** 캐릭터 이름 */
+  name: string;
+}
+
+export interface BlocksMessage {
+  blocked: { characterId: string; name: string }[];
+}
+
+export interface ReportMessage {
+  name: string;
+  /** 사유 (REPORT_REASON_MAX자까지) */
+  reason: string;
 }
 
 export interface UnshipMessage {

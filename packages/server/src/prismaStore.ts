@@ -31,6 +31,7 @@ import {
   type FeedbackEntry,
   type MailNew,
   type MailRecord,
+  type ReportRecord,
   type FeedbackRecord,
   type AdminActionEntry,
   type AdminActionRecord,
@@ -456,6 +457,48 @@ export class PrismaStore implements Store {
 
   async deleteHouseGuest(ownerId: string, guestId: string) {
     await this.db.houseGuest.deleteMany({ where: { ownerId, guestId } });
+  }
+
+  async listBlocks(ownerId: string) {
+    const rows = await this.db.block.findMany({
+      where: { ownerId },
+      include: { blocked: { select: { name: true } } },
+      orderBy: { createdAt: 'asc' },
+    });
+    return rows.map((r) => ({ characterId: r.blockedId, name: r.blocked.name }));
+  }
+
+  async setBlock(ownerId: string, blockedId: string, on: boolean) {
+    if (on)
+      await this.db.block.upsert({
+        where: { ownerId_blockedId: { ownerId, blockedId } },
+        create: { ownerId, blockedId },
+        update: {},
+      });
+    else await this.db.block.deleteMany({ where: { ownerId, blockedId } });
+  }
+
+  async isBlocked(ownerId: string, otherId: string) {
+    return (await this.db.block.count({ where: { ownerId, blockedId: otherId } })) > 0;
+  }
+
+  async saveReport(r: { reporterId: string; targetId: string; reason: string }) {
+    await this.db.report.create({ data: r });
+  }
+
+  async listReports(limit: number): Promise<ReportRecord[]> {
+    const rows = await this.db.report.findMany({
+      orderBy: { id: 'desc' },
+      take: limit,
+      include: { reporter: { select: { name: true } }, target: { select: { name: true } } },
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      reporterName: r.reporter.name,
+      targetName: r.target.name,
+      reason: r.reason,
+      createdAt: r.createdAt,
+    }));
   }
 
   async listGuestVisits(guestId: string): Promise<GuestVisit[]> {

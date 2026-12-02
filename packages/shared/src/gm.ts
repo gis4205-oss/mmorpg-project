@@ -64,6 +64,14 @@ export const GM_COMMANDS: readonly GmCommandDef[] = [
     example: '/기록 20',
   },
   {
+    name: '신고목록',
+    aliases: ['reports'],
+    group: '조회',
+    usage: '/신고목록 [개수]',
+    summary: '플레이어가 보낸 최근 신고 (신고한 사람 → 대상: 사유). 기본 10개',
+    example: '/신고목록 20',
+  },
+  {
     name: '지급',
     aliases: ['give'],
     group: '지급',

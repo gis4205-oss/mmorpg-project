@@ -213,6 +213,17 @@ export class AdminService {
     return ok(lines);
   }
 
+  async reports(limit = 10): Promise<AdminResult> {
+    const rows = await this.deps.store.listReports(Math.min(Math.max(limit, 1), 50));
+    if (rows.length === 0) return ok('신고가 없어요.');
+    return ok(
+      rows.map(
+        (r) =>
+          `#${r.id} ${r.createdAt.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} ${r.reporterName} → ${r.targetName}: ${r.reason}`,
+      ),
+    );
+  }
+
   async log(limit = 10): Promise<AdminResult> {
     const rows = await this.deps.store.listAdminActions(Math.min(Math.max(limit, 1), 50));
     if (rows.length === 0) return ok('운영자 기록이 없어요.');

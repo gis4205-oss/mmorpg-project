@@ -10,6 +10,10 @@ export interface FriendActions {
   visit(friend: FriendInfo, map: 'farm' | 'house'): void;
   /** 내 방명록 글 요청 */
   visits(): void;
+  /** 차단 목록 요청 */
+  blocks(): void;
+  /** 차단 풀기 */
+  unblock(name: string): void;
 }
 
 export class FriendsUI {
@@ -18,6 +22,8 @@ export class FriendsUI {
   /** 친구 목록 / 내 방명록 글 */
   private view: 'friends' | 'visits' = 'friends';
   private visitList: GuestVisit[] | null = null;
+  /** 내가 차단한 사람 */
+  private blocked: { characterId: string; name: string }[] = [];
 
   constructor(private actions: FriendActions) {
     this.root = document.createElement('div');
@@ -35,7 +41,13 @@ export class FriendsUI {
     if (this.open) {
       this.render();
       this.actions.refresh();
+      this.actions.blocks();
     }
+  }
+
+  setBlocks(list: { characterId: string; name: string }[]) {
+    this.blocked = list;
+    if (this.open) this.render();
   }
 
   close() {
@@ -138,6 +150,25 @@ export class FriendsUI {
       else acts.append(btn('삭제', () => this.actions.remove(f.characterId)));
       row.append(name, sub, acts);
       r.append(row);
+    }
+    // 차단한 사람 (풀기)
+    if (this.blocked.length > 0) {
+      const head2 = document.createElement('div');
+      head2.className = 'friends-help';
+      head2.textContent = `차단한 사람 (${this.blocked.length}) — 귓속말·채팅·편지·방명록·거래·선물을 받지 않아요`;
+      r.append(head2);
+      for (const b of this.blocked) {
+        const row = document.createElement('div');
+        row.className = 'friend-row visit-row';
+        const name = document.createElement('div');
+        name.className = 'friend-name';
+        name.textContent = b.name;
+        const acts = document.createElement('div');
+        acts.className = 'friend-actions';
+        acts.append(btn('풀기', () => this.actions.unblock(b.name)));
+        row.append(name, acts);
+        r.append(row);
+      }
     }
   }
 

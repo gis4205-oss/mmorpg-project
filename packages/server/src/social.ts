@@ -22,6 +22,10 @@ export class SocialHub {
   private byAccount = new Map<string, OnlinePlayer>();
   private byCharacter = new Map<string, OnlinePlayer>();
   private pendingNotify = new Map<string, ReturnType<typeof setTimeout>>();
+  /** 접속 중인 사람의 차단 목록 (캐릭터 id → 차단한 캐릭터 id들) */
+  private blockSets = new Map<string, Set<string>>();
+  /** 신고 간격: "신고자→대상" → 마지막 신고 시각 */
+  private lastReport = new Map<string, number>();
 
   constructor(private store: Store) {}
 
@@ -29,6 +33,47 @@ export class SocialHub {
     this.byAccount.set(p.accountId, p);
     this.byCharacter.set(p.characterId, p);
     this.notifyRelated(p.characterId);
+    if (!this.blockSets.has(p.characterId))
+      void this.store
+        .listBlocks(p.characterId)
+        .then((list) => {
+          if (this.byCharacter.has(p.characterId))
+            this.blockSets.set(p.characterId, new Set(list.map((b) => b.characterId)));
+        })
+        .catch((err: unknown) => console.error('[social] 차단 목록 읽기 실패', err));
+  }
+
+  /** owner가 other를 차단했는지 (접속 중인 owner만, 바로 판정) */
+  blocks(ownerId: string, otherId: string): boolean {
+    return this.blockSets.get(ownerId)?.has(otherId) ?? false;
+  }
+
+  /** owner가 other를 차단했는지 (접속하지 않았으면 DB에서) */
+  async blocksAsync(ownerId: string, otherId: string): Promise<boolean> {
+    const set = this.blockSets.get(ownerId);
+    return set ? set.has(otherId) : this.store.isBlocked(ownerId, otherId);
+  }
+
+  async setBlock(ownerId: string, otherId: string, on: boolean) {
+    await this.store.setBlock(ownerId, otherId, on);
+    const set = this.blockSets.get(ownerId) ?? new Set<string>();
+    if (on) set.add(otherId);
+    else set.delete(otherId);
+    if (this.byCharacter.has(ownerId)) this.blockSets.set(ownerId, set);
+  }
+
+  /** 신고 간격 확인 후 기록 (너무 이르면 false) */
+  reportGate(reporterId: string, targetId: string, now: number, gapMs: number): boolean {
+    const key = `${reporterId}→${targetId}`;
+    if (now - (this.lastReport.get(key) ?? -Infinity) < gapMs) return false;
+    this.lastReport.set(key, now);
+    return true;
+  }
+
+  /** 전체 채팅: 보낸 사람을 차단한 사람에게는 보내지 않음 */
+  broadcastFrom(senderId: string, type: string, message: unknown) {
+    for (const p of this.byAccount.values())
+      if (!this.blocks(p.characterId, senderId)) p.send(type, message);
   }
 
   /** 이 접속이 아직 등록된 것일 때만 지움 (맵 이동 중 새 룸이 먼저 등록했을 수 있음) */
@@ -37,6 +82,7 @@ export class SocialHub {
     if (!p || p.sessionId !== sessionId) return;
     this.byAccount.delete(accountId);
     this.byCharacter.delete(p.characterId);
+    this.blockSets.delete(p.characterId);
     this.notifyRelated(p.characterId);
   }
 
