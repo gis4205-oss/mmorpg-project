@@ -11,7 +11,13 @@ import {
   type ToolContext,
 } from '../src/farm.ts';
 import { DAYS_PER_SEASON } from '../src/gameClock.ts';
-import { baseWeather, seasonOfDay, type Weather } from '../src/weather.ts';
+import {
+  baseWeather,
+  isFrozenWater,
+  seasonOfDay,
+  watersCrops,
+  type Weather,
+} from '../src/weather.ts';
 
 const sunny = () => 'sunny' as Weather;
 const empty = (day = 0): FarmTileRecord => ({
@@ -177,5 +183,33 @@ describe('날씨', () => {
     const rain = days.filter((d) => baseWeather(d) === 'rain').length / days.length;
     expect(rain).toBeGreaterThan(0.15);
     expect(rain).toBeLessThan(0.35);
+    // 눈은 겨울에만
+    expect(days.some((d) => baseWeather(d) === 'snow')).toBe(false);
+  });
+
+  it('겨울: 첫날은 첫눈, 눈 오는 날이 대략 4분의 1', () => {
+    for (let y = 0; y < 5; y++) expect(baseWeather(y * 112 + 3 * 28)).toBe('snow');
+    const winter = Array.from({ length: 112 * 10 }, (_, i) => i + 1).filter(
+      (d) => seasonOfDay(d) === 'winter' && d % 28 !== 0,
+    );
+    const snow = winter.filter((d) => baseWeather(d) === 'snow').length / winter.length;
+    expect(snow).toBeGreaterThan(0.15);
+    expect(snow).toBeLessThan(0.35);
+  });
+
+  it('눈도 비처럼 작물에 물을 준 셈, 연못·습지는 얼고 바다·동굴은 안 얼음', () => {
+    expect(watersCrops('snow')).toBe(true);
+    expect(watersCrops('rain')).toBe(true);
+    expect(watersCrops('wind')).toBe(false);
+    expect(isFrozenWater('farm', 'snow')).toBe(true);
+    expect(isFrozenWater('marsh', 'snow')).toBe(true);
+    expect(isFrozenWater('beach', 'snow')).toBe(false);
+    expect(isFrozenWater('cave', 'snow')).toBe(false);
+    expect(isFrozenWater('farm', 'sunny')).toBe(false);
+    // 물을 안 줘도 눈 오는 날에는 자람
+    const t = advanceTile(planted('napa_cabbage', 84), 85, () => 'snow');
+    expect(t.growth).toBe(1);
+    const dry = advanceTile(planted('napa_cabbage', 84), 85, () => 'sunny');
+    expect(dry.growth).toBe(0);
   });
 });

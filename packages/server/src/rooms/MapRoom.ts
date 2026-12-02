@@ -116,6 +116,7 @@ import {
   breakfastEnergy,
   isBreakfast,
   morningNotice,
+  isFrozenWater,
   suitsWeather,
   WEATHER_BONUS,
   wantsMorningNotice,
@@ -1278,6 +1279,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         tile: current,
         tillable: ground === TILE_GID.SOIL || inExpansion(x, y, this.state.farmLevel),
         waterSource: ground === TILE_GID.WATER,
+        frozen: isFrozenWater(mapId, this.state.weather as Weather),
         today: this.state.day,
         season: clock.time().season,
         energy: player.energy,
@@ -3808,6 +3810,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       );
       if (!fish) return this.notice(client, '여기서는 아무것도 물지 않아요.', 'error');
       player.energy -= CAST_ENERGY;
+      // 눈 오는 날 얼어붙은 연못·습지: 얼음낚시
+      if (isFrozenWater(mapId, this.state.weather as Weather))
+        this.notice(client, '얼음 구멍을 뚫고 낚싯줄을 내렸어요.', 'info');
       // 미끼가 있으면 하나 써서 잡기 칸 +5%
       let bait = false;
       if (countItem(sim.eco.inventory, 'bait') > 0) {

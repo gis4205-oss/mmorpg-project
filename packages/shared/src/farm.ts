@@ -2,7 +2,7 @@
 import { cropById, type Crop } from './data/crops.ts';
 import { WALK_SPEED } from './constants.ts';
 import type { Season } from './gameClock.ts';
-import { seasonOfDay, type Weather } from './weather.ts';
+import { seasonOfDay, watersCrops, type Weather } from './weather.ts';
 
 export const ENERGY_MAX = 150;
 export const WATER_CAN_CAPACITY = 40;
@@ -68,17 +68,17 @@ export function isRipe(t: Pick<FarmTileRecord, 'crop' | 'growth' | 'withered'>):
   return !!crop && !t.withered && t.growth >= crop.growDays;
 }
 
-/** 오늘 물을 먹었는지 (직접 줬거나 비) */
+/** 오늘 물을 먹었는지 (직접 줬거나 비·눈) */
 export const isWatered = (
   t: FarmTileRecord,
   today: number,
   weather: WeatherFn,
   sprinkled = false,
-) => sprinkled || t.wateredDay === today || weather(today) === 'rain';
+) => sprinkled || t.wateredDay === today || watersCrops(weather(today));
 
 /**
  * 06:00에 날이 바뀔 때마다 한 번씩 적용 (접속하지 않은 동안 지난 날도 한꺼번에 계산).
- * - 전날 물을 먹었으면(직접 또는 비) 1일 성장. 안 먹었으면 그대로 (죽지 않음)
+ * - 전날 물을 먹었으면(직접 또는 비·눈) 1일 성장. 안 먹었으면 그대로 (죽지 않음)
  * - 새 계절에 맞지 않는 작물은 시든 덩굴이 됨
  */
 export function advanceTile(
@@ -93,7 +93,7 @@ export function advanceTile(
   for (let d = t.day; d < today; d++) {
     const crop = cropById(next.crop);
     if (!crop || next.withered) continue;
-    const watered = sprinkled || next.wateredDay === d || weather(d) === 'rain';
+    const watered = sprinkled || next.wateredDay === d || watersCrops(weather(d));
     if (watered && next.growth < crop.growDays) next.growth++;
     if (seasonOfDay(d + 1) !== crop.season) next.withered = true;
   }
@@ -123,6 +123,8 @@ export interface ToolContext {
   tillable: boolean;
   /** 물을 뜰 수 있는 칸인지 (연못·우물) */
   waterSource: boolean;
+  /** 물이 얼었음 (눈 오는 날 연못·습지): 얼음을 깨서 채움 */
+  frozen?: boolean;
   today: number;
   season: Season;
   energy: number;
@@ -192,7 +194,7 @@ export function useToolOn(ctx: ToolContext): ToolResult {
           tile: undefined,
           energyCost: 0,
           waterAfter: ctx.capacity ?? WATER_CAN_CAPACITY,
-          message: '물을 가득 채웠어요.',
+          message: ctx.frozen ? '얼음을 깨서 물을 가득 채웠어요.' : '물을 가득 채웠어요.',
         };
       }
       if (!tile) return fail('갈아 둔 땅에 물을 주세요.');

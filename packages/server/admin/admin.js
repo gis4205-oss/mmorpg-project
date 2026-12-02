@@ -52,6 +52,7 @@ const WEATHER_OPTIONS = [
   ['맑음', 'sunny'],
   ['비', 'rain'],
   ['바람', 'wind'],
+  ['눈', 'snow'],
 ];
 
 const $ = (id) => document.getElementById(id);

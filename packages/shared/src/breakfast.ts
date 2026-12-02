@@ -40,7 +40,8 @@ export const COOL_DISHES: readonly string[] = [
 
 /** 오늘 어울리는 아침: 따뜻한 것 / 시원한 것 / 아무거나 (null) */
 export function breakfastMood(weather: Weather, season: Season): 'warm' | 'cool' | null {
-  if (weather === 'rain' || weather === 'wind' || season === 'winter') return 'warm';
+  if (weather === 'rain' || weather === 'wind' || weather === 'snow' || season === 'winter')
+    return 'warm';
   if (season === 'summer' && weather === 'sunny') return 'cool';
   return null;
 }
@@ -70,13 +71,15 @@ function morningBase(weather: Weather, season: Season): string {
   const mood = breakfastMood(weather, season);
   if (!mood) return MORNING_NOTICE;
   const why =
-    weather === 'rain'
-      ? '비가 와서'
-      : weather === 'wind'
-        ? '바람이 불어서'
-        : season === 'winter'
-          ? '추운 겨울이라'
-          : '더운 여름날이라';
+    weather === 'snow'
+      ? '눈이 와서'
+      : weather === 'rain'
+        ? '비가 와서'
+        : weather === 'wind'
+          ? '바람이 불어서'
+          : season === 'winter'
+            ? '추운 겨울이라'
+            : '더운 여름날이라';
   const what = mood === 'warm' ? '따뜻한 국물 요리' : '시원한 주스·샐러드';
   return `${MORNING_NOTICE}. 오늘은 ${why} ${what}면 +${WEATHER_BONUS} 더!`;
 }
