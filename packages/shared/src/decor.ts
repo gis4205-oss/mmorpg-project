@@ -4,6 +4,7 @@ import { MAP_IDS, TILE_SIZE } from './constants.ts';
 import { addItem, itemById, type Inventory } from './items.ts';
 import { arrivalTile, mapInfo, tileBlocked, type CollisionGrid } from './world/collision.ts';
 import { tileKey } from './farm.ts';
+import { cleanChat, filterBadWords } from './social.ts';
 
 export const DECOR_KINDS = [
   'fence',
@@ -236,6 +237,14 @@ export function decorDistance(
 
 /** 보관 상자 칸 수 */
 export const CHEST_SIZE = 36;
+/** 상자 이름표 길이 */
+export const CHEST_LABEL_MAX = 8;
+
+/** 상자 이름표 정리: 한 줄, 금칙어 가림, 길이 제한 (빈 글 = 이름표 떼기) */
+export function cleanChestLabel(text: unknown): string {
+  if (typeof text !== 'string') return '';
+  return filterBadWords(cleanChat(text.slice(0, CHEST_LABEL_MAX * 2))).slice(0, CHEST_LABEL_MAX);
+}
 /** 농장에 놓을 수 있는 꾸미기 수 (DB·화면 부담 상한) */
 export const DECOR_MAX = 400;
 
@@ -249,6 +258,8 @@ export interface DecorRecord {
   /** 돌린 방향 (DECOR_TURNS, 없으면 0) */
   rot?: number;
   items?: Inventory;
+  /** 상자 이름표 (없으면 빈 글) */
+  label?: string;
 }
 
 export const emptyChest = (): Inventory => Array.from({ length: CHEST_SIZE }, () => null);

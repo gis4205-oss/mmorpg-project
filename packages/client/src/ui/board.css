@@ -228,6 +228,16 @@
   margin-bottom: 6px;
 }
 
+/* 상자 이름표 칸 */
+.chest-label {
+  margin-bottom: 6px;
+}
+
+.chest-label input {
+  flex: 1;
+  min-width: 0;
+}
+
 /* 주인 답글: 들여 쓰고 흐린 색 */
 .guestbook-reply {
   margin-left: 10px;

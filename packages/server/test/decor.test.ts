@@ -219,13 +219,19 @@ describe('꾸미기·보관 상자', () => {
     expect(state(s).decor.get('22,16')?.kind).toBe('chest');
     s.room.send(MESSAGE.chestMove, { x: 22, y: 16, dir: 'put', slot: slotOf(s, 'wood') });
     await wait();
+    // 이름표를 붙이면 상자 창과 모두의 화면에 보이고, 밀어도 따라감
+    s.room.send(MESSAGE.chestLabel, { x: 22, y: 16, text: '  나무 상자 ' });
+    await wait();
+    expect(s.chests.at(-1)?.label).toBe('나무 상자');
+    expect(state(s).decor.get('22,16')?.label).toBe('나무 상자');
     await push(22, 16, 'up');
     expect(state(s).decor.get('22,15')?.kind).toBe('chest');
+    expect(state(s).decor.get('22,15')?.label).toBe('나무 상자');
     await s.room.leave();
     await wait(300);
     const saved = await t.store.loadEconomy(u.character.id);
     const chest = saved.decor.find((d) => d.kind === 'chest')!;
-    expect([chest.x, chest.y]).toEqual([22, 15]);
+    expect([chest.x, chest.y, chest.label]).toEqual([22, 15, '나무 상자']);
     expect(countItem(chest.items!, 'wood')).toBe(5);
   });
 
@@ -263,6 +269,11 @@ describe('꾸미기·보관 상자', () => {
     await wait();
     expect(lastNotice(g)).toContain('주인만');
     expect(g.chests).toHaveLength(0);
+    // 친구는 이름표도 못 붙임
+    room.send(MESSAGE.chestLabel, { x: 17, y: 12, text: '내 거' });
+    await wait();
+    expect(lastNotice(g)).toContain('주인만');
+    expect(state(g).decor.get('17,12')?.label ?? '').toBe('');
     await room.leave();
     await o.room.leave();
   });

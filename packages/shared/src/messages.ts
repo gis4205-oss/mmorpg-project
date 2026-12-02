@@ -176,6 +176,8 @@ export const MESSAGE = {
   chestOpen: 'chestOpen',
   /** C→S: 가방 칸 ↔ 상자 칸 옮기기 (ChestMoveMessage) */
   chestMove: 'chestMove',
+  /** C→S: 상자 이름표 붙이기 (ChestLabelMessage, 빈 글 = 떼기) */
+  chestLabel: 'chestLabel',
   /** S→C: 상자 내용 (ChestMessage) */
   chest: 'chest',
   /** C→S: 가방 확장권 쓰기 (BagTicketMessage) */
@@ -699,7 +701,15 @@ export interface ChestMessage {
   x: number;
   y: number;
   items: (Slot | null)[];
+  /** 이름표 (없으면 빈 글) */
+  label: string;
   closed?: boolean;
+}
+
+export interface ChestLabelMessage {
+  x: number;
+  y: number;
+  text: string;
 }
 
 export interface BagTicketMessage {

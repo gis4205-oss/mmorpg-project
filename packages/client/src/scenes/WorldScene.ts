@@ -12,6 +12,7 @@ import {
   type DecorTurnMessage,
   type BreakfastMessage,
   type GuestReplyMessage,
+  type ChestLabelMessage,
   type DecorPushMessage,
   canTurn,
   decorLayerAt,
@@ -684,7 +685,7 @@ export class WorldScene extends Phaser.Scene {
     $.onRemove('tiles', (t: FarmTileState) => this.farmView.remove(t.x, t.y));
     $.onAdd('decor', (d: DecorState) => {
       this.decorView.set(d);
-      $.onChange(d, () => this.decorView.turn(d));
+      $.onChange(d, () => this.decorView.update(d));
     });
     $.onRemove('decor', (d: DecorState) => this.decorView.remove(d));
     $.onAdd('spawns', (s: SpawnState, id: string) => {
@@ -922,8 +923,12 @@ export class WorldScene extends Phaser.Scene {
               } satisfies GuestReplyMessage),
           })
         : null;
-    this.chest = new ChestPanel(this.inv, (x, y, dir, slot) =>
-      this.room?.send(MESSAGE.chestMove, { x, y, dir, slot } satisfies ChestMoveMessage),
+    this.chest = new ChestPanel(
+      this.inv,
+      (x, y, dir, slot) =>
+        this.room?.send(MESSAGE.chestMove, { x, y, dir, slot } satisfies ChestMoveMessage),
+      (x, y, text) =>
+        this.room?.send(MESSAGE.chestLabel, { x, y, text } satisfies ChestLabelMessage),
     );
     this.createNodes();
     this.board = new BoardPanel(
