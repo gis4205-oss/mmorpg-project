@@ -1,7 +1,7 @@
 /* 낚시 미니게임 */
 .fish-root {
   position: fixed;
-  right: 24px;
+  right: calc(24px + var(--sa-r));
   top: 50%;
   transform: translateY(-50%);
   z-index: 5;
@@ -88,8 +88,8 @@
 /* 휴대폰: 오른쪽 아래 사용 버튼을 가리지 않게 왼쪽 위로, 눌러도 아무 일 없게 (사용 버튼으로 감음) */
 body.touch .fish-root {
   right: auto;
-  left: 12px;
-  top: 64px;
+  left: calc(12px + var(--sa-l));
+  top: calc(64px + var(--sa-t));
   transform: none;
   pointer-events: none;
 }
@@ -98,7 +98,7 @@ body.touch .fish-root {
 @media (max-height: 520px) {
   body.touch .fish-root {
     left: 50%;
-    top: 8px;
+    top: calc(8px + var(--sa-t));
     transform: translateX(-50%);
     width: 220px;
   }

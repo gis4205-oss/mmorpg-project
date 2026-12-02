@@ -22,6 +22,7 @@ import { Ambience, DARK_MAPS, NO_WEATHER_FX, weatherFx } from '../world/ambience
 import { ambienceFor, audio } from '../audio/engine.ts';
 import { PIXEL_FONT, PIXEL_SIZE } from '../ui/theme.ts';
 import { textSize } from '../ui/textSize.ts';
+import { safeInsets, type Insets } from '../ui/safeArea.ts';
 import { WORLD_FONT } from '../world/worldText.ts';
 import { gameZoom } from '../world/zoom.ts';
 import { isTouchDevice } from '../ui/touch.ts';
@@ -66,6 +67,8 @@ export class HudScene extends Phaser.Scene {
   private fpsSampleAt = 0;
   private toasts: Phaser.GameObjects.Text[] = [];
   private zoom = 1;
+  /** 아이폰 노치·홈 막대 자리 (layout 때 다시 읽음) */
+  private safe: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
   constructor() {
     super('hud');
@@ -271,12 +274,14 @@ export class HudScene extends Phaser.Scene {
     const z = this.zoom;
     const size = this.fontSize();
     const pad = Math.round(size / 2);
+    this.safe = safeInsets();
     this.ambience.layout(width, height, z);
     this.lines
       .setFontFamily(this.fontFamily())
       .setFontSize(size)
       .setPadding(pad, pad / 2, pad, pad / 2)
-      .setPosition(pad, pad);
+      // 아이폰 노치 자리를 피해서
+      .setPosition(pad + this.safe.left, pad + this.safe.top);
     this.weatherIcon.setScale(z);
     this.fps.setFontFamily(this.fontFamily()).setFontSize(size).setOrigin(0, 0);
 
@@ -287,7 +292,7 @@ export class HudScene extends Phaser.Scene {
     const { width, height } = this.scale;
     const size = this.fontSize();
     // 휴대폰은 아래쪽에 툴바·채팅·조작 버튼이 있어서 화면 가운데쯤에
-    let y = isTouchDevice() ? Math.round(height * 0.45) : height - 130;
+    let y = isTouchDevice() ? Math.round(height * 0.45) : height - 130 - this.safe.bottom;
     for (let i = this.toasts.length - 1; i >= 0; i--) {
       const t = this.toasts[i]!;
       t.setFontSize(size)

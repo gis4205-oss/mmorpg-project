@@ -2,7 +2,7 @@
 .rchat {
   position: fixed;
   left: 50%;
-  bottom: 140px;
+  bottom: calc(140px + var(--sa-b));
   transform: translateX(-50%);
   z-index: 6;
   width: min(420px, calc(100vw - 32px));

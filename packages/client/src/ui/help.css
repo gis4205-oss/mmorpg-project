@@ -12,8 +12,8 @@
 
 :root .help-open {
   position: fixed;
-  right: 12px;
-  bottom: 132px;
+  right: calc(12px + var(--sa-r));
+  bottom: calc(132px + var(--sa-b));
   z-index: 5;
   font-family: var(--pixel-font);
   font-size: 15px;
@@ -28,16 +28,16 @@
 /* 좁은 화면: 위쪽 줄 (소리 단추 왼쪽) */
 @media (max-width: 760px) {
   :root body:not(.touch) .help-open {
-    top: 8px;
+    top: calc(8px + var(--sa-t));
     bottom: auto;
-    right: 272px;
+    right: calc(272px + var(--sa-r));
     z-index: 3;
   }
 }
 
 /* 휴대폰: 오른쪽 단추 줄 맨 아래 (소리 다음) */
 :root body.touch .help-open {
-  top: 166px;
+  top: calc(166px + var(--sa-t));
   bottom: auto;
   padding: 4px 8px;
   z-index: 3;

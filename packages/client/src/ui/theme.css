@@ -21,6 +21,12 @@
   --bad: #b3362b;
   --sky: #4f86b8;
 
+  /* 아이폰 노치·홈 막대 자리 (index.html viewport-fit=cover). 다른 기기는 0 */
+  --sa-t: env(safe-area-inset-top, 0px);
+  --sa-r: env(safe-area-inset-right, 0px);
+  --sa-b: env(safe-area-inset-bottom, 0px);
+  --sa-l: env(safe-area-inset-left, 0px);
+
   --ui-font: system-ui, 'Malgun Gothic', sans-serif;
   /* 보통 = Galmuri14(15px 배수), 굵게 = Galmuri11 Bold(12px 배수) — theme.ts */
   --pixel-font: 'MeadowPixel', var(--ui-font);
@@ -197,18 +203,18 @@
 @media (max-width: 760px) {
   :root body:not(.touch) .feedback-open,
   :root body:not(.touch) .game-logout {
-    top: 8px;
+    top: calc(8px + var(--sa-t));
     bottom: auto;
     /* 상점 같은 창(오른쪽 위)이 열리면 그 아래로 */
     z-index: 3;
   }
 
   :root body:not(.touch) .feedback-open {
-    right: 86px;
+    right: calc(86px + var(--sa-r));
   }
 
   :root body:not(.touch) .feedback-panel {
-    top: 44px;
+    top: calc(44px + var(--sa-t));
     bottom: auto;
   }
 }
