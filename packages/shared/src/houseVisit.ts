@@ -56,6 +56,23 @@ export function replyAfter(prev: { note: string; reply: string }, change: { note
   return change.note !== undefined && change.note !== prev.note ? '' : prev.reply;
 }
 
+/** 내가 다른 집 방명록에 남긴 것 하나 (친구 창 "내 방명록 글") */
+export interface GuestVisit {
+  ownerName: string;
+  liked: boolean;
+  note: string;
+  reply: string;
+  at: number;
+}
+
+/** 내 방명록 글: ♥도 한마디도 없는 줄은 빼고, 답글이 달린 것 먼저, 그다음 최근 것부터 */
+export function visitsView<T extends GuestVisit>(visits: T[]): T[] {
+  return visits
+    .filter((v) => v.liked || v.note)
+    .sort((a, b) => Number(!!b.reply) - Number(!!a.reply) || b.at - a.at)
+    .slice(0, GUESTBOOK_SHOW);
+}
+
 /** 받은 ♥ 수 */
 export const countLikes = (entries: { liked: boolean }[]) => entries.filter((e) => e.liked).length;
 

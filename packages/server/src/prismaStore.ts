@@ -12,6 +12,7 @@ import {
   isDecorKind,
   type DecorRecord,
   type GuestbookEntry,
+  type GuestVisit,
   type FarmTileRecord,
 } from '@mmo/shared';
 import type { Db } from './db.ts';
@@ -452,6 +453,20 @@ export class PrismaStore implements Store {
 
   async deleteHouseGuest(ownerId: string, guestId: string) {
     await this.db.houseGuest.deleteMany({ where: { ownerId, guestId } });
+  }
+
+  async listGuestVisits(guestId: string): Promise<GuestVisit[]> {
+    const rows = await this.db.houseGuest.findMany({
+      where: { guestId },
+      include: { owner: { select: { name: true } } },
+    });
+    return rows.map((r) => ({
+      ownerName: r.owner.name,
+      liked: r.liked,
+      note: r.note,
+      reply: r.reply,
+      at: r.updatedAt.getTime(),
+    }));
   }
 
   async loadTownProjects(): Promise<TownProjectsRecord> {

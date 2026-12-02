@@ -1,5 +1,6 @@
-// 친구 창 (HTML, F키): 이름으로 추가, 목록(접속 여부·있는 곳), 귓속말·농장 방문·집 구경·삭제
-import { NAME_MAX_LENGTH, type FriendInfo } from '@mmo/shared';
+// 친구 창 (HTML, F키): 이름으로 추가, 목록(접속 여부·있는 곳), 귓속말·농장 방문·집 구경·삭제.
+// "내 방명록 글": 친구 집 방명록에 남긴 ♥·한마디와 받은 답글
+import { NAME_MAX_LENGTH, type FriendInfo, type GuestVisit } from '@mmo/shared';
 
 export interface FriendActions {
   refresh(): void;
@@ -7,11 +8,16 @@ export interface FriendActions {
   remove(characterId: string): void;
   whisper(name: string): void;
   visit(friend: FriendInfo, map: 'farm' | 'house'): void;
+  /** 내 방명록 글 요청 */
+  visits(): void;
 }
 
 export class FriendsUI {
   private root: HTMLElement;
   private list: FriendInfo[] = [];
+  /** 친구 목록 / 내 방명록 글 */
+  private view: 'friends' | 'visits' = 'friends';
+  private visitList: GuestVisit[] | null = null;
 
   constructor(private actions: FriendActions) {
     this.root = document.createElement('div');
@@ -45,17 +51,37 @@ export class FriendsUI {
     if (this.open) this.render();
   }
 
+  setVisits(visits: GuestVisit[]) {
+    this.visitList = visits;
+    if (this.open) this.render();
+  }
+
   private render() {
     const r = this.root;
     r.replaceChildren();
     const head = document.createElement('div');
     head.className = 'friends-head';
     const title = document.createElement('strong');
-    title.textContent = '친구';
-    head.append(
-      title,
+    title.textContent = this.view === 'friends' ? '친구' : '내 방명록 글';
+    const swap =
+      this.view === 'friends'
+        ? btn('내 방명록 글', () => {
+            this.view = 'visits';
+            this.render();
+            this.actions.visits();
+          })
+        : btn('친구 목록', () => {
+            this.view = 'friends';
+            this.render();
+          });
+    const tools = document.createElement('div');
+    tools.className = 'friends-tools';
+    tools.append(
+      swap,
       btn('닫기 (F)', () => this.close()),
     );
+    head.append(title, tools);
+    if (this.view === 'visits') return r.append(head, ...this.visitRows());
 
     const form = document.createElement('form');
     form.className = 'friends-add';
@@ -114,6 +140,59 @@ export class FriendsUI {
       r.append(row);
     }
   }
+
+  /** 내 방명록 글 목록 (답글 달린 것 먼저) */
+  private visitRows(): HTMLElement[] {
+    const help = document.createElement('div');
+    help.className = 'friends-help';
+    help.textContent = '친구 집 방명록에 남긴 ♥와 한마디, 집 주인이 단 답글이에요.';
+    if (!this.visitList) return [help, empty('불러오는 중…')];
+    if (this.visitList.length === 0)
+      return [help, empty('아직 남긴 글이 없어요. 친구 집을 구경해 보세요!')];
+    return [
+      help,
+      ...this.visitList.map((v) => {
+        const row = document.createElement('div');
+        row.className = 'friend-row visit-row';
+        const name = document.createElement('div');
+        name.className = 'friend-name';
+        name.textContent = `${v.liked ? '♥ ' : ''}${v.ownerName}의 집`;
+        const sub = document.createElement('div');
+        sub.className = 'friend-sub';
+        sub.textContent = ago(v.at);
+        row.append(name, sub);
+        if (v.note) {
+          const t = document.createElement('div');
+          t.className = 'visit-note';
+          t.textContent = v.note;
+          row.append(t);
+        }
+        if (v.reply) {
+          const t = document.createElement('div');
+          t.className = 'visit-reply';
+          t.textContent = `↳ ${v.ownerName}: ${v.reply}`;
+          row.append(t);
+        }
+        return row;
+      }),
+    ];
+  }
+}
+
+function empty(text: string) {
+  const el = document.createElement('div');
+  el.className = 'friends-empty';
+  el.textContent = text;
+  return el;
+}
+
+/** 시간이 지난 정도 ("3일 전") */
+function ago(at: number) {
+  const min = Math.floor((Date.now() - at) / 60_000);
+  if (min < 1) return '방금';
+  if (min < 60) return `${min}분 전`;
+  if (min < 60 * 24) return `${Math.floor(min / 60)}시간 전`;
+  return `${Math.floor(min / (60 * 24))}일 전`;
 }
 
 function btn(text: string, onClick: () => void, type: 'button' | 'submit' = 'button') {

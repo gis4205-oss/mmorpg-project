@@ -10,6 +10,7 @@ import {
   type EmoteMessage,
   type FriendInfo,
   type FriendsMessage,
+  type GuestVisitsMessage,
   type GiftMessage,
   type Slot,
   type TradeClosedMessage,
@@ -66,6 +67,7 @@ export class SocialUI {
         this.friends.close();
         this.host?.visitFarm(f, map);
       },
+      visits: () => this.send(MESSAGE.guestVisits),
     });
     this.exchange = new ExchangeUI({
       offer: (o: TradeOffer) => this.send(MESSAGE.tradeOffer, o),
@@ -88,6 +90,9 @@ export class SocialUI {
     });
     room.onMessage(MESSAGE.emote, (m: EmoteMessage) => host.emote(m.session, m.id));
     room.onMessage(MESSAGE.friends, (m: FriendsMessage) => this.friends.set(m.friends));
+    room.onMessage(MESSAGE.guestVisits, (m: GuestVisitsMessage) =>
+      this.friends.setVisits(m.visits),
+    );
     room.onMessage(MESSAGE.tradeInvite, (m: TradeInviteMessage) =>
       this.exchange.showInvite(m.from, m.name),
     );

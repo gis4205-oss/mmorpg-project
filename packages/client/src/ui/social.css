@@ -168,6 +168,26 @@
   border-top: 1px solid var(--paper-lo);
 }
 
+.friends-tools {
+  display: flex;
+  gap: 4px;
+}
+
+/* 내 방명록 글: 남긴 한마디와 주인 답글 (들여 씀). 접속 점은 친구 목록에만 */
+.visit-row .friend-name::before {
+  display: none;
+}
+
+/* 내 방명록 글: 남긴 한마디와 주인 답글 (들여 씀) */
+.visit-note {
+  margin-top: 2px;
+}
+
+.visit-reply {
+  margin: 2px 0 0 10px;
+  color: #6a5a48;
+}
+
 .friend-name {
   font-weight: 700;
 }

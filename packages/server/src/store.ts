@@ -5,6 +5,7 @@ import {
   type BagState,
   type DecorRecord,
   type GuestbookEntry,
+  type GuestVisit,
   emptyInventory,
   emptySkills,
   type FarmTileRecord,
@@ -319,6 +320,8 @@ export interface Store {
   ): Promise<GuestbookEntry>;
   /** 주인이 한 줄 지우기 */
   deleteHouseGuest(ownerId: string, guestId: string): Promise<void>;
+  /** 내가(손님) 여러 집 방명록에 남긴 것 전부 */
+  listGuestVisits(guestId: string): Promise<GuestVisit[]>;
   /** 마을 의뢰: 달성 기록과 기여 합계 전부 (서버가 켜질 때) */
   loadTownProjects(): Promise<TownProjectsRecord>;
   /** 기여 한 번 = 기여 합계 + 기여한 사람의 골드·가방 + (달성이면) 달성 기록을 한 트랜잭션으로 */
@@ -772,6 +775,16 @@ export class MemoryStore implements Store {
 
   async deleteHouseGuest(ownerId: string, guestId: string) {
     this.houseGuests.delete(`${ownerId}→${guestId}`);
+  }
+
+  async listGuestVisits(guestId: string): Promise<GuestVisit[]> {
+    const out: GuestVisit[] = [];
+    for (const [key, g] of this.houseGuests) {
+      const [ownerId, guest] = key.split('→') as [string, string];
+      if (guest !== guestId) continue;
+      out.push({ ownerName: this.characters.get(ownerId)?.name ?? '?', ...g });
+    }
+    return out;
   }
 
   async canVisitFarm(ownerAccountId: string, visitorAccountId: string) {
