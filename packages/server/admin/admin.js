@@ -333,7 +333,16 @@ function renderDashboard(view) {
           stat('켜진 지', upText),
           stat('메모리', `${s.memoryMb}MB`),
           stat('접속', `${s.online.length}명`),
+          stat(
+            'DB',
+            s.db
+              ? `응답 ${s.db.pingMs}ms${s.db.sizeMb !== null ? ` · ${s.db.sizeMb}MB` : ''}`
+              : '확인 못 함',
+          ),
+          stat('켠 뒤 오류', `${s.errors?.count ?? 0}번`),
+          s.errors?.count ? el('p', { class: 'muted small' }, `마지막: ${s.errors.last}`) : '',
         ),
+        healthCard(s.stats ?? []),
         el(
           'div',
           { class: 'card' },
@@ -376,6 +385,54 @@ function renderDashboard(view) {
   };
   load();
   timer = setInterval(load, 10_000);
+}
+
+/** 최근 1시간 상태 그래프 (30초마다 한 점). 아직 모은 게 없으면 안내 */
+function healthCard(samples) {
+  const card = el('div', { class: 'card' }, el('h2', {}, '상태 (최근 1시간)'));
+  if (samples.length < 2) {
+    card.append(
+      el('p', { class: 'muted' }, '서버를 켠 뒤 1분쯤 지나면 그래프가 생겨요 (30초마다).'),
+    );
+    return card;
+  }
+  const rows = [
+    ['CPU', samples.map((x) => x.cpuPct), '%'],
+    ['틱 지연 p99', samples.map((x) => x.lagP99Ms), 'ms'],
+    ['메모리', samples.map((x) => x.rssMb), 'MB'],
+    ['접속', samples.map((x) => x.online), '명'],
+  ];
+  for (const [label, values, unit] of rows) card.append(sparkRow(label, values, unit));
+  return card;
+}
+
+/** 이름 · 작은 선 그래프 · 지금 값(최대) */
+function sparkRow(label, values, unit) {
+  const W = 160;
+  const H = 32;
+  const max = Math.max(1, ...values);
+  const pts = values
+    .map(
+      (v, i) =>
+        `${((i / (values.length - 1)) * W).toFixed(1)},${(H - (v / max) * (H - 2) - 1).toFixed(1)}`,
+    )
+    .join(' ');
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('class', 'spark');
+  svg.setAttribute('aria-hidden', 'true');
+  const line = document.createElementNS(NS, 'polyline');
+  line.setAttribute('points', pts);
+  svg.append(line);
+  const now = values.at(-1);
+  return el(
+    'div',
+    { class: 'stat spark-row' },
+    el('span', { class: 'muted' }, label),
+    svg,
+    el('span', {}, `${now}${unit}`, el('span', { class: 'muted small' }, ` (최대 ${max}${unit})`)),
+  );
 }
 
 function stat(label, value) {

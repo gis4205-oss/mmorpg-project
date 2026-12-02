@@ -3,7 +3,7 @@ import { createGameServer } from './app.ts';
 import { checkDb, createDb } from './db.ts';
 import { PrismaStore } from './prismaStore.ts';
 import { MemoryStore, type Store } from './store.ts';
-import { startStatsLog } from './stats.ts';
+import { countErrors, startStatsSampler } from './stats.ts';
 import { CLOCK_STATE_KEY } from './admin/service.ts';
 
 let dbOk = false;
@@ -68,5 +68,7 @@ console.log(
 );
 
 await server.listen(config.port);
-if (config.statsLogSec > 0) startStatsLog(() => sessions.size, config.statsLogSec);
+// 운영자 대시보드 그래프(최근 1시간)는 늘 모으고, 로그에는 STATS_LOG_SEC마다 (0이면 안 남김)
+startStatsSampler(() => sessions.size, config.statsLogSec);
+countErrors();
 console.log(`[server] listening on ws://localhost:${config.port}`);

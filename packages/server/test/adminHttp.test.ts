@@ -52,9 +52,20 @@ describe('웹 관리 페이지 (/admin, /api/admin)', () => {
     const s = await get('/api/admin/status', gm.adminToken);
     expect(s.status).toBe(200);
     expect(s.headers.get('cache-control')).toBe('no-store');
-    const status = (await s.json()) as { online: unknown[]; gameTime: string; weather: string };
+    const status = (await s.json()) as {
+      online: unknown[];
+      gameTime: string;
+      weather: string;
+      stats: unknown[];
+      db: { pingMs: number; sizeMb: number | null } | null;
+      errors: { count: number };
+    };
     expect(status.online).toEqual([]);
     expect(status.gameTime).toContain('년차');
+    // 상태 그래프(테스트 서버는 모으지 않아 비어 있음), DB 상태, 오류 수
+    expect(Array.isArray(status.stats)).toBe(true);
+    expect(status.db).toEqual({ pingMs: 0, sizeMb: null });
+    expect(typeof status.errors.count).toBe('number');
 
     const list = (await (await get('/api/admin/characters?q=web', gm.adminToken)).json()) as {
       name: string;

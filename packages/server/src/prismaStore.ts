@@ -804,6 +804,14 @@ export class PrismaStore implements Store {
     ]);
   }
 
+  async health() {
+    const t = performance.now();
+    const rows = await this.db.$queryRaw<{ size: bigint }[]>`
+      select pg_database_size(current_database()) as size`;
+    const pingMs = Math.round((performance.now() - t) * 10) / 10;
+    return { pingMs, sizeMb: Math.round(Number(rows[0]?.size ?? 0) / 1024 / 1024) };
+  }
+
   async economySummary(since: Date): Promise<EconomySummary> {
     const [agg, richest, byReason] = await Promise.all([
       this.db.character.aggregate({ _count: true, _sum: { gold: true } }),
