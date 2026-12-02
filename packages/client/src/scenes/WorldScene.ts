@@ -4,6 +4,7 @@ import {
   CLOSE_CODE,
   isMapId,
   isOwnedMap,
+  FREEZING_MAPS,
   isDecorKind,
   type DecorKind,
   isUnderlay,
@@ -132,6 +133,7 @@ import { CollectionPanel } from '../ui/collection.ts';
 import { helpPanel } from '../ui/help.ts';
 import { gameZoom } from '../world/zoom.ts';
 import { FestivalDecor } from '../world/festivalDecor.ts';
+import { WinterView } from '../world/winterView.ts';
 import { SpawnView, type SpawnState } from '../world/spawnView.ts';
 import { audio, type SfxName } from '../audio/engine.ts';
 import { floatText } from '../world/effects.ts';
@@ -306,6 +308,7 @@ export class WorldScene extends Phaser.Scene {
   /** 마을 의뢰 3 "광장 꽃밭 가꾸기" 달성 후 광장 화분 */
   private flowers: Phaser.GameObjects.Image[] = [];
   private festivalDecor: FestivalDecor | null = null;
+  private winterView: WinterView | null = null;
   private spots: {
     mode: TradeMode | 'board' | Station | 'mailbox' | 'guestbook';
     tileX: number;
@@ -377,7 +380,18 @@ export class WorldScene extends Phaser.Scene {
     }
     map.createLayer('ground', tiles)?.setDepth(-3);
     // 풀 가장자리·물가·그림자·물 반짝임 (바닥 위, 장식 아래)
-    drawDressing(this, MAP_DATA[data.map], TILE_SIZE);
+    const sparkles = drawDressing(this, MAP_DATA[data.map], TILE_SIZE);
+    // 눈 오는 날: 지붕·나무·땅의 눈과 얼어붙은 연못 (집 안·동굴은 없음)
+    this.winterView =
+      data.map === 'house' || data.map === 'cave'
+        ? null
+        : new WinterView(
+            this,
+            MAP_DATA[data.map],
+            TILE_SIZE,
+            FREEZING_MAPS.includes(data.map),
+            sparkles,
+          );
     this.staticLights = mapLights(MAP_DATA[data.map], TILE_SIZE);
     // 반짝이는 희귀 채집물·큰 나무 (서버 상태로 그림)
     this.spawnView = new SpawnView(this, data.map);
@@ -715,6 +729,7 @@ export class WorldScene extends Phaser.Scene {
     const onWorld = () => {
       this.registry.set('world', { day: state.day, weather: state.weather } satisfies WorldStatus);
       this.refreshNodes();
+      this.winterView?.show(state.weather === 'snow');
     };
     $.listen('day', onWorld, true);
     $.listen('weather', onWorld, true);
@@ -965,6 +980,7 @@ export class WorldScene extends Phaser.Scene {
       this.wardrobePanel.destroy();
       this.collection.destroy();
       this.festivalDecor?.destroy();
+      this.winterView?.destroy();
       this.fishingUi.destroy();
       this.craft.destroy();
       this.chest.destroy();

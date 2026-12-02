@@ -120,7 +120,8 @@ describe('날씨 읽기', () => {
     expect(parseWeather('맑음')).toBe('sunny');
     expect(parseWeather('바람')).toBe('wind');
     expect(parseWeather('rain')).toBe('rain');
-    expect(parseWeather('눈')).toBeNull();
+    expect(parseWeather('눈')).toBe('snow');
+    expect(parseWeather('우박')).toBeNull();
     expect(parseWeather(undefined)).toBeNull();
   });
 });

@@ -544,8 +544,9 @@ if (cropIds.join() !== CROP_ART.map((c) => c.id).join())
   throw new Error('CROP_ART 순서가 crops.json과 달라요');
 const produce = buildProduceSheet(cropIds);
 
-// ── 화면 아이콘: ui.png (16×16, 8열) 괭이·물뿌리개·씨앗·낫·맑음·비·바람·기력 ──
-const ui = new Pixels(S * 8, S);
+// ── 화면 아이콘: ui.png (16×16, 9열) 괭이·물뿌리개·씨앗·낫·맑음·비·바람·기력·눈 ──
+// 열 수는 shared/src/items.ts ICON_SHEETS.ui.cols와 같아야 함
+const ui = new Pixels(S * 9, S);
 const icon = (col, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -627,6 +628,33 @@ icon(7, (p) => {
     [6, 14, 2],
   ])
     p.rect(x, y, w, 2, '#ffd24a');
+});
+// 눈: 가로·세로·대각선 가지 8개의 눈송이, 가지 끝 갈래는 하늘색
+icon(8, (p) => {
+  const c = '#dfe6ee';
+  const tip = '#a8d8f0';
+  p.rect(8, 2, 1, 13, c);
+  p.rect(2, 8, 13, 1, c);
+  for (let k = 1; k <= 4; k++)
+    for (const [sx, sy] of [
+      [1, 1],
+      [1, -1],
+      [-1, 1],
+      [-1, -1],
+    ])
+      p.set(8 + sx * k, 8 + sy * k, c);
+  for (const [x, y] of [
+    [7, 3],
+    [9, 3],
+    [7, 13],
+    [9, 13],
+    [3, 7],
+    [3, 9],
+    [13, 7],
+    [13, 9],
+  ])
+    p.set(x, y, tip);
+  p.set(8, 8, '#ffffff');
 });
 
 // ── 이모트: emotes.png (16×16, 6열) 손 흔들기·하트·웃음·놀람·슬픔·콧노래. 흰 말풍선 위 그림 ──

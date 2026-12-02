@@ -187,7 +187,7 @@ export const GM_COMMANDS: readonly GmCommandDef[] = [
     name: '날씨',
     aliases: ['weather'],
     group: '월드',
-    usage: '/날씨 맑음|비|바람',
+    usage: '/날씨 맑음|비|바람|눈',
     summary: '오늘 날씨 바꾸기',
     example: '/날씨 비',
   },
@@ -281,7 +281,12 @@ export function formatDuration(ms: number): string {
   return `${min}분`;
 }
 
-const WEATHER_WORDS: Record<string, Weather> = { 맑음: 'sunny', 비: 'rain', 바람: 'wind' };
+const WEATHER_WORDS: Record<string, Weather> = {
+  맑음: 'sunny',
+  비: 'rain',
+  바람: 'wind',
+  눈: 'snow',
+};
 
 /** "비"·"rain" → rain */
 export function parseWeather(token: string | undefined): Weather | null {

@@ -16,7 +16,7 @@ import {
 } from '@mmo/shared';
 import type { NetStatus } from '../network.ts';
 import type { WorldScene, WorldStatus } from './WorldScene.ts';
-import { Ambience, DARK_MAPS, INDOOR_MAPS, precipFor } from '../world/ambience.ts';
+import { Ambience, DARK_MAPS, NO_WEATHER_FX, weatherFx } from '../world/ambience.ts';
 import { audio } from '../audio/engine.ts';
 import { PIXEL_FONT } from '../ui/theme.ts';
 import { gameZoom } from '../world/zoom.ts';
@@ -43,8 +43,8 @@ const STATUS: Record<NetStatus['state'], { text: string; color: string }> = {
   version: { text: '서버 버전이 다릅니다. 새로고침 해 주세요.', color: COLOR.error },
 };
 
-/** ui.png 프레임: 괭이·물뿌리개·씨앗·낫·맑음·비·바람·기력 */
-const UI = { sunny: 4, rain: 5, wind: 6 } as const;
+/** ui.png 프레임: 괭이·물뿌리개·씨앗·낫·맑음·비·바람·기력·눈 */
+const UI: Record<Weather, number> = { sunny: 4, rain: 5, wind: 6, snow: 8 };
 
 /**
  * 화면 위 정보 (확대하지 않은 카메라 → 글자가 선명함).
@@ -115,10 +115,13 @@ export class HudScene extends Phaser.Scene {
         live ? worldScene!.cameras.main : undefined,
         typeof map === 'string' && DARK_MAPS.includes(map),
       );
-      // 동굴·집 안에는 비·눈이 오지 않음
-      const indoor = typeof map === 'string' && INDOOR_MAPS.includes(map);
-      this.ambience.setPrecip(world && !indoor ? precipFor(world.weather, t.season) : null);
-      // 배경음악: 계절·낮밤, 비 오는 소리
+      // 계절·날씨·시각에 맞는 파티클·반딧불·따뜻한 색 (동굴·집 안은 없음)
+      this.ambience.setWeather(
+        world
+          ? weatherFx(t.season, world.weather, t.hour, typeof map === 'string' ? map : undefined)
+          : NO_WEATHER_FX,
+      );
+      // 배경음악: 계절·낮밤, 비 오는 소리 (눈·겨울은 빗소리 없음)
       audio.setScene(t.season, t.hour, world?.weather === 'rain' && t.season !== 'winter');
     }
     const status = STATUS[net?.state ?? 'connecting'];
@@ -158,8 +161,11 @@ export class HudScene extends Phaser.Scene {
         );
       }
     this.lines.setText(parts).setColor(status.color);
-    if (world && world.weather in UI) {
-      this.weatherIcon.setFrame(UI[world.weather as Weather]).setVisible(true);
+    // 모르는 날씨면 이전 아이콘이 남지 않게 숨김
+    const icon = world && Object.hasOwn(UI, world.weather) ? UI[world.weather as Weather] : null;
+    this.weatherIcon.setVisible(icon !== null);
+    if (icon !== null) {
+      this.weatherIcon.setFrame(icon);
       this.weatherIcon.setPosition(this.lines.x + this.lines.width + 4 * this.zoom, this.lines.y);
     }
     this.sampleFps();

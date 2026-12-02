@@ -174,6 +174,20 @@ describe('농장', () => {
     await room.leave();
   });
 
+  it('눈 오는 날 얼어붙은 연못: 얼음을 깨서 물을 채움', async () => {
+    clock.setWeather('snow');
+    const { room } = await enterFarm(NEAR_POND);
+    const notices: string[] = [];
+    room.onMessage(MESSAGE.notice, (m: { text: string }) => notices.push(m.text));
+    const server = t.colyseus.getRoomById(room.roomId)!;
+    (server.state as MapState).players.get(room.sessionId)!.water = 0;
+    await use(room, { tool: 'water', x: 32, y: 22 });
+    expect(me(room).water).toBe(40);
+    await vi.waitFor(() => expect(notices.some((n) => n.includes('얼음을 깨서'))).toBe(true));
+    clock.setWeather('sunny');
+    await room.leave();
+  });
+
   it('계절이 바뀌면 지난 계절 작물은 시든 덩굴, 낫으로 치움', async () => {
     const { room } = await enterFarm();
     // 지금 계절의 작물을 심어야 하므로 계절 첫날로 맞춤

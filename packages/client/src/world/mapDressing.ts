@@ -17,6 +17,9 @@ export const TILE = {
   WALL: 9,
   WINDOW: 10,
   DOOR: 11,
+  ROOF: 12,
+  ROOF_EAVE: 13,
+  TREE_TOP: 14,
   TREE_TRUNK: 15,
   LAMP: 30,
   BUSH: 22,
@@ -33,6 +36,14 @@ export const EDGE = {
   wallShadow: 9,
   sparkleSmall: 10,
   sparkleBig: 11,
+  /** 눈 오는 날 (winterView.ts): 지붕·처마·나무 꼭대기의 눈, 땅의 눈 셋, 얼음 */
+  snowRoof: 12,
+  snowEave: 13,
+  snowTree: 14,
+  snowGroundA: 15,
+  snowGroundB: 16,
+  snowGroundC: 17,
+  ice: 18,
 } as const;
 
 const GRASS = new Set<number>([TILE.GRASS, TILE.GRASS_FLOWERS, TILE.GRASS_TUFT]);
@@ -114,7 +125,11 @@ export function dressMap(map: TiledMap): Dressing {
  * 계산한 꾸밈을 화면에 그림. 조각은 RenderTexture 하나에 한 번만 그려서 가볍게.
  * depth: 바닥 레이어(-3) < 조각(-2) < 반짝임(-1) < 장식 레이어·밭(0 이상)
  */
-export function drawDressing(scene: Phaser.Scene, map: TiledMap, tileSize: number) {
+export function drawDressing(
+  scene: Phaser.Scene,
+  map: TiledMap,
+  tileSize: number,
+): Phaser.GameObjects.Image[] {
   const { pieces, sparkles } = dressMap(map);
   const rt = scene.add
     .renderTexture(0, 0, map.width * tileSize, map.height * tileSize)
@@ -124,6 +139,7 @@ export function drawDressing(scene: Phaser.Scene, map: TiledMap, tileSize: numbe
   for (const p of pieces) rt.batchDrawFrame('edges', p.frame, p.x * tileSize, p.y * tileSize);
   rt.endDraw();
 
+  const images: Phaser.GameObjects.Image[] = [];
   for (const s of sparkles) {
     const img = scene.add
       .image((s.x + 0.5) * tileSize, (s.y + 0.5) * tileSize, 'edges', EDGE.sparkleSmall)
@@ -142,5 +158,7 @@ export function drawDressing(scene: Phaser.Scene, map: TiledMap, tileSize: numbe
       onYoyo: () => img.setFrame(EDGE.sparkleBig),
       onRepeat: () => img.setFrame(EDGE.sparkleSmall),
     });
+    images.push(img);
   }
+  return images;
 }
