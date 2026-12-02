@@ -1,5 +1,5 @@
 // 맵 꾸밈 그림 (edges.png, 16×16 × 8열) — docs/ART_STYLE.md 4·6장
-// 타일 위에 겹쳐 그리는 반투명 조각: 풀 가장자리, 물가, 그림자, 물 반짝임
+// 타일 위에 겹쳐 그리는 반투명 조각: 풀 가장자리, 물가, 그림자, 물 반짝임, 겨울 눈·얼음
 // 칸 순서는 client/src/world/mapDressing.ts의 EDGE와 같아야 함
 import { Pixels, rng } from './pixels.mjs';
 import { C } from './palette.mjs';
@@ -93,10 +93,153 @@ function sparkle(big) {
   return p;
 }
 
+// ── 겨울: 눈·얼음 (지붕·처마·나무 위, 풀밭, 물 칸을 덮음) ──
+// 눈은 흰색 3단계: 기본·그늘(푸른 기)·빛. 얼음은 연한 하늘색 + 흰 금·반짝임
+const SNOW = '#f4f8fc';
+const SNOW_SHADE = '#cfdbe8';
+const SNOW_LIGHT = '#ffffff';
+const ICE = '#bfe0ee';
+const ICE_DARK = '#9fcbe0';
+const ICE_LIGHT = '#e4f4fa';
+
+/** 지붕 칸 위쪽을 덮은 눈 (아래 가장자리는 물결 모양, 그 아래는 투명) */
+function snowRoof() {
+  const p = new Pixels(S, S);
+  const rand = rng(301);
+  // 지붕이 거의 하얗게 덮이고, 아래쪽만 출렁이며 지붕(빨강)이 조금 보임. 옆 칸과 이어지게 부드럽게
+  const holes = new Set(['4,5', '5,5', '11,8', '12,8', '7,10']);
+  for (let x = 0; x < S; x++) {
+    const depth = 11 + Math.round(1 + Math.sin((x / S) * Math.PI * 2) * 1.2 + rand() * 0.6);
+    for (let y = 0; y < depth; y++) {
+      if (holes.has(`${x},${y}`)) continue;
+      p.set(x, y, y === depth - 1 ? SNOW_SHADE : y < 2 && rand() < 0.4 ? SNOW_LIGHT : SNOW);
+    }
+  }
+  return p;
+}
+
+/** 처마 칸: 지붕 끝(10줄 위)을 따라 쌓인 눈 + 아래로 늘어진 고드름·물방울 */
+function snowEave() {
+  const p = new Pixels(S, S);
+  const rand = rng(313);
+  for (let x = 0; x < S; x++) {
+    const top = 7 + (rand() < 0.4 ? 1 : 0);
+    for (let y = top; y <= 10; y++) p.set(x, y, y === 10 ? SNOW_SHADE : SNOW);
+    if (top === 7 && rand() < 0.4) p.set(x, 7, SNOW_LIGHT);
+  }
+  // 고드름: 길이가 조금씩 다름
+  for (const [x, len] of [
+    [2, 2],
+    [6, 3],
+    [9, 1],
+    [13, 2],
+  ]) {
+    for (let i = 0; i < len; i++) p.set(x, 11 + i, i === len - 1 ? '#d8f0f8cc' : ICE_LIGHT);
+  }
+  return p;
+}
+
+/** 나무 윗부분 칸에 둥글게 얹힌 눈 (tiles TREE_TOP: 중심 (8, 10), 반지름 8) */
+function snowTree() {
+  const p = new Pixels(S, S);
+  for (let y = 0; y < S; y++)
+    for (let x = 0; x < S; x++) {
+      const dx = x + 0.5 - 8;
+      const dy = y + 0.5 - 10;
+      if (dx * dx + dy * dy > 7.6 * 7.6) continue;
+      // 위쪽 둥근 모자: 가운데가 두껍고 양옆으로 갈수록 얇아짐
+      const edge = 6 + Math.round(Math.cos((dx / 8) * Math.PI * 0.5) * 2) - (x % 3 === 0 ? 1 : 0);
+      if (y > edge) continue;
+      p.set(x, y, y === edge ? SNOW_SHADE : SNOW);
+    }
+  // 빛 받는 왼쪽 위
+  p.set(5, 4, SNOW_LIGHT);
+  p.set(6, 3, SNOW_LIGHT);
+  p.set(7, 3, SNOW_LIGHT);
+  // 잎 사이에 남은 눈 조금
+  p.set(4, 10, SNOW);
+  p.set(11, 9, SNOW);
+  p.set(9, 12, SNOW_SHADE);
+  return p;
+}
+
 /**
- * edges.png 칸 순서:
+ * 풀밭을 덮은 눈 (대부분 흰색, 군데군데 풀이 보임). seed마다 모양이 다름
+ * 테두리를 넘지 않는 무늬라 옆 칸과 겹쳐도 이음매가 도드라지지 않음
+ */
+function snowGround(seed, holes) {
+  const p = new Pixels(S, S);
+  const rand = rng(seed);
+  p.rect(0, 0, S, S, SNOW);
+  // 풀이 보이는 구멍: 작은 덩어리 몇 개 + 가장자리를 점점이
+  for (let h = 0; h < holes; h++) {
+    const cx = 1 + rand() * 14;
+    const cy = 1 + rand() * 14;
+    const r = 1 + rand() * 1.6;
+    for (let y = Math.floor(cy - r - 1); y <= Math.ceil(cy + r + 1); y++)
+      for (let x = Math.floor(cx - r - 1); x <= Math.ceil(cx + r + 1); x++) {
+        const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
+        if (!p.inside(x, y)) continue;
+        if (d <= r) p.data.fill(0, (y * S + x) * 4, (y * S + x) * 4 + 4);
+        // 구멍 둘레: 바둑판 점무늬로 눈이 옅어짐 + 그늘
+        else if (d <= r + 1 && p.alpha(x, y)) p.set(x, y, (x + y) % 2 ? SNOW_SHADE : SNOW);
+      }
+  }
+  // 흩어진 반짝임·그늘 점
+  for (let i = 0; i < 6; i++) {
+    const x = Math.floor(rand() * S);
+    const y = Math.floor(rand() * S);
+    if (p.alpha(x, y)) p.set(x, y, i % 2 ? SNOW_LIGHT : SNOW_SHADE);
+  }
+  return p;
+}
+
+/** 꽁꽁 언 물 칸 (불투명): 연한 하늘색 + 흰 금 + 반짝임 */
+function iceTile() {
+  const p = new Pixels(S, S);
+  const rand = rng(509);
+  p.rect(0, 0, S, S, ICE);
+  // 결: 옅은 빗금 몇 줄
+  for (let i = 0; i < 5; i++) {
+    const y = Math.floor(rand() * S);
+    const x = Math.floor(rand() * 10);
+    p.rect(x, y, 3 + Math.floor(rand() * 4), 1, i % 2 ? ICE_DARK : ICE_LIGHT);
+  }
+  // 흰 금: 꺾이는 선 두 개
+  const cracks = [
+    [
+      [2, 3],
+      [3, 4],
+      [4, 4],
+      [5, 5],
+      [5, 6],
+      [6, 7],
+    ],
+    [
+      [10, 9],
+      [11, 10],
+      [12, 10],
+      [13, 11],
+      [11, 11],
+      [10, 12],
+    ],
+  ];
+  for (const path of cracks) for (const [x, y] of path) p.set(x, y, SNOW_LIGHT);
+  // 반짝임
+  p.set(12, 3, SNOW_LIGHT);
+  p.set(11, 3, ICE_LIGHT);
+  p.set(13, 3, ICE_LIGHT);
+  p.set(12, 2, ICE_LIGHT);
+  p.set(12, 4, ICE_LIGHT);
+  p.set(4, 12, ICE_LIGHT);
+  return p;
+}
+
+/**
+ * edges.png 칸 순서 (16×16 칸, 8열):
  * 0~3 풀 가장자리 (위·오른쪽·아래·왼쪽 칸이 풀), 4~7 물가 (같은 순서),
- * 8 둥근 그림자, 9 벽 그림자, 10·11 물 반짝임 (작게·크게)
+ * 8 둥근 그림자, 9 벽 그림자, 10·11 물 반짝임 (작게·크게),
+ * 겨울: 12 지붕 눈, 13 처마 눈·고드름, 14 나무 위 눈, 15~17 풀밭 눈 3가지, 18 얼음(물 칸 전체)
  */
 export function buildEdgeSheet() {
   const frames = [];
@@ -105,6 +248,9 @@ export function buildEdgeSheet() {
   for (let t = 0; t < 4; t++) frames.push(rotate(fringe, t));
   for (let t = 0; t < 4; t++) frames.push(rotate(shore, t));
   frames.push(blobShadow(), wallShadow(), sparkle(false), sparkle(true));
+  frames.push(snowRoof(), snowEave(), snowTree());
+  frames.push(snowGround(601, 3), snowGround(617, 4), snowGround(631, 2));
+  frames.push(iceTile());
   const cols = 8;
   const sheet = new Pixels(S * cols, S * Math.ceil(frames.length / cols));
   frames.forEach((f, i) => sheet.blit(f, (i % cols) * S, Math.floor(i / cols) * S));
@@ -115,7 +261,8 @@ export function buildEdgeSheet() {
 
 /**
  * fx.png (8×8 칸, 8열): 날씨 파티클. 칸 순서는 client/src/world/ambience.ts의 FX와 같아야 함
- * 0 빗방울, 1 눈송이, 2 꽃잎(봄), 3 잎(여름), 4 낙엽(가을)
+ * 0 빗방울, 1 눈송이, 2 꽃잎(봄), 3 잎(여름), 4 낙엽(가을),
+ * 5 반딧불(여름 밤, 더하기 혼합), 6 작은 눈발(겨울 바람). 7은 비어 있음
  */
 export function buildFxSheet() {
   const F = 8;
@@ -156,6 +303,27 @@ export function buildFxSheet() {
   };
   at(3, leafArt('#6aae5c', '#93c47d', '#3b713c'));
   at(4, leafArt('#e08a3a', '#f2b06a', '#a85a28'));
+  at(5, (p) => {
+    // 2×2 연두빛 노랑 점 + 옅은 테두리 (더하기 혼합이라 어두운 화면에서 빛나 보임)
+    p.rect(3, 3, 2, 2, '#e8ff7a');
+    p.set(3, 3, '#fbffc8');
+    for (const [x, y] of [
+      [3, 2],
+      [4, 2],
+      [2, 3],
+      [2, 4],
+      [5, 3],
+      [5, 4],
+      [3, 5],
+      [4, 5],
+    ])
+      p.set(x, y, '#b8e04a55');
+  });
+  at(6, (p) => {
+    // 바람에 날리는 작은 눈발: 1~2px
+    p.rect(3, 3, 2, 1, '#ffffff');
+    p.set(4, 4, '#e6f2ffcc');
+  });
   return sheet;
 }
 

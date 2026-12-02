@@ -4,7 +4,15 @@ import type Phaser from 'phaser';
 import type { Season, Weather } from '@mmo/shared';
 
 /** fx.png 칸 (scripts/lib/mapArt.mjs의 buildFxSheet 순서) */
-export const FX = { rain: 0, snow: 1, petal: 2, leaf: 3, fallLeaf: 4 } as const;
+export const FX = {
+  rain: 0,
+  snow: 1,
+  petal: 2,
+  leaf: 3,
+  fallLeaf: 4,
+  firefly: 5,
+  flurry: 6,
+} as const;
 
 /** 하루 중 색이 바뀌는 지점: [시각(시), 색, 진하기]. 사이는 고르게 섞음 */
 const SKY: [number, number, number][] = [
@@ -56,20 +64,73 @@ export function lightLevel(hour: number, minute: number): number {
   return 0;
 }
 
-export type Precip = 'rain' | 'snow' | 'petal' | 'leaf' | 'fallLeaf' | null;
+export type Precip =
+  | 'rain'
+  | 'shower'
+  | 'snow'
+  | 'flurry'
+  | 'petal'
+  | 'lightPetal'
+  | 'leaf'
+  | 'fallLeaf'
+  | 'lightFallLeaf'
+  | null;
 
-/** 날씨·계절에 따른 파티클. 겨울 바람 = 눈보라, 다른 계절 바람 = 꽃잎·잎·낙엽 */
-export function precipFor(weather: Weather | string | undefined, season: Season): Precip {
-  if (weather === 'rain') return season === 'winter' ? 'snow' : 'rain';
-  if (weather === 'wind')
-    return season === 'winter'
-      ? 'snow'
-      : season === 'spring'
-        ? 'petal'
-        : season === 'summer'
-          ? 'leaf'
-          : 'fallLeaf';
-  return null;
+/** 계절·날씨·시각으로 정한 화면 효과 */
+export interface WeatherFx {
+  /** 위에서 내리는 파티클 (없으면 null) */
+  precip: Precip;
+  /** 여름 밤 반딧불 */
+  fireflies: boolean;
+  /** 여름 맑은 낮의 아주 옅은 따뜻한 색 */
+  warm: boolean;
+}
+
+export const NO_WEATHER_FX: WeatherFx = { precip: null, fireflies: false, warm: false };
+
+/** 반딧불이 나오는 시각: 20시~새벽 4시 전 */
+export const isFireflyHour = (hour: number) => hour >= 20 || hour < 4;
+/** 여름 맑은 날 따뜻한 색을 얹는 시각 (6시~19시 전, 노을·밤 색이 더 진하면 그쪽을 따름) */
+const isWarmHour = (hour: number) => hour >= 6 && hour < 19;
+
+/**
+ * 계절·날씨·시각·맵에 따른 화면 효과 (순수 함수, 테스트로 확인)
+ * - 눈 오는 날(어느 계절이든): 눈. 겨울 바람 = 옆으로 날리는 눈발, 겨울 비(운영자 명령) = 눈
+ * - 봄: 맑음 = 꽃잎 조금, 바람 = 꽃잎, 비 = 비
+ * - 여름: 맑은 낮 = 따뜻한 색, 맑음·바람 밤(20~4시) = 반딧불, 바람 = 잎, 비 = 소나기
+ * - 가을: 맑음 = 낙엽 조금, 바람 = 낙엽, 비 = 비
+ * - 동굴·집 안(INDOOR_MAPS): 아무것도 없음
+ */
+export function weatherFx(
+  season: Season,
+  weather: Weather | string | undefined,
+  hour: number,
+  mapId?: string,
+): WeatherFx {
+  if (mapId !== undefined && INDOOR_MAPS.includes(mapId)) return NO_WEATHER_FX;
+  const fx = (precip: Precip, fireflies = false, warm = false): WeatherFx => ({
+    precip,
+    fireflies,
+    warm,
+  });
+  if (weather === 'snow') return fx('snow');
+  if (season === 'winter') {
+    if (weather === 'rain') return fx('snow');
+    if (weather === 'wind') return fx('flurry');
+    return NO_WEATHER_FX;
+  }
+  if (weather === 'rain') return fx(season === 'summer' ? 'shower' : 'rain');
+  if (season === 'summer') {
+    if (weather !== 'sunny' && weather !== 'wind') return NO_WEATHER_FX;
+    return fx(
+      weather === 'wind' ? 'leaf' : null,
+      isFireflyHour(hour),
+      weather === 'sunny' && isWarmHour(hour),
+    );
+  }
+  if (weather === 'sunny') return fx(season === 'spring' ? 'lightPetal' : 'lightFallLeaf');
+  if (weather === 'wind') return fx(season === 'spring' ? 'petal' : 'fallLeaf');
+  return NO_WEATHER_FX;
 }
 
 /** 불빛 하나 (월드 좌표, px) */
@@ -90,31 +151,55 @@ interface PrecipStyle {
   lifespan: number;
 }
 
+const RAIN: PrecipStyle = {
+  frame: FX.rain,
+  rate: 120,
+  speedX: [-60, -40],
+  speedY: [380, 460],
+  rotate: false,
+  lifespan: 1600,
+};
+const PETAL: PrecipStyle = {
+  frame: FX.petal,
+  rate: 6,
+  speedX: [60, 120],
+  speedY: [20, 50],
+  rotate: true,
+  lifespan: 9000,
+};
+const FALL_LEAF: PrecipStyle = {
+  frame: FX.fallLeaf,
+  rate: 7,
+  speedX: [60, 120],
+  speedY: [30, 60],
+  rotate: true,
+  lifespan: 9000,
+};
+
 const STYLE: Record<Exclude<Precip, null>, PrecipStyle> = {
-  rain: {
-    frame: FX.rain,
-    rate: 120,
-    speedX: [-60, -40],
-    speedY: [380, 460],
-    rotate: false,
-    lifespan: 1600,
-  },
+  rain: RAIN,
+  // 여름 소나기: 더 많고 더 빠르게
+  shower: { ...RAIN, rate: 200, speedX: [-80, -55], speedY: [460, 560], lifespan: 1300 },
   snow: {
     frame: FX.snow,
-    rate: 30,
+    rate: 36,
     speedX: [-50, 10],
     speedY: [40, 80],
     rotate: false,
     lifespan: 9000,
   },
-  petal: {
-    frame: FX.petal,
-    rate: 6,
-    speedX: [60, 120],
-    speedY: [20, 50],
-    rotate: true,
-    lifespan: 9000,
+  // 겨울 바람: 작은 눈발이 적게, 옆으로 빠르게
+  flurry: {
+    frame: FX.flurry,
+    rate: 14,
+    speedX: [110, 190],
+    speedY: [45, 85],
+    rotate: false,
+    lifespan: 7000,
   },
+  petal: PETAL,
+  // 봄 맑은 날: 바람 부는 날의 1/3쯤, 천천히
+  lightPetal: { ...PETAL, rate: 2, speedX: [25, 60], speedY: [15, 35], lifespan: 12000 },
   leaf: {
     frame: FX.leaf,
     rate: 5,
@@ -123,32 +208,35 @@ const STYLE: Record<Exclude<Precip, null>, PrecipStyle> = {
     rotate: true,
     lifespan: 9000,
   },
-  fallLeaf: {
-    frame: FX.fallLeaf,
-    rate: 7,
-    speedX: [60, 120],
-    speedY: [30, 60],
-    rotate: true,
-    lifespan: 9000,
-  },
+  fallLeaf: FALL_LEAF,
+  // 가을 맑은 날: 낙엽이 가끔, 거의 곧게 떨어짐
+  lightFallLeaf: { ...FALL_LEAF, rate: 2.5, speedX: [15, 45], speedY: [25, 45], lifespan: 12000 },
 };
+
+/** 여름 맑은 낮의 따뜻한 색 (아주 옅게) */
+export const WARM_TINT = { color: 0xffd27a, alpha: 0.05 };
+/** 반딧불: 1초에 이만큼 (화면 크기와 상관없이, 휴대폰에서도 가볍게) */
+const FIREFLY_PER_SEC = 4;
 
 /** 불빛 그림 하나의 기본 지름 (월드 px) */
 const GLOW_WORLD_PX = 40;
 
 /**
  * HUD 장면에 붙는 화면 효과. update()를 매 프레임 부름.
- * 그리는 순서: 날씨 파티클 → 시간대 색 → 불빛(더하기 혼합)
+ * 그리는 순서: 날씨 파티클 → 시간대 색 → 반딧불·불빛(더하기 혼합)
  */
 export class Ambience {
   private tint: Phaser.GameObjects.Rectangle;
   private glows: Phaser.GameObjects.Image[] = [];
   private emitter: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
+  private fireflyEmitter: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
   private precip: Precip = null;
+  private fireflies = false;
+  private warm = false;
   private zoom = 1;
 
   constructor(private scene: Phaser.Scene) {
-    // HUD 글자(depth 0)보다 아래: 파티클(-3) → 시간대 색(-2) → 불빛(-1)
+    // HUD 글자(depth 0)보다 아래: 파티클(-3) → 시간대 색(-2) → 반딧불(-1.5) → 불빛(-1)
     this.tint = scene.add
       .rectangle(0, 0, 10, 10, 0x0b1030, 1)
       .setOrigin(0)
@@ -163,6 +251,9 @@ export class Ambience {
     const p = this.precip;
     this.precip = null;
     this.setPrecip(p);
+    const f = this.fireflies;
+    this.fireflies = false;
+    this.setFireflies(f);
   }
 
   /** 시간대 색 + 불빛. cam = 월드 카메라 */
@@ -175,7 +266,9 @@ export class Ambience {
     dark = false,
   ) {
     const outside = skyTint(hour, minute);
-    const sky = dark && outside.alpha < CAVE_DARK.alpha ? CAVE_DARK : outside;
+    let sky = dark && outside.alpha < CAVE_DARK.alpha ? CAVE_DARK : outside;
+    // 여름 맑은 낮: 시간대 색이 더 옅을 때만 따뜻한 색을 살짝
+    if (this.warm && !dark && sky.alpha < WARM_TINT.alpha) sky = WARM_TINT;
     this.tint.setFillStyle(sky.color, 1).setAlpha(sky.alpha);
 
     const level = dark ? 1 : lightLevel(hour, minute);
@@ -206,6 +299,13 @@ export class Ambience {
     return g;
   }
 
+  /** weatherFx() 결과를 한꺼번에 (같은 것은 그대로) */
+  setWeather(fx: WeatherFx) {
+    this.setPrecip(fx.precip);
+    this.setFireflies(fx.fireflies);
+    this.warm = fx.warm;
+  }
+
   /** 날씨 파티클 바꾸기 (같으면 그대로) */
   setPrecip(p: Precip) {
     if (p === this.precip) return;
@@ -228,10 +328,41 @@ export class Ambience {
       scale: z,
       rotate: s.rotate ? { min: 0, max: 360 } : 0,
       alpha: { start: 1, end: 0.6 },
-      frequency: 1000 / Math.max(1, (s.rate * width) / 1000),
+      frequency: 1000 / Math.max(0.5, (s.rate * width) / 1000),
       quantity: 1,
     });
     // 색·불빛보다 아래 (밤에는 파티클도 어두워 보이게)
     this.emitter.setDepth(-3);
+  }
+
+  /** 여름 밤 반딧불 켜고 끄기 (같으면 그대로) */
+  setFireflies(on: boolean) {
+    if (on === this.fireflies) return;
+    this.fireflies = on;
+    this.fireflyEmitter?.destroy();
+    this.fireflyEmitter = null;
+    if (!on) return;
+    const { width, height } = this.scene.scale;
+    const z = this.zoom;
+    // 화면 곳곳에서 생겨 천천히 떠다니고, 깜빡이다 사라짐 (더하기 혼합)
+    this.fireflyEmitter = this.scene.add.particles(0, 0, 'fx', {
+      frame: FX.firefly,
+      x: { min: 0, max: width },
+      y: { min: height * 0.1, max: height },
+      speedX: { min: -14 * z, max: 14 * z },
+      speedY: { min: -10 * z, max: 6 * z },
+      lifespan: { min: 3500, max: 6000 },
+      scale: z,
+      blendMode: 'ADD',
+      alpha: {
+        // t: 0→1 (살아 있는 동안). 천천히 켜졌다 꺼지면서 반짝반짝
+        onUpdate: (p, _key, t) =>
+          Math.sin(t * Math.PI) * (0.55 + 0.45 * Math.sin(t * 26 + p.life * 0.01)),
+      },
+      frequency: 1000 / FIREFLY_PER_SEC,
+      quantity: 1,
+    });
+    // 시간대 색(-2) 위, 불빛(-1)·HUD 글자(0) 아래: 밤에도 어둡게 묻히지 않음
+    this.fireflyEmitter.setDepth(-1.5);
   }
 }
