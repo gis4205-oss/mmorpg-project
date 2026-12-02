@@ -473,6 +473,8 @@ const BUDGET_RATE = 1.02;
 /** 이 틱 수 동안 입력이 없으면 멈춘 것으로 표시 */
 const IDLE_TICKS = 3;
 export const SAVE_INTERVAL_MS = 30_000;
+/** 골드·가방이 바뀐 플레이어는 이 안에 저장 (서버가 갑자기 꺼져도 잃는 진행이 짧게) */
+export const ECO_FLUSH_MS = 5_000;
 
 interface Sim {
   accountId: string;
@@ -495,6 +497,8 @@ interface Sim {
   decorDirty: boolean;
   /** 이 플레이어의 저장을 차례대로 (늦게 끝난 저장이 새 값을 덮어쓰지 않게) */
   saveChain: Promise<void>;
+  /** 저장에 실패한 골드 기록 → 다음 경제 저장에 다시 실음 (GoldLog 합계 = 골드가 깨지지 않게) */
+  pendingLogs: GoldLogEntry[];
   /** 처리한 돈 요청 번호 (중복 처리 방지) */
   seenReqs: Set<string>;
   /** 새로 접속함 (다른 맵에서 넘어온 게 아님) → 첫 hello에 아침 알림 */
@@ -626,6 +630,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.setPatchRate(TICK_MS);
       this.setSimulationInterval(() => this.tick(), TICK_MS);
       this.clock.setInterval(() => void this.saveAll(), ctx.saveIntervalMs ?? SAVE_INTERVAL_MS);
+      this.clock.setInterval(() => this.flushEconomies(), ECO_FLUSH_MS);
       this.state.day = clock.today();
       this.state.weather = clock.weather(this.state.day);
       // 함께 채집물: 1초마다 사라짐·다시 나타남·큰 나무 체력 회복
@@ -974,6 +979,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         ecoDirty: false,
         decorDirty: false,
         saveChain: Promise.resolve(),
+        pendingLogs: [],
         seenReqs: new Set(),
         freshLogin: !from,
         name: fresh.name,
@@ -2116,9 +2122,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     }
 
     /** 지금 상태를 찍어서 저장 큐에 넣음. 같은 플레이어의 저장은 들어온 순서대로 실행 */
-    private queueEconomySave(sim: Sim, logs: GoldLogEntry[]): Promise<void> {
+    private queueEconomySave(sim: Sim, newLogs: GoldLogEntry[]): Promise<void> {
       const snapshot = structuredClone(sim.eco);
       const withDecor = sim.decorDirty;
+      const logs = this.takeLogs(sim, newLogs);
       sim.ecoDirty = false;
       sim.decorDirty = false;
       sim.saveChain = sim.saveChain
@@ -2126,14 +2133,28 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         .catch((err: unknown) => {
           sim.ecoDirty = true;
           if (withDecor) sim.decorDirty = true;
+          this.returnLogs(sim, logs);
           console.error(`[save] economy ${sim.characterId} 저장 실패`, err);
         });
       return sim.saveChain;
     }
 
+    /** 못 실은 골드 기록 + 새 기록을 이번 저장에 (실패하면 returnLogs로 되돌림) */
+    private takeLogs(sim: Sim, logs: GoldLogEntry[]): GoldLogEntry[] {
+      const all = [...sim.pendingLogs, ...logs];
+      sim.pendingLogs = [];
+      return all;
+    }
+
+    /** 저장 실패: 그 저장에 실었던 기록을 다음 저장 앞에 */
+    private returnLogs(sim: Sim, logs: GoldLogEntry[]) {
+      if (logs.length) sim.pendingLogs = [...logs, ...sim.pendingLogs];
+    }
+
     /** 두 사람(거래·선물)을 한 트랜잭션으로. 두 사람의 이전 저장이 끝난 뒤에 실행 */
     private queueEconomies(entries: [Sim, GoldLogEntry[]][]): Promise<void> {
-      const saves: EconomySave[] = entries.map(([sim, logs]) => {
+      const saves: EconomySave[] = entries.map(([sim, newLogs]) => {
+        const logs = this.takeLogs(sim, newLogs);
         const withDecor = sim.decorDirty;
         sim.ecoDirty = false;
         sim.decorDirty = false;
@@ -2145,6 +2166,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           entries.forEach(([sim], i) => {
             sim.ecoDirty = true;
             if (saves[i]!.withDecor) sim.decorDirty = true;
+            this.returnLogs(sim, saves[i]!.logs);
           });
           console.error('[save] 거래·선물 저장 실패', err);
         });
@@ -4240,8 +4262,13 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           detail: `${project.id}: ${item.id} x${plan.accepted}`,
         },
       ];
-      // 기여 합계·골드·가방·달성 기록을 한 트랜잭션으로 (이 플레이어의 이전 저장 뒤에)
-      const economy = { characterId: sim.characterId, economy: structuredClone(sim.eco), logs };
+      // 기여 합계·골드·가방·달성 기록(+ 감사 편지)을 한 트랜잭션으로 (이 플레이어의 이전 저장 뒤에)
+      const economy = {
+        characterId: sim.characterId,
+        economy: structuredClone(sim.eco),
+        logs: this.takeLogs(sim, logs),
+      };
+      const mails = r.completed ? ctx.board.thanksMails(project) : undefined;
       sim.ecoDirty = false;
       sim.saveChain = sim.saveChain
         .then(() =>
@@ -4252,12 +4279,14 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
               goalIndex: plan.goalIndex,
               add: plan.accepted,
               completeProject: r.completed,
+              mails,
             },
             economy,
           ),
         )
         .catch((err: unknown) => {
           sim.ecoDirty = true;
+          this.returnLogs(sim, economy.logs);
           console.error(`[save] 마을 의뢰 기여 ${sim.characterId} 저장 실패`, err);
         });
       this.sendUpdate(sim, { slots: [m.slot], gold: true });
@@ -4272,6 +4301,13 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     }
 
     // ── 저장 ─────────────────────────────────────────────
+
+    /** 바뀐 골드·가방만 바로 저장 큐에 (위치는 saveAll 주기대로) */
+    private flushEconomies() {
+      for (const [id, sim] of this.sims)
+        if (sim.ecoDirty && ctx.sessions.isActive(sim.accountId, id))
+          void this.queueEconomySave(sim, []);
+    }
 
     async saveAll() {
       await this.savePlayers([...this.sims.keys()]);

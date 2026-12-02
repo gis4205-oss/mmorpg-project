@@ -156,4 +156,49 @@ describe('마을 축제', () => {
     await a.room.leave();
     await b.room.leave();
   });
+
+  it('정산 저장이 실패하면 편지도 안 가고, 다음 확인 때 한 번만 감', async () => {
+    const c = await player('fsc', [['corn', 1]]);
+    expect(
+      (
+        await action({
+          action: 'festivalStart',
+          name: '여름 축제',
+          theme: 'crop',
+          startsAt: Date.now() - 1000,
+          endsAt: Date.now() + 3_600_000,
+        })
+      ).ok,
+    ).toBe(true);
+    await vi.waitFor(() => expect(c.fest?.festival?.active).toBe(true));
+    c.room.send(MESSAGE.festivalEnter, { req: 'z1', slot: slotOf(c, 'corn') });
+    await vi.waitFor(() => expect(c.fest?.count).toBe(1));
+
+    // 편지와 함께 저장하는 정산만 한 번 실패
+    const orig = t.store.setServerState.bind(t.store);
+    let failed = 0;
+    const spy = vi
+      .spyOn(t.store, 'setServerState')
+      .mockImplementation(async (key, value, mails) => {
+        if (mails?.length && failed === 0) {
+          failed++;
+          throw new Error('DB 잠깐 끊김');
+        }
+        return orig(key, value, mails);
+      });
+    try {
+      expect((await action({ action: 'festivalEnd' })).ok).toBe(true);
+      expect(failed).toBe(1);
+      expect(await t.store.listMail(c.u.character.id)).toHaveLength(0);
+      // 다음 확인(30초 주기와 같은 것) → 정산 + 편지 한 통
+      await t.festival.check();
+      await t.festival.check();
+      const mail = await t.store.listMail(c.u.character.id);
+      expect(mail).toHaveLength(1);
+      expect(mail[0]?.gold).toBe(FESTIVAL_PRIZES[0] + FESTIVAL_PARTICIPATION);
+    } finally {
+      spy.mockRestore();
+    }
+    await c.room.leave();
+  });
 });

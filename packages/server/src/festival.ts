@@ -16,7 +16,7 @@ import {
   type NoticeMessage,
 } from '@mmo/shared';
 import type { SocialHub } from './social.ts';
-import type { Store } from './store.ts';
+import type { MailNew, Store } from './store.ts';
 
 export const FESTIVAL_STATE_KEY = 'festival';
 /** 화면에 보여 줄 순위 수 */
@@ -162,7 +162,9 @@ export class FestivalBoard {
       this.social.broadcast(MESSAGE.festival, this.message());
     }
     if (f && !f.settled && festivalEnd(f) <= now) {
-      this.settling ??= this.settle(f).finally(() => (this.settling = null));
+      this.settling ??= this.settle(f)
+        .catch((err: unknown) => console.error('[festival] 정산 실패 (다음 확인 때 다시)', err))
+        .finally(() => (this.settling = null));
       await this.settling;
     }
   }
@@ -170,24 +172,22 @@ export class FestivalBoard {
   /** 끝난 축제: 순위대로 상금 편지, 1~3등 알림, 정산 표시 */
   private async settle(f: Festival) {
     const ranking = festivalRanking(this.entries);
-    // 먼저 정산했다고 저장 (중간에 서버가 꺼져도 두 번 보내지 않게. 못 보낸 편지는 로그로)
+    const mails: MailNew[] = ranking.map((e, i) => ({
+      toCharacterId: e.characterId,
+      fromCharacterId: 'system',
+      fromName: '마을 축제',
+      text: `"${f.name}"에 참가해 줘서 고마워요. ${i < 3 ? `${i + 1}등! 상금과 ` : ''}참가상을 보내요. (${i + 1}등 / ${ranking.length}명, ${itemById(e.itemId)?.name ?? e.itemId} ${e.score}점)`,
+      quantity: 0,
+      gold: festivalPrize(i),
+    }));
+    // 정산 표시와 상금 편지를 한 트랜잭션으로: 둘 다 저장되거나 둘 다 안 됨 (실패하면 다음 확인 때 다시)
     const settled = { ...f, settled: true };
-    await this.save(settled, this.entries);
+    await this.store.setServerState(
+      FESTIVAL_STATE_KEY,
+      { festival: settled, entries: this.entries },
+      mails,
+    );
     this.festival = settled;
-    for (const [i, e] of ranking.entries()) {
-      const gold = festivalPrize(i);
-      const place = i < 3 ? `${i + 1}등! 상금과 ` : '';
-      await this.store
-        .sendSystemMail({
-          toCharacterId: e.characterId,
-          fromCharacterId: 'system',
-          fromName: '마을 축제',
-          text: `"${f.name}"에 참가해 줘서 고마워요. ${place}참가상을 보내요. (${i + 1}등 / ${ranking.length}명, ${itemById(e.itemId)?.name ?? e.itemId} ${e.score}점)`,
-          quantity: 0,
-          gold,
-        })
-        .catch((err: unknown) => console.error(`[festival] ${e.name} 상금 편지 실패`, err));
-    }
     const podium = ranking
       .slice(0, 3)
       .map((e, i) => `${i + 1}등 ${e.name}(${itemById(e.itemId)?.name ?? e.itemId})`)

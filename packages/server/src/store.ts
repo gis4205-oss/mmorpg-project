@@ -225,6 +225,8 @@ export interface ContributionSave {
   goalIndex: number;
   add: number;
   completeProject?: boolean;
+  /** 달성했을 때 기여한 모두에게 보낼 감사 편지 (기여와 같은 트랜잭션으로) */
+  mails?: MailNew[];
 }
 
 /** 새 편지 */
@@ -383,9 +385,10 @@ export interface Store {
   listAdminActions(limit: number, targetAccountId?: string): Promise<AdminActionEntry[]>;
   setAdminActionReverted(id: number, by: number): Promise<void>;
   getServerState(key: string): Promise<unknown>;
-  setServerState(key: string, value: unknown): Promise<void>;
+  /** mails가 있으면 같은 트랜잭션으로 편지도 (축제 정산처럼 "보냈음" 표시와 편지가 함께) */
+  setServerState(key: string, value: unknown, mails?: MailNew[]): Promise<void>;
   /** 마을 의뢰 달성 기록 (운영자 /의뢰완료) */
-  completeTownProject(id: string): Promise<void>;
+  completeTownProject(id: string, mails?: MailNew[]): Promise<void>;
   economySummary(since: Date): Promise<EconomySummary>;
   /** 이 시각 이후 의견 (오래된 것부터) */
   listFeedback(since?: Date): Promise<FeedbackEntry[]>;
@@ -660,12 +663,14 @@ export class MemoryStore implements Store {
     return this.serverState.get(key) ?? null;
   }
 
-  async setServerState(key: string, value: unknown) {
+  async setServerState(key: string, value: unknown, mails: MailNew[] = []) {
     this.serverState.set(key, structuredClone(value));
+    for (const m of mails) await this.sendSystemMail(m);
   }
 
-  async completeTownProject(id: string) {
+  async completeTownProject(id: string, mails: MailNew[] = []) {
     this.completedProjects.add(id);
+    for (const m of mails) await this.sendSystemMail(m);
   }
 
   async economySummary(since: Date) {
@@ -764,6 +769,7 @@ export class MemoryStore implements Store {
     const key = `${c.projectId}|${c.characterId}|${c.goalIndex}`;
     this.contributions.set(key, (this.contributions.get(key) ?? 0) + c.add);
     if (c.completeProject) this.completedProjects.add(c.projectId);
+    for (const m of c.mails ?? []) await this.sendSystemMail(m);
     await this.saveEconomy(economy.characterId, economy.economy, economy.logs);
   }
 
