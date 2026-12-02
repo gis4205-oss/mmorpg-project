@@ -33,6 +33,12 @@ import {
   type ReportStatus,
   residentById,
   residentHearts,
+  RESIDENTS,
+  POINTS_PER_HEART,
+  RESIDENT_MAX_POINTS,
+  emptyBond,
+  requestDay,
+  TOWN_PROJECTS,
 } from '@mmo/shared';
 import type { AdminActionEntry, CharacterSummary, Economy, Store } from '../store.ts';
 import { DuplicateError } from '../store.ts';
@@ -139,7 +145,9 @@ export type AdminRequest =
   | { action: 'scheduleNotice'; at: number; text: string }
   | { action: 'cancelNotice'; id: number }
   | { action: 'maintenance'; at: number; text: string }
-  | { action: 'maintenanceCancel' };
+  | { action: 'maintenanceCancel' }
+  | { action: 'residentPoints'; target: string; residentId: string; delta: number }
+  | { action: 'smeltFinish'; target: string };
 
 export class AdminService {
   constructor(private deps: AdminDeps) {}
@@ -242,6 +250,59 @@ export class AdminService {
           `#${r.id} [${REPORT_STATUS_LABEL[r.status]}] ${r.createdAt.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} ${r.reporterName} → ${r.targetName}: ${r.reason}${r.handledBy ? ` (${r.handledBy}${r.note ? `: ${r.note}` : ''})` : ''}`,
       ),
     );
+  }
+
+  // ── 새 시스템 조회: 주민 친밀도 · 화로 · 마을 의뢰 기여 ──
+
+  async residentsInfo(name: string): Promise<AdminResult> {
+    const t = await this.target(name);
+    if (!t) return this.notFound(name);
+    const eco = await this.economyNow(t);
+    if (!eco) return fail(`${t.name}: 방금 나갔어요. 다시 해 주세요.`);
+    const today = requestDay(Date.now());
+    return ok([
+      `${t.name}의 주민 친밀도 (하트 1개 = ${POINTS_PER_HEART}점, 바꾸기: /친밀도)`,
+      ...RESIDENTS.map((r) => {
+        const b = eco.residents?.[r.id];
+        if (!b) return `· ${r.name}: 아직 없음`;
+        return `· ${r.name}: 하트 ${residentHearts(b.points)} (${b.points}점) · 오늘 대화 ${b.talkDay === today ? '함' : '안 함'} · 선물 ${b.gifted}개${b.chats?.length ? ` · 고르기 대화 ${b.chats.join(',')}` : ''}`;
+      }),
+    ]);
+  }
+
+  async smeltingInfo(name: string): Promise<AdminResult> {
+    const t = await this.target(name);
+    if (!t) return this.notFound(name);
+    const eco = await this.economyNow(t);
+    if (!eco) return fail(`${t.name}: 방금 나갔어요. 다시 해 주세요.`);
+    const jobs = eco.smelting ?? [];
+    if (!jobs.length) return ok(`${t.name}의 화로는 비어 있어요.`);
+    const today = this.deps.clock.today();
+    return ok([
+      `${t.name}의 화로 (오늘 게임 날짜 ${today}, 바로 끝내기: /화로완료)`,
+      ...jobs.map(
+        (j) =>
+          `· ${itemById(j.itemId)?.name ?? j.itemId} ×${j.quantity} — ${j.readyDay <= today ? '다 됨 (접속·날이 바뀔 때 가방으로)' : `게임 날짜 ${j.readyDay}에 다 됨`}`,
+      ),
+    ]);
+  }
+
+  async contributionsInfo(name: string): Promise<AdminResult> {
+    const t = await this.target(name);
+    if (!t) return this.notFound(name);
+    const projects = await this.deps.store.loadTownProjects();
+    const mine = new Map<string, number>();
+    for (const c of projects.contributions)
+      if (c.characterId === t.characterId)
+        mine.set(c.projectId, (mine.get(c.projectId) ?? 0) + c.amount);
+    if (!mine.size) return ok(`${t.name}은(는) 아직 마을 의뢰에 낸 것이 없어요.`);
+    return ok([
+      `${t.name}의 마을 의뢰 기여`,
+      ...[...mine].map(
+        ([id, n]) =>
+          `· ${TOWN_PROJECTS.find((p) => p.id === id)?.name ?? id}: ${n.toLocaleString()}개`,
+      ),
+    ]);
   }
 
   /** 예약 공지·점검 예정 */
@@ -372,6 +433,10 @@ export class AdminService {
       case 'maintenance':
       case 'maintenanceCancel':
         return this.scheduleAction(actor, req, reason, rid);
+      case 'residentPoints':
+        return this.residentPoints(actor, req.target, req.residentId, req.delta, reason, rid);
+      case 'smeltFinish':
+        return this.smeltFinish(actor, req.target, reason, rid);
     }
   }
 
@@ -976,6 +1041,83 @@ export class AdminService {
     }
   }
 
+  private async residentPoints(
+    actor: Actor,
+    name: string,
+    residentId: string,
+    delta: number,
+    reason: string,
+    rid: string,
+  ) {
+    const def = residentById(residentId);
+    if (!def) return fail('그런 주민이 없어요.');
+    if (!Number.isInteger(delta) || delta === 0 || Math.abs(delta) > RESIDENT_MAX_POINTS)
+      return fail(`점수는 +1 ~ +${RESIDENT_MAX_POINTS} 또는 -로 적어 주세요.`);
+    const t = await this.target(name);
+    if (!t) return this.notFound(name);
+    const live = this.deps.hub.get(t.accountId);
+    let r: { ok: true; before?: unknown; after?: unknown } | { ok: false; reason: string };
+    if (live) r = live.apply({ kind: 'residentPoints', residentId: def.id, delta });
+    else {
+      const eco = await this.deps.store.loadEconomy(t.characterId);
+      const bond = eco.residents?.[def.id] ?? emptyBond();
+      const points = Math.max(0, Math.min(RESIDENT_MAX_POINTS, bond.points + delta));
+      eco.residents = { ...(eco.residents ?? {}), [def.id]: { ...bond, points } };
+      await this.deps.store.saveEconomy(t.characterId, eco, []);
+      r = { ok: true, before: { points: bond.points }, after: { points } };
+    }
+    if (!r.ok) return fail(`${t.name}: ${r.reason}`);
+    const id = await this.record(
+      actor,
+      'residentPoints',
+      t,
+      { residentId: def.id, delta, via: live ? 'live' : 'db' },
+      reason,
+      rid,
+      r,
+    );
+    const after = (r.after as { points: number }).points;
+    return ok(
+      `#${id} ${t.name}의 ${def.name} 친밀도 ${(r.before as { points: number }).points} → ${after}점 (하트 ${residentHearts(after)}).`,
+      id,
+    );
+  }
+
+  private async smeltFinish(actor: Actor, name: string, reason: string, rid: string) {
+    const t = await this.target(name);
+    if (!t) return this.notFound(name);
+    const live = this.deps.hub.get(t.accountId);
+    let r: { ok: true; before?: unknown; after?: unknown } | { ok: false; reason: string };
+    if (live) r = live.apply({ kind: 'smeltFinish' });
+    else {
+      const eco = await this.deps.store.loadEconomy(t.characterId);
+      const jobs = eco.smelting ?? [];
+      if (!jobs.length) r = { ok: false, reason: '화로가 비어 있어요.' };
+      else {
+        const today = this.deps.clock.today();
+        eco.smelting = jobs.map((j) => ({ ...j, readyDay: Math.min(j.readyDay, today) }));
+        await this.deps.store.saveEconomy(t.characterId, eco, []);
+        r = { ok: true, before: jobs, after: eco.smelting };
+      }
+    }
+    if (!r.ok) return fail(`${t.name}: ${r.reason}`);
+    const id = await this.record(
+      actor,
+      'smeltFinish',
+      t,
+      { via: live ? 'live' : 'db' },
+      reason,
+      rid,
+      r,
+    );
+    return ok(
+      live
+        ? `#${id} ${t.name}의 화로를 다 된 것으로 했어요 (가방에 자리가 있으면 바로 들어감).`
+        : `#${id} ${t.name}의 화로를 다 된 것으로 했어요 (다음 접속 때 가방으로).`,
+      id,
+    );
+  }
+
   /** 지금 경제 (접속 중이면 서버 메모리, 아니면 DB) */
   private async economyNow(t: CharacterSummary): Promise<Economy | null> {
     const live = this.deps.hub.get(t.accountId);
@@ -1194,6 +1336,8 @@ export function characterMore(
       talkDay: b.talkDay,
       chats: b.chats ?? [],
     })),
+    /** 친밀도 고치기 목록 (웹) */
+    allResidents: RESIDENTS.map((r) => ({ id: r.id, name: r.name })),
     shipping: eco.shipping.map((s) => ({ ...s, name: itemById(s.itemId)?.name ?? s.itemId })),
     decor: [...decorKinds].map(([kind, count]) => ({
       kind,

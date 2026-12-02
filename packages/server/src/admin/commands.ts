@@ -14,6 +14,7 @@ import {
   parseGmCommand,
   parseWeather,
   parseWhen,
+  findResident,
   formatKst,
 } from '@mmo/shared';
 import type { AdminRequest, AdminResult, AdminService, Actor } from './service.ts';
@@ -150,6 +151,25 @@ export async function runGmCommand(
       return service.log(args[0] ? Number(args[0]) || 10 : 10);
     case '신고목록':
       return service.reports(args[0] ? Number(args[0]) || 10 : 10);
+    case '주민':
+      return name ? service.residentsInfo(name) : usage('주민');
+    case '화로':
+      return name ? service.smeltingInfo(name) : usage('화로');
+    case '기여':
+      return name ? service.contributionsInfo(name) : usage('기여');
+    case '친밀도': {
+      const r = findResident(args[1] ?? '');
+      const n = Number((args[2] ?? '').replace(/,/g, ''));
+      if (!name || !/^[+-]?\d+$/.test(args[2] ?? '') || !Number.isInteger(n))
+        return usage('친밀도');
+      if (!r)
+        return reply(false, [
+          `'${args[1] ?? ''}' 주민을 찾지 못했어요 (이름 일부로, 한 명만 맞게).`,
+        ]);
+      return run({ action: 'residentPoints', target: name, residentId: r.id, delta: n }, rest(3));
+    }
+    case '화로완료':
+      return name ? run({ action: 'smeltFinish', target: name }, rest(1)) : usage('화로완료');
     case '예약목록':
       return service.schedules();
     case '예약공지': {

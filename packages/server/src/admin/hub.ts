@@ -24,7 +24,11 @@ export type LiveOp =
   | { kind: 'kick'; code: number; text: string }
   | { kind: 'info' }
   /** 지금 경제 전체 (스냅샷용, 결과의 after에 복사본) */
-  | { kind: 'economy' };
+  | { kind: 'economy' }
+  /** 주민 친밀도 더하기·빼기 (0~최대) */
+  | { kind: 'residentPoints'; residentId: string; delta: number }
+  /** 화로에 넣은 것을 지금 다 된 것으로 */
+  | { kind: 'smeltFinish' };
 
 export interface LiveInfo {
   gold: number;
