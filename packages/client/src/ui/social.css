@@ -173,6 +173,11 @@
   gap: 4px;
 }
 
+/* 내 방명록 글: 남긴 한마디와 주인 답글 (들여 씀). 접속 점은 친구 목록에만 */
+.visit-row .friend-name::before {
+  display: none;
+}
+
 /* 내 방명록 글: 남긴 한마디와 주인 답글 (들여 씀) */
 .visit-note {
   margin-top: 2px;
