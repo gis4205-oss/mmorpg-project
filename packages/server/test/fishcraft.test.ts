@@ -272,13 +272,13 @@ describe('낚시·요리·제작·업그레이드·확장', () => {
     await s.room.leave();
   });
 
-  it('철 도구(잡화점): 구리 도끼 → 철 도끼는 채집 Lv4부터, 철광석 8 + 2,500G', async () => {
+  it('철 도구(잡화점): 구리 도끼 → 철 도끼는 채집 Lv4부터, 철 주괴 2 + 2,500G', async () => {
     const low = await join(
       await user(
         AT_SHOP,
         [
           ['copper_axe', 1],
-          ['iron_ore', 10],
+          ['iron_bar', 3],
         ],
         {},
         3000,
@@ -296,7 +296,7 @@ describe('낚시·요리·제작·업그레이드·확장', () => {
         AT_SHOP,
         [
           ['copper_axe', 1],
-          ['iron_ore', 10],
+          ['iron_bar', 3],
         ],
         { foraging: 450 },
         3000,
@@ -306,12 +306,84 @@ describe('낚시·요리·제작·업그레이드·확장', () => {
     s.room.send(MESSAGE.upgrade, { req: `u${++req}`, from: 'copper_axe' });
     await wait();
     expect(s.slots[0]).toEqual({ itemId: 'iron_axe', quantity: 1 });
-    expect(countItem(s.slots, 'iron_ore')).toBe(2);
+    expect(countItem(s.slots, 'iron_bar')).toBe(1);
     expect(s.gold).toBe(500);
     // 기본 도끼는 철 도끼로 바로 못 감 (구리를 거쳐야)
     s.room.send(MESSAGE.upgrade, { req: `u${++req}`, from: 'axe' });
     await wait();
     expect(lastNotice(s)).toContain('가방에 그 도구가 없어요');
+    await s.room.leave();
+  });
+
+  it('화로 제련: 작업대에서 광석 5 + 나무 2 → 다음 날 06:00에 주괴, 한 번에 10개까지', async () => {
+    const u = await user(
+      AT_BENCH,
+      [
+        ['copper_ore', 60],
+        ['wood', 30],
+      ],
+      {},
+    );
+    const s = await join(u, 'town');
+    const jobs: { itemId: string; quantity: number; readyDay: number }[][] = [];
+    s.room.onMessage(MESSAGE.smelting, (m: { jobs: (typeof jobs)[number] }) => jobs.push(m.jobs));
+    s.room.send(MESSAGE.smelt, { req: `s${++req}`, recipeId: 'copper_bar', quantity: 3 });
+    await wait();
+    expect(countItem(s.slots, 'copper_ore')).toBe(45);
+    expect(countItem(s.slots, 'wood')).toBe(24);
+    expect(lastNotice(s)).toContain('구리 주괴 3개');
+    expect(jobs.at(-1)).toEqual([
+      { itemId: 'copper_bar', quantity: 3, readyDay: clock.today() + 1 },
+    ]);
+    // 화로는 한 번에 10개까지: 9개를 더 넣으려 하면 7개만
+    s.room.send(MESSAGE.smelt, { req: `s${++req}`, recipeId: 'copper_bar', quantity: 9 });
+    await wait();
+    expect(jobs.at(-1)?.[0]?.quantity).toBe(10);
+    s.room.send(MESSAGE.smelt, { req: `s${++req}`, recipeId: 'copper_bar', quantity: 1 });
+    await wait();
+    expect(lastNotice(s)).toContain('화로가 가득');
+    expect(countItem(s.slots, 'copper_bar')).toBe(0);
+    // 다음 날 06:00 → 가방으로
+    clock.addDays(1);
+    await vi.waitFor(() => expect(countItem(s.slots, 'copper_bar')).toBe(10));
+    expect(s.notices.some((n) => n.text.includes('화로에서 구리 주괴 10개'))).toBe(true);
+    expect(jobs.at(-1)).toEqual([]);
+    const eco = await t.store.loadEconomy(u.character.id);
+    expect(eco.smelting).toEqual([]);
+    await s.room.leave();
+  });
+
+  it('화로는 작업대 옆에서만, 재료가 모자라면 넣지 않음', async () => {
+    const far = await join(
+      await user(
+        AT_SHOP,
+        [
+          ['iron_ore', 5],
+          ['wood', 2],
+        ],
+        {},
+      ),
+      'town',
+    );
+    far.room.send(MESSAGE.smelt, { req: `s${++req}`, recipeId: 'iron_bar', quantity: 1 });
+    await wait();
+    expect(lastNotice(far)).toContain('작업대');
+    await far.room.leave();
+    const s = await join(
+      await user(
+        AT_BENCH,
+        [
+          ['iron_ore', 4],
+          ['wood', 2],
+        ],
+        {},
+      ),
+      'town',
+    );
+    s.room.send(MESSAGE.smelt, { req: `s${++req}`, recipeId: 'iron_bar', quantity: 1 });
+    await wait();
+    expect(countItem(s.slots, 'iron_ore')).toBe(4);
+    expect(lastNotice(s)).toContain('철광석 5개가 필요해요');
     await s.room.leave();
   });
 

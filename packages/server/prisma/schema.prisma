@@ -89,6 +89,8 @@ model Character {
   requests       Json?
   /// 주민 친밀도: { 주민 id: { points, talkDay, gifted } } (packages/shared/src/residents.ts)
   residents      Json?
+  /// 화로에 넣은 것: [{ itemId, quantity, readyDay }] (packages/shared/src/smelting.ts)
+  smelting       Json?
   inventory      InventorySlot[]
   gathered       GatheredPoint[]
   shipping       ShippingItem[]

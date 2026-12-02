@@ -220,8 +220,24 @@ const FOOD_ITEMS: ItemDef[] = recipeData.foods.map((f, i) => ({
   icon: { sheet: 'items', frame: (f as { frame?: number }).frame ?? 24 + i },
 }));
 
-/** 제작품 (GAME_DATA.md 9장): 미끼(낚시 게이지 +5%, 1회용), 스프링클러(옆 4칸 매일 물) */
+/** 제작품 (GAME_DATA.md 9장): 미끼(낚시 게이지 +5%, 1회용), 스프링클러(옆 4칸 매일 물), 주괴(화로 제련, smelting.ts) */
 const CRAFT_ITEMS: ItemDef[] = [
+  {
+    id: 'copper_bar',
+    name: '구리 주괴',
+    kind: 'craft',
+    sellPrice: 90,
+    stack: STACK_MAX,
+    icon: { sheet: 'items', frame: 124 },
+  },
+  {
+    id: 'iron_bar',
+    name: '철 주괴',
+    kind: 'craft',
+    sellPrice: 150,
+    stack: STACK_MAX,
+    icon: { sheet: 'items', frame: 125 },
+  },
   {
     id: 'bait',
     name: '미끼',

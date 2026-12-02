@@ -6,6 +6,7 @@ import type { SkillXp } from './skills.ts';
 import type { BagState } from './bag.ts';
 import type { FeedbackKind } from './feedback.ts';
 import type { GuestbookEntry, GuestVisit } from './houseVisit.ts';
+import type { SmeltJob } from './smelting.ts';
 
 /**
  * 메시지 이름.
@@ -180,6 +181,10 @@ export const MESSAGE = {
   fishEnd: 'fishEnd',
   /** C→S: 화덕·작업대에서 요리·제작 (CraftMessage) */
   craft: 'craft',
+  /** C→S: 광장 작업대 화로에 광석 넣기 (SmeltMessage) */
+  smelt: 'smelt',
+  /** C→S: 화로 상태 요청 / S→C: 화로에 들어 있는 것 (SmeltingMessage) */
+  smelting: 'smelting',
   /** C→S: 음식 먹기 (EatMessage) */
   eat: 'eat',
   /** C→S: 잡화점에서 도구 업그레이드 (UpgradeMessage) */
@@ -710,6 +715,17 @@ export interface CraftMessage {
   req: string;
   recipeId: string;
   quantity: number;
+}
+
+export interface SmeltMessage {
+  req: string;
+  /** smelting.ts SMELT_RECIPES id (= 나오는 주괴) */
+  recipeId: string;
+  quantity: number;
+}
+
+export interface SmeltingMessage {
+  jobs: SmeltJob[];
 }
 
 export interface EatMessage {

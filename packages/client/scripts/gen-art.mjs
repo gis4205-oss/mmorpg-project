@@ -1154,6 +1154,18 @@ itemIconAt(123, (p) => {
   p.set(13, 6, IRON_L);
 });
 
+// ── 주괴 (items.png 124·125, 화로 제련): 사다리꼴 덩어리, 윗면 밝게 + 반짝 한 점 ──
+const barArt = (p, base, light, dark) => {
+  p.rect(3, 8, 10, 4, base); // 몸통
+  p.rect(4, 6, 8, 2, light); // 윗면
+  p.rect(3, 11, 10, 1, dark); // 아랫단 그림자
+  p.rect(2, 9, 1, 3, dark);
+  p.rect(13, 9, 1, 3, dark);
+  p.set(5, 6, '#ffffff');
+};
+itemIconAt(124, (p) => barArt(p, COPPER, COPPER_L, '#a8602e'));
+itemIconAt(125, (p) => barArt(p, IRON, IRON_L, IRON_D));
+
 // ── 화덕·작업대 (nodes.png 14·15번, 16×32) ──
 node(14, (p) => {
   p.rect(2, 20, 12, 11, STONE_D);

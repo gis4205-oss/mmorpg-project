@@ -17,6 +17,7 @@ import {
   type MapId,
   type SkillXp,
 } from '@mmo/shared';
+import type { SmeltJob } from '@mmo/shared';
 
 export interface AccountRecord {
   id: string;
@@ -167,6 +168,8 @@ export interface Economy {
   requests?: RequestProgress;
   /** 주민 친밀도 (residents.ts). 없으면 저장하지 않음 */
   residents?: ResidentBonds;
+  /** 화로에 넣은 것 (smelting.ts). 없으면 저장하지 않음 */
+  smelting?: SmeltJob[];
 }
 
 /** 새 캐릭터의 경제 */

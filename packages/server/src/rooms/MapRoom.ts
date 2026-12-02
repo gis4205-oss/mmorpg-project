@@ -244,6 +244,10 @@ import {
   crittersOn,
   feed,
   wanderStep,
+  startSmelt,
+  smeltWaiting,
+  collectSmelts,
+  smeltText,
   WANDER_RADIUS,
   residentAnchor,
   nearestSpot,
@@ -276,6 +280,8 @@ import {
   wearProblem,
   type CatchParams,
   type CraftMessage,
+  type SmeltMessage,
+  type SmeltingMessage,
   type EatMessage,
   type ExpandMessage,
   type FishCastMessage,
@@ -853,6 +859,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onLive(MESSAGE.fishCast, (client, msg: unknown) => this.handleFishCast(client, msg));
       this.onLive(MESSAGE.fishResult, (client, msg: unknown) => this.handleFishResult(client, msg));
       this.onLive(MESSAGE.craft, (client, msg: unknown) => this.handleCraft(client, msg));
+      this.onLive(MESSAGE.smelt, (client, msg: unknown) => this.handleSmelt(client, msg));
+      this.onLive(MESSAGE.smelting, (client) => {
+        const sim = this.sims.get(client.sessionId);
+        if (sim) this.sendSmelting(sim);
+      });
       this.onLive(MESSAGE.eat, (client, msg: unknown) => this.handleEat(client, msg));
       this.onLive(MESSAGE.upgrade, (client, msg: unknown) => this.handleUpgrade(client, msg));
       this.onLive(MESSAGE.expand, (client, msg: unknown) => this.handleExpand(client, msg));
@@ -1046,6 +1057,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       }
       // 출하함에 어제 넣어 둔 것 정산 (접속하지 않은 동안 지난 날 포함)
       await this.settleShipping(sim, today);
+      // 화로에서 다 된 주괴 꺼내기
+      this.collectSmelting(sim, today, false);
       if (!sim.eco.collection?.filled) {
         this.noteFound(sim, this.ownedItemIds(sim), true);
         sim.eco.collection!.filled = true;
@@ -1144,6 +1157,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
               'info',
             );
           void this.settleShipping(sim, today);
+          this.collectSmelting(sim, today, true);
           // 채집 지점은 06:00에 다시 생김
           sim.hits.clear();
           this.sendGathered(sim);
@@ -4170,6 +4184,62 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         `${out.name} ${recipe.output.quantity * made}개를 만들었어요.`,
         'harvest',
       );
+    }
+
+    // ── 화로 제련 (shared/src/smelting.ts) ─────────────────
+
+    private sendSmelting(sim: Sim) {
+      sim.client.send(MESSAGE.smelting, {
+        jobs: sim.eco.smelting ?? [],
+      } satisfies SmeltingMessage);
+    }
+
+    /** 광장 작업대 화로에 광석 + 나무 넣기 → 내일 06:00에 주괴 */
+    private handleSmelt(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<SmeltMessage>;
+      if (!sim || !isReq(m.req) || typeof m.recipeId !== 'string' || !isQty(m.quantity)) return;
+      if (this.seen(sim, m.req)) return;
+      if (!this.near(client, 'workbench'))
+        return this.notice(client, '광장 작업대 옆 화로에서 할 수 있어요.', 'error');
+      const before = sim.eco.smelting ?? [];
+      const r = startSmelt(sim.eco.inventory, before, m.recipeId, m.quantity, clock.today());
+      if (!r.ok) return this.notice(client, r.reason, 'error');
+      const added = smeltWaiting(r.jobs) - smeltWaiting(before);
+      sim.eco.inventory = r.inventory;
+      sim.eco.smelting = r.jobs;
+      this.gainXp(sim, 'foraging', r.xp, false);
+      void this.queueEconomySave(sim, []);
+      this.sendUpdate(sim, { slots: r.changed });
+      this.sendSmelting(sim);
+      const name = itemById(m.recipeId)?.name ?? m.recipeId;
+      this.notice(client, `화로에 넣었어요. 내일 아침이면 ${name} ${added}개가 돼요.`, 'harvest');
+    }
+
+    /** 다 된 주괴를 가방으로 (접속할 때·날이 바뀔 때). 가방이 가득하면 화로에 그대로 */
+    private collectSmelting(sim: Sim, today: number, live: boolean) {
+      const jobs = sim.eco.smelting ?? [];
+      if (!jobs.some((j) => j.readyDay <= today)) return;
+      const r = collectSmelts(sim.eco.inventory, jobs, today);
+      if (r.got.length === 0) {
+        this.notice(
+          sim.client,
+          '화로에 주괴가 다 됐는데 가방이 가득 찼어요. 자리를 비우면 다음에 꺼내 드려요.',
+          'error',
+        );
+        return;
+      }
+      sim.eco.inventory = r.inventory;
+      sim.eco.smelting = r.jobs;
+      this.noteFound(
+        sim,
+        r.got.map((g) => g.itemId),
+        false,
+      );
+      void this.queueEconomySave(sim, []);
+      if (live) this.sendUpdate(sim, { slots: r.changed });
+      this.sendSmelting(sim);
+      this.notice(sim.client, `화로에서 ${smeltText(r.got)}를 꺼냈어요.`, 'harvest');
     }
 
     /** 음식 먹기: 기력 회복 (요리 Lv5부터 +10%) */

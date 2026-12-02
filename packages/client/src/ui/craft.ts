@@ -2,8 +2,14 @@
 import {
   RECIPES,
   SKILL_NAMES,
+  SMELT_MAX,
+  SMELT_RECIPES,
   STATION_RECIPES,
+  countItem,
   itemById,
+  smeltWaiting,
+  type SmeltJob,
+  type SmeltRecipe,
   pickOption,
   recipeUnlocked,
   type Ingredient,
@@ -30,11 +36,15 @@ const optionText = (r: Recipe) =>
 export class CraftPanel {
   private root: HTMLElement;
   station: Station | null = null;
+  /** 화로에 들어 있는 것 (서버가 smelting 메시지로 알려 줌) */
+  private smelting: SmeltJob[] = [];
 
   constructor(
     private inv: InventoryUI,
     private skills: () => SkillXp,
     private make: (recipeId: string, quantity: number) => void,
+    private smelt: (recipeId: string, quantity: number) => void = () => {},
+    private today: () => number = () => 0,
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel board-panel';
@@ -62,6 +72,11 @@ export class CraftPanel {
     if (this.station) this.render();
   }
 
+  setSmelting(jobs: SmeltJob[]) {
+    this.smelting = jobs;
+    this.refresh();
+  }
+
   private render() {
     const r = this.root;
     r.replaceChildren();
@@ -84,12 +99,65 @@ export class CraftPanel {
       r.append(sec);
       for (const recipe of RECIPES.filter((x) => x.station === kind)) r.append(this.row(recipe));
     }
+    if (this.station === 'workbench') this.renderFurnace(r);
     if (this.station === 'stove') {
       const p = document.createElement('div');
       p.className = 'trade-empty';
       p.textContent = '미끼·스프링클러·꾸미기 제작은 광장 작업대에서 할 수 있어요.';
       r.append(p);
     }
+  }
+
+  /** 작업대 옆 화로: 광석 + 나무 → 다음 날 아침 주괴 */
+  private renderFurnace(r: HTMLElement) {
+    const waiting = smeltWaiting(this.smelting);
+    const sec = document.createElement('div');
+    sec.className = 'trade-section';
+    sec.textContent = `화로 (다음 날 아침에 주괴 · ${waiting}/${SMELT_MAX})`;
+    r.append(sec);
+    for (const recipe of SMELT_RECIPES) r.append(this.smeltRow(recipe, SMELT_MAX - waiting));
+    const today = this.today();
+    for (const j of this.smelting) {
+      const p = document.createElement('div');
+      p.className = 'trade-empty';
+      const name = itemById(j.itemId)?.name ?? j.itemId;
+      p.textContent =
+        j.readyDay <= today
+          ? `${name} ${j.quantity}개 다 됐어요 (가방이 가득해서 기다리는 중)`
+          : `${name} ${j.quantity}개 녹이는 중 · 내일 아침 06:00`;
+      r.append(p);
+    }
+  }
+
+  private smeltRow(recipe: SmeltRecipe, room: number) {
+    const out = itemById(recipe.id)!;
+    const canMake = (q: number) =>
+      q <= room && recipe.input.every((i) => countItem(this.inv.slots, i.itemId) >= i.quantity * q);
+    const el = document.createElement('div');
+    el.className = 'trade-row';
+    const name = document.createElement('span');
+    name.className = 'trade-name';
+    name.textContent = out.name;
+    const need = document.createElement('span');
+    need.className = 'trade-price';
+    need.textContent = recipe.input
+      .map((i) => `${itemById(i.itemId)?.name ?? i.itemId} ${i.quantity}`)
+      .join(' + ');
+    const acts = document.createElement('span');
+    acts.className = 'trade-actions';
+    for (const [label, q] of [
+      ['1개', 1],
+      ['5개', 5],
+    ] as const) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.disabled = !canMake(q);
+      b.addEventListener('click', () => this.smelt(recipe.id, q));
+      acts.append(b);
+    }
+    el.append(itemIcon(out.id), name, need, acts);
+    return el;
   }
 
   private row(recipe: Recipe) {
