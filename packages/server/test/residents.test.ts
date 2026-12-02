@@ -7,7 +7,6 @@ import {
   RESIDENT_SCHEDULES,
   WANDER_RADIUS,
   nearestSpot,
-  reachableFrom,
   spawnSpots,
   TALK_POINTS,
   countItem,
@@ -138,7 +137,7 @@ describe('주민과 친해지기', () => {
       wanderCritters(): void;
       state: MapState;
     };
-    const reach = reachableFrom(spawnSpots('town'), { x: town.spawn.tileX, y: town.spawn.tileY });
+    const reach = spawnSpots('town');
     const bori = () => {
       let at: { x: number; y: number } | undefined;
       server.state.spawns.forEach((s) => {
