@@ -11,8 +11,8 @@
 /* 로그아웃 버튼 바로 위 */
 .feedback-open {
   position: fixed;
-  right: 12px;
-  bottom: 52px;
+  right: calc(12px + var(--sa-r));
+  bottom: calc(52px + var(--sa-b));
   z-index: 5;
   font-size: 14px;
   padding: 6px 10px;
@@ -24,8 +24,8 @@
 
 .feedback-panel {
   position: fixed;
-  right: 12px;
-  bottom: 92px;
+  right: calc(12px + var(--sa-r));
+  bottom: calc(92px + var(--sa-b));
   z-index: 7;
   width: min(360px, calc(100% - 24px));
   display: flex;

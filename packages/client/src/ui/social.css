@@ -39,8 +39,8 @@
 /* ── 채팅 ── */
 .chat-root {
   position: fixed;
-  left: 12px;
-  bottom: 110px;
+  left: calc(12px + var(--sa-l));
+  bottom: calc(110px + var(--sa-b));
   z-index: 4;
   width: min(340px, calc(100% - 24px));
   display: flex;
@@ -129,8 +129,8 @@
 /* ── 친구 ── */
 .friends-panel {
   position: fixed;
-  right: 16px;
-  top: 16px;
+  right: calc(16px + var(--sa-r));
+  top: calc(16px + var(--sa-t));
   z-index: 5;
   width: min(330px, calc(100% - 32px));
   max-height: calc(100% - 160px);
@@ -358,7 +358,7 @@
 .xchg-invite {
   position: fixed;
   left: 50%;
-  top: 16px;
+  top: calc(16px + var(--sa-t));
   transform: translateX(-50%);
   z-index: 7;
   display: flex;
@@ -377,7 +377,7 @@
     grid-template-columns: 1fr;
   }
   .chat-root {
-    bottom: 150px;
+    bottom: calc(150px + var(--sa-b));
   }
 }
 

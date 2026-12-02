@@ -1,9 +1,9 @@
 /* 휴대폰·태블릿 조작: 조이스틱(왼쪽)과 버튼(오른쪽). 화면 아래 채팅·툴바 위에 띄움 */
 .touch-root {
   position: fixed;
-  left: 0;
-  right: 0;
-  bottom: var(--touch-bottom, 270px);
+  left: calc(0px + var(--sa-l));
+  right: calc(0px + var(--sa-r));
+  bottom: calc(var(--touch-bottom, 270px) + var(--sa-b));
   z-index: 4;
   display: flex;
   justify-content: space-between;
@@ -120,7 +120,7 @@
 /* 터치 기기에서는 의견·로그아웃 버튼을 위쪽으로 (툴바와 겹치지 않게) */
 body.touch .feedback-open,
 body.touch .game-logout {
-  top: 64px;
+  top: calc(64px + var(--sa-t));
   bottom: auto;
   font-size: 13px;
   padding: 4px 8px;
@@ -129,11 +129,11 @@ body.touch .game-logout {
 }
 
 body.touch .game-logout {
-  top: 98px;
+  top: calc(98px + var(--sa-t));
 }
 
 body.touch .feedback-panel {
-  top: 132px;
+  top: calc(132px + var(--sa-t));
   bottom: auto;
 }
 
@@ -141,8 +141,8 @@ body.touch .feedback-panel {
 @media (max-height: 520px) {
   .touch-root {
     /* 아이폰 가로: 화면 아래 끝은 홈 막대(쓸어 올리기) 자리라서 조이스틱을 아래로 끌면 시스템이 가로챔
-       → 조이스틱·버튼을 조금 올림 */
-    --touch-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+       → 조이스틱·버튼을 조금 올림 (홈 막대 높이는 .touch-root bottom의 --sa-b가 더함) */
+    --touch-bottom: 28px;
   }
   /* 툴바가 조이스틱·버튼 사이에 들어가게 칸을 줄임 (667px 폭 폰에서도) */
   body.touch .inv-toolbar {
@@ -157,7 +157,7 @@ body.touch .feedback-panel {
 /* 휴대폰 세로: 상점 같은 창이 아래 조작 버튼(아래 270px)을 가리지 않게 */
 body.touch .trade-panel {
   /* 노치·상태 막대가 있는 기기에서도 닫기 단추가 가려지지 않게 (안전 영역만큼 아래로) */
-  top: calc(16px + env(safe-area-inset-top, 0px));
+  top: calc(16px + var(--sa-t));
   max-height: calc(100% - 350px);
   min-height: 0;
 }
@@ -165,8 +165,8 @@ body.touch .trade-panel {
 /* 휴대폰 가로: 아래 버튼이 양옆에 있으니 창은 화면 높이만큼 (넘치면 스크롤) */
 @media (max-height: 520px) {
   body.touch .trade-panel {
-    top: calc(8px + env(safe-area-inset-top, 0px));
-    max-height: calc(100% - 16px - env(safe-area-inset-top, 0px));
+    top: calc(8px + var(--sa-t));
+    max-height: calc(100% - 16px - var(--sa-t) - var(--sa-b));
   }
 }
 
@@ -180,7 +180,7 @@ body.touch .trade-panel {
   :root body.touch .chat-toggle {
     display: block;
     position: fixed;
-    top: 8px;
+    top: calc(8px + var(--sa-t));
     left: calc(50% + 64px);
     z-index: 4;
     font-family: var(--pixel-font);
@@ -199,7 +199,7 @@ body.touch .trade-panel {
     display: none;
   }
   body.touch .chat-root {
-    top: 44px;
+    top: calc(44px + var(--sa-t));
     bottom: auto;
     left: 50%;
     transform: translateX(-50%);
@@ -234,7 +234,7 @@ body.touch .trade-panel {
 /* 휴대폰에서 글을 쓰는 동안: 채팅 칸을 키보드 바로 위로 */
 body.touch.typing .chat-root {
   top: auto;
-  bottom: calc(var(--kb, 0px) + 8px);
+  bottom: calc(var(--kb, 0px) + 8px + var(--sa-b));
 }
 
 /* 가방 칸을 길게 눌러도 끌기·복사 메뉴가 뜨지 않게 */

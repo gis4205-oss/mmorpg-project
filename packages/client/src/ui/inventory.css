@@ -14,7 +14,7 @@
 .inv-root {
   position: fixed;
   left: 50%;
-  bottom: 12px;
+  bottom: calc(12px + var(--sa-b));
   transform: translateX(-50%);
   z-index: 4;
   display: flex;
@@ -192,8 +192,8 @@ body.reduce-motion .inv-slot.gain {
 
 .trade-panel {
   position: fixed;
-  right: 16px;
-  top: 16px;
+  right: calc(16px + var(--sa-r));
+  top: calc(16px + var(--sa-t));
   z-index: 5;
   width: min(360px, calc(100% - 32px));
   max-height: calc(100% - 160px);

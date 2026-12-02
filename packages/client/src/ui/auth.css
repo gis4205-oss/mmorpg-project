@@ -141,8 +141,8 @@
 
 .game-logout {
   position: fixed;
-  right: 12px;
-  bottom: 12px;
+  right: calc(12px + var(--sa-r));
+  bottom: calc(12px + var(--sa-b));
   z-index: 5;
   font: 14px var(--ui-font);
   padding: 6px 10px;

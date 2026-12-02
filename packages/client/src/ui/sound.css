@@ -7,8 +7,8 @@
 
 .sound-open {
   position: fixed;
-  right: 12px;
-  bottom: 92px;
+  right: calc(12px + var(--sa-r));
+  bottom: calc(92px + var(--sa-b));
   z-index: 5;
   font-size: 14px;
   padding: 6px 10px;
@@ -20,8 +20,8 @@
 
 .sound-panel {
   position: fixed;
-  right: 12px;
-  bottom: 132px;
+  right: calc(12px + var(--sa-r));
+  bottom: calc(132px + var(--sa-b));
   z-index: 7;
   width: min(280px, calc(100% - 24px));
   display: flex;
@@ -79,19 +79,19 @@
 /* 좁은 화면·터치 기기: 의견·로그아웃과 함께 위쪽 줄로 */
 @media (max-width: 760px) {
   body:not(.touch) .sound-open {
-    top: 8px;
+    top: calc(8px + var(--sa-t));
     bottom: auto;
-    right: 216px;
+    right: calc(216px + var(--sa-r));
     z-index: 3;
   }
   body:not(.touch) .sound-panel {
-    top: 44px;
+    top: calc(44px + var(--sa-t));
     bottom: auto;
   }
 }
 
 body.touch .sound-open {
-  top: 132px;
+  top: calc(132px + var(--sa-t));
   bottom: auto;
   font-size: 13px;
   padding: 4px 8px;
@@ -99,6 +99,6 @@ body.touch .sound-open {
 }
 
 body.touch .sound-panel {
-  top: 166px;
+  top: calc(166px + var(--sa-t));
   bottom: auto;
 }

@@ -1,8 +1,8 @@
 /* 휴대폰 전체 화면 단추 (오른쪽 단추 줄: 의견·로그아웃·소리·도움말 다음) */
 :root .fullscreen-open {
   position: fixed;
-  right: 12px;
-  top: 200px;
+  right: calc(12px + var(--sa-r));
+  top: calc(200px + var(--sa-t));
   z-index: 3;
   font-family: var(--pixel-font);
   font-size: 15px;
@@ -16,7 +16,7 @@
 /* 가로 화면(키가 작음): 위쪽 줄 왼쪽으로 */
 @media (orientation: landscape) and (max-height: 500px) {
   :root .fullscreen-open {
-    top: 8px;
+    top: calc(8px + var(--sa-t));
     right: auto;
     left: 50%;
     transform: translateX(-50%);
