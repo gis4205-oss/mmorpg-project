@@ -1,7 +1,5 @@
 import { Room, ServerError, type AuthContext, type Client } from 'colyseus';
-import { schema, t } from '@colyseus/schema';
-import type { AdminHub, LiveOp, LiveResult } from '../admin/hub.ts';
-import type { AdminService } from '../admin/service.ts';
+import type { LiveOp, LiveResult } from '../admin/hub.ts';
 import { runGmCommand } from '../admin/commands.ts';
 import { banMessage } from '../admin/ban.ts';
 import { tokenCurrent } from '../auth/token.ts';
@@ -14,7 +12,6 @@ import {
   formatGameTime,
   isFeedbackKind,
   type FeedbackMessage,
-  type FeedbackLimiter,
   MAIL_GOLD_MAX,
   MAIL_INBOX_MAX,
   attachProblem,
@@ -25,8 +22,6 @@ import {
   type MailClaimMessage,
   type MailDeleteMessage,
   type MailInfo,
-  type MailLimiter,
-  type GuestNoteLimiter,
   type GuestbookMessage,
   type GuestEraseMessage,
   type GuestReplyMessage,
@@ -139,7 +134,6 @@ import {
   START_GOLD,
   startItemsFor,
   ITEMS,
-  STACK_MAX,
   MESSAGE,
   PROTOCOL_VERSION,
   TICK_MS,
@@ -172,7 +166,6 @@ import {
   rollGather,
   sellPriceFor,
   advanceTile,
-  arrivalTile,
   boxBlocked,
   canAfford,
   cleanChat,
@@ -200,7 +193,6 @@ import {
   furnitureStock,
   merchantStock,
   stepMove,
-  tileCenter,
   tileKey,
   useToolOn,
   walkSpeedFor,
@@ -326,7 +318,6 @@ import {
   type TradeOffer,
   type TradeRequestMessage,
   type TradeStateMessage,
-  type Facing,
   type FarmTileRecord,
   type InventoryMessage,
   type InventoryUpdateMessage,
@@ -334,290 +325,46 @@ import {
   type MapId,
   type MapInfo,
   type MoveItemMessage,
-  type MoveMessage,
   type NoticeMessage,
   type SellMessage,
   type Tool,
-  type UseToolMessage,
-  type Vec,
   type WelcomeMessage,
 } from '@mmo/shared';
-import type { TokenClaims, TokenService } from '../auth/token.ts';
-import type { SessionRegistry } from '../sessions.ts';
-import type { SocialHub } from '../social.ts';
-import type { EventBoard } from '../events.ts';
-import type { FestivalBoard } from '../festival.ts';
-import type { TownBoard } from '../townBoard.ts';
-import type { FarmEvents } from '../farms.ts';
-import type { ScheduleBoard } from '../schedule.ts';
+import type { TokenClaims } from '../auth/token.ts';
 import { AUTO_SNAPSHOT_MS } from '../snapshot.ts';
 import type {
-  CharacterRecord,
-  Economy,
   ContributionSave,
   EconomySave,
   FarmSave,
   GoldLogEntry,
   PositionUpdate,
-  Store,
 } from '../store.ts';
-import type { WorldClock } from '../worldClock.ts';
+import { Decor, FarmTile, MapState, Player, Spawn } from './schema.ts';
+import {
+  BUDGET_RATE,
+  BUDGET_SLACK_TICKS,
+  type Cast,
+  ECO_FLUSH_MS,
+  FISH_CLOCK_SLACK_MS,
+  FISH_TIMEOUT_MS,
+  IDLE_TICKS,
+  MAX_QUEUE,
+  MAX_SEEN_REQS,
+  SAVE_INTERVAL_MS,
+  type ServerContext,
+  type Sim,
+  type Trade,
+  asFacing,
+  isMoveMessage,
+  isQty,
+  isReq,
+  isUseToolMessage,
+  startPosition,
+} from './roomTypes.ts';
 
-export const Player = schema(
-  {
-    name: t.string(),
-    /** 외형 프리셋 번호 */
-    look: t.uint8(),
-    /** 입은 옷 (encodeOutfit 문자열, shared/src/outfit.ts) */
-    outfit: t.string(),
-    /** 발 위치 (px). float32로 보냄 (float64 9바이트 → 5바이트, 오차 0.001px 아래라 예측 보정에 걸리지 않음) */
-    x: t.float32(),
-    y: t.float32(),
-    facing: t.string(),
-    moving: t.boolean(),
-    /** 서버가 마지막으로 처리한 이동 입력 번호 (클라이언트 예측 보정용) */
-    seq: t.number(),
-    energy: t.uint8(),
-    /** 기력 최대치 (150, 마을 의뢰 "광장 꽃밭 가꾸기" 달성 후 160) */
-    energyMax: t.uint8(),
-    /** 물뿌리개에 남은 물 */
-    water: t.uint8(),
-    /** 숙련도 Lv10 칭호 (shared skills.ts titleOf, 없으면 빈 글) */
-    title: t.string(),
-  },
-  'Player',
-);
-export type Player = InstanceType<typeof Player>;
-
-/** 화면에 보여 줄 농장 칸 (계산용 기록 FarmTileRecord에서 필요한 것만) */
-export const FarmTile = schema(
-  {
-    x: t.uint8(),
-    y: t.uint8(),
-    /** 작물 id, 없으면 빈 문자열 */
-    crop: t.string(),
-    growth: t.uint8(),
-    /** 오늘 물을 먹었는지 (직접 줬거나 비) */
-    watered: t.boolean(),
-    withered: t.boolean(),
-    /** 스프링클러가 놓인 칸 */
-    sprinkler: t.boolean(),
-    /** 비료를 뿌린 칸 (흙이 짙어 보임) */
-    fertilized: t.boolean(),
-  },
-  'FarmTile',
-);
-export type FarmTile = InstanceType<typeof FarmTile>;
-
-/** 농장에 놓인 꾸미기 (상자 내용은 주인에게만 메시지로) */
-export const Decor = schema(
-  {
-    x: t.uint8(),
-    y: t.uint8(),
-    /** fence | stone_path | flower_pot | chest */
-    kind: t.string(),
-    /** 돌린 방향 (shared DECOR_TURNS) */
-    rot: t.uint8(),
-    /** 상자 이름표 (손님에게도 보임) */
-    label: t.string(),
-  },
-  'Decor',
-);
-export type Decor = InstanceType<typeof Decor>;
-
-/** 함께 채집물 (shared/src/spawns.ts): 반짝이는 희귀 채집물 또는 큰 나무·바위·수정 */
-export const Spawn = schema(
-  {
-    /** rare | giant */
-    kind: t.string(),
-    /** rare: 아이템 id, giant: GiantDef id */
-    item: t.string(),
-    x: t.uint8(),
-    y: t.uint8(),
-    /** giant만: 남은 체력·최대 체력 */
-    hp: t.uint16(),
-    maxHp: t.uint16(),
-  },
-  'Spawn',
-);
-export type Spawn = InstanceType<typeof Spawn>;
-
-export const MapState = schema(
-  {
-    players: t.map(Player),
-    /** 오늘 게임 날짜 (absoluteDay) */
-    day: t.uint32(),
-    weather: t.string(),
-    /** 농장 칸 (town은 비어 있음). 키 "x,y" */
-    tiles: t.map(FarmTile),
-    /** 농장 주인 캐릭터 이름 (town은 빈 문자열). 손님 화면에 "OO의 농장" */
-    ownerName: t.string(),
-    /** 농장 확장 단계 (새로 갈 수 있는 땅) */
-    farmLevel: t.uint8(),
-    /** 집 안 벽지·바닥 (house만, houseStyle.ts의 id. 빈 문자열이면 처음 것) */
-    wall: t.string(),
-    floor: t.string(),
-    /** 꾸미기·보관 상자 (town은 비어 있음). 키 "x,y" */
-    decor: t.map(Decor),
-    /** 함께 채집물 (채집 맵만). 키 = id */
-    spawns: t.map(Spawn),
-  },
-  'MapState',
-);
-export type MapState = InstanceType<typeof MapState>;
-
-export interface ServerContext {
-  dbStatus: () => WelcomeMessage['db'];
-  store: Store;
-  tokens: TokenService;
-  sessions: SessionRegistry;
-  clock: WorldClock;
-  social: SocialHub;
-  board: TownBoard;
-  /** 운영자 이벤트 (행운·XP 배수) */
-  events: EventBoard;
-  /** 마을 축제 */
-  festival: FestivalBoard;
-  /** 예약 공지·점검 */
-  schedule: ScheduleBoard;
-  farms: FarmEvents;
-  /** 0~1 난수 (채집 확률). 테스트에서 고정 */
-  rand: () => number;
-  /** /time 같은 개발 명령 허용 (운영에서는 false) */
-  devCommands: boolean;
-  /** 자동 저장 간격 (기본 30초) */
-  saveIntervalMs?: number;
-  /** 플레이테스트 의견 보내기 제한 (계정별, 모든 룸 공통) */
-  feedback: FeedbackLimiter;
-  /** 서버 버전 (의견에 같이 기록) */
-  version: string;
-  /** 편지 보내기 제한 (계정별) */
-  mail: MailLimiter;
-  /** 집 방명록 한마디 간격 */
-  guestNote: GuestNoteLimiter;
-  /** 운영자 도구: 접속 중인 사람에게 할 일을 받는 곳 */
-  admin: AdminHub;
-  adminService: AdminService;
-  /** 지금 받는 중인 편지 id (같은 편지를 동시에 두 번 받지 않게) */
-  mailClaims: Set<number>;
-}
-
-/** 한 번에 쌓아 둘 수 있는 입력 수 (넘치면 버림) */
-const MAX_QUEUE = 20;
-/**
- * 접속 후 흐른 시간만큼만 입력을 처리 → 입력을 빨리 보내도 더 빨리 못 움직임 (스피드핵 방지).
- * 네트워크 때문에 입력이 몰려 오는 경우를 위해 여유 몇 틱 + 시계 오차 2%를 허용.
- */
-const BUDGET_SLACK_TICKS = 5;
-const BUDGET_RATE = 1.02;
-/** 이 틱 수 동안 입력이 없으면 멈춘 것으로 표시 */
-const IDLE_TICKS = 3;
-export const SAVE_INTERVAL_MS = 30_000;
-/** 골드·가방이 바뀐 플레이어는 이 안에 저장 (서버가 갑자기 꺼져도 잃는 진행이 짧게) */
-export const ECO_FLUSH_MS = 5_000;
-
-interface Sim {
-  accountId: string;
-  characterId: string;
-  queue: MoveMessage[];
-  joinedAt: number;
-  processed: number;
-  lastSeq: number;
-  idleTicks: number;
-  lastToolAt: number;
-  /** 기력을 마지막으로 채운 게임 날짜 */
-  energyDay: number;
-  /** 든든한 아침을 마지막으로 먹은 게임 날짜 */
-  breakfastDay: number;
-  client: Client;
-  /** 골드·인벤토리·출하함 (메모리가 원본, DB에는 저장 큐로 순서대로) */
-  eco: Economy;
-  ecoDirty: boolean;
-  /** 농장 주인이 꾸미기·상자를 바꿈 → 다음 경제 저장에 같이 */
-  decorDirty: boolean;
-  /** 이 플레이어의 저장을 차례대로 (늦게 끝난 저장이 새 값을 덮어쓰지 않게) */
-  saveChain: Promise<void>;
-  /** 저장에 실패한 골드 기록 → 다음 경제 저장에 다시 실음 (GoldLog 합계 = 골드가 깨지지 않게) */
-  pendingLogs: GoldLogEntry[];
-  /** 저장에 실패한 마을 의뢰 기여 → 다음 경제 저장에 다시 실음 (기여량·달성이 사라지지 않게) */
-  pendingContributions: ContributionSave[];
-  /** 처리한 돈 요청 번호 (중복 처리 방지) */
-  seenReqs: Set<string>;
-  /** 새로 접속함 (다른 맵에서 넘어온 게 아님) → 첫 hello에 아침 알림 */
-  freshLogin: boolean;
-  name: string;
-  chat: ChatLimiter;
-  lastEmoteAt: number;
-  /** 채팅 금지 끝나는 시각 (ms, 0이면 없음) */
-  mutedUntil: number;
-  /** 도끼·곡괭이로 친 횟수 (지점 키 → 횟수, 저장 안 함) */
-  hits: Map<string, number>;
-  /** 지금 던져 둔 낚싯대 (하나만) */
-  cast: Cast | null;
-  /** 외형 프리셋 (피부색·처음 옷) */
-  look: number;
-  /** 마지막으로 본 가방 속 아이템 개수 (늘어난 것만 도감에: 거래·선물로 받은 것은 빼고) */
-  counts: Map<string, number>;
-}
-
-/** 낚싯대 한 번 던지기: 서버가 정한 물고기·미니게임 시드 */
-interface Cast {
-  id: string;
-  fish: string;
-  params: CatchParams;
-  biteMs: number;
-  startedAt: number;
-}
-
-/** 클라이언트가 결과를 실제 시간보다 이만큼 일찍 보내도 봐줌 (시계 오차) */
-const FISH_CLOCK_SLACK_MS = 400;
-/** 미니게임 최대 시간 뒤 이만큼 지나면 무효 */
-const FISH_TIMEOUT_MS = 10_000;
-
-/** 1:1 거래 한 건. 내놓은 것은 "아이템 id + 개수" (칸이 아님 → 거래 중에 칸을 옮겨도 복사 안 됨) */
-interface Trade {
-  a: string;
-  b: string;
-  offers: Record<string, TradeOffer>;
-  confirmed: Record<string, boolean>;
-}
-
-const MAX_SEEN_REQS = 200;
-
-function isMoveMessage(m: unknown): m is MoveMessage {
-  if (typeof m !== 'object' || m === null) return false;
-  const { seq, input } = m as Partial<MoveMessage>;
-  return Number.isSafeInteger(seq) && Number.isInteger(input) && input! >= 0 && input! <= 15;
-}
-
-function isUseToolMessage(m: unknown): m is UseToolMessage {
-  if (typeof m !== 'object' || m === null) return false;
-  const { slot, x, y } = m as Partial<UseToolMessage>;
-  return isSlotIndex(slot) && Number.isInteger(x) && Number.isInteger(y);
-}
-
-const isReq = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 64;
-const isQty = (v: unknown): v is number =>
-  Number.isInteger(v) && (v as number) >= 1 && (v as number) <= STACK_MAX;
-
-const FACINGS: readonly string[] = ['down', 'left', 'right', 'up'];
-const asFacing = (v: string): Facing => (FACINGS.includes(v) ? (v as Facing) : 'down');
-
-/** 로그인해서 들어올 때 설 위치: 저장된 위치가 이 맵이고 막혀 있지 않으면 그대로, 아니면 spawn */
-export function startPosition(
-  info: MapInfo,
-  c: Pick<CharacterRecord, 'currentMap' | 'x' | 'y'>,
-  from?: MapId,
-  /** 농장: 꾸미기까지 포함한 충돌 */
-  grid: CollisionGrid = info.grid,
-): Vec {
-  if (from) return tileCenter(arrivalTile(info.id, from));
-  if (c.currentMap === info.id && Number.isFinite(c.x) && Number.isFinite(c.y)) {
-    const inside = c.x > 0 && c.y > 0 && c.x < info.widthPx && c.y < info.heightPx;
-    if (inside && !boxBlocked(grid, c.x, c.y)) return { x: c.x, y: c.y };
-  }
-  return tileCenter(info.spawn);
-}
+// 바깥(테스트·app.ts)에서 MapRoom.ts로 가져오던 것
+export { Decor, FarmTile, MapState, Player, Spawn } from './schema.ts';
+export { ECO_FLUSH_MS, SAVE_INTERVAL_MS, startPosition, type ServerContext } from './roomTypes.ts';
 
 /**
  * 맵 하나 = 룸 하나. 클라이언트는 이동·도구 입력만 보내고 결과는 서버가 계산 (docs/SPEC.md 5.1).

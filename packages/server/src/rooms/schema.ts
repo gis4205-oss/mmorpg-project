@@ -1,0 +1,105 @@
+// 맵 룸 상태 스키마 (Colyseus): 플레이어·농장 칸·꾸미기·함께 채집물. MapRoom.ts에서 나눔
+import { schema, t } from '@colyseus/schema';
+
+export const Player = schema(
+  {
+    name: t.string(),
+    /** 외형 프리셋 번호 */
+    look: t.uint8(),
+    /** 입은 옷 (encodeOutfit 문자열, shared/src/outfit.ts) */
+    outfit: t.string(),
+    /** 발 위치 (px). float32로 보냄 (float64 9바이트 → 5바이트, 오차 0.001px 아래라 예측 보정에 걸리지 않음) */
+    x: t.float32(),
+    y: t.float32(),
+    facing: t.string(),
+    moving: t.boolean(),
+    /** 서버가 마지막으로 처리한 이동 입력 번호 (클라이언트 예측 보정용) */
+    seq: t.number(),
+    energy: t.uint8(),
+    /** 기력 최대치 (150, 마을 의뢰 "광장 꽃밭 가꾸기" 달성 후 160) */
+    energyMax: t.uint8(),
+    /** 물뿌리개에 남은 물 */
+    water: t.uint8(),
+    /** 숙련도 Lv10 칭호 (shared skills.ts titleOf, 없으면 빈 글) */
+    title: t.string(),
+  },
+  'Player',
+);
+export type Player = InstanceType<typeof Player>;
+
+/** 화면에 보여 줄 농장 칸 (계산용 기록 FarmTileRecord에서 필요한 것만) */
+export const FarmTile = schema(
+  {
+    x: t.uint8(),
+    y: t.uint8(),
+    /** 작물 id, 없으면 빈 문자열 */
+    crop: t.string(),
+    growth: t.uint8(),
+    /** 오늘 물을 먹었는지 (직접 줬거나 비) */
+    watered: t.boolean(),
+    withered: t.boolean(),
+    /** 스프링클러가 놓인 칸 */
+    sprinkler: t.boolean(),
+    /** 비료를 뿌린 칸 (흙이 짙어 보임) */
+    fertilized: t.boolean(),
+  },
+  'FarmTile',
+);
+export type FarmTile = InstanceType<typeof FarmTile>;
+
+/** 농장에 놓인 꾸미기 (상자 내용은 주인에게만 메시지로) */
+export const Decor = schema(
+  {
+    x: t.uint8(),
+    y: t.uint8(),
+    /** fence | stone_path | flower_pot | chest */
+    kind: t.string(),
+    /** 돌린 방향 (shared DECOR_TURNS) */
+    rot: t.uint8(),
+    /** 상자 이름표 (손님에게도 보임) */
+    label: t.string(),
+  },
+  'Decor',
+);
+export type Decor = InstanceType<typeof Decor>;
+
+/** 함께 채집물 (shared/src/spawns.ts): 반짝이는 희귀 채집물 또는 큰 나무·바위·수정 */
+export const Spawn = schema(
+  {
+    /** rare | giant */
+    kind: t.string(),
+    /** rare: 아이템 id, giant: GiantDef id */
+    item: t.string(),
+    x: t.uint8(),
+    y: t.uint8(),
+    /** giant만: 남은 체력·최대 체력 */
+    hp: t.uint16(),
+    maxHp: t.uint16(),
+  },
+  'Spawn',
+);
+export type Spawn = InstanceType<typeof Spawn>;
+
+export const MapState = schema(
+  {
+    players: t.map(Player),
+    /** 오늘 게임 날짜 (absoluteDay) */
+    day: t.uint32(),
+    weather: t.string(),
+    /** 농장 칸 (town은 비어 있음). 키 "x,y" */
+    tiles: t.map(FarmTile),
+    /** 농장 주인 캐릭터 이름 (town은 빈 문자열). 손님 화면에 "OO의 농장" */
+    ownerName: t.string(),
+    /** 농장 확장 단계 (새로 갈 수 있는 땅) */
+    farmLevel: t.uint8(),
+    /** 집 안 벽지·바닥 (house만, houseStyle.ts의 id. 빈 문자열이면 처음 것) */
+    wall: t.string(),
+    floor: t.string(),
+    /** 꾸미기·보관 상자 (town은 비어 있음). 키 "x,y" */
+    decor: t.map(Decor),
+    /** 함께 채집물 (채집 맵만). 키 = id */
+    spawns: t.map(Spawn),
+  },
+  'MapState',
+);
+export type MapState = InstanceType<typeof MapState>;
