@@ -1,5 +1,8 @@
 // 소리: Web Audio로 직접 합성 (소리 파일 없음, 모두 원작) — docs/ART_STYLE.md 8장
-// - 효과음(sfx)과 배경음악(bgm)은 따로 음량. 설정은 이 브라우저에만 저장(localStorage)
+// - 효과음(sfx)·배경음악(bgm)·환경음(amb: 비·파도·새·귀뚜라미·바람·동굴 물방울)은 따로 음량.
+//   설정은 이 브라우저에만 저장(localStorage)
+// - 같은 효과음이 기계처럼 똑같지 않게 칠 때마다 음 높이 ±1반음·크기 ±2dB를 살짝 바꿈
+// - 마스터에 부드러운 리미터 (여러 소리가 겹쳐도 찢어지지 않게)
 // - 브라우저는 사람이 한 번 누르기 전에는 소리를 막으므로 첫 클릭·키 입력 때 켬
 // - 탭을 숨기면 멈춤
 import type { Season } from '@mmo/shared';
@@ -10,10 +13,12 @@ export interface AudioSettings {
   bgm: number;
   /** 0~1 */
   sfx: number;
+  /** 환경음 0~1 */
+  amb: number;
   muted: boolean;
 }
 
-export const DEFAULT_SETTINGS: AudioSettings = { bgm: 0.5, sfx: 0.7, muted: false };
+export const DEFAULT_SETTINGS: AudioSettings = { bgm: 0.5, sfx: 0.7, amb: 0.6, muted: false };
 const STORAGE_KEY = 'mmo.audio';
 
 const clamp01 = (v: unknown, d: number) =>
@@ -27,6 +32,7 @@ export function parseSettings(raw: string | null): AudioSettings {
     return {
       bgm: clamp01(v.bgm, DEFAULT_SETTINGS.bgm),
       sfx: clamp01(v.sfx, DEFAULT_SETTINGS.sfx),
+      amb: clamp01(v.amb, DEFAULT_SETTINGS.amb),
       muted: v.muted === true,
     };
   } catch {
@@ -52,11 +58,35 @@ export const SFX_NAMES = [
   'catch',
   'miss',
   'pop',
+  'levelup',
+  'heart',
 ] as const;
 export type SfxName = (typeof SFX_NAMES)[number];
 
 /** 사람이 들을 만한 음량 곡선 (슬라이더 0.5 ≈ 절반 크기로 들림) */
 const curve = (v: number) => v * v;
+
+/** 효과음 한 번의 흔들림: 음 높이 배수(±1반음)와 크기 배수(±2dB). rand는 0~1 두 개 */
+export function sfxJitter(r1: number, r2: number): { pitch: number; gain: number } {
+  return { pitch: 2 ** ((r1 * 2 - 1) / 12), gain: 10 ** (((r2 * 2 - 1) * 2) / 20) };
+}
+
+/** 환경음 종류: 맵·낮밤·계절·날씨로 정함 (집 안은 없음) */
+export type AmbienceKind = 'none' | 'birds' | 'crickets' | 'wind' | 'waves' | 'cave';
+
+export function ambienceFor(
+  map: string | undefined,
+  season: Season,
+  hour: number,
+  weather: string | undefined,
+): AmbienceKind {
+  if (!map || map === 'house') return 'none';
+  if (map === 'cave') return 'cave';
+  if (map === 'beach') return 'waves';
+  if (season === 'winter' || weather === 'wind') return 'wind';
+  if (weather === 'rain') return 'none';
+  return isNight(hour) ? 'crickets' : 'birds';
+}
 
 export class AudioEngine {
   settings: AudioSettings;
@@ -64,7 +94,12 @@ export class AudioEngine {
   private master!: GainNode;
   private sfxBus!: GainNode;
   private bgmBus!: GainNode;
+  private ambBus!: GainNode;
   private noise!: AudioBuffer;
+  /** 지금 효과음의 흔들림 (play 안에서만) */
+  private vary: { pitch: number; gain: number } | null = null;
+  private amb: { kind: AmbienceKind; stop: () => void } | null = null;
+  private wantAmb: AmbienceKind = 'none';
   private music: {
     mood: Mood;
     key: string;
@@ -112,11 +147,20 @@ export class AudioEngine {
     const ctx = new Ctor();
     this.ctx = ctx;
     this.master = ctx.createGain();
-    this.master.connect(ctx.destination);
+    // 부드러운 리미터: 겹친 소리가 0dB를 넘어 찢어지지 않게
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -6;
+    limiter.knee.value = 6;
+    limiter.ratio.value = 12;
+    limiter.attack.value = 0.003;
+    limiter.release.value = 0.25;
+    this.master.connect(limiter).connect(ctx.destination);
     this.sfxBus = ctx.createGain();
     this.bgmBus = ctx.createGain();
+    this.ambBus = ctx.createGain();
     this.sfxBus.connect(this.master);
     this.bgmBus.connect(this.master);
+    this.ambBus.connect(this.master);
     // 1초짜리 흰 잡음 (물·흙·비 소리 재료)
     this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = this.noise.getChannelData(0);
@@ -124,6 +168,7 @@ export class AudioEngine {
     this.applyVolumes();
     setInterval(() => this.schedule(), 100);
     if (this.want) this.setScene(this.want.season, this.want.hour, this.want.rain);
+    this.setAmbience(this.wantAmb);
     return ctx;
   }
 
@@ -152,6 +197,7 @@ export class AudioEngine {
     this.master.gain.setTargetAtTime(s.muted ? 0 : 1, t, 0.05);
     this.sfxBus.gain.setTargetAtTime(curve(s.sfx) * 0.9, t, 0.05);
     this.bgmBus.gain.setTargetAtTime(curve(s.bgm) * 0.35, t, 0.05);
+    this.ambBus.gain.setTargetAtTime(curve(s.amb) * 0.5, t, 0.05);
   }
 
   // ── 합성 도구 ──
@@ -172,12 +218,14 @@ export class AudioEngine {
     const ctx = this.ctx!;
     const o = ctx.createOscillator();
     const g = ctx.createGain();
+    const p = bus === this.sfxBus ? (this.vary?.pitch ?? 1) : 1;
+    const v = bus === this.sfxBus ? (this.vary?.gain ?? 1) : 1;
     o.type = opts.type ?? 'sine';
-    o.frequency.setValueAtTime(opts.freq, at);
-    if (opts.to) o.frequency.exponentialRampToValueAtTime(opts.to, at + opts.dur);
+    o.frequency.setValueAtTime(opts.freq * p, at);
+    if (opts.to) o.frequency.exponentialRampToValueAtTime(opts.to * p, at + opts.dur);
     const a = opts.attack ?? 0.005;
     g.gain.setValueAtTime(0.0001, at);
-    g.gain.exponentialRampToValueAtTime(opts.vol, at + a);
+    g.gain.exponentialRampToValueAtTime(opts.vol * v, at + a);
     g.gain.exponentialRampToValueAtTime(0.0001, at + opts.dur);
     o.connect(g).connect(bus);
     o.start(at);
@@ -201,12 +249,14 @@ export class AudioEngine {
     const src = ctx.createBufferSource();
     src.buffer = this.noise;
     const f = ctx.createBiquadFilter();
+    const p = bus === this.sfxBus ? (this.vary?.pitch ?? 1) : 1;
+    const v = bus === this.sfxBus ? (this.vary?.gain ?? 1) : 1;
     f.type = opts.filter;
-    f.frequency.setValueAtTime(opts.freq, at);
-    if (opts.to) f.frequency.exponentialRampToValueAtTime(opts.to, at + opts.dur);
+    f.frequency.setValueAtTime(opts.freq * p, at);
+    if (opts.to) f.frequency.exponentialRampToValueAtTime(opts.to * p, at + opts.dur);
     f.Q.value = opts.q ?? 1;
     const g = ctx.createGain();
-    g.gain.setValueAtTime(opts.vol, at);
+    g.gain.setValueAtTime(opts.vol * v, at);
     g.gain.exponentialRampToValueAtTime(0.0001, at + opts.dur);
     src.connect(f).connect(g).connect(bus);
     src.start(at, Math.random() * 0.5);
@@ -222,6 +272,10 @@ export class AudioEngine {
     const b = this.sfxBus;
     const notes = (freqs: number[], step: number, type: OscillatorType, vol: number, dur = 0.25) =>
       freqs.forEach((f, i) => this.tone(b, t + i * step, { type, freq: f, dur, vol }));
+    // 같은 소리도 칠 때마다 조금씩 다르게 (선율이 있는 알림음은 음정을 지킴)
+    const melodic = ['fanfare', 'catch', 'miss', 'levelup', 'heart', 'harvest', 'coin', 'bell'];
+    const j = sfxJitter(Math.random(), Math.random());
+    this.vary = melodic.includes(name) ? { pitch: 1, gain: j.gain } : j;
     switch (name) {
       case 'till': // 흙을 파는 둔탁한 소리
         this.hiss(b, t, { filter: 'lowpass', freq: 900, to: 200, dur: 0.18, vol: 0.5 });
@@ -283,7 +337,16 @@ export class AudioEngine {
       case 'pop':
         this.tone(b, t, { freq: 500, to: 900, dur: 0.07, vol: 0.18 });
         break;
+      case 'levelup': // 숙련도 레벨업: 반짝 오르는 아르페지오 + 맑은 끝음
+        notes([523, 659, 784, 1047, 1319], 0.07, 'triangle', 0.17, 0.28);
+        this.tone(b, t + 0.38, { freq: 2093, dur: 0.7, vol: 0.08 });
+        break;
+      case 'heart': // 주민과 더 친해짐: 부드러운 두 음 + 울림
+        this.tone(b, t, { freq: 880, dur: 0.35, vol: 0.14, attack: 0.03 });
+        this.tone(b, t + 0.16, { freq: 1175, dur: 0.6, vol: 0.14, attack: 0.03 });
+        break;
     }
+    this.vary = null;
   }
 
   // ── 배경음악 ──
@@ -349,7 +412,114 @@ export class AudioEngine {
       });
   }
 
-  /** 비 오는 소리 (배경음악 음량을 따름) */
+  // ── 환경음 ──
+
+  /** 맵·낮밤·계절에 맞는 환경음. 같으면 그대로, 바뀌면 천천히 바꿈 */
+  setAmbience(kind: AmbienceKind) {
+    this.wantAmb = kind;
+    const ctx = this.ctx;
+    if (!ctx || this.amb?.kind === kind) return;
+    this.amb?.stop();
+    this.amb = kind === 'none' ? null : { kind, stop: this.startAmbience(kind) };
+  }
+
+  /** 환경음 하나를 켜고, 끄는 함수를 돌려줌 */
+  private startAmbience(kind: AmbienceKind): () => void {
+    const ctx = this.ctx!;
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0.0001, ctx.currentTime);
+    out.gain.exponentialRampToValueAtTime(1, ctx.currentTime + 2);
+    out.connect(this.ambBus);
+    const stops: (() => void)[] = [];
+    // 잡음 바닥 (파도·바람·동굴 웅웅): 필터 + 천천히 오르내리는 크기
+    const bed = (
+      filter: BiquadFilterType,
+      freq: number,
+      vol: number,
+      lfoHz: number,
+      depth: number,
+    ) => {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      const f = ctx.createBiquadFilter();
+      f.type = filter;
+      f.frequency.value = freq;
+      const g = ctx.createGain();
+      g.gain.value = vol;
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = lfoHz;
+      const lfoGain = ctx.createGain();
+      lfoGain.gain.value = vol * depth;
+      lfo.connect(lfoGain).connect(g.gain);
+      src.connect(f).connect(g).connect(out);
+      src.start();
+      lfo.start();
+      stops.push(() => {
+        src.stop(ctx.currentTime + 2.5);
+        lfo.stop(ctx.currentTime + 2.5);
+      });
+    };
+    // 띄엄띄엄 나는 소리 (새·귀뚜라미·물방울): 다음 소리를 무작위 간격으로 예약
+    const every = (minS: number, maxS: number, fn: (at: number) => void) => {
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const next = () => {
+        timer = setTimeout(
+          () => {
+            if (ctx.state === 'running') fn(ctx.currentTime + 0.05);
+            next();
+          },
+          (minS + Math.random() * (maxS - minS)) * 1000,
+        );
+      };
+      next();
+      stops.push(() => timer && clearTimeout(timer));
+    };
+    switch (kind) {
+      case 'waves': // 밀려왔다 빠지는 파도 (8초쯤)
+        bed('lowpass', 700, 0.18, 0.12, 0.8);
+        every(3, 7, (at) =>
+          this.tone(out, at, { freq: 1600 + Math.random() * 600, to: 900, dur: 0.12, vol: 0.02 }),
+        );
+        break;
+      case 'wind': // 낮게 부는 바람
+        bed('bandpass', 400, 0.12, 0.07, 0.7);
+        break;
+      case 'birds': // 짧게 오르내리는 새소리 두세 번
+        every(2.5, 7, (at) => {
+          const base = 2400 + Math.random() * 1400;
+          const n = 2 + Math.floor(Math.random() * 3);
+          for (let i = 0; i < n; i++)
+            this.tone(out, at + i * 0.11, {
+              freq: base * (1 + Math.random() * 0.15),
+              to: base * (1.25 + Math.random() * 0.2),
+              dur: 0.07,
+              vol: 0.035,
+            });
+        });
+        break;
+      case 'crickets': // 귀뚜라미: 빠른 펄스 묶음
+        every(0.8, 2.2, (at) => {
+          const f = 4200 + Math.random() * 500;
+          for (let i = 0; i < 4; i++)
+            this.tone(out, at + i * 0.045, { type: 'square', freq: f, dur: 0.025, vol: 0.006 });
+        });
+        break;
+      case 'cave': // 동굴: 낮은 웅웅 + 똑 떨어지는 물방울
+        bed('lowpass', 160, 0.12, 0.05, 0.4);
+        every(1.5, 5, (at) =>
+          this.tone(out, at, { freq: 1400 + Math.random() * 900, to: 500, dur: 0.12, vol: 0.06 }),
+        );
+        break;
+    }
+    return () => {
+      out.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.6);
+      for (const s of stops) s();
+      setTimeout(() => out.disconnect(), 3000);
+    };
+  }
+
+  /** 비 오는 소리 (환경음 음량을 따름) */
   private setRain(on: boolean) {
     const ctx = this.ctx!;
     if (on && !this.rainNode) {
@@ -363,7 +533,7 @@ export class AudioEngine {
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(0.0001, ctx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + 2);
-      src.connect(f).connect(gain).connect(this.bgmBus);
+      src.connect(f).connect(gain).connect(this.ambBus);
       src.start();
       this.rainNode = { src, gain };
     } else if (!on && this.rainNode) {

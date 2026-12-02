@@ -17,7 +17,7 @@ import {
 import type { NetStatus } from '../network.ts';
 import type { WorldScene, WorldStatus } from './WorldScene.ts';
 import { Ambience, DARK_MAPS, NO_WEATHER_FX, weatherFx } from '../world/ambience.ts';
-import { audio } from '../audio/engine.ts';
+import { ambienceFor, audio } from '../audio/engine.ts';
 import { PIXEL_FONT } from '../ui/theme.ts';
 import { gameZoom } from '../world/zoom.ts';
 import { isTouchDevice } from '../ui/touch.ts';
@@ -123,6 +123,10 @@ export class HudScene extends Phaser.Scene {
       );
       // 배경음악: 계절·낮밤, 비 오는 소리 (눈·겨울은 빗소리 없음)
       audio.setScene(t.season, t.hour, world?.weather === 'rain' && t.season !== 'winter');
+      // 환경음: 맵·낮밤·계절·날씨 (비 오는 날은 빗소리만)
+      audio.setAmbience(
+        ambienceFor(typeof map === 'string' ? map : undefined, t.season, t.hour, world?.weather),
+      );
     }
     const status = STATUS[net?.state ?? 'connecting'];
     let line = status.text;
