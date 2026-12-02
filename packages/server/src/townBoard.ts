@@ -182,7 +182,7 @@ export class TownBoard {
   announce(project: TownProjectDef) {
     for (const fn of this.unlockListeners) fn(project.unlock);
     const thanks = projectThanksList(
-      [...(this.players.get(project.id) ?? new Map()).entries()].map(([characterId, p]) => ({
+      [...(this.players.get(project.id)?.entries() ?? [])].map(([characterId, p]) => ({
         characterId,
         name: p.name,
         amount: p.goals.reduce((a, b) => a + b, 0),
