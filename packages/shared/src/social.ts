@@ -255,3 +255,18 @@ export function describeOffer(o: TradeOffer): string {
   if (o.gold > 0) parts.push(`${o.gold}G`);
   return parts.length > 0 ? parts.join(', ') : '없음';
 }
+
+// ── 차단·신고 ──
+
+/** 신고 사유 길이 */
+export const REPORT_REASON_MAX = 200;
+/** 같은 사람을 다시 신고하려면 이만큼 기다림 */
+export const REPORT_GAP_MS = 10 * 60_000;
+/** 차단할 수 있는 사람 수 */
+export const BLOCK_MAX = 100;
+
+/** 신고 사유 정리: 한 줄, 길이 제한 (욕설도 그대로 남겨야 운영자가 보니 가리지 않음) */
+export function cleanReportReason(text: unknown): string {
+  if (typeof text !== 'string') return '';
+  return cleanChat(text.slice(0, REPORT_REASON_MAX * 2)).slice(0, REPORT_REASON_MAX);
+}

@@ -11,6 +11,10 @@ import {
   type FriendInfo,
   type FriendsMessage,
   type GuestVisitsMessage,
+  type BlockMessage,
+  type BlocksMessage,
+  type ReportMessage,
+  REPORT_REASON_MAX,
   type GiftMessage,
   type Slot,
   type TradeClosedMessage,
@@ -68,6 +72,8 @@ export class SocialUI {
         this.host?.visitFarm(f, map);
       },
       visits: () => this.send(MESSAGE.guestVisits),
+      blocks: () => this.send(MESSAGE.blocks),
+      unblock: (name) => this.send(MESSAGE.unblock, { name } satisfies BlockMessage),
     });
     this.exchange = new ExchangeUI({
       offer: (o: TradeOffer) => this.send(MESSAGE.tradeOffer, o),
@@ -93,6 +99,7 @@ export class SocialUI {
     room.onMessage(MESSAGE.guestVisits, (m: GuestVisitsMessage) =>
       this.friends.setVisits(m.visits),
     );
+    room.onMessage(MESSAGE.blocks, (m: BlocksMessage) => this.friends.setBlocks(m.blocked));
     room.onMessage(MESSAGE.tradeInvite, (m: TradeInviteMessage) =>
       this.exchange.showInvite(m.from, m.name),
     );
@@ -141,6 +148,21 @@ export class SocialUI {
     item('귓속말', () => this.chat.startWhisper(name));
     item('친구 추가', () => this.send(MESSAGE.friendAdd, { name }));
     item('거래 신청', () => this.send(MESSAGE.tradeRequest, { target: session }));
+    item('차단', () => {
+      if (
+        window.confirm(
+          `${name}님을 차단할까요? 귓속말·채팅·편지·방명록·거래·선물을 받지 않아요. (친구 창에서 풀 수 있어요)`,
+        )
+      )
+        this.send(MESSAGE.block, { name } satisfies BlockMessage);
+    });
+    item('신고', () => {
+      const reason = window.prompt(
+        `${name}님을 운영자에게 신고해요. 무슨 일이 있었나요? (${REPORT_REASON_MAX}자까지)`,
+      );
+      if (reason && reason.trim())
+        this.send(MESSAGE.report, { name, reason: reason.trim() } satisfies ReportMessage);
+    });
     const { slots, selected } = host.mine();
     const slot = slots[selected];
     const def = itemById(slot?.itemId);

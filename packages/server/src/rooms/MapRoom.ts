@@ -116,6 +116,12 @@ import {
   breakfastEnergy,
   isBreakfast,
   morningNotice,
+  BLOCK_MAX,
+  REPORT_GAP_MS,
+  cleanReportReason,
+  type BlockMessage,
+  type BlocksMessage,
+  type ReportMessage,
   sortBag,
   type UnshipMessage,
   type DiscardMessage,
@@ -759,6 +765,17 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onLive(MESSAGE.outfitWear, (client, msg: unknown) => this.handleOutfitWear(client, msg));
       this.onLive(MESSAGE.sell, (client, msg: unknown) => this.handleSell(client, msg, 'sell'));
       this.onLive(MESSAGE.ship, (client, msg: unknown) => this.handleSell(client, msg, 'ship'));
+      // 차단·신고
+      this.onLive(
+        MESSAGE.block,
+        (client, msg: unknown) => void this.handleBlock(client, msg, true),
+      );
+      this.onLive(
+        MESSAGE.unblock,
+        (client, msg: unknown) => void this.handleBlock(client, msg, false),
+      );
+      this.onLive(MESSAGE.blocks, (client) => void this.sendBlocks(client));
+      this.onLive(MESSAGE.report, (client, msg: unknown) => void this.handleReport(client, msg));
       this.onLive(MESSAGE.unship, (client, msg: unknown) => this.handleUnship(client, msg));
       this.onLive(MESSAGE.discard, (client, msg: unknown) => this.handleDiscard(client, msg));
       this.onLive(MESSAGE.sortBag, (client) => this.handleSortBag(client));
@@ -1792,6 +1809,62 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     }
 
     /** 팔기(잡화점, 바로 골드) 또는 출하(출하함, 다음 날 06:00 정산) */
+    // ── 차단·신고 ─────────────────────────────────────────
+
+    private async sendBlocks(client: Client) {
+      const sim = this.sims.get(client.sessionId);
+      if (!sim) return;
+      const blocked = await ctx.store.listBlocks(sim.characterId);
+      client.send(MESSAGE.blocks, { blocked } satisfies BlocksMessage);
+    }
+
+    /** 이름으로 차단·풀기. 차단하면 그 사람의 귓속말·채팅·편지·방명록·거래·선물을 받지 않음 */
+    private async handleBlock(client: Client, msg: unknown, on: boolean) {
+      const sim = this.sims.get(client.sessionId);
+      const name = (msg as Partial<BlockMessage> | null)?.name;
+      if (!sim || typeof name !== 'string' || !name.trim()) return;
+      const target = await ctx.store.findCharacterByName(name.trim().slice(0, NAME_MAX_LENGTH));
+      if (!target) return this.notice(client, `'${name}' 이름의 캐릭터가 없어요.`, 'error');
+      if (target.id === sim.characterId)
+        return this.notice(client, '나를 차단할 수는 없어요.', 'error');
+      if (on && (await ctx.store.listBlocks(sim.characterId)).length >= BLOCK_MAX)
+        return this.notice(client, `차단은 ${BLOCK_MAX}명까지예요.`, 'error');
+      await ctx.social.setBlock(sim.characterId, target.id, on);
+      this.notice(
+        client,
+        on
+          ? `${target.name}님을 차단했어요. 귓속말·채팅·편지·방명록·거래·선물을 받지 않아요. (친구 창에서 풀 수 있어요)`
+          : `${target.name}님 차단을 풀었어요.`,
+        'social',
+      );
+      await this.sendBlocks(client);
+    }
+
+    /** 운영자에게 신고 (사유와 함께 DB에, 같은 사람은 10분에 한 번) */
+    private async handleReport(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<ReportMessage>;
+      if (!sim || typeof m.name !== 'string') return;
+      const reason = cleanReportReason(m.reason);
+      if (!reason) return this.notice(client, '신고 사유를 적어 주세요.', 'error');
+      const target = await ctx.store.findCharacterByName(m.name.trim().slice(0, NAME_MAX_LENGTH));
+      if (!target || target.id === sim.characterId) return;
+      if (!ctx.social.reportGate(sim.characterId, target.id, Date.now(), REPORT_GAP_MS))
+        return this.notice(client, '이미 신고했어요. 운영자가 확인할게요.', 'info');
+      try {
+        await ctx.store.saveReport({ reporterId: sim.characterId, targetId: target.id, reason });
+      } catch (err) {
+        console.error('[report] 저장 실패', err);
+        return this.notice(client, '신고를 보내지 못했어요. 잠시 뒤 다시 해 주세요.', 'error');
+      }
+      console.log(`[report] ${sim.name} → ${target.name}: ${reason}`);
+      this.notice(
+        client,
+        `${target.name}님을 신고했어요. 운영자가 확인할게요. 고마워요.`,
+        'social',
+      );
+    }
+
     /** 출하함에 넣은 것을 아침 6시 전에 되찾기 (통째로, 가방에 자리가 있어야) */
     private handleUnship(client: Client, msg: unknown) {
       const sim = this.sims.get(client.sessionId);
@@ -2152,6 +2225,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (!to) return this.notice(client, `'${name}' 이름의 캐릭터가 없어요.`, 'error');
         if (to.id === sim.characterId)
           return this.notice(client, '나에게는 보낼 수 없어요.', 'error');
+        if (await ctx.social.blocksAsync(to.id, sim.characterId))
+          return this.notice(client, '그 사람에게는 편지를 보낼 수 없어요.', 'error');
         inbox = await ctx.store.countMail(to.id);
       } catch (err) {
         console.error('[mail] lookup failed', err);
@@ -2561,6 +2636,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         isOwner: sim.accountId === this.owner,
       });
       if (problem) return this.notice(client, problem, 'error');
+      if (await ctx.social.blocksAsync(this.ownerCharacterId!, sim.characterId))
+        return this.notice(client, '이 집 방명록에는 남길 수 없어요.', 'error');
       const m = (msg ?? {}) as Partial<GuestLikeMessage & GuestNoteMessage>;
       let change: { liked?: boolean; note?: string; reply?: string };
       if (what === 'like') {
@@ -2685,10 +2762,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         };
         for (const [id, other] of this.sims) {
           const p = this.state.players.get(id);
-          if (p && isNear(me, p)) other.client.send(MESSAGE.chat, out);
+          if (p && isNear(me, p) && !ctx.social.blocks(other.characterId, sim.characterId))
+            other.client.send(MESSAGE.chat, out);
         }
       } else if (m.channel === 'all') {
-        ctx.social.broadcast(MESSAGE.chat, {
+        ctx.social.broadcastFrom(sim.characterId, MESSAGE.chat, {
           channel: 'all',
           from: sim.name,
           text,
@@ -2699,6 +2777,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (!to) return this.notice(client, '그 사람은 지금 접속해 있지 않아요.', 'error');
         if (to.accountId === sim.accountId)
           return this.notice(client, '나에게는 귓속말할 수 없어요.', 'error');
+        if (ctx.social.blocks(to.characterId, sim.characterId))
+          return this.notice(client, '그 사람에게는 귓속말을 보낼 수 없어요.', 'error');
         to.send(MESSAGE.chat, { channel: 'whisper', from: sim.name, text } satisfies ChatMessage);
         client.send(MESSAGE.chat, {
           channel: 'whisper',
@@ -2792,6 +2872,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const other = this.sims.get(target);
       if (!other || target === client.sessionId)
         return this.notice(client, '거래할 사람이 없어요.', 'error');
+      if (ctx.social.blocks(other.characterId, sim.characterId))
+        return this.notice(client, '그 사람과는 거래할 수 없어요.', 'error');
       if (this.trades.has(client.sessionId))
         return this.notice(client, '이미 거래 중이에요.', 'error');
       if (this.trades.has(target))
@@ -2973,6 +3055,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const to = this.sims.get(m.target);
       if (!to || m.target === client.sessionId)
         return this.notice(client, '선물할 사람이 없어요.', 'error');
+      if (ctx.social.blocks(to.characterId, sim.characterId))
+        return this.notice(client, '그 사람에게는 선물할 수 없어요.', 'error');
       if (!this.closeEnough(client.sessionId, m.target))
         return this.notice(client, `${TRADE_RANGE}칸 안으로 다가가서 주세요.`, 'error');
       const slot = sim.eco.inventory[m.slot];
