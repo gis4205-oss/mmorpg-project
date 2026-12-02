@@ -78,6 +78,8 @@ const game = new Phaser.Game({
   pixelArt: true,
   roundPixels: true,
   scale: { mode: Phaser.Scale.RESIZE },
+  // 120·144Hz 화면에서도 60번만 그림: 움직임은 50ms 고정 틱 + 보간이라 더 그려도 달라지지 않고 배터리만 씀
+  fps: { limit: 60 },
   // 순서 = 그리는 순서. HUD가 맨 위
   scene: [PreloadScene, WorldScene, HudScene],
   callbacks: {

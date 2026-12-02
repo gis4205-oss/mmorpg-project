@@ -187,6 +187,9 @@ export interface WorldStatus {
 /** 스프라이트 중심은 발 위치보다 5.5px 위 (16px 그림의 발밑 상자 중심) */
 const FEET_DY = 5.5;
 /** 말풍선이 떠 있는 시간 */
+const CAMERA_DEADZONE = { w: 24, h: 16 };
+/** 도구 쿨다운이 이만큼 남았을 때 누르면 기억했다가 끝나는 순간 실행 */
+const ACT_BUFFER_MS = 150;
 const BUBBLE_MS = 5000;
 const EMOTE_MS = 2200;
 
@@ -325,6 +328,9 @@ export class WorldScene extends Phaser.Scene {
   }[] = [];
   private target!: Phaser.GameObjects.Rectangle;
   private lastToolAt = 0;
+  /** 쿨다운이 끝나기 직전에 누른 사용 버튼 (끝나면 한 번 실행) */
+  private queuedAct: Phaser.Time.TimerEvent | null = null;
+  private retryAct: () => void = () => {};
   private lastBits = 0;
   private seq = 0;
   private pending: MoveMessage[] = [];
@@ -349,6 +355,7 @@ export class WorldScene extends Phaser.Scene {
       obj: Phaser.GameObjects.GameObject & {
         setPosition(x: number, y: number): unknown;
         setDepth(d: number): unknown;
+        depth: number;
       };
       until: number;
       dy: number;
@@ -380,7 +387,8 @@ export class WorldScene extends Phaser.Scene {
         : undefined;
 
     const map = this.make.tilemap({ key: data.map });
-    const tiles = map.addTilesetImage('tiles', 'tiles');
+    // 타일 그림은 tilesheet 하나만 읽음 (같은 그림을 두 번 올리지 않게)
+    const tiles = map.addTilesetImage('tiles', 'tilesheet');
     if (!tiles) throw new Error('tiles 타일셋을 찾을 수 없음');
     const layerNames = [...map.layers.map((l) => l.name), ...map.objects.map((o) => o.name)];
     for (const name of MAP_LAYERS) {
@@ -507,6 +515,7 @@ export class WorldScene extends Phaser.Scene {
       const t = this.targetTile();
       this.useTool(t.x, t.y);
     };
+    this.retryAct = act;
     kb.on('keydown-SPACE', act);
     this.touch = isTouchDevice()
       ? new TouchControls({
@@ -547,6 +556,8 @@ export class WorldScene extends Phaser.Scene {
 
     const cam = this.cameras.main;
     cam.startFollow(this.sprite, true);
+    // 가운데 작은 데드존: 조금 움직이거나 서버가 위치를 살짝 고쳐도 화면이 따라 흔들리지 않게 (월드 px)
+    cam.setDeadzone(CAMERA_DEADZONE.w, CAMERA_DEADZONE.h);
     cam.setRoundPixels(true);
     this.applyZoom();
     this.scale.on(Phaser.Scale.Events.RESIZE, this.applyZoom, this);
@@ -1514,7 +1525,7 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     const now = performance.now();
-    if (now - this.lastToolAt < TOOL_COOLDOWN_MS) return;
+    if (!this.toolReady()) return;
     this.lastToolAt = now;
     this.room.send(MESSAGE.fishCast, { slot: this.inv.selected, x: front.x, y: front.y });
   }
@@ -1609,11 +1620,28 @@ export class WorldScene extends Phaser.Scene {
     return ok(this.facingTile()) ?? ok(this.myTile());
   }
 
+  /**
+   * 도구 쿨다운이 끝났는지. 끝나기 직전(ACT_BUFFER_MS 안)에 누른 것은 버리지 않고 끝나는 순간 한 번 다시 실행
+   * (줄지어 밭을 갈거나 물 줄 때 빠르게 눌러도 빠지지 않게)
+   */
+  private toolReady(): boolean {
+    const wait = TOOL_COOLDOWN_MS - (performance.now() - this.lastToolAt);
+    if (wait <= 0) return true;
+    if (wait <= ACT_BUFFER_MS) {
+      this.queuedAct?.remove();
+      this.queuedAct = this.time.delayedCall(wait + 5, () => {
+        this.queuedAct = null;
+        if (!this.leaving && !this.fishing) this.retryAct();
+      });
+    }
+    return false;
+  }
+
   /** 희귀 채집물 줍기 / 큰 나무 치기 (판정은 서버) */
   private hitSpawn(id: string, kind: string) {
     if (!this.room || this.leaving) return;
     const now = performance.now();
-    if (now - this.lastToolAt < TOOL_COOLDOWN_MS) return;
+    if (!this.toolReady()) return;
     this.lastToolAt = now;
     if (kind !== 'resident') this.playAct(this.sprite, this.skin, this.facing);
     if (kind === 'giant') audio.play(GIANTS[this.mapId]?.tool === 'axe' ? 'chop' : 'mine');
@@ -1624,7 +1652,7 @@ export class WorldScene extends Phaser.Scene {
   private gather(point: GatherPoint) {
     if (!this.room || this.leaving) return;
     const now = performance.now();
-    if (now - this.lastToolAt < TOOL_COOLDOWN_MS) return;
+    if (!this.toolReady()) return;
     this.lastToolAt = now;
     this.playAct(this.sprite, this.skin, this.facing);
     this.room.send(MESSAGE.gather, { pointId: point.id, slot: this.inv.selected });
@@ -1657,7 +1685,7 @@ export class WorldScene extends Phaser.Scene {
     // 집 안: 가구를 들었거나 낫으로 가구를 바라볼 때만 (그 밖의 클릭은 아무 일 없음)
     if (this.mapId === 'house' && !this.houseAction()) return;
     const now = performance.now();
-    if (now - this.lastToolAt < TOOL_COOLDOWN_MS) return;
+    if (!this.toolReady()) return;
     const me = this.myTile();
     const held = itemById(this.inv.selectedItem()?.itemId);
     const near =
@@ -1781,8 +1809,11 @@ export class WorldScene extends Phaser.Scene {
     x: number,
     y: number,
   ) {
-    sprite.setPosition(x, y - FEET_DY).setDepth(y);
-    label.setPosition(Math.round(x), Math.round(y - FEET_DY - 9)).setDepth(100000 + y);
+    // setDepth는 값이 같아도 화면 전체를 다시 정렬하게 함 → 바뀔 때만 (매 프레임 부름)
+    sprite.setPosition(x, y - FEET_DY);
+    if (sprite.depth !== y) sprite.setDepth(y);
+    label.setPosition(Math.round(x), Math.round(y - FEET_DY - 9));
+    if (label.depth !== 100000 + y) label.setDepth(100000 + y);
   }
 
   /** skin = 입은 옷 코드 (art/outfitSprites.ts) */
@@ -1896,7 +1927,7 @@ export class WorldScene extends Phaser.Scene {
       let y = head ? head.y - 4 : 0;
       for (const b of alive) {
         b.obj.setPosition(Math.round(head!.x), Math.round(y - b.dy));
-        b.obj.setDepth(200000);
+        if (b.obj.depth !== 200000) b.obj.setDepth(200000);
         y -= (b.obj as unknown as { height: number }).height + 2;
       }
       if (alive.length > 0) this.bubbles.set(session, alive);

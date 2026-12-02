@@ -15,7 +15,6 @@ export class PreloadScene extends Phaser.Scene {
   }
 
   preload() {
-    this.load.image('tiles', 'assets/tiles.png');
     this.load.spritesheet('player', 'assets/player.png', { frameWidth: 16, frameHeight: 16 });
     this.load.spritesheet('crops', 'assets/crops.png', { frameWidth: 16, frameHeight: 16 });
     this.load.spritesheet('ui', 'assets/ui.png', { frameWidth: 16, frameHeight: 16 });
