@@ -1353,6 +1353,136 @@ function renderWorld(view) {
     el('div', { class: 'row' }, el('span', { class: 'label' }, '마을 의뢰'), projSel, projBtn),
   );
   refresh();
+  view.append(scheduleCard(reason));
+}
+
+/** datetime-local 입력값 (이 브라우저 시각) */
+function localInputValue(ms) {
+  const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60_000);
+  return d.toISOString().slice(0, 16);
+}
+
+/** 예약 공지·점검 카운트다운 (월드 탭) */
+function scheduleCard(reason) {
+  const card = el('div', { class: 'card' });
+  const status = el('div', {}, '불러오는 중…');
+  const whenIn = el('input', { type: 'datetime-local' });
+  whenIn.value = localInputValue(Date.now() + 10 * 60_000);
+  const when = () => {
+    const at = new Date(whenIn.value).getTime();
+    if (!Number.isFinite(at)) {
+      banner(false, '시각을 골라 주세요.');
+      return null;
+    }
+    return at;
+  };
+  const textIn = el('input', {
+    type: 'text',
+    maxlength: '200',
+    placeholder: '공지 내용 / 점검 안내 (점검은 비워도 돼요)',
+    size: '40',
+  });
+  const run = async (btn, request, question) => {
+    if (await sendAction(btn, request, reason.value, question)) load();
+  };
+  const noticeBtn = el('button', { type: 'button' }, '예약 공지');
+  noticeBtn.addEventListener('click', () => {
+    const at = when();
+    const text = textIn.value.trim();
+    if (at === null) return;
+    if (!text) return banner(false, '공지 내용을 적어 주세요.');
+    run(
+      noticeBtn,
+      { action: 'scheduleNotice', at, text },
+      `${new Date(at).toLocaleString('ko-KR')}에 모두에게 공지할까요?
+"${text}"`,
+    );
+  });
+  const maintBtn = el('button', { type: 'button', class: 'danger' }, '점검 예약');
+  maintBtn.addEventListener('click', () => {
+    const at = when();
+    if (at === null) return;
+    run(
+      maintBtn,
+      { action: 'maintenance', at, text: textIn.value.trim() },
+      `${new Date(at).toLocaleString('ko-KR')}에 점검을 시작할까요?
+모두에게 카운트다운이 보이고, 그 시각에 모두 저장하고 내보내요.`,
+    );
+  });
+
+  async function load() {
+    try {
+      const s = await api('/api/admin/schedule');
+      clear(status);
+      const m = s.maintenance;
+      const cancel = el('button', { type: 'button', class: 'small ghost' });
+      cancel.addEventListener('click', () =>
+        run(
+          cancel,
+          { action: 'maintenanceCancel' },
+          m?.closed ? '점검을 끝내고 모두 들어올 수 있게 할까요?' : '예정한 점검을 취소할까요?',
+        ),
+      );
+      if (!m) status.append(stat('점검', '예정 없음'));
+      else if (m.closed) {
+        cancel.textContent = '점검 끝내기';
+        status.append(
+          stat(
+            '점검',
+            `지금 점검 중 (${new Date(m.since).toLocaleString('ko-KR')}부터, 운영자만 접속)`,
+          ),
+          cancel,
+        );
+      } else {
+        cancel.textContent = '점검 취소';
+        status.append(
+          stat(
+            '점검',
+            `${new Date(m.at).toLocaleString('ko-KR')} (${m.by})${m.text ? ` — ${m.text}` : ''}`,
+          ),
+          cancel,
+        );
+      }
+      status.append(el('h3', {}, `예약 공지 (${s.notices.length})`));
+      if (!s.notices.length) status.append(el('p', { class: 'muted' }, '없어요.'));
+      else
+        status.append(
+          el(
+            'ul',
+            { class: 'list' },
+            s.notices.map((n) => {
+              const b = el('button', { type: 'button', class: 'small ghost' }, '취소');
+              b.addEventListener('click', () =>
+                run(b, { action: 'cancelNotice', id: n.id }, `예약 공지 #${n.id}를 취소할까요?`),
+              );
+              return el(
+                'li',
+                {},
+                `#${n.id} ${new Date(n.at).toLocaleString('ko-KR')} (${n.by}) ${n.text} `,
+                b,
+              );
+            }),
+          ),
+        );
+    } catch (err) {
+      loadError(status, err);
+    }
+  }
+
+  card.append(
+    el('h2', {}, '예약 공지 · 점검 카운트다운'),
+    el(
+      'p',
+      { class: 'muted small' },
+      '이유는 위 "이유" 칸에 적어요. 점검은 10·5·1분 전에 알리고, 시각이 되면 모두 내보내요.',
+    ),
+    el('div', { class: 'row' }, el('span', { class: 'label' }, '언제'), whenIn),
+    el('div', { class: 'row' }, el('span', { class: 'label' }, '내용'), textIn),
+    el('div', { class: 'row' }, el('span', { class: 'label' }, ''), noticeBtn, maintBtn),
+    status,
+  );
+  load();
+  return card;
 }
 
 // ── 운영 기록 ───────────────────────────────────────

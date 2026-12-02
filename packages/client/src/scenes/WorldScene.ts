@@ -102,6 +102,7 @@ import {
   type ResidentTalkMessage,
   type RequestTurnInMessage,
   type EventMessage,
+  type MaintenanceMessage,
   type GatheredMessage,
   type GatherPoint,
   type SkillsMessage,
@@ -891,6 +892,11 @@ export class WorldScene extends Phaser.Scene {
     // 운영자 이벤트: HUD에 남은 시간 (맵을 옮겨도 registry에 남음)
     room.onMessage(MESSAGE.event, (m: EventMessage) => this.registry.set('event', m));
     room.send(MESSAGE.event);
+    // 점검 예정: HUD에 카운트다운 (맵을 옮겨도 registry에 남음)
+    room.onMessage(MESSAGE.maintenance, (m: MaintenanceMessage) =>
+      this.registry.set('maintenance', m),
+    );
+    room.send(MESSAGE.maintenance);
     room.onMessage(MESSAGE.critters, (m: CrittersMessage) => {
       this.collection.setBonds(m.bonds);
       if (m.fed) this.spawnView.heart(m.fed);
@@ -923,7 +929,9 @@ export class WorldScene extends Phaser.Scene {
             ? '운영자가 접속을 끊었습니다. 진행은 저장되어 있어요.'
             : code === CLOSE_CODE.banned
               ? '운영자가 접속을 차단했습니다.'
-              : '서버와 연결이 끊겼습니다. 마지막 위치는 저장되어 있어요.';
+              : code === CLOSE_CODE.maintenance
+                ? '점검을 시작했어요. 진행은 저장되어 있어요. 잠시 뒤에 다시 접속해 주세요.'
+                : '서버와 연결이 끊겼습니다. 마지막 위치는 저장되어 있어요.';
       void showMessage(message, '다시 접속').then(() => location.reload());
     });
   }

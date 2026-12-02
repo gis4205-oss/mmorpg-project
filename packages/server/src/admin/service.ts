@@ -13,6 +13,7 @@ import {
   STACK_MAX,
   WEATHER_LABEL,
   formatDuration,
+  formatKst,
   formatGameTime,
   isMapId,
   itemById,
@@ -41,6 +42,7 @@ import { FestivalError, type FestivalBoard } from '../festival.ts';
 import type { TownBoard } from '../townBoard.ts';
 import type { WorldClock } from '../worldClock.ts';
 import { SNAPSHOT_KIND_LABEL, economyFromJson, itemCount } from '../snapshot.ts';
+import type { ScheduleBoard } from '../schedule.ts';
 import type { AdminHub, LiveInfo, LivePlayer, Location } from './hub.ts';
 
 export interface Actor {
@@ -91,6 +93,7 @@ export interface AdminDeps {
   clock: WorldClock;
   events: EventBoard;
   festival: FestivalBoard;
+  schedule: ScheduleBoard;
 }
 
 /** 요청 하나 (웹·명령이 같은 모양으로 부름) */
@@ -132,7 +135,11 @@ export type AdminRequest =
   | { action: 'festivalEnd' }
   | { action: 'reportResolve'; id: number; status: ReportStatus; note?: string }
   | { action: 'snapshot'; target: string; note?: string }
-  | { action: 'restore'; id: number };
+  | { action: 'restore'; id: number }
+  | { action: 'scheduleNotice'; at: number; text: string }
+  | { action: 'cancelNotice'; id: number }
+  | { action: 'maintenance'; at: number; text: string }
+  | { action: 'maintenanceCancel' };
 
 export class AdminService {
   constructor(private deps: AdminDeps) {}
@@ -235,6 +242,26 @@ export class AdminService {
           `#${r.id} [${REPORT_STATUS_LABEL[r.status]}] ${r.createdAt.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} ${r.reporterName} → ${r.targetName}: ${r.reason}${r.handledBy ? ` (${r.handledBy}${r.note ? `: ${r.note}` : ''})` : ''}`,
       ),
     );
+  }
+
+  /** 예약 공지·점검 예정 */
+  async schedules(): Promise<AdminResult> {
+    const { schedule } = this.deps;
+    await schedule.ready;
+    const m = schedule.maintenance();
+    const lines = [
+      m === null
+        ? '점검: 예정 없음'
+        : m.closed
+          ? `점검: 지금 점검 중 (${formatKst(m.since)}부터, 운영자만 접속. 끝내려면 /점검취소)`
+          : `점검: ${formatKst(m.at)} (${m.by})${m.text ? ` — ${m.text}` : ''}`,
+    ];
+    const list = schedule.notices();
+    lines.push(
+      list.length ? `예약 공지 ${list.length}개 (취소: /예약취소 번호)` : '예약 공지: 없음',
+    );
+    for (const n of list) lines.push(`#${n.id} ${formatKst(n.at)} (${n.by}) ${n.text}`);
+    return ok(lines);
   }
 
   /** 캐릭터 스냅샷 목록 (최근 것부터) */
@@ -340,6 +367,11 @@ export class AdminService {
         return this.snapshot(actor, req.target, req.note ?? '', reason, rid);
       case 'restore':
         return this.restore(actor, req.id, reason, rid);
+      case 'scheduleNotice':
+      case 'cancelNotice':
+      case 'maintenance':
+      case 'maintenanceCancel':
+        return this.scheduleAction(actor, req, reason, rid);
     }
   }
 
@@ -885,6 +917,65 @@ export class AdminService {
   }
 
   /** 신고 처리·무시·다시 열기 (기록에 남음, 되돌리기 대신 다시 열기) */
+  private async scheduleAction(
+    actor: Actor,
+    req: Extract<
+      AdminRequest,
+      { action: 'scheduleNotice' | 'cancelNotice' | 'maintenance' | 'maintenanceCancel' }
+    >,
+    reason: string,
+    rid: string,
+  ): Promise<AdminResult> {
+    const { schedule } = this.deps;
+    await schedule.ready;
+    switch (req.action) {
+      case 'scheduleNotice': {
+        const r = await schedule.addNotice(req.at, req.text, actor.name);
+        if (!r.ok) return fail(r.error);
+        const id = await this.record(actor, req.action, null, req, reason, rid, {
+          ok: true,
+          after: r.value,
+        });
+        return ok(`#${id} 예약 공지 #${r.value.id}: ${formatKst(r.value.at)}에 보내요.`, id);
+      }
+      case 'cancelNotice': {
+        const r = await schedule.cancelNotice(req.id);
+        if (!r.ok) return fail(r.error);
+        const id = await this.record(actor, req.action, null, req, reason, rid, {
+          ok: true,
+          before: r.value,
+        });
+        return ok(`#${id} 예약 공지 #${req.id}를 취소했어요.`, id);
+      }
+      case 'maintenance': {
+        const r = await schedule.setMaintenance(req.at, req.text, actor.name);
+        if (!r.ok) return fail(r.error);
+        const id = await this.record(actor, req.action, null, req, reason, rid, {
+          ok: true,
+          after: r.value,
+        });
+        return ok(
+          [
+            `#${id} 점검을 ${formatKst(req.at)}로 정했어요. 모두에게 카운트다운이 보여요.`,
+            '10·5·1분 전에 알리고, 시각이 되면 모두 저장하고 내보내요 (운영자만 다시 들어올 수 있음).',
+          ],
+          id,
+        );
+      }
+      case 'maintenanceCancel': {
+        const r = await schedule.cancelMaintenance();
+        if (!r.ok) return fail(r.error);
+        const id = await this.record(actor, req.action, null, req, reason, rid, { ok: true });
+        return ok(
+          r.value === 'reopened'
+            ? `#${id} 점검을 끝냈어요. 이제 모두 들어올 수 있어요.`
+            : `#${id} 예정했던 점검을 취소했어요.`,
+          id,
+        );
+      }
+    }
+  }
+
   /** 지금 경제 (접속 중이면 서버 메모리, 아니면 DB) */
   private async economyNow(t: CharacterSummary): Promise<Economy | null> {
     const live = this.deps.hub.get(t.accountId);

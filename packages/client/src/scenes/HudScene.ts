@@ -12,6 +12,8 @@ import {
   multText,
   remainText,
   type EventMessage,
+  type MaintenanceMessage,
+  countdownText,
   type FestivalMessage,
 } from '@mmo/shared';
 import type { NetStatus } from '../network.ts';
@@ -135,6 +137,13 @@ export class HudScene extends Phaser.Scene {
       if (net.db === 'unavailable') line += ' · DB 연결 안 됨';
     }
     parts.push(line);
+    // 점검 예정: "※ 점검까지 4:12 · 서버 업데이트" (맨 위에 가깝게)
+    const maint = this.registry.get('maintenance') as MaintenanceMessage | undefined;
+    if (maint?.at && maint.at > Date.now()) {
+      const text =
+        isTouchDevice() && maint.text.length > 12 ? `${maint.text.slice(0, 11)}…` : maint.text;
+      parts.push(`※ 점검까지 ${countdownText(maint.at - Date.now())}${text ? ` · ${text}` : ''}`);
+    }
     // 마을 축제: "✿ 봄 축제 · 남은 5시간" (예정이면 "시작까지")
     const fest = (this.registry.get('festival') as FestivalMessage | undefined)?.festival;
     if (fest && fest.endsAt > Date.now()) {
