@@ -1,0 +1,461 @@
+// MapRoom 기능: 주민과 친해지기 (shared/src/residents.ts) ────────── (MapRoom.ts에서 나눔)
+import { type Client } from 'colyseus';
+import {
+  SKILL_NAMES,
+  MAP_NAMES,
+  titleOf,
+  ITEMS,
+  MESSAGE,
+  addItem,
+  addXp,
+  itemById,
+  removeAt,
+  type LuckSource,
+  GRADE_LABEL,
+  luckLevel,
+  rollLuck,
+  type SpawnPickedMessage,
+  GIANTS,
+  GIANT_ENERGY,
+  DIG_SPOTS,
+  type CrittersMessage,
+  type ResidentsMessage,
+  type Weather,
+  type ResidentTalkMessage,
+  TALK_POINTS,
+  addPoints,
+  giftDue,
+  residentById,
+  residentHearts,
+  requestDay,
+  FEED_XP,
+  critterById,
+  feed,
+  pendingChat,
+  residentLineFor,
+  SKILL_OF,
+  SKILL_TITLES,
+  DIG_ENERGY,
+  DIG_XP,
+  rollDig,
+  giantDamage,
+  rollGiantLoot,
+  type ResidentChoiceMessage,
+  type TalkContext,
+  type RequestKind,
+  type GatheredMessage,
+  type Skill,
+  type SkillsMessage,
+  type NoticeMessage,
+} from '@mmo/shared';
+import { Player, Spawn } from '../schema.ts';
+import { type Sim } from '../roomTypes.ts';
+import { grantTickets } from './bag.ts';
+import { queueEconomySave } from './collection.ts';
+import { notice } from './guestbook.ts';
+import { sendUpdate } from './safety.ts';
+import type { RoomCore } from '../MapRoom.ts';
+
+// ── 주민과 친해지기 (shared/src/residents.ts) ──────────
+export function sendResidents(room: RoomCore, sim: Sim) {
+  sim.client.send(MESSAGE.residents, {
+    bonds: { ...(sim.eco.residents ?? {}) },
+    day: requestDay(Date.now()),
+  } satisfies ResidentsMessage);
+}
+
+/** 친밀도를 더하고, 하트가 오르면 알림 (선물은 다음에 말을 걸 때) */
+export function addResidentPoints(room: RoomCore, sim: Sim, residentId: string, n: number) {
+  const def = residentById(residentId);
+  if (!def) return;
+  const bonds = (sim.eco.residents ??= {});
+  const before = residentHearts(bonds[residentId]?.points ?? 0);
+  bonds[residentId] = addPoints(bonds[residentId], n);
+  const after = residentHearts(bonds[residentId].points);
+  sim.ecoDirty = true;
+  if (after > before)
+    notice(
+      room,
+      sim.client,
+      `${def.name}와 더 친해졌어요! ${'♥'.repeat(after)} — 말을 걸면 선물이 있대요`,
+      'town',
+    );
+  sendResidents(room, sim);
+}
+
+/** 주민이 오늘 이야기할 거리 (residentTalk.ts) */
+export function talkContext(room: RoomCore, sim: Sim, kind: RequestKind, day: number): TalkContext {
+  const p = sim.eco.requests;
+  const helpedToday = !!p && p.day === day && p.done.some((i) => p.list[i]?.kind === kind);
+  return {
+    helpedToday,
+    festivalActive: !!room.ctx.festival.active(),
+    projectName: room.ctx.board.active()?.name,
+    sameField: titleOf(sim.eco.skills) === SKILL_TITLES[SKILL_OF[kind]],
+  };
+}
+
+/** 고르기 대화 대답: 친밀도 +15(마음에 드는 대답) 또는 +5, 주민이 대답에 맞는 말 */
+export function handleResidentChoice(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  const m = (msg ?? {}) as Partial<ResidentChoiceMessage>;
+  if (!sim || typeof m.residentId !== 'string' || typeof m.heart !== 'number') return;
+  if (typeof m.choice !== 'number' || !Number.isInteger(m.choice)) return;
+  const def = residentById(m.residentId);
+  if (!def) return;
+  const bonds = (sim.eco.residents ??= {});
+  const pending = pendingChat(def.id, bonds[def.id]);
+  // 지금 열린 대화(가장 낮은 하트)만, 한 번만
+  if (!pending || pending.heart !== m.heart) return;
+  const option = pending.chat.options[m.choice];
+  if (!option) return;
+  const bond = bonds[def.id]!;
+  bonds[def.id] = { ...bond, chats: [...(bond.chats ?? []), pending.heart] };
+  addResidentPoints(room, sim, def.id, option.points);
+  sim.ecoDirty = true;
+  void queueEconomySave(room, sim, []);
+  let spawnId = '';
+  room.state.spawns.forEach((s, sid) => {
+    if (s.kind === 'resident' && s.item === def.id) spawnId = sid;
+  });
+  if (spawnId)
+    client.send(MESSAGE.residentTalk, {
+      id: spawnId,
+      text: `${def.name}: ${option.reply}`,
+    } satisfies ResidentTalkMessage);
+  sendResidents(room, sim);
+}
+
+/** 주민에게 말 걸기: 그날의 말 + 하루 한 번 친밀도, 하트가 올랐으면 선물 */
+export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn) {
+  const def = residentById(spawn.item);
+  if (!def) return;
+  const day = requestDay(Date.now());
+  const bonds = (sim.eco.residents ??= {});
+  // 하트 2·4 고르기 대화가 남았으면 그것부터 (한 번씩), 아니면 그날의 말
+  const pending = pendingChat(def.id, bonds[def.id]);
+  if (pending) {
+    sim.client.send(MESSAGE.residentTalk, {
+      id,
+      text: `${def.name}: ${pending.chat.question}`,
+      chat: {
+        residentId: def.id,
+        heart: pending.heart,
+        options: pending.chat.options.map((o) => o.text),
+      },
+    } satisfies ResidentTalkMessage);
+  } else {
+    const line = residentLineFor(
+      def,
+      bonds[def.id],
+      day,
+      room.worldClock.time().season,
+      room.state.weather as Weather,
+      talkContext(room, sim, def.requestKind, day),
+    );
+    sim.client.send(MESSAGE.residentTalk, {
+      id,
+      text: `${def.name}: ${line}`,
+    } satisfies ResidentTalkMessage);
+  }
+  if ((bonds[def.id]?.talkDay ?? -1) !== day) {
+    addResidentPoints(room, sim, def.id, TALK_POINTS);
+    bonds[def.id] = { ...bonds[def.id]!, talkDay: day };
+    sim.ecoDirty = true;
+  }
+  const gift = giftDue(def, bonds[def.id]!);
+  if (gift) {
+    const added = addItem(sim.eco.inventory, gift.itemId, gift.quantity);
+    const name = itemById(gift.itemId)?.name ?? gift.itemId;
+    if (!added.ok)
+      return notice(
+        room,
+        sim.client,
+        `${def.name}가 ${name}을(를) 주려고 해요. 가방을 비우고 다시 말을 걸어 주세요.`,
+        'error',
+      );
+    sim.eco.inventory = added.inventory;
+    bonds[def.id] = { ...bonds[def.id]!, gifted: bonds[def.id]!.gifted + 1 };
+    notice(room, sim.client, `${def.name}가 선물을 줬어요: ${name} ×${gift.quantity}`, 'town');
+    void queueEconomySave(room, sim, []);
+    sendUpdate(room, sim, { slots: added.changed });
+  }
+  sendResidents(room, sim);
+}
+
+export function sendCritters(room: RoomCore, sim: Sim, fed?: string) {
+  sim.client.send(MESSAGE.critters, {
+    bonds: { ...(sim.eco.critters ?? {}) },
+    ...(fed ? { fed } : {}),
+  } satisfies CrittersMessage);
+}
+
+/** 친해지기: 들고 있는 먹이를 동물에게 (좋아하는 것만, 동물마다 하루 한 번) */
+export function feedCritter(room: RoomCore, sim: Sim, slot: number, id: string, spawn: Spawn) {
+  const def = critterById(spawn.item);
+  if (!def) return;
+  const bonds = (sim.eco.critters ??= {});
+  const met = !!bonds[def.id];
+  // 만나기만 해도 동물 친구에 오름 (도감에서 좋아하는 먹이를 볼 수 있게)
+  if (!met) {
+    bonds[def.id] = { hearts: 0, fedDay: -1 };
+    sim.ecoDirty = true;
+    sendCritters(room, sim);
+  }
+  const held = sim.eco.inventory[slot];
+  const r = feed(def, bonds[def.id], held?.itemId ?? '', room.worldClock.today(), room.ctx.rand);
+  if (!r.ok) {
+    if (r.reason === 'fed_today')
+      return notice(room, sim.client, `${def.name}는 오늘 배불러요. 내일 또 와요.`, 'info');
+    const what = held ? itemById(held.itemId)?.name : null;
+    return notice(
+      room,
+      sim.client,
+      what
+        ? `${def.name}가 ${what}에 고개를 돌렸어요. 도감(B)의 동물 친구에서 좋아하는 먹이를 볼 수 있어요.`
+        : `${def.name}가 궁금한 듯 쳐다봐요. 좋아하는 먹이를 들고 다가가 보세요. (도감 B → 동물 친구)`,
+      'info',
+    );
+  }
+  const name = itemById(held!.itemId)?.name ?? held!.itemId;
+  // 먼저 가방에서 맞춰 봄: 선물이 들어갈 자리가 없으면 먹이를 주지 않음 (한 번뿐인 선물을 잃지 않게)
+  let inv = removeAt(sim.eco.inventory, slot, 1).inventory;
+  const changed = [slot];
+  if (r.gift) {
+    const added = addItem(inv, r.gift.itemId, r.gift.quantity);
+    if (!added.ok)
+      return notice(
+        room,
+        sim.client,
+        `${def.name}가 선물을 주고 싶어해요! 가방을 한 칸 비우고 다시 먹이를 주세요.`,
+        'error',
+      );
+    inv = added.inventory;
+    changed.push(...added.changed);
+  }
+  sim.eco.inventory = inv;
+  bonds[def.id] = r.bond;
+  gainXp(room, sim, 'foraging', FEED_XP, false);
+  notice(
+    room,
+    sim.client,
+    r.gained
+      ? `${def.name}가 ${name}을(를) 냠냠! ♥ ${r.bond.hearts}/10`
+      : `단짝 ${def.name}가 ${name}을(를) 냠냠!`,
+    'harvest',
+  );
+  if (r.gift) {
+    const gift = itemById(r.gift.itemId)?.name ?? r.gift.itemId;
+    notice(room, sim.client, `${def.name}가 선물을 줬어요: ${gift} ×${r.gift.quantity}`, 'town');
+  }
+  if (r.gained && r.bond.hearts >= 10)
+    notice(room, sim.client, `${def.name}와 단짝이 됐어요! 이제 가끔 선물을 줘요.`, 'town');
+  void queueEconomySave(room, sim, []);
+  sendUpdate(room, sim, { slots: changed });
+  sendCritters(room, sim, id);
+}
+
+/** 땅 파기 자리: 괭이로 한 사람이 한 번씩 (흙 속 물건 하나 + 땅 파기 행운 굴림), 처음 파면 2분 뒤 사라짐 */
+export function dig(room: RoomCore, sim: Sim, player: Player, slot: number, id: string) {
+  const rec = room.rares.get(id);
+  const def = DIG_SPOTS[room.mapId];
+  if (!rec || !def) return;
+  if (rec.pickedBy.has(sim.characterId))
+    return notice(room, sim.client, '여기는 이미 팠어요. 다른 자리를 찾아보세요.', 'error');
+  if (itemById(sim.eco.inventory[slot]?.itemId)?.tool !== 'hoe')
+    return notice(room, sim.client, '괭이가 필요해요. 툴바에서 괭이를 고르세요.', 'error');
+  if (player.energy < DIG_ENERGY)
+    return notice(room, sim.client, '기력이 없어요. 내일 아침이면 회복돼요.', 'error');
+  const got = rollDig(def, room.ctx.rand);
+  const added = addItem(sim.eco.inventory, got.itemId, got.quantity);
+  if (!added.ok)
+    return notice(room, sim.client, '가방이 가득 찼어요. 자리를 비우고 다시 파세요.', 'error');
+  player.energy -= DIG_ENERGY;
+  sim.eco.inventory = added.inventory;
+  rec.pickedBy.add(sim.characterId);
+  if (rec.firstPickAt === null) {
+    rec.firstPickAt = Date.now();
+    for (const [sid, other] of room.sims)
+      if (sid !== sim.client.sessionId)
+        notice(
+          room,
+          other.client,
+          `${sim.name}님이 땅 파기 자리를 찾았어요! 2분 동안 근처에서 함께 팔 수 있어요.`,
+          'social',
+        );
+  }
+  gainXp(room, sim, 'foraging', DIG_XP, false);
+  const name = itemById(got.itemId)?.name ?? got.itemId;
+  notice(room, sim.client, `땅을 팠어요: +${got.quantity} ${name}`, 'harvest');
+  const lucky = grantLuck(room, sim, 'dig', 'foraging');
+  void queueEconomySave(room, sim, []);
+  sendUpdate(room, sim, { slots: [...added.changed, ...lucky] });
+  sim.client.send(MESSAGE.spawnPicked, { id } satisfies SpawnPickedMessage);
+}
+
+/**
+ * 행운 굴림 (rarity.ts): 낮은 확률로 희귀·진귀, 극악의 확률로 전설. 얻으면 가방에 넣고 바뀐 칸을 돌려줌.
+ * 진귀는 이 맵에, 전설은 서버 전체에 알림 (자랑)
+ */
+export function grantLuck(
+  room: RoomCore,
+  sim: Sim,
+  source: LuckSource,
+  skill: 'foraging' | 'fishing',
+): number[] {
+  const r = rollLuck(
+    room.mapId,
+    source,
+    room.ctx.rand,
+    luckLevel(sim.eco.skills, skill),
+    room.ctx.events.boost().luck,
+  );
+  if (!r) return [];
+  const name = itemById(r.itemId)?.name ?? r.itemId;
+  const label = GRADE_LABEL[r.grade];
+  const added = addItem(sim.eco.inventory, r.itemId, 1);
+  if (!added.ok) {
+    notice(
+      room,
+      sim.client,
+      `${label}템 ${name}을(를) 찾았지만 가방이 가득 차서 놓쳤어요…`,
+      'error',
+    );
+    return [];
+  }
+  sim.eco.inventory = added.inventory;
+  if (r.grade === 'legendary') {
+    const text = `✦ 전설 ✦ ${sim.name}님이 ${name}을(를) 얻었어요! (${MAP_NAMES[room.mapId]})`;
+    room.ctx.social.broadcast(MESSAGE.notice, { text, kind: 'town' } satisfies NoticeMessage);
+  } else {
+    notice(
+      room,
+      sim.client,
+      `★ ${label}! ${name}을(를) 얻었어요!`,
+      r.grade === 'epic' ? 'town' : 'harvest',
+    );
+    if (r.grade === 'epic')
+      for (const [sid, other] of room.sims)
+        if (sid !== sim.client.sessionId)
+          notice(room, other.client, `${sim.name}님이 진귀한 ${name}을(를) 얻었어요!`, 'social');
+  }
+  return added.changed;
+}
+
+/** 도끼·곡괭이가 필요할 때: 가방에 있으면 고르라고, 없으면 어디서 사는지 */
+export function needTool(room: RoomCore, sim: Sim, tool: 'axe' | 'pickaxe') {
+  const need = tool === 'axe' ? '도끼' : '곡괭이';
+  const has = sim.eco.inventory.some((s) => itemById(s?.itemId)?.gatherTool === tool);
+  const shop = ITEMS.find((i) => i.gatherTool === tool && i.buyPrice);
+  notice(
+    room,
+    sim.client,
+    has
+      ? `${need}가 필요해요. 툴바에서 ${need}를 고르세요.`
+      : `${need}가 필요해요. 마을 잡화점에서 살 수 있어요${shop?.buyPrice ? ` (${shop.buyPrice}G)` : ''}.`,
+    'error',
+  );
+}
+
+/** 큰 나무 등: 친 사람 모두가 쓰러질 때 같은 전리품 */
+export function hitGiant(room: RoomCore, sim: Sim, player: Player, slot: number, id: string) {
+  const def = GIANTS[room.mapId];
+  const g = room.giant;
+  if (!def || !g || g.id !== id || g.down) return;
+  const item = itemById(sim.eco.inventory[slot]?.itemId);
+  if (item?.gatherTool !== def.tool) return needTool(room, sim, def.tool);
+  if (player.energy < GIANT_ENERGY)
+    return notice(room, sim.client, '기력이 없어요. 내일 아침이면 회복돼요.', 'error');
+  player.energy -= GIANT_ENERGY;
+  if (g.hitBy.size === 0)
+    for (const [sid, other] of room.sims)
+      if (sid !== sim.client.sessionId)
+        notice(
+          room,
+          other.client,
+          `${sim.name}님이 ${def.name}를 치기 시작했어요. 함께 치면 금방 쓰러져요!`,
+          'social',
+        );
+  g.hitBy.add(sim.characterId);
+  g.hp -= giantDamage(item.power ?? 0);
+  const s = room.state.spawns.get(id);
+  if (g.hp > 0) {
+    if (s) s.hp = Math.ceil(g.hp);
+    return;
+  }
+  // 쓰러짐: 이 맵에 있는, 한 번이라도 친 사람 모두에게 따로따로
+  g.down = true;
+  room.state.spawns.delete(id);
+  const helpers = [...room.sims.values()].filter((x) => g.hitBy.has(x.characterId));
+  for (const h of helpers) {
+    const loot = rollGiantLoot(def, room.ctx.rand);
+    const changed = new Set<number>();
+    const got: string[] = [];
+    const missed: string[] = [];
+    for (const l of loot) {
+      const name = itemById(l.itemId)?.name ?? l.itemId;
+      const r = addItem(h.eco.inventory, l.itemId, l.quantity);
+      if (!r.ok) {
+        missed.push(name);
+        continue;
+      }
+      h.eco.inventory = r.inventory;
+      for (const i of r.changed) changed.add(i);
+      got.push(`${name} ${l.quantity}`);
+    }
+    gainXp(room, h, 'foraging', def.xp, false);
+    for (const i of grantLuck(room, h, 'giant', 'foraging')) changed.add(i);
+    void queueEconomySave(room, h, []);
+    sendUpdate(room, h, { slots: [...changed] });
+    notice(
+      room,
+      h.client,
+      `${def.name}가 쓰러졌어요! 함께 친 ${helpers.length}명 모두 받았어요: ${got.join(', ')}` +
+        (missed.length ? ` (가방이 가득 차서 못 받음: ${missed.join(', ')})` : ''),
+      'harvest',
+    );
+  }
+  for (const other of room.sims.values())
+    if (!g.hitBy.has(other.characterId))
+      notice(
+        room,
+        other.client,
+        `${def.name}가 쓰러졌어요. 내일 아침에 다른 자리에 다시 나타나요.`,
+        'info',
+      );
+}
+
+/** 이 맵에서 오늘 이미 채집한 지점 (전체) */
+export function sendGathered(room: RoomCore, sim: Sim) {
+  const today = room.worldClock.today();
+  const prefix = `${room.mapId}:`;
+  const pointIds = Object.entries(sim.eco.gathered)
+    .filter(([k, day]) => k.startsWith(prefix) && day >= today)
+    .map(([k]) => k.slice(prefix.length));
+  sim.client.send(MESSAGE.gathered, { reset: true, pointIds } satisfies GatheredMessage);
+}
+
+export function sendSkills(room: RoomCore, sim: Sim) {
+  sim.client.send(MESSAGE.skills, { xp: sim.eco.skills } satisfies SkillsMessage);
+}
+
+/** 숙련도 XP. 레벨이 오르면 알림 (보상은 바로 적용: 상점 목록·확률 등은 XP로 계산) */
+export function gainXp(room: RoomCore, sim: Sim, skill: Skill, amount: number, markDirty = true) {
+  if (!(amount > 0)) return;
+  // 운영자 이벤트: 숙련도 XP 배수
+  amount = Math.round(amount * room.ctx.events.boost().xp);
+  const r = addXp(sim.eco.skills, skill, amount);
+  sim.eco.skills = r.xp;
+  if (markDirty) sim.ecoDirty = true;
+  sendSkills(room, sim);
+  if (r.levelUp) {
+    notice(room, sim.client, `${SKILL_NAMES[skill]} 숙련도 Lv${r.levelUp}!`, 'town');
+    grantTickets(room, sim);
+    const title = titleOf(sim.eco.skills);
+    const p = room.state.players.get(sim.client.sessionId);
+    if (p && p.title !== title) {
+      p.title = title;
+      if (title) notice(room, sim.client, `새 칭호: "${title}"! 이름 아래에 보여요.`, 'town');
+    }
+  }
+}

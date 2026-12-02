@@ -1,0 +1,381 @@
+// MapRoom 기능: 꾸미기·보관 상자 ───────────────────────────────── (MapRoom.ts에서 나눔)
+import { type Client } from 'colyseus';
+import {
+  type ChestLabelMessage,
+  cleanChestLabel,
+  type DecorTurnMessage,
+  type DecorPushMessage,
+  canPush,
+  isPushDir,
+  pushedDecor,
+  canTurn,
+  nextRot,
+  CHEST_SIZE,
+  DECOR_BLOCKS,
+  PLAYER_BOX,
+  chestEmpty,
+  decorGrid,
+  emptyChest,
+  decorAllowed,
+  decorDistance,
+  decorFoot,
+  decorKey,
+  decorTiles,
+  isUnderlay,
+  isWallDecor,
+  decorLayerAt,
+  TOOL_RANGE,
+  decorMapOf,
+  isDecorKind,
+  placeProblem,
+  putInChest,
+  reservedTiles,
+  takeFromChest,
+  tileBlocked,
+  type ChestMessage,
+  type ChestMoveMessage,
+  type ChestOpenMessage,
+  type DecorRecord,
+  INTERACT_RANGE,
+  MESSAGE,
+  TILE_GID,
+  TILE_SIZE,
+  TOOL_COOLDOWN_MS,
+  addItem,
+  groundAt,
+  isSlotIndex,
+  itemById,
+  removeAt,
+  tileKey,
+} from '@mmo/shared';
+import { Decor } from '../schema.ts';
+import { type Sim } from '../roomTypes.ts';
+import { queueEconomySave } from './collection.ts';
+import { notice } from './guestbook.ts';
+import { sendUpdate } from './safety.ts';
+import type { RoomCore } from '../MapRoom.ts';
+
+// ── 꾸미기·보관 상자 ─────────────────────────────────
+/** 꾸미기 상태·충돌을 room.decor에 맞춤 */
+export function syncDecor(room: RoomCore) {
+  room.grid = decorGrid(room.info.grid, room.decor.values());
+  for (const key of [...room.state.decor.keys()])
+    if (!room.decor.has(key)) room.state.decor.delete(key);
+  for (const [key, d] of room.decor) {
+    const cur = room.state.decor.get(key);
+    if (cur?.kind === d.kind) {
+      // 돌리기·이름표: 같은 꾸미기의 값만 바꿈 (클라이언트는 onChange로 다시 그림)
+      if (cur.rot !== (d.rot ?? 0)) cur.rot = d.rot ?? 0;
+      if (cur.label !== (d.label ?? '')) cur.label = d.label ?? '';
+      continue;
+    }
+    const v = new Decor();
+    v.x = d.x;
+    v.y = d.y;
+    v.kind = d.kind;
+    v.rot = d.rot ?? 0;
+    v.label = d.label ?? '';
+    room.state.decor.set(key, v);
+  }
+}
+
+/** 주인 경제의 꾸미기 중 이 맵 것만 이 룸의 것으로 바꿈 (다른 맵 것은 그대로) */
+export function withRoomDecor(room: RoomCore, all: DecorRecord[]): DecorRecord[] {
+  const here = room.mapId === 'house' ? 'house' : 'farm';
+  return [...all.filter((d) => decorMapOf(d) !== here), ...room.decor.values()];
+}
+
+/** 꾸미기가 바뀜: 주인 경제에 넣고 가방과 한 트랜잭션으로 바로 저장 */
+export function decorChanged(room: RoomCore, sim: Sim) {
+  syncDecor(room);
+  sim.eco.decor = withRoomDecor(room, sim.eco.decor);
+  sim.decorDirty = true;
+  void queueEconomySave(room, sim, []);
+}
+
+/** (x, y) 칸을 차지한 가구·꾸미기 (러그는 빼고) */
+export function objectAt(room: RoomCore, x: number, y: number): DecorRecord | undefined {
+  const one = room.decor.get(tileKey(x, y));
+  if (one && decorFoot(one.kind)[0] * decorFoot(one.kind)[1] === 1) return one;
+  for (const d of room.decor.values())
+    if (!isUnderlay(d.kind) && decorTiles(d).some(([tx, ty]) => tx === x && ty === y)) return d;
+  return undefined;
+}
+
+/** (x, y) 칸에 깔린 러그 */
+export function underAt(room: RoomCore, x: number, y: number): DecorRecord | undefined {
+  for (const d of room.decor.values())
+    if (isUnderlay(d.kind) && decorTiles(d).some(([tx, ty]) => tx === x && ty === y)) return d;
+  return undefined;
+}
+
+/** (x, y) 칸의 꾸미기: 위에 놓인 가구가 먼저, 없으면 러그 */
+export function decorAt(room: RoomCore, x: number, y: number): DecorRecord | undefined {
+  return objectAt(room, x, y) ?? underAt(room, x, y);
+}
+
+/** 누가 (x, y) 칸에 발을 걸치고 서 있는지 */
+export function someoneOn(room: RoomCore, x: number, y: number): boolean {
+  const { halfW, halfH } = PLAYER_BOX;
+  let found = false;
+  room.state.players.forEach((p) => {
+    const x0 = Math.floor((p.x - halfW) / TILE_SIZE);
+    const x1 = Math.ceil((p.x + halfW) / TILE_SIZE) - 1;
+    const y0 = Math.floor((p.y - halfH) / TILE_SIZE);
+    const y1 = Math.ceil((p.y + halfH) / TILE_SIZE) - 1;
+    if (x >= x0 && x <= x1 && y >= y0 && y <= y1) found = true;
+  });
+  return found;
+}
+
+export function placeDecor(
+  room: RoomCore,
+  client: Client,
+  sim: Sim,
+  slot: number,
+  x: number,
+  y: number,
+  guest: boolean,
+) {
+  if (guest || !room.owner)
+    return notice(
+      room,
+      client,
+      room.mapId === 'house'
+        ? '가구는 내 집에만 놓을 수 있어요.'
+        : '꾸미기는 내 농장에만 놓을 수 있어요.',
+      'error',
+    );
+  const kind = sim.eco.inventory[slot]?.itemId;
+  if (!isDecorKind(kind)) return;
+  const here = room.mapId === 'house' ? 'house' : 'farm';
+  // 여러 칸 가구: 차지하는 칸 모두 검사. 러그 위에는 가구를 놓을 수 있고, 러그끼리는 안 겹침
+  const tiles = decorTiles({ x, y, kind });
+  const under = isUnderlay(kind);
+  const wrong = decorAllowed(kind, here)
+    ? {}
+    : { wrongMap: here === 'house' ? ('farm' as const) : ('house' as const) };
+  const occupied = tiles.some(([tx, ty]) =>
+    under ? underAt(room, tx, ty) : objectAt(room, tx, ty),
+  );
+  const problem = isWallDecor(kind)
+    ? // 벽에 거는 것: 벽지 칸에만 (벽은 원래 막힌 칸이라 다른 검사는 없음)
+      placeProblem({
+        ...wrong,
+        notWall: tiles.some(([tx, ty]) => decorLayerAt(room.mapId, tx, ty) !== TILE_GID.IN_WALL),
+        mapBlocked: false,
+        water: false,
+        reserved: false,
+        tilled: false,
+        occupied,
+        someoneThere: false,
+        count: room.decor.size,
+      })
+    : placeProblem({
+        ...wrong,
+        mapBlocked: tiles.some(([tx, ty]) => tileBlocked(room.info.grid, tx, ty)),
+        water: tiles.some(([tx, ty]) => groundAt(room.mapId, tx, ty) === TILE_GID.WATER),
+        reserved: tiles.some(([tx, ty]) => reservedTiles(room.mapId).has(tileKey(tx, ty))),
+        tilled: tiles.some(([tx, ty]) => room.farm.has(tileKey(tx, ty))),
+        occupied,
+        someoneThere: DECOR_BLOCKS[kind] && tiles.some(([tx, ty]) => someoneOn(room, tx, ty)),
+        count: room.decor.size,
+      });
+  if (problem) return notice(room, client, problem, 'error');
+  room.decor.set(decorKey({ x, y, kind }), {
+    x,
+    y,
+    kind,
+    ...(here === 'house' ? { map: 'house' as const } : {}),
+    ...(kind === 'chest' ? { items: emptyChest() } : {}),
+  });
+  sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
+  sendUpdate(room, sim, { slots: [slot] });
+  decorChanged(room, sim);
+}
+
+export function pickUpDecor(
+  room: RoomCore,
+  client: Client,
+  sim: Sim,
+  d: DecorRecord,
+  guest: boolean,
+) {
+  if (guest) return notice(room, client, '친구 농장의 꾸미기는 거둘 수 없어요.', 'error');
+  if (d.kind === 'chest' && !chestEmpty(d.items))
+    return notice(room, client, '상자를 비운 뒤에 거둘 수 있어요.', 'error');
+  const r = addItem(sim.eco.inventory, d.kind, 1);
+  if (!r.ok) return notice(room, client, '가방이 가득 찼어요.', 'error');
+  room.decor.delete(decorKey(d));
+  sim.eco.inventory = r.inventory;
+  sendUpdate(room, sim, { slots: r.changed });
+  decorChanged(room, sim);
+  notice(room, client, `+1 ${itemById(d.kind)?.name ?? d.kind}`, 'harvest');
+}
+
+/** 내 집 가구 돌리기: 앞모습 → 옆으로 → (좌우가 다르면) 반대쪽 옆 → 앞모습 */
+export function handleDecorTurn(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  const player = room.state.players.get(client.sessionId);
+  if (!sim || !player) return;
+  const m = msg as Partial<DecorTurnMessage> | null;
+  if (!Number.isInteger(m?.x) || !Number.isInteger(m?.y)) return;
+  if (!room.owner || sim.accountId !== room.owner)
+    return notice(room, client, '가구는 내 집에서만 돌릴 수 있어요.', 'error');
+  const now = Date.now();
+  if (now - sim.lastToolAt < TOOL_COOLDOWN_MS) return;
+  sim.lastToolAt = now;
+  const d = objectAt(room, m!.x!, m!.y!) ?? underAt(room, m!.x!, m!.y!);
+  if (!d) return;
+  if (!canTurn(d.kind)) return notice(room, client, '이 가구는 돌릴 수 없어요.', 'error');
+  const px = Math.floor(player.x / TILE_SIZE);
+  const py = Math.floor(player.y / TILE_SIZE);
+  if (decorDistance(px, py, d) > TOOL_RANGE)
+    return notice(room, client, '너무 멀어요. 2칸 안으로 다가가세요.', 'error');
+  const rot = nextRot(d.kind, d.rot);
+  const problem = moveProblem(room, d, { ...d, rot });
+  if (problem) return notice(room, client, `돌릴 자리가 없어요. ${problem}`, 'error');
+  if (rot) d.rot = rot;
+  else delete d.rot;
+  room.broadcastAct(client, player);
+  decorChanged(room, sim);
+}
+
+/** 꾸미기가 자리를 바꿀 때(돌리기·밀기): 새로 차지하는 칸을 놓을 때처럼 검사 (자기 자신은 빼고) */
+export function moveProblem(room: RoomCore, d: DecorRecord, next: DecorRecord): string | null {
+  const before = new Set(decorTiles(d).map(([tx, ty]) => tileKey(tx, ty)));
+  const added = decorTiles(next).filter(([tx, ty]) => !before.has(tileKey(tx, ty)));
+  const under = isUnderlay(d.kind);
+  return placeProblem({
+    mapBlocked: added.some(([tx, ty]) => tileBlocked(room.info.grid, tx, ty)),
+    water: added.some(([tx, ty]) => groundAt(room.mapId, tx, ty) === TILE_GID.WATER),
+    reserved: added.some(([tx, ty]) => reservedTiles(room.mapId).has(tileKey(tx, ty))),
+    // 농장: 갈아 둔 땅·작물·스프링클러 칸으로는 못 밂
+    tilled: added.some(([tx, ty]) => room.farm.has(tileKey(tx, ty))),
+    occupied: added.some(([tx, ty]) => (under ? underAt(room, tx, ty) : objectAt(room, tx, ty))),
+    someoneThere: DECOR_BLOCKS[d.kind] && added.some(([tx, ty]) => someoneOn(room, tx, ty)),
+    count: 0,
+  });
+}
+
+/** 내 집 가구·내 농장 꾸미기를 바라보는 쪽으로 한 칸 밀기 (상자 내용·방향은 그대로) */
+export function handleDecorPush(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  const player = room.state.players.get(client.sessionId);
+  if (!sim || !player) return;
+  const m = msg as Partial<DecorPushMessage> | null;
+  if (!Number.isInteger(m?.x) || !Number.isInteger(m?.y)) return;
+  if (!isPushDir(m!.dir)) return;
+  if (!room.owner || sim.accountId !== room.owner)
+    return notice(
+      room,
+      client,
+      room.mapId === 'house'
+        ? '가구는 내 집에서만 옮길 수 있어요.'
+        : '꾸미기는 내 농장에서만 옮길 수 있어요.',
+      'error',
+    );
+  const now = Date.now();
+  if (now - sim.lastToolAt < TOOL_COOLDOWN_MS) return;
+  sim.lastToolAt = now;
+  const d = objectAt(room, m!.x!, m!.y!) ?? underAt(room, m!.x!, m!.y!);
+  if (!d) return;
+  if (!canPush(d.kind))
+    return notice(room, client, '벽에 건 것은 낫으로 거둔 뒤 다시 걸어 주세요.', 'error');
+  const px = Math.floor(player.x / TILE_SIZE);
+  const py = Math.floor(player.y / TILE_SIZE);
+  if (decorDistance(px, py, d) > TOOL_RANGE)
+    return notice(room, client, '너무 멀어요. 2칸 안으로 다가가세요.', 'error');
+  const next = pushedDecor(d, m!.dir);
+  const problem = moveProblem(room, d, next);
+  if (problem) return notice(room, client, `더 밀 수 없어요. ${problem}`, 'error');
+  room.decor.delete(decorKey(d));
+  room.decor.set(decorKey(next), next);
+  room.broadcastAct(client, player);
+  decorChanged(room, sim);
+}
+
+/** 내 농장의 상자 가까이(2칸)에 있으면 그 상자 */
+export function chestFor(
+  room: RoomCore,
+  client: Client,
+  x: unknown,
+  y: unknown,
+): DecorRecord | null {
+  const sim = room.sims.get(client.sessionId);
+  const player = room.state.players.get(client.sessionId);
+  if (!sim || !player || !Number.isInteger(x) || !Number.isInteger(y)) return null;
+  const d = objectAt(room, x as number, y as number);
+  if (d?.kind !== 'chest') return null;
+  if (sim.accountId !== room.owner) {
+    notice(room, client, '보관 상자는 농장 주인만 열 수 있어요.', 'error');
+    return null;
+  }
+  const px = Math.floor(player.x / TILE_SIZE);
+  const py = Math.floor(player.y / TILE_SIZE);
+  if (Math.max(Math.abs(px - d.x), Math.abs(py - d.y)) > INTERACT_RANGE) {
+    notice(room, client, '상자 가까이에서 열 수 있어요.', 'error');
+    return null;
+  }
+  d.items ??= emptyChest();
+  return d;
+}
+
+export function sendChest(room: RoomCore, client: Client, d: DecorRecord) {
+  client.send(MESSAGE.chest, {
+    x: d.x,
+    y: d.y,
+    items: d.items ?? emptyChest(),
+    label: d.label ?? '',
+  } satisfies ChestMessage);
+}
+
+/** 상자 이름표 붙이기·떼기 (주인만, 상자 가까이에서) */
+export function handleChestLabel(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  const m = (msg ?? {}) as Partial<ChestLabelMessage>;
+  if (!sim || typeof m.text !== 'string') return;
+  const d = chestFor(room, client, m.x, m.y);
+  if (!d) return;
+  const label = cleanChestLabel(m.text);
+  if (label) d.label = label;
+  else delete d.label;
+  decorChanged(room, sim);
+  sendChest(room, client, d);
+}
+
+export function handleChestOpen(room: RoomCore, client: Client, msg: unknown) {
+  const m = (msg ?? {}) as Partial<ChestOpenMessage>;
+  const d = chestFor(room, client, m.x, m.y);
+  if (d) sendChest(room, client, d);
+}
+
+/** 가방 칸 ↔ 상자 칸 (통째로). 가방과 상자를 한 트랜잭션으로 저장 → 복사·분실 없음 */
+export function handleChestMove(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  const m = (msg ?? {}) as Partial<ChestMoveMessage>;
+  if (!sim || (m.dir !== 'put' && m.dir !== 'take')) return;
+  const slot = m.slot;
+  const okSlot =
+    m.dir === 'put'
+      ? isSlotIndex(slot)
+      : Number.isInteger(slot) && slot! >= 0 && slot! < CHEST_SIZE;
+  if (!okSlot) return;
+  const d = chestFor(room, client, m.x, m.y);
+  if (!d) return;
+  const r =
+    m.dir === 'put'
+      ? putInChest(sim.eco.inventory, d.items!, slot!)
+      : takeFromChest(sim.eco.inventory, d.items!, slot!);
+  if (!r.ok) return notice(room, client, r.reason, 'error');
+  sim.eco.inventory = r.inventory;
+  d.items = r.chest;
+  sendUpdate(room, sim, { slots: r.bagSlots, collect: false });
+  sendChest(room, client, d);
+  decorChanged(room, sim);
+}
+
+/** 스프링클러가 생기거나 없어지면 물 표시가 바뀌므로 전부 다시 */
+export function syncAllTiles(room: RoomCore) {
+  for (const rec of room.farm.values()) room.syncTile(rec);
+}

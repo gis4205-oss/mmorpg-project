@@ -1,0 +1,255 @@
+// MapRoom 기능: 차단·신고 ───────────────────────────────────────── (MapRoom.ts에서 나눔)
+import { type Client } from 'colyseus';
+import {
+  NAME_MAX_LENGTH,
+  BLOCK_MAX,
+  REPORT_GAP_MS,
+  cleanReportReason,
+  type BlockMessage,
+  type BlocksMessage,
+  type ReportMessage,
+  sortBag,
+  type UnshipMessage,
+  type DiscardMessage,
+  MESSAGE,
+  addItem,
+  sellPriceFor,
+  isSlotIndex,
+  itemById,
+  removeAt,
+  type InventoryMessage,
+  type InventoryUpdateMessage,
+  type SellMessage,
+} from '@mmo/shared';
+import { type Sim, isQty, isReq } from '../roomTypes.ts';
+import { noteFound, queueEconomySave, takeGains } from './collection.ts';
+import { notice } from './guestbook.ts';
+import { resetConfirms } from './trade.ts';
+import type { RoomCore } from '../MapRoom.ts';
+
+// ── 차단·신고 ─────────────────────────────────────────
+export async function sendBlocks(room: RoomCore, client: Client) {
+  const sim = room.sims.get(client.sessionId);
+  if (!sim) return;
+  const blocked = await room.ctx.store.listBlocks(sim.characterId);
+  client.send(MESSAGE.blocks, { blocked } satisfies BlocksMessage);
+}
+
+/** 이름으로 차단·풀기. 차단하면 그 사람의 귓속말·채팅·편지·방명록·거래·선물을 받지 않음 */
+export async function handleBlock(room: RoomCore, client: Client, msg: unknown, on: boolean) {
+  const sim = room.sims.get(client.sessionId);
+  const name = (msg as Partial<BlockMessage> | null)?.name;
+  if (!sim || typeof name !== 'string' || !name.trim()) return;
+  const target = await room.ctx.store.findCharacterByName(name.trim().slice(0, NAME_MAX_LENGTH));
+  if (!target) return notice(room, client, `'${name}' 이름의 캐릭터가 없어요.`, 'error');
+  if (target.id === sim.characterId)
+    return notice(room, client, '나를 차단할 수는 없어요.', 'error');
+  if (on && (await room.ctx.store.listBlocks(sim.characterId)).length >= BLOCK_MAX)
+    return notice(room, client, `차단은 ${BLOCK_MAX}명까지예요.`, 'error');
+  await room.ctx.social.setBlock(sim.characterId, target.id, on);
+  notice(
+    room,
+    client,
+    on
+      ? `${target.name}님을 차단했어요. 귓속말·채팅·편지·방명록·거래·선물을 받지 않아요. (친구 창에서 풀 수 있어요)`
+      : `${target.name}님 차단을 풀었어요.`,
+    'social',
+  );
+  await sendBlocks(room, client);
+}
+
+/** 운영자에게 신고 (사유와 함께 DB에, 같은 사람은 10분에 한 번) */
+export async function handleReport(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  const m = (msg ?? {}) as Partial<ReportMessage>;
+  if (!sim || typeof m.name !== 'string') return;
+  const reason = cleanReportReason(m.reason);
+  if (!reason) return notice(room, client, '신고 사유를 적어 주세요.', 'error');
+  const target = await room.ctx.store.findCharacterByName(m.name.trim().slice(0, NAME_MAX_LENGTH));
+  if (!target || target.id === sim.characterId) return;
+  if (!room.ctx.social.reportGate(sim.characterId, target.id, Date.now(), REPORT_GAP_MS))
+    return notice(room, client, '이미 신고했어요. 운영자가 확인할게요.', 'info');
+  try {
+    await room.ctx.store.saveReport({ reporterId: sim.characterId, targetId: target.id, reason });
+  } catch (err) {
+    console.error('[report] 저장 실패', err);
+    return notice(room, client, '신고를 보내지 못했어요. 잠시 뒤 다시 해 주세요.', 'error');
+  }
+  console.log(`[report] ${sim.name} → ${target.name}: ${reason}`);
+  notice(room, client, `${target.name}님을 신고했어요. 운영자가 확인할게요. 고마워요.`, 'social');
+}
+
+/** 출하함에 넣은 것을 아침 6시 전에 되찾기 (통째로, 가방에 자리가 있어야) */
+export function handleUnship(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  const m = (msg ?? {}) as Partial<UnshipMessage>;
+  if (!sim || !isReq(m.req) || !Number.isInteger(m.index)) return;
+  if (room.seen(sim, m.req)) return;
+  if (!room.near(client, 'shipping_bin'))
+    return notice(room, client, '출하함 가까이에서 꺼낼 수 있어요.', 'error');
+  const entry = sim.eco.shipping[m.index!];
+  if (!entry) return;
+  const r = addItem(sim.eco.inventory, entry.itemId, entry.quantity);
+  if (!r.ok) return notice(room, client, '가방에 자리가 없어요.', 'error');
+  sim.eco.inventory = r.inventory;
+  sim.eco.shipping = sim.eco.shipping.filter((_, i) => i !== m.index);
+  void queueEconomySave(room, sim, []);
+  sendUpdate(room, sim, { slots: r.changed, shipping: true });
+  notice(
+    room,
+    client,
+    `${itemById(entry.itemId)?.name ?? entry.itemId} ${entry.quantity}개를 출하함에서 꺼냈어요.`,
+    'info',
+  );
+}
+
+/** 가방 칸 버리기 (귀속 물건은 안 됨). 되돌릴 수 없어서 화면에서 한 번 더 물어봄 */
+export function handleDiscard(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  const m = (msg ?? {}) as Partial<DiscardMessage>;
+  if (!sim || !isReq(m.req) || !isSlotIndex(m.slot) || !isQty(m.quantity)) return;
+  if (room.seen(sim, m.req)) return;
+  const item = itemById(sim.eco.inventory[m.slot]?.itemId);
+  if (!item) return;
+  if (item.bound) return notice(room, client, `${item.name}은(는) 버릴 수 없어요.`, 'error');
+  const removed = removeAt(sim.eco.inventory, m.slot, m.quantity);
+  if (!removed.ok) return notice(room, client, '개수가 모자라요.', 'error');
+  sim.eco.inventory = removed.inventory;
+  void queueEconomySave(room, sim, []);
+  sendUpdate(room, sim, { slots: [m.slot] });
+  notice(room, client, `${item.name} ${m.quantity}개를 버렸어요.`, 'info');
+}
+
+/** 가방 정리: 툴바는 그대로, 같은 물건 모으고 종류 순으로 */
+export function handleSortBag(room: RoomCore, client: Client) {
+  const sim = room.sims.get(client.sessionId);
+  if (!sim) return;
+  const before = sim.eco.inventory;
+  const after = sortBag(before);
+  const changed = after.flatMap((s, i) =>
+    s?.itemId === before[i]?.itemId && s?.quantity === before[i]?.quantity ? [] : [i],
+  );
+  if (changed.length === 0) return;
+  sim.eco.inventory = after;
+  void queueEconomySave(room, sim, []);
+  sendUpdate(room, sim, { slots: changed });
+}
+
+export function handleSell(room: RoomCore, client: Client, msg: unknown, mode: 'sell' | 'ship') {
+  const sim = room.sims.get(client.sessionId);
+  const m = (msg ?? {}) as Partial<SellMessage>;
+  if (!sim || !isReq(m.req) || !isSlotIndex(m.slot) || !isQty(m.quantity)) return;
+  if (room.seen(sim, m.req)) return;
+  const point = mode === 'sell' ? 'npc_shop' : 'shipping_bin';
+  if (!room.near(client, point)) {
+    return notice(
+      room,
+      client,
+      mode === 'sell'
+        ? '잡화점 주인 가까이에서 팔 수 있어요.'
+        : '출하함 가까이에서 넣을 수 있어요.',
+      'error',
+    );
+  }
+  const slot = sim.eco.inventory[m.slot];
+  const item = itemById(slot?.itemId);
+  if (!slot || !item?.sellPrice) return notice(room, client, '팔 수 없는 물건이에요.', 'error');
+  const removed = removeAt(sim.eco.inventory, m.slot, m.quantity);
+  if (!removed.ok) return notice(room, client, '개수가 모자라요.', 'error');
+  sim.eco.inventory = removed.inventory;
+  const total = sellPriceFor(item.id, item.sellPrice, sim.eco.skills) * m.quantity;
+
+  if (mode === 'sell') {
+    sim.eco.gold += total;
+    void queueEconomySave(room, sim, [
+      {
+        reason: 'sell',
+        delta: total,
+        balance: sim.eco.gold,
+        detail: `${item.id} x${m.quantity}`,
+      },
+    ]);
+    sendUpdate(room, sim, { slots: [m.slot], gold: true });
+    notice(room, client, `${item.name} ${m.quantity}개를 팔았어요. (+${total}G)`, 'harvest');
+  } else {
+    const today = room.worldClock.today();
+    const same = sim.eco.shipping.find((e) => e.itemId === item.id && e.day === today);
+    if (same) same.quantity += m.quantity;
+    else sim.eco.shipping.push({ itemId: item.id, quantity: m.quantity, day: today });
+    void queueEconomySave(room, sim, []);
+    sendUpdate(room, sim, { slots: [m.slot], shipping: true });
+    notice(
+      room,
+      client,
+      `${item.name} ${m.quantity}개를 출하함에 넣었어요. 내일 아침 ${total}G`,
+      'info',
+    );
+  }
+}
+
+/** 넣은 날보다 날짜가 지난 출하함 아이템을 골드로 */
+export async function settleShipping(room: RoomCore, sim: Sim, today: number) {
+  const due = sim.eco.shipping.filter((e) => e.day < today);
+  if (due.length === 0) return;
+  const total = due.reduce(
+    (sum, e) =>
+      sum + sellPriceFor(e.itemId, itemById(e.itemId)?.sellPrice ?? 0, sim.eco.skills) * e.quantity,
+    0,
+  );
+  sim.eco.shipping = sim.eco.shipping.filter((e) => e.day >= today);
+  sim.eco.gold += total;
+  const detail = due.map((e) => `${e.itemId} x${e.quantity}`).join(', ');
+  const save = queueEconomySave(room, sim, [
+    { reason: 'ship', delta: total, balance: sim.eco.gold, detail },
+  ]);
+  sendUpdate(room, sim, { gold: true, shipping: true });
+  notice(room, sim.client, `출하 정산: +${total}G`, 'harvest');
+  await save;
+}
+
+export function sendInventory(room: RoomCore, sim: Sim) {
+  takeGains(room, sim);
+  sim.client.send(MESSAGE.inventory, {
+    gold: sim.eco.gold,
+    slots: sim.eco.inventory,
+    shipping: sim.eco.shipping.map(({ itemId, quantity }) => ({ itemId, quantity })),
+    farmLevel: sim.eco.farmLevel,
+    bag: sim.eco.bag,
+  } satisfies InventoryMessage);
+}
+
+/** 바뀐 칸·골드·출하함만 보냄 (inventoryUpdate) */
+export function sendUpdate(
+  room: RoomCore,
+  sim: Sim,
+  what: {
+    slots?: number[];
+    gold?: boolean;
+    shipping?: boolean;
+    farm?: boolean;
+    bag?: boolean;
+    /** false: 늘어난 아이템을 도감에 기록하지 않음 (거래·선물·편지·상자에서 꺼냄) */
+    collect?: boolean;
+  },
+) {
+  const msg: InventoryUpdateMessage = {};
+  if (what.slots?.length) {
+    msg.slots = [...new Set(what.slots)].map((i) => [i, sim.eco.inventory[i] ?? null]);
+  }
+  if (what.gold) msg.gold = sim.eco.gold;
+  if (what.farm) msg.farmLevel = sim.eco.farmLevel;
+  if (what.bag) msg.bag = sim.eco.bag;
+  if (what.shipping)
+    msg.shipping = sim.eco.shipping.map(({ itemId, quantity }) => ({ itemId, quantity }));
+  sim.client.send(MESSAGE.inventoryUpdate, msg);
+  // 거래 중에 가방·골드가 바뀌면 양쪽 확인을 풀고 다시 보여 줌
+  const trade = room.trades.get(sim.client.sessionId);
+  if (trade && (what.slots?.length || what.gold)) resetConfirms(room, trade);
+  // 늘어난 아이템 → 도감 (내가 채집·낚시·수확·요리·땅 파기로 얻은 것만, 거래·선물·편지·상자는 빼고).
+  // 얻은 알림("+1 산딸기")이 먼저 보이도록 지금 처리가 끝난 뒤에
+  const gained = takeGains(room, sim);
+  if (what.collect !== false && gained.length)
+    queueMicrotask(() => {
+      if (room.sims.get(sim.client.sessionId) === sim) noteFound(room, sim, gained);
+    });
+}

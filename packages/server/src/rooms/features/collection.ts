@@ -1,0 +1,170 @@
+// MapRoom 기능: 도감 (shared/src/collection.ts) ────────────────── (MapRoom.ts에서 나눔)
+import {
+  MESSAGE,
+  itemById,
+  type CollectionMessage,
+  COLLECTIBLES,
+  claimMilestones,
+  discover,
+  emptyCollection,
+  foundCount,
+} from '@mmo/shared';
+import type { EconomySave, FarmSave, GoldLogEntry } from '../../store.ts';
+import { type Sim } from '../roomTypes.ts';
+import { notice } from './guestbook.ts';
+import { sendUpdate } from './safety.ts';
+import type { RoomCore } from '../MapRoom.ts';
+
+// ── 도감 (shared/src/collection.ts) ──────────────────
+export function sendCollection(room: RoomCore, sim: Sim, added?: string[]) {
+  const c = (sim.eco.collection ??= emptyCollection());
+  sim.client.send(MESSAGE.collection, {
+    found: { ...c.found },
+    rewarded: c.rewarded,
+    ...(added?.length ? { added } : {}),
+  } satisfies CollectionMessage);
+}
+
+/** 지난번보다 가방에서 개수가 늘어난 아이템 (기록을 지금 개수로 바꿈) */
+export function takeGains(room: RoomCore, sim: Sim): string[] {
+  const now = new Map<string, number>();
+  for (const s of sim.eco.inventory)
+    if (s) now.set(s.itemId, (now.get(s.itemId) ?? 0) + s.quantity);
+  const gained = [...now].filter(([id, n]) => n > (sim.counts.get(id) ?? 0)).map(([id]) => id);
+  sim.counts = now;
+  return gained;
+}
+
+/** 가방과 내 상자에 있는 아이템 id */
+export function ownedItemIds(room: RoomCore, sim: Sim): string[] {
+  const ids: string[] = [];
+  for (const s of sim.eco.inventory) if (s) ids.push(s.itemId);
+  for (const d of sim.eco.decor)
+    if (d.kind === 'chest') for (const s of d.items ?? []) if (s) ids.push(s.itemId);
+  return ids;
+}
+
+/**
+ * 처음 얻은 도감 아이템을 기록하고, 모은 수가 닿은 보상(골드)을 줌.
+ * quiet: 접속할 때 이미 가진 것을 채울 때 (새로 기록 알림 없이)
+ */
+export function noteFound(room: RoomCore, sim: Sim, itemIds: Iterable<string>, quiet = false) {
+  const c = (sim.eco.collection ??= emptyCollection());
+  const added = discover(c, itemIds, Date.now());
+  const rewards = claimMilestones(c);
+  if (added.length === 0 && rewards.length === 0) return;
+  const total = COLLECTIBLES.length;
+  if (!quiet && added.length > 3)
+    notice(
+      room,
+      sim.client,
+      `도감에 새로 기록: ${added.length}종 (${foundCount(c)}/${total})`,
+      'harvest',
+    );
+  else if (!quiet)
+    for (const id of added)
+      notice(
+        room,
+        sim.client,
+        `도감에 새로 기록: ${itemById(id)?.name ?? id} (${foundCount(c)}/${total})`,
+        'harvest',
+      );
+  if (!quiet || rewards.length) sendCollection(room, sim, quiet ? [] : added);
+  if (rewards.length === 0) {
+    sim.ecoDirty = true;
+    return;
+  }
+  const logs: GoldLogEntry[] = rewards.map((m) => {
+    sim.eco.gold += m.gold;
+    notice(
+      room,
+      sim.client,
+      m.count >= total
+        ? `도감을 모두 채웠어요! 보상 ${m.gold.toLocaleString('ko-KR')}G`
+        : `도감 ${m.count}종 달성! 보상 ${m.gold.toLocaleString('ko-KR')}G`,
+      'town',
+    );
+    return {
+      reason: 'collection',
+      delta: m.gold,
+      balance: sim.eco.gold,
+      detail: `도감 ${m.count}종`,
+    };
+  });
+  void queueEconomySave(room, sim, logs);
+  sendUpdate(room, sim, { gold: true });
+}
+
+/** 지금 상태를 찍어서 저장 큐에 넣음. 같은 플레이어의 저장은 들어온 순서대로 실행 */
+export function queueEconomySave(room: RoomCore, sim: Sim, newLogs: GoldLogEntry[]): Promise<void> {
+  const snapshot = structuredClone(sim.eco);
+  const withDecor = sim.decorDirty;
+  const logs = takeLogs(room, sim, newLogs);
+  const farm = takeFarm(room, sim);
+  const contributions = sim.pendingContributions;
+  sim.pendingContributions = [];
+  sim.ecoDirty = false;
+  sim.decorDirty = false;
+  sim.saveChain = sim.saveChain
+    .then(() =>
+      room.ctx.store.saveEconomy(sim.characterId, snapshot, logs, withDecor, {
+        farm,
+        contributions: contributions.length ? contributions : undefined,
+      }),
+    )
+    .catch((err: unknown) => {
+      sim.ecoDirty = true;
+      if (withDecor) sim.decorDirty = true;
+      if (farm) room.farmDirty = true;
+      sim.pendingContributions = [...contributions, ...sim.pendingContributions];
+      returnLogs(room, sim, logs);
+      console.error(`[save] economy ${sim.characterId} 저장 실패`, err);
+    });
+  return sim.saveChain;
+}
+
+/** 이 농장의 주인이고 칸이 바뀌었으면 칸 전부를 주인의 경제 저장에 같이 (실패하면 farmDirty로 되돌림) */
+export function takeFarm(room: RoomCore, sim: Sim): FarmSave | undefined {
+  if (!ownsDirtyFarm(room, sim)) return undefined;
+  room.farmDirty = false;
+  return { ownerId: room.owner!, tiles: structuredClone([...room.farm.values()]) };
+}
+
+export function ownsDirtyFarm(room: RoomCore, sim: Sim) {
+  return !!room.owner && room.farmDirty && sim.accountId === room.owner;
+}
+
+/** 못 실은 골드 기록 + 새 기록을 이번 저장에 (실패하면 returnLogs로 되돌림) */
+export function takeLogs(room: RoomCore, sim: Sim, logs: GoldLogEntry[]): GoldLogEntry[] {
+  const all = [...sim.pendingLogs, ...logs];
+  sim.pendingLogs = [];
+  return all;
+}
+
+/** 저장 실패: 그 저장에 실었던 기록을 다음 저장 앞에 */
+export function returnLogs(room: RoomCore, sim: Sim, logs: GoldLogEntry[]) {
+  if (logs.length) sim.pendingLogs = [...logs, ...sim.pendingLogs];
+}
+
+/** 두 사람(거래·선물)을 한 트랜잭션으로. 두 사람의 이전 저장이 끝난 뒤에 실행 */
+export function queueEconomies(room: RoomCore, entries: [Sim, GoldLogEntry[]][]): Promise<void> {
+  const saves: EconomySave[] = entries.map(([sim, newLogs]) => {
+    const logs = takeLogs(room, sim, newLogs);
+    const withDecor = sim.decorDirty;
+    sim.ecoDirty = false;
+    sim.decorDirty = false;
+    return { characterId: sim.characterId, economy: structuredClone(sim.eco), logs, withDecor };
+  });
+  const chain = Promise.all(entries.map(([sim]) => sim.saveChain))
+    .then(() => room.ctx.store.saveEconomies(saves))
+    .catch((err: unknown) => {
+      entries.forEach(([sim], i) => {
+        sim.ecoDirty = true;
+        if (saves[i]!.withDecor) sim.decorDirty = true;
+        returnLogs(room, sim, saves[i]!.logs);
+      });
+      console.error('[save] 거래·선물 저장 실패', err);
+    });
+  for (const [sim] of entries) sim.saveChain = chain;
+  return chain;
+}

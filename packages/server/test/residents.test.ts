@@ -24,6 +24,8 @@ import {
   type ResidentTalkMessage,
 } from '@mmo/shared';
 import type { MapState } from '../src/rooms/MapRoom.ts';
+import type { RoomCore } from '../src/rooms/MapRoom.ts';
+import { wanderCritters } from '../src/rooms/features/spawns.ts';
 import { WorldClock } from '../src/worldClock.ts';
 import { bootTestServer } from './helpers.ts';
 
@@ -199,10 +201,7 @@ describe('주민과 친해지기', () => {
     sdk.auth.token = u.token;
     const room: Room = await sdk.joinOrCreate('town', {});
     room.onMessage('*', () => {});
-    const server = t.colyseus.getRoomById(room.roomId) as unknown as {
-      wanderCritters(): void;
-      state: MapState;
-    };
+    const server = t.colyseus.getRoomById(room.roomId) as unknown as RoomCore;
     const reach = spawnSpots('town');
     const bori = () => {
       let at: { x: number; y: number } | undefined;
@@ -217,7 +216,7 @@ describe('주민과 친해지기', () => {
       let steps = 0;
       while (dist() > WANDER_RADIUS && steps < 300) {
         const before = bori();
-        server.wanderCritters();
+        wanderCritters(server);
         const after = bori();
         // 멀 때는 한 번에 한 칸씩만
         expect(Math.abs(after.x - before.x) + Math.abs(after.y - before.y)).toBeLessThanOrEqual(1);
@@ -235,7 +234,7 @@ describe('주민과 친해지기', () => {
     expect(evening.steps).toBeGreaterThan(5); // 장터에서 게시판까지 실제로 걸어감
     // 도착하면 그 근처에만 (rand 0.99라 제자리)
     const here = bori();
-    for (let i = 0; i < 10; i++) server.wanderCritters();
+    for (let i = 0; i < 10; i++) wanderCritters(server);
     expect(bori()).toEqual(here);
     await room.leave();
   });

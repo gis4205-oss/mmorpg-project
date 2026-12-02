@@ -1,0 +1,195 @@
+// MapRoom 기능: 낚시·요리·제작·업그레이드·확장 ─────────────────── (MapRoom.ts에서 나눔)
+import { type Client } from 'colyseus';
+import {
+  CAST_ENERGY,
+  CATCH_MAX_TICKS,
+  CATCH_TICK_MS,
+  FISH_SPEED,
+  FISH_XP,
+  STATION_RECIPES,
+  isFrozenWater,
+  MESSAGE,
+  TILE_GID,
+  TILE_SIZE,
+  TOOL_COOLDOWN_MS,
+  addItem,
+  barSize,
+  countItem,
+  craftOnce,
+  recipeById,
+  removeItem,
+  rollFish,
+  simulateCatch,
+  skillGauge,
+  validToggles,
+  groundAt,
+  inToolRange,
+  isSlotIndex,
+  itemById,
+  type Weather,
+  type CatchParams,
+  type CraftMessage,
+  type FishCastMessage,
+  type FishEndMessage,
+  type FishResultMessage,
+  type FishSpot,
+  type FishStartMessage,
+  type Station,
+} from '@mmo/shared';
+import { type Cast, FISH_CLOCK_SLACK_MS, FISH_TIMEOUT_MS, isQty, isReq } from '../roomTypes.ts';
+import { queueEconomySave } from './collection.ts';
+import { notice } from './guestbook.ts';
+import { gainXp, grantLuck } from './residents.ts';
+import { sendUpdate } from './safety.ts';
+import type { RoomCore } from '../MapRoom.ts';
+
+// ── 낚시·요리·제작·업그레이드·확장 ───────────────────
+/** 이 맵에서 낚시하는 곳: 해변은 바다(선착장 끝 근처면 선착장), 나머지는 연못 */
+export function fishSpot(room: RoomCore, px: number, py: number): FishSpot {
+  // 습지·동굴 호수는 그 맵만의 물고기
+  if (room.mapId === 'marsh') return 'marsh';
+  if (room.mapId === 'cave') return 'cave';
+  if (room.mapId !== 'beach') return 'pond';
+  const end = room.info.points.dock_end;
+  if (end && Math.max(Math.abs(px - end.tileX), Math.abs(py - end.tileY)) <= 1) return 'dock';
+  return 'sea';
+}
+
+/** 낚싯대 던지기: 서버가 물고기와 미니게임 시드를 정함 */
+export function handleFishCast(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  const player = room.state.players.get(client.sessionId);
+  const m = (msg ?? {}) as Partial<FishCastMessage>;
+  if (!sim || !player || !isSlotIndex(m.slot) || !Number.isInteger(m.x) || !Number.isInteger(m.y))
+    return;
+  const rod = itemById(sim.eco.inventory[m.slot]?.itemId);
+  if (!rod?.rod) return notice(room, client, '툴바에서 낚싯대를 고르세요.', 'error');
+  const now = Date.now();
+  if (now - sim.lastToolAt < TOOL_COOLDOWN_MS) return;
+  sim.lastToolAt = now;
+  const px = Math.floor(player.x / TILE_SIZE);
+  const py = Math.floor(player.y / TILE_SIZE);
+  if (!inToolRange(px, py, m.x!, m.y!) || groundAt(room.mapId, m.x!, m.y!) !== TILE_GID.WATER)
+    return notice(room, client, '물을 바라보고 던지세요.', 'error');
+  if (player.energy < CAST_ENERGY)
+    return notice(room, client, '기력이 없어요. 음식을 먹거나 내일 아침이면 회복돼요.', 'error');
+
+  room.checkDay();
+  const t = room.worldClock.time();
+  const fish = rollFish(
+    fishSpot(room, px, py),
+    {
+      weather: room.worldClock.weather(room.state.day),
+      season: t.season,
+      hour: t.hour,
+      unlocks: room.ctx.board.unlocks(),
+    },
+    sim.eco.skills.fishing,
+    room.ctx.rand,
+  );
+  if (!fish) return notice(room, client, '여기서는 아무것도 물지 않아요.', 'error');
+  player.energy -= CAST_ENERGY;
+  // 눈 오는 날 얼어붙은 연못·습지: 얼음낚시
+  if (isFrozenWater(room.mapId, room.state.weather as Weather))
+    notice(room, client, '얼음 구멍을 뚫고 낚싯줄을 내렸어요.', 'info');
+  // 미끼가 있으면 하나 써서 잡기 칸 +5%
+  let bait = false;
+  if (countItem(sim.eco.inventory, 'bait') > 0) {
+    const r = removeItem(sim.eco.inventory, 'bait', 1);
+    sim.eco.inventory = r.inventory;
+    sim.ecoDirty = true;
+    sendUpdate(room, sim, { slots: r.changed });
+    bait = true;
+  }
+  const params: CatchParams = {
+    seed: Math.floor(room.ctx.rand() * 2 ** 31),
+    speed: FISH_SPEED[fish.grade],
+    bar: barSize(skillGauge(sim.eco.skills.fishing) + (rod.gauge ?? 0) + (bait ? 0.05 : 0)),
+  };
+  const cast: Cast = {
+    id: Math.floor(room.ctx.rand() * 2 ** 31).toString(36),
+    fish: fish.id,
+    params,
+    biteMs: Math.round(1000 + room.ctx.rand() * 2000),
+    startedAt: now,
+  };
+  sim.cast = cast;
+  client.send(MESSAGE.fishStart, {
+    castId: cast.id,
+    biteMs: cast.biteMs,
+    ...params,
+    bait,
+  } satisfies FishStartMessage);
+}
+
+/** 미니게임 결과: 클라이언트가 보낸 "누르고 뗀 틱"으로 서버가 다시 돌려서 판정 */
+export function handleFishResult(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  const m = (msg ?? {}) as Partial<FishResultMessage>;
+  if (!sim || !sim.cast || m.castId !== sim.cast.id || !validToggles(m.toggles)) return;
+  const cast = sim.cast;
+  sim.cast = null;
+  const elapsed = Date.now() - cast.startedAt;
+  const r = simulateCatch(cast.params, m.toggles);
+  // 실제로 그만큼 시간이 지났는지 (입질 + 미니게임 틱). 늦게 오는 것(지연)은 괜찮음
+  const tooFast = elapsed < cast.biteMs + r.ticks * CATCH_TICK_MS - FISH_CLOCK_SLACK_MS;
+  const tooLate = elapsed > cast.biteMs + CATCH_MAX_TICKS * CATCH_TICK_MS + FISH_TIMEOUT_MS;
+  const fish = itemById(cast.fish)!;
+  if (!r.caught || tooFast || tooLate) {
+    client.send(MESSAGE.fishEnd, { caught: false } satisfies FishEndMessage);
+    return notice(room, client, `${fish.name}을(를) 놓쳤어요…`, 'info');
+  }
+  const added = addItem(sim.eco.inventory, fish.id, 1);
+  if (!added.ok) {
+    client.send(MESSAGE.fishEnd, { caught: false } satisfies FishEndMessage);
+    return notice(room, client, '가방이 가득 차서 놓아줬어요.', 'error');
+  }
+  sim.eco.inventory = added.inventory;
+  gainXp(room, sim, 'fishing', FISH_XP[fish.grade!], false);
+  const lucky = grantLuck(room, sim, 'normal', 'fishing');
+  void queueEconomySave(room, sim, []);
+  sendUpdate(room, sim, { slots: [...added.changed, ...lucky] });
+  client.send(MESSAGE.fishEnd, { caught: true, itemId: fish.id } satisfies FishEndMessage);
+  const label = fish.grade === 'rare' ? ' (희귀!)' : fish.grade === 'fine' ? ' (고급)' : '';
+  notice(room, client, `+1 ${fish.name}${label}`, 'harvest');
+}
+
+/** 화덕(농장)·작업대(광장)에서 요리·제작 */
+export function handleCraft(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  const m = (msg ?? {}) as Partial<CraftMessage>;
+  if (!sim || !isReq(m.req) || typeof m.recipeId !== 'string' || !isQty(m.quantity)) return;
+  if (room.seen(sim, m.req)) return;
+  const recipe = recipeById(m.recipeId);
+  if (!recipe) return;
+  const station: Station | null = room.near(client, 'stove')
+    ? 'stove'
+    : room.near(client, 'workbench')
+      ? 'workbench'
+      : null;
+  if (!station) return notice(room, client, '화덕이나 작업대 가까이에서 할 수 있어요.', 'error');
+  if (!STATION_RECIPES[station].includes(recipe.station))
+    return notice(room, client, '제작은 광장 작업대에서 할 수 있어요.', 'error');
+
+  let inv = sim.eco.inventory;
+  const changed = new Set<number>();
+  let made = 0;
+  let reason = '';
+  for (let i = 0; i < m.quantity; i++) {
+    const r = craftOnce(recipe, inv, sim.eco.skills);
+    if (!r.ok) {
+      reason = r.reason;
+      break;
+    }
+    inv = r.inventory;
+    for (const c of r.changed) changed.add(c);
+    made++;
+  }
+  if (made === 0) return notice(room, client, reason, 'error');
+  sim.eco.inventory = inv;
+  gainXp(room, sim, recipe.skill, recipe.xp * made, false);
+  void queueEconomySave(room, sim, []);
+  sendUpdate(room, sim, { slots: [...changed] });
+  const out = itemById(recipe.output.itemId)!;
+  notice(room, client, `${out.name} ${recipe.output.quantity * made}개를 만들었어요.`, 'harvest');
+}

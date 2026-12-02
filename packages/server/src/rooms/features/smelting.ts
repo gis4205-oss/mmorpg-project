@@ -1,0 +1,224 @@
+// MapRoom 기능: 화로 제련 (shared/src/smelting.ts) ───────────────── (MapRoom.ts에서 나눔)
+import { type Client } from 'colyseus';
+import {
+  FARM_EXPANSIONS,
+  UPGRADES,
+  SKILL_NAMES,
+  BREAKFAST_BONUS,
+  breakfastEnergy,
+  isBreakfast,
+  suitsWeather,
+  WEATHER_BONUS,
+  type BreakfastMessage,
+  MESSAGE,
+  canPay,
+  foodEnergy,
+  levelOf,
+  payItems,
+  isSlotIndex,
+  itemById,
+  removeAt,
+  type Weather,
+  startSmelt,
+  smeltWaiting,
+  collectSmelts,
+  smeltText,
+  type SmeltMessage,
+  type SmeltingMessage,
+  type EatMessage,
+  type ExpandMessage,
+  type UpgradeMessage,
+} from '@mmo/shared';
+import { type Sim, isQty, isReq } from '../roomTypes.ts';
+import { noteFound, queueEconomySave } from './collection.ts';
+import { notice } from './guestbook.ts';
+import { gainXp } from './residents.ts';
+import { sendUpdate } from './safety.ts';
+import type { RoomCore } from '../MapRoom.ts';
+
+// ── 화로 제련 (shared/src/smelting.ts) ─────────────────
+export function sendSmelting(room: RoomCore, sim: Sim) {
+  sim.client.send(MESSAGE.smelting, {
+    jobs: sim.eco.smelting ?? [],
+  } satisfies SmeltingMessage);
+}
+
+/** 광장 작업대 화로에 광석 + 나무 넣기 → 내일 06:00에 주괴 */
+export function handleSmelt(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  const m = (msg ?? {}) as Partial<SmeltMessage>;
+  if (!sim || !isReq(m.req) || typeof m.recipeId !== 'string' || !isQty(m.quantity)) return;
+  if (room.seen(sim, m.req)) return;
+  if (!room.near(client, 'workbench'))
+    return notice(room, client, '광장 작업대 옆 화로에서 할 수 있어요.', 'error');
+  const before = sim.eco.smelting ?? [];
+  const r = startSmelt(sim.eco.inventory, before, m.recipeId, m.quantity, room.worldClock.today());
+  if (!r.ok) return notice(room, client, r.reason, 'error');
+  const added = smeltWaiting(r.jobs) - smeltWaiting(before);
+  sim.eco.inventory = r.inventory;
+  sim.eco.smelting = r.jobs;
+  gainXp(room, sim, 'foraging', r.xp, false);
+  void queueEconomySave(room, sim, []);
+  sendUpdate(room, sim, { slots: r.changed });
+  sendSmelting(room, sim);
+  const name = itemById(m.recipeId)?.name ?? m.recipeId;
+  notice(room, client, `화로에 넣었어요. 내일 아침이면 ${name} ${added}개가 돼요.`, 'harvest');
+}
+
+/** 다 된 주괴를 가방으로 (접속할 때·날이 바뀔 때). 가방이 가득하면 화로에 그대로 */
+export function collectSmelting(room: RoomCore, sim: Sim, today: number, live: boolean) {
+  const jobs = sim.eco.smelting ?? [];
+  if (!jobs.some((j) => j.readyDay <= today)) return;
+  const r = collectSmelts(sim.eco.inventory, jobs, today);
+  if (r.got.length === 0) {
+    notice(
+      room,
+      sim.client,
+      '화로에 주괴가 다 됐는데 가방이 가득 찼어요. 자리를 비우면 다음에 꺼내 드려요.',
+      'error',
+    );
+    return;
+  }
+  sim.eco.inventory = r.inventory;
+  sim.eco.smelting = r.jobs;
+  noteFound(
+    room,
+    sim,
+    r.got.map((g) => g.itemId),
+    false,
+  );
+  void queueEconomySave(room, sim, []);
+  if (live) sendUpdate(room, sim, { slots: r.changed });
+  sendSmelting(room, sim);
+  notice(room, sim.client, `화로에서 ${smeltText(r.got)}를 꺼냈어요.`, 'harvest');
+}
+
+/** 음식 먹기: 기력 회복 (요리 Lv5부터 +10%) */
+export function handleEat(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  const player = room.state.players.get(client.sessionId);
+  const slot = (msg as Partial<EatMessage> | null)?.slot;
+  if (!sim || !player || !isSlotIndex(slot)) return;
+  const item = itemById(sim.eco.inventory[slot]?.itemId);
+  if (item?.kind !== 'food') return notice(room, client, '먹을 수 있는 음식이 아니에요.', 'error');
+  // 든든한 아침 (breakfast.ts): 아침에 그날 처음 먹는 요리. 가득해도 먹고, 최대치를 넘어 참
+  const today = room.worldClock.today();
+  if (
+    isBreakfast({
+      hour: room.worldClock.time().hour,
+      itemId: item.id,
+      eaten: sim.breakfastDay >= today,
+    })
+  ) {
+    sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
+    const before = player.energy;
+    // 날씨에 맞는 요리면 날씨 덤 (비·바람·겨울엔 따뜻한 것, 여름 맑은 날엔 시원한 것)
+    const weatherMatch = suitsWeather(
+      item.id,
+      room.state.weather as Weather,
+      room.worldClock.time().season,
+    );
+    player.energy = breakfastEnergy(
+      player.energy,
+      player.energyMax,
+      foodEnergy(item, sim.eco.skills.cooking),
+      weatherMatch,
+    );
+    sim.breakfastDay = today;
+    sim.ecoDirty = true;
+    sendUpdate(room, sim, { slots: [slot] });
+    client.send(MESSAGE.breakfast, {
+      energy: player.energy,
+      weatherMatch,
+    } satisfies BreakfastMessage);
+    notice(
+      room,
+      client,
+      weatherMatch
+        ? `날씨에 딱 맞는 든든한 아침! ${item.name}을(를) 먹고 기력 +${player.energy - before} (아침 덤 +${BREAKFAST_BONUS}, 날씨 덤 +${WEATHER_BONUS} 포함)`
+        : `든든한 아침! ${item.name}을(를) 먹고 기력 +${player.energy - before} (아침 덤 +${BREAKFAST_BONUS} 포함)`,
+      'harvest',
+    );
+    // 하루 한 번이라 바로 저장 (나갔다 들어와도 다시 못 받음)
+    void room.saveAll();
+    return;
+  }
+  if (player.energy >= player.energyMax)
+    return notice(room, client, '배불러요. 기력이 가득해요.', 'info');
+  sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
+  const before = player.energy;
+  player.energy = Math.min(
+    player.energyMax,
+    player.energy + foodEnergy(item, sim.eco.skills.cooking),
+  );
+  sim.ecoDirty = true;
+  sendUpdate(room, sim, { slots: [slot] });
+  notice(room, client, `${item.name}을(를) 먹었어요. 기력 +${player.energy - before}`, 'harvest');
+}
+
+/** 잡화점에서 도구 업그레이드: 그 칸의 도구가 구리 도구로 바뀜 */
+export function handleUpgrade(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  const m = (msg ?? {}) as Partial<UpgradeMessage>;
+  if (!sim || !isReq(m.req) || typeof m.from !== 'string') return;
+  if (room.seen(sim, m.req)) return;
+  if (!room.near(client, 'npc_shop'))
+    return notice(room, client, '잡화점 주인 가까이에서 할 수 있어요.', 'error');
+  const up = UPGRADES.find((u) => u.from === m.from);
+  if (!up) return;
+  const slot = sim.eco.inventory.findIndex((s) => s?.itemId === up.from);
+  if (slot < 0) return notice(room, client, '가방에 그 도구가 없어요.', 'error');
+  if (up.skill && levelOf(sim.eco.skills[up.skill]) < (up.level ?? 1))
+    return notice(
+      room,
+      client,
+      `${SKILL_NAMES[up.skill]} Lv${up.level}부터 할 수 있어요.`,
+      'error',
+    );
+  const short = canPay(sim.eco.inventory, sim.eco.gold, up);
+  if (short) return notice(room, client, short, 'error');
+  const paid = payItems(sim.eco.inventory, up.items);
+  const inv = [...paid.inventory];
+  inv[slot] = { itemId: up.to, quantity: 1 };
+  sim.eco.inventory = inv;
+  sim.eco.gold -= up.gold;
+  void queueEconomySave(room, sim, [
+    {
+      reason: 'upgrade',
+      delta: -up.gold,
+      balance: sim.eco.gold,
+      detail: `${up.from} → ${up.to}`,
+    },
+  ]);
+  sendUpdate(room, sim, { slots: [slot, ...paid.changed], gold: true });
+  notice(room, client, `${itemById(up.to)!.name}(으)로 업그레이드했어요!`, 'town');
+}
+
+/** 잡화점에서 농장 확장 (내 농장) */
+export function handleExpand(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  const m = (msg ?? {}) as Partial<ExpandMessage>;
+  if (!sim || !isReq(m.req)) return;
+  if (room.seen(sim, m.req)) return;
+  if (!room.near(client, 'npc_shop'))
+    return notice(room, client, '잡화점 주인 가까이에서 할 수 있어요.', 'error');
+  const next = FARM_EXPANSIONS.find((e) => e.level === sim.eco.farmLevel + 1);
+  if (!next) return notice(room, client, '농장을 끝까지 넓혔어요.', 'info');
+  const short = canPay(sim.eco.inventory, sim.eco.gold, next);
+  if (short) return notice(room, client, short, 'error');
+  const paid = payItems(sim.eco.inventory, next.items);
+  sim.eco.inventory = paid.inventory;
+  sim.eco.gold -= next.gold;
+  sim.eco.farmLevel = next.level;
+  void queueEconomySave(room, sim, [
+    {
+      reason: 'expand',
+      delta: -next.gold,
+      balance: sim.eco.gold,
+      detail: `farm ${next.level}`,
+    },
+  ]);
+  sendUpdate(room, sim, { slots: paid.changed, gold: true, farm: true });
+  room.ctx.farms.setLevel(sim.accountId, next.level);
+  notice(room, client, `농장을 넓혔어요! (${next.level}차) 새 땅을 괭이로 갈 수 있어요.`, 'town');
+}
