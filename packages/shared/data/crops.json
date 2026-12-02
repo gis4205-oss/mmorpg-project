@@ -1,5 +1,5 @@
 {
-  "$comment": "작물 12종 (docs/GAME_DATA.md 3장). growDays = 심고 나서 물 준 날 수, regrowDays = 다 자란 뒤 다시 열리는 주기(없으면 0) rare = 떠돌이 상인만 파는 희귀 씨앗 (잡화점에는 없음)",
+  "$comment": "작물 13종 (docs/GAME_DATA.md 3장). growDays = 심고 나서 물 준 날 수, regrowDays = 다 자란 뒤 다시 열리는 주기(없으면 0) rare = 떠돌이 상인만 파는 희귀 씨앗 (잡화점에는 없음)",
   "crops": [
     {
       "id": "spinach",
@@ -164,6 +164,16 @@
       "sellPrice": 370,
       "xp": 32,
       "rare": true
+    },
+    {
+      "id": "green_onion",
+      "name": "쪽파",
+      "season": "winter",
+      "seedPrice": 60,
+      "growDays": 6,
+      "regrowDays": 3,
+      "sellPrice": 40,
+      "xp": 6
     }
   ]
 }

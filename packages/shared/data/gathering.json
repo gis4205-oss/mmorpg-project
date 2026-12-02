@@ -130,8 +130,16 @@
           "itemId": "wildflower",
           "quantity": 2,
           "seasons": ["spring", "summer", "autumn"]
+        },
+        {
+          "itemId": "camellia",
+          "quantity": 2,
+          "seasons": ["winter"]
         }
-      ]
+      ],
+      "seasonFrames": {
+        "winter": 23
+      }
     },
     {
       "id": "old_tree",
@@ -187,6 +195,11 @@
           "itemId": "lotus_root",
           "quantity": 1,
           "seasons": ["summer", "autumn"]
+        },
+        {
+          "itemId": "water_parsley",
+          "quantity": 2,
+          "seasons": ["spring"]
         }
       ]
     },

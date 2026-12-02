@@ -49,12 +49,14 @@ const ctx = (over: Partial<ToolContext>): ToolContext => ({
 });
 
 describe('작물 데이터', () => {
-  it('계절마다 3종 + 희귀 1종, 모두 16종', () => {
-    expect(CROPS).toHaveLength(16);
+  it('계절마다 3종(겨울은 쪽파까지 4종) + 희귀 1종, 모두 17종', () => {
+    expect(CROPS).toHaveLength(17);
     for (const s of ['spring', 'summer', 'autumn', 'winter'] as const) {
-      expect(cropsForSeason(s).filter((c) => !c.rare)).toHaveLength(3);
+      expect(cropsForSeason(s).filter((c) => !c.rare)).toHaveLength(s === 'winter' ? 4 : 3);
       expect(cropsForSeason(s).filter((c) => c.rare)).toHaveLength(1);
     }
+    // 겨울에도 다시 자라는 작물이 하나 있음
+    expect(cropsForSeason('winter').some((c) => c.regrowDays > 0)).toBe(true);
   });
 });
 

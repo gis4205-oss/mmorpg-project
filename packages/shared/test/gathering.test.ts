@@ -56,14 +56,18 @@ describe('채집', () => {
       for (const d of k.drops) expect(itemById(d.itemId), d.itemId).toBeDefined();
   });
 
-  it('덤불은 계절마다 다른 것, 들꽃은 겨울에 없음', () => {
+  it('덤불은 계절마다 다른 것, 들꽃 자리는 겨울에 동백꽃, 연꽃 자리는 봄에 미나리', () => {
     const bush = gatherKind('bush')!;
     expect(rollGather(bush, 'spring', emptySkills(), fixed(0.9))?.itemId).toBe('wild_berry');
     expect(rollGather(bush, 'autumn', emptySkills(), fixed(0.9))?.itemId).toBe('mushroom');
     expect(rollGather(bush, 'winter', emptySkills(), fixed(0.9))?.itemId).toBe('pinecone');
     const flower = gatherKind('flower')!;
-    expect(gatherAvailableIn(flower, 'winter')).toBe(false);
-    expect(rollGather(flower, 'winter', emptySkills())).toBeNull();
+    expect(gatherAvailableIn(flower, 'winter')).toBe(true);
+    expect(rollGather(flower, 'winter', emptySkills(), fixed(0.9))?.itemId).toBe('camellia');
+    expect(rollGather(flower, 'spring', emptySkills(), fixed(0.9))?.itemId).toBe('wildflower');
+    const lotus = gatherKind('lotus')!;
+    expect(rollGather(lotus, 'spring', emptySkills(), fixed(0.9))?.itemId).toBe('water_parsley');
+    expect(rollGather(lotus, 'summer', emptySkills(), fixed(0.9))?.itemId).toBe('lotus_root');
   });
 
   it('조개 자리: 10% 확률로 소라(희귀, XP 15), 아니면 조개', () => {

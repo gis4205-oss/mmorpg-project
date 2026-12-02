@@ -24,9 +24,19 @@ export const WARM_DISHES: readonly string[] = [
   'radish_soup',
   'clam_soup',
   'roasted_sweet_potato',
+  'cabbage_soup',
+  'pine_nut_porridge',
+  'camellia_tea',
+  'braised_fish',
+  'winter_hotpot',
 ];
 /** 시원한 요리 (주스·샐러드): 여름 맑은 날 */
-export const COOL_DISHES: readonly string[] = ['berry_juice', 'carrot_juice', 'tomato_salad'];
+export const COOL_DISHES: readonly string[] = [
+  'berry_juice',
+  'carrot_juice',
+  'tomato_salad',
+  'watermelon_punch',
+];
 
 /** 오늘 어울리는 아침: 따뜻한 것 / 시원한 것 / 아무거나 (null) */
 export function breakfastMood(weather: Weather, season: Season): 'warm' | 'cool' | null {
