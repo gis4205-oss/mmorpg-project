@@ -1,6 +1,7 @@
 // 친구 창 (HTML, F키): 이름으로 추가, 목록(접속 여부·있는 곳), 귓속말·농장 방문·집 구경·삭제.
 // "내 방명록 글": 친구 집 방명록에 남긴 ♥·한마디와 받은 답글
 import { NAME_MAX_LENGTH, type FriendInfo, type GuestVisit } from '@mmo/shared';
+import { registerPanel } from './panelStack.ts';
 
 export interface FriendActions {
   refresh(): void;
@@ -28,6 +29,7 @@ export class FriendsUI {
   constructor(private actions: FriendActions) {
     this.root = document.createElement('div');
     this.root.className = 'friends-panel';
+    registerPanel(this.root, () => this.close());
     this.root.hidden = true;
     document.body.append(this.root);
   }

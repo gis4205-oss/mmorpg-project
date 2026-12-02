@@ -7,6 +7,7 @@ import {
   type FeedbackKind,
 } from '@mmo/shared';
 import './feedback.css';
+import { registerPanel } from './panelStack.ts';
 
 /** 맵을 옮겨도 쓰던 글이 남도록 (창은 맵마다 새로 만듦) */
 const draft = { kind: 'bug' as FeedbackKind, text: '' };
@@ -20,8 +21,6 @@ export class FeedbackUI {
     if (e.key === 'F8') {
       e.preventDefault();
       this.toggle();
-    } else if (e.key === 'Escape' && this.open) {
-      this.close();
     }
   };
 
@@ -36,6 +35,7 @@ export class FeedbackUI {
     this.button.addEventListener('click', () => this.toggle());
     this.root = document.createElement('form');
     this.root.className = 'feedback-panel';
+    registerPanel(this.root, () => this.close());
     this.root.hidden = true;
     this.render();
     document.body.append(this.button, this.root);

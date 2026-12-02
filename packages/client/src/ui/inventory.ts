@@ -21,6 +21,7 @@ import './inventory.css';
 import { audio } from '../audio/engine.ts';
 import { ITEM_TABS, inItemTab, tabBar, type ItemTab } from './tabs.ts';
 import { isTouchDevice } from './touch.ts';
+import { registerPanel } from './panelStack.ts';
 
 /** 아이콘 그림판 (shared ICON_SHEETS) */
 const SHEET = Object.fromEntries(
@@ -139,6 +140,7 @@ export class InventoryUI {
     this.bagEl = document.createElement('div');
     this.bagEl.className = 'inv-bag';
     this.bagEl.hidden = true;
+    registerPanel(this.bagEl, () => !this.bagEl.hidden && this.toggleBag());
     const title = document.createElement('div');
     title.className = 'inv-bag-title';
     title.textContent = '가방';

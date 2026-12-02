@@ -24,6 +24,7 @@ import { isTouchDevice } from './touch.ts';
 
 type BoardTab = 'projects' | 'requests' | 'festival';
 import './board.css';
+import { registerPanel } from './panelStack.ts';
 
 export class BoardPanel {
   private root: HTMLElement;
@@ -44,6 +45,7 @@ export class BoardPanel {
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel board-panel';
+    registerPanel(this.root, () => this.close());
     this.root.hidden = true;
     document.body.append(this.root);
   }

@@ -204,7 +204,6 @@ export class SocialUI {
   private onEsc = (e: KeyboardEvent) => {
     if (e.key !== 'Escape') return;
     this.closeMenu();
-    if (this.friends.open) this.friends.close();
   };
 
   private send(type: string, message?: unknown) {

@@ -9,6 +9,7 @@ import {
   type TradeStateMessage,
 } from '@mmo/shared';
 import { itemIcon } from './inventory.ts';
+import { registerPanel } from './panelStack.ts';
 
 export interface ExchangeActions {
   offer(o: TradeOffer): void;
@@ -28,6 +29,7 @@ export class ExchangeUI {
   constructor(private actions: ExchangeActions) {
     this.root = document.createElement('div');
     this.root.className = 'xchg-panel';
+    registerPanel(this.root, () => this.actions.cancel());
     this.root.hidden = true;
     document.body.append(this.root);
   }

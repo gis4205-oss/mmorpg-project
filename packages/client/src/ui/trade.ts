@@ -33,6 +33,7 @@ import {
 import { itemIcon, type InventoryUI } from './inventory.ts';
 import { outfitIcon } from '../art/outfitIcons.ts';
 import { tabBar, type Tab } from './tabs.ts';
+import { registerPanel } from './panelStack.ts';
 
 export type TradeMode = 'shop' | 'bin' | 'merchant';
 
@@ -89,6 +90,7 @@ export class TradePanel {
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel';
+    registerPanel(this.root, () => this.close());
     this.root.hidden = true;
     document.body.append(this.root);
   }

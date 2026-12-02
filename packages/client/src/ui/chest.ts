@@ -12,6 +12,7 @@ import {
 import { isTouchDevice } from './touch.ts';
 import { itemIcon, type InventoryUI } from './inventory.ts';
 import './board.css';
+import { registerPanel } from './panelStack.ts';
 
 export class ChestPanel {
   private root: HTMLElement;
@@ -29,6 +30,7 @@ export class ChestPanel {
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel board-panel chest-panel';
+    registerPanel(this.root, () => this.close());
     this.root.hidden = true;
     // 이름표를 쓰는 동안 게임 키(E·숫자)가 먹지 않게
     this.root.addEventListener('keydown', (e) => {

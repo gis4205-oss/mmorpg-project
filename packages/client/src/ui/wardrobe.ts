@@ -14,6 +14,7 @@ import {
 import { drawOutfit } from '../art/character.ts';
 import { outfitIcon } from '../art/outfitIcons.ts';
 import './wardrobe.css';
+import { registerPanel } from './panelStack.ts';
 
 /** 옷 한 벌 미리보기: 아래·왼쪽·오른쪽·위를 보고 서 있는 모습 (4배) */
 export function outfitPreview(o: Outfit, canvas = document.createElement('canvas')) {
@@ -51,6 +52,7 @@ export class WardrobePanel {
   constructor(private wear: (code: string) => void) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel wardrobe-panel';
+    registerPanel(this.root, () => this.close());
     this.root.hidden = true;
     document.body.append(this.root);
   }

@@ -14,6 +14,7 @@ import {
 } from '@mmo/shared';
 import { itemIcon, type InventoryUI } from './inventory.ts';
 import './board.css';
+import { registerPanel } from './panelStack.ts';
 
 export interface MailActions {
   send(
@@ -46,6 +47,7 @@ export class MailPanel {
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel board-panel mail-panel';
+    registerPanel(this.root, () => this.close());
     this.root.hidden = true;
     // 글을 쓰는 동안 게임 단축키가 먹지 않게
     this.root.addEventListener('keydown', (e) => {
