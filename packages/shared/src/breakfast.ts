@@ -16,6 +16,12 @@ export const OVERFULL_MAX = SLEEP_BONUS + BREAKFAST_BONUS;
 export const isBreakfastTime = (hour: number) =>
   hour >= DAY_START_HOUR && hour < BREAKFAST_END_HOUR;
 
+/** 아침 알림: 06:00에 날이 바뀔 때, 아침 시간에 접속했을 때 (아직 안 먹었으면) */
+export const MORNING_NOTICE = `아침이에요! ${BREAKFAST_END_HOUR}시 전에 요리를 먹으면 든든한 아침: 가득해도 먹을 수 있고 기력 +${BREAKFAST_BONUS} 더`;
+
+/** 아침 알림을 보낼지 */
+export const wantsMorningNotice = (hour: number, eaten: boolean) => !eaten && isBreakfastTime(hour);
+
 /** 요리로 만든 음식인지 (날로 먹는 열매·채집물은 아님) */
 export const isDish = (itemId: string) =>
   RECIPES.some((r) => r.station === 'cook' && r.output.itemId === itemId);

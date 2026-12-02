@@ -6,6 +6,7 @@ import {
   BREAKFAST_BONUS,
   ENERGY_MAX,
   MESSAGE,
+  MORNING_NOTICE,
   OVERFULL_MAX,
   REAL_MS_PER_GAME_MINUTE,
   addItem,
@@ -64,6 +65,7 @@ describe('든든한 아침', () => {
       });
       room.send(MESSAGE.inventory);
     });
+    room.send(MESSAGE.hello);
     await wait(200);
     return s;
   }
@@ -95,6 +97,8 @@ describe('든든한 아침', () => {
     );
     const s = await join(u.token, u.account.id);
     expect(me(s).energy).toBe(ENERGY_MAX);
+    // 아침에 새로 접속했고 아직 안 먹음 → 아침 알림
+    expect(s.notices).toContain(MORNING_NOTICE);
     // 감자구이 30 + 아침 덤 20 → 최대치 위로 50이지만 OVERFULL_MAX(40)까지
     await eat(s, 'baked_potato');
     expect(s.breakfast?.energy).toBe(ENERGY_MAX + Math.min(OVERFULL_MAX, 30 + BREAKFAST_BONUS));
@@ -111,6 +115,8 @@ describe('든든한 아침', () => {
     // 다시 들어와도 넘친 기력은 남고, 오늘 아침은 이미 먹음
     const again = await join(u.token, u.account.id);
     expect(me(again).energy).toBe(ENERGY_MAX + OVERFULL_MAX);
+    // 이미 먹었으니 아침 알림은 없음
+    expect(again.notices).not.toContain(MORNING_NOTICE);
     await eat(again, 'baked_potato');
     expect(again.notices.at(-1)).toContain('배불러요');
     expect(again.breakfast).toBeNull();
