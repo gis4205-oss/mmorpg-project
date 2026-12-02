@@ -318,7 +318,7 @@ CharacterSnapshot (id, characterId, kind, takenBy, note, gold, items, data(Json)
 
 - 아이템·작물·레시피 같은 **정적 데이터는 DB가 아닌 `shared/` 패키지의 JSON/TS 파일**로 관리 (버전 관리 쉬움).
 - **저장 데이터 버전**: `Character.saveVersion` = `packages/shared/src/saveData.ts`의 `SAVE_VERSION` (지금 1). 저장 모양을 바꾸면 버전을 올리고 `server/src/saveMigrate.ts`의 `MIGRATIONS`에 옛 버전 → 새 버전 함수를 더합니다. 불러올 때 올리고, 다음 저장 때 새 버전으로 씁니다. 스냅샷 JSON에도 `v`가 남습니다.
-- **아이템 id를 바꿀 때**: 그냥 바꾸지 말고 `ITEM_ID_RENAMES`에 `옛 id: 새 id`를 더합니다 (지우지 않음). 가방·출하함·상자·꾸미기·도감·화로·가방 의뢰·주민 부탁·편지의 옛 id가 불러올 때 새 id로 바뀝니다. 목록에 없는 꾸미기는 화면에 없지만 DB에서 지우지 않습니다 (상자째 사라지지 않게). 농장 밭의 작물 id는 아직 해당하지 않습니다.
+- **아이템 id를 바꿀 때**: 그냥 바꾸지 말고 `ITEM_ID_RENAMES`에 `옛 id: 새 id`를 더합니다 (지우지 않음). 가방·출하함·상자·꾸미기·도감·화로·가방 의뢰·주민 부탁·편지의 옛 id가 불러올 때 새 id로 바뀝니다. 목록에 없는 꾸미기는 화면에 없지만 DB에서 지우지 않습니다 (상자째 사라지지 않게). 작물 id를 바꿀 때는 `CROP_ID_RENAMES`에 더합니다 (농장 밭을 불러올 때 바뀜). 목록에 없는 작물은 시든 덩굴이 되어 치울 수 있습니다.
 
 ---
 

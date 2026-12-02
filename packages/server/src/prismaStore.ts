@@ -17,6 +17,7 @@ import {
   ITEM_ID_RENAMES,
   SAVE_VERSION,
   renameItemId,
+  cleanFarmTile,
   type DecorRecord,
   type GuestbookEntry,
   type GuestVisit,
@@ -216,11 +217,14 @@ export class PrismaStore implements Store {
 
   async loadFarm(ownerId: string): Promise<FarmTileRecord[]> {
     const rows = await this.db.farmTile.findMany({ where: { ownerId } });
-    return rows.map(({ ownerId: _o, sprinkler, fertilized, ...t }) => ({
-      ...t,
-      ...(sprinkler ? { sprinkler } : {}),
-      ...(fertilized ? { fertilized } : {}),
-    }));
+    // 옛 작물 id는 새 id로, 목록에 없는 작물은 시든 덩굴로 (shared saveData.ts)
+    return rows.map(({ ownerId: _o, sprinkler, fertilized, ...t }) =>
+      cleanFarmTile({
+        ...t,
+        ...(sprinkler ? { sprinkler } : {}),
+        ...(fertilized ? { fertilized } : {}),
+      }),
+    );
   }
 
   async saveFarm(ownerId: string, tiles: FarmTileRecord[]) {
