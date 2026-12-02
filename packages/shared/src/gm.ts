@@ -72,6 +72,30 @@ export const GM_COMMANDS: readonly GmCommandDef[] = [
     example: '/신고목록 20',
   },
   {
+    name: '주민',
+    aliases: ['residents'],
+    group: '조회',
+    usage: '/주민 캐릭터이름',
+    summary: '그 캐릭터의 주민별 친밀도 (하트·점수·오늘 대화·받은 선물·고르기 대화)',
+    example: '/주민 새내기',
+  },
+  {
+    name: '화로',
+    aliases: ['smelting'],
+    group: '조회',
+    usage: '/화로 캐릭터이름',
+    summary: '그 캐릭터가 화로에 넣은 것과 다 되는 날',
+    example: '/화로 새내기',
+  },
+  {
+    name: '기여',
+    aliases: ['contrib'],
+    group: '조회',
+    usage: '/기여 캐릭터이름',
+    summary: '그 캐릭터가 마을 의뢰에 낸 양 (의뢰별)',
+    example: '/기여 새내기',
+  },
+  {
     name: '지급',
     aliases: ['give'],
     group: '지급',
@@ -184,6 +208,22 @@ export const GM_COMMANDS: readonly GmCommandDef[] = [
     summary:
       '캐릭터를 스냅샷 때로 되돌림 (접속 중이 아닐 때만, 되돌리기 전 상태도 스냅샷으로 남김, /확인 필요)',
     example: '/복원 42 버그로 아이템 사라짐',
+  },
+  {
+    name: '친밀도',
+    aliases: ['bond'],
+    group: '관리',
+    usage: '/친밀도 캐릭터이름 주민 +점수|-점수 [이유]',
+    summary: '주민 친밀도를 더하거나 뺌 (하트 1개 = 100점, 0~500). 주민은 이름 일부(예: 솔잎)',
+    example: '/친밀도 새내기 솔잎 +100 부탁 보상 누락',
+  },
+  {
+    name: '화로완료',
+    aliases: ['smeltdone'],
+    group: '관리',
+    usage: '/화로완료 캐릭터이름 [이유]',
+    summary: '화로에 넣은 것을 지금 다 된 것으로 (접속 중이면 바로 가방으로, 아니면 다음 접속 때)',
+    example: '/화로완료 새내기 날짜가 꼬여 안 나옴',
   },
   {
     name: '되돌리기',
@@ -418,6 +458,8 @@ export const ADMIN_ACTIONS = [
   'cancelNotice',
   'maintenance',
   'maintenanceCancel',
+  'residentPoints',
+  'smeltFinish',
 ] as const;
 export type AdminActionKind = (typeof ADMIN_ACTIONS)[number];
 
@@ -454,6 +496,8 @@ export const ADMIN_ACTION_LABEL: Record<AdminActionKind, string> = {
   cancelNotice: '예약 취소',
   maintenance: '점검 예약',
   maintenanceCancel: '점검 취소',
+  residentPoints: '친밀도',
+  smeltFinish: '화로 완료',
 };
 
 /** 신고 상태: 새 신고 · 처리함 · 무시 */

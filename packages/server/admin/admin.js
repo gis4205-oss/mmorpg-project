@@ -947,8 +947,57 @@ function characterDetail(d, reload) {
   }
 
   card.append(snapshotSection(d, reload));
+  if (d.more) card.append(systemFixSection(d, reload));
   card.append(actionForms(d, reload));
   return card;
+}
+
+/** 새 시스템 고치기: 주민 친밀도 더하기·빼기, 화로 바로 끝내기 */
+function systemFixSection(d, reload) {
+  const reason = el('input', {
+    type: 'text',
+    maxlength: '200',
+    placeholder: '이유 (예: 부탁 보상 누락)',
+  });
+  const who = select(d.more.allResidents.map((r) => [r.name, r.id]));
+  const delta = el('input', { type: 'number', step: '10', value: '100', min: '-500', max: '500' });
+  const bondBtn = el('button', { type: 'button', class: 'small' }, '친밀도 바꾸기');
+  bondBtn.addEventListener('click', async () => {
+    const n = Number(delta.value);
+    if (!Number.isInteger(n) || n === 0)
+      return banner(false, '점수를 적어 주세요 (+100 = 하트 1개).');
+    const label = who.options[who.selectedIndex]?.textContent ?? '';
+    if (
+      await sendAction(
+        bondBtn,
+        { action: 'residentPoints', target: d.name, residentId: who.value, delta: n },
+        reason.value,
+        `${d.name}의 ${label} 친밀도를 ${n > 0 ? '+' : ''}${n}점 바꿀까요?`,
+      )
+    )
+      reload();
+  });
+  const smeltBtn = el('button', { type: 'button', class: 'small' }, '화로 바로 끝내기');
+  smeltBtn.disabled = !(d.more.smelting ?? []).length;
+  smeltBtn.addEventListener('click', async () => {
+    if (
+      await sendAction(
+        smeltBtn,
+        { action: 'smeltFinish', target: d.name },
+        reason.value,
+        `${d.name}의 화로에 넣은 것을 지금 다 된 것으로 할까요?`,
+      )
+    )
+      reload();
+  });
+  return el(
+    'div',
+    {},
+    el('h3', {}, '주민·화로 고치기'),
+    el('div', { class: 'row' }, el('span', { class: 'label' }, '이유'), reason),
+    el('div', { class: 'row' }, el('span', { class: 'label' }, '친밀도'), who, delta, bondBtn),
+    el('div', { class: 'row' }, el('span', { class: 'label' }, '화로'), smeltBtn),
+  );
 }
 
 const SNAPSHOT_KIND = { auto: '자동', manual: '운영자', 'before-restore': '복원 전' };

@@ -231,6 +231,8 @@ import {
   addPoints,
   giftDue,
   residentById,
+  emptyBond,
+  RESIDENT_MAX_POINTS,
   residentHearts,
   residentOfKind,
   type RequestTurnInMessage,
@@ -2629,6 +2631,26 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       switch (op.kind) {
         case 'economy':
           return { ok: true, after: structuredClone(sim.eco) };
+        case 'residentPoints': {
+          const bonds = (sim.eco.residents ??= {});
+          const bond = bonds[op.residentId] ?? emptyBond();
+          const points = Math.max(0, Math.min(RESIDENT_MAX_POINTS, bond.points + op.delta));
+          bonds[op.residentId] = { ...bond, points };
+          void this.queueEconomySave(sim, []);
+          this.sendResidents(sim);
+          return { ok: true, before: { points: bond.points }, after: { points } };
+        }
+        case 'smeltFinish': {
+          const jobs = sim.eco.smelting ?? [];
+          if (jobs.length === 0) return { ok: false, reason: '화로가 비어 있어요.' };
+          const today = clock.today();
+          const before = jobs.map((j) => ({ ...j }));
+          sim.eco.smelting = jobs.map((j) => ({ ...j, readyDay: Math.min(j.readyDay, today) }));
+          this.collectSmelting(sim, today, true);
+          void this.queueEconomySave(sim, []);
+          this.sendSmelting(sim);
+          return { ok: true, before, after: sim.eco.smelting };
+        }
         case 'info': {
           const items = new Map<string, number>();
           for (const s of sim.eco.inventory)

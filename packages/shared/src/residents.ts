@@ -180,6 +180,16 @@ export const RESIDENTS: readonly ResidentDef[] = [
 ];
 
 export const residentById = (id: string | undefined) => RESIDENTS.find((r) => r.id === id);
+
+/** 운영자 명령용: id 또는 이름 일부(예: 솔잎)로 주민 찾기. 여러 명이 맞으면 undefined */
+export function findResident(query: string): ResidentDef | undefined {
+  const q = query.trim();
+  if (!q) return undefined;
+  const exact = RESIDENTS.find((r) => r.id === q || r.name === q);
+  if (exact) return exact;
+  const hits = RESIDENTS.filter((r) => r.name.includes(q));
+  return hits.length === 1 ? hits[0] : undefined;
+}
 export const residentOfKind = (kind: RequestKind) => RESIDENTS.find((r) => r.requestKind === kind);
 
 /** 친밀도 */
@@ -189,6 +199,8 @@ export const POINTS_PER_HEART = 100;
 /** 고르기 대화가 열리는 하트 (residentTalk.ts) */
 export const CHAT_HEARTS: readonly number[] = [2, 4];
 export const RESIDENT_MAX_HEARTS = 5;
+/** 친밀도 점수 최대 (하트 5개) */
+export const RESIDENT_MAX_POINTS = RESIDENT_MAX_HEARTS * POINTS_PER_HEART;
 const MAX_POINTS = POINTS_PER_HEART * RESIDENT_MAX_HEARTS;
 
 export interface ResidentBond {

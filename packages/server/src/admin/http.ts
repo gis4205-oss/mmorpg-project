@@ -39,6 +39,7 @@ import {
   isEventActive,
   REPORT_STATUSES,
   SCHEDULE_TEXT_MAX,
+  residentById,
   type ReportStatus,
 } from '@mmo/shared';
 import { bearerToken } from '../api.ts';
@@ -147,6 +148,8 @@ export const WEB_ACTIONS = [
   'cancelNotice',
   'maintenance',
   'maintenanceCancel',
+  'residentPoints',
+  'smeltFinish',
 ] as const;
 type WebAction = (typeof WEB_ACTIONS)[number];
 
@@ -274,6 +277,22 @@ export function parseWebRequest(raw: unknown): AdminRequest | string {
       if (!onlyKeys(r, ['id'])) return bad;
       if (!isInt(r.id) || r.id < 1) return '예약 번호가 이상해요.';
       return { action: 'cancelNotice', id: r.id };
+    case 'residentPoints':
+      if (!onlyKeys(r, ['target', 'residentId', 'delta'])) return bad;
+      if (!isName(r.target)) return '캐릭터 이름을 적어 주세요.';
+      if (typeof r.residentId !== 'string' || !residentById(r.residentId))
+        return '그런 주민이 없어요.';
+      if (!isInt(r.delta) || r.delta === 0) return '점수가 이상해요.';
+      return {
+        action: 'residentPoints',
+        target: r.target.trim(),
+        residentId: r.residentId,
+        delta: r.delta,
+      };
+    case 'smeltFinish':
+      if (!onlyKeys(r, ['target'])) return bad;
+      if (!isName(r.target)) return '캐릭터 이름을 적어 주세요.';
+      return { action: 'smeltFinish', target: r.target.trim() };
     case 'maintenanceCancel':
       if (!onlyKeys(r, [])) return bad;
       return { action: 'maintenanceCancel' };
