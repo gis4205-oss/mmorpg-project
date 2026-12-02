@@ -80,6 +80,55 @@ describe('웹 관리 페이지 (/admin, /api/admin)', () => {
     expect(d).toMatchObject({ name: 'webpc', online: false });
     expect((await get('/api/admin/characters/nobody', gm.adminToken)).status).toBe(404);
 
+    // 상세: 화로·주민·꾸미기·의뢰 기여 등 (DB 기준), 골드 기록은 쪽으로 (최근 것부터)
+    const eco = await t.store.loadEconomy(player.character.id);
+    await t.store.saveEconomy(
+      player.character.id,
+      {
+        ...eco,
+        gold: 30,
+        smelting: [{ itemId: 'iron_bar', quantity: 2, readyDay: 9 }],
+        residents: { bori: { points: 230, talkDay: 1, gifted: 2, chats: [2] } },
+        decor: [
+          { x: 1, y: 1, kind: 'chest', items: [{ itemId: 'wood', quantity: 7 }, null] },
+          { x: 2, y: 1, kind: 'fence' },
+        ],
+      },
+      Array.from({ length: 60 }, (_, i) => ({
+        reason: 'sell' as const,
+        delta: 1,
+        balance: i + 1,
+        detail: `n${i + 1}`,
+      })),
+      true,
+    );
+    const full = (await (await get('/api/admin/characters/webpc', gm.adminToken)).json()) as {
+      goldLogs: { id: number; detail: string }[];
+      more: {
+        smelting: unknown[];
+        residents: { id: string; hearts: number; chats: number[] }[];
+        decor: { kind: string; count: number }[];
+        chestItems: number;
+      };
+    };
+    expect(full.more.smelting).toEqual([{ itemId: 'iron_bar', quantity: 2, readyDay: 9 }]);
+    expect(full.more.residents).toEqual([
+      expect.objectContaining({ id: 'bori', hearts: 2, chats: [2] }),
+    ]);
+    expect(full.more.chestItems).toBe(7);
+    expect(full.more.decor.map((x) => x.kind).sort()).toEqual(['chest', 'fence']);
+    expect(full.goldLogs).toHaveLength(15);
+    expect(full.goldLogs[0]!.detail).toBe('n60');
+    const page = (await (
+      await get(
+        `/api/admin/characters/webpc/goldlog?before=${full.goldLogs.at(-1)!.id}`,
+        gm.adminToken,
+      )
+    ).json()) as { detail: string }[];
+    expect(page).toHaveLength(45);
+    expect(page[0]!.detail).toBe('n45');
+    expect(page.at(-1)!.detail).toBe('n1');
+
     expect((await get('/api/admin/commands', gm.adminToken)).status).toBe(200);
     const items = (await (await get('/api/admin/items', gm.adminToken)).json()) as { id: string }[];
     expect(items.some((i) => i.id === seed.id)).toBe(true);
