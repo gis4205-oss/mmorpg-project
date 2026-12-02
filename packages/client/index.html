@@ -12,6 +12,11 @@
     <meta name="theme-color" content="#1b2430" />
     <title>Project Meadow</title>
     <style>
+      /* hidden 속성이면 무조건 숨김: 창 CSS가 display: flex 등을 정해도 빈 틀이 남지 않게
+         (주민 대화·비밀번호 창이 닫혀 있어도 빈 막대로 보이던 문제) */
+      [hidden] {
+        display: none !important;
+      }
       /* 페이지는 절대 스크롤되지 않게 화면에 고정 (아이폰: 화면을 돌리거나 키보드가 닫힌 뒤
          페이지가 살짝 밀려서 보이는 곳과 눌리는 곳이 어긋나던 문제) */
       html,
