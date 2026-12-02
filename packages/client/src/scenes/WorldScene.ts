@@ -154,6 +154,7 @@ import { floatText } from '../world/effects.ts';
 import type { LightSource } from '../world/ambience.ts';
 import { setEscFallback } from '../ui/panelStack.ts';
 import { ResidentChatPanel } from '../ui/residentChat.ts';
+import { WORLD_FONT, WORLD_STROKE, WORLD_TEXT, textResolution } from '../world/worldText.ts';
 
 export interface WorldData {
   map: MapId;
@@ -1929,13 +1930,13 @@ export class WorldScene extends Phaser.Scene {
     const zoom = this.cameras.main.zoom;
     return this.add
       .text(0, 0, text, {
-        fontFamily: 'sans-serif',
-        fontSize: '7px',
+        fontFamily: WORLD_FONT,
+        fontSize: WORLD_TEXT.name,
         fontStyle: 'bold',
         color,
         stroke: '#1b2430',
-        strokeThickness: 2.5,
-        resolution: Math.max(zoom, 2) * 2,
+        strokeThickness: WORLD_STROKE,
+        resolution: textResolution(zoom),
       })
       .setOrigin(0.5, 1);
   }
@@ -1952,13 +1953,13 @@ export class WorldScene extends Phaser.Scene {
     const zoom = this.cameras.main.zoom;
     const t = this.add
       .text(0, 0, text.length > 40 ? text.slice(0, 39) + '…' : text, {
-        fontFamily: 'sans-serif',
-        fontSize: '6px',
+        fontFamily: WORLD_FONT,
+        fontSize: WORLD_TEXT.small,
         color: '#2b2233',
         backgroundColor: '#fffaf0',
         padding: { x: 3, y: 2 },
-        wordWrap: { width: 90, useAdvancedWrap: true },
-        resolution: Math.max(zoom, 2) * 2,
+        wordWrap: { width: 104, useAdvancedWrap: true },
+        resolution: textResolution(zoom),
       })
       .setOrigin(0.5, 1);
     this.addBubble(session, t, BUBBLE_MS, 2);

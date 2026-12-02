@@ -108,7 +108,7 @@ body.reduce-motion .inv-slot.gain {
   position: absolute;
   right: 2px;
   bottom: 0;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   text-shadow:
     1px 1px 0 #000,
@@ -172,7 +172,7 @@ body.reduce-motion .inv-slot.gain {
 }
 
 .inv-bag-title {
-  font-size: 13px;
+  font-size: 14px;
   margin-bottom: 6px;
   color: #c9d6e2;
 }
@@ -186,7 +186,7 @@ body.reduce-motion .inv-slot.gain {
 }
 
 .inv-bag-tools button {
-  font-size: 12px;
+  font-size: 13px;
   padding: 2px 8px;
 }
 
@@ -224,7 +224,7 @@ body.reduce-motion .inv-slot.gain {
 
 .trade-section {
   margin: 10px 0 4px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--muted);
 }
@@ -252,7 +252,7 @@ body.reduce-motion .inv-slot.gain {
 
 .trade-price {
   grid-area: price;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--muted);
 }
 
@@ -265,7 +265,7 @@ body.reduce-motion .inv-slot.gain {
 
 .trade-panel button {
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   padding: 3px 8px;
   border: 2px solid var(--ink);
   background: var(--paper-hi);
@@ -278,7 +278,7 @@ body.reduce-motion .inv-slot.gain {
 }
 
 .trade-empty {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--muted);
   padding: 4px 0;
 }
@@ -326,7 +326,7 @@ body.reduce-motion .inv-slot.gain {
   margin-left: auto;
   flex: none;
   font-family: var(--pixel-font);
-  font-size: 12px;
+  font-size: 15px;
   padding: 3px 8px;
   color: var(--ink);
   background: var(--paper-hi);

@@ -11,6 +11,7 @@ import {
   type GiantDef,
   type MapId,
 } from '@mmo/shared';
+import { WORLD_FONT, WORLD_STROKE, WORLD_TEXT, textResolution } from './worldText.ts';
 
 /** 서버 상태 (MapRoom의 Spawn) */
 export interface SpawnState {
@@ -113,13 +114,13 @@ export class SpawnView {
         .setDepth(cy + TILE_SIZE / 2);
       const label = this.scene.add
         .text(cx, cy - 10, def?.name ?? '', {
-          fontFamily: 'sans-serif',
-          fontSize: '7px',
+          fontFamily: WORLD_FONT,
+          fontSize: WORLD_TEXT.name,
           fontStyle: 'bold',
           color: '#c8f0a0',
           stroke: '#1b2430',
-          strokeThickness: 2.5,
-          resolution: Math.max(this.scene.cameras.main.zoom, 2) * 2,
+          strokeThickness: WORLD_STROKE,
+          resolution: textResolution(this.scene.cameras.main.zoom),
         })
         .setOrigin(0.5, 1)
         .setDepth(100000);
@@ -238,13 +239,13 @@ export class SpawnView {
     it.bubble?.destroy();
     const t = this.scene.add
       .text(it.img.x, it.img.y - 28, text, {
-        fontFamily: 'sans-serif',
-        fontSize: '6px',
+        fontFamily: WORLD_FONT,
+        fontSize: WORLD_TEXT.small,
         color: '#2b2233',
         backgroundColor: '#fffaf0',
         padding: { x: 3, y: 2 },
-        wordWrap: { width: 110, useAdvancedWrap: true },
-        resolution: 4,
+        wordWrap: { width: 124, useAdvancedWrap: true },
+        resolution: textResolution(this.scene.cameras.main.zoom),
       })
       .setOrigin(0.5, 1)
       .setDepth(200001);
@@ -268,7 +269,7 @@ export class SpawnView {
     const t = this.scene.add
       .text(it.img.x, it.img.y - 18, '♥', {
         fontFamily: `${PIXEL_FONT}, system-ui, sans-serif`,
-        fontSize: '12px',
+        fontSize: '15px',
         color: '#ff7a9a',
         stroke: '#2b2233',
         strokeThickness: 3,

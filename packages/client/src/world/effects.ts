@@ -1,6 +1,7 @@
 // 행동이 먹혔다는 것을 눈으로 보여 주는 짧은 효과 (농장 칸·꾸미기가 바뀔 때)
 import Phaser from 'phaser';
 import { motion } from '../ui/motion.ts';
+import { WORLD_FONT, WORLD_STROKE, WORLD_TEXT, textResolution } from './worldText.ts';
 
 /** 살짝 커졌다 돌아오기 (새로 생기거나 바뀐 그림) */
 export function pop(scene: Phaser.Scene, img: Phaser.GameObjects.Image) {
@@ -51,12 +52,12 @@ export function floatText(
   const zoom = scene.cameras.main.zoom;
   const label = scene.add
     .text(cx, cy - 28, text, {
-      fontFamily: 'sans-serif',
-      fontSize: '6px',
+      fontFamily: WORLD_FONT,
+      fontSize: WORLD_TEXT.small,
       color,
       stroke: '#1b2430',
-      strokeThickness: 2,
-      resolution: Math.max(zoom, 2) * 2,
+      strokeThickness: WORLD_STROKE,
+      resolution: textResolution(zoom),
     })
     .setOrigin(0.5, 1)
     .setDepth(100001);

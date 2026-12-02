@@ -20,11 +20,11 @@ import type { NetStatus } from '../network.ts';
 import type { WorldScene, WorldStatus } from './WorldScene.ts';
 import { Ambience, DARK_MAPS, NO_WEATHER_FX, weatherFx } from '../world/ambience.ts';
 import { ambienceFor, audio } from '../audio/engine.ts';
-import { PIXEL_FONT } from '../ui/theme.ts';
+import { PIXEL_FONT, PIXEL_SIZE } from '../ui/theme.ts';
 import { gameZoom } from '../world/zoom.ts';
 import { isTouchDevice } from '../ui/touch.ts';
 
-/** 도트 폰트(Galmuri11)는 12px 배수에서 선명함 */
+/** 도트 폰트(보통 굵기 Galmuri14)는 15px 배수에서 선명함 */
 const FONT = `${PIXEL_FONT}, system-ui, sans-serif`;
 
 const COLOR = {
@@ -213,7 +213,14 @@ export class HudScene extends Phaser.Scene {
               : COLOR.text;
     const z = this.zoom;
     const text = this.add
-      .text(0, 0, n.text, { fontFamily: FONT, color, fontSize: `${this.fontSize()}px` })
+      .text(0, 0, n.text, {
+        fontFamily: FONT,
+        color,
+        fontSize: `${this.fontSize()}px`,
+        align: 'center',
+        // 긴 안내는 화면 폭 안에서 줄을 바꿈
+        wordWrap: { width: this.toastWidth(), useAdvancedWrap: true },
+      })
       .setOrigin(0.5, 1)
       .setShadow(1, 1, '#000', 0)
       .setBackgroundColor('#1b2430cc')
@@ -235,9 +242,14 @@ export class HudScene extends Phaser.Scene {
     });
   }
 
-  /** 확대 배율에 맞춘 글자 크기, 도트 폰트가 선명한 12px 배수로 (배율 2~3: 12px, 4~6: 24px) */
+  /** 알림 한 줄 최대 폭: 화면 폭에서 양옆 여백, 너무 길지 않게 글자 40자쯤 */
+  private toastWidth() {
+    return Math.min(this.scale.width - 48, this.fontSize() * 40);
+  }
+
+  /** 2·3배 화면 15px, 4배(1080p 전체 화면) 이상 30px (도트 폰트가 선명한 15px 배수) */
   private fontSize() {
-    return 12 * Math.max(1, Math.round((5 * this.zoom + 1) / 12));
+    return PIXEL_SIZE * (this.zoom >= 4 ? 2 : 1);
   }
 
   private layout() {
@@ -264,7 +276,9 @@ export class HudScene extends Phaser.Scene {
     let y = isTouchDevice() ? Math.round(height * 0.45) : height - 130;
     for (let i = this.toasts.length - 1; i >= 0; i--) {
       const t = this.toasts[i]!;
-      t.setFontSize(size).setPosition(width / 2, y);
+      t.setFontSize(size)
+        .setWordWrapWidth(this.toastWidth(), true)
+        .setPosition(width / 2, y);
       y -= t.height + 2 * this.zoom;
     }
   }
