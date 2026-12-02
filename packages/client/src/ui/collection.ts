@@ -29,6 +29,7 @@ import { tabBar } from './tabs.ts';
 import { isTouchDevice } from './touch.ts';
 import { outfitPreview } from './wardrobe.ts';
 import './collection.css';
+import { registerPanel } from './panelStack.ts';
 
 type Tab = 'all' | CollectionTab | 'critters' | 'residents';
 
@@ -48,6 +49,7 @@ export class CollectionPanel {
   constructor(private today: () => number = () => -1) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel collection-panel';
+    registerPanel(this.root, () => this.close());
     this.root.hidden = true;
     document.body.append(this.root);
   }

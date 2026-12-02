@@ -1,6 +1,7 @@
 // 소리 설정 창: 배경음악·효과음 음량, 소리 끄기 (M). 맵을 옮겨도 그대로 (main.ts에서 한 번 만듦)
 import { audio } from '../audio/engine.ts';
 import './sound.css';
+import { registerPanel } from './panelStack.ts';
 
 const isField = (el: EventTarget | null) =>
   el instanceof HTMLElement && !!el.closest('input, textarea, select');
@@ -19,6 +20,7 @@ export class SoundUI {
       className: 'sound-panel',
       hidden: true,
     });
+    registerPanel(this.root, () => this.toggle(false));
     this.root.setAttribute('role', 'dialog');
     this.root.setAttribute('aria-label', '소리 설정');
 
@@ -73,7 +75,6 @@ export class SoundUI {
       if (isField(e.target) || e.repeat) return;
       if (e.key === 'm' || e.key === 'M' || e.key === 'ㅡ')
         audio.set({ muted: !audio.settings.muted });
-      else if (e.key === 'Escape' && !this.root.hidden) this.toggle(false);
     });
     this.label();
     document.body.append(this.button, this.root);

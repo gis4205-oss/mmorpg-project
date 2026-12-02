@@ -3,6 +3,7 @@
 // 원본은 서버: 서버가 보낸 guestbook 메시지를 그대로 보여 주고, 요청만 보냄
 import { GUEST_NOTE_MAX, type GuestbookMessage } from '@mmo/shared';
 import './board.css';
+import { registerPanel } from './panelStack.ts';
 
 export interface GuestbookActions {
   like(liked: boolean): void;
@@ -31,6 +32,7 @@ export class GuestbookPanel {
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel board-panel mail-panel guestbook-panel';
+    registerPanel(this.root, () => this.close());
     this.root.hidden = true;
     this.root.addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement).closest('input, textarea')) e.stopPropagation();

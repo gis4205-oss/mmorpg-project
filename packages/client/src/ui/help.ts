@@ -2,6 +2,7 @@
 // 처음 접속한 기기에서는 저절로 한 번 열림 (localStorage)
 import { isTouchDevice } from './touch.ts';
 import './help.css';
+import { registerPanel } from './panelStack.ts';
 
 const SEEN_KEY = 'mmo.help.seen';
 
@@ -34,7 +35,7 @@ function sections(touch: boolean): Section[] {
           ]
         : [
             '방향키·WASD 걷기 · 1~0 도구 고르기 · Space 쓰기·줍기·먹이 주기 · E 말 걸기·열기',
-            'I 가방 · K 숙련도 · O 옷장 · B 도감 · F 친구 · H 도움말 · M 소리 · F8 의견 보내기',
+            'I 가방 · K 숙련도 · O 옷장 · B 도감 · F 친구 · H 도움말 · M 소리 · F8 의견 보내기 · Esc 맨 위 창 닫기',
             '내 집·농장에서 R 가구 돌리기 · Q 꾸미기 밀기',
             'Enter 채팅 · /w 이름 귓속말 · /도움 채팅 도움말',
           ],
@@ -84,6 +85,7 @@ export class HelpPanel {
   constructor() {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel help-panel';
+    registerPanel(this.root, () => this.close());
     this.root.hidden = true;
     this.button = Object.assign(document.createElement('button'), {
       className: 'help-open',
@@ -96,7 +98,6 @@ export class HelpPanel {
       const t = e.target as HTMLElement | null;
       if (e.repeat || t?.closest('input, textarea, select, [contenteditable]')) return;
       if (e.key === 'h' || e.key === 'H' || e.key === 'ㅗ') this.toggle();
-      else if (e.key === 'Escape' && this.open) this.close();
     });
   }
 

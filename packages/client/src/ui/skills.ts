@@ -9,6 +9,7 @@ import {
   type SkillXp,
 } from '@mmo/shared';
 import './board.css';
+import { registerPanel } from './panelStack.ts';
 
 export class SkillsPanel {
   private root: HTMLElement;
@@ -17,6 +18,7 @@ export class SkillsPanel {
   constructor() {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel board-panel';
+    registerPanel(this.root, () => this.open && this.toggle());
     this.root.hidden = true;
     document.body.append(this.root);
   }

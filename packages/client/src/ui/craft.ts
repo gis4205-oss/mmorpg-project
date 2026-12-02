@@ -13,6 +13,7 @@ import {
 } from '@mmo/shared';
 import { itemIcon, type InventoryUI } from './inventory.ts';
 import './board.css';
+import { registerPanel } from './panelStack.ts';
 
 const ingredientName = (ing: Ingredient) =>
   ing.itemId
@@ -37,6 +38,7 @@ export class CraftPanel {
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel board-panel';
+    registerPanel(this.root, () => this.close());
     this.root.hidden = true;
     document.body.append(this.root);
   }

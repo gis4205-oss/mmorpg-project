@@ -142,6 +142,7 @@ import { SpawnView, type SpawnState } from '../world/spawnView.ts';
 import { audio, type SfxName } from '../audio/engine.ts';
 import { floatText } from '../world/effects.ts';
 import type { LightSource } from '../world/ambience.ts';
+import { setEscFallback } from '../ui/panelStack.ts';
 
 export interface WorldData {
   map: MapId;
@@ -478,12 +479,14 @@ export class WorldScene extends Phaser.Scene {
     kb.on('keydown-K', () => this.skills.toggle());
     kb.on('keydown-O', () => this.wardrobePanel.toggle());
     kb.on('keydown-B', () => this.collection.toggle());
-    kb.on('keydown-ESC', () => {
+    // Esc: 열린 창이 있으면 맨 위 창 하나만 닫고(ui/panelStack.ts), 없으면 입질 기다리는 낚시를 그만둠
+    setEscFallback(() => {
       if (this.fishing?.phase === 'wait') {
         this.fishing = null;
         this.fishingUi.close();
       }
     });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => setEscFallback(null));
     kb.on('keydown-E', () => this.interact());
     kb.on('keydown-R', () => this.turnFurniture());
     kb.on('keydown-Q', () => this.pushFurniture());

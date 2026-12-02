@@ -1,0 +1,62 @@
+// Esc 한 번 = 맨 위(가장 나중에 연) 창 하나만 닫기. 열린 창이 없으면 fallback (낚시 그만두기 등).
+// 창은 만들 때 registerPanel(root, close)로 알려 주고, 열고 닫는 것은 root.hidden이 바뀌는 것을 지켜봄
+// (창마다 열기 코드를 고치지 않아도 순서를 앎). 글을 쓰는 칸에서는 Esc를 그 칸이 씀
+interface Panel {
+  el: HTMLElement;
+  close: () => void;
+}
+
+const panels: Panel[] = [];
+/** 연 순서 (끝 = 맨 위) */
+let order: HTMLElement[] = [];
+let fallback: (() => void) | null = null;
+let observer: MutationObserver | null = null;
+
+const visible = (el: HTMLElement) => el.isConnected && !el.hidden;
+
+function bringToTop(el: HTMLElement) {
+  order = order.filter((x) => x !== el && visible(x));
+  if (visible(el)) order.push(el);
+}
+
+/** 창 하나 등록. el.hidden이 false가 되면 맨 위로 */
+export function registerPanel(el: HTMLElement, close: () => void) {
+  if (typeof MutationObserver === 'undefined') return;
+  observer ??= new MutationObserver((records) => {
+    for (const r of records) bringToTop(r.target as HTMLElement);
+  });
+  observer.observe(el, { attributes: true, attributeFilter: ['hidden'] });
+  panels.push({ el, close });
+  if (visible(el)) bringToTop(el);
+  ensureListener();
+}
+
+/** 열린 창이 없을 때 Esc가 할 일 (WorldScene: 입질 기다리는 낚시 그만두기) */
+export function setEscFallback(fn: (() => void) | null) {
+  fallback = fn;
+  ensureListener();
+}
+
+/** 맨 위 창을 닫음. 닫은 게 있으면 true */
+export function closeTopPanel(): boolean {
+  // 떼어 낸 창(장면이 바뀌어 지운 것)은 버림
+  for (let i = panels.length - 1; i >= 0; i--) if (!panels[i]!.el.isConnected) panels.splice(i, 1);
+  order = order.filter(visible);
+  const top = order.at(-1) ?? panels.find((p) => visible(p.el))?.el;
+  if (!top) return false;
+  panels.find((p) => p.el === top)?.close();
+  order = order.filter((x) => x !== top);
+  return true;
+}
+
+let listening = false;
+function ensureListener() {
+  if (listening || typeof window === 'undefined') return;
+  listening = true;
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.repeat) return;
+    const t = e.target as HTMLElement | null;
+    if (t?.closest?.('input, textarea, select, [contenteditable]')) return;
+    if (!closeTopPanel()) fallback?.();
+  });
+}
