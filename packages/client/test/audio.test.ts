@@ -1,6 +1,12 @@
 // 소리: 설정 읽기, 배경음악 악보 — docs/ART_STYLE.md
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, SFX_NAMES, parseSettings } from '../src/audio/engine.ts';
+import {
+  DEFAULT_SETTINGS,
+  SFX_NAMES,
+  ambienceFor,
+  parseSettings,
+  sfxJitter,
+} from '../src/audio/engine.ts';
 import { degreeToMidi, makeBar, moodFor, seeded } from '../src/audio/musicPlan.ts';
 
 describe('소리 설정', () => {
@@ -11,13 +17,37 @@ describe('소리 설정', () => {
     expect(parseSettings('{"bgm":2,"sfx":-1,"muted":true}')).toEqual({
       bgm: 1,
       sfx: 0,
+      amb: DEFAULT_SETTINGS.amb,
       muted: true,
     });
+    expect(parseSettings('{"amb":0.25}').amb).toBe(0.25);
     expect(parseSettings('{"bgm":"loud","muted":"yes"}')).toEqual({ ...DEFAULT_SETTINGS });
   });
 
   it('효과음 이름이 겹치지 않음', () => {
     expect(new Set(SFX_NAMES).size).toBe(SFX_NAMES.length);
+  });
+
+  it('효과음 흔들림: 음 높이 ±1반음, 크기 ±2dB 안 (가운데는 그대로)', () => {
+    expect(sfxJitter(0.5, 0.5)).toEqual({ pitch: 1, gain: 1 });
+    const lo = sfxJitter(0, 0);
+    const hi = sfxJitter(1, 1);
+    expect(lo.pitch).toBeCloseTo(2 ** (-1 / 12));
+    expect(hi.pitch).toBeCloseTo(2 ** (1 / 12));
+    expect(20 * Math.log10(lo.gain)).toBeCloseTo(-2);
+    expect(20 * Math.log10(hi.gain)).toBeCloseTo(2);
+  });
+
+  it('환경음: 집 안은 없음, 바닷가 파도, 동굴, 겨울·바람 부는 날 바람, 낮 새·밤 귀뚜라미, 비는 빗소리만', () => {
+    expect(ambienceFor('house', 'summer', 12, 'sunny')).toBe('none');
+    expect(ambienceFor('beach', 'summer', 23, 'rain')).toBe('waves');
+    expect(ambienceFor('cave', 'winter', 12, 'snow')).toBe('cave');
+    expect(ambienceFor('town', 'winter', 12, 'snow')).toBe('wind');
+    expect(ambienceFor('forest', 'spring', 12, 'wind')).toBe('wind');
+    expect(ambienceFor('farm', 'spring', 10, 'sunny')).toBe('birds');
+    expect(ambienceFor('farm', 'summer', 23, 'sunny')).toBe('crickets');
+    expect(ambienceFor('town', 'summer', 12, 'rain')).toBe('none');
+    expect(ambienceFor(undefined, 'summer', 12, 'sunny')).toBe('none');
   });
 });
 

@@ -785,7 +785,12 @@ export class WorldScene extends Phaser.Scene {
         social: 'bell',
         town: 'fanfare',
       };
-      const s = sound[n.kind];
+      // 숙련도 레벨업·주민과 더 친해짐은 전용 소리 (마을 소식 팡파르 대신)
+      const s = n.text.includes('숙련도 Lv')
+        ? 'levelup'
+        : n.text.includes('더 친해졌어요')
+          ? 'heart'
+          : sound[n.kind];
       if (s) audio.play(s);
       if (n.kind === 'social' || n.kind === 'town') this.social.chat.system(n.text);
     });

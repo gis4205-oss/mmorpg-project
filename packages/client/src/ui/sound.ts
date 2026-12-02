@@ -25,7 +25,7 @@ export class SoundUI {
     this.root.setAttribute('aria-label', '소리 설정');
 
     const title = Object.assign(document.createElement('strong'), { textContent: '소리' });
-    const slider = (label: string, key: 'bgm' | 'sfx') => {
+    const slider = (label: string, key: 'bgm' | 'sfx' | 'amb') => {
       const row = Object.assign(document.createElement('label'), { className: 'sound-row' });
       const input = Object.assign(document.createElement('input'), {
         type: 'range',
@@ -65,7 +65,15 @@ export class SoundUI {
       className: 'sound-note',
       textContent: '설정은 이 브라우저에만 저장돼요.',
     });
-    this.root.append(title, slider('배경음악', 'bgm'), slider('효과음', 'sfx'), mute, note, close);
+    this.root.append(
+      title,
+      slider('배경음악', 'bgm'),
+      slider('효과음', 'sfx'),
+      slider('환경음', 'amb'),
+      mute,
+      note,
+      close,
+    );
 
     audio.onChange(() => {
       box.checked = audio.settings.muted;
