@@ -892,6 +892,22 @@ export class PrismaStore implements Store {
     return rows.map((r) => ({ ...r, client: r.client ?? undefined }));
   }
 
+  async goldLogsPage(characterId: string, beforeId: number | undefined, limit: number) {
+    const rows = await this.db.goldLog.findMany({
+      where: { characterId, ...(beforeId !== undefined ? { id: { lt: beforeId } } : {}) },
+      orderBy: { id: 'desc' },
+      take: limit,
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      at: r.createdAt,
+      reason: r.reason as GoldLogEntry['reason'],
+      delta: r.delta,
+      balance: r.balance,
+      detail: r.detail ?? undefined,
+    }));
+  }
+
   async goldLogs(characterId: string): Promise<GoldLogEntry[]> {
     const rows = await this.db.goldLog.findMany({ where: { characterId }, orderBy: { id: 'asc' } });
     return rows.map((r) => ({

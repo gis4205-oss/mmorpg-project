@@ -28,8 +28,10 @@ import {
   type FestivalTheme,
   REPORT_STATUS_LABEL,
   type ReportStatus,
+  residentById,
+  residentHearts,
 } from '@mmo/shared';
-import type { AdminActionEntry, CharacterSummary, Store } from '../store.ts';
+import type { AdminActionEntry, CharacterSummary, Economy, Store } from '../store.ts';
 import { DuplicateError } from '../store.ts';
 import type { SocialHub } from '../social.ts';
 import type { EventBoard } from '../events.ts';
@@ -169,15 +171,17 @@ export class AdminService {
     if (!c) return null;
     const live = this.deps.hub.get(c.accountId);
     const info = live ? this.liveInfo(live) : null;
-    const eco = info ? null : await this.deps.store.loadEconomy(c.characterId);
+    // 접속 중이면 가방·골드는 서버 메모리, 나머지(화로·주민·꾸미기 등)는 DB (최대 5초 전)
+    const eco = await this.deps.store.loadEconomy(c.characterId);
     const items =
       info?.items ??
       summarize(
         eco?.inventory.flatMap((s) => (s ? [{ itemId: s.itemId, quantity: s.quantity }] : [])) ??
           [],
       );
-    const logs = (await this.deps.store.goldLogs(c.characterId)).slice(-15).reverse();
+    const logs = await this.deps.store.goldLogsPage(c.characterId, undefined, 15);
     const mail = await this.deps.store.countMail(c.characterId);
+    const projects = await this.deps.store.loadTownProjects();
     return {
       ...c,
       online: !!live,
@@ -190,6 +194,7 @@ export class AdminService {
       items,
       goldLogs: logs,
       mail,
+      more: characterMore(eco, c.characterId, projects.contributions),
     };
   }
 
@@ -957,4 +962,49 @@ export function describeAction(a: AdminActionEntry): string {
     .filter(Boolean)
     .join(', ');
   return `#${a.id} ${when} ${a.actorName}${a.targetName ? ` → ${a.targetName}` : ''} ${label}${what} (${a.reason})${tail ? ` [${tail}]` : ''}`;
+}
+
+/** 캐릭터 상세의 나머지 (운영자 웹): 화로·주민·출하함·꾸미기·오늘 부탁·도감·마을 의뢰 기여·숙련도 */
+export function characterMore(
+  eco: Economy,
+  characterId: string,
+  contributions: { projectId: string; characterId: string; goalIndex: number; amount: number }[],
+) {
+  const decorKinds = new Map<string, number>();
+  let chestItems = 0;
+  for (const d of eco.decor) {
+    decorKinds.set(d.kind, (decorKinds.get(d.kind) ?? 0) + 1);
+    for (const s of d.items ?? []) if (s) chestItems += s.quantity;
+  }
+  const mine = new Map<string, number>();
+  for (const c of contributions)
+    if (c.characterId === characterId)
+      mine.set(c.projectId, (mine.get(c.projectId) ?? 0) + c.amount);
+  return {
+    skills: eco.skills,
+    smelting: eco.smelting ?? [],
+    residents: Object.entries(eco.residents ?? {}).map(([id, b]) => ({
+      id,
+      name: residentById(id)?.name ?? id,
+      points: b.points,
+      hearts: residentHearts(b.points),
+      gifted: b.gifted,
+      talkDay: b.talkDay,
+      chats: b.chats ?? [],
+    })),
+    shipping: eco.shipping.map((s) => ({ ...s, name: itemById(s.itemId)?.name ?? s.itemId })),
+    decor: [...decorKinds].map(([kind, count]) => ({
+      kind,
+      name: itemById(kind)?.name ?? kind,
+      count,
+    })),
+    chestItems,
+    requests: eco.requests
+      ? { day: eco.requests.day, total: eco.requests.list.length, done: eco.requests.done.length }
+      : null,
+    collection: Object.keys(eco.collection?.found ?? {}).length,
+    wardrobe: eco.wardrobe?.length ?? 0,
+    farmLevel: eco.farmLevel,
+    contributions: [...mine].map(([projectId, amount]) => ({ projectId, amount })),
+  };
 }

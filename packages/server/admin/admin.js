@@ -733,40 +733,130 @@ function characterDetail(d, reload) {
       : el('p', { class: 'muted' }, '비어 있어요.'),
   );
 
-  card.append(el('h3', {}, '최근 골드 기록'));
-  card.append(
-    d.goldLogs.length
-      ? el(
-          'div',
-          { class: 'table-wrap' },
-          el(
-            'table',
-            {},
-            el(
-              'tr',
-              {},
-              el('th', {}, '이유'),
-              el('th', {}, '변화'),
-              el('th', {}, '잔액'),
-              el('th', {}, '내용'),
-            ),
-            d.goldLogs.map((g) =>
-              el(
-                'tr',
-                {},
-                el('td', {}, GOLD_REASON_LABEL[g.reason] ?? g.reason),
-                el('td', {}, `${g.delta > 0 ? '+' : ''}${g.delta}`),
-                el('td', {}, gold(g.balance)),
-                el('td', {}, g.detail ?? ''),
-              ),
-            ),
-          ),
-        )
-      : el('p', { class: 'muted' }, '기록 없음'),
-  );
+  if (d.more) card.append(...characterMoreSections(d.more));
+
+  card.append(el('h3', {}, '골드 기록 (최근 것부터)'));
+  if (!d.goldLogs.length) card.append(el('p', { class: 'muted' }, '기록 없음'));
+  else {
+    const goldRow = (g) =>
+      el(
+        'tr',
+        {},
+        el('td', {}, g.at ? new Date(g.at).toLocaleString('ko-KR') : `#${g.id}`),
+        el('td', {}, GOLD_REASON_LABEL[g.reason] ?? g.reason),
+        el('td', {}, `${g.delta > 0 ? '+' : ''}${g.delta}`),
+        el('td', {}, gold(g.balance)),
+        el('td', {}, g.detail ?? ''),
+      );
+    const table = el(
+      'table',
+      {},
+      el(
+        'tr',
+        {},
+        el('th', {}, '시각'),
+        el('th', {}, '이유'),
+        el('th', {}, '변화'),
+        el('th', {}, '잔액'),
+        el('th', {}, '내용'),
+      ),
+      d.goldLogs.map(goldRow),
+    );
+    let oldest = d.goldLogs.at(-1).id;
+    const more = el('button', { type: 'button', class: 'small ghost' }, '더 보기 (50개)');
+    more.addEventListener('click', async () => {
+      more.disabled = true;
+      try {
+        const rows = await api(
+          `/api/admin/characters/${encodeURIComponent(d.name)}/goldlog?before=${oldest}`,
+        );
+        for (const g of rows) table.append(goldRow(g));
+        if (rows.length) oldest = rows.at(-1).id;
+        if (rows.length < 50)
+          more.replaceWith(el('p', { class: 'muted small' }, '처음 기록까지 다 봤어요.'));
+      } catch (err) {
+        banner(false, err.message);
+      } finally {
+        more.disabled = false;
+      }
+    });
+    card.append(el('div', { class: 'table-wrap' }, table), more);
+  }
 
   card.append(actionForms(d, reload));
   return card;
+}
+
+const SKILL_LABEL = { farming: '농사', foraging: '채집', fishing: '낚시', cooking: '요리' };
+
+/** 캐릭터 상세의 나머지: 숙련도·화로·주민·출하함·꾸미기·부탁·도감·의뢰 기여 (DB 기준) */
+function characterMoreSections(m) {
+  const out = [];
+  const list = (items, empty) =>
+    items.length
+      ? el(
+          'ul',
+          { class: 'list' },
+          items.map((t) => el('li', {}, t)),
+        )
+      : el('p', { class: 'muted' }, empty);
+  out.push(
+    el('h3', {}, '숙련도·기타'),
+    stat(
+      '숙련도 XP',
+      Object.entries(m.skills)
+        .map(([k, v]) => `${SKILL_LABEL[k] ?? k} ${v}`)
+        .join(' · '),
+    ),
+    stat('농장 확장', `${m.farmLevel}단계`),
+    stat('도감', `${m.collection}종`),
+    stat('옷장', `${m.wardrobe}벌`),
+    stat(
+      '오늘 부탁',
+      m.requests
+        ? `${m.requests.done}/${m.requests.total} (게임 날짜 ${m.requests.day})`
+        : '아직 없음',
+    ),
+  );
+  out.push(
+    el('h3', {}, '화로'),
+    list(
+      m.smelting.map((j) => `${itemName(j.itemId)} ×${j.quantity} · ${j.readyDay}일 아침에 다 됨`),
+      '비어 있어요.',
+    ),
+  );
+  out.push(
+    el('h3', {}, '주민 친밀도'),
+    list(
+      m.residents.map(
+        (r) =>
+          `${r.name} ${'♥'.repeat(r.hearts)}${'♡'.repeat(Math.max(0, 5 - r.hearts))} ${r.points}점 · 선물 ${r.gifted}개 · 대화 ${r.chats.length ? r.chats.map((h) => `하트${h}`).join('·') : '없음'}`,
+      ),
+      '아직 친해진 주민이 없어요.',
+    ),
+  );
+  out.push(
+    el('h3', {}, '출하함'),
+    list(
+      m.shipping.map((s) => `${s.name} ×${s.quantity} (${s.day}일에 넣음)`),
+      '비어 있어요.',
+    ),
+  );
+  out.push(
+    el('h3', {}, `꾸미기·가구 (상자 안 아이템 ${m.chestItems}개)`),
+    list(
+      m.decor.map((x) => `${x.name} ×${x.count}`),
+      '놓은 것이 없어요.',
+    ),
+  );
+  out.push(
+    el('h3', {}, '마을 의뢰 기여'),
+    list(
+      m.contributions.map((c) => `${c.projectId}: ${c.amount}개`),
+      '기여 없음',
+    ),
+  );
+  return out;
 }
 
 function actionForms(d, reload) {

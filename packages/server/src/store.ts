@@ -119,6 +119,12 @@ export interface ShippingRecord {
   day: number;
 }
 
+/** 번호·시각이 붙은 골드 기록 (운영자 페이지) */
+export interface GoldLogRow extends GoldLogEntry {
+  id: number;
+  at: Date | null;
+}
+
 export interface GoldLogEntry {
   reason:
     | 'start'
@@ -328,6 +334,12 @@ export interface Store {
     extra?: EconomyExtra,
   ): Promise<void>;
   goldLogs(characterId: string): Promise<GoldLogEntry[]>;
+  /** 골드 기록 한 쪽 (최근 것부터, beforeId보다 오래된 것). 운영자 캐릭터 상세 */
+  goldLogsPage(
+    characterId: string,
+    beforeId: number | undefined,
+    limit: number,
+  ): Promise<GoldLogRow[]>;
   /** 여러 캐릭터의 경제를 한 트랜잭션으로 (거래·선물: 한쪽만 저장되는 일이 없게) */
   saveEconomies(saves: EconomySave[]): Promise<void>;
   /** 이름으로 캐릭터 찾기 (대소문자 구분 없음) */
@@ -749,6 +761,14 @@ export class MemoryStore implements Store {
 
   async goldLogs(characterId: string) {
     return [...(this.logs.get(characterId) ?? [])];
+  }
+
+  async goldLogsPage(characterId: string, beforeId: number | undefined, limit: number) {
+    const all = (this.logs.get(characterId) ?? []).map((l, i) => ({ ...l, id: i + 1, at: null }));
+    return all
+      .filter((l) => beforeId === undefined || l.id < beforeId)
+      .reverse()
+      .slice(0, limit);
   }
 
   async saveEconomies(saves: EconomySave[]) {

@@ -400,6 +400,21 @@ export function adminRouter(deps: AdminHttpDeps) {
     );
   });
 
+  /** 골드 기록 더 보기 (?before=번호, 최근 것부터 50개씩) */
+  router.get('/characters/:name/goldlog', async (req, res) => {
+    const name = String(req.params.name ?? '').slice(0, MAX_NAME);
+    const c = await store.characterSummary(name);
+    if (!c) return fail(res, 404, `'${name}' 이름의 캐릭터가 없어요.`);
+    const before = Number(req.query.before);
+    res.json(
+      await store.goldLogsPage(
+        c.characterId,
+        Number.isInteger(before) && before > 0 ? before : undefined,
+        50,
+      ),
+    );
+  });
+
   router.get('/characters/:name', async (req, res) => {
     const name = String(req.params.name ?? '').slice(0, MAX_NAME);
     const d = await adminService.detail(name);
