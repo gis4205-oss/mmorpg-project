@@ -1,0 +1,90 @@
+// MapRoom 기능: 집 고치기 (houseStyle.ts, docs/GAME_DATA.md 10장) ── (MapRoom.ts에서 나눔)
+import { type Client } from 'colyseus';
+import {
+  MESSAGE,
+  type OutfitWearMessage,
+  type WardrobeMessage,
+  cleanWardrobe,
+  applyHouseStyle,
+  emptyHouseStyle,
+  houseStyleById,
+  type HouseStyle,
+  type HouseStyleBuyMessage,
+  type HouseStyleMessage,
+  decodeOutfit,
+  encodeOutfit,
+  wearProblem,
+} from '@mmo/shared';
+import { type Sim, isReq } from '../roomTypes.ts';
+import { queueEconomySave } from './collection.ts';
+import { notice } from './guestbook.ts';
+import { wardrobeOf } from './outfit.ts';
+import { sendUpdate } from './safety.ts';
+import type { RoomCore } from '../MapRoom.ts';
+
+// ── 집 고치기 (houseStyle.ts, docs/GAME_DATA.md 10장) ──
+export function setHouseStyle(room: RoomCore, style: HouseStyle) {
+  room.state.wall = style.wall;
+  room.state.floor = style.floor;
+}
+
+export function houseStyleOf(room: RoomCore, sim: Sim): HouseStyleMessage {
+  const h = sim.eco.house ?? emptyHouseStyle();
+  return { owned: [...h.owned], wall: h.wall, floor: h.floor };
+}
+
+/** 내용 없이 오면 상태만, id가 오면 잡화점에서 사기·바꾸기 */
+export function handleHouseStyle(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  if (!sim) return;
+  const m = (msg ?? {}) as Partial<HouseStyleBuyMessage>;
+  if (m.id === undefined) {
+    client.send(MESSAGE.houseStyle, houseStyleOf(room, sim) satisfies HouseStyleMessage);
+    return;
+  }
+  if (!isReq(m.req) || typeof m.id !== 'string') return;
+  if (room.seen(sim, m.req)) return;
+  if (!room.near(client, 'npc_shop'))
+    return notice(room, client, '잡화점 주인 가까이에서 할 수 있어요.', 'error');
+  const res = applyHouseStyle(sim.eco.house ?? emptyHouseStyle(), m.id, sim.eco.gold);
+  if (!res.ok) return notice(room, client, res.error, 'error');
+  sim.eco.house = res.style;
+  sim.eco.gold -= res.cost;
+  void queueEconomySave(
+    room,
+    sim,
+    res.cost > 0
+      ? [{ reason: 'house', delta: -res.cost, balance: sim.eco.gold, detail: m.id }]
+      : [],
+  );
+  if (res.cost > 0) sendUpdate(room, sim, { gold: true });
+  client.send(MESSAGE.houseStyle, houseStyleOf(room, sim) satisfies HouseStyleMessage);
+  room.ctx.farms.setStyle(sim.accountId, res.style);
+  const name = houseStyleById(m.id)!.name;
+  notice(
+    room,
+    client,
+    res.cost > 0
+      ? `${name}을(를) 샀어요. 집에 가 보세요! (-${res.cost.toLocaleString('ko-KR')}G)`
+      : `집을 ${name}(으)로 바꿨어요.`,
+    'info',
+  );
+}
+
+export function handleOutfitWear(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  const player = room.state.players.get(client.sessionId);
+  const outfit = decodeOutfit((msg as Partial<OutfitWearMessage> | null)?.outfit);
+  if (!sim || !player) return;
+  if (!outfit) return notice(room, client, '입을 수 없는 옷 조합이에요.', 'error');
+  const problem = wearProblem(outfit, cleanWardrobe(sim.eco.wardrobe, sim.look), sim.look);
+  if (problem) return notice(room, client, problem, 'error');
+  const code = encodeOutfit(outfit);
+  if (code === player.outfit) return;
+  player.outfit = code;
+  sim.eco.outfit = code;
+  void queueEconomySave(room, sim, []);
+  client.send(MESSAGE.wardrobe, wardrobeOf(room, sim) satisfies WardrobeMessage);
+}
+
+/** 팔기(잡화점, 바로 골드) 또는 출하(출하함, 다음 날 06:00 정산) */
