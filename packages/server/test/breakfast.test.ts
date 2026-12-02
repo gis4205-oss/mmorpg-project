@@ -5,6 +5,7 @@ import { Client, type Room } from '@colyseus/sdk';
 import {
   BREAKFAST_BONUS,
   ENERGY_MAX,
+  LEVEL_XP,
   MESSAGE,
   MORNING_NOTICE,
   OVERFULL_MAX,
@@ -76,6 +77,28 @@ describe('든든한 아침', () => {
     s.room.send(MESSAGE.eat, { slot: s.slots.findIndex((x) => x?.itemId === id) });
     await wait();
   };
+
+  it('숙련도 Lv10이면 이름 아래 칭호 (들어오자마자)', async () => {
+    const u = await t.makeUser('bf3', { map: 'house', ...tileCenter({ tileX: 5, tileY: 6 }) });
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory: emptyInventory(),
+        shipping: [],
+        skills: { ...emptySkills(), cooking: LEVEL_XP[9]! },
+        gathered: {},
+        farmLevel: 0,
+        decor: [],
+        bag: emptyBag(),
+      },
+      [],
+    );
+    const s = await join(u.token, u.account.id);
+    expect((me(s) as unknown as { title: string }).title).toBe('마을의 요리사');
+    await s.room.leave();
+  });
 
   it('비 오는 날 아침 따뜻한 국물: 날씨 덤까지, 최대치 위로 OVERFULL_MAX', async () => {
     const u = await t.makeUser('bf2', { map: 'house', ...tileCenter({ tileX: 5, tileY: 6 }) });

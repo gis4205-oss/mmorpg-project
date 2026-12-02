@@ -105,10 +105,10 @@ const FISH_MOVE = 0.8;
 /** 등급별 물고기 움직임 속도 */
 export const FISH_SPEED: Record<FishGrade, number> = { common: 1, fine: 1.6, rare: 2.4 };
 
-/** 낚시 숙련도 게이지 보너스: Lv2 +5%, Lv5 +10% */
+/** 낚시 숙련도 게이지 보너스: Lv2 +5%, Lv5 +10%, Lv8 +15% */
 export function skillGauge(fishingXp: number): number {
   const level = levelOf(fishingXp);
-  return level >= 5 ? 0.1 : level >= 2 ? 0.05 : 0;
+  return level >= 8 ? 0.15 : level >= 5 ? 0.1 : level >= 2 ? 0.05 : 0;
 }
 
 /** 잡기 칸 크기 = 기본 × (1 + 숙련도 + 낚싯대 + 미끼) */

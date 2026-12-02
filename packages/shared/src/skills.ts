@@ -37,20 +37,44 @@ export const LEVEL_REWARDS: Partial<Record<Skill, Record<number, string>>> = {
     3: '물뿌리개를 구리 물뿌리개로 업그레이드할 수 있어요',
     5: '수확할 때 5% 확률로 2개',
     7: '스프링클러를 만들 수 있어요',
+    8: '수확할 때 2개 나올 확률 10%',
+    10: '칭호 "섬의 농부" (이름 아래에 보여요)',
   },
   foraging: {
     2: '채집할 때 가끔(20%) 2개',
     3: '깊은숲 채집물(이끼꽃·고목)을 10% 비싸게 팔아요',
     5: '채집할 때 2개 나올 확률 35%',
+    8: '채집할 때 2개 나올 확률 50%',
+    10: '칭호 "숲의 친구" (이름 아래에 보여요)',
   },
   fishing: {
     2: '낚시 잡기 칸 +5%',
     3: '미끼를 만들 수 있어요 (작업대)',
     5: '낚시 잡기 칸 +10%',
     7: '희귀 물고기 확률 +1%p',
+    8: '낚시 잡기 칸 +15%',
+    10: '칭호 "바다의 친구" (이름 아래에 보여요)',
   },
-  cooking: cookingRewards(),
+  cooking: {
+    ...cookingRewards(),
+    8: '음식 기력 회복 +20%',
+    10: '칭호 "섬의 요리사" (이름 아래에 보여요)',
+  },
 };
+
+/** 숙련도 Lv10 칭호 (docs/GAME_DATA.md 6장) */
+export const SKILL_TITLES: Record<Skill, string> = {
+  farming: '섬의 농부',
+  foraging: '숲의 친구',
+  fishing: '바다의 친구',
+  cooking: '섬의 요리사',
+};
+
+/** 이름 아래 칭호: Lv10인 숙련도 중 XP가 가장 많은 것 (없으면 빈 글) */
+export function titleOf(xp: SkillXp): string {
+  const best = SKILLS.filter((s) => levelOf(xp[s]) >= MAX_LEVEL).sort((a, b) => xp[b] - xp[a])[0];
+  return best ? SKILL_TITLES[best] : '';
+}
 
 /** 요리 숙련도 보상: 레벨마다 새로 만들 수 있는 요리 (recipes.json에서) + Lv5 기력 회복 +10% */
 function cookingRewards(): Record<number, string> {
@@ -72,8 +96,11 @@ function cookingRewards(): Record<number, string> {
 export const PREMIUM_GROW_DAYS = 7;
 export const PREMIUM_FARMING_LEVEL = 2;
 
-/** 농사 Lv5부터 수확 2배 확률 */
-export const harvestDoubleChance = (farmingXp: number) => (levelOf(farmingXp) >= 5 ? 0.05 : 0);
+/** 농사 Lv5부터 수확 2배 확률 (Lv8부터 더) */
+export const harvestDoubleChance = (farmingXp: number) => {
+  const level = levelOf(farmingXp);
+  return level >= 8 ? 0.1 : level >= 5 ? 0.05 : 0;
+};
 
 /** 깊은숲 채집물: 채집 Lv3부터 판매가 +10% */
 export const DEEP_FOREST_ITEMS: readonly string[] = ['moss_bloom', 'old_wood'];
