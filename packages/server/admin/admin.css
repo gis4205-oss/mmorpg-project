@@ -392,3 +392,20 @@ code {
 .small {
   font-size: 12px;
 }
+
+/* 신고 */
+.rep-open {
+  background: var(--bad-bg);
+  border-color: var(--bad-line);
+}
+
+.rep-resolved {
+  background: var(--ok-bg);
+  border-color: var(--ok-line);
+}
+
+.row-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}

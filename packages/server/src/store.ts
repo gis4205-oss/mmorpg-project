@@ -17,7 +17,7 @@ import {
   type MapId,
   type SkillXp,
 } from '@mmo/shared';
-import type { SmeltJob } from '@mmo/shared';
+import type { ReportStatus, SmeltJob } from '@mmo/shared';
 
 export interface AccountRecord {
   id: string;
@@ -251,6 +251,10 @@ export interface ReportRecord {
   targetName: string;
   reason: string;
   createdAt: Date;
+  status: ReportStatus;
+  handledBy: string | null;
+  handledAt: Date | null;
+  note: string | null;
 }
 
 export interface MailNew {
@@ -358,7 +362,11 @@ export interface Store {
   /** 신고 남기기 */
   saveReport(r: { reporterId: string; targetId: string; reason: string }): Promise<void>;
   /** 최근 신고 (최근 것부터) */
-  listReports(limit: number): Promise<ReportRecord[]>;
+  /** 최근 신고 (status를 주면 그 상태만) */
+  listReports(limit: number, status?: ReportStatus): Promise<ReportRecord[]>;
+  getReport(id: number): Promise<ReportRecord | null>;
+  /** 신고 처리·무시 (다시 열기 = open) */
+  setReportStatus(id: number, status: ReportStatus, handledBy: string, note: string): Promise<void>;
   /** 마을 의뢰: 달성 기록과 기여 합계 전부 (서버가 켜질 때) */
   loadTownProjects(): Promise<TownProjectsRecord>;
   /** 기여 한 번 = 기여 합계 + 기여한 사람의 골드·가방 + (달성이면) 달성 기록을 한 트랜잭션으로 */
@@ -843,8 +851,17 @@ export class MemoryStore implements Store {
   }
 
   blockPairs = new Set<string>();
-  reports: { id: number; reporterId: string; targetId: string; reason: string; createdAt: Date }[] =
-    [];
+  reports: {
+    id: number;
+    reporterId: string;
+    targetId: string;
+    reason: string;
+    createdAt: Date;
+    status: ReportStatus;
+    handledBy: string | null;
+    handledAt: Date | null;
+    note: string | null;
+  }[] = [];
 
   async listBlocks(ownerId: string) {
     const out: { characterId: string; name: string }[] = [];
@@ -866,20 +883,53 @@ export class MemoryStore implements Store {
   }
 
   async saveReport(r: { reporterId: string; targetId: string; reason: string }) {
-    this.reports.push({ id: this.reports.length + 1, ...r, createdAt: new Date() });
+    this.reports.push({
+      id: this.reports.length + 1,
+      ...r,
+      createdAt: new Date(),
+      status: 'open',
+      handledBy: null,
+      handledAt: null,
+      note: null,
+    });
   }
 
-  async listReports(limit: number): Promise<ReportRecord[]> {
+  private reportRecord(r: (typeof this.reports)[number]): ReportRecord {
+    return {
+      id: r.id,
+      reporterName: this.characters.get(r.reporterId)?.name ?? '?',
+      targetName: this.characters.get(r.targetId)?.name ?? '?',
+      reason: r.reason,
+      createdAt: r.createdAt,
+      status: r.status,
+      handledBy: r.handledBy,
+      handledAt: r.handledAt,
+      note: r.note,
+    };
+  }
+
+  async listReports(limit: number, status?: ReportStatus): Promise<ReportRecord[]> {
     return [...this.reports]
       .reverse()
+      .filter((r) => !status || r.status === status)
       .slice(0, limit)
-      .map((r) => ({
-        id: r.id,
-        reporterName: this.characters.get(r.reporterId)?.name ?? '?',
-        targetName: this.characters.get(r.targetId)?.name ?? '?',
-        reason: r.reason,
-        createdAt: r.createdAt,
-      }));
+      .map((r) => this.reportRecord(r));
+  }
+
+  async getReport(id: number) {
+    const r = this.reports.find((x) => x.id === id);
+    return r ? this.reportRecord(r) : null;
+  }
+
+  async setReportStatus(id: number, status: ReportStatus, handledBy: string, note: string) {
+    const r = this.reports.find((x) => x.id === id);
+    if (!r) return;
+    Object.assign(r, {
+      status,
+      handledBy: status === 'open' ? null : handledBy,
+      handledAt: status === 'open' ? null : new Date(),
+      note: note || null,
+    });
   }
 
   async listGuestVisits(guestId: string): Promise<GuestVisit[]> {

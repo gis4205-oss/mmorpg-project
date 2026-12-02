@@ -18,6 +18,7 @@ import {
   type FarmTileRecord,
 } from '@mmo/shared';
 import type { Db } from './db.ts';
+import { REPORT_STATUSES, type ReportStatus } from '@mmo/shared';
 import {
   DuplicateError,
   type CharacterRecord,
@@ -88,6 +89,30 @@ type ActionRow = Omit<AdminActionEntry, 'params' | 'source' | 'result'> & {
   source: string;
   result: string;
 };
+const toReport = (r: {
+  id: number;
+  reason: string;
+  createdAt: Date;
+  status: string;
+  handledBy: string | null;
+  handledAt: Date | null;
+  note: string | null;
+  reporter: { name: string };
+  target: { name: string };
+}): ReportRecord => ({
+  id: r.id,
+  reporterName: r.reporter.name,
+  targetName: r.target.name,
+  reason: r.reason,
+  createdAt: r.createdAt,
+  status: (REPORT_STATUSES as readonly string[]).includes(r.status)
+    ? (r.status as ReportStatus)
+    : 'open',
+  handledBy: r.handledBy,
+  handledAt: r.handledAt,
+  note: r.note,
+});
+
 const toAdminAction = (r: ActionRow): AdminActionEntry => ({
   ...r,
   params: (r.params ?? {}) as Record<string, unknown>,
@@ -526,19 +551,35 @@ export class PrismaStore implements Store {
     await this.db.report.create({ data: r });
   }
 
-  async listReports(limit: number): Promise<ReportRecord[]> {
+  async listReports(limit: number, status?: ReportStatus): Promise<ReportRecord[]> {
     const rows = await this.db.report.findMany({
+      where: status ? { status } : {},
       orderBy: { id: 'desc' },
       take: limit,
       include: { reporter: { select: { name: true } }, target: { select: { name: true } } },
     });
-    return rows.map((r) => ({
-      id: r.id,
-      reporterName: r.reporter.name,
-      targetName: r.target.name,
-      reason: r.reason,
-      createdAt: r.createdAt,
-    }));
+    return rows.map(toReport);
+  }
+
+  async getReport(id: number) {
+    const r = await this.db.report.findUnique({
+      where: { id },
+      include: { reporter: { select: { name: true } }, target: { select: { name: true } } },
+    });
+    return r ? toReport(r) : null;
+  }
+
+  async setReportStatus(id: number, status: ReportStatus, handledBy: string, note: string) {
+    const open = status === 'open';
+    await this.db.report.update({
+      where: { id },
+      data: {
+        status,
+        handledBy: open ? null : handledBy,
+        handledAt: open ? null : new Date(),
+        note: note || null,
+      },
+    });
   }
 
   async listGuestVisits(guestId: string): Promise<GuestVisit[]> {

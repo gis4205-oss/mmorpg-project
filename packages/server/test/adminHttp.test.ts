@@ -175,6 +175,64 @@ describe('웹 관리 페이지 (/admin, /api/admin)', () => {
     expect(a?.mutedUntil?.getFullYear()).toBe(9999);
   });
 
+  it('신고: 새 신고 수·여러 번 신고된 사람, 처리하면 상태·처리한 운영자·기록, 다시 열기', async () => {
+    type Report = { id: number; status: string; handledBy: string | null; note: string | null };
+    type List = { reports: Report[]; openCount: number; repeat: { name: string; count: number }[] };
+    const reporter = await t.makeUser('repa');
+    for (const reason of ['욕설', '도배'])
+      await t.store.saveReport({
+        reporterId: reporter.character.id,
+        targetId: player.character.id,
+        reason,
+      });
+    const list = async (q = '') =>
+      (await (await get(`/api/admin/reports${q}`, gm.adminToken)).json()) as List;
+    const all = await list('?status=open');
+    expect(all.openCount).toBe(2);
+    expect(all.repeat).toEqual([{ name: 'webpc', count: 2 }]);
+    expect((await get('/api/admin/reports', player.adminToken)).status).toBe(403);
+
+    const id = all.reports[0]!.id;
+    // 이상한 상태는 거절
+    expect(
+      (
+        await post({
+          requestId: 'report-0000',
+          reason: '신고',
+          request: { action: 'reportResolve', id, status: 'x' },
+        })
+      ).status,
+    ).toBe(400);
+    const r = await post({
+      requestId: 'report-0001',
+      reason: `신고 #${id}`,
+      request: { action: 'reportResolve', id, status: 'resolved', note: '경고함' },
+    });
+    expect(((await r.json()) as { ok: boolean }).ok).toBe(true);
+    const after = await list();
+    expect(after.openCount).toBe(1);
+    expect(after.repeat).toEqual([]);
+    expect(after.reports.find((x) => x.id === id)).toMatchObject({
+      status: 'resolved',
+      handledBy: 'webgm',
+      note: '경고함',
+    });
+    expect((await list('?status=resolved')).reports.map((x) => x.id)).toEqual([id]);
+    // 운영자 기록에 남음
+    const log = t.store.adminActions.at(-1)!;
+    expect(log).toMatchObject({ action: 'reportResolve', targetName: 'webpc', result: 'ok' });
+    // 다시 열기
+    await post({
+      requestId: 'report-0002',
+      reason: `신고 #${id}`,
+      request: { action: 'reportResolve', id, status: 'open' },
+    });
+    expect((await list()).reports.find((x) => x.id === id)).toMatchObject({
+      status: 'open',
+      handledBy: null,
+    });
+  });
+
   it('/admin 은 CSP가 붙은 HTML, 화면 파일 세 개만', async () => {
     const r = await get('/admin');
     expect(r.status).toBe(200);
