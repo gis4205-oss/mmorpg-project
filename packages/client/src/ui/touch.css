@@ -122,7 +122,7 @@ body.touch .feedback-open,
 body.touch .game-logout {
   top: 64px;
   bottom: auto;
-  font-size: 12px;
+  font-size: 13px;
   padding: 4px 8px;
   /* 상점·숙련도 같은 창(오른쪽 위)이 열리면 그 아래로 */
   z-index: 3;
@@ -184,7 +184,7 @@ body.touch .trade-panel {
     left: calc(50% + 64px);
     z-index: 4;
     font-family: var(--pixel-font);
-    font-size: 12px;
+    font-size: 15px;
     line-height: 1.2;
     padding: 4px 10px;
     color: var(--ink);

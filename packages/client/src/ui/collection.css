@@ -19,7 +19,7 @@
 }
 
 .collection-next {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
   margin: 4px 0;
 }
@@ -73,14 +73,14 @@
 }
 
 .collection-meta {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 
 .collection-sources {
   margin: 0;
   padding-left: 16px;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 /* 동물 친구 */
@@ -107,6 +107,6 @@
 
 .critter-hearts {
   color: #d84a6a;
-  font-size: 13px;
+  font-size: 14px;
   letter-spacing: 1px;
 }

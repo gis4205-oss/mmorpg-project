@@ -48,7 +48,7 @@
   grid-template-columns: 64px 1fr 32px;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .sound-row input {
@@ -58,17 +58,17 @@
 
 .sound-value {
   font-family: var(--pixel-font);
-  font-size: 12px;
+  font-size: 15px;
   text-align: right;
 }
 
 .sound-mute {
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .sound-note {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -93,7 +93,7 @@
 body.touch .sound-open {
   top: 132px;
   bottom: auto;
-  font-size: 12px;
+  font-size: 13px;
   padding: 4px 8px;
   z-index: 3;
 }
