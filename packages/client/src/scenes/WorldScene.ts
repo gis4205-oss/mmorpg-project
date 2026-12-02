@@ -85,6 +85,12 @@ import {
   type SpawnPickedMessage,
   GIANTS,
   type OutfitBuyMessage,
+  type HouseStyleBuyMessage,
+  type HouseStyleMessage,
+  DEFAULT_HOUSE_STYLE,
+  houseTileSwap,
+  HOUSE_BASE_TILES,
+  mapLayer,
   type OutfitWearMessage,
   type WardrobeMessage,
   type CollectionMessage,
@@ -237,7 +243,11 @@ interface StateCallbacks {
     instance: PlayerState | FarmTileState | SpawnState | DecorState,
     cb: () => void,
   ): () => void;
-  listen(prop: 'day' | 'weather' | 'ownerName', cb: () => void, immediate?: boolean): () => void;
+  listen(
+    prop: 'day' | 'weather' | 'ownerName' | 'wall' | 'floor',
+    cb: () => void,
+    immediate?: boolean,
+  ): () => void;
 }
 
 const asFacing = (v: string): Facing =>
@@ -310,6 +320,10 @@ export class WorldScene extends Phaser.Scene {
   private spawnView!: SpawnView;
   /** 옷장 (서버가 보낸 것) */
   private wardrobe: WardrobeMessage | null = null;
+  /** 집 고치기 (잡화점 탭) */
+  private houseStyle: HouseStyleMessage | null = null;
+  /** 집 안: 벽지·바닥을 바꿔 그릴 바닥·장식 레이어 */
+  private houseLayers: Phaser.Tilemaps.TilemapLayer[] = [];
   private wardrobePanel!: WardrobePanel;
   private collection!: CollectionPanel;
   /** 밤에 켜지는 맵 장식 (가로등·창문) */
@@ -402,7 +416,7 @@ export class WorldScene extends Phaser.Scene {
     for (const name of MAP_LAYERS) {
       if (!layerNames.includes(name)) throw new Error(`${data.map} 맵에 ${name} 레이어가 없음`);
     }
-    map.createLayer('ground', tiles)?.setDepth(-3);
+    const groundLayer = map.createLayer('ground', tiles)?.setDepth(-3);
     // 풀 가장자리·물가·그림자·물 반짝임 (바닥 위, 장식 아래)
     const sparkles = drawDressing(this, MAP_DATA[data.map], TILE_SIZE);
     // 눈 오는 날: 지붕·나무·땅의 눈과 얼어붙은 연못 (집 안·동굴은 없음)
@@ -419,7 +433,9 @@ export class WorldScene extends Phaser.Scene {
     this.staticLights = mapLights(MAP_DATA[data.map], TILE_SIZE);
     // 반짝이는 희귀 채집물·큰 나무 (서버 상태로 그림)
     this.spawnView = new SpawnView(this, data.map);
-    map.createLayer('decor', tiles);
+    const decorLayer = map.createLayer('decor', tiles);
+    this.houseLayers =
+      data.map === 'house' && groundLayer && decorLayer ? [groundLayer, decorLayer] : [];
     // collision 레이어는 그리지 않음. 충돌 계산은 @mmo/shared의 stepMove가 함
 
     this.session = this.registry.get('session') as SessionInfo;
@@ -767,6 +783,11 @@ export class WorldScene extends Phaser.Scene {
     };
     $.listen('day', onWorld, true);
     $.listen('weather', onWorld, true);
+    // 집 안: 주인이 고른 벽지·바닥 (잡화점에서 바꾸면 바로)
+    if (this.houseLayers.length) {
+      $.listen('wall', () => this.paintHouse(), true);
+      $.listen('floor', () => this.paintHouse(), true);
+    }
     // 운영자 명령 결과: 채팅창에 여러 줄
     room.onMessage(MESSAGE.gmReply, (m: GmReplyMessage) => {
       for (const line of m.lines)
@@ -855,6 +876,11 @@ export class WorldScene extends Phaser.Scene {
       this.skills.set(m.xp);
       this.trade.refresh();
     });
+    room.onMessage(MESSAGE.houseStyle, (m: HouseStyleMessage) => {
+      this.houseStyle = m;
+      this.trade.refresh();
+    });
+    room.send(MESSAGE.houseStyle);
     room.onMessage(MESSAGE.wardrobe, (m: WardrobeMessage) => {
       this.wardrobe = m;
       this.wardrobePanel.set(m);
@@ -934,9 +960,12 @@ export class WorldScene extends Phaser.Scene {
         bagQuest: (itemId) => this.room?.send(MESSAGE.bagQuest, { req: req(), itemId }),
         buyOutfit: (itemId) =>
           this.room?.send(MESSAGE.outfitBuy, { req: req(), itemId } satisfies OutfitBuyMessage),
+        houseStyle: (id) =>
+          this.room?.send(MESSAGE.houseStyle, { req: req(), id } satisfies HouseStyleBuyMessage),
       },
       () => this.skills?.xp ?? null,
       () => this.wardrobe?.owned ?? [],
+      () => this.houseStyle,
     );
     this.wardrobePanel = new WardrobePanel((outfit) =>
       this.room?.send(MESSAGE.outfitWear, { outfit } satisfies OutfitWearMessage),
@@ -2020,6 +2049,23 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** 집 안에서 가구를 들었거나, 낫으로 가구를 바라볼 때 (놓을·거둘 칸 표시) */
+  /** 집 안 벽지·바닥 칸을 주인이 고른 그림으로 (맵 데이터는 그대로, 화면만) */
+  private paintHouse() {
+    const st = this.room?.state as { wall?: string; floor?: string } | undefined;
+    const swap = houseTileSwap(
+      st?.wall || DEFAULT_HOUSE_STYLE.wall,
+      st?.floor || DEFAULT_HOUSE_STYLE.floor,
+    );
+    const map = MAP_DATA.house;
+    (['ground', 'decor'] as const).forEach((name, i) => {
+      const layer = this.houseLayers[i];
+      mapLayer(map, name).data?.forEach((gid, k) => {
+        if (HOUSE_BASE_TILES.has(gid))
+          layer?.putTileAt(swap.get(gid) ?? gid, k % map.width, Math.floor(k / map.width));
+      });
+    });
+  }
+
   private houseTarget(): boolean {
     return this.mapId === 'house' && !this.owner && this.houseAction();
   }

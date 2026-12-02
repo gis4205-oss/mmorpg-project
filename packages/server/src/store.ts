@@ -17,7 +17,7 @@ import {
   type MapId,
   type SkillXp,
 } from '@mmo/shared';
-import type { ReportStatus, SmeltJob } from '@mmo/shared';
+import type { HouseStyle, ReportStatus, SmeltJob } from '@mmo/shared';
 import type { DayReasonRow, EconomyRaw, ItemLogRow } from './economyReport.ts';
 
 export interface AccountRecord {
@@ -139,6 +139,7 @@ export interface GoldLogEntry {
     | 'expand'
     | 'mail'
     | 'outfit'
+    | 'house'
     | 'collection'
     | 'request'
     | 'admin';
@@ -177,6 +178,8 @@ export interface Economy {
   residents?: ResidentBonds;
   /** 화로에 넣은 것 (smelting.ts). 없으면 저장하지 않음 */
   smelting?: SmeltJob[];
+  /** 집 고치기 (houseStyle.ts). 없으면 저장하지 않음 */
+  house?: HouseStyle;
 }
 
 /** 새 캐릭터의 경제 */

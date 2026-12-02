@@ -76,6 +76,8 @@ export const MESSAGE = {
   outfitBuy: 'outfitBuy',
   /** C→S: 옷장에서 골라 입기 (OutfitWearMessage) */
   outfitWear: 'outfitWear',
+  /** 양방향: C→S 집 고치기 상태 요청(내용 없음) 또는 사기·바꾸기(HouseStyleBuyMessage), S→C HouseStyleMessage (houseStyle.ts) */
+  houseStyle: 'houseStyle',
   // ── 마을 축제 (festival.ts, docs/GAME_DATA.md 20장) ──
   /** 양방향: C→S 축제 요청(내용 없음), S→C FestivalMessage (시작·끝·출품마다) */
   festival: 'festival',
@@ -508,6 +510,19 @@ export interface CollectionMessage {
   rewarded: number;
   /** 방금 새로 기록된 것 (화면에서 표시) */
   added?: string[];
+}
+
+/** 집 고치기: 가진 벽지·바닥(처음 것 빼고)과 지금 쓰는 것 */
+export interface HouseStyleMessage {
+  owned: string[];
+  wall: string;
+  floor: string;
+}
+
+/** 잡화점에서 벽지·바닥 사기(안 가진 것) 또는 바꾸기(가진 것) */
+export interface HouseStyleBuyMessage {
+  req: string;
+  id: string;
 }
 
 export interface OutfitBuyMessage {

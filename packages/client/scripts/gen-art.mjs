@@ -1,4 +1,4 @@
-// 도트 그림 생성기: tiles.png(16×16 타일 40칸), player.png(외형 프리셋 4방향 걷기) 등
+// 도트 그림 생성기: tiles.png(16×16 타일 56칸), player.png(외형 프리셋 4방향 걷기) 등
 // 실행: pnpm gen:art   — 출력: packages/client/public/assets/
 // 나중에 진짜 에셋으로 바꿀 때는 같은 크기·같은 칸 순서로 PNG만 교체하면 됨.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -313,6 +313,104 @@ tile(T.IN_WINDOW, (p) => {
   // 커튼
   p.rect(1, 1, 2, 11, C.pink);
   p.rect(13, 1, 2, 11, C.pink);
+});
+// ── 집 고치기: 벽지 4종(벽·창문)과 바닥 4종 (shared houseStyle.ts) ──
+/** 벽지 바탕 + 무늬 + 아래 나무 걸레받이 */
+const wallpaper = (base, pattern) => (p) => {
+  p.rect(0, 0, S, S, base);
+  pattern(p);
+  p.rect(0, 13, S, 3, C.wood);
+  p.rect(0, 13, S, 1, C.woodLight);
+  p.rect(0, 15, S, 1, C.woodDark);
+};
+/** 벽지 위 창문 (커튼 색만 다름) */
+const windowOn = (wallFn, curtain) => (p) => {
+  wallFn(p);
+  p.rect(2, 2, 12, 10, C.woodDark);
+  p.rect(3, 3, 10, 8, C.glass);
+  p.rect(7, 3, 2, 8, C.woodDark);
+  p.rect(3, 6, 10, 1, C.woodDark);
+  p.rect(4, 4, 2, 1, C.white);
+  p.rect(1, 1, 2, 11, curtain);
+  p.rect(13, 1, 2, 11, curtain);
+};
+const mintWall = wallpaper(C.mintWall, (p) => {
+  for (const x of [1, 5, 9, 13]) p.rect(x, 0, 1, 13, C.mintWallDark);
+});
+const skyWall = wallpaper(C.skyWall, (p) => {
+  for (const [x, y] of [
+    [3, 2],
+    [11, 2],
+    [7, 7],
+    [15, 7],
+    [3, 11],
+    [11, 11],
+  ]) {
+    p.set(x, y, C.white);
+    p.set(x - 1, y, C.skyWallDark);
+  }
+});
+const roseWall = wallpaper(C.roseWall, (p) => {
+  for (const [x, y] of [
+    [4, 3],
+    [12, 8],
+  ]) {
+    p.rect(x - 1, y, 3, 1, C.roseWallDark);
+    p.rect(x, y - 1, 1, 3, C.roseWallDark);
+    p.set(x, y, C.pink);
+  }
+  p.set(10, 2, C.roseWallDark);
+  p.set(2, 10, C.roseWallDark);
+});
+const panelWall = wallpaper(C.panel, (p) => {
+  for (const x of [0, 5, 10, 15]) p.rect(x, 0, 1, 13, C.panelDark);
+  for (const x of [1, 6, 11]) p.rect(x, 0, 1, 13, C.panelLight);
+  p.rect(0, 4, S, 1, C.panelDark);
+});
+tile(T.WALL_MINT, mintWall);
+tile(T.WINDOW_MINT, windowOn(mintWall, C.white));
+tile(T.WALL_SKY, skyWall);
+tile(T.WINDOW_SKY, windowOn(skyWall, C.yellow));
+tile(T.WALL_ROSE, roseWall);
+tile(T.WINDOW_ROSE, windowOn(roseWall, C.red));
+tile(T.WALL_PANEL, panelWall);
+tile(T.WINDOW_PANEL, windowOn(panelWall, C.leaf));
+tile(T.FLOOR_CHECK, (p) => {
+  p.rect(0, 0, S, S, C.checkLight);
+  p.rect(0, 0, 8, 8, C.checkDark);
+  p.rect(8, 8, 8, 8, C.checkDark);
+});
+tile(T.FLOOR_DARK, (p, rand) => {
+  p.rect(0, 0, S, S, C.floorDark);
+  for (const y of [3, 7, 11, 15]) p.rect(0, y, S, 1, C.floorDarkLine);
+  for (const [x, y] of [
+    [7, 0],
+    [2, 4],
+    [13, 8],
+    [5, 12],
+  ])
+    p.rect(x, y, 1, 3, C.floorDarkLine);
+  for (let n = 0; n < 4; n++) p.set(Math.floor(rand() * S), Math.floor(rand() * S), C.woodDark);
+});
+tile(T.FLOOR_STONE, (p, rand) => {
+  p.rect(0, 0, S, S, C.stone);
+  p.rect(0, 7, S, 1, C.stoneDark);
+  p.rect(0, 15, S, 1, C.stoneDark);
+  p.rect(5, 0, 1, 7, C.stoneDark);
+  p.rect(12, 8, 1, 7, C.stoneDark);
+  for (let n = 0; n < 6; n++) p.set(Math.floor(rand() * S), Math.floor(rand() * S), C.stoneLight);
+});
+tile(T.FLOOR_CARPET, (p) => {
+  p.rect(0, 0, S, S, C.carpet);
+  // 마름모 무늬 (옆 칸과 이어짐)
+  for (let i = 0; i < 8; i++) {
+    p.set(8 + i, i, C.carpetDark);
+    p.set(8 - i, i, C.carpetDark);
+    p.set(i, 8 + i, C.carpetDark);
+    p.set(15 - i, 8 + i, C.carpetDark);
+  }
+  p.set(8, 8, C.carpetLight);
+  p.set(0, 0, C.carpetLight);
 });
 tile(T.IN_TOP, (p) => {
   p.rect(0, 0, S, S, C.trunk);

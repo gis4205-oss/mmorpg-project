@@ -16,6 +16,8 @@ import {
   formatGameTime,
   isMapId,
   itemById,
+  emptyHouseStyle,
+  houseStyleById,
   mapInfo,
   tileCenter,
   type AdminActionKind,
@@ -1005,6 +1007,11 @@ export function characterMore(
     collection: Object.keys(eco.collection?.found ?? {}).length,
     wardrobe: eco.wardrobe?.length ?? 0,
     farmLevel: eco.farmLevel,
+    house: (() => {
+      const h = eco.house ?? emptyHouseStyle();
+      const name = (id: string) => houseStyleById(id)?.name ?? id;
+      return { wall: name(h.wall), floor: name(h.floor), owned: h.owned.length };
+    })(),
     contributions: [...mine].map(([projectId, amount]) => ({ projectId, amount })),
   };
 }

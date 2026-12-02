@@ -21,6 +21,7 @@ export * from './mail.ts';
 export * from './merchant.ts';
 export * from './gm.ts';
 export * from './outfit.ts';
+export * from './houseStyle.ts';
 export * from './spawns.ts';
 export * from './rarity.ts';
 export * from './itemSources.ts';

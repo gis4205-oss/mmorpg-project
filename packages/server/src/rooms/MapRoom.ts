@@ -272,6 +272,12 @@ import {
   type OutfitWearMessage,
   type WardrobeMessage,
   cleanWardrobe,
+  applyHouseStyle,
+  emptyHouseStyle,
+  houseStyleById,
+  type HouseStyle,
+  type HouseStyleBuyMessage,
+  type HouseStyleMessage,
   type CollectionMessage,
   COLLECTIBLES,
   claimMilestones,
@@ -443,6 +449,9 @@ export const MapState = schema(
     ownerName: t.string(),
     /** 농장 확장 단계 (새로 갈 수 있는 땅) */
     farmLevel: t.uint8(),
+    /** 집 안 벽지·바닥 (house만, houseStyle.ts의 id. 빈 문자열이면 처음 것) */
+    wall: t.string(),
+    floor: t.string(),
     /** 꾸미기·보관 상자 (town은 비어 있음). 키 "x,y" */
     decor: t.map(Decor),
     /** 함께 채집물 (채집 맵만). 키 = id */
@@ -634,6 +643,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     private stopClock: (() => void) | null = null;
     private stopUnlock: (() => void) | null = null;
     private stopFarm: (() => void) | null = null;
+    private stopStyle: (() => void) | null = null;
     // 거래: sessionId → 거래 (양쪽 모두 같은 객체), 신청 "보낸>받는" → 만료 시각
     private trades = new Map<string, Trade>();
     private invites = new Map<string, number>();
@@ -684,6 +694,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         this.farmReady = this.loadFarm(options.owner);
         // 잡화점에서 농장을 넓히면 바로 새 땅
         this.stopFarm = ctx.farms.onLevel(options.owner, (level) => (this.state.farmLevel = level));
+        // 잡화점에서 벽지·바닥을 바꾸면 열려 있는 집 안도 바로
+        if (mapId === 'house')
+          this.stopStyle = ctx.farms.onStyle(options.owner, (style) => this.setHouseStyle(style));
       }
 
       // 개발 명령으로 시계가 바뀌면 모두에게 알리고 날짜·날씨를 바로 다시 계산
@@ -796,6 +809,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (sim) this.sendCollection(sim);
       });
       this.onLive(MESSAGE.outfitBuy, (client, msg: unknown) => this.handleOutfitBuy(client, msg));
+      this.onLive(MESSAGE.houseStyle, (client, msg: unknown) => this.handleHouseStyle(client, msg));
       this.onLive(MESSAGE.outfitWear, (client, msg: unknown) => this.handleOutfitWear(client, msg));
       this.onLive(MESSAGE.sell, (client, msg: unknown) => this.handleSell(client, msg, 'sell'));
       this.onLive(MESSAGE.ship, (client, msg: unknown) => this.handleSell(client, msg, 'ship'));
@@ -1106,6 +1120,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.stopClock?.();
       this.stopUnlock?.();
       this.stopFarm?.();
+      this.stopStyle?.();
       await this.saveAll();
     }
 
@@ -1195,6 +1210,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (ownerChar) {
         const eco = await ctx.store.loadEconomy(ownerChar.id);
         this.state.farmLevel = eco.farmLevel;
+        if (mapId === 'house') this.setHouseStyle(eco.house ?? emptyHouseStyle());
         const here = mapId === 'house' ? 'house' : 'farm';
         for (const d of eco.decor) if (decorMapOf(d) === here) this.decor.set(decorKey(d), d);
         this.syncDecor();
@@ -1859,6 +1875,54 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.notice(
         client,
         `${item.name}을(를) 샀어요. 옷장(O)에서 입어 보세요. (-${item.price}G)`,
+        'info',
+      );
+    }
+
+    // ── 집 고치기 (houseStyle.ts, docs/GAME_DATA.md 10장) ──
+
+    private setHouseStyle(style: HouseStyle) {
+      this.state.wall = style.wall;
+      this.state.floor = style.floor;
+    }
+
+    private houseStyleOf(sim: Sim): HouseStyleMessage {
+      const h = sim.eco.house ?? emptyHouseStyle();
+      return { owned: [...h.owned], wall: h.wall, floor: h.floor };
+    }
+
+    /** 내용 없이 오면 상태만, id가 오면 잡화점에서 사기·바꾸기 */
+    private handleHouseStyle(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      if (!sim) return;
+      const m = (msg ?? {}) as Partial<HouseStyleBuyMessage>;
+      if (m.id === undefined) {
+        client.send(MESSAGE.houseStyle, this.houseStyleOf(sim) satisfies HouseStyleMessage);
+        return;
+      }
+      if (!isReq(m.req) || typeof m.id !== 'string') return;
+      if (this.seen(sim, m.req)) return;
+      if (!this.near(client, 'npc_shop'))
+        return this.notice(client, '잡화점 주인 가까이에서 할 수 있어요.', 'error');
+      const res = applyHouseStyle(sim.eco.house ?? emptyHouseStyle(), m.id, sim.eco.gold);
+      if (!res.ok) return this.notice(client, res.error, 'error');
+      sim.eco.house = res.style;
+      sim.eco.gold -= res.cost;
+      void this.queueEconomySave(
+        sim,
+        res.cost > 0
+          ? [{ reason: 'house', delta: -res.cost, balance: sim.eco.gold, detail: m.id }]
+          : [],
+      );
+      if (res.cost > 0) this.sendUpdate(sim, { gold: true });
+      client.send(MESSAGE.houseStyle, this.houseStyleOf(sim) satisfies HouseStyleMessage);
+      ctx.farms.setStyle(sim.accountId, res.style);
+      const name = houseStyleById(m.id)!.name;
+      this.notice(
+        client,
+        res.cost > 0
+          ? `${name}을(를) 샀어요. 집에 가 보세요! (-${res.cost.toLocaleString('ko-KR')}G)`
+          : `집을 ${name}(으)로 바꿨어요.`,
         'info',
       );
     }

@@ -1,3 +1,5 @@
+import type { HouseStyle } from '@mmo/shared';
+
 /**
  * 열려 있는 농장 룸에 알리기 (서버 1대 기준).
  * 잡화점(마을)에서 농장을 넓히면, 그 사람의 농장 룸이 열려 있을 때 바로 새 땅을 보여 주려고.
@@ -18,5 +20,22 @@ export class FarmEvents {
 
   setLevel(owner: string, level: number) {
     for (const fn of this.listeners.get(owner) ?? []) fn(level);
+  }
+
+  private styleListeners = new Map<string, Set<(style: HouseStyle) => void>>();
+
+  /** 집 주인(계정)이 잡화점에서 벽지·바닥을 바꾸면 fn (열려 있는 집 룸이 바로 다시 그리게) */
+  onStyle(owner: string, fn: (style: HouseStyle) => void): () => void {
+    let set = this.styleListeners.get(owner);
+    if (!set) this.styleListeners.set(owner, (set = new Set()));
+    set.add(fn);
+    return () => {
+      set.delete(fn);
+      if (set.size === 0) this.styleListeners.delete(owner);
+    };
+  }
+
+  setStyle(owner: string, style: HouseStyle) {
+    for (const fn of this.styleListeners.get(owner) ?? []) fn(style);
   }
 }

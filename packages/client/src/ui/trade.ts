@@ -29,6 +29,10 @@ import {
   type Season,
   outfitStock,
   gradeOf,
+  HOUSE_STYLES,
+  ownsStyle,
+  type HouseStyleDef,
+  type HouseStyleMessage,
 } from '@mmo/shared';
 import { itemIcon, type InventoryUI } from './inventory.ts';
 import { outfitIcon } from '../art/outfitIcons.ts';
@@ -38,11 +42,12 @@ import { registerPanel } from './panelStack.ts';
 export type TradeMode = 'shop' | 'bin' | 'merchant';
 
 /** 잡화점 분류 */
-type ShopTab = 'all' | 'buy' | 'furniture' | 'outfit' | 'upgrade' | 'bag' | 'sell';
+type ShopTab = 'all' | 'buy' | 'furniture' | 'house' | 'outfit' | 'upgrade' | 'bag' | 'sell';
 const SHOP_TABS: readonly Tab<ShopTab>[] = [
   { id: 'all', label: '전체' },
   { id: 'buy', label: '씨앗·도구' },
   { id: 'furniture', label: '가구' },
+  { id: 'house', label: '집 고치기' },
   { id: 'outfit', label: '옷' },
   { id: 'upgrade', label: '업그레이드' },
   { id: 'bag', label: '가방' },
@@ -69,6 +74,8 @@ export interface TradeActions {
   bagQuest(itemId: string): void;
   /** 옷 사기 (옷장으로) */
   buyOutfit(itemId: string): void;
+  /** 벽지·바닥 사기(안 가진 것) 또는 바꾸기(가진 것) */
+  houseStyle(id: string): void;
 }
 
 export class TradePanel {
@@ -87,6 +94,8 @@ export class TradePanel {
     private skills: () => SkillXp | null = () => null,
     /** 옷장에 있는 옷 id */
     private wardrobe: () => readonly string[] = () => [],
+    /** 집 고치기 상태 (아직 못 받았으면 null) */
+    private house: () => HouseStyleMessage | null = () => null,
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel';
@@ -128,6 +137,28 @@ export class TradePanel {
       // 아이템 아이콘 자리에 옷 모양 그림
       el.querySelector('.item-icon')?.replaceWith(outfitIcon(o));
       r.append(el);
+    }
+  }
+
+  /** 집 고치기: 벽지·바닥 (산 것은 언제든 무료로 바꿈) */
+  private renderHouse(r: HTMLElement) {
+    const h = this.house();
+    r.append(section('집 고치기 (내 집 안 벽지·바닥, 산 것은 언제든 다시 바꿀 수 있어요)'));
+    if (!h) return r.append(empty('불러오는 중이에요.'));
+    for (const part of ['wall', 'floor'] as const) {
+      for (const s of HOUSE_STYLES.filter((x) => x.part === part)) {
+        const using = h[part] === s.id;
+        const have = ownsStyle(h, s.id);
+        const el = row(s.id, s.name, s.price ? `${s.price.toLocaleString()}G` : '처음부터', [
+          using
+            ? button('쓰는 중', () => {}, true)
+            : have
+              ? button('바꾸기', () => this.actions.houseStyle(s.id))
+              : button('사기', () => this.actions.houseStyle(s.id), this.inv.gold < s.price),
+        ]);
+        el.querySelector('.item-icon')?.replaceWith(styleIcon(s));
+        r.append(el);
+      }
     }
   }
 
@@ -299,6 +330,7 @@ export class TradePanel {
           r.append(this.buyRow(item, item.buyPrice ?? 0, `${item.buyPrice ?? 0}G`, false));
         r.append(empty('작업대에서 협탁·화분 선반·무쇠 난로·어항을 만들 수 있어요.'));
       }
+      if (show('house')) this.renderHouse(r);
       if (show('outfit')) this.renderOutfits(r);
       if (show('upgrade')) this.renderUpgrades(r);
       if (show('bag')) this.renderBag(r);
@@ -340,6 +372,18 @@ export class TradePanel {
       if (total > 0) r.append(empty(`내일 아침 받을 골드: ${total}G`));
     }
   }
+}
+
+/** 벽지·바닥 그림 한 칸 (tiles.png, 8열 × 7행) */
+function styleIcon(s: HouseStyleDef): HTMLElement {
+  const el = document.createElement('div');
+  el.className = 'item-icon';
+  const frame = s.tiles[0]! - 1;
+  const size = 32;
+  el.style.backgroundImage = 'url(assets/tiles.png)';
+  el.style.backgroundSize = `${8 * size}px ${7 * size}px`;
+  el.style.backgroundPosition = `-${(frame % 8) * size}px -${Math.floor(frame / 8) * size}px`;
+  return el;
 }
 
 const costText = (gold: number, items: { itemId: string; quantity: number }[]) =>

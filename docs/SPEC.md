@@ -361,7 +361,7 @@ ServerState (key, value(Json))                   ← 서버 전체 값 (운영�
 | S→C  | `gmReply`                                            | 운영자 명령 결과 (여러 줄, 채팅창에)                 |
 | S→C  | `adminMove`                                          | 운영자가 다른 맵으로 옮김 (그 맵으로 이동)           |
 
-프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 46, 기능이 바뀔 때마다 올림). 위 표는 처음 설계한 메시지만 담고 있고, 전체 목록은 `packages/shared/src/messages.ts`. 운영자 명령은 따로 메시지가 없고 `chat`에 `/명령`으로 보냅니다.
+프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 47, 기능이 바뀔 때마다 올림). 위 표는 처음 설계한 메시지만 담고 있고, 전체 목록은 `packages/shared/src/messages.ts`. 운영자 명령은 따로 메시지가 없고 `chat`에 `/명령`으로 보냅니다.
 
 ---
 
