@@ -89,6 +89,17 @@
   height: 32px;
 }
 
+/* 가구 밀기: 버튼 묶음 왼쪽 위에 떠 있음 (내 가구를 바라볼 때만) */
+.touch-push {
+  position: absolute;
+  right: calc(100% + 8px);
+  top: 0;
+}
+
+.touch-push[hidden] {
+  display: none;
+}
+
 .touch-more {
   position: absolute;
   right: 0;

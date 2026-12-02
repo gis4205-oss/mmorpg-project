@@ -180,6 +180,9 @@ describe('집 안 꾸미기', () => {
     g.room.send(MESSAGE.decorTurn, { x: 6, y: 6 });
     await wait();
     expect(g.notices.at(-1)).toContain('내 집에서만');
+    g.room.send(MESSAGE.decorPush, { x: 6, y: 6, dir: 'left' });
+    await wait();
+    expect(g.notices.at(-1)).toContain('내 집에서만 옮길');
     await g.room.leave();
   });
 
@@ -236,6 +239,62 @@ describe('집 안 꾸미기', () => {
     const saved = await t.store.loadEconomy(u.character.id);
     const rot = (k: string) => saved.decor.find((d) => d.kind === k)?.rot ?? 0;
     expect([rot('table'), rot('chair'), rot('bed')]).toEqual([1, 2, 0]);
+  });
+
+  it('가구 밀기: 바라보는 쪽으로 한 칸, 막히면 그대로, 방향은 따라감, 저장', async () => {
+    const u = await t.makeUser('hs6', { map: 'house', ...tileCenter({ tileX: 5, tileY: 6 }) });
+    let inv = emptyInventory();
+    for (const [id, q] of [
+      ['sofa', 1],
+      ['chair', 1],
+    ] as const)
+      inv = addItem(inv, id, q).inventory;
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory: inv,
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: [],
+        bag: emptyBag(),
+      },
+      [],
+    );
+    const s = await join(u.token, 'house', u.account.id);
+    const push = async (x: number, y: number, dir: string) => {
+      s.room.send(MESSAGE.decorPush, { x, y, dir });
+      await wait();
+    };
+    // 소파 (6,6)~(7,6)을 오른쪽 칸 (7,6)을 잡고 오른쪽으로 → (7,6)~(8,6)
+    await tool(s, 'sofa', 6, 6);
+    s.room.send(MESSAGE.decorTurn, { x: 6, y: 6 }); // 세로로 돌린 채 밀어도 방향은 그대로
+    await wait();
+    await push(6, 7, 'right');
+    expect(state(s).decor.has('6,6')).toBe(false);
+    expect(state(s).decor.get('7,6')?.kind).toBe('sofa');
+    expect(state(s).decor.get('7,6')?.rot).toBe(1);
+    // 앞에 의자가 있으면 못 밈
+    await tool(s, 'chair', 6, 6);
+    await push(7, 6, 'left');
+    expect(s.notices.at(-1)).toContain('더 밀 수 없어요');
+    expect(state(s).decor.get('7,6')?.kind).toBe('sofa');
+    // 위로 계속 밀면 벽(천장 쪽 벽지 줄) 앞에서 멈춤
+    await push(7, 6, 'up');
+    await push(7, 6, 'up');
+    await push(7, 6, 'up');
+    await push(7, 6, 'up');
+    const top = [...state(s).decor.values()].find((d) => d.kind === 'sofa')!;
+    expect(top.y).toBeGreaterThanOrEqual(3);
+    expect(s.notices.at(-1)).toContain('더 밀 수 없어요');
+    await s.room.leave();
+    await wait(300);
+    const saved = await t.store.loadEconomy(u.character.id);
+    const sofa = saved.decor.find((d) => d.kind === 'sofa')!;
+    expect([sofa.x, sofa.y, sofa.rot]).toEqual([7, top.y, 1]);
   });
 
   it('벽에 거는 것은 벽지 칸에만 (바닥·창문은 안 됨), 낫으로 거둠', async () => {
