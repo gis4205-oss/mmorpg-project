@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { Callbacks, type Room } from '@colyseus/sdk';
 import {
   CLOSE_CODE,
+  type ResidentChoiceMessage,
   type SmeltMessage,
   type SmeltingMessage,
   GRADE_COLOR,
@@ -145,6 +146,7 @@ import { audio, type SfxName } from '../audio/engine.ts';
 import { floatText } from '../world/effects.ts';
 import type { LightSource } from '../world/ambience.ts';
 import { setEscFallback } from '../ui/panelStack.ts';
+import { ResidentChatPanel } from '../ui/residentChat.ts';
 
 export interface WorldData {
   map: MapId;
@@ -332,6 +334,7 @@ export class WorldScene extends Phaser.Scene {
     hint: Phaser.GameObjects.Text;
   }[] = [];
   private target!: Phaser.GameObjects.Rectangle;
+  private residentChat!: ResidentChatPanel;
   private lastToolAt = 0;
   /** 쿨다운이 끝나기 직전에 누른 사용 버튼 (끝나면 한 번 실행) */
   private queuedAct: Phaser.Time.TimerEvent | null = null;
@@ -815,9 +818,10 @@ export class WorldScene extends Phaser.Scene {
     });
     room.onMessage(MESSAGE.projects, (m: ProjectsMessage) => this.onProjects(m));
     room.onMessage(MESSAGE.requests, (m: RequestsMessage) => this.board.setRequests(m));
-    room.onMessage(MESSAGE.residentTalk, (m: ResidentTalkMessage) =>
-      this.spawnView.say(m.id, m.text),
-    );
+    room.onMessage(MESSAGE.residentTalk, (m: ResidentTalkMessage) => {
+      this.spawnView.say(m.id, m.text);
+      if (m.chat) this.residentChat.open(m.text, m.chat);
+    });
     room.onMessage(MESSAGE.residents, (m: ResidentsMessage) => this.collection.setResidents(m));
     // 마을 축제: HUD 남은 시간, 광장 장식(마을에서만), 게시판 축제 탭
     room.onMessage(MESSAGE.festival, (m: FestivalMessage) => {
@@ -944,6 +948,14 @@ export class WorldScene extends Phaser.Scene {
       () => this.room?.state.day ?? 0,
     );
     this.skills = new SkillsPanel();
+    this.residentChat = new ResidentChatPanel((residentId, heart, choice) =>
+      this.room?.send(MESSAGE.residentChoice, {
+        residentId,
+        heart,
+        choice,
+      } satisfies ResidentChoiceMessage),
+    );
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.residentChat.destroy());
     this.feedback = new FeedbackUI(
       (kind, text, client) =>
         this.room?.send(MESSAGE.feedback, {

@@ -331,7 +331,12 @@ export class PrismaStore implements Store {
                 residents: Object.fromEntries(
                   Object.entries(e.residents).map(([k, v]) => [
                     k,
-                    { points: v.points, talkDay: v.talkDay, gifted: v.gifted },
+                    {
+                      points: v.points,
+                      talkDay: v.talkDay,
+                      gifted: v.gifted,
+                      ...(v.chats?.length ? { chats: v.chats } : {}),
+                    },
                   ]),
                 ),
               }

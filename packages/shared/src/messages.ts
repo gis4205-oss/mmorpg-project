@@ -111,6 +111,8 @@ export const MESSAGE = {
   residents: 'residents',
   /** S→C: 주민이 한 말 (말풍선) ResidentTalkMessage */
   residentTalk: 'residentTalk',
+  /** C→S: 고르기 대화에서 대답 고르기 (ResidentChoiceMessage) */
+  residentChoice: 'residentChoice',
 
   // ── 주민 부탁 (requests.ts, docs/GAME_DATA.md 18장) ──
   /** 양방향: C→S 오늘의 부탁 요청(내용 없음), S→C RequestsMessage */
@@ -454,6 +456,15 @@ export interface ResidentTalkMessage {
   /** spawn id (말풍선 위치) */
   id: string;
   text: string;
+  /** 하트 2·4 고르기 대화: 질문은 text, 대답 중 하나를 골라 residentChoice로 */
+  chat?: { residentId: string; heart: number; options: string[] };
+}
+
+export interface ResidentChoiceMessage {
+  residentId: string;
+  heart: number;
+  /** options 번호 */
+  choice: number;
 }
 
 /** 오늘의 부탁 (게임 날짜, 3개와 들어줬는지) */

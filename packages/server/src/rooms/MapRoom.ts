@@ -230,7 +230,6 @@ import {
   giftDue,
   residentById,
   residentHearts,
-  residentLine,
   residentOfKind,
   type RequestTurnInMessage,
   REQUEST_BONUS_GOLD,
@@ -244,6 +243,10 @@ import {
   crittersOn,
   feed,
   wanderStep,
+  pendingChat,
+  residentLineFor,
+  SKILL_OF,
+  SKILL_TITLES,
   startSmelt,
   smeltWaiting,
   collectSmelts,
@@ -281,6 +284,9 @@ import {
   type CatchParams,
   type CraftMessage,
   type SmeltMessage,
+  type ResidentChoiceMessage,
+  type TalkContext,
+  type RequestKind,
   type SmeltingMessage,
   type EatMessage,
   type ExpandMessage,
@@ -860,6 +866,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onLive(MESSAGE.fishResult, (client, msg: unknown) => this.handleFishResult(client, msg));
       this.onLive(MESSAGE.craft, (client, msg: unknown) => this.handleCraft(client, msg));
       this.onLive(MESSAGE.smelt, (client, msg: unknown) => this.handleSmelt(client, msg));
+      this.onLive(MESSAGE.residentChoice, (client, msg: unknown) =>
+        this.handleResidentChoice(client, msg),
+      );
       this.onLive(MESSAGE.smelting, (client) => {
         const sim = this.sims.get(client.sessionId);
         if (sim) this.sendSmelting(sim);
@@ -3646,23 +3655,81 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.sendResidents(sim);
     }
 
+    /** 주민이 오늘 이야기할 거리 (residentTalk.ts) */
+    private talkContext(sim: Sim, kind: RequestKind, day: number): TalkContext {
+      const p = sim.eco.requests;
+      const helpedToday = !!p && p.day === day && p.done.some((i) => p.list[i]?.kind === kind);
+      return {
+        helpedToday,
+        festivalActive: !!ctx.festival.active(),
+        projectName: ctx.board.active()?.name,
+        sameField: titleOf(sim.eco.skills) === SKILL_TITLES[SKILL_OF[kind]],
+      };
+    }
+
+    /** 고르기 대화 대답: 친밀도 +15(마음에 드는 대답) 또는 +5, 주민이 대답에 맞는 말 */
+    private handleResidentChoice(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const m = (msg ?? {}) as Partial<ResidentChoiceMessage>;
+      if (!sim || typeof m.residentId !== 'string' || typeof m.heart !== 'number') return;
+      if (typeof m.choice !== 'number' || !Number.isInteger(m.choice)) return;
+      const def = residentById(m.residentId);
+      if (!def) return;
+      const bonds = (sim.eco.residents ??= {});
+      const pending = pendingChat(def.id, bonds[def.id]);
+      // 지금 열린 대화(가장 낮은 하트)만, 한 번만
+      if (!pending || pending.heart !== m.heart) return;
+      const option = pending.chat.options[m.choice];
+      if (!option) return;
+      const bond = bonds[def.id]!;
+      bonds[def.id] = { ...bond, chats: [...(bond.chats ?? []), pending.heart] };
+      this.addResidentPoints(sim, def.id, option.points);
+      sim.ecoDirty = true;
+      void this.queueEconomySave(sim, []);
+      let spawnId = '';
+      this.state.spawns.forEach((s, sid) => {
+        if (s.kind === 'resident' && s.item === def.id) spawnId = sid;
+      });
+      if (spawnId)
+        client.send(MESSAGE.residentTalk, {
+          id: spawnId,
+          text: `${def.name}: ${option.reply}`,
+        } satisfies ResidentTalkMessage);
+      this.sendResidents(sim);
+    }
+
     /** 주민에게 말 걸기: 그날의 말 + 하루 한 번 친밀도, 하트가 올랐으면 선물 */
     private talkResident(sim: Sim, id: string, spawn: Spawn) {
       const def = residentById(spawn.item);
       if (!def) return;
       const day = requestDay(Date.now());
       const bonds = (sim.eco.residents ??= {});
-      const line = residentLine(
-        def,
-        bonds[def.id],
-        day,
-        clock.time().season,
-        this.state.weather as Weather,
-      );
-      sim.client.send(MESSAGE.residentTalk, {
-        id,
-        text: `${def.name}: ${line}`,
-      } satisfies ResidentTalkMessage);
+      // 하트 2·4 고르기 대화가 남았으면 그것부터 (한 번씩), 아니면 그날의 말
+      const pending = pendingChat(def.id, bonds[def.id]);
+      if (pending) {
+        sim.client.send(MESSAGE.residentTalk, {
+          id,
+          text: `${def.name}: ${pending.chat.question}`,
+          chat: {
+            residentId: def.id,
+            heart: pending.heart,
+            options: pending.chat.options.map((o) => o.text),
+          },
+        } satisfies ResidentTalkMessage);
+      } else {
+        const line = residentLineFor(
+          def,
+          bonds[def.id],
+          day,
+          clock.time().season,
+          this.state.weather as Weather,
+          this.talkContext(sim, def.requestKind, day),
+        );
+        sim.client.send(MESSAGE.residentTalk, {
+          id,
+          text: `${def.name}: ${line}`,
+        } satisfies ResidentTalkMessage);
+      }
       if ((bonds[def.id]?.talkDay ?? -1) !== day) {
         this.addResidentPoints(sim, def.id, TALK_POINTS);
         bonds[def.id] = { ...bonds[def.id]!, talkDay: day };

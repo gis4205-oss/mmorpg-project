@@ -5,6 +5,8 @@ import {
   MESSAGE,
   RESIDENTS,
   RESIDENT_SCHEDULES,
+  RESIDENT_CHATS,
+  CHAT_BEST_POINTS,
   WANDER_RADIUS,
   nearestSpot,
   spawnSpots,
@@ -124,6 +126,70 @@ describe('주민과 친해지기', () => {
     await vi.waitFor(async () => {
       const eco = await t.store.loadEconomy(u.character.id);
       expect(eco.residents?.[solip.id]?.gifted).toBe(1);
+    });
+  });
+
+  it('하트 2 고르기 대화: 대답을 고르면 친밀도(+15 또는 +5)와 그 대답에 맞는 말, 한 번만', async () => {
+    const u = await t.makeUser('rs-chat');
+    const day = requestDay(Date.now());
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory: emptyInventory(),
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: [],
+        bag: emptyBag(),
+        // 하트 2, 선물은 다 받았고 오늘 이미 말을 걸었음 (친밀도는 대답으로만 오름)
+        residents: { bori: { points: 200, talkDay: day, gifted: 2 } },
+      },
+      [],
+    );
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const room: Room = await sdk.joinOrCreate('town', {});
+    const talk: ResidentTalkMessage[] = [];
+    let bonds: ResidentsMessage | null = null;
+    room.onMessage('*', () => {});
+    room.onMessage(MESSAGE.residentTalk, (m: ResidentTalkMessage) => talk.push(m));
+    room.onMessage(MESSAGE.residents, (m: ResidentsMessage) => (bonds = m));
+    const server = t.colyseus.getRoomById(room.roomId) as unknown as { state: MapState };
+    let boriId = '';
+    server.state.spawns.forEach((sp, id) => {
+      if (sp.kind === 'resident' && sp.item === 'bori') {
+        boriId = id;
+        sp.x = town.spawn.tileX;
+        sp.y = town.spawn.tileY - 1;
+      }
+    });
+    room.send(MESSAGE.spawnHit, { id: boriId, slot: 0 });
+    await vi.waitFor(() => expect(talk[0]?.chat?.heart).toBe(2));
+    const chat = RESIDENT_CHATS.bori![2]!;
+    expect(talk[0]!.text).toContain(chat.question);
+    expect(talk[0]!.chat!.options).toEqual(chat.options.map((o) => o.text));
+
+    // 다른 하트·없는 대답은 무시, 맞는 대답은 한 번만
+    room.send(MESSAGE.residentChoice, { residentId: 'bori', heart: 4, choice: 0 });
+    room.send(MESSAGE.residentChoice, { residentId: 'bori', heart: 2, choice: 7 });
+    room.send(MESSAGE.residentChoice, { residentId: 'bori', heart: 2, choice: 0 });
+    room.send(MESSAGE.residentChoice, { residentId: 'bori', heart: 2, choice: 1 });
+    await vi.waitFor(() => expect(talk.at(-1)?.text).toContain(chat.options[0]!.reply));
+    await new Promise((r) => setTimeout(r, 200));
+    expect(talk).toHaveLength(2);
+    expect(bonds!.bonds.bori?.points).toBe(200 + CHAT_BEST_POINTS);
+
+    // 다시 말을 걸면 평소 말 (대화는 끝남)
+    room.send(MESSAGE.spawnHit, { id: boriId, slot: 0 });
+    await vi.waitFor(() => expect(talk).toHaveLength(3));
+    expect(talk[2]!.chat).toBeUndefined();
+    await room.leave();
+    await vi.waitFor(async () => {
+      const eco = await t.store.loadEconomy(u.character.id);
+      expect(eco.residents?.bori?.chats).toEqual([2]);
     });
   });
 
