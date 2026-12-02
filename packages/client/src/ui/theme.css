@@ -287,3 +287,21 @@
 :root body.touch select {
   font-size: 16px;
 }
+
+/* ── 글자 크게 (소리 창, ui/textSize.ts): 창·채팅·대화를 통째로 1.15배 ── */
+:root body.text-large .trade-panel,
+:root body.text-large .friends-panel,
+:root body.text-large .feedback-panel,
+:root body.text-large .xchg-panel,
+:root body.text-large .xchg-invite,
+:root body.text-large .player-menu,
+:root body.text-large .sound-panel,
+:root body.text-large .pw-panel,
+:root body.text-large .rchat,
+:root body.text-large .chat-root,
+:root body.text-large .inv-bag {
+  zoom: 1.15;
+  /* 확대한 뒤에도 화면 폭 안에 (좁은 휴대폰) */
+  max-width: calc((100vw - 24px) / 1.15);
+  box-sizing: border-box;
+}

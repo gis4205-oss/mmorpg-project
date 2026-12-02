@@ -11,7 +11,7 @@ import {
   type GiantDef,
   type MapId,
 } from '@mmo/shared';
-import { WORLD_FONT, WORLD_STROKE, WORLD_TEXT, textResolution } from './worldText.ts';
+import { WORLD_FONT, WORLD_STROKE, worldTextSize, textResolution } from './worldText.ts';
 
 /** 서버 상태 (MapRoom의 Spawn) */
 export interface SpawnState {
@@ -115,7 +115,7 @@ export class SpawnView {
       const label = this.scene.add
         .text(cx, cy - 10, def?.name ?? '', {
           fontFamily: WORLD_FONT,
-          fontSize: WORLD_TEXT.name,
+          fontSize: worldTextSize('name'),
           fontStyle: 'bold',
           color: '#c8f0a0',
           stroke: '#1b2430',
@@ -240,7 +240,7 @@ export class SpawnView {
     const t = this.scene.add
       .text(it.img.x, it.img.y - 28, text, {
         fontFamily: WORLD_FONT,
-        fontSize: WORLD_TEXT.small,
+        fontSize: worldTextSize('small'),
         color: '#2b2233',
         backgroundColor: '#fffaf0',
         padding: { x: 3, y: 2 },
