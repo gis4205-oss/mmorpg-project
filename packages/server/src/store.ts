@@ -315,7 +315,7 @@ export interface Store {
   saveHouseGuest(
     ownerId: string,
     guestId: string,
-    change: { liked?: boolean; note?: string },
+    change: { liked?: boolean; note?: string; reply?: string },
   ): Promise<GuestbookEntry>;
   /** 주인이 한 줄 지우기 */
   deleteHouseGuest(ownerId: string, guestId: string): Promise<void>;
@@ -746,7 +746,7 @@ export class MemoryStore implements Store {
     await this.saveEconomy(economy.characterId, economy.economy, economy.logs);
   }
 
-  houseGuests = new Map<string, { liked: boolean; note: string; at: number }>();
+  houseGuests = new Map<string, { liked: boolean; note: string; reply: string; at: number }>();
 
   async listHouseGuests(ownerId: string): Promise<GuestbookEntry[]> {
     const out: GuestbookEntry[] = [];
@@ -761,10 +761,10 @@ export class MemoryStore implements Store {
   async saveHouseGuest(
     ownerId: string,
     guestId: string,
-    change: { liked?: boolean; note?: string },
+    change: { liked?: boolean; note?: string; reply?: string },
   ) {
     const key = `${ownerId}→${guestId}`;
-    const prev = this.houseGuests.get(key) ?? { liked: false, note: '', at: 0 };
+    const prev = this.houseGuests.get(key) ?? { liked: false, note: '', reply: '', at: 0 };
     const next = { ...prev, ...change, at: Math.max(Date.now(), prev.at + 1) };
     this.houseGuests.set(key, next);
     return { characterId: guestId, name: this.characters.get(guestId)?.name ?? '?', ...next };

@@ -10,6 +10,7 @@ import {
   isWallDecor,
   type SleepMessage,
   type DecorTurnMessage,
+  type GuestReplyMessage,
   type DecorPushMessage,
   canTurn,
   decorLayerAt,
@@ -907,6 +908,11 @@ export class WorldScene extends Phaser.Scene {
             like: (liked) => this.room?.send(MESSAGE.guestLike, { liked }),
             note: (text) => this.room?.send(MESSAGE.guestNote, { text }),
             erase: (characterId) => this.room?.send(MESSAGE.guestErase, { characterId }),
+            reply: (characterId, text) =>
+              this.room?.send(MESSAGE.guestReply, {
+                characterId,
+                text,
+              } satisfies GuestReplyMessage),
           })
         : null;
     this.chest = new ChestPanel(this.inv, (x, y, dir, slot) =>

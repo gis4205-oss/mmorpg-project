@@ -78,6 +78,39 @@ describe('집 방명록', () => {
     await o.room.leave();
   });
 
+  it('주인은 한마디에 답글, 손님에게 알림. 손님이 한마디를 고치면 답글은 지워짐', async () => {
+    const owner = await t.makeUser('gb5', at);
+    const guest = await t.makeUser('gb6', at);
+    await t.store.addFriend(owner.character.id, guest.character.id);
+    // 손님 한마디는 미리 저장 (쓰기 간격 제한을 피함)
+    await t.store.saveHouseGuest(owner.character.id, guest.character.id, { note: '안녕하세요' });
+    const o = await join(owner.token, owner.account.id);
+    const g = await join(guest.token, owner.account.id);
+    // 손님은 답글을 못 달고, 한마디가 없는 줄에는 주인도 못 닮
+    g.room.send(MESSAGE.guestReply, { characterId: guest.character.id, text: '나도' });
+    await wait();
+    expect(g.notices.at(-1)).toContain('내 집 방명록에만');
+    o.room.send(MESSAGE.guestReply, { characterId: owner.character.id, text: '누구?' });
+    await wait();
+    expect(o.notices.at(-1)).toContain('한마디가 있는');
+
+    o.room.send(MESSAGE.guestReply, {
+      characterId: guest.character.id,
+      text: '  와 줘서   고마워요! ',
+    });
+    await wait();
+    expect(o.book?.entries[0]).toMatchObject({ note: '안녕하세요', reply: '와 줘서 고마워요!' });
+    expect(g.book?.entries[0]?.reply).toBe('와 줘서 고마워요!');
+    expect(g.notices.at(-1)).toContain('답글');
+
+    // 손님이 한마디를 고치면 예전 답글은 지움
+    g.room.send(MESSAGE.guestNote, { text: '또 놀러 올게요' });
+    await wait();
+    expect(o.book?.entries[0]).toMatchObject({ note: '또 놀러 올게요', reply: '' });
+    await g.room.leave();
+    await o.room.leave();
+  });
+
   it('나를 친구로 추가하지 않은 사람의 집에는 못 들어감', async () => {
     const owner = await t.makeUser('gb3', at);
     const stranger = await t.makeUser('gb4', at);

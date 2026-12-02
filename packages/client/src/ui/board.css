@@ -227,3 +227,13 @@
 .guestbook-form {
   margin-bottom: 6px;
 }
+
+/* 주인 답글: 들여 쓰고 흐린 색 */
+.guestbook-reply {
+  margin-left: 10px;
+  color: #6a5a48;
+}
+
+.guestbook-reply-form {
+  margin: 4px 0 0 10px;
+}

@@ -424,6 +424,7 @@ export class PrismaStore implements Store {
       name: r.guest.name,
       liked: r.liked,
       note: r.note,
+      reply: r.reply,
       at: r.updatedAt.getTime(),
     }));
   }
@@ -431,7 +432,7 @@ export class PrismaStore implements Store {
   async saveHouseGuest(
     ownerId: string,
     guestId: string,
-    change: { liked?: boolean; note?: string },
+    change: { liked?: boolean; note?: string; reply?: string },
   ) {
     const r = await this.db.houseGuest.upsert({
       where: { ownerId_guestId: { ownerId, guestId } },
@@ -444,6 +445,7 @@ export class PrismaStore implements Store {
       name: r.guest.name,
       liked: r.liked,
       note: r.note,
+      reply: r.reply,
       at: r.updatedAt.getTime(),
     };
   }
