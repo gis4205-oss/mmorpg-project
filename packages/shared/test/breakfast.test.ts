@@ -7,6 +7,8 @@ import {
   isBreakfast,
   isBreakfastTime,
   isDish,
+  MORNING_NOTICE,
+  wantsMorningNotice,
 } from '../src/index.ts';
 
 describe('든든한 아침', () => {
@@ -25,6 +27,13 @@ describe('든든한 아침', () => {
     expect(isBreakfast({ hour: 7, itemId: 'baked_potato', eaten: false })).toBe(true);
     expect(isBreakfast({ hour: 7, itemId: 'baked_potato', eaten: true })).toBe(false);
     expect(isBreakfast({ hour: 12, itemId: 'baked_potato', eaten: false })).toBe(false);
+  });
+
+  it('아침 알림: 아침 시간이고 아직 안 먹었을 때만', () => {
+    expect(wantsMorningNotice(6, false)).toBe(true);
+    expect(wantsMorningNotice(9, true)).toBe(false);
+    expect(wantsMorningNotice(14, false)).toBe(false);
+    expect(MORNING_NOTICE).toContain('든든한 아침');
   });
 
   it('음식 + 덤, 최대치 위로 잠 덤과 합쳐 OVERFULL_MAX까지', () => {

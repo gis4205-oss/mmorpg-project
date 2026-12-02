@@ -108,6 +108,8 @@ import {
   OVERFULL_MAX,
   breakfastEnergy,
   isBreakfast,
+  MORNING_NOTICE,
+  wantsMorningNotice,
   type BreakfastMessage,
   sleepProblem,
   type SleepMessage,
@@ -469,6 +471,8 @@ interface Sim {
   saveChain: Promise<void>;
   /** 처리한 돈 요청 번호 (중복 처리 방지) */
   seenReqs: Set<string>;
+  /** 새로 접속함 (다른 맵에서 넘어온 게 아님) → 첫 hello에 아침 알림 */
+  freshLogin: boolean;
   name: string;
   chat: ChatLimiter;
   lastEmoteAt: number;
@@ -637,7 +641,15 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         this.checkDay(true);
       });
 
-      this.onLive(MESSAGE.hello, (client) => client.send(MESSAGE.welcome, this.welcomeFor(client)));
+      this.onLive(MESSAGE.hello, (client) => {
+        client.send(MESSAGE.welcome, this.welcomeFor(client));
+        // 아침 시간에 새로 접속했고 아직 아침을 안 먹었으면 알림 (맵을 옮길 때는 안 함)
+        const sim = this.sims.get(client.sessionId);
+        if (!sim?.freshLogin) return;
+        sim.freshLogin = false;
+        if (wantsMorningNotice(clock.time().hour, sim.breakfastDay >= clock.today()))
+          this.notice(client, MORNING_NOTICE, 'info');
+      });
       this.onLive(MESSAGE.move, (client, msg: unknown) => {
         const sim = this.sims.get(client.sessionId);
         if (!sim || !isMoveMessage(msg) || msg.seq <= sim.lastSeq) return;
@@ -895,6 +907,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         decorDirty: false,
         saveChain: Promise.resolve(),
         seenReqs: new Set(),
+        freshLogin: !from,
         name: fresh.name,
         chat: new ChatLimiter(),
         lastEmoteAt: 0,
@@ -1027,6 +1040,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
             p.energy = p.energyMax;
             sim.energyDay = today;
           }
+          // 아침 6시: 든든한 아침 알림 (breakfast.ts)
+          if (sim.breakfastDay < today) this.notice(sim.client, MORNING_NOTICE, 'info');
           void this.settleShipping(sim, today);
           // 채집 지점은 06:00에 다시 생김
           sim.hits.clear();
