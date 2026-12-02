@@ -1,0 +1,134 @@
+// 주민 하루 일과 (docs/GAME_DATA.md 19장): 시간대마다 정해진 자리로 걸어가서 그 근처를 돌아다님.
+// 비·눈이 오는 낮에는 처마 밑으로 (어부 물결은 비 오는 날이 낚시하기 좋다며 연못에 그대로).
+// 자리는 마을(town) 타일 좌표. 실제로는 지나갈 수 있는 가장 가까운 칸으로 맞춤 (nearestSpot)
+import type { Weather } from './weather.ts';
+
+export type ResidentPeriod = 'morning' | 'day' | 'evening' | 'night';
+
+/** 06–11 아침, 11–17 낮, 17–21 저녁, 21–06 밤 */
+export function residentPeriod(hour: number): ResidentPeriod {
+  if (hour >= 6 && hour < 11) return 'morning';
+  if (hour >= 11 && hour < 17) return 'day';
+  if (hour >= 17 && hour < 21) return 'evening';
+  return 'night';
+}
+
+export interface TilePos {
+  x: number;
+  y: number;
+}
+
+type Schedule = Record<ResidentPeriod, TilePos> & { wet: TilePos };
+
+/** 주민마다 시간대별 자리 (wet = 비·눈 오는 아침·낮·저녁) */
+export const RESIDENT_SCHEDULES: Record<string, Schedule> = {
+  // 약초꾼: 아침엔 서쪽 숲 가장자리, 낮엔 작업대, 저녁엔 우체통 앞, 밤엔 남서쪽 집
+  solip: {
+    morning: { x: 6, y: 21 },
+    day: { x: 34, y: 17 },
+    evening: { x: 25, y: 17 },
+    night: { x: 9, y: 26 },
+    wet: { x: 18, y: 13 },
+  },
+  // 어부: 아침·낮엔 연못가, 저녁엔 장터, 밤엔 연못 남쪽 집. 비 오는 날은 연못에 그대로
+  mulgyeol: {
+    morning: { x: 44, y: 26 },
+    day: { x: 54, y: 30 },
+    evening: { x: 41, y: 24 },
+    night: { x: 54, y: 35 },
+    wet: { x: 47, y: 26 },
+  },
+  // 빵집: 아침엔 잡화점 앞(밀가루 사러), 낮엔 장터, 저녁엔 게시판, 밤엔 잡화점 옆 집
+  bori: {
+    morning: { x: 19, y: 13 },
+    day: { x: 43, y: 21 },
+    evening: { x: 27, y: 14 },
+    night: { x: 21, y: 12 },
+    wet: { x: 19, y: 12 },
+  },
+  // 식당 주인: 아침엔 장터(재료 고르기), 낮엔 작업대 옆, 저녁엔 광장, 밤엔 게시판 뒤 집
+  morak: {
+    morning: { x: 40, y: 22 },
+    day: { x: 33, y: 17 },
+    evening: { x: 28, y: 19 },
+    night: { x: 30, y: 13 },
+    wet: { x: 24, y: 14 },
+  },
+};
+
+/** 지금 가야 할 자리 (일과가 없는 주민은 undefined → 처음 자리 근처를 돌아다님) */
+export function residentAnchor(
+  residentId: string,
+  hour: number,
+  weather: Weather,
+): TilePos | undefined {
+  const s = RESIDENT_SCHEDULES[residentId];
+  if (!s) return undefined;
+  const period = residentPeriod(hour);
+  if (period !== 'night' && (weather === 'rain' || weather === 'snow')) return s.wet;
+  return s[period];
+}
+
+const key = (x: number, y: number) => `${x},${y}`;
+const STEPS = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+] as const;
+
+/** 지나갈 수 있는 칸 중 시작 지점에서 걸어서 닿는 칸만 (울타리 안 같은 갇힌 곳 빼기) */
+export function reachableFrom(spots: readonly TilePos[], start: TilePos): TilePos[] {
+  const from = nearestSpot(spots, start);
+  if (!from) return [];
+  const field = distanceField(new Set(spots.map((p) => key(p.x, p.y))), from);
+  return spots.filter((p) => field.has(key(p.x, p.y)));
+}
+
+/** 지나갈 수 있는 칸 중 target에 가장 가까운 칸 */
+export function nearestSpot(spots: readonly TilePos[], target: TilePos): TilePos | undefined {
+  let best: TilePos | undefined;
+  let bestD = Infinity;
+  for (const p of spots) {
+    const d = Math.abs(p.x - target.x) + Math.abs(p.y - target.y);
+    if (d < bestD) [best, bestD] = [p, d];
+  }
+  return best;
+}
+
+/** target까지 걸음 수 (지나갈 수 있는 칸만, 너비 우선). 못 가는 칸은 없음 */
+export function distanceField(walkable: ReadonlySet<string>, target: TilePos): Map<string, number> {
+  const dist = new Map<string, number>([[key(target.x, target.y), 0]]);
+  const queue: TilePos[] = [target];
+  for (let i = 0; i < queue.length; i++) {
+    const p = queue[i]!;
+    const d = dist.get(key(p.x, p.y))!;
+    for (const [dx, dy] of STEPS) {
+      const k = key(p.x + dx, p.y + dy);
+      if (!walkable.has(k) || dist.has(k)) continue;
+      dist.set(k, d + 1);
+      queue.push({ x: p.x + dx, y: p.y + dy });
+    }
+  }
+  return dist;
+}
+
+/** 자리로 한 칸 다가감 (막힌 칸·다른 것이 있는 칸은 피함. 갈 데가 없으면 그대로) */
+export function stepToward(
+  at: TilePos,
+  field: ReadonlyMap<string, number>,
+  blocked: (x: number, y: number) => boolean,
+): TilePos {
+  const here = field.get(key(at.x, at.y)) ?? Infinity;
+  let best = at;
+  let bestD = here;
+  for (const [dx, dy] of STEPS) {
+    const x = at.x + dx;
+    const y = at.y + dy;
+    const d = field.get(key(x, y));
+    if (d === undefined || d >= bestD || blocked(x, y)) continue;
+    best = { x, y };
+    bestD = d;
+  }
+  return best;
+}
