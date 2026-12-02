@@ -1,0 +1,189 @@
+// 맵 룸 공통: 서버 문맥(ServerContext), 접속한 사람의 서버 쪽 상태(Sim), 상수, 메시지 검사. MapRoom.ts에서 나눔
+import { type Client } from 'colyseus';
+import type { AdminHub } from '../admin/hub.ts';
+import type { AdminService } from '../admin/service.ts';
+import {
+  type FeedbackLimiter,
+  type MailLimiter,
+  type GuestNoteLimiter,
+  type CollisionGrid,
+  ChatLimiter,
+  STACK_MAX,
+  arrivalTile,
+  boxBlocked,
+  isSlotIndex,
+  tileCenter,
+  type CatchParams,
+  type TradeOffer,
+  type Facing,
+  type MapId,
+  type MapInfo,
+  type MoveMessage,
+  type UseToolMessage,
+  type Vec,
+  type WelcomeMessage,
+} from '@mmo/shared';
+import type { TokenService } from '../auth/token.ts';
+import type { SessionRegistry } from '../sessions.ts';
+import type { SocialHub } from '../social.ts';
+import type { EventBoard } from '../events.ts';
+import type { FestivalBoard } from '../festival.ts';
+import type { TownBoard } from '../townBoard.ts';
+import type { FarmEvents } from '../farms.ts';
+import type { ScheduleBoard } from '../schedule.ts';
+import type { CharacterRecord, Economy, ContributionSave, GoldLogEntry, Store } from '../store.ts';
+import type { WorldClock } from '../worldClock.ts';
+
+export interface ServerContext {
+  dbStatus: () => WelcomeMessage['db'];
+  store: Store;
+  tokens: TokenService;
+  sessions: SessionRegistry;
+  clock: WorldClock;
+  social: SocialHub;
+  board: TownBoard;
+  /** 운영자 이벤트 (행운·XP 배수) */
+  events: EventBoard;
+  /** 마을 축제 */
+  festival: FestivalBoard;
+  /** 예약 공지·점검 */
+  schedule: ScheduleBoard;
+  farms: FarmEvents;
+  /** 0~1 난수 (채집 확률). 테스트에서 고정 */
+  rand: () => number;
+  /** /time 같은 개발 명령 허용 (운영에서는 false) */
+  devCommands: boolean;
+  /** 자동 저장 간격 (기본 30초) */
+  saveIntervalMs?: number;
+  /** 플레이테스트 의견 보내기 제한 (계정별, 모든 룸 공통) */
+  feedback: FeedbackLimiter;
+  /** 서버 버전 (의견에 같이 기록) */
+  version: string;
+  /** 편지 보내기 제한 (계정별) */
+  mail: MailLimiter;
+  /** 집 방명록 한마디 간격 */
+  guestNote: GuestNoteLimiter;
+  /** 운영자 도구: 접속 중인 사람에게 할 일을 받는 곳 */
+  admin: AdminHub;
+  adminService: AdminService;
+  /** 지금 받는 중인 편지 id (같은 편지를 동시에 두 번 받지 않게) */
+  mailClaims: Set<number>;
+}
+
+/** 한 번에 쌓아 둘 수 있는 입력 수 (넘치면 버림) */
+export const MAX_QUEUE = 20;
+/**
+ * 접속 후 흐른 시간만큼만 입력을 처리 → 입력을 빨리 보내도 더 빨리 못 움직임 (스피드핵 방지).
+ * 네트워크 때문에 입력이 몰려 오는 경우를 위해 여유 몇 틱 + 시계 오차 2%를 허용.
+ */
+export const BUDGET_SLACK_TICKS = 5;
+export const BUDGET_RATE = 1.02;
+/** 이 틱 수 동안 입력이 없으면 멈춘 것으로 표시 */
+export const IDLE_TICKS = 3;
+export const SAVE_INTERVAL_MS = 30_000;
+/** 골드·가방이 바뀐 플레이어는 이 안에 저장 (서버가 갑자기 꺼져도 잃는 진행이 짧게) */
+export const ECO_FLUSH_MS = 5_000;
+
+export interface Sim {
+  accountId: string;
+  characterId: string;
+  queue: MoveMessage[];
+  joinedAt: number;
+  processed: number;
+  lastSeq: number;
+  idleTicks: number;
+  lastToolAt: number;
+  /** 기력을 마지막으로 채운 게임 날짜 */
+  energyDay: number;
+  /** 든든한 아침을 마지막으로 먹은 게임 날짜 */
+  breakfastDay: number;
+  client: Client;
+  /** 골드·인벤토리·출하함 (메모리가 원본, DB에는 저장 큐로 순서대로) */
+  eco: Economy;
+  ecoDirty: boolean;
+  /** 농장 주인이 꾸미기·상자를 바꿈 → 다음 경제 저장에 같이 */
+  decorDirty: boolean;
+  /** 이 플레이어의 저장을 차례대로 (늦게 끝난 저장이 새 값을 덮어쓰지 않게) */
+  saveChain: Promise<void>;
+  /** 저장에 실패한 골드 기록 → 다음 경제 저장에 다시 실음 (GoldLog 합계 = 골드가 깨지지 않게) */
+  pendingLogs: GoldLogEntry[];
+  /** 저장에 실패한 마을 의뢰 기여 → 다음 경제 저장에 다시 실음 (기여량·달성이 사라지지 않게) */
+  pendingContributions: ContributionSave[];
+  /** 처리한 돈 요청 번호 (중복 처리 방지) */
+  seenReqs: Set<string>;
+  /** 새로 접속함 (다른 맵에서 넘어온 게 아님) → 첫 hello에 아침 알림 */
+  freshLogin: boolean;
+  name: string;
+  chat: ChatLimiter;
+  lastEmoteAt: number;
+  /** 채팅 금지 끝나는 시각 (ms, 0이면 없음) */
+  mutedUntil: number;
+  /** 도끼·곡괭이로 친 횟수 (지점 키 → 횟수, 저장 안 함) */
+  hits: Map<string, number>;
+  /** 지금 던져 둔 낚싯대 (하나만) */
+  cast: Cast | null;
+  /** 외형 프리셋 (피부색·처음 옷) */
+  look: number;
+  /** 마지막으로 본 가방 속 아이템 개수 (늘어난 것만 도감에: 거래·선물로 받은 것은 빼고) */
+  counts: Map<string, number>;
+}
+
+/** 낚싯대 한 번 던지기: 서버가 정한 물고기·미니게임 시드 */
+export interface Cast {
+  id: string;
+  fish: string;
+  params: CatchParams;
+  biteMs: number;
+  startedAt: number;
+}
+
+/** 클라이언트가 결과를 실제 시간보다 이만큼 일찍 보내도 봐줌 (시계 오차) */
+export const FISH_CLOCK_SLACK_MS = 400;
+/** 미니게임 최대 시간 뒤 이만큼 지나면 무효 */
+export const FISH_TIMEOUT_MS = 10_000;
+
+/** 1:1 거래 한 건. 내놓은 것은 "아이템 id + 개수" (칸이 아님 → 거래 중에 칸을 옮겨도 복사 안 됨) */
+export interface Trade {
+  a: string;
+  b: string;
+  offers: Record<string, TradeOffer>;
+  confirmed: Record<string, boolean>;
+}
+
+export const MAX_SEEN_REQS = 200;
+
+export function isMoveMessage(m: unknown): m is MoveMessage {
+  if (typeof m !== 'object' || m === null) return false;
+  const { seq, input } = m as Partial<MoveMessage>;
+  return Number.isSafeInteger(seq) && Number.isInteger(input) && input! >= 0 && input! <= 15;
+}
+
+export function isUseToolMessage(m: unknown): m is UseToolMessage {
+  if (typeof m !== 'object' || m === null) return false;
+  const { slot, x, y } = m as Partial<UseToolMessage>;
+  return isSlotIndex(slot) && Number.isInteger(x) && Number.isInteger(y);
+}
+
+export const isReq = (v: unknown): v is string =>
+  typeof v === 'string' && v.length > 0 && v.length <= 64;
+export const isQty = (v: unknown): v is number =>
+  Number.isInteger(v) && (v as number) >= 1 && (v as number) <= STACK_MAX;
+
+export const FACINGS: readonly string[] = ['down', 'left', 'right', 'up'];
+export const asFacing = (v: string): Facing => (FACINGS.includes(v) ? (v as Facing) : 'down');
+
+/** 로그인해서 들어올 때 설 위치: 저장된 위치가 이 맵이고 막혀 있지 않으면 그대로, 아니면 spawn */
+export function startPosition(
+  info: MapInfo,
+  c: Pick<CharacterRecord, 'currentMap' | 'x' | 'y'>,
+  from?: MapId,
+  /** 농장: 꾸미기까지 포함한 충돌 */
+  grid: CollisionGrid = info.grid,
+): Vec {
+  if (from) return tileCenter(arrivalTile(info.id, from));
+  if (c.currentMap === info.id && Number.isFinite(c.x) && Number.isFinite(c.y)) {
+    const inside = c.x > 0 && c.y > 0 && c.x < info.widthPx && c.y < info.heightPx;
+    if (inside && !boxBlocked(grid, c.x, c.y)) return { x: c.x, y: c.y };
+  }
+  return tileCenter(info.spawn);
+}

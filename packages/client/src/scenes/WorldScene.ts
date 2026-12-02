@@ -11,7 +11,6 @@ import {
   isOwnedMap,
   FREEZING_MAPS,
   isDecorKind,
-  type DecorKind,
   isUnderlay,
   isWallDecor,
   type SleepMessage,
@@ -122,7 +121,7 @@ import {
   type UseToolMessage,
   type Vec,
 } from '@mmo/shared';
-import { DIRECTIONS, idleFrame } from './PreloadScene.ts';
+import { idleFrame } from './PreloadScene.ts';
 import { ACT_MS, actKey, ensureOutfit, idle, lookCode, walkKey } from '../art/outfitSprites.ts';
 import { joinMap, type MapConnection, type NetStatus } from '../network.ts';
 import { logout, showMessage } from '../ui/auth.ts';
@@ -155,114 +154,26 @@ import type { LightSource } from '../world/ambience.ts';
 import { setEscFallback } from '../ui/panelStack.ts';
 import { ResidentChatPanel } from '../ui/residentChat.ts';
 import { WORLD_FONT, WORLD_STROKE, WORLD_TEXT, textResolution } from '../world/worldText.ts';
-
-export interface WorldData {
-  map: MapId;
-  /** 포털을 타고 온 맵. 도착 위치는 서버와 같은 규칙(arrivalTile)으로 계산 */
-  from?: MapId;
-  facing?: Facing;
-  /** farm: 주인 계정 id (없으면 내 농장). 친구 농장 방문 때 */
-  owner?: string;
-}
-
-/** 서버가 보내는 플레이어 상태 (packages/server/src/rooms/MapRoom.ts의 Player) */
-interface PlayerState {
-  name: string;
-  look: number;
-  /** 입은 옷 (encodeOutfit 문자열) */
-  outfit: string;
-  x: number;
-  y: number;
-  facing: string;
-  moving: boolean;
-  seq: number;
-  energy: number;
-  energyMax: number;
-  water: number;
-  /** 숙련도 Lv10 칭호 (없으면 빈 글) */
-  title?: string;
-}
-
-/** 이름표: 이름, 칭호가 있으면 아래 줄에 */
-const nameText = (p: { name: string; title?: string }) =>
-  p.title ? `${p.name}\n« ${p.title} »` : p.name;
-
-/** HUD가 읽는 내 상태 (registry 'me') */
-export interface MeStatus {
-  energy: number;
-  water: number;
-}
-
-/** HUD가 읽는 오늘 날짜·날씨 (registry 'world') */
-export interface WorldStatus {
-  day: number;
-  weather: string;
-}
-
-/** 스프라이트 중심은 발 위치보다 5.5px 위 (16px 그림의 발밑 상자 중심) */
-const FEET_DY = 5.5;
-/** 말풍선이 떠 있는 시간 */
-const CAMERA_DEADZONE = { w: 24, h: 16 };
-/** 도구 쿨다운이 이만큼 남았을 때 누르면 기억했다가 끝나는 순간 실행 */
-const ACT_BUFFER_MS = 150;
-const BUBBLE_MS = 5000;
-const EMOTE_MS = 2200;
-
-/** 다른 플레이어는 이만큼 과거 시점을 보간해서 그림 (서버 2틱 분량) */
-const INTERP_DELAY_MS = 100;
-/** 예측 위치와 서버 위치 차이가 이보다 크면 보간 없이 바로 맞춤 */
-const SNAP_DISTANCE = 32;
-
-type KeyName = 'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd' | 'space';
-
-interface Snapshot {
-  t: number;
-  x: number;
-  y: number;
-}
-
-interface Remote {
-  sprite: Phaser.GameObjects.Sprite;
-  label: Phaser.GameObjects.Text;
-  snaps: Snapshot[];
-  facing: Facing;
-  moving: boolean;
-  /** 입은 옷 코드 (텍스처·애니메이션 이름) */
-  skin: string;
-}
-
-/** 이 화면에서 쓰는 상태 콜백만 (서버 스키마 클래스를 클라이언트에 두지 않으려고) */
-interface StateCallbacks {
-  onAdd(prop: 'players', cb: (p: PlayerState, id: string) => void): () => void;
-  onAdd(prop: 'tiles', cb: (t: FarmTileState, key: string) => void): () => void;
-  onAdd(prop: 'decor', cb: (d: DecorState, key: string) => void): () => void;
-  onAdd(prop: 'spawns', cb: (s: SpawnState, id: string) => void): () => void;
-  onRemove(prop: 'players', cb: (p: PlayerState, id: string) => void): () => void;
-  onRemove(prop: 'tiles', cb: (t: FarmTileState, key: string) => void): () => void;
-  onRemove(prop: 'decor', cb: (d: DecorState, key: string) => void): () => void;
-  onRemove(prop: 'spawns', cb: (s: SpawnState, id: string) => void): () => void;
-  onChange(
-    instance: PlayerState | FarmTileState | SpawnState | DecorState,
-    cb: () => void,
-  ): () => void;
-  listen(
-    prop: 'day' | 'weather' | 'ownerName' | 'wall' | 'floor',
-    cb: () => void,
-    immediate?: boolean,
-  ): () => void;
-}
-
-const asFacing = (v: string): Facing =>
-  (DIRECTIONS as readonly string[]).includes(v) ? (v as Facing) : 'down';
-
-/** 집 안 불빛 가구: [종류, 아래쪽 끝에서 불까지(px), 크기] */
-const FURNITURE_LIGHTS: readonly [DecorKind, number, number][] = [
-  ['floor_lamp', 26, 1.2],
-  ['wood_stove', 11, 1],
-  ['shell_lamp', 18, 0.9],
-  ['pumpkin_lamp', 7, 0.9],
-  ['fireplace', 9, 1.6],
-];
+import {
+  ACT_BUFFER_MS,
+  BUBBLE_MS,
+  CAMERA_DEADZONE,
+  EMOTE_MS,
+  FEET_DY,
+  FURNITURE_LIGHTS,
+  INTERP_DELAY_MS,
+  type KeyName,
+  type MeStatus,
+  type PlayerState,
+  type Remote,
+  SNAP_DISTANCE,
+  type StateCallbacks,
+  type WorldData,
+  type WorldStatus,
+  asFacing,
+  nameText,
+} from './worldTypes.ts';
+export type { MeStatus, WorldData, WorldStatus } from './worldTypes.ts';
 
 export class WorldScene extends Phaser.Scene {
   private mapId!: MapId;
