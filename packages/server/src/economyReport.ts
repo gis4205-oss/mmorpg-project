@@ -46,3 +46,185 @@ export function formatSummary(days: readonly DaySummary[]): string[] {
         .join(', ')})`,
   );
 }
+
+// ── 운영자 경제 모니터링 (웹 "경제" 탭) ─────────────────────────
+
+/** 플레이어끼리 오가는 골드 (거래·선물·편지): 합(순)만 새로 생기거나 사라진 골드, 오간 양은 시장 규모 */
+export const TRANSFER_REASONS = ['trade', 'gift', 'mail'] as const;
+const isTransfer = (r: string) => (TRANSFER_REASONS as readonly string[]).includes(r);
+
+export interface DayReasonRow {
+  day: string;
+  reason: string;
+  /** 그날 그 이유로 들어온 골드 합 (+) */
+  pos: number;
+  /** 나간 골드 합 (−, 음수) */
+  neg: number;
+  count: number;
+}
+
+export interface ItemLogRow {
+  reason: string;
+  detail: string;
+  delta: number;
+}
+
+export interface EconomyRaw {
+  days: DayReasonRow[];
+  items: ItemLogRow[];
+  /** 모든 캐릭터의 지금 골드 */
+  golds: number[];
+  /** 최근 7일 안에 접속한 계정 수 */
+  active7d: number;
+}
+
+export interface EconomyDay {
+  day: string;
+  /** 새로 생긴 골드 (판매·출하·부탁·의뢰·도감·운영자+·시스템 편지 등, 첫 접속 선물은 빼고) */
+  created: number;
+  /** 사라진 골드 (구매·업그레이드·확장·옷·우표·운영자− 등, 양수) */
+  removed: number;
+  net: number;
+  /** 플레이어끼리 오간 골드 (거래·선물·편지, 받은 쪽 합) */
+  transferred: number;
+}
+
+/** "potato x3, carrot x2 (상인)" → [[potato, 3], [carrot, 2]] */
+export function parseItemDetail(detail: string): [string, number][] {
+  const out: [string, number][] = [];
+  for (const part of detail.split(',')) {
+    const m = /^\s*([a-z0-9_]+) x(\d+)/.exec(part);
+    if (m) out.push([m[1]!, Number(m[2])]);
+  }
+  return out;
+}
+
+/** 0(모두 같음) ~ 1(한 사람이 다 가짐) */
+export function gini(values: readonly number[]): number {
+  const v = values.filter((x) => x > 0).sort((a, b) => a - b);
+  const n = v.length;
+  const sum = v.reduce((a, b) => a + b, 0);
+  if (n === 0 || sum === 0) return 0;
+  let weighted = 0;
+  v.forEach((x, i) => (weighted += (i + 1) * x));
+  return Math.max(0, (2 * weighted) / (n * sum) - (n + 1) / n);
+}
+
+const round2 = (v: number) => Math.round(v * 100) / 100;
+
+/** 원자료 → 대시보드 한 장 (통화량·흐름·회수율·시장·쏠림·경고) */
+export function buildEconomyReport(raw: EconomyRaw) {
+  // 날짜별 생성·회수
+  const byDay = new Map<string, EconomyDay & { transferNet: number }>();
+  const byReason = new Map<string, { reason: string; pos: number; neg: number; count: number }>();
+  let startGold = 0;
+  for (const r of raw.days) {
+    const d =
+      byDay.get(r.day) ??
+      byDay
+        .set(r.day, { day: r.day, created: 0, removed: 0, net: 0, transferred: 0, transferNet: 0 })
+        .get(r.day)!;
+    if (r.reason === 'start') {
+      // 첫 접속 선물은 경제 흐름이 아니라 새 사람 몫 → 따로 셈 (회수율에서 뺌)
+      startGold += r.pos;
+    } else if (isTransfer(r.reason)) {
+      d.transferred += r.pos;
+      d.transferNet += r.pos + r.neg;
+    } else {
+      d.created += r.pos;
+      d.removed += -r.neg;
+    }
+    const x =
+      byReason.get(r.reason) ??
+      byReason.set(r.reason, { reason: r.reason, pos: 0, neg: 0, count: 0 }).get(r.reason)!;
+    x.pos += r.pos;
+    x.neg += r.neg;
+    x.count += r.count;
+  }
+  const days: EconomyDay[] = [...byDay.values()]
+    .sort((a, b) => a.day.localeCompare(b.day))
+    .map(({ transferNet, ...d }) => {
+      // 오간 골드의 순합: +면 시스템 편지(축제 상금·감사 선물 등)로 생긴 골드, −면 우표로 사라진 골드
+      const created = d.created + Math.max(0, transferNet);
+      const removed = d.removed + Math.max(0, -transferNet);
+      return { ...d, created, removed, net: created - removed };
+    });
+  const created = days.reduce((s, d) => s + d.created, 0);
+  const removed = days.reduce((s, d) => s + d.removed, 0);
+
+  // 통화량·쏠림
+  const golds = [...raw.golds].sort((a, b) => b - a);
+  const supply = golds.reduce((a, b) => a + b, 0);
+  const top10n = Math.max(1, Math.ceil(golds.length * 0.1));
+  const top10 = golds.slice(0, top10n).reduce((a, b) => a + b, 0);
+  const median = golds.length ? golds[Math.floor((golds.length - 1) / 2)]! : 0;
+
+  // 시장: 잡화점에 판 것(판매·출하)·산 것, 플레이어끼리
+  const itemTotals = (reasons: string[]) => {
+    const m = new Map<string, { itemId: string; quantity: number; gold: number }>();
+    for (const r of raw.items) {
+      if (!reasons.includes(r.reason)) continue;
+      const parts = parseItemDetail(r.detail);
+      const qty = parts.reduce((s, [, q]) => s + q, 0) || 1;
+      for (const [itemId, q] of parts) {
+        const x = m.get(itemId) ?? m.set(itemId, { itemId, quantity: 0, gold: 0 }).get(itemId)!;
+        x.quantity += q;
+        x.gold += Math.round((Math.abs(r.delta) * q) / qty);
+      }
+    }
+    return [...m.values()].sort((a, b) => b.gold - a.gold).slice(0, 10);
+  };
+  const reason = (id: string) => byReason.get(id) ?? { reason: id, pos: 0, neg: 0, count: 0 };
+  const trade = reason('trade');
+  const gift = reason('gift');
+  const mail = reason('mail');
+
+  const recovery = created > 0 ? removed / created : 0;
+  const top10Share = supply > 0 ? top10 / supply : 0;
+  const warnings: string[] = [];
+  if (created > 0 && recovery < 0.3)
+    warnings.push(
+      `골드가 빠르게 쌓이고 있어요: 새로 생긴 골드의 ${Math.round(recovery * 100)}%만 다시 쓰임 (소모처 필요)`,
+    );
+  if (golds.length >= 5 && top10Share > 0.5)
+    warnings.push(`골드 쏠림: 상위 10%가 전체 골드의 ${Math.round(top10Share * 100)}%를 가짐`);
+  const added = created + startGold - removed;
+  const growth = supply - added > 0 ? added / (supply - added) : 0;
+
+  return {
+    supply: {
+      total: supply,
+      characters: golds.length,
+      active7d: raw.active7d,
+      mean: golds.length ? Math.round(supply / golds.length) : 0,
+      median,
+      top10Share: round2(top10Share),
+      gini: round2(gini(golds)),
+    },
+    flow: {
+      created,
+      removed,
+      net: created - removed,
+      /** 첫 접속 선물 (새 캐릭터 × 500G, created에 안 넣음) */
+      startGold,
+      /** 회수율: 새로 생긴 골드 중 다시 사라진 비율 (1 = 균형) */
+      recovery: round2(recovery),
+      /** 기간 동안 통화량이 늘어난 비율 */
+      growth: round2(growth),
+    },
+    days,
+    reasons: [...byReason.values()].sort(
+      (a, b) => Math.abs(b.pos + b.neg) - Math.abs(a.pos + a.neg),
+    ),
+    market: {
+      trades: Math.round(trade.count / 2),
+      tradeGold: trade.pos,
+      gifts: Math.round(gift.count / 2),
+      giftGold: gift.pos,
+      mailGold: mail.pos,
+      topSold: itemTotals(['sell', 'ship']),
+      topBought: itemTotals(['buy']),
+    },
+    warnings,
+  };
+}

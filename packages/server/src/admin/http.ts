@@ -52,6 +52,7 @@ import type { WorldClock } from '../worldClock.ts';
 import type { AdminHub } from './hub.ts';
 import { describeAction, type AdminRequest, type AdminService } from './service.ts';
 import { errorCounter, statsHistory } from '../stats.ts';
+import { buildEconomyReport } from '../economyReport.ts';
 
 export interface CfAccessConfig {
   /** 예: myteam.cloudflareaccess.com */
@@ -376,6 +377,13 @@ export function adminRouter(deps: AdminHttpDeps) {
         .sort((a, b) => b[1] - a[1])
         .map(([name, count]) => ({ name, count })),
     });
+  });
+
+  /** 경제 모니터링: 최근 N일(1~90, 기본 14) 통화량·생성/회수·회수율·시장·쏠림·경고 */
+  router.get('/economy/report', async (req, res) => {
+    const days = Math.max(1, Math.min(90, Number(req.query.days) || 14));
+    const raw = await store.economyRaw(new Date(Date.now() - days * DAY_MS));
+    res.json({ period: days, ...buildEconomyReport(raw) });
   });
 
   router.get('/economy', async (_req, res) => {

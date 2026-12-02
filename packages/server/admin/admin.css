@@ -378,8 +378,8 @@ code {
 }
 
 .spark {
-  width: 160px;
-  height: 32px;
+  width: 110px;
+  height: 28px;
   flex: none;
 }
 
@@ -408,4 +408,28 @@ code {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 4px;
+}
+
+/* 경제 탭 */
+.eco-bar {
+  display: inline-block;
+  height: 6px;
+  min-width: 1px;
+  border-radius: 2px;
+}
+
+.eco-bar.in {
+  background: var(--ok-line);
+}
+
+.eco-bar.out {
+  background: var(--bad-line);
+}
+
+.spark-row > span {
+  white-space: nowrap;
+}
+
+.spark-row > span:first-child {
+  min-width: 6.5em;
 }

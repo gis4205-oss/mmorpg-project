@@ -18,6 +18,7 @@ import {
   type SkillXp,
 } from '@mmo/shared';
 import type { ReportStatus, SmeltJob } from '@mmo/shared';
+import type { DayReasonRow, EconomyRaw, ItemLogRow } from './economyReport.ts';
 
 export interface AccountRecord {
   id: string;
@@ -429,6 +430,8 @@ export interface Store {
   /** 마을 의뢰 달성 기록 (운영자 /의뢰완료) */
   completeTownProject(id: string, mails?: MailNew[]): Promise<void>;
   economySummary(since: Date): Promise<EconomySummary>;
+  /** 운영자 경제 모니터링 원자료 (economyReport.ts buildEconomyReport) */
+  economyRaw(since: Date): Promise<EconomyRaw>;
   /** DB 응답 시간·크기 (운영자 대시보드). 메모리 저장소는 0·null */
   health(): Promise<{ pingMs: number; sizeMb: number | null }>;
   /** 이 시각 이후 의견 (오래된 것부터) */
@@ -727,6 +730,30 @@ export class MemoryStore implements Store {
 
   async health() {
     return { pingMs: 0, sizeMb: null };
+  }
+
+  /** 메모리 저장소는 시각이 없어서 모든 기록을 오늘 것으로 */
+  async economyRaw(_since: Date): Promise<EconomyRaw> {
+    const day = new Date().toISOString().slice(0, 10);
+    const sums = new Map<string, DayReasonRow>();
+    const items: ItemLogRow[] = [];
+    for (const logs of this.logs.values())
+      for (const l of logs) {
+        const x =
+          sums.get(l.reason) ??
+          sums.set(l.reason, { day, reason: l.reason, pos: 0, neg: 0, count: 0 }).get(l.reason)!;
+        if (l.delta > 0) x.pos += l.delta;
+        else x.neg += l.delta;
+        x.count++;
+        if (l.detail && ['sell', 'ship', 'buy'].includes(l.reason))
+          items.push({ reason: l.reason, detail: l.detail, delta: l.delta });
+      }
+    return {
+      days: [...sums.values()],
+      items,
+      golds: [...this.characters.values()].map((c) => this.economies.get(c.id)?.gold ?? 0),
+      active7d: this.accounts.size,
+    };
   }
 
   async economySummary(since: Date) {
