@@ -198,6 +198,20 @@ const DRAW = {
     p.rect(7, 2, 2, 2, '#7a5236');
   },
   violet_corn: (p) => corn(p, '#8a4ac8', '#c09af0'),
+  green_onion: (p) => {
+    // 가는 초록 줄기 셋, 아래 흰 뿌리, 가운데를 끈으로 묶음
+    for (const [x, top] of [
+      [5, 2],
+      [8, 1],
+      [11, 3],
+    ]) {
+      p.rect(x, top, 2, 9 - top, '#5fae4e');
+      p.set(x, top, '#a8dc8a');
+      p.rect(x, 10, 2, 3, '#f4f4ea');
+      p.set(x, 13, '#d8d0c0');
+    }
+    p.rect(4, 8, 9, 1, '#d9a85a');
+  },
   snow_cabbage: (p) => {
     const t = tones('#bcdcee', '#ffffff');
     ball(p, 8, 9, 6, 5.5, t, false);

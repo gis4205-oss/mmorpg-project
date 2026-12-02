@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  projectThanksGold,
+  projectThanksList,
   TOWN_PROJECTS,
   activeProject,
   goalAvailable,
@@ -13,6 +15,18 @@ import {
 const market = TOWN_PROJECTS[0]!;
 
 describe('마을 의뢰', () => {
+  it('달성 감사 선물: 많이 낸 순서(같으면 이름순), 1·2·3등 300·200·150G, 그 밖 100G', () => {
+    const list = projectThanksList([
+      { name: '나', amount: 3 },
+      { name: '가', amount: 3 },
+      { name: '다', amount: 0 },
+      { name: '라', amount: 9 },
+      { name: '마', amount: 1 },
+    ]);
+    expect(list.map((p) => p.name)).toEqual(['라', '가', '나', '마']);
+    expect(list.map((_, i) => projectThanksGold(i))).toEqual([300, 200, 150, 100]);
+  });
+
   it('4개, 첫 번째는 작물 아무거나', () => {
     expect(TOWN_PROJECTS.map((p) => p.id)).toEqual(['market', 'bridge', 'flowers', 'lighthouse']);
     expect(market.goals[0]).toMatchObject({ kind: 'crop', amount: 300 });

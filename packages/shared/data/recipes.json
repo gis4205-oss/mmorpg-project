@@ -1,5 +1,5 @@
 {
-  "$comment": "요리 17종(쉬운 계절 요리 8종: items.png 80~87)·제작 6종(미끼·스프링클러·꾸미기 4) (docs/GAME_DATA.md 8~9장). options = 재료 조합 중 하나 (위에서부터). tag fish:common = 일반 물고기 아무거나. station: cook(화덕·작업대), craft(작업대). level = 필요한 숙련도",
+  "$comment": "요리 25종(쉬운 계절 요리 8종: items.png 80~87, 겨울·재료 요리 8종: 112~119)·제작 6종(미끼·스프링클러·꾸미기 4) (docs/GAME_DATA.md 8~9장). options = 재료 조합 중 하나 (위에서부터). tag fish:common = 일반 물고기 아무거나. station: cook(화덕·작업대), craft(작업대). level = 필요한 숙련도",
   "foods": [
     {
       "id": "baked_potato",
@@ -113,6 +113,62 @@
       "energy": 30,
       "sellPrice": 55,
       "frame": 87
+    },
+    {
+      "id": "cabbage_soup",
+      "name": "배춧국",
+      "energy": 35,
+      "sellPrice": 120,
+      "frame": 112
+    },
+    {
+      "id": "pine_nut_porridge",
+      "name": "잣죽",
+      "energy": 30,
+      "sellPrice": 60,
+      "frame": 113
+    },
+    {
+      "id": "camellia_tea",
+      "name": "동백꽃차",
+      "energy": 20,
+      "sellPrice": 55,
+      "frame": 114
+    },
+    {
+      "id": "veggie_pancake",
+      "name": "채소전",
+      "energy": 30,
+      "sellPrice": 90,
+      "frame": 115
+    },
+    {
+      "id": "watermelon_punch",
+      "name": "수박화채",
+      "energy": 45,
+      "sellPrice": 290,
+      "frame": 116
+    },
+    {
+      "id": "grilled_conch",
+      "name": "소라구이",
+      "energy": 35,
+      "sellPrice": 115,
+      "frame": 117
+    },
+    {
+      "id": "braised_fish",
+      "name": "생선조림",
+      "energy": 60,
+      "sellPrice": 230,
+      "frame": 118
+    },
+    {
+      "id": "winter_hotpot",
+      "name": "겨울 전골",
+      "energy": 75,
+      "sellPrice": 360,
+      "frame": 119
     }
   ],
   "recipes": [
@@ -584,6 +640,190 @@
       ],
       "output": {
         "itemId": "clam_soup",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "cabbage_soup",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 1,
+      "xp": 6,
+      "options": [
+        [
+          {
+            "itemId": "napa_cabbage",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "cabbage_soup",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "pine_nut_porridge",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 1,
+      "xp": 6,
+      "options": [
+        [
+          {
+            "itemId": "pinecone",
+            "quantity": 3
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "pine_nut_porridge",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "camellia_tea",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 1,
+      "xp": 6,
+      "options": [
+        [
+          {
+            "itemId": "camellia",
+            "quantity": 2
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "camellia_tea",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "veggie_pancake",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 1,
+      "xp": 6,
+      "options": [
+        [
+          {
+            "itemId": "water_parsley",
+            "quantity": 2
+          }
+        ],
+        [
+          {
+            "itemId": "green_onion",
+            "quantity": 2
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "veggie_pancake",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "watermelon_punch",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 2,
+      "xp": 12,
+      "options": [
+        [
+          {
+            "itemId": "watermelon",
+            "quantity": 1
+          },
+          {
+            "itemId": "wild_berry",
+            "quantity": 2
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "watermelon_punch",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "grilled_conch",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 2,
+      "xp": 12,
+      "options": [
+        [
+          {
+            "itemId": "conch",
+            "quantity": 2
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "grilled_conch",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "braised_fish",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 4,
+      "xp": 20,
+      "options": [
+        [
+          {
+            "tag": "fish:fine",
+            "quantity": 1
+          },
+          {
+            "itemId": "winter_radish",
+            "quantity": 1
+          }
+        ],
+        [
+          {
+            "tag": "fish:fine",
+            "quantity": 1
+          },
+          {
+            "itemId": "potato",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "braised_fish",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "winter_hotpot",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 5,
+      "xp": 30,
+      "options": [
+        [
+          {
+            "itemId": "napa_cabbage",
+            "quantity": 1
+          },
+          {
+            "itemId": "broccoli",
+            "quantity": 1
+          },
+          {
+            "tag": "fish:common",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "winter_hotpot",
         "quantity": 1
       }
     },

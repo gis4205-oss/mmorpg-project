@@ -8,6 +8,9 @@ import {
   activeProject,
   goalAvailable,
   planContribution,
+  projectThanksGold,
+  projectThanksList,
+  PROJECT_THANKS_GOLD,
   projectDone,
   type ContributionPlan,
   type NoticeMessage,
@@ -175,13 +178,41 @@ export class TownBoard {
     return () => this.unlockListeners.delete(fn);
   }
 
-  /** 의뢰 달성: 모두에게 알림 + 해금 알림 */
+  /** 의뢰 달성: 모두에게 알림 + 해금 알림 + 기여한 모두에게 감사 선물 편지 */
   announce(project: TownProjectDef) {
     for (const fn of this.unlockListeners) fn(project.unlock);
+    const thanks = projectThanksList(
+      [...(this.players.get(project.id)?.entries() ?? [])].map(([characterId, p]) => ({
+        characterId,
+        name: p.name,
+        amount: p.goals.reduce((a, b) => a + b, 0),
+      })),
+    );
     const notice: NoticeMessage = {
-      text: `마을 의뢰 "${project.name}" 달성! ${project.unlockText}`,
+      text: `마을 의뢰 "${project.name}" 달성! ${project.unlockText}${thanks.length ? ' 기여한 모두에게 편지로 감사 선물을 보냈어요.' : ''}`,
       kind: 'town',
     };
     this.social.broadcast(MESSAGE.notice, notice);
+    void this.sendThanks(project, thanks);
+  }
+
+  /** 기여 순위대로 감사 선물 편지 (못 보낸 편지는 로그로) */
+  private async sendThanks(
+    project: TownProjectDef,
+    thanks: { characterId: string; name: string; amount: number }[],
+  ) {
+    for (const [i, p] of thanks.entries()) {
+      const place = i < PROJECT_THANKS_GOLD.length ? `기여 ${i + 1}등! ` : '';
+      await this.store
+        .sendSystemMail({
+          toCharacterId: p.characterId,
+          fromCharacterId: 'system',
+          fromName: '마을 게시판',
+          text: `마을 의뢰 "${project.name}"을(를) 함께 이뤄 줘서 고마워요. ${place}감사 선물을 보내요. (기여 ${p.amount}개, ${i + 1}등 / ${thanks.length}명)`,
+          quantity: 0,
+          gold: projectThanksGold(i),
+        })
+        .catch((err: unknown) => console.error(`[town] ${p.name} 감사 편지 실패`, err));
+    }
   }
 }

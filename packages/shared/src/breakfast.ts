@@ -5,7 +5,7 @@
 import { RECIPES } from './crafting.ts';
 import { DAY_START_HOUR, type Season } from './gameClock.ts';
 import { SLEEP_BONUS } from './sleep.ts';
-import type { Weather } from './weather.ts';
+import { WEATHER_LABEL, type Weather } from './weather.ts';
 
 /** 아침 식사로 더 차는 기력 */
 export const BREAKFAST_BONUS = 20;
@@ -24,9 +24,19 @@ export const WARM_DISHES: readonly string[] = [
   'radish_soup',
   'clam_soup',
   'roasted_sweet_potato',
+  'cabbage_soup',
+  'pine_nut_porridge',
+  'camellia_tea',
+  'braised_fish',
+  'winter_hotpot',
 ];
 /** 시원한 요리 (주스·샐러드): 여름 맑은 날 */
-export const COOL_DISHES: readonly string[] = ['berry_juice', 'carrot_juice', 'tomato_salad'];
+export const COOL_DISHES: readonly string[] = [
+  'berry_juice',
+  'carrot_juice',
+  'tomato_salad',
+  'watermelon_punch',
+];
 
 /** 오늘 어울리는 아침: 따뜻한 것 / 시원한 것 / 아무거나 (null) */
 export function breakfastMood(weather: Weather, season: Season): 'warm' | 'cool' | null {
@@ -50,8 +60,13 @@ export const isBreakfastTime = (hour: number) =>
 /** 아침 알림: 06:00에 날이 바뀔 때, 아침 시간에 접속했을 때 (아직 안 먹었으면) */
 export const MORNING_NOTICE = `아침이에요! ${BREAKFAST_END_HOUR}시 전에 요리를 먹으면 든든한 아침: 가득해도 먹을 수 있고 기력 +${BREAKFAST_BONUS} 더`;
 
-/** 오늘 날씨에 맞춘 아침 알림 (어울리는 요리가 있으면 한 줄 더) */
-export function morningNotice(weather: Weather, season: Season): string {
+/** 오늘 날씨에 맞춘 아침 알림 (어울리는 요리가 있으면 한 줄 더, 내일 날씨를 알면 예보도) */
+export function morningNotice(weather: Weather, season: Season, tomorrow?: Weather): string {
+  const forecast = tomorrow ? ` 내일은 ${WEATHER_LABEL[tomorrow]} 예보예요.` : '';
+  return morningBase(weather, season) + forecast;
+}
+
+function morningBase(weather: Weather, season: Season): string {
   const mood = breakfastMood(weather, season);
   if (!mood) return MORNING_NOTICE;
   const why =

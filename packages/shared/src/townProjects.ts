@@ -29,6 +29,18 @@ export const CONTRIBUTE_REWARD_RATE = 1.2;
 /** 떠돌이 상인 (장터 해금 후 주말): 이번 계절 씨앗 할인율 */
 export const MERCHANT_PRICE_RATE = 0.8;
 
+/** 의뢰 달성 감사 선물 (기여한 모두에게 편지로): 기여 순위 1·2·3등, 그 밖 */
+export const PROJECT_THANKS_GOLD = [300, 200, 150] as const;
+export const PROJECT_THANKS_BASE = 100;
+export const projectThanksGold = (rank: number) => PROJECT_THANKS_GOLD[rank] ?? PROJECT_THANKS_BASE;
+
+/** 감사 선물 받을 사람: 기여한 사람 모두, 많이 낸 순서 (같으면 이름순) */
+export function projectThanksList<T extends { name: string; amount: number }>(players: T[]): T[] {
+  return players
+    .filter((p) => p.amount > 0)
+    .sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name));
+}
+
 /** 게임 날짜(계절 안 1~28일)가 주말(매주 6·7일째)인지 */
 export const isWeekend = (dayOfSeason: number) => {
   const w = ((dayOfSeason - 1) % 7) + 1;

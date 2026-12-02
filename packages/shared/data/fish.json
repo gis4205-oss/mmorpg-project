@@ -1,5 +1,5 @@
 {
-  "$comment": "물고기 15종 (docs/GAME_DATA.md 5장). spots: pond(연못), sea(바다), dock(선착장 끝), marsh(물안개 습지), cave(바람골 동굴 호수). frame = items.png 칸 (없으면 16번부터 순서대로). 확률: 일반 70 / 고급 25 / 희귀 5 + 낚시 숙련도",
+  "$comment": "물고기 16종 (docs/GAME_DATA.md 5장). spots: pond(연못), sea(바다), dock(선착장 끝), marsh(물안개 습지), cave(바람골 동굴 호수). frame = items.png 칸 (없으면 16번부터 순서대로). 확률: 일반 70 / 고급 25 / 희귀 5 + 낚시 숙련도",
   "fish": [
     {
       "id": "crucian",
@@ -117,6 +117,15 @@
       "spots": ["cave"],
       "sellPrice": 300,
       "frame": 59
+    },
+    {
+      "id": "ice_smelt",
+      "name": "빙어",
+      "grade": "common",
+      "spots": ["pond"],
+      "sellPrice": 35,
+      "seasons": ["winter"],
+      "frame": 45
     }
   ]
 }

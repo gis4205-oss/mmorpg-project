@@ -374,6 +374,7 @@ const CROP_ART = [
   { id: 'star_melon', shape: 'big', fruit: '#e8c83a', light: '#fff08a' },
   { id: 'violet_corn', shape: 'tall', fruit: '#8a4ac8', light: '#c09af0' },
   { id: 'snow_cabbage', shape: 'leafy', fruit: '#bcdcee', light: '#ffffff' },
+  { id: 'green_onion', shape: 'tall', fruit: '#5fae4e', light: '#a8dc8a' },
 ];
 const crops = new Pixels(S * 4, S * (CROP_ART.length + 1));
 const cell = (col, row, draw, seed = row * 4 + col) => {
@@ -725,9 +726,9 @@ const props = new Pixels(48, 32);
   p.outline(0, 0, 48, 32, '#1b2430');
 }
 
-// ── 아이콘: items.png (16×16, 8열 × 10줄) ──
+// ── 아이콘: items.png (16×16, 8열 × 15줄) ──
 // 순서 = packages/shared/src/items.ts의 FORAGE 순서, 13 도끼, 14 곡괭이
-const items = new Pixels(S * 8, S * 14);
+const items = new Pixels(S * 8, S * 15);
 const itemIconAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -945,6 +946,24 @@ node(9, (p) => {
   }
 });
 node(10, (p) => treeArt(p, '#2f5f3a', '#1f4f2a', '#5a4030'));
+// 23 겨울 들꽃 자리: 짙은 잎 덤불에 빨간 동백꽃 (들꽃 자리의 겨울 그림)
+node(23, (p) => {
+  p.circle(8, 26, 5, '#1f5a3a');
+  p.circle(5, 27, 3, '#2a6a44');
+  p.circle(11, 27, 3, '#2a6a44');
+  p.rect(3, 30, 10, 1, '#16432c');
+  for (const [x, y] of [
+    [5, 24],
+    [10, 23],
+    [8, 27],
+  ]) {
+    p.rect(x - 1, y, 3, 2, '#d8324a');
+    p.rect(x, y - 1, 1, 4, '#d8324a');
+    p.set(x, y, '#ffd24a');
+  }
+  p.set(12, 26, '#f4f4ff'); // 눈 한 점
+  p.set(4, 22, '#f4f4ff');
+});
 node(11, (p) => {
   p.rect(3, 27, 10, 4, '#4f8f3e');
   p.circle(8, 23, 3, '#9fe0ff');
@@ -1588,6 +1607,118 @@ itemIconAt(87, (p) => {
   p.rect(9, 5, 3, 3, '#d8a890');
   p.set(5, 6, '#b89070');
   p.set(10, 6, '#a87860');
+});
+
+// ── 겨울·재료 요리, 미나리·동백꽃·빙어 (items.png 45~47, 112~119) ──
+// 45 빙어 (가늘고 은빛, 배가 비침)
+itemIconAt(45, (p) => {
+  p.rect(2, 8, 11, 3, '#b8cce0');
+  p.rect(3, 7, 9, 1, '#d8e6f2');
+  p.rect(3, 11, 9, 1, '#8aa4c0');
+  p.rect(12, 7, 2, 5, '#9ab4cc');
+  p.rect(5, 9, 6, 1, '#eef4fa'); // 비치는 배
+  p.set(3, 8, '#1b2430');
+  p.set(7, 7, '#ffffff');
+});
+// 46 미나리 (연두 줄기 다발, 톱니 잎)
+itemIconAt(46, (p) => {
+  for (const x of [5, 7, 9, 11]) p.rect(x, 6, 1, 8, '#9ad07a');
+  for (const [x, y] of [
+    [4, 4],
+    [6, 3],
+    [8, 4],
+    [10, 3],
+    [12, 4],
+  ]) {
+    p.rect(x, y, 2, 2, '#5fae4e');
+    p.set(x + 1, y - 1, '#78c05c');
+  }
+  p.rect(5, 11, 7, 1, '#d9a85a'); // 묶은 끈
+});
+// 47 동백꽃 (빨간 꽃잎 다섯, 노란 가운데, 짙은 잎 둘)
+itemIconAt(47, (p) => {
+  p.rect(2, 10, 4, 3, '#1f5a3a');
+  p.rect(10, 10, 4, 3, '#1f5a3a');
+  p.set(3, 10, '#3f8a5a');
+  p.set(12, 10, '#3f8a5a');
+  p.circle(8, 7, 4, '#d8324a');
+  p.rect(7, 2, 2, 2, '#e84a5e');
+  p.rect(4, 6, 1, 2, '#b8243a');
+  p.rect(11, 6, 1, 2, '#b8243a');
+  p.rect(7, 6, 2, 2, '#ffd24a');
+});
+// 112 배춧국 (베이지 국물에 연두 배춧잎)
+itemIconAt(112, (p) => {
+  bowl(p, '#e0d0a8');
+  p.rect(4, 6, 3, 2, '#b8dc8a');
+  p.rect(9, 6, 3, 2, '#d8f0b0');
+  p.set(7, 7, '#e2f4c0');
+});
+// 113 잣죽 (하얀 죽에 잣 세 알)
+itemIconAt(113, (p) => {
+  bowl(p, '#f4eee0');
+  for (const x of [5, 8, 11]) p.set(x, 7, '#c8a06a');
+  p.set(7, 6, '#ffffff');
+});
+// 114 동백꽃차 (작은 찻잔에 분홍 차, 꽃잎 하나)
+itemIconAt(114, (p) => {
+  p.rect(4, 8, 8, 5, '#f4e9d8');
+  p.rect(12, 9, 2, 3, '#f4e9d8');
+  p.rect(5, 8, 6, 1, '#e07a8a');
+  p.rect(3, 13, 10, 1, '#c9b8a0');
+  p.rect(7, 7, 2, 1, '#d8324a');
+  p.set(6, 5, '#ffffff99');
+  p.set(9, 4, '#ffffff99');
+});
+// 115 채소전 (접시 위 노릇한 전, 초록 줄)
+itemIconAt(115, (p) => {
+  plate(p);
+  p.rect(3, 8, 10, 3, '#e8b85a');
+  p.rect(4, 7, 8, 1, '#f0c870');
+  for (const x of [5, 8, 11]) p.rect(x, 8, 1, 2, '#5fae4e');
+  p.set(4, 10, '#c8903a');
+});
+// 116 수박화채 (유리 그릇에 분홍 물, 빨간 수박 조각)
+itemIconAt(116, (p) => {
+  p.rect(2, 7, 12, 6, '#d8eef4');
+  p.rect(3, 8, 10, 4, '#f4a0b0');
+  p.rect(4, 9, 2, 2, '#e0443c');
+  p.rect(8, 8, 2, 2, '#e0443c');
+  p.rect(11, 10, 1, 1, '#c8324a');
+  p.rect(3, 13, 10, 1, '#a8c8d8');
+});
+// 117 소라구이 (접시 위 나선 소라, 김)
+itemIconAt(117, (p) => {
+  plate(p);
+  p.circle(7, 7, 4, '#d8b088');
+  p.circle(7, 7, 2, '#b88a60');
+  p.set(7, 7, '#f4e0c0');
+  p.rect(11, 8, 2, 3, '#7a4a2a'); // 그을린 끝
+  p.set(8, 1, '#ffffff99');
+  p.set(9, 2, '#ffffff99');
+});
+// 118 생선조림 (얕은 냄비에 붉은 양념, 생선과 흰 무)
+itemIconAt(118, (p) => {
+  p.rect(1, 8, 14, 5, '#4a4252');
+  p.rect(2, 8, 12, 3, '#a8442a');
+  p.rect(3, 8, 7, 2, '#c8906a'); // 생선
+  p.set(10, 8, '#c8906a');
+  p.set(4, 8, '#1b2430');
+  p.rect(11, 9, 2, 2, '#f8f4ec'); // 무
+  p.rect(0, 9, 1, 2, '#4a4252');
+  p.rect(15, 9, 1, 2, '#4a4252');
+});
+// 119 겨울 전골 (넓은 냄비에 브로콜리·배추·생선 꼬리)
+itemIconAt(119, (p) => {
+  p.rect(1, 8, 14, 5, '#6a5a4a');
+  p.rect(2, 7, 12, 3, '#d8b878');
+  p.rect(3, 6, 3, 2, '#4f8f3e'); // 브로콜리
+  p.set(4, 5, '#78b85c');
+  p.rect(7, 7, 3, 1, '#e2f4c0'); // 배추
+  p.rect(11, 6, 2, 2, '#8aa4c0'); // 꼬리
+  p.set(13, 5, '#8aa4c0');
+  p.rect(0, 9, 1, 2, '#6a5a4a');
+  p.rect(15, 9, 1, 2, '#6a5a4a');
 });
 
 mkdirSync(OUT, { recursive: true });

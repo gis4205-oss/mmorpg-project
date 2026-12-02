@@ -127,7 +127,7 @@ describe('든든한 아침', () => {
     const s = await join(u.token, u.account.id);
     expect(me(s).energy).toBe(ENERGY_MAX);
     // 아침에 새로 접속했고 아직 안 먹음 → 아침 알림
-    expect(s.notices).toContain(MORNING_NOTICE);
+    expect(s.notices.some((n) => n.startsWith(MORNING_NOTICE) && n.includes('예보'))).toBe(true);
     // 감자구이 30 + 아침 덤 20 → 최대치 위로 50이지만 잠 덤 + 아침 덤(40)까지 (맑은 봄날이라 날씨 덤 없음)
     const cap = ENERGY_MAX + SLEEP_BONUS + BREAKFAST_BONUS;
     await eat(s, 'baked_potato');
@@ -146,7 +146,7 @@ describe('든든한 아침', () => {
     const again = await join(u.token, u.account.id);
     expect(me(again).energy).toBe(cap);
     // 이미 먹었으니 아침 알림은 없음
-    expect(again.notices).not.toContain(MORNING_NOTICE);
+    expect(again.notices.some((n) => n.startsWith(MORNING_NOTICE))).toBe(false);
     await eat(again, 'baked_potato');
     expect(again.notices.at(-1)).toContain('배불러요');
     expect(again.breakfast).toBeNull();
