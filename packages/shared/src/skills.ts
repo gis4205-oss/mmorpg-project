@@ -1,4 +1,5 @@
 // 숙련도 4종 (docs/GAME_DATA.md 6장): 농사·채집·낚시·요리. 모두 같은 경험치 표
+import recipeData from '../data/recipes.json' with { type: 'json' };
 export const SKILLS = ['farming', 'foraging', 'fishing', 'cooking'] as const;
 export type Skill = (typeof SKILLS)[number];
 
@@ -48,15 +49,24 @@ export const LEVEL_REWARDS: Partial<Record<Skill, Record<number, string>>> = {
     5: '낚시 잡기 칸 +10%',
     7: '희귀 물고기 확률 +1%p',
   },
-  cooking: {
-    1: '감자구이·해초국',
-    2: '딸기잼',
-    3: '생선구이',
-    4: '버섯볶음',
-    5: '음식 기력 회복 +10%',
-    6: '호박수프',
-  },
+  cooking: cookingRewards(),
 };
+
+/** 요리 숙련도 보상: 레벨마다 새로 만들 수 있는 요리 (recipes.json에서) + Lv5 기력 회복 +10% */
+function cookingRewards(): Record<number, string> {
+  const names = new Map(recipeData.foods.map((f) => [f.id, f.name]));
+  const byLevel = new Map<number, string[]>();
+  for (const r of recipeData.recipes) {
+    if (r.station !== 'cook') continue;
+    const list = byLevel.get(r.level) ?? [];
+    list.push(names.get(r.output.itemId) ?? r.output.itemId);
+    byLevel.set(r.level, list);
+  }
+  const out: Record<number, string> = {};
+  for (const [lv, list] of [...byLevel].sort((a, b) => a[0] - b[0])) out[lv] = list.join('·');
+  out[5] = out[5] ? `${out[5]}, 음식 기력 회복 +10%` : '음식 기력 회복 +10%';
+  return out;
+}
 
 /** 농사 Lv2부터 파는 고급 씨앗 = 성장일 7일 이상 */
 export const PREMIUM_GROW_DAYS = 7;
