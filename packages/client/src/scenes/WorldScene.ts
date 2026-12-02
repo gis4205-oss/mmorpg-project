@@ -129,6 +129,7 @@ import { gameZoom } from '../world/zoom.ts';
 import { FestivalDecor } from '../world/festivalDecor.ts';
 import { SpawnView, type SpawnState } from '../world/spawnView.ts';
 import { audio, type SfxName } from '../audio/engine.ts';
+import { floatText } from '../world/effects.ts';
 import type { LightSource } from '../world/ambience.ts';
 
 export interface WorldData {
@@ -688,6 +689,11 @@ export class WorldScene extends Phaser.Scene {
     room.onMessage(MESSAGE.spawnPicked, (m: SpawnPickedMessage) => this.spawnView.markPicked(m.id));
     room.onMessage(MESSAGE.chest, (m: ChestMessage) => this.chest.set(m));
     room.onMessage(MESSAGE.sleep, () => this.sleepFade());
+    // 든든한 아침: 머리 위로 글자가 떠오름
+    room.onMessage(MESSAGE.breakfast, () => {
+      floatText(this, this.sprite.x, this.sprite.y, '든든한 아침!', '#ffe38a');
+      audio.play('harvest');
+    });
     room.onMessage(MESSAGE.mail, (m: MailMessage) => {
       if (m.letters) this.mail.set(m.letters);
       if (m.sent) this.mail.sent();

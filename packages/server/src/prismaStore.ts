@@ -157,6 +157,7 @@ export class PrismaStore implements Store {
             facing: u.facing,
             energy: u.energy,
             energyDay: u.energyDay,
+            breakfastDay: u.breakfastDay,
             water: u.water,
           },
         }),

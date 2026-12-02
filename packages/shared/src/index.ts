@@ -31,4 +31,5 @@ export * from './requests.ts';
 export * from './residents.ts';
 export * from './festival.ts';
 export * from './sleep.ts';
+export * from './breakfast.ts';
 export * from './houseVisit.ts';

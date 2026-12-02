@@ -100,6 +100,11 @@ import {
   TRADE_RANGE,
   INTERACT_RANGE,
   SLEEP_BONUS,
+  BREAKFAST_BONUS,
+  OVERFULL_MAX,
+  breakfastEnergy,
+  isBreakfast,
+  type BreakfastMessage,
   sleepProblem,
   type SleepMessage,
   type SleptMessage,
@@ -448,6 +453,8 @@ interface Sim {
   lastToolAt: number;
   /** 기력을 마지막으로 채운 게임 날짜 */
   energyDay: number;
+  /** 든든한 아침을 마지막으로 먹은 게임 날짜 */
+  breakfastDay: number;
   client: Client;
   /** 골드·인벤토리·출하함 (메모리가 원본, DB에는 저장 큐로 순서대로) */
   eco: Economy;
@@ -860,10 +867,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const restored = fresh.energyDay < today;
       const energyMax = this.energyMax();
       player.energyMax = energyMax;
-      // 침대에서 자고 받은 덤(SLEEP_BONUS)은 최대치를 넘어 남음
+      // 침대에서 자고 받은 덤·든든한 아침 덤은 최대치를 넘어 남음 (OVERFULL_MAX까지)
       player.energy = restored
         ? energyMax
-        : Math.max(0, Math.min(energyMax + SLEEP_BONUS, fresh.energy));
+        : Math.max(0, Math.min(energyMax + OVERFULL_MAX, fresh.energy));
       player.water = Math.max(0, fresh.water);
       this.state.players.set(client.sessionId, player);
       const sim: Sim = {
@@ -876,6 +883,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         idleTicks: 0,
         lastToolAt: 0,
         energyDay: restored ? today : fresh.energyDay,
+        breakfastDay: fresh.breakfastDay ?? -1,
         client,
         eco: await ctx.store.loadEconomy(fresh.id),
         ecoDirty: false,
@@ -3755,6 +3763,31 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const item = itemById(sim.eco.inventory[slot]?.itemId);
       if (item?.kind !== 'food')
         return this.notice(client, '먹을 수 있는 음식이 아니에요.', 'error');
+      // 든든한 아침 (breakfast.ts): 아침에 그날 처음 먹는 요리. 가득해도 먹고, 최대치를 넘어 참
+      const today = clock.today();
+      if (
+        isBreakfast({ hour: clock.time().hour, itemId: item.id, eaten: sim.breakfastDay >= today })
+      ) {
+        sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
+        const before = player.energy;
+        player.energy = breakfastEnergy(
+          player.energy,
+          player.energyMax,
+          foodEnergy(item, sim.eco.skills.cooking),
+        );
+        sim.breakfastDay = today;
+        sim.ecoDirty = true;
+        this.sendUpdate(sim, { slots: [slot] });
+        client.send(MESSAGE.breakfast, { energy: player.energy } satisfies BreakfastMessage);
+        this.notice(
+          client,
+          `든든한 아침! ${item.name}을(를) 먹고 기력 +${player.energy - before} (아침 덤 +${BREAKFAST_BONUS} 포함)`,
+          'harvest',
+        );
+        // 하루 한 번이라 바로 저장 (나갔다 들어와도 다시 못 받음)
+        void this.saveAll();
+        return;
+      }
       if (player.energy >= player.energyMax)
         return this.notice(client, '배불러요. 기력이 가득해요.', 'info');
       sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
@@ -3939,6 +3972,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           facing: p.facing,
           energy: p.energy,
           energyDay: sim.energyDay,
+          breakfastDay: sim.breakfastDay,
           water: p.water,
         });
       }

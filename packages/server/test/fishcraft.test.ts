@@ -211,7 +211,12 @@ describe('낚시·요리·제작·업그레이드·확장', () => {
     s.room.send(MESSAGE.craft, { req: `c${++req}`, recipeId: 'bait', quantity: 1 });
     await wait();
     expect(lastNotice(s)).toContain('작업대');
-    // 먹기: 기력이 가득하면 안 먹음
+    // 지금은 아침(07:00): 그날 첫 요리는 든든한 아침이라 가득해도 먹음 (breakfast.test.ts)
+    s.room.send(MESSAGE.eat, { slot: slotOf(s, 'baked_potato') });
+    await wait();
+    expect(lastNotice(s)).toContain('든든한 아침');
+    expect(countItem(s.slots, 'baked_potato')).toBe(1);
+    // 그다음부터는 보통 먹기: 기력이 가득하면 안 먹음
     s.room.send(MESSAGE.eat, { slot: slotOf(s, 'baked_potato') });
     await wait();
     expect(lastNotice(s)).toContain('배불러요');
@@ -222,7 +227,7 @@ describe('낚시·요리·제작·업그레이드·확장', () => {
     s.room.send(MESSAGE.eat, { slot: slotOf(s, 'baked_potato') });
     await wait();
     expect(me(s).energy).toBe(130);
-    expect(countItem(s.slots, 'baked_potato')).toBe(1);
+    expect(countItem(s.slots, 'baked_potato')).toBe(0);
     await s.room.leave();
 
     const bench = await join(

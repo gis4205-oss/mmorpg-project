@@ -92,6 +92,8 @@ export interface CharacterRecord {
   energy: number;
   /** 기력을 마지막으로 채운 게임 날짜 */
   energyDay: number;
+  /** 든든한 아침을 마지막으로 먹은 게임 날짜 (없으면 안 먹음) */
+  breakfastDay?: number;
   water: number;
 }
 
@@ -104,6 +106,7 @@ export interface PositionUpdate {
   facing: string;
   energy: number;
   energyDay: number;
+  breakfastDay?: number;
   water: number;
 }
 
@@ -431,6 +434,7 @@ export class MemoryStore implements Store {
           facing: u.facing,
           energy: u.energy,
           energyDay: u.energyDay,
+          ...(u.breakfastDay !== undefined ? { breakfastDay: u.breakfastDay } : {}),
           water: u.water,
         });
       }
