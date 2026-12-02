@@ -1,5 +1,9 @@
 // 채팅창 운영자 명령 (/지급 바다 산딸기 5 …) → 운영자 서비스. 명령 목록은 shared/src/gm.ts
+import { randomInt } from 'node:crypto';
 import {
+  CONFIRM_GOLD,
+  CONFIRM_ITEMS,
+  CONFIRM_TTL_MS,
   GM_COMMANDS,
   GM_GROUPS,
   PLAYER_HELP,
@@ -51,6 +55,44 @@ function itemArgs(args: string[]): { itemId: string; quantity: number; reason: s
   return { itemId: item.id, quantity: Number(args[qi]), reason: args.slice(qi + 1).join(' ') };
 }
 
+/** 되돌릴 수 없는 명령·큰 지급: 바로 하지 않고 /확인 코드를 받음 */
+export function needsConfirm(req: AdminRequest): string | null {
+  switch (req.action) {
+    case 'day':
+      return `날짜를 ${req.days}일 넘기기 (되돌릴 수 없음)`;
+    case 'season':
+      return '다음 계절로 넘기기 (되돌릴 수 없음)';
+    case 'project':
+      return `마을 의뢰${req.index !== undefined ? ` ${req.index}번` : ''} 바로 달성 (되돌릴 수 없음)`;
+    case 'give':
+      return req.quantity >= CONFIRM_ITEMS
+        ? `${req.target}에게 아이템 ${req.quantity}개 지급`
+        : null;
+    case 'gold':
+      return Math.abs(req.delta) >= CONFIRM_GOLD
+        ? `${req.target} 골드 ${req.delta > 0 ? '+' : ''}${req.delta.toLocaleString('ko-KR')}`
+        : null;
+    default:
+      return null;
+  }
+}
+
+interface Pending {
+  code: string;
+  req: AdminRequest;
+  reason: string;
+  until: number;
+}
+/** 운영자 계정마다 확인을 기다리는 명령 하나 (새로 하면 덮어씀) */
+const pending = new Map<string, Pending>();
+// 헷갈리는 글자(0·O·1·I) 빼고
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const makeCode = () =>
+  Array.from({ length: 4 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join('');
+
+/** 테스트용: 기다리는 확인 지우기 */
+export const clearPendingConfirms = () => pending.clear();
+
 /** 채팅 명령 하나 실행. 권한·사용법 확인 포함 */
 export async function runGmCommand(
   service: AdminService,
@@ -70,9 +112,30 @@ export async function runGmCommand(
 
   const name = args[0] ?? '';
   const rest = (from: number) => args.slice(from).join(' ');
-  const run = (req: AdminRequest, reason: string) => service.run(c.actor, req, reason);
+  const run = async (req: AdminRequest, reason: string): Promise<AdminResult> => {
+    const what = needsConfirm(req);
+    if (!what) return service.run(c.actor, req, reason);
+    const code = makeCode();
+    pending.set(c.actor.accountId, { code, req, reason, until: Date.now() + CONFIRM_TTL_MS });
+    return reply(true, [
+      `확인이 필요해요: ${what}`,
+      `${CONFIRM_TTL_MS / 1000}초 안에 /확인 ${code} 를 입력하면 실행해요. (다른 명령을 쓰면 취소)`,
+    ]);
+  };
+
+  // 확인을 기다리던 명령은 /확인 말고 다른 운영자 명령을 쓰면 취소
+  if (def.name !== '확인') pending.delete(c.actor.accountId);
 
   switch (def.name) {
+    case '확인': {
+      const p = pending.get(c.actor.accountId);
+      pending.delete(c.actor.accountId);
+      if (!p || p.until < Date.now())
+        return reply(false, ['확인을 기다리는 명령이 없어요. (30초가 지났거나 이미 실행·취소됨)']);
+      if ((args[0] ?? '').toUpperCase() !== p.code)
+        return reply(false, ['확인 코드가 달라요. 명령을 다시 입력해 주세요.']);
+      return service.run(c.actor, p.req, p.reason);
+    }
     case '접속자':
       return service.who();
     case '정보':
