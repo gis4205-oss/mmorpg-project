@@ -25,6 +25,24 @@ export const TOOL_LABEL: Record<Tool, string> = {
 };
 export const ENERGY_COST: Record<Tool, number> = { hoe: 2, water: 1, seed: 0, sickle: 0 };
 
+/** 비료 뿌린 칸: 수확 때 2개 나올 확률에 더함 (숙련도 확률과 합) */
+export const FERTILIZER_BONUS = 0.2;
+
+/** 이 칸 수확에서 2개 나올 확률 (숙련도 + 비료) */
+export const harvestDoubleFor = (skillChance: number, fertilized: boolean | undefined) =>
+  Math.min(1, skillChance + (fertilized ? FERTILIZER_BONUS : 0));
+
+export type FertilizeResult = { ok: true; tile: FarmTileRecord } | { ok: false; reason: string };
+
+/** 비료 뿌리기: 갈아 둔 칸(작물이 있어도 됨)에, 시든 덩굴·스프링클러·이미 뿌린 칸은 안 됨 */
+export function fertilize(tile: FarmTileRecord | undefined): FertilizeResult {
+  if (!tile) return { ok: false, reason: '괭이로 갈아 둔 땅에 뿌릴 수 있어요.' };
+  if (tile.sprinkler || tile.withered)
+    return { ok: false, reason: '여기엔 비료를 뿌릴 수 없어요.' };
+  if (tile.fertilized) return { ok: false, reason: '이미 비료를 뿌린 칸이에요.' };
+  return { ok: true, tile: { ...tile, fertilized: true } };
+}
+
 /** 경작한 칸 하나. DB에 이 모양 그대로 저장 */
 export interface FarmTileRecord {
   x: number;
@@ -41,6 +59,8 @@ export interface FarmTileRecord {
   day: number;
   /** 스프링클러가 놓인 칸 (작물 대신, 옆 4칸에 매일 물) */
   sprinkler?: boolean;
+  /** 비료를 뿌린 칸: 수확 때 2개 나올 확률 +FERTILIZER_BONUS, 수확하면 다 씀 */
+  fertilized?: boolean;
 }
 
 /** 스프링클러 옆 4칸 (위·아래·왼쪽·오른쪽)의 키 */
@@ -156,10 +176,11 @@ export function useToolOn(ctx: ToolContext): ToolResult {
   // 다 자란 작물은 어떤 도구로든 수확 (기력 소모 없음)
   if (tile && isRipe(tile)) {
     const crop = cropById(tile.crop)!;
+    // 비료는 수확하면 다 씀 (다시 자라는 작물도)
     const after: FarmTileRecord =
       crop.regrowDays > 0
-        ? { ...tile, growth: crop.growDays - crop.regrowDays }
-        : { ...tile, crop: null, growth: 0 };
+        ? { ...tile, growth: crop.growDays - crop.regrowDays, fertilized: false }
+        : { ...tile, crop: null, growth: 0, fertilized: false };
     return { ok: true, tile: after, energyCost: 0, waterAfter: ctx.water, harvested: crop };
   }
 

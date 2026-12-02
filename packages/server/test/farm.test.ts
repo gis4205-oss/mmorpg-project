@@ -180,6 +180,28 @@ describe('농장', () => {
     await room.leave();
   });
 
+  it('비료: 갈아 둔 칸에 뿌리면 흙이 바뀌고 저장됨, 두 번은 안 되고 빈 땅도 안 됨', async () => {
+    const { u, room, notices } = await enterFarm();
+    const slot = give(room, 'fertilizer', 3);
+    await use(room, { tool: 'slot', slot, ...SOIL });
+    expect(notices.some((n) => n.text.includes('갈아 둔 땅'))).toBe(true);
+    await use(room, { tool: 'hoe', ...SOIL });
+    await use(room, { tool: 'slot', slot, ...SOIL });
+    expect(tile(room)?.fertilized).toBe(true);
+    expect(notices.some((n) => n.text.includes('비료를 뿌렸어요'))).toBe(true);
+    await use(room, { tool: 'slot', slot, ...SOIL });
+    expect(notices.some((n) => n.text.includes('이미 비료'))).toBe(true);
+    const server = t.colyseus.getRoomById(room.roomId) as unknown as {
+      sims: Map<string, { eco: { inventory: Inventory } }>;
+    };
+    expect(countItem(server.sims.get(room.sessionId)!.eco.inventory, 'fertilizer')).toBe(2);
+    await room.leave();
+    await vi.waitFor(async () => {
+      const tiles = await t.store.loadFarm(u.account.id);
+      expect(tiles.find((x) => x.x === SOIL.x && x.y === SOIL.y)?.fertilized).toBe(true);
+    });
+  });
+
   it('비 오는 날은 물을 안 줘도 자람', async () => {
     const { room } = await enterFarm();
     await use(room, { tool: 'hoe', ...SOIL });

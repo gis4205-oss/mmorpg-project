@@ -291,6 +291,15 @@ docker compose run --rm -T migrate pnpm --silent --filter @mmo/server admin 목�
 
 ---
 
+### 3.1 골드 흐름 보기 (명령줄, 읽기만)
+
+```
+pnpm --silent --filter @mmo/server economy 14
+# 운영(mmo-prod): docker compose run --rm -T migrate pnpm --silent --filter @mmo/server economy 14
+```
+
+최근 N일(기본 14, 최대 90) 날짜별 골드 들어옴(+)·나감(−)·순증가와 이유별 합계(큰 것 5개), 마지막 줄에 합계와 지금 모든 캐릭터 골드 합. 첫 접속 선물(start)은 뺌. 골드가 너무 빨리 쌓이면(순증가가 계속 크게 +) 소모처를 늘릴 신호.
+
 ## 4. 운영자 기록과 되돌리기
 
 - 채팅·웹·명령줄에서 바꾼 일은 모두 DB의 `AdminAction` 표에 남습니다.

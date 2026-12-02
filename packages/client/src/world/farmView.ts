@@ -13,7 +13,12 @@ export interface FarmTileState {
   watered: boolean;
   withered: boolean;
   sprinkler?: boolean;
+  /** 비료를 뿌린 칸 */
+  fertilized?: boolean;
 }
+
+/** 비료 뿌린 흙: 짙고 살짝 붉은 갈색으로 (그림을 새로 그리지 않고 색만 곱함) */
+export const FERTILIZED_TINT = 0xb8907a;
 
 // crops.png 프레임 번호 (4열): 0줄 = 흙·덩굴, 1줄부터 작물
 const FRAME = { dry: 0, wet: 1, withered: 2 } as const;
@@ -80,6 +85,8 @@ export class FarmView {
     s.look = look;
     s.watered = t.watered;
     s.soil.setFrame(t.watered ? FRAME.wet : FRAME.dry);
+    if (t.fertilized) s.soil.setTint(FERTILIZED_TINT);
+    else s.soil.clearTint();
     // 스프링클러: items.png 31번
     if (t.sprinkler) s.plant.setTexture('itemsheet', 31).setVisible(true);
     else if (s.plant.texture.key !== 'crops') s.plant.setTexture('crops', 0);
