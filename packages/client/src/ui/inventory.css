@@ -63,6 +63,29 @@
   cursor: pointer;
 }
 
+/* 물건이 새로 들어온 칸: 잠깐 커졌다가 돌아오며 테두리가 빛남 */
+.inv-slot.gain {
+  animation: inv-gain 420ms ease-out;
+}
+
+@keyframes inv-gain {
+  0% {
+    transform: scale(1.18);
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inv-slot.gain {
+    animation: none;
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+}
+
 .inv-slot.selected {
   border-color: var(--accent);
   background: #4a4030cc;

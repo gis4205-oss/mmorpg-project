@@ -60,6 +60,35 @@ export function itemIcon(itemId: string | undefined): HTMLElement {
   return el;
 }
 
+export interface ItemGain {
+  itemId: string;
+  /** 늘어난 개수 */
+  n: number;
+  /** 늘어난 칸 */
+  slots: number[];
+}
+
+/** 바뀐 칸만 보고 아이템마다 늘어난 수 (옮기기·정리는 합이 같아서 빠짐) */
+export function itemGains(
+  before: readonly (Slot | null)[],
+  after: readonly (Slot | null)[],
+  changed: readonly number[],
+): ItemGain[] {
+  const net = new Map<string, ItemGain>();
+  const at = (id: string) => net.get(id) ?? net.set(id, { itemId: id, n: 0, slots: [] }).get(id)!;
+  for (const i of new Set(changed)) {
+    const b = before[i];
+    const a = after[i];
+    if (b) at(b.itemId).n -= b.quantity;
+    if (a) {
+      const g = at(a.itemId);
+      g.n += a.quantity;
+      if (a.quantity > (b?.itemId === a.itemId ? b.quantity : 0)) g.slots.push(i);
+    }
+  }
+  return [...net.values()].filter((g) => g.n > 0);
+}
+
 export class InventoryUI {
   gold = 0;
   private goldKnown = false;
@@ -72,6 +101,8 @@ export class InventoryUI {
   selected = 0;
   /** 인벤토리 내용이 바뀔 때 (상점 창이 다시 그리려고) */
   onChange: (() => void) | null = null;
+  /** 물건이 새로 들어옴 (수확·채집·낚시·구매·편지): 아이템마다 늘어난 수. 칸 옮기기·정리는 0이라 안 부름 */
+  onGain: ((gains: ItemGain[]) => void) | null = null;
 
   private root: HTMLElement;
   private toolbar: HTMLElement;
@@ -147,11 +178,26 @@ export class InventoryUI {
       if (this.goldKnown && m.gold !== this.gold) audio.play('coin');
       this.gold = m.gold;
     }
+    const before = this.slots;
+    this.slots = [...this.slots];
     for (const [i, s] of m.slots ?? []) this.slots[i] = s;
     if (m.shipping) this.shipping = m.shipping;
     if (m.farmLevel !== undefined) this.farmLevel = m.farmLevel;
     if (m.bag) this.bag = m.bag;
     this.render();
+    const gains = itemGains(
+      before,
+      this.slots,
+      (m.slots ?? []).map(([i]) => i),
+    );
+    if (gains.length === 0) return;
+    // 늘어난 칸을 잠깐 반짝 (툴바와 열려 있으면 가방 칸)
+    for (const g of gains)
+      for (const i of g.slots) {
+        this.toolbar.children[i]?.classList.add('gain');
+        this.bagGrid.children[i]?.classList.add('gain');
+      }
+    this.onGain?.(gains);
   }
 
   setMe(energy: number, water: number, energyMax = ENERGY_MAX) {

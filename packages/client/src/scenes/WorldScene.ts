@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { Callbacks, type Room } from '@colyseus/sdk';
 import {
   CLOSE_CODE,
+  GRADE_COLOR,
+  gradeOf,
   isMapId,
   isOwnedMap,
   FREEZING_MAPS,
@@ -994,6 +996,23 @@ export class WorldScene extends Phaser.Scene {
       (slot) =>
         this.room?.send(MESSAGE.festivalEnter, { req: req(), slot } satisfies FestivalEnterMessage),
     );
+    // 물건이 들어오면 머리 위로 "+N 이름" (등급 색). 여러 개면 조금씩 늦게 겹치지 않게
+    this.inv.onGain = (gains) => {
+      gains.slice(0, 3).forEach((g, k) => {
+        const def = itemById(g.itemId);
+        if (!def) return;
+        this.time.delayedCall(k * 180, () => {
+          if (!this.sprite.active) return;
+          floatText(
+            this,
+            this.sprite.x,
+            this.sprite.y - 4,
+            `+${g.n} ${def.name}`,
+            GRADE_COLOR[gradeOf(g.itemId)],
+          );
+        });
+      });
+    };
     this.inv.onChange = () => {
       this.trade.refresh();
       this.board.refresh();
