@@ -278,6 +278,7 @@ import {
   type HouseStyle,
   type HouseStyleBuyMessage,
   type HouseStyleMessage,
+  type MaintenanceMessage,
   type CollectionMessage,
   COLLECTIBLES,
   claimMilestones,
@@ -346,6 +347,7 @@ import type { EventBoard } from '../events.ts';
 import type { FestivalBoard } from '../festival.ts';
 import type { TownBoard } from '../townBoard.ts';
 import type { FarmEvents } from '../farms.ts';
+import type { ScheduleBoard } from '../schedule.ts';
 import { AUTO_SNAPSHOT_MS } from '../snapshot.ts';
 import type {
   CharacterRecord,
@@ -474,6 +476,8 @@ export interface ServerContext {
   events: EventBoard;
   /** 마을 축제 */
   festival: FestivalBoard;
+  /** 예약 공지·점검 */
+  schedule: ScheduleBoard;
   farms: FarmEvents;
   /** 0~1 난수 (채집 확률). 테스트에서 고정 */
   rand: () => number;
@@ -751,6 +755,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (sim) client.send(MESSAGE.wardrobe, this.wardrobeOf(sim) satisfies WardrobeMessage);
       });
       // 운영자 이벤트: 화면 준비가 끝나면 요청 (시작·끝은 EventBoard가 모두에게 보냄)
+      this.onLive(MESSAGE.maintenance, (client) => {
+        client.send(MESSAGE.maintenance, ctx.schedule.message() satisfies MaintenanceMessage);
+      });
       this.onLive(MESSAGE.event, (client) => {
         client.send(MESSAGE.event, ctx.events.message() satisfies EventMessage);
       });
@@ -953,6 +960,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const ban = banMessage(account);
       if (ban) throw new ServerError(403, ban);
       if (!tokenCurrent(claims, account)) throw new ServerError(401, '다시 로그인해 주세요.');
+      // 점검 중: 운영자만
+      if (ctx.schedule.closed && account.role !== 'gm')
+        throw new ServerError(503, '점검 중이에요. 잠시 뒤에 다시 접속해 주세요.');
       if (mapId === 'deep_forest') {
         await ctx.board.ready;
         if (!ctx.board.isUnlocked('bridge'))

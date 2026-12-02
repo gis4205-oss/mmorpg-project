@@ -13,6 +13,8 @@ import {
   parseDuration,
   parseGmCommand,
   parseWeather,
+  parseWhen,
+  formatKst,
 } from '@mmo/shared';
 import type { AdminRequest, AdminResult, AdminService, Actor } from './service.ts';
 import type { Location } from './hub.ts';
@@ -62,6 +64,8 @@ export function needsConfirm(req: AdminRequest): string | null {
       return `날짜를 ${req.days}일 넘기기 (되돌릴 수 없음)`;
     case 'season':
       return '다음 계절로 넘기기 (되돌릴 수 없음)';
+    case 'maintenance':
+      return `${formatKst(req.at)}에 점검 시작 (모두 내보냄)`;
     case 'restore':
       return `스냅샷 #${req.id}로 캐릭터 되돌리기 (지금 상태는 스냅샷으로 남음)`;
     case 'project':
@@ -146,6 +150,25 @@ export async function runGmCommand(
       return service.log(args[0] ? Number(args[0]) || 10 : 10);
     case '신고목록':
       return service.reports(args[0] ? Number(args[0]) || 10 : 10);
+    case '예약목록':
+      return service.schedules();
+    case '예약공지': {
+      const at = parseWhen(args[0], Date.now());
+      if (at === null || args.length < 2) return usage('예약공지');
+      return run({ action: 'scheduleNotice', at, text: rest(1) }, '예약 공지');
+    }
+    case '예약취소': {
+      const id = Number((args[0] ?? '').replace(/^#/, ''));
+      if (!Number.isInteger(id) || id < 1) return usage('예약취소');
+      return run({ action: 'cancelNotice', id }, rest(1));
+    }
+    case '점검': {
+      const at = parseWhen(args[0], Date.now());
+      if (at === null) return usage('점검');
+      return run({ action: 'maintenance', at, text: rest(1) }, rest(1) || '점검');
+    }
+    case '점검취소':
+      return run({ action: 'maintenanceCancel' }, rest(0));
     case '스냅샷목록':
       return name ? service.snapshots(name) : usage('스냅샷목록');
     case '스냅샷':

@@ -234,6 +234,48 @@ export const GM_COMMANDS: readonly GmCommandDef[] = [
     example: '/공지 5분 뒤 서버를 다시 켭니다',
   },
   {
+    name: '예약공지',
+    aliases: ['schedule'],
+    group: '월드',
+    usage: '/예약공지 시각|뒤 내용',
+    summary:
+      '정한 때에 모두에게 공지 (18:30 = 한국 시각, 지났으면 내일 / 10분·2시간 = 지금부터). 7일 안까지',
+    example: '/예약공지 20:00 오늘 저녁 8시 마을 축제가 열려요!',
+  },
+  {
+    name: '예약목록',
+    aliases: ['schedules'],
+    group: '조회',
+    usage: '/예약목록',
+    summary: '기다리는 예약 공지와 점검 예정',
+    example: '/예약목록',
+  },
+  {
+    name: '예약취소',
+    aliases: ['unschedule'],
+    group: '월드',
+    usage: '/예약취소 번호',
+    summary: '예약 공지 하나를 취소 (번호는 /예약목록)',
+    example: '/예약취소 3',
+  },
+  {
+    name: '점검',
+    aliases: ['maintenance'],
+    group: '월드',
+    usage: '/점검 시각|뒤 [안내]',
+    summary:
+      '점검 카운트다운: 화면 위에 남은 시간, 10·5·1분 전 알림, 시각이 되면 모두 저장하고 접속을 끊음 (운영자만 들어올 수 있음, /확인 필요)',
+    example: '/점검 10분 서버 업데이트',
+  },
+  {
+    name: '점검취소',
+    aliases: ['unmaintenance'],
+    group: '월드',
+    usage: '/점검취소',
+    summary: '예정된 점검을 취소하거나, 점검 중이면 다시 모두 들어올 수 있게 함',
+    example: '/점검취소',
+  },
+  {
     name: '의뢰완료',
     aliases: ['project'],
     group: '월드',
@@ -372,6 +414,10 @@ export const ADMIN_ACTIONS = [
   'reportResolve',
   'snapshot',
   'restore',
+  'scheduleNotice',
+  'cancelNotice',
+  'maintenance',
+  'maintenanceCancel',
 ] as const;
 export type AdminActionKind = (typeof ADMIN_ACTIONS)[number];
 
@@ -404,6 +450,10 @@ export const ADMIN_ACTION_LABEL: Record<AdminActionKind, string> = {
   reportResolve: '신고 처리',
   snapshot: '스냅샷',
   restore: '스냅샷 복원',
+  scheduleNotice: '예약 공지',
+  cancelNotice: '예약 취소',
+  maintenance: '점검 예약',
+  maintenanceCancel: '점검 취소',
 };
 
 /** 신고 상태: 새 신고 · 처리함 · 무시 */

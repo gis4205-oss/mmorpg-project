@@ -8,6 +8,7 @@ import { createMapRoom } from './rooms/MapRoom.ts';
 import { SessionRegistry } from './sessions.ts';
 import { SocialHub } from './social.ts';
 import { EventBoard } from './events.ts';
+import { ScheduleBoard } from './schedule.ts';
 import { FestivalBoard } from './festival.ts';
 import { TownBoard } from './townBoard.ts';
 import { FarmEvents } from './farms.ts';
@@ -79,6 +80,7 @@ export function createGameServer(options: AppOptions) {
   const events = new EventBoard(options.store, social);
   const festival = new FestivalBoard(options.store, social);
   const adminHub = new AdminHub();
+  const schedule = new ScheduleBoard(options.store, social, adminHub);
   const adminService = new AdminService({
     store: options.store,
     hub: adminHub,
@@ -87,6 +89,7 @@ export function createGameServer(options: AppOptions) {
     clock,
     events,
     festival,
+    schedule,
   });
   const ctx = {
     clock,
@@ -99,6 +102,7 @@ export function createGameServer(options: AppOptions) {
     board,
     events,
     festival,
+    schedule,
     farms: new FarmEvents(),
     rand: options.rand ?? Math.random,
     saveIntervalMs: options.saveIntervalMs,
@@ -158,6 +162,7 @@ export function createGameServer(options: AppOptions) {
     board,
     events,
     festival,
+    schedule,
     adminHub,
     adminService,
   };

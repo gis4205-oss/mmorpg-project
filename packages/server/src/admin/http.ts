@@ -38,9 +38,11 @@ import {
   eventEffectText,
   isEventActive,
   REPORT_STATUSES,
+  SCHEDULE_TEXT_MAX,
   type ReportStatus,
 } from '@mmo/shared';
 import { bearerToken } from '../api.ts';
+import type { ScheduleBoard } from '../schedule.ts';
 import { tokenCurrent, type TokenClaims, type TokenService } from '../auth/token.ts';
 import type { LoginGuard } from '../auth/loginGuard.ts';
 import { banMessage } from './ban.ts';
@@ -69,6 +71,7 @@ export interface AdminHttpDeps {
   board: TownBoard;
   events: EventBoard;
   festival: FestivalBoard;
+  schedule: ScheduleBoard;
   version: string;
   cfAccess?: CfAccessConfig;
   /** 로그인 시도 제한 (게임 로그인과 같은 것) */
@@ -140,6 +143,10 @@ export const WEB_ACTIONS = [
   'reportResolve',
   'snapshot',
   'restore',
+  'scheduleNotice',
+  'cancelNotice',
+  'maintenance',
+  'maintenanceCancel',
 ] as const;
 type WebAction = (typeof WEB_ACTIONS)[number];
 
@@ -254,6 +261,22 @@ export function parseWebRequest(raw: unknown): AdminRequest | string {
     case 'festivalEnd':
       if (!onlyKeys(r, [])) return bad;
       return { action: 'festivalEnd' };
+    case 'scheduleNotice':
+    case 'maintenance': {
+      if (!onlyKeys(r, ['at', 'text'])) return bad;
+      if (!isInt(r.at) || r.at <= 0) return '시각이 이상해요.';
+      if (typeof r.text !== 'string' || r.text.length > SCHEDULE_TEXT_MAX)
+        return `내용은 ${SCHEDULE_TEXT_MAX}자까지예요.`;
+      if (action === 'scheduleNotice' && !r.text.trim()) return '공지 내용을 적어 주세요.';
+      return { action: action as 'scheduleNotice' | 'maintenance', at: r.at, text: r.text };
+    }
+    case 'cancelNotice':
+      if (!onlyKeys(r, ['id'])) return bad;
+      if (!isInt(r.id) || r.id < 1) return '예약 번호가 이상해요.';
+      return { action: 'cancelNotice', id: r.id };
+    case 'maintenanceCancel':
+      if (!onlyKeys(r, [])) return bad;
+      return { action: 'maintenanceCancel' };
     case 'snapshot':
       if (!onlyKeys(r, ['target', 'note'])) return bad;
       if (!isName(r.target)) return '캐릭터 이름을 적어 주세요.';
@@ -292,7 +315,7 @@ export function parseWebRequest(raw: unknown): AdminRequest | string {
 // ── /api/admin ────────────────────────────────────────
 
 export function adminRouter(deps: AdminHttpDeps) {
-  const { store, tokens, adminService, adminHub, clock, board, events, festival } = deps;
+  const { store, tokens, adminService, adminHub, clock, board, events, festival, schedule } = deps;
   const router = express.Router();
 
   router.use((_req, res, next) => {
@@ -338,6 +361,12 @@ export function adminRouter(deps: AdminHttpDeps) {
     next();
   };
   router.use(requireGm);
+
+  /** 예약 공지·점검 */
+  router.get('/schedule', async (_req, res) => {
+    await schedule.ready;
+    res.json({ maintenance: schedule.maintenance(), notices: schedule.notices() });
+  });
 
   router.get('/status', async (_req, res) => {
     await board.ready;

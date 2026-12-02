@@ -68,4 +68,6 @@ export const CLOSE_CODE = {
   kicked: 4002,
   /** 접속이 차단됨 */
   banned: 4003,
+  /** 점검 시작 (예약한 점검 시각이 됨) */
+  maintenance: 4004,
 } as const;
