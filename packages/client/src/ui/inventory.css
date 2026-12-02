@@ -79,6 +79,11 @@
   }
 }
 
+body.reduce-motion .inv-slot.gain {
+  animation: none;
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .inv-slot.gain {
     animation: none;
