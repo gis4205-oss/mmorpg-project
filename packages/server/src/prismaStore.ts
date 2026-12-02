@@ -18,6 +18,7 @@ import {
   type FarmTileRecord,
 } from '@mmo/shared';
 import type { Db } from './db.ts';
+import type { EconomyRaw } from './economyReport.ts';
 import { REPORT_STATUSES, type ReportStatus } from '@mmo/shared';
 import {
   DuplicateError,
@@ -843,6 +844,44 @@ export class PrismaStore implements Store {
       }),
       ...this.systemMailOps(mails),
     ]);
+  }
+
+  async economyRaw(since: Date): Promise<EconomyRaw> {
+    const [days, items, chars, active7d] = await Promise.all([
+      this.db.$queryRaw<{ day: string; reason: string; pos: bigint; neg: bigint; count: bigint }[]>`
+        select to_char(date_trunc('day', "createdAt"), 'YYYY-MM-DD') as day, reason,
+          coalesce(sum(case when delta > 0 then delta else 0 end), 0) as pos,
+          coalesce(sum(case when delta < 0 then delta else 0 end), 0) as neg,
+          count(*) as count
+        from "GoldLog" where "createdAt" >= ${since}
+        group by 1, 2 order by 1`,
+      this.db.goldLog.findMany({
+        where: {
+          createdAt: { gte: since },
+          reason: { in: ['sell', 'ship', 'buy'] },
+          detail: { not: null },
+        },
+        select: { reason: true, detail: true, delta: true },
+        take: 20_000,
+        orderBy: { id: 'desc' },
+      }),
+      this.db.character.findMany({ select: { gold: true } }),
+      this.db.account.count({
+        where: { lastLoginAt: { gte: new Date(Date.now() - 7 * 86_400_000) } },
+      }),
+    ]);
+    return {
+      days: days.map((r) => ({
+        day: r.day,
+        reason: r.reason,
+        pos: Number(r.pos),
+        neg: Number(r.neg),
+        count: Number(r.count),
+      })),
+      items: items.map((r) => ({ reason: r.reason, detail: r.detail ?? '', delta: r.delta })),
+      golds: chars.map((c) => c.gold),
+      active7d,
+    };
   }
 
   async health() {

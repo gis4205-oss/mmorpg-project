@@ -32,7 +32,7 @@ const GOLD_REASON_LABEL = {
   gift: '선물',
   project: '마을 의뢰',
   upgrade: '도구 강화',
-  expand: '가방 늘리기',
+  expand: '농장 확장',
   mail: '편지',
   request: '주민 부탁',
   outfit: '옷 구매',
@@ -267,6 +267,7 @@ const TABS = [
   ['online', '접속자', renderOnline],
   ['characters', '캐릭터', renderCharacters],
   ['world', '월드', renderWorld],
+  ['economy', '경제', renderEconomy],
   ['reports', '신고', renderReports],
   ['log', '운영 기록', renderLog],
   ['feedback', '의견함', renderFeedback],
@@ -438,6 +439,167 @@ function sparkRow(label, values, unit) {
 
 function stat(label, value) {
   return el('div', { class: 'stat' }, el('span', { class: 'muted' }, label), el('span', {}, value));
+}
+
+// ── 경제 ────────────────────────────────────────────
+
+const pct = (v) => `${Math.round(v * 100)}%`;
+const signed = (v) => `${v > 0 ? '+' : ''}${gold(v)}`;
+
+/** 골드 통화량·생성/회수·회수율·플레이어 시장·쏠림 (최근 N일) */
+function renderEconomy(view) {
+  const period = select(
+    [
+      ['최근 7일', 7],
+      ['최근 14일', 14],
+      ['최근 30일', 30],
+      ['최근 90일', 90],
+    ],
+    { 'aria-label': '기간' },
+  );
+  period.value = '14';
+  const warn = el('div', {});
+  const box = el('div', { class: 'grid' });
+  const detail = el('div', {});
+  view.append(
+    el('div', { class: 'toolbar' }, el('label', {}, '기간 ', period)),
+    warn,
+    box,
+    detail,
+    el(
+      'p',
+      { class: 'muted small' },
+      '생성 = 판매·출하·주민 부탁·마을 의뢰·도감 보상·운영자+ 등으로 새로 생긴 골드 (첫 접속 선물은 따로). ',
+      '회수 = 구매·도구 강화·농장 확장·옷·우표·운영자− 등으로 사라진 골드. ',
+      '거래·선물·편지는 플레이어끼리 오간 것이라 양은 "시장"에, 순합만 생성/회수에 넣음. ',
+      '회수율 100%면 골드가 늘지도 줄지도 않는 균형.',
+    ),
+  );
+  const load = async () => {
+    try {
+      const r = await api(`/api/admin/economy/report?days=${period.value}`);
+      clear(warn);
+      for (const w of r.warnings) warn.append(el('p', { class: 'banner bad' }, `⚠ ${w}`));
+      clear(box);
+      box.append(
+        el(
+          'div',
+          { class: 'card' },
+          el('h2', {}, '통화량 (지금)'),
+          stat('전체 골드', gold(r.supply.total)),
+          stat('캐릭터', `${r.supply.characters}명 (최근 7일 접속 ${r.supply.active7d}명)`),
+          stat('1인 평균 · 중앙값', `${gold(r.supply.mean)} · ${gold(r.supply.median)}`),
+          stat('상위 10%가 가진 비율', pct(r.supply.top10Share)),
+          stat('쏠림(지니, 0~1)', String(r.supply.gini)),
+        ),
+        el(
+          'div',
+          { class: 'card' },
+          el('h2', {}, `골드 흐름 (최근 ${r.period}일)`),
+          stat('생성', `+${gold(r.flow.created)}`),
+          stat('회수', `−${gold(r.flow.removed)}`),
+          stat('순증가', signed(r.flow.net)),
+          stat('회수율', pct(r.flow.recovery)),
+          stat('통화량 증가율', pct(r.flow.growth)),
+          stat('첫 접속 선물', `+${gold(r.flow.startGold)}`),
+        ),
+        el(
+          'div',
+          { class: 'card' },
+          el('h2', {}, '플레이어 시장'),
+          stat('거래', `${r.market.trades}번 · ${gold(r.market.tradeGold)} 오감`),
+          stat('선물', `${r.market.gifts}번 · ${gold(r.market.giftGold)}`),
+          stat('편지에 넣은 골드', gold(r.market.mailGold)),
+        ),
+      );
+      clear(detail);
+      // 날짜별: 생성(초록)·회수(빨강) 막대
+      const maxDay = Math.max(1, ...r.days.map((d) => Math.max(d.created, d.removed)));
+      // CSP(style-src 'self')라 style 속성 대신 스크립트로 폭을 줌
+      const bar = (v, cls) => {
+        const b = el('span', { class: `eco-bar ${cls}` });
+        b.style.width = `${Math.round((v / maxDay) * 120)}px`;
+        return b;
+      };
+      detail.append(
+        el('h3', {}, '날짜별'),
+        r.days.length
+          ? el(
+              'div',
+              { class: 'table-wrap' },
+              el(
+                'table',
+                {},
+                el(
+                  'tr',
+                  {},
+                  ['날짜', '생성', '회수', '순증가', '회수율', '오간 골드', ''].map((h) =>
+                    el('th', {}, h),
+                  ),
+                ),
+                r.days.map((d) =>
+                  el(
+                    'tr',
+                    {},
+                    el('td', {}, d.day),
+                    el('td', {}, `+${gold(d.created)}`),
+                    el('td', {}, `−${gold(d.removed)}`),
+                    el('td', {}, signed(d.net)),
+                    el('td', {}, d.created ? pct(d.removed / d.created) : '–'),
+                    el('td', {}, gold(d.transferred)),
+                    el('td', {}, bar(d.created, 'in'), el('br', {}), bar(d.removed, 'out')),
+                  ),
+                ),
+              ),
+            )
+          : el('p', { class: 'muted' }, '이 기간에 골드 기록이 없어요.'),
+        el('h3', {}, '이유별'),
+        el(
+          'ul',
+          { class: 'list' },
+          r.reasons.map((x) =>
+            el(
+              'li',
+              {},
+              `${GOLD_REASON_LABEL[x.reason] ?? x.reason} (${x.count}번): `,
+              x.pos ? `+${gold(x.pos)} ` : '',
+              x.neg ? `−${gold(-x.neg)}` : '',
+            ),
+          ),
+        ),
+        el(
+          'div',
+          { class: 'grid' },
+          el(
+            'div',
+            { class: 'card' },
+            el('h3', {}, '잡화점에 많이 판 것 (판매·출하)'),
+            itemRank(r.market.topSold),
+          ),
+          el(
+            'div',
+            { class: 'card' },
+            el('h3', {}, '잡화점에서 많이 산 것'),
+            itemRank(r.market.topBought),
+          ),
+        ),
+      );
+    } catch (err) {
+      loadError(box, err);
+    }
+  };
+  period.addEventListener('change', load);
+  load();
+}
+
+function itemRank(list) {
+  return list.length
+    ? el(
+        'ol',
+        {},
+        list.map((x) => el('li', {}, `${itemName(x.itemId)} ×${x.quantity} — ${gold(x.gold)}`)),
+      )
+    : el('p', { class: 'muted' }, '기록 없음');
 }
 
 // ── 신고 ────────────────────────────────────────────

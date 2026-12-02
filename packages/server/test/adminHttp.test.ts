@@ -282,6 +282,22 @@ describe('웹 관리 페이지 (/admin, /api/admin)', () => {
     });
   });
 
+  it('경제 모니터링: 통화량·흐름·회수율·시장 (운영자만, 기간은 1~90일)', async () => {
+    expect((await get('/api/admin/economy/report', player.adminToken)).status).toBe(403);
+    const r = (await (await get('/api/admin/economy/report?days=999', gm.adminToken)).json()) as {
+      period: number;
+      supply: { total: number; characters: number };
+      flow: { created: number; removed: number; recovery: number };
+      market: { topSold: unknown[] };
+      warnings: string[];
+    };
+    expect(r.period).toBe(90);
+    expect(r.supply.characters).toBeGreaterThan(0);
+    expect(typeof r.flow.recovery).toBe('number');
+    expect(Array.isArray(r.market.topSold)).toBe(true);
+    expect(Array.isArray(r.warnings)).toBe(true);
+  });
+
   it('/admin 은 CSP가 붙은 HTML, 화면 파일 세 개만', async () => {
     const r = await get('/admin');
     expect(r.status).toBe(200);
