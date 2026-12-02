@@ -1,6 +1,7 @@
 // 화로 제련 (docs/GAME_DATA.md 9장): 광장 작업대 옆 화로에 광석 + 나무를 넣으면 다음 날 06:00에 주괴.
 // 넣은 것은 Character.smelting에 저장 (서버가 다시 켜져도 그대로). 다 된 주괴는 접속하거나 날이 바뀔 때 가방으로
 // (가방이 가득하면 화로에 그대로 두고 다음에)
+import { renameItemId } from './saveData.ts';
 import { canPay, payItems } from './crafting.ts';
 import { addItem, itemById, type Inventory } from './items.ts';
 
@@ -48,11 +49,13 @@ export function cleanSmelting(raw: unknown): SmeltJob[] {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((j) => {
     const o = j as Partial<SmeltJob>;
-    if (!o || typeof o.itemId !== 'string' || !smeltRecipeById(o.itemId)) return [];
+    if (!o || typeof o.itemId !== 'string') return [];
+    const itemId = renameItemId(o.itemId);
+    if (!smeltRecipeById(itemId)) return [];
     const quantity = Math.floor(Number(o.quantity));
     const readyDay = Math.floor(Number(o.readyDay));
     if (!(quantity > 0) || !Number.isFinite(readyDay)) return [];
-    return [{ itemId: o.itemId, quantity: Math.min(quantity, SMELT_MAX), readyDay }];
+    return [{ itemId, quantity: Math.min(quantity, SMELT_MAX), readyDay }];
   });
 }
 

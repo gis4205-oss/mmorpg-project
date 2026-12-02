@@ -13,6 +13,10 @@ import {
   cleanChestLabel,
   decorMapOf,
   isDecorKind,
+  DECOR_KINDS,
+  ITEM_ID_RENAMES,
+  SAVE_VERSION,
+  renameItemId,
   type DecorRecord,
   type GuestbookEntry,
   type GuestVisit,
@@ -20,6 +24,7 @@ import {
 } from '@mmo/shared';
 import type { Db } from './db.ts';
 import type { EconomyRaw } from './economyReport.ts';
+import { upgradeEconomy } from './saveMigrate.ts';
 import {
   SNAPSHOT_KEEP,
   economyToJson,
@@ -57,7 +62,10 @@ import {
 type Tx = Prisma.TransactionClient;
 
 type MailRow = Omit<MailRecord, 'itemId'> & { itemId: string | null };
-const toMail = (r: MailRow): MailRecord => ({ ...r, itemId: r.itemId ?? undefined });
+const toMail = (r: MailRow): MailRecord => ({
+  ...r,
+  itemId: r.itemId ? renameItemId(r.itemId) : undefined,
+});
 
 type SummaryRow = {
   id: string;
@@ -261,6 +269,7 @@ export class PrismaStore implements Store {
         residents: true,
         smelting: true,
         house: true,
+        saveVersion: true,
       },
     });
     const bag = cleanBag({
@@ -277,7 +286,7 @@ export class PrismaStore implements Store {
         inventory[s.slotIndex] = { itemId: s.itemId, quantity: s.quantity };
       }
     }
-    return {
+    const loaded: Economy = {
       gold: c?.gold ?? 0,
       inventoryReady: c?.inventoryReady ?? false,
       inventory,
@@ -301,22 +310,31 @@ export class PrismaStore implements Store {
       residents: cleanResidentBonds(c?.residents),
       smelting: cleanSmelting(c?.smelting),
       house: cleanHouseStyle(c?.house),
-      decor: (c?.decor ?? []).flatMap(({ map, x, y, kind, rot, items, label }): DecorRecord[] =>
-        isDecorKind(kind)
-          ? [
-              {
-                x,
-                y,
-                kind,
-                ...(map === 'house' ? { map: 'house' as const } : {}),
-                ...(cleanRot(kind, rot) ? { rot: cleanRot(kind, rot) } : {}),
-                ...(kind === 'chest' ? { items: cleanChest(items) } : {}),
-                ...(kind === 'chest' && label ? { label: cleanChestLabel(label) } : {}),
-              },
-            ]
-          : [],
+      decor: (c?.decor ?? []).flatMap(
+        ({ map, x, y, kind: rawKind, rot, items, label }): DecorRecord[] => {
+          // 옛 아이템 id는 새 id로. 모르는 것은 화면에 없고 DB에는 그대로 남음 (decorOps)
+          const kind = renameItemId(rawKind);
+          return isDecorKind(kind)
+            ? [
+                {
+                  x,
+                  y,
+                  kind,
+                  ...(map === 'house' ? { map: 'house' as const } : {}),
+                  ...(cleanRot(kind, rot) ? { rot: cleanRot(kind, rot) } : {}),
+                  ...(kind === 'chest' ? { items: cleanChest(items) } : {}),
+                  ...(kind === 'chest' && label ? { label: cleanChestLabel(label) } : {}),
+                },
+              ]
+            : [];
+        },
       ),
     };
+    // 옛 저장 버전·옛 아이템 id 올리기 (다음 저장 때 새 모양으로 저장됨)
+    const up = upgradeEconomy(loaded, c ? c.saveVersion : SAVE_VERSION);
+    if (up.unknown.length)
+      console.warn(`[save] ${characterId}: 아이템 목록에 없는 id ${up.unknown.join(', ')}`);
+    return up.economy;
   }
 
   async saveEconomy(
@@ -356,6 +374,7 @@ export class PrismaStore implements Store {
           fishingXp: e.skills.fishing,
           cookingXp: e.skills.cooking,
           farmLevel: e.farmLevel,
+          saveVersion: SAVE_VERSION,
           bagSize: e.bag.size,
           bagTickets: e.bag.tickets,
           bagQuestsDone: e.bag.questsDone,
@@ -426,7 +445,10 @@ export class PrismaStore implements Store {
   /** 꾸미기·상자 전부를 이 내용으로 (수백 개 이하) */
   private decorOps(characterId: string, decor: DecorRecord[], db: Tx = this.db) {
     return [
-      db.farmDecor.deleteMany({ where: { characterId } }),
+      // 아는 종류(+ 옛 id)만 지우고 다시 씀: 모르는 종류는 지우지 않고 남김 (아이템을 없앴어도 상자째 사라지지 않게)
+      db.farmDecor.deleteMany({
+        where: { characterId, kind: { in: [...DECOR_KINDS, ...Object.keys(ITEM_ID_RENAMES)] } },
+      }),
       db.farmDecor.createMany({
         data: decor.map((d) => ({
           characterId,

@@ -1,6 +1,7 @@
 // 캐릭터 스냅샷: 경제(골드·가방·출하함·숙련도·꾸미기·상자·옷·도감·집 등)를 통째로 저장해 두고
 // 문제가 생기면 그 캐릭터만 되돌림 (운영자 /스냅샷 · /복원, 웹 캐릭터 상세)
-import { cleanBag, cleanHouseStyle, emptyInventory } from '@mmo/shared';
+import { SAVE_VERSION, cleanBag, cleanHouseStyle, emptyInventory } from '@mmo/shared';
+import { upgradeEconomy } from './saveMigrate.ts';
 import { emptyEconomy, type Economy } from './store.ts';
 
 /** 캐릭터마다 남기는 스냅샷 수 (오래된 것부터 지움) */
@@ -47,8 +48,10 @@ export function itemCount(e: Economy): number {
 }
 
 /** 저장용 JSON (Date 등이 없는 순수 값) */
-export const economyToJson = (e: Economy): Record<string, unknown> =>
-  JSON.parse(JSON.stringify(e)) as Record<string, unknown>;
+export const economyToJson = (e: Economy): Record<string, unknown> => ({
+  ...(JSON.parse(JSON.stringify(e)) as Record<string, unknown>),
+  v: SAVE_VERSION,
+});
 
 /** 저장된 JSON → 경제. 모양이 깨졌으면 null (되돌리지 않음) */
 export function economyFromJson(raw: unknown): Economy | null {
@@ -67,5 +70,8 @@ export function economyFromJson(raw: unknown): Economy | null {
   e.inventory = inv;
   if (r.house !== undefined) e.house = cleanHouseStyle(r.house);
   e.inventoryReady = true;
-  return e;
+  delete (e as Partial<Economy> & { v?: unknown }).v;
+  // 옛 스냅샷: 그때 버전·옛 아이템 id를 지금으로
+  const v = (raw as { v?: unknown }).v;
+  return upgradeEconomy(e, typeof v === 'number' && Number.isInteger(v) ? v : 0).economy;
 }
