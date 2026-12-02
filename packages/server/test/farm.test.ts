@@ -9,7 +9,7 @@ import {
   type NoticeMessage,
   type UseToolMessage,
 } from '@mmo/shared';
-import { addItem, type Inventory } from '@mmo/shared';
+import { addItem, countItem, type Inventory } from '@mmo/shared';
 import type { MapState } from '../src/rooms/MapRoom.ts';
 import { WorldClock } from '../src/worldClock.ts';
 import { bootTestServer } from './helpers.ts';
@@ -140,6 +140,43 @@ describe('농장', () => {
     });
     expect(notices.at(-1)!.text).toContain('도감에 새로 기록: 시금치');
     expect(tile(room)).toMatchObject({ crop: '', growth: 0 });
+    await room.leave();
+  });
+
+  it('주인의 농장 칸과 가방은 한 트랜잭션: 저장이 실패하면 둘 다 안 되고, 다음에 둘 다', async () => {
+    const { u, room } = await enterFarm();
+    await use(room, { tool: 'hoe', ...SOIL }); // 농장 칸 바뀜
+    give(room, 'potato', 1); // 가방 바뀜 (수확과 같은 상황)
+    const server = t.colyseus.getRoomById(room.roomId) as unknown as {
+      flushEconomies(): void;
+      sims: Map<string, { saveChain: Promise<void>; ecoDirty: boolean }>;
+    };
+    const sim = server.sims.get(room.sessionId)!;
+    sim.ecoDirty = true;
+    const orig = t.store.saveEconomy.bind(t.store);
+    let failed = 0;
+    const spy = vi.spyOn(t.store, 'saveEconomy').mockImplementation(async (...args) => {
+      if (args[0] === u.character.id && failed === 0) {
+        failed++;
+        throw new Error('DB 잠깐 끊김');
+      }
+      return orig(...args);
+    });
+    const potatoes = async () =>
+      countItem((await t.store.loadEconomy(u.character.id)).inventory, 'potato');
+    try {
+      server.flushEconomies();
+      await sim.saveChain;
+      expect(failed).toBe(1);
+      expect(await t.store.loadFarm(u.account.id)).toEqual([]);
+      expect(await potatoes()).toBe(0);
+      server.flushEconomies();
+      await sim.saveChain;
+      expect((await t.store.loadFarm(u.account.id)).map((x) => `${x.x},${x.y}`)).toEqual(['20,18']);
+      expect(await potatoes()).toBe(1);
+    } finally {
+      spy.mockRestore();
+    }
     await room.leave();
   });
 

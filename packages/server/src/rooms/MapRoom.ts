@@ -323,7 +323,9 @@ import type { FarmEvents } from '../farms.ts';
 import type {
   CharacterRecord,
   Economy,
+  ContributionSave,
   EconomySave,
+  FarmSave,
   GoldLogEntry,
   PositionUpdate,
   Store,
@@ -499,6 +501,8 @@ interface Sim {
   saveChain: Promise<void>;
   /** 저장에 실패한 골드 기록 → 다음 경제 저장에 다시 실음 (GoldLog 합계 = 골드가 깨지지 않게) */
   pendingLogs: GoldLogEntry[];
+  /** 저장에 실패한 마을 의뢰 기여 → 다음 경제 저장에 다시 실음 (기여량·달성이 사라지지 않게) */
+  pendingContributions: ContributionSave[];
   /** 처리한 돈 요청 번호 (중복 처리 방지) */
   seenReqs: Set<string>;
   /** 새로 접속함 (다른 맵에서 넘어온 게 아님) → 첫 hello에 아침 알림 */
@@ -980,6 +984,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         decorDirty: false,
         saveChain: Promise.resolve(),
         pendingLogs: [],
+        pendingContributions: [],
         seenReqs: new Set(),
         freshLogin: !from,
         name: fresh.name,
@@ -2126,17 +2131,38 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const snapshot = structuredClone(sim.eco);
       const withDecor = sim.decorDirty;
       const logs = this.takeLogs(sim, newLogs);
+      const farm = this.takeFarm(sim);
+      const contributions = sim.pendingContributions;
+      sim.pendingContributions = [];
       sim.ecoDirty = false;
       sim.decorDirty = false;
       sim.saveChain = sim.saveChain
-        .then(() => ctx.store.saveEconomy(sim.characterId, snapshot, logs, withDecor))
+        .then(() =>
+          ctx.store.saveEconomy(sim.characterId, snapshot, logs, withDecor, {
+            farm,
+            contributions: contributions.length ? contributions : undefined,
+          }),
+        )
         .catch((err: unknown) => {
           sim.ecoDirty = true;
           if (withDecor) sim.decorDirty = true;
+          if (farm) this.farmDirty = true;
+          sim.pendingContributions = [...contributions, ...sim.pendingContributions];
           this.returnLogs(sim, logs);
           console.error(`[save] economy ${sim.characterId} 저장 실패`, err);
         });
       return sim.saveChain;
+    }
+
+    /** 이 농장의 주인이고 칸이 바뀌었으면 칸 전부를 주인의 경제 저장에 같이 (실패하면 farmDirty로 되돌림) */
+    private takeFarm(sim: Sim): FarmSave | undefined {
+      if (!this.ownsDirtyFarm(sim)) return undefined;
+      this.farmDirty = false;
+      return { ownerId: this.owner!, tiles: structuredClone([...this.farm.values()]) };
+    }
+
+    private ownsDirtyFarm(sim: Sim) {
+      return !!this.owner && this.farmDirty && sim.accountId === this.owner;
     }
 
     /** 못 실은 골드 기록 + 새 기록을 이번 저장에 (실패하면 returnLogs로 되돌림) */
@@ -4269,24 +4295,22 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         logs: this.takeLogs(sim, logs),
       };
       const mails = r.completed ? ctx.board.thanksMails(project) : undefined;
+      const contribution: ContributionSave = {
+        projectId: project.id,
+        characterId: sim.characterId,
+        goalIndex: plan.goalIndex,
+        add: plan.accepted,
+        completeProject: r.completed,
+        mails,
+      };
       sim.ecoDirty = false;
       sim.saveChain = sim.saveChain
-        .then(() =>
-          ctx.store.saveContribution(
-            {
-              projectId: project.id,
-              characterId: sim.characterId,
-              goalIndex: plan.goalIndex,
-              add: plan.accepted,
-              completeProject: r.completed,
-              mails,
-            },
-            economy,
-          ),
-        )
+        .then(() => ctx.store.saveContribution(contribution, economy))
         .catch((err: unknown) => {
+          // 골드 기록·기여 모두 다음 경제 저장에 다시 (5초 안에)
           sim.ecoDirty = true;
           this.returnLogs(sim, economy.logs);
+          sim.pendingContributions.push(contribution);
           console.error(`[save] 마을 의뢰 기여 ${sim.characterId} 저장 실패`, err);
         });
       this.sendUpdate(sim, { slots: [m.slot], gold: true });
@@ -4305,7 +4329,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     /** 바뀐 골드·가방만 바로 저장 큐에 (위치는 saveAll 주기대로) */
     private flushEconomies() {
       for (const [id, sim] of this.sims)
-        if (sim.ecoDirty && ctx.sessions.isActive(sim.accountId, id))
+        if ((sim.ecoDirty || this.ownsDirtyFarm(sim)) && ctx.sessions.isActive(sim.accountId, id))
           void this.queueEconomySave(sim, []);
     }
 
@@ -4314,8 +4338,16 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       await this.saveFarm();
     }
 
+    /** 주인이 없을 때(손님만 물을 줌, 룸이 닫힘) 농장 칸만. 주인이 있으면 경제 저장에 같이 실림 */
     private async saveFarm() {
       if (!this.owner || !this.farmDirty) return;
+      const owner = [...this.sims].find(
+        ([id, s]) => s.accountId === this.owner && ctx.sessions.isActive(s.accountId, id),
+      )?.[1];
+      if (owner) {
+        void this.queueEconomySave(owner, []);
+        return owner.saveChain;
+      }
       this.farmDirty = false;
       try {
         await ctx.store.saveFarm(this.owner, [...this.farm.values()]);
@@ -4336,7 +4368,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         const p = this.state.players.get(id);
         if (!sim || !p) continue;
         if (!force && !ctx.sessions.isActive(sim.accountId, id)) continue;
-        if (sim.ecoDirty) void this.queueEconomySave(sim, []);
+        if (sim.ecoDirty || this.ownsDirtyFarm(sim)) void this.queueEconomySave(sim, []);
         updates.push({
           characterId: sim.characterId,
           currentMap: mapId,
