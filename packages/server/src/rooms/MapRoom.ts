@@ -116,6 +116,8 @@ import {
   breakfastEnergy,
   isBreakfast,
   morningNotice,
+  isSeasonStart,
+  seasonNotice,
   isFrozenWater,
   suitsWeather,
   WEATHER_BONUS,
@@ -1080,6 +1082,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
             p.energy = p.energyMax;
             sim.energyDay = today;
           }
+          // 계절 첫날: 이번 계절 작물·시든 작물 안내 (seasonChange.ts)
+          if (isSeasonStart(today))
+            this.notice(sim.client, seasonNotice(clock.time().season), 'town');
           // 아침 6시: 든든한 아침 알림 (breakfast.ts)
           if (sim.breakfastDay < today)
             this.notice(

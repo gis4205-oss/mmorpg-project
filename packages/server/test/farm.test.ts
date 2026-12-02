@@ -198,8 +198,12 @@ describe('농장', () => {
     ];
     await use(room, { tool: 'hoe', ...SOIL });
     await use(room, { tool: 'seed', ...SOIL, crop });
+    const notices: string[] = [];
+    room.onMessage(MESSAGE.notice, (m: { text: string }) => notices.push(m.text));
     clock.nextSeason();
     await vi.waitFor(() => expect(tile(room)!.withered).toBe(true));
+    // 계절 첫날 아침: 이번 계절 작물 안내
+    await vi.waitFor(() => expect(notices.some((n) => n.includes('이번 계절 작물'))).toBe(true));
     await use(room, { tool: 'sickle', ...SOIL });
     expect(tile(room)).toMatchObject({ crop: '', withered: false });
     await room.leave();
