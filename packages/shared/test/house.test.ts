@@ -4,7 +4,11 @@ import {
   RECIPES,
   WALL_DECOR,
   isWallDecor,
+  canTurn,
+  cleanRot,
   decorDistance,
+  decorFoot,
+  nextRot,
   decorGrid,
   decorKey,
   decorTiles,
@@ -85,6 +89,33 @@ describe('집 안 꾸미기', () => {
         )
           free++;
     expect(free).toBeGreaterThan(100);
+  });
+
+  it('가구 돌리기: 방향 수, 다음 방향, 돌린 칸, 잘못된 방향 정리', () => {
+    expect(canTurn('table')).toBe(true);
+    expect(canTurn('bed')).toBe(false);
+    expect(canTurn('painting')).toBe(false);
+    expect([0, 1].map((r) => nextRot('table', r))).toEqual([1, 0]);
+    expect([0, 1, 2].map((r) => nextRot('sofa', r))).toEqual([1, 2, 0]);
+    expect(nextRot('bed', 0)).toBe(0);
+    expect(decorFoot('table', 1)).toEqual([1, 2]);
+    expect(decorFoot('rug', 2)).toEqual([2, 3]);
+    expect(decorTiles({ x: 3, y: 4, kind: 'sofa', rot: 2 })).toEqual([
+      [3, 4],
+      [3, 5],
+    ]);
+    expect(decorDistance(3, 7, { x: 3, y: 4, kind: 'table', rot: 1 })).toBe(2);
+    expect(cleanRot('table', 1)).toBe(1);
+    expect(cleanRot('table', 2)).toBe(0);
+    expect(cleanRot('bed', 1)).toBe(0);
+    expect(cleanRot('chair', '1')).toBe(0);
+    // 돌린 식탁은 세로 두 칸이 막힘
+    const g = decorGrid(mapInfo('house').grid, [{ x: 6, y: 6, kind: 'table', rot: 1 }]);
+    expect([
+      g.blocked[6 * g.width + 6],
+      g.blocked[7 * g.width + 6],
+      g.blocked[6 * g.width + 7],
+    ]).toEqual([1, 1, 0]);
   });
 
   it('여러 칸 가구: 차지하는 칸, 바라보는 쪽으로 뻗기, 거리, 충돌', () => {

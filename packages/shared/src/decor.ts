@@ -139,7 +139,37 @@ export const DECOR_FOOT: Partial<Record<DecorKind, readonly [number, number]>> =
   maple_rug: [3, 2],
   fireplace: [2, 1],
 };
-export const decorFoot = (kind: DecorKind): readonly [number, number] => DECOR_FOOT[kind] ?? [1, 1];
+export const decorFoot = (kind: DecorKind, rot = 0): readonly [number, number] => {
+  const [w, h] = DECOR_FOOT[kind] ?? [1, 1];
+  return rot > 0 ? [h, w] : [w, h];
+};
+
+/**
+ * 돌릴 수 있는 가구와 방향 수 (docs/GAME_DATA.md 21장).
+ * rot 0 = 앞모습(처음 놓을 때), 1 = 옆으로 돌림(오른쪽을 봄), 2 = 옆으로 돌려 왼쪽을 봄.
+ * 옆으로 돌리면 차지하는 칸의 가로·세로가 바뀜. 좌우가 같은 가구는 0·1만
+ */
+export const DECOR_TURNS: Partial<Record<DecorKind, 2 | 3>> = {
+  chair: 3,
+  table: 2,
+  rug: 2,
+  bookshelf: 3,
+  sofa: 3,
+  plant_shelf: 3,
+  fish_tank: 2,
+  pastel_rug: 2,
+  hammock: 2,
+  maple_rug: 2,
+  fireplace: 3,
+};
+export const canTurn = (kind: DecorKind) => DECOR_TURNS[kind] !== undefined;
+/** 한 번 돌린 다음 방향 */
+export const nextRot = (kind: DecorKind, rot = 0) => (rot + 1) % (DECOR_TURNS[kind] ?? 1);
+/** DB·메시지에서 온 방향 정리 (돌릴 수 없거나 잘못된 값이면 0) */
+export const cleanRot = (kind: DecorKind, raw: unknown): number =>
+  Number.isInteger(raw) && (raw as number) > 0 && (raw as number) < (DECOR_TURNS[kind] ?? 1)
+    ? (raw as number)
+    : 0;
 
 /** 바닥에 깔려서 위에 다른 가구를 놓을 수 있는 것 (러그). 러그끼리는 겹치지 않음 */
 export const isUnderlay = (kind: DecorKind) =>
@@ -150,8 +180,13 @@ export const decorKey = (d: { x: number; y: number; kind: DecorKind }) =>
   isUnderlay(d.kind) ? `${d.x},${d.y}/u` : tileKey(d.x, d.y);
 
 /** 꾸미기가 차지하는 칸들 */
-export function decorTiles(d: { x: number; y: number; kind: DecorKind }): [number, number][] {
-  const [w, h] = decorFoot(d.kind);
+export function decorTiles(d: {
+  x: number;
+  y: number;
+  kind: DecorKind;
+  rot?: number;
+}): [number, number][] {
+  const [w, h] = decorFoot(d.kind, d.rot);
   const out: [number, number][] = [];
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) out.push([d.x + i, d.y + j]);
   return out;
@@ -177,9 +212,9 @@ export function placeAnchor(
 export function decorDistance(
   px: number,
   py: number,
-  d: { x: number; y: number; kind: DecorKind },
+  d: { x: number; y: number; kind: DecorKind; rot?: number },
 ) {
-  const [w, h] = decorFoot(d.kind);
+  const [w, h] = decorFoot(d.kind, d.rot);
   const dx = px < d.x ? d.x - px : px > d.x + w - 1 ? px - (d.x + w - 1) : 0;
   const dy = py < d.y ? d.y - py : py > d.y + h - 1 ? py - (d.y + h - 1) : 0;
   return Math.max(dx, dy);
@@ -197,6 +232,8 @@ export interface DecorRecord {
   kind: DecorKind;
   /** 집 안이면 'house' (없으면 농장) */
   map?: DecorMap;
+  /** 돌린 방향 (DECOR_TURNS, 없으면 0) */
+  rot?: number;
   items?: Inventory;
 }
 

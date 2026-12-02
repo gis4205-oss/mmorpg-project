@@ -177,7 +177,65 @@ describe('집 안 꾸미기', () => {
     const g = await join(guest.token, 'house', owner.account.id);
     await tool(g, 'chair', 6, 6);
     expect(g.notices.at(-1)).toContain('내 집에만');
+    g.room.send(MESSAGE.decorTurn, { x: 6, y: 6 });
+    await wait();
+    expect(g.notices.at(-1)).toContain('내 집에서만');
     await g.room.leave();
+  });
+
+  it('가구 돌리기: 옆으로 돌리면 차지하는 칸이 바뀌고, 막히면 안 돌아감. 방향은 저장', async () => {
+    const u = await t.makeUser('hs5', { map: 'house', ...tileCenter({ tileX: 5, tileY: 6 }) });
+    let inv = emptyInventory();
+    for (const [id, q] of [
+      ['table', 1],
+      ['chair', 2],
+      ['bed', 1],
+    ] as const)
+      inv = addItem(inv, id, q).inventory;
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory: inv,
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: [],
+        bag: emptyBag(),
+      },
+      [],
+    );
+    const s = await join(u.token, 'house', u.account.id);
+    const turn = async (x: number, y: number) => {
+      s.room.send(MESSAGE.decorTurn, { x, y });
+      await wait();
+    };
+    // 식탁 (6,6)~(7,6) → 세로 (6,6)~(6,7) (좌우가 같아서 두 방향뿐)
+    await tool(s, 'table', 6, 6);
+    await turn(7, 6);
+    expect(state(s).decor.get('6,6')?.rot).toBe(1);
+    await tool(s, 'chair', 7, 6); // 비게 된 칸에 의자를 놓을 수 있음
+    expect(state(s).decor.get('7,6')?.kind).toBe('chair');
+    // 다시 가로로 돌리려면 (7,6)이 필요한데 의자가 있음 → 그대로
+    await turn(6, 7);
+    expect(state(s).decor.get('6,6')?.rot).toBe(1);
+    expect(s.notices.at(-1)).toContain('돌릴 자리가 없어요');
+    // 의자는 세 방향: 오른쪽 → 왼쪽 → 앞
+    await turn(7, 6);
+    expect(state(s).decor.get('7,6')?.rot).toBe(1);
+    await turn(7, 6);
+    expect(state(s).decor.get('7,6')?.rot).toBe(2);
+    // 침대는 돌릴 수 없음
+    await tool(s, 'bed', 3, 7);
+    await turn(3, 7);
+    expect(s.notices.at(-1)).toContain('돌릴 수 없어요');
+    await s.room.leave();
+    await wait(300);
+    const saved = await t.store.loadEconomy(u.character.id);
+    const rot = (k: string) => saved.decor.find((d) => d.kind === k)?.rot ?? 0;
+    expect([rot('table'), rot('chair'), rot('bed')]).toEqual([1, 2, 0]);
   });
 
   it('벽에 거는 것은 벽지 칸에만 (바닥·창문은 안 됨), 낫으로 거둠', async () => {

@@ -7,13 +7,13 @@ import { fileURLToPath } from 'node:url';
 import { Pixels, rng } from './lib/pixels.mjs';
 import { T, TILESET } from './lib/tiles.mjs';
 import { C } from './lib/palette.mjs';
-import { FURNITURE, LOOK_COUNT, outfitFromLook } from '@mmo/shared';
+import { FURNITURE, LOOK_COUNT, canTurn, outfitFromLook } from '@mmo/shared';
 import { drawOutfit } from '../src/art/character.ts';
 import { buildProduceSheet } from './lib/produce.mjs';
 import { buildEdgeSheet, buildFxSheet, buildGlow } from './lib/mapArt.mjs';
 import { buildGiants, drawRareIcons } from './lib/spawnArt.mjs';
 import { buildCritters } from './lib/critterArt.mjs';
-import { BIG_FURNITURE } from './lib/furnitureArt.mjs';
+import { BIG_FURNITURE, SIDE_FURNITURE } from './lib/furnitureArt.mjs';
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '../public/assets');
 const S = TILESET.size;
@@ -1611,12 +1611,30 @@ writeFileSync(join(OUT, 'nodes.png'), nodes.toPng());
 writeFileSync(join(OUT, 'decor.png'), decor.toPng());
 // 집 안 가구 (여러 칸): 48 × 48 칸에 아래 가운데 맞춰 그림. 순서 = shared FURNITURE
 const FURN_ORDER = FURNITURE;
-const furniture = new Pixels(48 * FURN_ORDER.length, 48);
+// 그 뒤에 옆모습 (돌릴 수 있는 가구, FURNITURE 순서 그대로). decorView.ts의 furnitureFrame과 같음
+const SIDE_ORDER = FURNITURE.filter(canTurn);
+const furniture = new Pixels(48 * (FURN_ORDER.length + SIDE_ORDER.length), 48);
 FURN_ORDER.forEach((kind, i) => {
   const def = BIG_FURNITURE[kind];
   const p = new Pixels(def.w, def.h);
   def.draw(p);
   furniture.blit(p, i * 48 + (48 - def.w) / 2, 48 - def.h);
+});
+SIDE_ORDER.forEach((kind, i) => {
+  const def = SIDE_FURNITURE[kind];
+  const p = new Pixels(def.w, def.h);
+  if (def.rotate) {
+    // 위에서 본 그림(러그): 원래 그림을 시계 방향으로 90° 돌림
+    const src = BIG_FURNITURE[kind];
+    const big = new Pixels(src.w, src.h);
+    src.draw(big);
+    for (let y = 0; y < src.h; y++)
+      for (let x = 0; x < src.w; x++) {
+        const j = (y * src.w + x) * 4;
+        p.data.set(big.data.subarray(j, j + 4), (x * def.w + (src.h - 1 - y)) * 4);
+      }
+  } else def.draw(p);
+  furniture.blit(p, (FURN_ORDER.length + i) * 48 + (48 - def.w) / 2, 48 - def.h);
 });
 writeFileSync(join(OUT, 'furniture.png'), furniture.toPng());
 // 늘어난 가구(9번째부터)의 가방 아이콘 = 큰 그림을 16 × 16 안에 맞춰 줄임. items.png 96번부터

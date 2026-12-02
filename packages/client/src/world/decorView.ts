@@ -7,6 +7,8 @@ import {
   DECOR_FLAT,
   FURNITURE,
   TILE_SIZE,
+  canTurn,
+  cleanRot,
   decorFoot,
   decorGrid,
   decorKey,
@@ -25,6 +27,16 @@ export interface DecorState {
   x: number;
   y: number;
   kind: string;
+  /** 돌린 방향 (shared DECOR_TURNS) */
+  rot?: number;
+}
+
+/** furniture.png: 앞모습 FURNITURE 순서, 그 뒤에 옆모습 TURN_FRAMES 순서 (gen-art.mjs와 같음) */
+const TURN_FRAMES = FURNITURE.filter(canTurn);
+/** 가구 그림 프레임과 좌우 뒤집기 */
+export function furnitureFrame(kind: DecorKind, rot = 0): { frame: number; flip: boolean } {
+  if (rot <= 0) return { frame: FURNITURE.indexOf(kind), flip: false };
+  return { frame: FURNITURE.length + TURN_FRAMES.indexOf(kind), flip: rot === 2 };
 }
 
 // decor.png 프레임: 0~15 울타리(이어진 방향), 16 돌길, 17 화분, 18 상자, 19~21 상인 꾸미기
@@ -48,34 +60,57 @@ export class DecorView {
     private onChange: () => void,
   ) {}
 
-  set(d: DecorState) {
+  set(d: DecorState, effect = true) {
     if (!isDecorKind(d.kind)) return;
-    const rec: DecorRecord = { x: d.x, y: d.y, kind: d.kind };
+    const rot = cleanRot(d.kind, d.rot);
+    const rec: DecorRecord = { x: d.x, y: d.y, kind: d.kind, ...(rot ? { rot } : {}) };
     const key = decorKey(rec);
     this.items.get(key)?.img.destroy();
-    const [fw, fh] = decorFoot(d.kind);
+    const [fw, fh] = decorFoot(d.kind, rot);
     const bottom = (d.y + fh) * TILE_SIZE;
-    const furniture = FURNITURE.indexOf(d.kind);
-    const img =
-      furniture >= 0
-        ? this.scene.add
-            .image((d.x + fw / 2) * TILE_SIZE, bottom, 'furniture', furniture)
-            .setOrigin(0.5, 1)
-        : this.scene.add.image(
-            d.x * TILE_SIZE + TILE_SIZE / 2,
-            d.y * TILE_SIZE + TILE_SIZE / 2,
-            'decor',
-            0,
-          );
+    const furniture = FURNITURE.includes(d.kind) ? furnitureFrame(d.kind, rot) : null;
+    const img = furniture
+      ? this.scene.add
+          .image((d.x + fw / 2) * TILE_SIZE, bottom, 'furniture', furniture.frame)
+          .setOrigin(0.5, 1)
+          .setFlipX(furniture.flip)
+      : this.scene.add.image(
+          d.x * TILE_SIZE + TILE_SIZE / 2,
+          d.y * TILE_SIZE + TILE_SIZE / 2,
+          'decor',
+          0,
+        );
     // 돌길·러그는 바닥(작물 아래), 나머지는 아래쪽 끝 기준으로 캐릭터와 앞뒤로 겹침
     img.setDepth(DECOR_FLAT.includes(d.kind) ? 0.25 : bottom - 1);
     this.items.set(key, { rec, img });
     this.redraw(d.x, d.y);
-    if (this.live) {
+    if (this.live && effect) {
       pop(this.scene, img);
       audio.play('pop');
     }
     this.onChange();
+  }
+
+  /** 서버가 방향을 바꿈: 다시 그리고 살짝 튀는 효과 */
+  turn(d: DecorState) {
+    if (!isDecorKind(d.kind)) return;
+    const prev = this.items.get(decorKey({ x: d.x, y: d.y, kind: d.kind }))?.rec;
+    if ((prev?.rot ?? 0) === cleanRot(d.kind, d.rot)) return;
+    this.set(d, false);
+    const it = this.items.get(decorKey({ x: d.x, y: d.y, kind: d.kind }));
+    if (it && this.live) {
+      pop(this.scene, it.img);
+      audio.play('pop');
+    }
+  }
+
+  /** (x, y) 칸을 차지한 돌릴 수 있는 가구 (위에 놓인 가구가 먼저) */
+  turnableAt(x: number, y: number): DecorRecord | undefined {
+    const covering = [...this.items.values()]
+      .map((i) => i.rec)
+      .filter((r) => decorTiles(r).some(([tx, ty]) => tx === x && ty === y));
+    const top = covering.find((r) => !isUnderlay(r.kind)) ?? covering[0];
+    return top && canTurn(top.kind) ? top : undefined;
   }
 
   remove(d: DecorState) {

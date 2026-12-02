@@ -7,6 +7,7 @@ import {
   cleanResidentBonds,
   cleanChest,
   emptyInventory,
+  cleanRot,
   decorMapOf,
   isDecorKind,
   type DecorRecord,
@@ -241,7 +242,7 @@ export class PrismaStore implements Store {
       critters: cleanBonds(c?.critters),
       requests: cleanRequestProgress(c?.requests),
       residents: cleanResidentBonds(c?.residents),
-      decor: (c?.decor ?? []).flatMap(({ map, x, y, kind, items }): DecorRecord[] =>
+      decor: (c?.decor ?? []).flatMap(({ map, x, y, kind, rot, items }): DecorRecord[] =>
         isDecorKind(kind)
           ? [
               {
@@ -249,6 +250,7 @@ export class PrismaStore implements Store {
                 y,
                 kind,
                 ...(map === 'house' ? { map: 'house' as const } : {}),
+                ...(cleanRot(kind, rot) ? { rot: cleanRot(kind, rot) } : {}),
                 ...(kind === 'chest' ? { items: cleanChest(items) } : {}),
               },
             ]
@@ -347,6 +349,7 @@ export class PrismaStore implements Store {
           x: d.x,
           y: d.y,
           kind: d.kind,
+          rot: d.rot ?? 0,
           ...(d.items ? { items: d.items.map((s) => (s ? { ...s } : null)) } : {}),
         })),
       }),

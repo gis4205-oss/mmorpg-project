@@ -80,6 +80,8 @@ export const MESSAGE = {
   guestNote: 'guestNote',
   /** C→S: 집 주인이 한 줄 지우기 (GuestEraseMessage) */
   guestErase: 'guestErase',
+  /** C→S: 내 집 가구 돌리기 (DecorTurnMessage, (x, y) = 가구가 차지한 칸 하나) */
+  decorTurn: 'decorTurn',
 
   // ── 주민과 친해지기 (residents.ts, docs/GAME_DATA.md 19장) ──
   /** 양방향: C→S 주민 친밀도 요청(내용 없음), S→C ResidentsMessage */
@@ -348,6 +350,11 @@ export interface GuestNoteMessage {
 
 export interface GuestEraseMessage {
   characterId: string;
+}
+
+export interface DecorTurnMessage {
+  x: number;
+  y: number;
 }
 
 /** 잔 결과 (화면이 어두워졌다 밝아짐) */

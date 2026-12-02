@@ -9,6 +9,7 @@ import {
   isUnderlay,
   isWallDecor,
   type SleepMessage,
+  type DecorTurnMessage,
   decorLayerAt,
   decorDistance,
   decorFoot,
@@ -206,7 +207,10 @@ interface StateCallbacks {
   onRemove(prop: 'tiles', cb: (t: FarmTileState, key: string) => void): () => void;
   onRemove(prop: 'decor', cb: (d: DecorState, key: string) => void): () => void;
   onRemove(prop: 'spawns', cb: (s: SpawnState, id: string) => void): () => void;
-  onChange(instance: PlayerState | FarmTileState | SpawnState, cb: () => void): () => void;
+  onChange(
+    instance: PlayerState | FarmTileState | SpawnState | DecorState,
+    cb: () => void,
+  ): () => void;
   listen(prop: 'day' | 'weather' | 'ownerName', cb: () => void, immediate?: boolean): () => void;
 }
 
@@ -262,6 +266,7 @@ export class WorldScene extends Phaser.Scene {
   private grid!: CollisionGrid;
   private chestHint!: Phaser.GameObjects.Text;
   private bedHint!: Phaser.GameObjects.Text;
+  private turnHint!: Phaser.GameObjects.Text;
   private spawnHint!: Phaser.GameObjects.Text;
   /** 지금 낚시 중 (입질 기다림 → 미니게임 → 서버 판정) */
   private fishing: {
@@ -440,6 +445,7 @@ export class WorldScene extends Phaser.Scene {
       }
     });
     kb.on('keydown-E', () => this.interact());
+    kb.on('keydown-R', () => this.turnFurniture());
     // 스페이스·클릭 모두 같은 칸: 내가 서 있는 칸 (테두리로 표시)
     const act = () => {
       // 입질을 기다리는 중에 한 번 더 누르면 그만 (휴대폰에는 ESC가 없음)
@@ -669,7 +675,10 @@ export class WorldScene extends Phaser.Scene {
       $.onChange(t, () => this.farmView.set(t));
     });
     $.onRemove('tiles', (t: FarmTileState) => this.farmView.remove(t.x, t.y));
-    $.onAdd('decor', (d: DecorState) => this.decorView.set(d));
+    $.onAdd('decor', (d: DecorState) => {
+      this.decorView.set(d);
+      $.onChange(d, () => this.decorView.turn(d));
+    });
     $.onRemove('decor', (d: DecorState) => this.decorView.remove(d));
     $.onAdd('spawns', (s: SpawnState, id: string) => {
       this.spawnView.add(id, s);
@@ -1078,6 +1087,7 @@ export class WorldScene extends Phaser.Scene {
     }
     this.chestHint = this.hint(0, 0);
     this.bedHint = this.hint(0, 0).setText('E 자기');
+    this.turnHint = this.hint(0, 0).setText('E 돌리기');
     this.spawnHint = this.nameLabel('', '#ffe38a').setDepth(100001).setVisible(false);
     // 맵 가장자리 나가는 곳: "← 농장" (어디로 가는지)
     const W = this.info.grid.width * TILE_SIZE;
@@ -1126,6 +1136,23 @@ export class WorldScene extends Phaser.Scene {
     );
   }
 
+  /** 내 집에서 바로 앞 칸의 돌릴 수 있는 가구 (가구를 들고 있으면 놓기가 먼저라 없음) */
+  private turnTarget() {
+    if (this.mapId !== 'house' || this.owner) return undefined;
+    if (itemById(this.inv.selectedItem()?.itemId)?.kind === 'decor') return undefined;
+    const front = this.facingTile();
+    const d = this.decorView.turnableAt(front.x, front.y);
+    return d ? { ...d, front } : undefined;
+  }
+
+  /** 바라보는 가구 돌리기 (서버가 자리를 보고 돌려 줌). 돌릴 가구가 없으면 false */
+  private turnFurniture(): boolean {
+    const t = this.turnTarget();
+    if (!t || !this.room) return false;
+    this.room.send(MESSAGE.decorTurn, { x: t.front.x, y: t.front.y } satisfies DecorTurnMessage);
+    return true;
+  }
+
   /** 내 집에서 바로 옆(1칸)의 침대: 바라보는 침대가 먼저 */
   private nearBed() {
     if (this.mapId !== 'house' || this.owner) return undefined;
@@ -1169,6 +1196,8 @@ export class WorldScene extends Phaser.Scene {
     if (this.chest.at) return this.chest.close();
     if (this.mail.open) return this.mail.close();
     if (this.guestbook?.open) return this.guestbook.close();
+    // 내 집에서 바라보는 가구가 돌릴 수 있는 것이면 돌리기 (바로 앞이라 가장 분명한 뜻)
+    if (this.turnFurniture()) return;
     const chest = this.nearChest();
     if (chest && this.room) {
       this.room.send(MESSAGE.chestOpen, { x: chest.x, y: chest.y });
@@ -1209,11 +1238,17 @@ export class WorldScene extends Phaser.Scene {
       !!this.chest.at ||
       this.mail.open ||
       !!this.guestbook?.open;
-    const chest = this.ready ? this.nearChest() : undefined;
-    const bed = this.ready && !chest ? this.nearBed() : undefined;
-    for (const p of this.spots) p.hint.setVisible(p === near && !busy && !chest && !bed);
+    const turn = this.ready && !busy ? this.turnTarget() : undefined;
+    const chest = this.ready && !turn ? this.nearChest() : undefined;
+    const bed = this.ready && !chest && !turn ? this.nearBed() : undefined;
+    for (const p of this.spots) p.hint.setVisible(p === near && !busy && !chest && !bed && !turn);
     this.chestHint.setVisible(!!chest && !busy);
     this.bedHint.setVisible(!!bed && !busy);
+    this.turnHint.setVisible(!!turn);
+    if (turn) {
+      const [w] = decorFoot(turn.kind, turn.rot);
+      this.turnHint.setPosition((turn.x + w / 2) * TILE_SIZE, turn.y * TILE_SIZE - 10);
+    }
     if (bed) this.bedHint.setPosition((bed.x + 1) * TILE_SIZE, bed.y * TILE_SIZE - 10);
     // 손이 닿는 땅 파기 자리·반짝이는 자리·동물·큰 나무: "Space 다람쥐"
     const me = this.myTile();
@@ -1292,8 +1327,8 @@ export class WorldScene extends Phaser.Scene {
     for (const [kind, up, size] of FURNITURE_LIGHTS)
       for (const d of this.decorView?.ofKind(kind) ?? [])
         lights.push({
-          x: (d.x + decorFoot(kind)[0] / 2) * TILE_SIZE,
-          y: (d.y + decorFoot(kind)[1]) * TILE_SIZE - up,
+          x: (d.x + decorFoot(kind, d.rot)[0] / 2) * TILE_SIZE,
+          y: (d.y + decorFoot(kind, d.rot)[1]) * TILE_SIZE - up,
           size,
         });
     if (this.lighthouse && this.unlocks.includes('lighthouse') && (hour >= 20 || hour < 6))
