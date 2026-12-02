@@ -125,6 +125,26 @@ export function apiRouter(deps: ApiDeps) {
     );
   });
 
+  /**
+   * 비밀번호 바꾸기: 지금 비밀번호 확인(로그인과 같은 시도 제한) → 새 비밀번호 저장 + 토큰 버전 올림
+   * → 다른 기기는 모두 로그아웃, 이 기기는 새 토큰으로 이어서
+   */
+  router.post('/password', requireAuth, async (req, res) => {
+    const claims = res.locals.claims as TokenClaims;
+    const { current, next } = (req.body ?? {}) as Record<string, unknown>;
+    const err = passwordError(next);
+    if (err) return fail(res, 400, err);
+    if (next === current) return fail(res, 400, '지금 비밀번호와 다른 비밀번호로 정해 주세요.');
+    const r = await guard.login(req, claims.username, current);
+    if (!r.ok || r.account.id !== claims.sub) {
+      if (!r.ok && r.retryAfterSec) res.setHeader('Retry-After', String(r.retryAfterSec));
+      const locked = !r.ok && r.status === 429;
+      return fail(res, locked ? 429 : 400, locked ? r.error : '지금 비밀번호가 맞지 않아요.');
+    }
+    const tv = await store.changePassword(claims.sub, await hashPassword(next as string));
+    res.json(await session({ sub: claims.sub, username: claims.username, tv }));
+  });
+
   router.get('/me', requireAuth, async (_req, res) => {
     res.json(await session(res.locals.claims as TokenClaims, res.locals.token as string));
   });

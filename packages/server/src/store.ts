@@ -383,6 +383,8 @@ export interface Store {
   setRole(accountId: string, role: string): Promise<void>;
   /** 이 계정의 로그인 토큰을 모두 무효로 (다음 요청부터 다시 로그인) */
   bumpTokenVersion(accountId: string): Promise<void>;
+  /** 비밀번호 바꾸기 + 토큰 버전 올리기 (다른 기기 로그아웃). 새 토큰 버전을 돌려줌 */
+  changePassword(accountId: string, passwordHash: string): Promise<number>;
   /** null이면 풀기 */
   setMute(accountId: string, until: Date | null): Promise<void>;
   setBan(accountId: string, until: Date | null, reason: string | null): Promise<void>;
@@ -580,6 +582,14 @@ export class MemoryStore implements Store {
   async bumpTokenVersion(accountId: string) {
     const a = this.accounts.get(accountId);
     if (a) a.tokenVersion = (a.tokenVersion ?? 0) + 1;
+  }
+
+  async changePassword(accountId: string, passwordHash: string) {
+    const a = this.accounts.get(accountId);
+    if (!a) throw new Error('no account');
+    a.passwordHash = passwordHash;
+    a.tokenVersion = (a.tokenVersion ?? 0) + 1;
+    return a.tokenVersion;
   }
 
   async setMute(accountId: string, until: Date | null) {

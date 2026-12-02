@@ -96,4 +96,7 @@ export const api = {
   me: (token: string) => request<SessionInfo>('GET', '/me', undefined, token),
   createCharacter: (token: string, name: string, look: number) =>
     request<CharacterInfo>('POST', '/character', { name, look }, token),
+  /** 비밀번호 바꾸기 → 새 토큰 (예전 토큰은 모두 못 씀) */
+  changePassword: (token: string, current: string, next: string) =>
+    request<SessionInfo>('POST', '/password', { current, next }, token),
 };

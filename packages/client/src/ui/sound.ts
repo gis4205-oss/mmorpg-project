@@ -11,7 +11,7 @@ export class SoundUI {
   private button: HTMLButtonElement;
   private root: HTMLDivElement;
 
-  constructor() {
+  constructor(openPassword?: () => void) {
     this.button = Object.assign(document.createElement('button'), {
       type: 'button',
       className: 'sound-open',
@@ -69,6 +69,16 @@ export class SoundUI {
       textContent: '닫기',
     });
     close.addEventListener('click', () => this.toggle(false));
+    const pw = Object.assign(document.createElement('button'), {
+      type: 'button',
+      className: 'sound-close',
+      textContent: '비밀번호 바꾸기',
+    });
+    pw.hidden = !openPassword;
+    pw.addEventListener('click', () => {
+      this.toggle(false);
+      openPassword?.();
+    });
     const note = Object.assign(document.createElement('p'), {
       className: 'sound-note',
       textContent: '설정은 이 브라우저에만 저장돼요.',
@@ -81,6 +91,7 @@ export class SoundUI {
       mute,
       calm,
       note,
+      pw,
       close,
     );
 
