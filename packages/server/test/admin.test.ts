@@ -130,6 +130,13 @@ describe('운영자 명령 (채팅)', () => {
     return s.replies.at(-1)!;
   }
   const said = (r: GmReplyMessage) => r.lines.join('\n');
+  /** 확인이 필요한 명령: 보내고 답에 나온 코드로 /확인 */
+  async function confirmed(s: Session, text: string): Promise<GmReplyMessage> {
+    const ask = said(await cmd(s, text));
+    const code = /\/확인 ([A-Z0-9]{4})/.exec(ask)?.[1];
+    expect(code, ask).toBeTruthy();
+    return cmd(s, `/확인 ${code}`);
+  }
 
   it('운영자가 아니면 쓸 수 없고, 운영자는 /도움으로 목록을 봄', async () => {
     const p = await join(await user());
@@ -201,7 +208,7 @@ describe('운영자 명령 (채팅)', () => {
     const g = await join(await gm());
     const off = await user();
     const name = off.character.name;
-    const r = await cmd(g, `/지급 ${name} 산딸기 150 보상`);
+    const r = await confirmed(g, `/지급 ${name} 산딸기 150 보상`);
     expect(said(r)).toContain('운영자 편지');
     const mails = t.store.mail.filter((m) => m.toCharacterId === off.character.id);
     expect(mails.map((m) => m.quantity)).toEqual([99, 51]);
@@ -264,10 +271,38 @@ describe('운영자 명령 (채팅)', () => {
     await g.room.leave();
   });
 
+  it('되돌릴 수 없는 명령·큰 지급은 /확인 코드를 30초 안에 한 번 더 (틀리거나 다른 명령을 쓰면 취소)', async () => {
+    const g = await join(await gm());
+    const p = await join(await user([], 0));
+    const name = p.user.character.name;
+    const day = clock.today();
+    const codeOf = (text: string) => /\/확인 ([A-Z0-9]{4})/.exec(text)![1];
+    const ask = said(await cmd(g, '/계절'));
+    expect(ask).toContain('확인이 필요해요');
+    expect(clock.today()).toBe(day); // 아직 안 함
+    expect(said(await cmd(g, '/확인 ZZZZ'))).toContain('코드가 달라요');
+    // 틀리면 그 명령은 취소됨
+    expect(said(await cmd(g, `/확인 ${codeOf(ask)}`))).toContain('기다리는 명령이 없어요');
+    // 다른 명령을 쓰면 취소
+    const ask2 = said(await cmd(g, `/골드 ${name} +20000`));
+    expect(ask2).toContain('+20,000');
+    await cmd(g, '/접속자');
+    expect(said(await cmd(g, `/확인 ${codeOf(ask2)}`))).toContain('기다리는 명령이 없어요');
+    expect(p.gold).toBe(0);
+    // 맞는 코드면 실행, 작은 지급은 바로
+    await confirmed(g, `/골드 ${name} +20000 테스트`);
+    await vi.waitFor(() => expect(p.gold).toBe(20000));
+    expect(said(await cmd(g, `/지급 ${name} 시금치 씨앗 5`))).not.toContain('확인이 필요해요');
+    await vi.waitFor(() => expect(countItem(p.slots, 'spinach_seed')).toBe(5));
+    expect(said(await cmd(g, `/지급 ${name} 시금치 씨앗 100`))).toContain('확인이 필요해요');
+    await p.room.leave();
+    await g.room.leave();
+  });
+
   it('시계 변경은 모두에게, DB에 저장돼 다시 켜도 이어짐 / 의뢰완료로 장터를 엶', async () => {
     const g = await join(await gm());
     const day = clock.today();
-    expect(said(await cmd(g, '/날짜 2'))).toContain('시계 변경');
+    expect(said(await confirmed(g, '/날짜 2'))).toContain('시계 변경');
     expect(clock.today()).toBe(day + 2);
     await cmd(g, '/날씨 비');
     expect(clock.weather(clock.today())).toBe('rain');
@@ -278,10 +313,10 @@ describe('운영자 명령 (채팅)', () => {
     expect(restarted.weather(restarted.today())).toBe('rain');
     expect(said(await cmd(g, '/시간 25:00'))).toContain('/시간');
 
-    expect(said(await cmd(g, '/의뢰완료'))).toContain('달성 처리');
+    expect(said(await confirmed(g, '/의뢰완료'))).toContain('달성 처리');
     expect(t.board.isUnlocked('market')).toBe(true);
     expect(t.store.completedProjects.has('market')).toBe(true);
-    expect(said(await cmd(g, '/의뢰완료 1'))).toContain('이미 달성');
+    expect(said(await confirmed(g, '/의뢰완료 1'))).toContain('이미 달성');
     expect(said(await cmd(g, '/공지 곧 점검합니다'))).toContain('공지');
     await vi.waitFor(() =>
       expect(g.notices.some((x) => x.text === '[운영자] 곧 점검합니다')).toBe(true),

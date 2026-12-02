@@ -306,7 +306,11 @@ describe('농장', () => {
     const { room } = await enterFarm();
     const got = new Promise<{ serverTimeMs: number }>((r) => room.onMessage(MESSAGE.clock, r));
     const before = clock.today();
+    // 날짜 넘기기는 되돌릴 수 없어서 /확인 코드를 한 번 더
+    const ask = new Promise<{ lines: string[] }>((r) => room.onMessage(MESSAGE.gmReply, r));
     room.send(MESSAGE.dev, { command: '/day 2' });
+    const code = /\/확인 ([A-Z0-9]{4})/.exec((await ask).lines.join('\n'))![1];
+    room.send(MESSAGE.dev, { command: `/confirm ${code}` });
     expect((await got).serverTimeMs).toBeGreaterThan(Date.now());
     await vi.waitFor(() => expect(state(room).day).toBe(before + 2));
     await room.leave();

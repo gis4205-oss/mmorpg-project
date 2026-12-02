@@ -215,7 +215,21 @@ export const GM_COMMANDS: readonly GmCommandDef[] = [
     summary: '지금 마을 의뢰(또는 번호의 의뢰)를 바로 달성 (해금도 켜짐)',
     example: '/의뢰완료',
   },
+  {
+    name: '확인',
+    aliases: ['confirm'],
+    group: '관리',
+    usage: '/확인 코드',
+    summary:
+      '되돌릴 수 없는 명령(/의뢰완료·/날짜·/계절)과 큰 지급(아이템 100개·골드 1만 이상)을 30초 안에 한 번 더 확인해 실행',
+    example: '/확인 7K2Q',
+  },
 ];
+
+/** 한 번 더 확인받는 큰 지급 기준 */
+export const CONFIRM_ITEMS = 100;
+export const CONFIRM_GOLD = 10_000;
+export const CONFIRM_TTL_MS = 30_000;
 
 const byName = new Map<string, GmCommandDef>();
 for (const c of GM_COMMANDS) {
