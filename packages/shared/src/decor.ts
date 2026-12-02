@@ -1,5 +1,6 @@
 // 꾸미기(울타리·돌길·화분)와 보관 상자 (docs/GAME_DATA.md 9장), 집 안 가구 (21장).
 // 주인만 내 농장·내 집에 놓고 거둠. 서버가 판정하고 클라이언트는 그림·충돌 예측에 같은 함수를 씀
+import { renameItemId } from './saveData.ts';
 import { MAP_IDS, TILE_SIZE } from './constants.ts';
 import { addItem, itemById, type Inventory } from './items.ts';
 import { arrivalTile, mapInfo, tileBlocked, type CollisionGrid } from './world/collision.ts';
@@ -387,7 +388,8 @@ export function cleanChest(raw: unknown): Inventory {
   if (!Array.isArray(raw)) return out;
   raw.slice(0, CHEST_SIZE).forEach((s: unknown, i) => {
     const slot = s as { itemId?: unknown; quantity?: unknown } | null;
-    const def = itemById(typeof slot?.itemId === 'string' ? slot.itemId : null);
+    // 옛 아이템 id는 새 id로 (saveData.ts, 상자 안 물건이 사라지지 않게)
+    const def = itemById(typeof slot?.itemId === 'string' ? renameItemId(slot.itemId) : null);
     const q = slot?.quantity;
     if (def && Number.isInteger(q) && (q as number) >= 1 && (q as number) <= def.stack)
       out[i] = { itemId: def.id, quantity: q as number };

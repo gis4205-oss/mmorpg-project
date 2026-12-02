@@ -1,6 +1,7 @@
 // 가방 확장 (docs/GAME_DATA.md 10장): 24칸 → 36칸.
 // 1단계: 숙련도 합계가 8·12·16이 되면 "가방 확장권"을 받음 → 쓰면 +2칸 (30칸까지)
 // 2단계: 확장권을 다 쓴 뒤 잡화점 주인의 특수 의뢰 3개 → 하나 끝낼 때마다 +2칸 (36칸까지)
+import { renameItemId } from './saveData.ts';
 import { countItem, removeItem } from './social.ts';
 import { TOOLBAR_SIZE, itemById, type Inventory } from './items.ts';
 import { SKILLS, levelOf, type SkillXp } from './skills.ts';
@@ -169,8 +170,10 @@ export function cleanBag(raw: Partial<BagState> | null | undefined): BagState {
   const size = Number.isInteger(raw?.size) ? raw!.size! : BAG_BASE;
   const progress: Record<string, number> = {};
   if (raw?.progress && typeof raw.progress === 'object')
-    for (const [k, v] of Object.entries(raw.progress))
-      if (itemById(k) && Number.isInteger(v) && v > 0) progress[k] = v;
+    for (const [old, v] of Object.entries(raw.progress)) {
+      const k = renameItemId(old);
+      if (itemById(k) && Number.isInteger(v) && v > 0) progress[k] = (progress[k] ?? 0) + v;
+    }
   return {
     size: Math.max(BAG_BASE, Math.min(BAG_MAX, size)),
     tickets: Math.max(0, Math.min(BAG_TICKET_LEVELS.length, raw?.tickets ?? 0)),

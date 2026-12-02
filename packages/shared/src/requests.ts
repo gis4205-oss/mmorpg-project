@@ -1,6 +1,7 @@
 // 주민 부탁 (docs/GAME_DATA.md 18장): 실제 하루(매일 오전 6시, 한국 시간에 새로)마다 사람마다 3개.
 // 마을 게시판에서 물건을 내면 골드·숙련도 XP,
 // 3개를 다 들어주면 보너스. 지금 계절에 구할 수 있는 흔한 것만 부탁함 (희귀템·도구가 필요한 것·조건이 까다로운 물고기는 빼고)
+import { renameItemId } from './saveData.ts';
 import { MAP_IDS } from './constants.ts';
 import { RECIPES } from './crafting.ts';
 import { CROPS } from './data/crops.ts';
@@ -166,7 +167,12 @@ export function cleanRequestProgress(raw: unknown): RequestProgress {
       KINDS.includes(o.kind as RequestKind)
     );
   };
-  const raws = Array.isArray(r.list) ? r.list.slice(0, REQUESTS_PER_DAY) : [];
+  // 옛 아이템 id는 새 id로 (saveData.ts)
+  const raws = (Array.isArray(r.list) ? r.list.slice(0, REQUESTS_PER_DAY) : []).map((x: unknown) =>
+    x && typeof x === 'object' && typeof (x as DailyRequest).itemId === 'string'
+      ? { ...(x as DailyRequest), itemId: renameItemId((x as DailyRequest).itemId) }
+      : x,
+  );
   const doneRaw = new Set(Array.isArray(r.done) ? r.done : []);
   // 원래 번호로 들어줬는지 보고 나서 걸러냄 (아이템이 없어진 부탁을 빼도 번호가 밀리지 않게)
   const kept = raws.flatMap((x, i) =>
