@@ -5,6 +5,9 @@ import {
   WALL_DECOR,
   isWallDecor,
   canTurn,
+  canPush,
+  isPushDir,
+  pushedDecor,
   cleanRot,
   decorDistance,
   decorFoot,
@@ -89,6 +92,22 @@ describe('집 안 꾸미기', () => {
         )
           free++;
     expect(free).toBeGreaterThan(100);
+  });
+
+  it('가구 밀기: 바닥 가구만, 바라보는 쪽으로 한 칸 (방향·상자 내용은 그대로)', () => {
+    expect(canPush('sofa')).toBe(true);
+    expect(canPush('maple_rug')).toBe(true);
+    expect(canPush('painting')).toBe(false);
+    expect(canPush('fence')).toBe(false);
+    expect(isPushDir('left')).toBe(true);
+    expect(isPushDir('north')).toBe(false);
+    expect(pushedDecor({ x: 4, y: 5, kind: 'table' as const, rot: 1 }, 'left')).toEqual({
+      x: 3,
+      y: 5,
+      kind: 'table',
+      rot: 1,
+    });
+    expect(pushedDecor({ x: 4, y: 5, kind: 'bed' as const }, 'down')).toMatchObject({ x: 4, y: 6 });
   });
 
   it('가구 돌리기: 방향 수, 다음 방향, 돌린 칸, 잘못된 방향 정리', () => {

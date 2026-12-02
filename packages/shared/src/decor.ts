@@ -208,6 +208,20 @@ export function placeAnchor(
   };
 }
 
+/** 밀어서 옮길 수 있는 것: 집 안 바닥 가구 (벽에 건 것은 낫으로 거둔 뒤 다시 걺) */
+export const canPush = (kind: DecorKind) => FURNITURE.includes(kind) && !isWallDecor(kind);
+
+/** 미는 쪽 (바라보는 방향) */
+export const PUSH_DIRS = ['down', 'left', 'right', 'up'] as const;
+export type PushDir = (typeof PUSH_DIRS)[number];
+export const isPushDir = (v: unknown): v is PushDir => PUSH_DIRS.includes(v as PushDir);
+
+/** 바라보는 쪽으로 한 칸 민 자리 (왼쪽 위 칸이 한 칸 움직임, 방향·상자 내용은 그대로) */
+export function pushedDecor<T extends { x: number; y: number }>(d: T, facing: PushDir): T {
+  const [dx, dy] = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] }[facing];
+  return { ...d, x: d.x + dx!, y: d.y + dy! };
+}
+
 /** (px, py)에서 꾸미기의 가장 가까운 칸까지 (칸 수, 대각선도 1) */
 export function decorDistance(
   px: number,

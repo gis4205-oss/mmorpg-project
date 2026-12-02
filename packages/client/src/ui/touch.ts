@@ -8,6 +8,8 @@ export interface TouchActions {
   use(): void;
   /** E와 같음: 말 걸기·열기 */
   interact(): void;
+  /** Q와 같음: 바라보는 내 가구를 한 칸 밀기 */
+  push(): void;
   bag(): void;
   skills(): void;
   friends(): void;
@@ -59,6 +61,8 @@ export class TouchControls {
   private root: HTMLElement;
   private knob: HTMLElement;
   private more: HTMLElement;
+  /** 내 집에서 가구를 바라볼 때만 보이는 "밀기" */
+  private pushBtn: HTMLButtonElement;
   private stick = { x: 0, y: 0 };
   private stickPointer: number | null = null;
   /** "사용" 버튼을 누르고 있는지 (낚시 릴 감기) */
@@ -101,6 +105,9 @@ export class TouchControls {
     document.addEventListener('visibilitychange', this.releaseAll);
     const interact = this.tap('E', () => this.actions.interact());
     const bag = this.tap('가방', () => this.actions.bag());
+    this.pushBtn = this.tap('밀기', () => this.actions.push());
+    this.pushBtn.classList.add('touch-push');
+    this.pushBtn.hidden = true;
     this.more = document.createElement('div');
     this.more.className = 'touch-more';
     this.more.hidden = true;
@@ -113,10 +120,16 @@ export class TouchControls {
     );
     const moreBtn = this.tap('⋯', () => (this.more.hidden = !this.more.hidden));
     moreBtn.setAttribute('aria-label', '더보기');
-    pad.append(this.more, use, interact, bag, moreBtn);
+    pad.append(this.more, this.pushBtn, use, interact, bag, moreBtn);
 
     this.root.append(base, pad);
     document.body.append(this.root);
+  }
+
+  /** 내 가구를 바라볼 때만 "밀기" 버튼 */
+  setPush(on: boolean) {
+    if (this.pushBtn.hidden === !on) return;
+    this.pushBtn.hidden = !on;
   }
 
   /** 지금 조이스틱 방향 (키보드 입력과 합쳐서 씀) */

@@ -10,6 +10,8 @@ import {
   isWallDecor,
   type SleepMessage,
   type DecorTurnMessage,
+  type DecorPushMessage,
+  canTurn,
   decorLayerAt,
   decorDistance,
   decorFoot,
@@ -447,6 +449,7 @@ export class WorldScene extends Phaser.Scene {
     });
     kb.on('keydown-E', () => this.interact());
     kb.on('keydown-R', () => this.turnFurniture());
+    kb.on('keydown-Q', () => this.pushFurniture());
     // 스페이스·클릭 모두 같은 칸: 내가 서 있는 칸 (테두리로 표시)
     const act = () => {
       // 입질을 기다리는 중에 한 번 더 누르면 그만 (휴대폰에는 ESC가 없음)
@@ -482,6 +485,7 @@ export class WorldScene extends Phaser.Scene {
       ? new TouchControls({
           use: act,
           interact: () => this.interact(),
+          push: () => this.pushFurniture(),
           bag: () => this.inv.toggleBag(),
           skills: () => this.skills.toggle(),
           friends: () => this.social.toggleFriends(),
@@ -1142,13 +1146,30 @@ export class WorldScene extends Phaser.Scene {
     );
   }
 
-  /** 내 집에서 바로 앞 칸의 돌릴 수 있는 가구 (가구를 들고 있으면 놓기가 먼저라 없음) */
-  private turnTarget() {
+  /** 내 집에서 바로 앞 칸의 바닥 가구 (가구를 들고 있으면 놓기가 먼저라 없음) */
+  private furnitureTarget() {
     if (this.mapId !== 'house' || this.owner) return undefined;
     if (itemById(this.inv.selectedItem()?.itemId)?.kind === 'decor') return undefined;
     const front = this.facingTile();
-    const d = this.decorView.turnableAt(front.x, front.y);
+    const d = this.decorView.furnitureAt(front.x, front.y);
     return d ? { ...d, front } : undefined;
+  }
+
+  /** 바로 앞의 돌릴 수 있는 가구 */
+  private turnTarget() {
+    const d = this.furnitureTarget();
+    return d && canTurn(d.kind) ? d : undefined;
+  }
+
+  /** 바라보는 가구를 그쪽으로 한 칸 밀기 (서버가 자리를 보고 옮겨 줌) */
+  private pushFurniture() {
+    const t = this.furnitureTarget();
+    if (!t || !this.room) return;
+    this.room.send(MESSAGE.decorPush, {
+      x: t.front.x,
+      y: t.front.y,
+      dir: this.facing,
+    } satisfies DecorPushMessage);
   }
 
   /** 바라보는 가구 돌리기 (서버가 자리를 보고 돌려 줌). 돌릴 가구가 없으면 false */
@@ -1244,16 +1265,24 @@ export class WorldScene extends Phaser.Scene {
       !!this.chest.at ||
       this.mail.open ||
       !!this.guestbook?.open;
-    const turn = this.ready && !busy ? this.turnTarget() : undefined;
+    // 바라보는 내 가구: "E 돌리기 · Q 밀기" (침대면 "E 자기 · Q 밀기", 휴대폰은 밀기 버튼)
+    const furn = this.ready && !busy ? this.furnitureTarget() : undefined;
+    const turn = furn && canTurn(furn.kind) ? furn : undefined;
     const chest = this.ready && !turn ? this.nearChest() : undefined;
     const bed = this.ready && !chest && !turn ? this.nearBed() : undefined;
-    for (const p of this.spots) p.hint.setVisible(p === near && !busy && !chest && !bed && !turn);
+    const bedInFront = !!bed && furn?.kind === 'bed';
+    for (const p of this.spots) p.hint.setVisible(p === near && !busy && !chest && !bed && !furn);
     this.chestHint.setVisible(!!chest && !busy);
-    this.bedHint.setVisible(!!bed && !busy);
-    this.turnHint.setVisible(!!turn);
-    if (turn) {
-      const [w] = decorFoot(turn.kind, turn.rot);
-      this.turnHint.setPosition((turn.x + w / 2) * TILE_SIZE, turn.y * TILE_SIZE - 10);
+    this.bedHint.setVisible(!!bed && !busy && !bedInFront);
+    const label = [turn ? 'E 돌리기' : bedInFront ? 'E 자기' : '', this.touch ? '' : 'Q 밀기']
+      .filter(Boolean)
+      .join(' · ');
+    this.turnHint.setVisible(!!furn && label !== '');
+    this.touch?.setPush(!!furn);
+    if (furn) {
+      const [w] = decorFoot(furn.kind, furn.rot);
+      if (this.turnHint.text !== label) this.turnHint.setText(label);
+      this.turnHint.setPosition((furn.x + w / 2) * TILE_SIZE, furn.y * TILE_SIZE - 10);
     }
     if (bed) this.bedHint.setPosition((bed.x + 1) * TILE_SIZE, bed.y * TILE_SIZE - 10);
     // 손이 닿는 땅 파기 자리·반짝이는 자리·동물·큰 나무: "Space 다람쥐"

@@ -7,6 +7,7 @@ import {
   DECOR_FLAT,
   FURNITURE,
   TILE_SIZE,
+  canPush,
   canTurn,
   cleanRot,
   decorFoot,
@@ -104,13 +105,13 @@ export class DecorView {
     }
   }
 
-  /** (x, y) 칸을 차지한 돌릴 수 있는 가구 (위에 놓인 가구가 먼저) */
-  turnableAt(x: number, y: number): DecorRecord | undefined {
+  /** (x, y) 칸을 차지한 바닥 가구 (위에 놓인 가구가 먼저, 서버 handleDecorPush와 같음) */
+  furnitureAt(x: number, y: number): DecorRecord | undefined {
     const covering = [...this.items.values()]
       .map((i) => i.rec)
       .filter((r) => decorTiles(r).some(([tx, ty]) => tx === x && ty === y));
     const top = covering.find((r) => !isUnderlay(r.kind)) ?? covering[0];
-    return top && canTurn(top.kind) ? top : undefined;
+    return top && canPush(top.kind) ? top : undefined;
   }
 
   remove(d: DecorState) {

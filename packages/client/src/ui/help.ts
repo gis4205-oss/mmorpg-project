@@ -13,6 +13,7 @@ interface Section {
 function sections(touch: boolean): Section[] {
   const use = touch ? '사용 버튼' : 'Space';
   const talk = touch ? 'E 버튼' : 'E';
+  const touchPush = touch ? '밀기 버튼' : 'Q';
   const book = touch ? '⋯ → 도감' : '도감 B';
   return [
     {
@@ -47,6 +48,7 @@ function sections(touch: boolean): Section[] {
         '처음 얻은 물고기·채집물·요리는 도감에 기록되고, 많이 모으면 골드 보상',
         `농장 집 문으로 들어가면 내 집: 잡화점 "가구" 탭에서 산 가구를 들고 ${use}로 놓아요 (낫으로 거둠)`,
         `내 집에서 의자·식탁·소파·러그 같은 가구를 바라보고 ${talk}(또는 R): 옆으로 돌리기`,
+        `내 집 가구를 바라보고 ${touchPush}: 바라보는 쪽으로 한 칸 밀기`,
         `밤(20:00~)에 내 집 침대 옆에서 ${talk}: 푹 자면 기력이 가득 차고 +20`,
         '아침(6:00~10:00)에 그날 처음 먹는 요리는 든든한 아침: 기력이 가득해도 먹을 수 있고 +20 더',
         `친구 창(F)의 "집 구경"으로 친구 집에 놀러 가서, 문 옆 방명록에서 ${talk}: ♥와 한마디 남기기`,

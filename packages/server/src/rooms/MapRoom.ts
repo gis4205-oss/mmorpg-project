@@ -30,6 +30,10 @@ import {
   type GuestbookMessage,
   type GuestEraseMessage,
   type DecorTurnMessage,
+  type DecorPushMessage,
+  canPush,
+  isPushDir,
+  pushedDecor,
   canTurn,
   nextRot,
   type GuestLikeMessage,
@@ -684,6 +688,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           (client, msg: unknown) => void this.handleGuestErase(client, msg),
         );
         this.onLive(MESSAGE.decorTurn, (client, msg: unknown) => this.handleDecorTurn(client, msg));
+        this.onLive(MESSAGE.decorPush, (client, msg: unknown) => this.handleDecorPush(client, msg));
       }
       this.onLive(MESSAGE.residents, (client) => {
         const sim = this.sims.get(client.sessionId);
@@ -1430,12 +1435,20 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (decorDistance(px, py, d) > TOOL_RANGE)
         return this.notice(client, '너무 멀어요. 2칸 안으로 다가가세요.', 'error');
       const rot = nextRot(d.kind, d.rot);
-      const turned = { ...d, rot };
-      // 칸이 바뀌면 새로 차지하는 칸을 놓을 때처럼 검사 (자기 자신은 빼고)
+      const problem = this.moveProblem(d, { ...d, rot });
+      if (problem) return this.notice(client, `돌릴 자리가 없어요. ${problem}`, 'error');
+      if (rot) d.rot = rot;
+      else delete d.rot;
+      this.broadcastAct(client, player);
+      this.decorChanged(sim);
+    }
+
+    /** 집 안 가구가 자리를 바꿀 때(돌리기·밀기): 새로 차지하는 칸을 놓을 때처럼 검사 (자기 자신은 빼고) */
+    private moveProblem(d: DecorRecord, next: DecorRecord): string | null {
       const before = new Set(decorTiles(d).map(([tx, ty]) => tileKey(tx, ty)));
-      const added = decorTiles(turned).filter(([tx, ty]) => !before.has(tileKey(tx, ty)));
+      const added = decorTiles(next).filter(([tx, ty]) => !before.has(tileKey(tx, ty)));
       const under = isUnderlay(d.kind);
-      const problem = placeProblem({
+      return placeProblem({
         mapBlocked: added.some(([tx, ty]) => tileBlocked(this.info.grid, tx, ty)),
         water: false,
         reserved: added.some(([tx, ty]) => reservedTiles(mapId).has(tileKey(tx, ty))),
@@ -1444,9 +1457,34 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         someoneThere: DECOR_BLOCKS[d.kind] && added.some(([tx, ty]) => this.someoneOn(tx, ty)),
         count: 0,
       });
-      if (problem) return this.notice(client, `돌릴 자리가 없어요. ${problem}`, 'error');
-      if (rot) d.rot = rot;
-      else delete d.rot;
+    }
+
+    /** 내 집 가구를 바라보는 쪽으로 한 칸 밀기 (상자 내용·방향은 그대로) */
+    private handleDecorPush(client: Client, msg: unknown) {
+      const sim = this.sims.get(client.sessionId);
+      const player = this.state.players.get(client.sessionId);
+      if (!sim || !player) return;
+      const m = msg as Partial<DecorPushMessage> | null;
+      if (!Number.isInteger(m?.x) || !Number.isInteger(m?.y)) return;
+      if (!isPushDir(m!.dir)) return;
+      if (!this.owner || sim.accountId !== this.owner)
+        return this.notice(client, '가구는 내 집에서만 옮길 수 있어요.', 'error');
+      const now = Date.now();
+      if (now - sim.lastToolAt < TOOL_COOLDOWN_MS) return;
+      sim.lastToolAt = now;
+      const d = this.objectAt(m!.x!, m!.y!) ?? this.underAt(m!.x!, m!.y!);
+      if (!d) return;
+      if (!canPush(d.kind))
+        return this.notice(client, '벽에 건 것은 낫으로 거둔 뒤 다시 걸어 주세요.', 'error');
+      const px = Math.floor(player.x / TILE_SIZE);
+      const py = Math.floor(player.y / TILE_SIZE);
+      if (decorDistance(px, py, d) > TOOL_RANGE)
+        return this.notice(client, '너무 멀어요. 2칸 안으로 다가가세요.', 'error');
+      const next = pushedDecor(d, m!.dir);
+      const problem = this.moveProblem(d, next);
+      if (problem) return this.notice(client, `더 밀 수 없어요. ${problem}`, 'error');
+      this.decor.delete(decorKey(d));
+      this.decor.set(decorKey(next), next);
       this.broadcastAct(client, player);
       this.decorChanged(sim);
     }
