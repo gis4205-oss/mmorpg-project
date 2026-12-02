@@ -213,3 +213,25 @@ describe('날씨', () => {
     expect(dry.growth).toBe(0);
   });
 });
+
+describe('밭 칸 정리 (작물 id 바뀜)', () => {
+  const base = { x: 1, y: 1, growth: 2, wateredDay: -1, withered: false, day: 3 };
+  it('옛 작물 id는 새 id로, 모르는 작물은 시든 덩굴, 그대로면 같은 객체', async () => {
+    const { cleanFarmTile } = await import('../src/farm.ts');
+    const { CROPS } = await import('../src/data/crops.ts');
+    const real = CROPS[0]!.id;
+    const renames = { test_old_crop: real };
+    expect(cleanFarmTile({ ...base, crop: 'test_old_crop' }, renames)).toMatchObject({
+      crop: real,
+      withered: false,
+    });
+    expect(cleanFarmTile({ ...base, crop: 'gone_crop' }, renames)).toMatchObject({
+      crop: 'gone_crop',
+      withered: true,
+    });
+    const same = { ...base, crop: real };
+    expect(cleanFarmTile(same, renames)).toBe(same);
+    const empty = { ...base, crop: null };
+    expect(cleanFarmTile(empty, renames)).toBe(empty);
+  });
+});

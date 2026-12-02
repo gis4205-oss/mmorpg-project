@@ -3,6 +3,7 @@ import { cropById, type Crop } from './data/crops.ts';
 import { WALK_SPEED } from './constants.ts';
 import type { Season } from './gameClock.ts';
 import { seasonOfDay, watersCrops, type Weather } from './weather.ts';
+import { CROP_ID_RENAMES, renameItemId } from './saveData.ts';
 
 export const ENERGY_MAX = 150;
 export const WATER_CAN_CAPACITY = 40;
@@ -82,6 +83,20 @@ export function sprinkledKeys(tiles: Iterable<FarmTileRecord>): Set<string> {
 export const tileKey = (x: number, y: number) => `${x},${y}`;
 
 export type WeatherFn = (absoluteDay: number) => Weather;
+
+/**
+ * 저장된 밭 칸 정리 (불러올 때): 옛 작물 id는 새 id로, 목록에 없는 작물은 시든 덩굴로
+ * (saveData.ts CROP_ID_RENAMES). 바뀐 것이 없으면 같은 객체
+ */
+export function cleanFarmTile<T extends Pick<FarmTileRecord, 'crop' | 'withered'>>(
+  t: T,
+  renames: Readonly<Record<string, string>> = CROP_ID_RENAMES,
+): T {
+  if (!t.crop) return t;
+  const crop = renameItemId(t.crop, renames);
+  if (cropById(crop)) return crop === t.crop ? t : { ...t, crop };
+  return t.withered ? t : { ...t, withered: true };
+}
 
 export function isRipe(t: Pick<FarmTileRecord, 'crop' | 'growth' | 'withered'>): boolean {
   const crop = cropById(t.crop);
