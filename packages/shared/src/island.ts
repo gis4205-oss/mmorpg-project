@@ -592,6 +592,25 @@ export function islandLayout(seed: string | null | undefined): IslandLayout {
   return remember(layouts, key, layout);
 }
 
+/**
+ * 섬 비행장 자리 (초대장 손님이 E로 비행기를 타고 마을로): 동쪽 마을 문 근처, 큰 길 바로 위나 아래의
+ * 땅이면서 비어 있는 첫 칸. 지도만으로 정해져서 서버·클라이언트가 같은 자리를 씀
+ */
+export function airportSpot(map: TiledMap): { tileX: number; tileY: number } {
+  const ground = map.layers.find((l) => l.name === 'ground')?.data ?? [];
+  const decor = map.layers.find((l) => l.name === 'decor')?.data ?? [];
+  const ok = (x: number, y: number) => {
+    const i = y * map.width + x;
+    return (
+      !BLOCKING_GROUND_TILES.has(ground[i]!) && !BLOCKING_DECOR_TILES.has(decor[i]!) && !decor[i]
+    );
+  };
+  for (let x = PATH_EAST[0] + PATH_EAST[2] - 2; x > PATH_EAST[0] + 12; x--)
+    for (const y of [PATH_EAST[1] - 1, PATH_EAST[1] + PATH_EAST[3]])
+      if (ok(x, y)) return { tileX: x, tileY: y };
+  return { tileX: PATH_EAST[0] + PATH_EAST[2] - 3, tileY: PATH_EAST[1] };
+}
+
 /** 시드의 섬 충돌·포털·지점 (농장 룸이 씀) */
 export function islandInfo(seed: string | null | undefined): MapInfo {
   const layout = islandLayout(seed);

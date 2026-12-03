@@ -1962,6 +1962,21 @@ node(25, (p) => {
   p.set(13, 26, '#ffe680');
 });
 
+// 26 섬 비행장: 바람자루(주황·흰 줄무늬) 기둥 + 작은 착륙판
+node(26, (p) => {
+  p.rect(1, 28, 14, 3, '#9aa3ad');
+  p.rect(1, 28, 14, 1, '#c8d0d8');
+  p.rect(3, 29, 2, 1, '#f4ead8');
+  p.rect(7, 29, 2, 1, '#f4ead8');
+  p.rect(11, 29, 2, 1, '#f4ead8');
+  p.rect(4, 12, 1, 16, '#6a5040');
+  p.set(4, 11, '#3b2f2f');
+  p.rect(5, 12, 3, 3, '#e8783a');
+  p.rect(8, 12, 2, 3, '#f4ead8');
+  p.rect(10, 13, 2, 2, '#e8783a');
+  p.set(12, 13, '#f4ead8');
+});
+
 writeFileSync(join(OUT, 'nodes.png'), nodes.toPng());
 writeFileSync(join(OUT, 'decor.png'), decor.toPng());
 // 집 안 가구 (여러 칸): 48 × 48 칸에 아래 가운데 맞춰 그림. 순서 = shared FURNITURE

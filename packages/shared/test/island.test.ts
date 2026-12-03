@@ -4,6 +4,7 @@ import {
   ISLAND_H,
   ISLAND_W,
   TILE,
+  airportSpot,
   generateIsland,
   isIslandSeed,
   islandChoices,
@@ -39,6 +40,17 @@ describe('섬 생성기', () => {
     expect(new Set(picks).size).toBe(4);
     // 후보끼리 섬 이름(성격)이 겹치지 않음
     expect(new Set(picks.map((s) => islandLayout(s).mood)).size).toBe(4);
+  });
+
+  it('비행장 자리: 마을 문 근처 큰 길 옆 땅, 처음 서는 자리에서 걸어서 닿음 (classic 포함)', () => {
+    for (const seed of ['classic', ...SEEDS]) {
+      const { map } = islandLayout(seed);
+      const a = airportSpot(map);
+      expect(a.tileX, seed).toBeGreaterThan(21);
+      expect([13, 16], seed).toContain(a.tileY);
+      expect(reachableFrom(map, 9, 9).has(a.tileY * map.width + a.tileX), seed).toBe(true);
+    }
+    expect(airportSpot(islandLayout('classic').map)).toEqual({ tileX: 38, tileY: 13 });
   });
 
   it.each(SEEDS.map((seed) => [seed]))('%s: 뼈대·걸어서 닿음·칸 수', (seed) => {

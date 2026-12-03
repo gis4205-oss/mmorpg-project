@@ -1,4 +1,4 @@
-// 초대장 비행기 연출 (HTML): 하늘 위로 작은 비행기가 구름 사이를 날아감. 약 3초, 누르거나 키를 누르면 건너뜀.
+// 비행기 연출 (HTML, 초대장으로 섬에 갈 때·섬 비행장에서 마을로): 하늘 위로 작은 비행기가 구름 사이를 날아감. 약 3초, 누르거나 키를 누르면 건너뜀.
 // 그림 파일 없이 canvas에 칸 단위로 그림. 움직임 줄이기면 구름이 흐르지 않고 짧게
 import { PLANE_MS } from '@mmo/shared';
 import { motion } from './motion.ts';
@@ -43,13 +43,13 @@ function planeCanvas(): HTMLCanvasElement {
   return c;
 }
 
-/** 비행기 연출을 보여 주고, 끝나거나 건너뛰면 resolve */
-export function flyPlane(ownerName: string): Promise<void> {
+/** 비행기 연출을 보여 주고, 끝나거나 건너뛰면 resolve. text = "OO님의 섬으로 날아가는 중…" */
+export function flyPlane(text: string): Promise<void> {
   return new Promise((resolve) => {
     const root = document.createElement('div');
     root.className = 'plane-screen';
     root.setAttribute('role', 'dialog');
-    root.setAttribute('aria-label', `${ownerName}님의 섬으로 가는 비행기`);
+    root.setAttribute('aria-label', text);
     if (motion.reduced) root.classList.add('still');
     for (let i = 0; i < 6; i++) {
       const cloud = document.createElement('div');
@@ -60,13 +60,13 @@ export function flyPlane(ownerName: string): Promise<void> {
       cloud.style.transform = `scale(${0.7 + (i % 3) * 0.25})`;
       root.append(cloud);
     }
-    const text = document.createElement('div');
-    text.className = 'plane-text';
-    text.textContent = `${ownerName}님의 섬으로 날아가는 중…`;
+    const caption = document.createElement('div');
+    caption.className = 'plane-text';
+    caption.textContent = text;
     const skip = document.createElement('div');
     skip.className = 'plane-skip';
     skip.textContent = '누르면 건너뛰기';
-    root.append(planeCanvas(), text, skip);
+    root.append(planeCanvas(), caption, skip);
     document.body.append(root);
 
     let done = false;
