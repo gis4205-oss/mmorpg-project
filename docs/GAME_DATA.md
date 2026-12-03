@@ -694,7 +694,7 @@ M8-2 구현값 (`packages/shared/src/fishing.ts`, `data/fish.json`):
 | 9    | 정동석 1          | 40%         | 14.0%     |
 | 10   | 철광석 3          | 나머지      | 21.0%     |
 
-- 워프·머무는 시간은 서버 메모리 (서버를 다시 켜면 그날 다시 굴릴 수 있음)
+- 워프·머무는 시간·오늘 굴렸는지는 서버 상태(`ServerState` `islands`, `islandState.ts`)에 저장 → 배포·서버를 다시 켜도 이어짐 (2026-12-03부터)
 
 ## 27. 섬 별점 (`packages/shared/src/islandRating.ts`)
 

@@ -20,6 +20,42 @@ interface GoldenDay {
 
 export class GoldenBoard {
   private days = new Map<string, GoldenDay>();
+  /** 바뀌면 (서버 상태에 저장하려고, islandState.ts) */
+  onChange: () => void = () => {};
+
+  /** 저장할 모양 (오늘 기록만) */
+  toJSON(now = Date.now()) {
+    const day = kstDay(now);
+    return [...this.days].filter(([, d]) => d.day === day || (d.visitUntil ?? 0) > now);
+  }
+
+  /** 저장해 둔 것 불러오기 (모양이 이상한 줄은 버림) */
+  load(raw: unknown, now = Date.now()) {
+    if (!Array.isArray(raw)) return;
+    const day = kstDay(now);
+    for (const row of raw) {
+      if (!Array.isArray(row) || typeof row[0] !== 'string') continue;
+      const d = row[1] as Partial<GoldenDay> | null;
+      if (!d || typeof d.day !== 'string') continue;
+      const warp =
+        d.warp && typeof d.warp.until === 'number' && d.warp.until > now
+          ? { x: Number(d.warp.x) || -1, y: Number(d.warp.y) || -1, until: d.warp.until }
+          : null;
+      const visitUntil =
+        typeof d.visitUntil === 'number' && d.visitUntil > now ? d.visitUntil : null;
+      if (d.day !== day && !visitUntil) continue;
+      this.days.set(row[0], { day: d.day, rolled: d.rolled === true, warp, visitUntil });
+    }
+  }
+
+  /** 농장 룸이 워프 자리를 정함 */
+  placeWarp(accountId: string, x: number, y: number) {
+    const w = this.days.get(accountId)?.warp;
+    if (!w) return;
+    w.x = x;
+    w.y = y;
+    this.onChange();
+  }
 
   private today(accountId: string, now: number): GoldenDay {
     const day = kstDay(now);
@@ -37,8 +73,12 @@ export class GoldenBoard {
     const d = this.today(accountId, now);
     if (d.rolled) return false;
     d.rolled = true;
-    if (rand() >= GOLDEN_CHANCE) return false;
+    if (rand() >= GOLDEN_CHANCE) {
+      this.onChange();
+      return false;
+    }
     d.warp = { x: -1, y: -1, until: now + GOLDEN_WARP_MS };
+    this.onChange();
     return true;
   }
 
@@ -47,6 +87,7 @@ export class GoldenBoard {
     const d = this.today(accountId, now);
     d.rolled = true;
     d.warp = { x: -1, y: -1, until: now + GOLDEN_WARP_MS };
+    this.onChange();
   }
 
   /** 열려 있는 워프 (시간이 지났으면 닫음) */
@@ -67,6 +108,7 @@ export class GoldenBoard {
     const d = this.days.get(accountId)!;
     d.warp = null;
     d.visitUntil = now + GOLDEN_STAY_MS;
+    this.onChange();
     return d.visitUntil;
   }
 
@@ -79,5 +121,6 @@ export class GoldenBoard {
   end(accountId: string) {
     const d = this.days.get(accountId);
     if (d) d.visitUntil = null;
+    this.onChange();
   }
 }
