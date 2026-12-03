@@ -2,7 +2,7 @@
 import { type Client } from 'colyseus';
 import {
   MESSAGE,
-  removeItem,
+  addItem,
   isSlotIndex,
   itemById,
   removeAt,
@@ -10,7 +10,7 @@ import {
   type FestivalEnterMessage,
   festivalScore,
 } from '@mmo/shared';
-import { isReq } from '../roomTypes.ts';
+import { isLive, isReq } from '../roomTypes.ts';
 import { queueEconomySave } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { changedSlots } from './mail.ts';
@@ -27,6 +27,7 @@ export async function handleFestivalEnter(room: RoomCore, client: Client, msg: u
   if (!room.near(client, 'npc_board'))
     return notice(room, client, '마을 게시판 앞에서 출품할 수 있어요.', 'error');
   await room.ctx.festival.ready;
+  if (!isLive(room.ctx, sim, client.sessionId)) return;
   const f = room.ctx.festival.active();
   if (!f) return notice(room, client, '지금은 축제 기간이 아니에요.', 'error');
   const s = sim.eco.inventory[m.slot!];
@@ -34,22 +35,28 @@ export async function handleFestivalEnter(room: RoomCore, client: Client, msg: u
   const score = festivalScore(s.itemId, f.theme);
   if (score <= 0) return notice(room, client, '이번 축제 주제에 맞지 않는 물건이에요.', 'error');
   const itemId = s.itemId;
+  // 먼저 가방에서 하나 빼서 저장 (기다리는 사이 팔거나 버려서 물건을 지키고 출품만 남는 일이 없게)
+  const before = sim.eco.inventory;
+  sim.eco.inventory = removeAt(sim.eco.inventory, m.slot!, 1).inventory;
+  void queueEconomySave(room, sim, []);
+  sendUpdate(room, sim, { slots: changedSlots(room, before, sim.eco.inventory), collect: false });
   const r = await room.ctx.festival.enter({
     characterId: sim.characterId,
     name: sim.name,
     itemId,
     score,
   });
-  if (!r.ok) return notice(room, client, r.reason, 'error');
-  // 출품이 저장된 뒤 가방에서 하나 뺌 (그 사이 칸이 바뀌었으면 같은 아이템을 아무 칸에서)
-  const slotNow = sim.eco.inventory[m.slot!]?.itemId === itemId ? m.slot! : -1;
-  const before = sim.eco.inventory;
-  sim.eco.inventory =
-    slotNow >= 0
-      ? removeAt(sim.eco.inventory, slotNow, 1).inventory
-      : removeItem(sim.eco.inventory, itemId, 1).inventory;
-  void queueEconomySave(room, sim, []);
-  sendUpdate(room, sim, { slots: changedSlots(room, before, sim.eco.inventory), collect: false });
+  if (!r.ok) {
+    // 출품이 안 됐으면 돌려줌 (자리가 없으면 그대로 잃지 않게 아무 칸에)
+    const back = addItem(sim.eco.inventory, itemId, 1);
+    if (back.ok) {
+      const prev = sim.eco.inventory;
+      sim.eco.inventory = back.inventory;
+      void queueEconomySave(room, sim, []);
+      sendUpdate(room, sim, { slots: changedSlots(room, prev, sim.eco.inventory), collect: false });
+    }
+    return notice(room, client, r.reason, 'error');
+  }
   notice(
     room,
     client,

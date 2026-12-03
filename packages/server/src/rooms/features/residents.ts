@@ -49,7 +49,7 @@ import {
   type NoticeMessage,
 } from '@mmo/shared';
 import { Player, Spawn } from '../schema.ts';
-import { type Sim } from '../roomTypes.ts';
+import { isLive, type Sim } from '../roomTypes.ts';
 import { grantTickets } from './bag.ts';
 import { queueEconomySave } from './collection.ts';
 import { notice } from './guestbook.ts';
@@ -386,7 +386,9 @@ export function hitGiant(room: RoomCore, sim: Sim, player: Player, slot: number,
   // 쓰러짐: 이 맵에 있는, 한 번이라도 친 사람 모두에게 따로따로
   g.down = true;
   room.state.spawns.delete(id);
-  const helpers = [...room.sims.values()].filter((x) => g.hitBy.has(x.characterId));
+  const helpers = [...room.sims.entries()]
+    .filter(([id, x]) => g.hitBy.has(x.characterId) && isLive(room.ctx, x, id))
+    .map(([, x]) => x);
   for (const h of helpers) {
     const loot = rollGiantLoot(def, room.ctx.rand);
     const changed = new Set<number>();

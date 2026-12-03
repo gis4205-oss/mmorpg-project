@@ -97,6 +97,11 @@ export function noteFound(room: RoomCore, sim: Sim, itemIds: Iterable<string>, q
 
 /** 지금 상태를 찍어서 저장 큐에 넣음. 같은 플레이어의 저장은 들어온 순서대로 실행 */
 export function queueEconomySave(room: RoomCore, sim: Sim, newLogs: GoldLogEntry[]): Promise<void> {
+  // 밀려난 접속: 새 접속이 이미 경제를 읽었으니 저장하지 않음 (늦게 끝난 요청이 복제를 만들지 않게)
+  if (sim.dead) {
+    console.warn(`[save] 밀려난 접속의 저장을 건너뜀 ${sim.characterId}`);
+    return sim.saveChain;
+  }
   const snapshot = structuredClone(sim.eco);
   const withDecor = sim.decorDirty;
   const logs = takeLogs(room, sim, newLogs);
@@ -148,6 +153,10 @@ export function returnLogs(room: RoomCore, sim: Sim, logs: GoldLogEntry[]) {
 
 /** 두 사람(거래·선물)을 한 트랜잭션으로. 두 사람의 이전 저장이 끝난 뒤에 실행 */
 export function queueEconomies(room: RoomCore, entries: [Sim, GoldLogEntry[]][]): Promise<void> {
+  if (entries.some(([sim]) => sim.dead)) {
+    console.warn('[save] 밀려난 접속이 낀 거래·선물 저장을 건너뜀');
+    return Promise.all(entries.map(([sim]) => sim.saveChain)).then(() => {});
+  }
   const saves: EconomySave[] = entries.map(([sim, newLogs]) => {
     const logs = takeLogs(room, sim, newLogs);
     const withDecor = sim.decorDirty;

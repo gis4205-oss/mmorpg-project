@@ -98,7 +98,8 @@ describe('황금섬', () => {
       const sim = [
         ...(t.colyseus.getRoomById(isle.room.roomId) as unknown as RoomCore).sims.values(),
       ][0]!;
-      expect(sim.eco.gathered['golden:g2']).toBeDefined();
+      // 방문 중에 게임 날짜가 바뀌어도 다시 못 줍게 다음 날까지 막음
+      expect(sim.eco.gathered['golden:g2']).toBe(isle.state().day + 1);
     });
     isle.room.send(MESSAGE.golden, { action: 'leave' });
     await vi.waitFor(() => expect(isle.moved()?.map).toBe('farm'));

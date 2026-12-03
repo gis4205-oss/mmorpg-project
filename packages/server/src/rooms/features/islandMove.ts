@@ -10,7 +10,7 @@ import {
   islandMoveProblem,
   type IslandMoveMessage,
 } from '@mmo/shared';
-import { isReq } from '../roomTypes.ts';
+import { isLive, isReq } from '../roomTypes.ts';
 import { queueEconomySave } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { sendUpdate } from './safety.ts';
@@ -33,6 +33,8 @@ export async function handleIslandMove(room: RoomCore, client: Client, msg: unkn
     const character = await store.findCharacterByAccount(sim.accountId);
     if (!character) return;
     const tiles = await store.loadFarm(sim.accountId);
+    // 기다리는 사이 다른 곳에서 새로 접속했으면 그만 (밀려난 접속에서 골드를 빼면 공짜 이사)
+    if (!isLive(room.ctx, sim, client.sessionId)) return;
     const problem = islandMoveProblem({
       gold: sim.eco.gold,
       current: character.island ?? CLASSIC_ISLAND,

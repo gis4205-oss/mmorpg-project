@@ -93,6 +93,11 @@ export const SAVE_INTERVAL_MS = 30_000;
 export const ECO_FLUSH_MS = 5_000;
 
 export interface Sim {
+  /**
+   * 같은 계정이 새로 접속해서 밀려난 접속 (마지막 저장 뒤 끊기는 중). 이 뒤로는 저장하지 않음 —
+   * 새 접속이 이미 경제를 읽었으니, 늦게 끝난 요청이 저장하면 물건·골드가 복제됨
+   */
+  dead?: boolean;
   accountId: string;
   characterId: string;
   queue: MoveMessage[];
@@ -194,4 +199,13 @@ export function startPosition(
     if (inside && !boxBlocked(grid, c.x, c.y)) return { x: c.x, y: c.y };
   }
   return tileCenter(info.spawn);
+}
+
+/** 이 접속이 아직 살아 있는지 (기다리는 요청은 await 뒤에 꼭 다시 확인: 그 사이 다른 곳에서 새로 접속했을 수 있음) */
+export function isLive(
+  ctx: { sessions: { isActive(accountId: string, sessionId: string): boolean } },
+  sim: Pick<Sim, 'accountId' | 'dead'> | undefined,
+  sessionId: string,
+): boolean {
+  return !!sim && !sim.dead && ctx.sessions.isActive(sim.accountId, sessionId);
 }

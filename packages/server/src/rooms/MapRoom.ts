@@ -126,6 +126,7 @@ import {
   type Sim,
   type Trade,
   asFacing,
+  isLive,
   isMoveMessage,
   isQty,
   isReq,
@@ -728,7 +729,12 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       await ctx.sessions.claim(claims.sub, {
         sessionId: client.sessionId,
         save: () => this.savePlayers([client.sessionId], { force: true }),
-        kick: () => client.leave(CLOSE_CODE.duplicateLogin),
+        kick: () => {
+          // 마지막 저장이 끝났으니 이 뒤로는 이 접속의 경제를 저장하지 않음 (isLive)
+          const old = this.sims.get(client.sessionId);
+          if (old) old.dead = true;
+          client.leave(CLOSE_CODE.duplicateLogin);
+        },
       });
       // 이전 접속이 방금 저장한 최신 값을 쓰도록 다시 읽음
       const fresh = (await ctx.store.findCharacterByAccount(claims.sub)) ?? character;
@@ -927,6 +933,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.state.weather = clock.weather(this.state.day);
       if (newDay) {
         for (const [id, sim] of this.sims) {
+          // 다른 곳에서 새로 접속하는 중인 접속은 건너뜀 (새 접속이 정산함 — 출하 골드를 두 번 받지 않게)
+          if (!isLive(ctx, sim, id)) continue;
           const p = this.state.players.get(id);
           if (p && sim.energyDay < today) {
             p.energy = p.energyMax;
@@ -1505,7 +1513,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       sim.eco.gathered = Object.fromEntries(
         Object.entries(sim.eco.gathered).filter(([, day]) => day >= today),
       );
-      sim.eco.gathered[key] = today;
+      // 황금섬: 한 번 방문(10분) 동안 게임 날짜(06:00)가 바뀌어도 다시 줍지 못하게 다음 날까지 막음
+      sim.eco.gathered[key] = mapId === 'golden' ? today + 1 : today;
       gainXp(this, sim, 'foraging', r.xp, false);
       // 행운 굴림: 낮은 확률로 이 맵의 희귀·진귀템, 극악의 확률로 전설템 (rarity.ts)
       const lucky = grantLuck(this, sim, 'normal', 'foraging');

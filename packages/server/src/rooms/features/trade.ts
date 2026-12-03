@@ -19,7 +19,7 @@ import {
   type TradeRequestMessage,
   type TradeStateMessage,
 } from '@mmo/shared';
-import { type Sim, type Trade, isQty, isReq } from '../roomTypes.ts';
+import { type Sim, type Trade, isLive, isQty, isReq } from '../roomTypes.ts';
 import { queueEconomies } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { sendUpdate } from './safety.ts';
@@ -109,7 +109,8 @@ export function handleTradeConfirm(room: RoomCore, client: Client) {
   // 양쪽 다 확인 → 서버가 지금 가진 것으로 다시 확인하고 한 번에 교환
   const a = room.sims.get(trade.a);
   const b = room.sims.get(trade.b);
-  if (!a || !b)
+  // 둘 다 살아 있는 접속이어야 (한쪽이 다른 곳에서 새로 접속하는 중이면 교환하지 않음 → 복제 방지)
+  if (!a || !b || !isLive(room.ctx, a, trade.a) || !isLive(room.ctx, b, trade.b))
     return closeTrade(room, client.sessionId, '상대가 자리를 떠나서 거래가 취소됐어요.');
   const offerA = trade.offers[trade.a]!;
   const offerB = trade.offers[trade.b]!;
@@ -221,7 +222,7 @@ export function handleGift(room: RoomCore, client: Client, msg: unknown) {
     return;
   if (room.seen(sim, m.req)) return;
   const to = room.sims.get(m.target);
-  if (!to || m.target === client.sessionId)
+  if (!to || m.target === client.sessionId || !isLive(room.ctx, to, m.target))
     return notice(room, client, '선물할 사람이 없어요.', 'error');
   if (room.ctx.social.blocks(to.characterId, sim.characterId))
     return notice(room, client, '그 사람에게는 선물할 수 없어요.', 'error');
