@@ -1,0 +1,110 @@
+// 아이템을 어디에 쓰는지 (가방에서 누르면 보이는 설명 카드, client/ui/itemInfo.ts). 규칙·데이터에서 계산
+import { RECIPES, UPGRADES, type Ingredient } from './crafting.ts';
+import { cropById } from './data/crops.ts';
+import { DECOR_POINTS, DECOR_POINT_DEFAULT } from './islandRating.ts';
+import { decorAllowed, isDecorKind, isWallDecor } from './decor.ts';
+import { SEASON_NAMES } from './gameClock.ts';
+import { itemById, type ItemDef } from './items.ts';
+import { SMELT_RECIPES } from './smelting.ts';
+
+const KIND_LABEL: Record<ItemDef['kind'], string> = {
+  tool: '도구',
+  seed: '씨앗',
+  crop: '작물',
+  forage: '채집물',
+  fish: '물고기',
+  food: '음식',
+  craft: '재료·제작품',
+  decor: '꾸미기·가구',
+  ticket: '쓰는 물건',
+};
+
+export const itemKindLabel = (item: ItemDef) => KIND_LABEL[item.kind];
+
+const TOOL_USE: Record<string, string> = {
+  hoe: '괭이: 내 농장 흙을 갈아 씨앗을 심을 수 있게 해요',
+  water: '물뿌리개: 심은 작물에 물을 줘요 (연못·바다에서 채워요)',
+  sickle: '낫: 다 자란 작물·시든 덩굴을 거두고, 놓은 꾸미기를 다시 가방으로',
+};
+
+const matches = (ing: Ingredient, item: ItemDef) =>
+  ing.itemId
+    ? ing.itemId === item.id
+    : (() => {
+        const [kind, grade] = (ing.tag ?? '').split(':');
+        return item.kind === kind && (!grade || item.grade === grade);
+      })();
+
+const nameOf = (id: string) => itemById(id)?.name ?? id;
+
+/** 이 아이템을 어디에 쓰는지 (한 줄씩, 한국어) */
+export function itemUses(itemId: string): string[] {
+  const item = itemById(itemId);
+  if (!item) return [];
+  const out: string[] = [];
+
+  if (item.tool) out.push(TOOL_USE[item.tool] ?? '농사 도구');
+  if (item.gatherTool === 'axe') out.push('도끼: 나무·큰 나무를 쳐서 나무를 얻어요');
+  if (item.gatherTool === 'pickaxe') out.push('곡괭이: 바위·광맥을 깨서 돌·광석을 얻어요');
+  if (item.rod) out.push('낚싯대: 물가를 바라보고 던져 물고기를 낚아요');
+  if (item.area && item.area > 1) out.push(`한 번에 ${item.area}칸`);
+  if (item.capacity) out.push(`물 ${item.capacity}번 담음`);
+
+  if (item.kind === 'seed' && item.crop) {
+    const crop = cropById(item.crop);
+    if (crop)
+      out.push(
+        `내 농장 갈아 둔 흙에 심기 · ${SEASON_NAMES[crop.season]}에만 · ${crop.growDays}일${crop.regrowDays ? `, 그 뒤 ${crop.regrowDays}일마다 다시 열림` : ''}`,
+      );
+  }
+  if (item.kind === 'food' && item.energy)
+    out.push(`먹으면 기력 +${item.energy} (툴바에 들고 사용)`);
+  if (item.id === 'fertilizer')
+    out.push('갈아 둔 흙에 뿌리면 그 칸 수확 때 2개 나올 확률이 올라요');
+  if (item.id === 'sprinkler') out.push('갈아 둔 빈 칸에 놓으면 옆 4칸에 매일 물을 줘요');
+  if (item.id === 'bait') out.push('낚시할 때 가방에 있으면 게이지가 조금 넓어져요 (1회용)');
+  if (item.kind === 'ticket') out.push('툴바에 들고 사용: 가방이 2칸 늘어나요 (거래·판매 불가)');
+
+  if (isDecorKind(item.id)) {
+    const farm = decorAllowed(item.id, 'farm');
+    const house = decorAllowed(item.id, 'house');
+    const where = isWallDecor(item.id)
+      ? '내 집 안 벽에 걸기'
+      : farm && house
+        ? '내 농장·집 안에 놓기'
+        : farm
+          ? '내 농장(섬) 밖에 놓기'
+          : '내 집 안에 놓기';
+    out.push(`${where} (툴바에 들고 놓을 칸을 바라보고 사용, 낫으로 거둠)`);
+    if (farm) {
+      const p = DECOR_POINTS[item.id] ?? DECOR_POINT_DEFAULT;
+      if (p > 0) out.push(`섬 별점 +${p}점 (처음 놓는 종류면 +4점 더)`);
+    }
+    if (item.id === 'chest') out.push('물건 36칸 보관');
+  }
+
+  // 요리·제작 재료
+  const recipes = RECIPES.filter((r) =>
+    r.options.some((opt) => opt.some((ing) => matches(ing, item))),
+  );
+  if (recipes.length)
+    out.push(
+      `재료: ${recipes
+        .slice(0, 6)
+        .map((r) => nameOf(r.output.itemId))
+        .join(
+          '·',
+        )}${recipes.length > 6 ? ` 외 ${recipes.length - 6}가지` : ''} (${recipes.some((r) => r.station === 'cook') ? '요리' : '제작'})`,
+    );
+  const ups = UPGRADES.filter((u) => u.items.some((i) => i.itemId === item.id));
+  if (ups.length) out.push(`도구 업그레이드 재료: ${ups.map((u) => nameOf(u.to)).join('·')}`);
+  const smelts = SMELT_RECIPES.filter((s) => s.input.some((i) => i.itemId === item.id));
+  if (smelts.length) out.push(`화로에 넣어 ${smelts.map((s) => nameOf(s.id)).join('·')}`);
+
+  if (item.sellPrice && !item.bound)
+    out.push(`잡화점·출하함에 팔기 ${item.sellPrice.toLocaleString('ko-KR')}G`);
+  if (item.bound) out.push('귀속: 거래·선물·판매할 수 없어요');
+  if (item.kind === 'crop' || item.kind === 'fish' || item.kind === 'forage')
+    out.push('마을 게시판 의뢰·주민 부탁에 낼 수도 있어요');
+  return out;
+}

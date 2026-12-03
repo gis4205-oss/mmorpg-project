@@ -178,6 +178,60 @@ body.reduce-motion .inv-slot.gain {
 }
 
 /* 가방 아래 버튼 줄: 정리 · 버리기 */
+.inv-info {
+  margin-top: 6px;
+  padding: 6px 8px;
+  max-height: 180px;
+  overflow-y: auto;
+  background: var(--paper-hi);
+  border: 2px solid var(--ink);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.inv-info-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.inv-info-head canvas,
+.inv-info-head img {
+  width: 24px;
+  height: 24px;
+  image-rendering: pixelated;
+}
+
+.inv-info-head strong[data-grade='uncommon'] {
+  color: var(--good-dk);
+}
+
+.inv-info-head strong[data-grade='rare'] {
+  color: var(--sky);
+}
+
+.inv-info-kind {
+  color: var(--muted);
+}
+
+.inv-info-sub {
+  margin-top: 4px;
+  font-weight: 700;
+}
+
+.inv-info ul {
+  margin: 2px 0 0;
+  padding-left: 18px;
+}
+
+.inv-info-hint {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .inv-bag-tools {
   display: flex;
   gap: 6px;
