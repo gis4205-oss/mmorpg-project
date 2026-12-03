@@ -16,6 +16,9 @@ import {
   GRADE_LABEL,
   ICON_SHEETS,
   gradeOf,
+  itemKindLabel,
+  itemSources,
+  itemUses,
 } from '@mmo/shared';
 import './inventory.css';
 import { audio } from '../audio/engine.ts';
@@ -116,6 +119,8 @@ export class InventoryUI {
   private bagTitle!: HTMLElement;
   /** 가방 아래 버튼 줄: 정리 · (집은 칸이 있으면) 버리기 */
   private bagTools: HTMLElement;
+  /** 누른 아이템 설명 (무엇인지·어디에 쓰는지·어디서 얻는지) */
+  private infoEl: HTMLElement;
   private status: HTMLElement;
   private energy = ENERGY_MAX;
   private energyMax = ENERGY_MAX;
@@ -150,7 +155,10 @@ export class InventoryUI {
     this.bagGrid = document.createElement('div');
     this.bagGrid.className = 'inv-grid';
     this.bagTabs = document.createElement('div');
-    this.bagEl.append(title, this.bagTabs, this.bagGrid, this.bagTools);
+    this.infoEl = document.createElement('div');
+    this.infoEl.className = 'inv-info';
+    this.infoEl.hidden = true;
+    this.bagEl.append(title, this.bagTabs, this.bagGrid, this.infoEl, this.bagTools);
     this.root.append(this.bagEl, this.status, this.toolbar);
     document.body.append(this.root);
     this.render();
@@ -311,7 +319,49 @@ export class InventoryUI {
         return el;
       }),
     );
+    this.renderInfo();
     this.onChange?.();
+  }
+
+  /** 가방에서 누른(옮기려고 집은) 아이템의 설명 카드 */
+  private renderInfo() {
+    const slot = this.picked !== null ? this.slots[this.picked] : null;
+    const def = itemById(slot?.itemId);
+    this.infoEl.hidden = !def;
+    if (!def || !slot) return this.infoEl.replaceChildren();
+    const grade = gradeOf(def.id);
+    const head = document.createElement('div');
+    head.className = 'inv-info-head';
+    head.append(itemIcon(def.id));
+    const name = document.createElement('strong');
+    name.textContent = `${def.name}${slot.quantity > 1 ? ` ×${slot.quantity}` : ''}`;
+    if (grade !== 'common') name.dataset.grade = grade;
+    const kind = document.createElement('span');
+    kind.className = 'inv-info-kind';
+    kind.textContent = `${itemKindLabel(def)}${grade !== 'common' ? ` · ${GRADE_LABEL[grade]}` : ''}`;
+    head.append(name, kind);
+    const list = (title: string, lines: string[]) => {
+      if (!lines.length) return [];
+      const h = document.createElement('div');
+      h.className = 'inv-info-sub';
+      h.textContent = title;
+      const ul = document.createElement('ul');
+      for (const line of lines) {
+        const li = document.createElement('li');
+        li.textContent = line;
+        ul.append(li);
+      }
+      return [h, ul];
+    };
+    const hint = document.createElement('div');
+    hint.className = 'inv-info-hint';
+    hint.textContent = '다른 칸을 누르면 그리로 옮겨요 · 같은 칸을 다시 누르면 닫혀요';
+    this.infoEl.replaceChildren(
+      head,
+      ...list('어디에 쓰나요', itemUses(def.id)),
+      ...list('어디서 얻나요', itemSources(def.id).slice(0, 4)),
+      hint,
+    );
   }
 
   private renderStatus() {
