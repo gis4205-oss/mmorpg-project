@@ -15,7 +15,7 @@
 
 한 곳에서 관리합니다: [`packages/client/scripts/lib/palette.mjs`](../packages/client/scripts/lib/palette.mjs)
 
-- `C`: 월드 그림 색(풀·길·돌·물·모래·흙·나무·벽·지붕·잎 등). 새 그림은 먼저 이 색을 씁니다
+- `C`: 월드 그림 색(풀·길·돌·물·모래·흙·나무·벽·지붕·잎, 겨울 눈 `snow`·얼음 `ice` 3단계 등). 새 그림은 먼저 이 색을 씁니다
 - `UI`: 게임 화면 위 HTML 색. `src/ui/theme.css`의 CSS 변수와 같아야 합니다(`test/theme.test.ts`가 확인)
 - 새 색이 꼭 필요하면 `palette.mjs`에 이름을 붙여 추가합니다. `gen-art.mjs` 안에 hex를 바로 쓰지 않습니다(기존 그림의 몇몇 지역 색은 다음 단계에서 옮김)
 

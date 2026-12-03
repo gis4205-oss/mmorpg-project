@@ -55,6 +55,15 @@ export const C = {
   carpet: '#8c6190',
   carpetDark: '#6f4a74',
   carpetLight: '#a985ad',
+  // 겨울 눈·얼음 (mapArt.mjs 눈 덮인 지붕·나무·풀밭, 언 연못). 흰색 3단계 + 얼음 3단계
+  snow: '#f4f8fc',
+  snowShade: '#cfdbe8',
+  snowLight: '#ffffff',
+  ice: '#bfe0ee',
+  iceDark: '#9fcbe0',
+  iceLight: '#e4f4fa',
+  /** 녹는 물방울·고드름 끝 (반투명) */
+  meltDrop: '#d8f0f8cc',
   shadow: '#00000033',
   ink: '#2b2233',
 };
