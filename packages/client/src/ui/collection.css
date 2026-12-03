@@ -49,8 +49,9 @@
   right: -2px;
   top: -4px;
   padding: 0 2px;
-  font-size: 9px;
-  line-height: 11px;
+  /* 칸 모서리 표시는 11px 이상 (docs/ART_STYLE.md 3장) */
+  font-size: 11px;
+  line-height: 12px;
   color: var(--ink);
   background: var(--accent);
   border: 1px solid var(--ink);
@@ -67,7 +68,7 @@
 }
 
 .collection-name small {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 400;
   color: var(--muted);
 }
