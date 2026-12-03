@@ -239,6 +239,12 @@
   font-size: 14px;
 }
 
+.open-toggle {
+  width: 100%;
+  margin-bottom: 6px;
+  font-weight: 700;
+}
+
 .invite-card {
   cursor: pointer;
   background: #fff6dc;

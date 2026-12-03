@@ -61,3 +61,38 @@ export function inviteLeft(expiresAt: number, now = Date.now()): string {
 export function kstDay(now = Date.now()): string {
   return new Date(now + 9 * 60 * 60_000).toISOString().slice(0, 10);
 }
+
+// ── 섬 구경 공개 (docs/ISLAND_DESIGN.md 6장) ──
+// 섬 주인이 "오늘 내 섬 공개"를 켜면 친구 창 "섬 구경" 목록에 올라가고, 누구나(차단한 사이 빼고)
+// 초대장 없이 비행기로 놀러 갈 수 있음. 오늘(KST)이 끝나면 저절로 꺼짐. 방문객 규칙은 초대장과 같음
+
+/** 섬 구경 목록에 보여 주는 최대 수 (최근에 연 것부터) */
+export const OPEN_ISLANDS_MAX = 30;
+
+export interface OpenIslandInfo {
+  characterId: string;
+  name: string;
+  /** 섬 시드 (화면이 섬 이름·미리보기를 만듦) */
+  island: string;
+  /** 섬 주인이 지금 접속 중 (아니면 구경만) */
+  online: boolean;
+  openedAt: number;
+}
+
+/** S→C: 섬 구경 목록 + 내 섬이 공개 중인지 */
+export interface OpenIslandsMessage {
+  islands: OpenIslandInfo[];
+  mine: boolean;
+}
+
+/** C→S: 오늘 내 섬 공개 켜기·끄기 */
+export interface IslandOpenMessage {
+  open: boolean;
+}
+
+/** 오늘(KST)이 끝나는 시각 */
+export function kstDayEnd(now = Date.now()): number {
+  const day = 24 * 60 * 60_000;
+  const kst = now + 9 * 60 * 60_000;
+  return kst - (kst % day) + day - 9 * 60 * 60_000;
+}

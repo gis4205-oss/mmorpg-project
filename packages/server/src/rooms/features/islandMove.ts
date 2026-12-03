@@ -51,6 +51,9 @@ export async function handleIslandMove(room: RoomCore, client: Client, msg: unkn
     await store.saveFarm(sim.accountId, []);
     sendUpdate(room, sim, { gold: true });
     farms.setIsland(sim.accountId, m.seed);
+    // 오늘 공개 중이면 섬 구경 목록의 섬도 새 섬으로
+    const open = room.ctx.openIslands.get(sim.accountId);
+    if (open) open.island = m.seed;
     client.send(MESSAGE.islandMoved, { island: m.seed });
     notice(
       room,

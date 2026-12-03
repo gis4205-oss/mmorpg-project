@@ -245,6 +245,12 @@ export const MESSAGE = {
   islandMove: 'islandMove',
   /** S→C: 섬 이사 끝 ({ island: 새 시드 }) */
   islandMoved: 'islandMoved',
+  /** C→S: 오늘 내 섬 공개 켜기·끄기 (IslandOpenMessage, invite.ts) → S→C openIslands */
+  islandOpen: 'islandOpen',
+  /** 양방향: C→S 섬 구경 목록 요청(내용 없음), S→C OpenIslandsMessage */
+  openIslands: 'openIslands',
+  /** C→S: 공개한 섬으로 놀러 가기 (InviteTargetMessage, 섬 주인) → S→C inviteGo */
+  islandVisit: 'islandVisit',
 } as const;
 
 /** 고른 칸의 아이템(도구·씨앗)으로 대상 칸에 행동. 다 자란 작물은 무엇을 들고 있든 수확 */

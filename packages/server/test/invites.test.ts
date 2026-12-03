@@ -8,6 +8,7 @@ import {
   type AdminMoveMessage,
   type InviteGoMessage,
   type InvitesMessage,
+  type OpenIslandsMessage,
   type NoticeMessage,
 } from '@mmo/shared';
 import type { MapState } from '../src/rooms/MapRoom.ts';
@@ -36,11 +37,13 @@ describe('섬 초대장', () => {
     let invites: InvitesMessage | null = null;
     let go: InviteGoMessage | null = null;
     let moved: AdminMoveMessage | null = null;
+    let open: OpenIslandsMessage | null = null;
     room.onMessage('*', () => {});
     room.onMessage(MESSAGE.notice, (m: NoticeMessage) => notices.push(m.text));
     room.onMessage(MESSAGE.invites, (m: InvitesMessage) => (invites = m));
     room.onMessage(MESSAGE.inviteGo, (m: InviteGoMessage) => (go = m));
     room.onMessage(MESSAGE.adminMove, (m: AdminMoveMessage) => (moved = m));
+    room.onMessage(MESSAGE.openIslands, (m: OpenIslandsMessage) => (open = m));
     room.send(MESSAGE.hello, {});
     await new Promise((r) => setTimeout(r, 300));
     return {
@@ -49,6 +52,7 @@ describe('섬 초대장', () => {
       invites: () => invites as InvitesMessage | null,
       go: () => go as InviteGoMessage | null,
       moved: () => moved as AdminMoveMessage | null,
+      open: () => open as OpenIslandsMessage | null,
       state: () => t.colyseus.getRoomById(room.roomId)!.state as MapState,
     };
   }
@@ -132,5 +136,30 @@ describe('섬 초대장', () => {
     o.room.send(MESSAGE.inviteCancel, { characterId: other.character.id });
     await vi.waitFor(() => expect(o.invites()?.sent).toHaveLength(0));
     await o.room.leave();
+  });
+
+  it('섬 구경 공개: 목록에 올라가고 초대장 없이 갈 수 있음, 끄면 못 감', async () => {
+    const owner = await t.makeUser(`inv${++n}`);
+    const guest = await t.makeUser(`inv${++n}`);
+    const o = await join(owner, 'town');
+    const g = await join(guest, 'town');
+    o.room.send(MESSAGE.islandOpen, { open: true });
+    await vi.waitFor(() => expect(o.open()?.mine).toBe(true));
+    g.room.send(MESSAGE.openIslands);
+    await vi.waitFor(() =>
+      expect(g.open()?.islands.some((i) => i.name === owner.character.name && i.online)).toBe(true),
+    );
+    expect(g.open()!.mine).toBe(false);
+    g.room.send(MESSAGE.islandVisit, { characterId: owner.character.id });
+    await vi.waitFor(() => expect(g.go()?.owner).toBe(owner.account.id));
+    // 끄면 목록에서 빠지고 새로 가려는 사람은 못 감
+    const late = await t.makeUser(`inv${++n}`);
+    const l = await join(late, 'town');
+    o.room.send(MESSAGE.islandOpen, { open: false });
+    await vi.waitFor(() => expect(o.open()?.mine).toBe(false));
+    l.room.send(MESSAGE.islandVisit, { characterId: owner.character.id });
+    await vi.waitFor(() => expect(l.notices).toContain('이 섬은 지금 공개 중이 아니에요.'));
+    await expect(join(late, 'farm', { owner: owner.account.id })).rejects.toThrow(/초대장/);
+    for (const s of [o, g, l]) await s.room.leave();
   });
 });

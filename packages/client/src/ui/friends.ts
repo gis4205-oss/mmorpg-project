@@ -8,6 +8,8 @@ import {
   type GuestVisit,
   type InviteInfo,
   type InvitesMessage,
+  type OpenIslandsMessage,
+  islandLayout,
 } from '@mmo/shared';
 import { registerPanel } from './panelStack.ts';
 
@@ -31,14 +33,21 @@ export interface FriendActions {
   cancelInvite(characterId: string): void;
   /** 받은 초대장 쓰기 (섬 주인) */
   useInvite(invite: InviteInfo): void;
+  /** 섬 구경 목록 요청 */
+  openIslands(): void;
+  /** 오늘 내 섬 공개 켜기·끄기 */
+  setOpen(open: boolean): void;
+  /** 공개한 섬으로 놀러 가기 (섬 주인 캐릭터) */
+  visitOpen(characterId: string): void;
 }
 
 export class FriendsUI {
   private root: HTMLElement;
   private list: FriendInfo[] = [];
   /** 친구 목록 / 내 방명록 글 / 초대장 */
-  private view: 'friends' | 'visits' | 'invites' = 'friends';
+  private view: 'friends' | 'visits' | 'invites' | 'open' = 'friends';
   private inviteList: InvitesMessage | null = null;
+  private openList: OpenIslandsMessage | null = null;
   private visitList: GuestVisit[] | null = null;
   /** 내가 차단한 사람 */
   private blocked: { characterId: string; name: string }[] = [];
@@ -82,6 +91,11 @@ export class FriendsUI {
     if (this.open) this.render();
   }
 
+  setOpenIslands(m: OpenIslandsMessage) {
+    this.openList = m;
+    if (this.open) this.render();
+  }
+
   setInvites(m: InvitesMessage) {
     this.inviteList = m;
     if (this.open) this.render();
@@ -106,14 +120,18 @@ export class FriendsUI {
     const head = document.createElement('div');
     head.className = 'friends-head';
     const title = document.createElement('strong');
-    title.textContent = { friends: '친구', visits: '내 방명록 글', invites: '섬 초대장' }[
-      this.view
-    ];
-    const go = (view: 'friends' | 'visits' | 'invites') => {
+    title.textContent = {
+      friends: '친구',
+      visits: '내 방명록 글',
+      invites: '섬 초대장',
+      open: '섬 구경',
+    }[this.view];
+    const go = (view: 'friends' | 'visits' | 'invites' | 'open') => {
       this.view = view;
       this.render();
       if (view === 'visits') this.actions.visits();
       if (view === 'invites') this.actions.invites();
+      if (view === 'open') this.actions.openIslands();
     };
     const tools = document.createElement('div');
     tools.className = 'friends-tools';
@@ -121,11 +139,13 @@ export class FriendsUI {
     if (this.view !== 'friends') tools.append(btn('친구 목록', () => go('friends')));
     if (this.view !== 'invites')
       tools.append(btn(got ? `초대장 (${got})` : '초대장', () => go('invites')));
+    if (this.view !== 'open') tools.append(btn('섬 구경', () => go('open')));
     if (this.view !== 'visits') tools.append(btn('내 방명록 글', () => go('visits')));
     tools.append(btn('닫기 (F)', () => this.close()));
     head.append(title, tools);
     if (this.view === 'visits') return r.append(head, ...this.visitRows());
     if (this.view === 'invites') return r.append(head, ...this.inviteRows());
+    if (this.view === 'open') return r.append(head, ...this.openRows());
 
     const form = document.createElement('form');
     form.className = 'friends-add';
@@ -203,6 +223,41 @@ export class FriendsUI {
         r.append(row);
       }
     }
+  }
+
+  /** 섬 구경: 오늘 내 섬 공개 켜기·끄기, 공개한 섬 목록 (구경 가기) */
+  private openRows(): HTMLElement[] {
+    const help = document.createElement('div');
+    help.className = 'friends-help';
+    help.textContent =
+      '오늘 섬을 공개한 사람들이에요. 초대장 없이 비행기를 타고 구경 갈 수 있어요. 섬 주인이 접속하지 않았으면 구경만 해요. 공개는 오늘 밤 12시에 저절로 꺼져요.';
+    if (!this.openList) return [help, empty('불러오는 중…')];
+    const mine = this.openList.mine;
+    const toggle = btn(mine ? '내 섬 공개 그만하기' : '오늘 내 섬 공개하기', () =>
+      this.actions.setOpen(!mine),
+    );
+    toggle.classList.add('open-toggle');
+    const out: HTMLElement[] = [toggle, help];
+    const others = this.openList.islands;
+    if (others.length === 0)
+      out.push(empty('지금 공개한 섬이 없어요. 내 섬을 먼저 공개해 보세요!'));
+    for (const o of others) {
+      const row = document.createElement('div');
+      row.className = 'friend-row';
+      row.dataset.online = String(o.online);
+      const name = document.createElement('div');
+      name.className = 'friend-name';
+      name.textContent = `${o.name}님의 ${islandLayout(o.island).name}`;
+      const sub = document.createElement('div');
+      sub.className = 'friend-sub';
+      sub.textContent = `${o.online ? '주인 접속 중' : '주인 없음 · 구경만'} · ${ago(o.openedAt)} 공개`;
+      const acts = document.createElement('div');
+      acts.className = 'friend-actions';
+      acts.append(btn('✈ 구경 가기', () => this.actions.visitOpen(o.characterId)));
+      row.append(name, sub, acts);
+      out.push(row);
+    }
+    return out;
   }
 
   /** 초대장: 보내기 칸, 받은 초대장(두 번 누르면 출발), 보낸 초대장(취소) */

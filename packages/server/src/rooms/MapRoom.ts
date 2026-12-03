@@ -175,6 +175,9 @@ import {
   handleInviteSend,
   handleInviteUse,
   handleInvites,
+  handleIslandOpen,
+  handleIslandVisit,
+  handleOpenIslands,
   handleVisitorKick,
   syncOwnerAway,
 } from './features/invites.ts';
@@ -539,6 +542,15 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onLive(
         MESSAGE.inviteUse,
         (client, msg: unknown) => void handleInviteUse(this, client, msg),
+      );
+      this.onLive(MESSAGE.openIslands, (client) => handleOpenIslands(this, client));
+      this.onLive(
+        MESSAGE.islandOpen,
+        (client, msg: unknown) => void handleIslandOpen(this, client, msg),
+      );
+      this.onLive(
+        MESSAGE.islandVisit,
+        (client, msg: unknown) => void handleIslandVisit(this, client, msg),
       );
       this.onLive(
         MESSAGE.visitorKick,
