@@ -297,6 +297,11 @@ export interface DecorRecord {
 // ── 자라는 나무 (GAME_DATA.md 10장): 어린 나무·열매나무 묘목을 놓고 TREE_GROW_DAYS일이 지나면 다 자람,
 // 하루 한 번 흔들어 제철 열매 ──
 export const TREE_GROW_DAYS = 7;
+/**
+ * 한 섬에 심을 수 있는 열매나무(어린 나무·묘목) 수. 나무는 씨앗·물 없이 매일 열매라서
+ * 작물(한 칸 하루 최고 약 23G)보다 훨씬 벌이가 좋음 → 수와 열매 수로 조절 (docs/GAME_DATA.md)
+ */
+export const FRUIT_TREE_MAX = 8;
 type Drop = { itemId: string; quantity: number };
 /** 계절마다 떨어지는 열매 (어린 나무: 봄·여름 산딸기, 가을 숲버섯, 겨울 솔방울) */
 export const TREE_FRUIT: Record<'spring' | 'summer' | 'autumn' | 'winter', Drop> = {
@@ -312,17 +317,17 @@ export const FRUIT_TREES: Partial<
   young_tree: { grownFrame: 27, fruit: TREE_FRUIT },
   apple_tree: {
     grownFrame: 28,
-    fruit: { summer: { itemId: 'apple', quantity: 2 }, autumn: { itemId: 'apple', quantity: 3 } },
+    fruit: { summer: { itemId: 'apple', quantity: 1 }, autumn: { itemId: 'apple', quantity: 2 } },
   },
   peach_tree: {
     grownFrame: 29,
-    fruit: { spring: { itemId: 'peach', quantity: 2 }, summer: { itemId: 'peach', quantity: 3 } },
+    fruit: { spring: { itemId: 'peach', quantity: 1 }, summer: { itemId: 'peach', quantity: 2 } },
   },
   chestnut_tree: {
     grownFrame: 30,
     fruit: {
-      autumn: { itemId: 'chestnut', quantity: 3 },
-      winter: { itemId: 'chestnut', quantity: 2 },
+      autumn: { itemId: 'chestnut', quantity: 2 },
+      winter: { itemId: 'chestnut', quantity: 1 },
     },
   },
 };
@@ -387,6 +392,8 @@ export interface PlaceContext {
   someoneThere: boolean;
   /** 지금 놓인 꾸미기 수 */
   count: number;
+  /** 열매나무를 놓을 때만: 지금 섬에 있는 열매나무 수 (FRUIT_TREE_MAX) */
+  trees?: number;
 }
 
 /** 놓을 수 없는 이유 (놓을 수 있으면 null) */
@@ -395,6 +402,8 @@ export function placeProblem(c: PlaceContext): string | null {
   if (c.wrongMap === 'farm') return '이건 집 밖(농장)에 놓을 수 있어요.';
   if (c.notWall) return '벽(벽지)을 바라보고 걸어 주세요.';
   if (c.count >= DECOR_MAX) return `꾸미기는 ${DECOR_MAX}개까지 놓을 수 있어요.`;
+  if (c.trees !== undefined && c.trees >= FRUIT_TREE_MAX)
+    return `열매나무(어린 나무·묘목)는 섬에 ${FRUIT_TREE_MAX}그루까지 심을 수 있어요.`;
   if (c.mapBlocked || c.water) return '여기에는 놓을 수 없어요.';
   if (c.reserved) return '길목이나 시설 가까이에는 놓을 수 없어요.';
   if (c.occupied) return '이미 무언가 놓여 있어요.';

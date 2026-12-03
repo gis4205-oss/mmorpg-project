@@ -2,7 +2,14 @@
 import { RECIPES, UPGRADES, type Ingredient } from './crafting.ts';
 import { cropById } from './data/crops.ts';
 import { DECOR_POINTS, DECOR_POINT_DEFAULT } from './islandRating.ts';
-import { FRUIT_TREES, TREE_GROW_DAYS, decorAllowed, isDecorKind, isWallDecor } from './decor.ts';
+import {
+  FRUIT_TREES,
+  FRUIT_TREE_MAX,
+  TREE_GROW_DAYS,
+  decorAllowed,
+  isDecorKind,
+  isWallDecor,
+} from './decor.ts';
 import { SEASON_NAMES } from './gameClock.ts';
 import { itemById, type ItemDef } from './items.ts';
 import { SMELT_RECIPES } from './smelting.ts';
@@ -87,6 +94,7 @@ export function itemUses(itemId: string): string[] {
         .map((s) => `${SEASON_NAMES[s]} ${nameOf(tree.fruit[s]!.itemId)}`)
         .join('·');
       out.push(`놓고 ${TREE_GROW_DAYS}일이 지나면 다 자라요: 하루 한 번 흔들면(사용) ${seasons}`);
+      out.push(`열매나무는 섬에 ${FRUIT_TREE_MAX}그루까지`);
     }
   }
 

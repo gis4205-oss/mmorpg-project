@@ -27,7 +27,7 @@ describe('열매나무', () => {
     const { FRUIT_TREES, decorAllowed, recipeById, treeGrown } = await import('../src/index.ts');
     expect(decorAllowed('apple_tree', 'farm')).toBe(true);
     expect(decorAllowed('apple_tree', 'house')).toBe(false);
-    expect(FRUIT_TREES.apple_tree!.fruit.autumn).toEqual({ itemId: 'apple', quantity: 3 });
+    expect(FRUIT_TREES.apple_tree!.fruit.autumn).toEqual({ itemId: 'apple', quantity: 2 });
     expect(FRUIT_TREES.apple_tree!.fruit.winter).toBeUndefined();
     expect(treeGrown({ kind: 'peach_tree', planted: 10 }, 16)).toBe(false);
     expect(treeGrown({ kind: 'peach_tree', planted: 10 }, 17)).toBe(true);
