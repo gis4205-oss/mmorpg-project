@@ -311,3 +311,9 @@
   max-width: calc((100vw - 24px) / 1.15);
   box-sizing: border-box;
 }
+
+/* 게임패드로 고른 것 (ui/gamepad.ts) */
+.pad-focus {
+  outline: 3px dashed #fff6c8;
+  outline-offset: 2px;
+}
