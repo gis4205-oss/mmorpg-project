@@ -426,7 +426,7 @@ export class WorldScene extends Phaser.Scene {
     this.events.once('shutdown', () => offKeys.forEach((off) => off()));
     onGamepadFirstSeen(() =>
       this.game.events.emit('notice', {
-        text: '게임패드를 찾았어요: 스틱 걷기 · A 사용 · X 말 걸기 · B 창 닫기 · Y 가방 · LB/RB 툴바',
+        text: '게임패드를 찾았어요: 스틱 걷기 · A 사용 · X 말 걸기 · B 창 닫기 · Y 가방 · LB/RB 툴바 (버튼표는 설정 → 키 안내)',
         kind: 'info',
       } satisfies NoticeMessage),
     );

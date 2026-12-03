@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { STICK_DEADZONE, nearestInDirection, stickMove } from '../src/ui/gamepad.ts';
+import { PAD_KEYS, STICK_DEADZONE, nearestInDirection, stickMove } from '../src/ui/gamepad.ts';
+import { padKeyParts } from '../src/ui/keyGuide.ts';
 
 describe('게임패드 스틱', () => {
   it('데드존 안은 가만히', () => {
@@ -31,5 +32,21 @@ describe('게임패드 창 안 고르기', () => {
     expect(nearestInDirection(from('b'), others('b'), 'down')?.id).toBe('e');
     expect(nearestInDirection(from('f'), others('f'), 'left')?.id).toBe('e');
     expect(nearestInDirection(from('c'), others('c'), 'right')).toBeNull();
+  });
+});
+
+describe('키 안내 패드 버튼 그림', () => {
+  it('버튼 이름만 그림으로, 나머지 글은 그대로', () => {
+    expect(padKeyParts('LB / RB')).toEqual([{ btn: 'LB' }, ' / ', { btn: 'RB' }]);
+    expect(padKeyParts('A')).toEqual([{ btn: 'A' }]);
+    expect(padKeyParts('왼쪽 스틱·십자키')).toEqual(['왼쪽 스틱·십자키']);
+    // 낱말 속 글자는 버튼이 아님
+    expect(padKeyParts('XBOX')).toEqual(['XBOX']);
+  });
+  it('키 안내의 패드 줄은 모두 버튼 그림이나 설명', () => {
+    const btns = PAD_KEYS.flatMap(([k]) => padKeyParts(k)).filter((p) => typeof p !== 'string');
+    expect(btns.map((b) => (b as { btn: string }).btn)).toEqual(
+      expect.arrayContaining(['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT']),
+    );
   });
 });
