@@ -25,7 +25,7 @@ import {
   isFruitTree,
 } from '@mmo/shared';
 import type { Db } from './db.ts';
-import { PRETTY_MAIL_PREFIX, type EconomyRaw } from './economyReport.ts';
+import { PRETTY_MAIL_PREFIX, SAPLING_IDS, type EconomyRaw } from './economyReport.ts';
 import { upgradeEconomy } from './saveMigrate.ts';
 import {
   SNAPSHOT_KEEP,
@@ -1010,7 +1010,7 @@ export class PrismaStore implements Store {
   }
 
   async economyRaw(since: Date): Promise<EconomyRaw> {
-    const [days, items, chars, active7d] = await Promise.all([
+    const [days, items, chars, active7d, trees] = await Promise.all([
       this.db.$queryRaw<{ day: string; reason: string; pos: bigint; neg: bigint; count: bigint }[]>`
         select to_char(date_trunc('day', "createdAt"), 'YYYY-MM-DD') as day, reason,
           coalesce(sum(case when delta > 0 then delta else 0 end), 0) as pos,
@@ -1035,7 +1035,20 @@ export class PrismaStore implements Store {
       this.db.account.count({
         where: { lastLoginAt: { gte: new Date(Date.now() - 7 * 86_400_000) } },
       }),
+      this.db.farmDecor.groupBy({
+        by: ['kind', 'characterId'],
+        where: { kind: { in: [...SAPLING_IDS] } },
+        _count: { _all: true },
+      }),
     ]);
+    const fruitTrees = new Map<string, { kind: string; count: number; islands: number }>();
+    for (const t of trees) {
+      const x =
+        fruitTrees.get(t.kind) ??
+        fruitTrees.set(t.kind, { kind: t.kind, count: 0, islands: 0 }).get(t.kind)!;
+      x.count += t._count._all;
+      x.islands++;
+    }
     return {
       days: days.map((r) => ({
         day: r.day,
@@ -1047,6 +1060,7 @@ export class PrismaStore implements Store {
       items: items.map((r) => ({ reason: r.reason, detail: r.detail ?? '', delta: r.delta })),
       golds: chars.map((c) => c.gold),
       active7d,
+      fruitTrees: [...fruitTrees.values()],
     };
   }
 

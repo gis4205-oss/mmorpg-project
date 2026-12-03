@@ -81,6 +81,28 @@ describe('경제 모니터링', () => {
     });
   });
 
+  it('열매나무 흐름: 묘목 산 골드·열매와 열매 요리 판 골드·심긴 나무 (숲 열매는 빼고)', () => {
+    const r = buildEconomyReport({
+      days: [],
+      items: [
+        { reason: 'buy', detail: 'peach_tree x1', delta: -900 },
+        { reason: 'buy', detail: 'potato_seed x2', delta: -80 },
+        { reason: 'sell', detail: 'peach x2, wild_berry x2', delta: 130 },
+        { reason: 'ship', detail: 'apple_pie x1', delta: 220 },
+      ],
+      golds: [],
+      active7d: 0,
+      fruitTrees: [{ kind: 'peach_tree', count: 2, islands: 1 }],
+    });
+    expect(r.fruit.saplings).toEqual({ quantity: 1, gold: 900 });
+    // 판매 130G를 4개로 나눠서 복숭아 2개 몫만
+    expect(r.fruit.fruitSold).toEqual({ quantity: 2, gold: 65 });
+    expect(r.fruit.dishSold).toEqual({ quantity: 1, gold: 220 });
+    expect(r.fruit.trees).toEqual([
+      { kind: 'peach_tree', count: 2, islands: 1, name: '복숭아나무 묘목' },
+    ]);
+  });
+
   it('회수율이 30%보다 낮으면 "쌓이는 중" 경고', () => {
     const r = buildEconomyReport({
       days: [

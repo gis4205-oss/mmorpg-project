@@ -1,4 +1,5 @@
 // 하루 골드 들어옴·나감 (scripts/economy.ts, 운영자용). 골드 기록(GoldLog)을 날짜·이유별로 모음
+import { FRUIT_TREES, RECIPES, itemById } from '@mmo/shared';
 export interface GoldRow {
   /** YYYY-MM-DD (서버 시각) */
   day: string;
@@ -76,6 +77,8 @@ export interface EconomyRaw {
   golds: number[];
   /** 최근 7일 안에 접속한 계정 수 */
   active7d: number;
+  /** 지금 섬에 심긴 열매나무 (종류별 그루 수·심은 섬 수) */
+  fruitTrees?: { kind: string; count: number; islands: number }[];
 }
 
 export interface EconomyDay {
@@ -204,6 +207,29 @@ export function buildEconomyReport(raw: EconomyRaw) {
     slot.count++;
   }
 
+  // 열매나무 흐름 (GAME_DATA.md 28장): 묘목을 산 골드(−), 열매·열매 요리를 판 골드(+), 심긴 나무
+  const flowOf = (reasons: string[], ids: ReadonlySet<string>) => {
+    let quantity = 0;
+    let goldSum = 0;
+    for (const r of raw.items) {
+      if (!reasons.includes(r.reason)) continue;
+      const parts = parseItemDetail(r.detail);
+      const qty = parts.reduce((s, [, q]) => s + q, 0) || 1;
+      for (const [itemId, q] of parts)
+        if (ids.has(itemId)) {
+          quantity += q;
+          goldSum += Math.round((Math.abs(r.delta) * q) / qty);
+        }
+    }
+    return { quantity, gold: goldSum };
+  };
+  const fruit = {
+    saplings: flowOf(['buy'], SAPLING_IDS),
+    fruitSold: flowOf(['sell', 'ship'], FRUIT_IDS),
+    dishSold: flowOf(['sell', 'ship'], FRUIT_DISH_IDS),
+    trees: (raw.fruitTrees ?? []).map((t) => ({ ...t, name: itemById(t.kind)?.name ?? t.kind })),
+  };
+
   const recovery = created > 0 ? removed / created : 0;
   const top10Share = supply > 0 ? top10 / supply : 0;
   const warnings: string[] = [];
@@ -251,9 +277,25 @@ export function buildEconomyReport(raw: EconomyRaw) {
       topBought: itemTotals(['buy']),
     },
     island,
+    fruit,
     warnings,
   };
 }
+
+/** 열매나무 묘목(어린 나무 포함) */
+export const SAPLING_IDS: ReadonlySet<string> = new Set(Object.keys(FRUIT_TREES));
+/** 묘목 나무의 열매 (어린 나무의 산딸기·버섯·솔방울은 숲에서도 나서 뺌) */
+export const FRUIT_IDS: ReadonlySet<string> = new Set(
+  Object.entries(FRUIT_TREES)
+    .filter(([kind]) => kind !== 'young_tree')
+    .flatMap(([, t]) => Object.values(t!.fruit).map((d) => d!.itemId)),
+);
+/** 열매가 들어가는 요리 */
+export const FRUIT_DISH_IDS: ReadonlySet<string> = new Set(
+  RECIPES.filter((r) =>
+    r.options.some((o) => o.some((i) => i.itemId && FRUIT_IDS.has(i.itemId))),
+  ).map((r) => r.output.itemId),
+);
 
 /** 예쁜 섬 1등 편지를 받을 때 골드 기록 내용의 앞부분 (prettyIsland.ts 보낸 이 "마을 게시판") */
 export const PRETTY_MAIL_PREFIX = '마을 게시판의 편지';

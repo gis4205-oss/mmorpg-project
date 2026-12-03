@@ -18,6 +18,9 @@ import {
   formatGameTime,
   isMapId,
   itemById,
+  isFruitTree,
+  treeDaysLeft,
+  treeGrown,
   emptyHouseStyle,
   houseStyleById,
   mapInfo,
@@ -223,6 +226,7 @@ export class AdminService {
       stars: eco?.islandStars ?? 0,
       warpUntil: this.deps.golden.warp(c.accountId, now)?.until ?? null,
       goldenUntil: this.deps.golden.visitUntil(c.accountId, now),
+      trees: islandTrees(eco, this.deps.clock.today()),
     };
     return {
       ...c,
@@ -1344,6 +1348,21 @@ export function describeAction(a: AdminActionEntry): string {
     .filter(Boolean)
     .join(', ');
   return `#${a.id} ${when} ${a.actorName}${a.targetName ? ` → ${a.targetName}` : ''} ${label}${what} (${a.reason})${tail ? ` [${tail}]` : ''}`;
+}
+
+/** 섬의 열매나무: 자리·다 자랐는지·남은 날·오늘 흔들었는지 (운영자 웹 "섬") */
+export function islandTrees(eco: Economy | null, today: number) {
+  return (eco?.decor ?? [])
+    .filter((d) => isFruitTree(d.kind) && d.map !== 'house')
+    .map((d) => ({
+      kind: d.kind,
+      name: itemById(d.kind)?.name ?? d.kind,
+      x: d.x,
+      y: d.y,
+      grown: treeGrown(d, today),
+      daysLeft: treeDaysLeft(d, today),
+      shaken: (eco?.gathered[`tree:${d.x},${d.y}`] ?? -1) >= today,
+    }));
 }
 
 /** 캐릭터 상세의 나머지 (운영자 웹): 화로·주민·출하함·꾸미기·오늘 부탁·도감·마을 의뢰 기여·숙련도 */
