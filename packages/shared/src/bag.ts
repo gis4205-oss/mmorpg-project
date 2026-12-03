@@ -2,6 +2,7 @@
 // 1단계: 숙련도 합계가 8·12·16이 되면 "가방 확장권"을 받음 → 쓰면 +2칸 (30칸까지)
 // 2단계: 확장권을 다 쓴 뒤 잡화점 주인의 특수 의뢰 3개 → 하나 끝낼 때마다 +2칸 (36칸까지)
 import { renameItemId } from './saveData.ts';
+import { josa } from './josa.ts';
 import { countItem, removeItem } from './social.ts';
 import { TOOLBAR_SIZE, itemById, type Inventory } from './items.ts';
 import { SKILLS, levelOf, type SkillXp } from './skills.ts';
@@ -142,7 +143,10 @@ export function giveToQuest(
   if (need <= 0) return { ok: false, reason: '이미 다 냈어요.' };
   const given = Math.min(need, countItem(inv, itemId));
   if (given <= 0)
-    return { ok: false, reason: `${itemById(itemId)?.name ?? itemId}이(가) 가방에 없어요.` };
+    return {
+      ok: false,
+      reason: `${itemById(itemId)?.name ?? itemId}${josa(itemById(itemId)?.name ?? itemId, '이')} 가방에 없어요.`,
+    };
   const r = removeItem(inv, itemId, given);
   let next: BagState = {
     ...bag,

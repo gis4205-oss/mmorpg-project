@@ -63,7 +63,7 @@ export const isBreakfastTime = (hour: number) =>
   hour >= DAY_START_HOUR && hour < BREAKFAST_END_HOUR;
 
 /** 아침 알림: 06:00에 날이 바뀔 때, 아침 시간에 접속했을 때 (아직 안 먹었으면) */
-export const MORNING_NOTICE = `아침이에요! ${BREAKFAST_END_HOUR}시 전에 요리를 먹으면 든든한 아침: 가득해도 먹을 수 있고 기력 +${BREAKFAST_BONUS} 더`;
+export const MORNING_NOTICE = `아침이에요! ${BREAKFAST_END_HOUR}시 전에 요리를 먹으면 든든한 아침: 가득해도 먹을 수 있고 기력 +${BREAKFAST_BONUS} 더.`;
 
 /** 오늘 날씨에 맞춘 아침 알림 (어울리는 요리가 있으면 한 줄 더, 내일 날씨를 알면 예보도) */
 export function morningNotice(weather: Weather, season: Season, tomorrow?: Weather): string {
@@ -85,7 +85,7 @@ function morningBase(weather: Weather, season: Season): string {
             ? '추운 겨울이라'
             : '더운 여름날이라';
   const what = mood === 'warm' ? '따뜻한 국물 요리' : '시원한 주스·샐러드';
-  return `${MORNING_NOTICE}. 오늘은 ${why} ${what}면 +${WEATHER_BONUS} 더!`;
+  return `${MORNING_NOTICE} 오늘은 ${why} ${what}면 +${WEATHER_BONUS} 더!`;
 }
 
 /** 아침 알림을 보낼지 */

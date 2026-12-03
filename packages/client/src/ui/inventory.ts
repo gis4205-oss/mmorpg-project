@@ -375,7 +375,7 @@ export class InventoryUI {
       ? `${pickedDef.name}${picked!.quantity > 1 ? ` ×${picked!.quantity}` : ''}${gradeOf(pickedDef.id) !== 'common' ? ` · ${GRADE_LABEL[gradeOf(pickedDef.id)]}` : ''} → 옮길 칸을 누르세요`
       : def
         ? def.tool === 'water'
-          ? `${def.name} ${this.water}/${WATER_CAN_CAPACITY}`
+          ? `${def.name} ${this.water}/${def.capacity ?? WATER_CAN_CAPACITY}`
           : def.name
         : '빈 칸';
     this.status.append(gold, energy, label);

@@ -35,6 +35,7 @@ import {
   type FishSpot,
   type FishStartMessage,
   type Station,
+  josa,
 } from '@mmo/shared';
 import { type Cast, FISH_CLOCK_SLACK_MS, FISH_TIMEOUT_MS, isQty, isReq } from '../roomTypes.ts';
 import { queueEconomySave } from './collection.ts';
@@ -137,7 +138,7 @@ export function handleFishResult(room: RoomCore, client: Client, msg: unknown) {
   const fish = itemById(cast.fish)!;
   if (!r.caught || tooFast || tooLate) {
     client.send(MESSAGE.fishEnd, { caught: false } satisfies FishEndMessage);
-    return notice(room, client, `${fish.name}을(를) 놓쳤어요…`, 'info');
+    return notice(room, client, `${fish.name}${josa(fish.name, '을')} 놓쳤어요…`, 'info');
   }
   const added = addItem(sim.eco.inventory, fish.id, 1);
   if (!added.ok) {

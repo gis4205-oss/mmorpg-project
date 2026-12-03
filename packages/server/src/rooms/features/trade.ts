@@ -19,6 +19,7 @@ import {
   type TradeOffer,
   type TradeRequestMessage,
   type TradeStateMessage,
+  josa,
 } from '@mmo/shared';
 import { type Sim, type Trade, isLive, isQty, isReq } from '../roomTypes.ts';
 import { queueEconomies } from './collection.ts';
@@ -286,6 +287,6 @@ export function handleGift(room: RoomCore, client: Client, msg: unknown) {
   ]);
   sendUpdate(room, sim, { slots: r.changedA, collect: false });
   sendUpdate(room, to, { slots: r.changedB, collect: false });
-  notice(room, client, `${to.name}님에게 ${what}을(를) 선물했어요.`, 'social');
-  notice(room, to.client, `${sim.name}님이 ${what}을(를) 선물했어요!`, 'social');
+  notice(room, client, `${to.name}님에게 ${what}${josa(what, '을')} 선물했어요.`, 'social');
+  notice(room, to.client, `${sim.name}님이 ${what}${josa(what, '을')} 선물했어요!`, 'social');
 }

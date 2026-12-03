@@ -148,6 +148,8 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
     if (m.sent) scene.mail.sent();
   });
   room.onMessage(MESSAGE.mailbox, (m: MailboxMessage) => scene.onMailbox(m.unread));
+  // 입장 직후 서버가 보낸 수는 핸들러를 등록하기 전이면 놓침 → 다시 요청
+  room.send(MESSAGE.mailbox);
   const onWorld = () => {
     scene.registry.set('world', { day: state.day, weather: state.weather } satisfies WorldStatus);
     scene.refreshNodes();

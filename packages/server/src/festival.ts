@@ -14,6 +14,7 @@ import {
   type FestivalEntry,
   type FestivalMessage,
   type NoticeMessage,
+  josa,
 } from '@mmo/shared';
 import type { SocialHub } from './social.ts';
 import type { MailNew, Store } from './store.ts';
@@ -195,7 +196,7 @@ export class FestivalBoard {
     this.social.broadcast(MESSAGE.notice, {
       text: ranking.length
         ? `✿ 마을 축제 "${f.name}" 끝! ${podium}. 참가자 모두에게 편지로 상을 보냈어요`
-        : `✿ 마을 축제 "${f.name}"이(가) 끝났어요.`,
+        : `✿ 마을 축제 "${f.name}"${josa(f.name, '이')} 끝났어요.`,
       kind: 'town',
     } satisfies NoticeMessage);
     this.social.broadcast(MESSAGE.festival, this.message());

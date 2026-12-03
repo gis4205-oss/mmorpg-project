@@ -228,6 +228,19 @@
   margin-bottom: 6px;
 }
 
+/* 내 한마디 칸: 한 줄 전체, 글자 수·버튼은 아래 줄 */
+.guestbook-form > input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 4px;
+}
+
+.guestbook-form > .mail-row > .mail-when {
+  margin-left: 0;
+  margin-right: auto;
+}
+
 /* 상자 이름표 칸 */
 .chest-label {
   margin-bottom: 6px;

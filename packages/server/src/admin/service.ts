@@ -47,6 +47,7 @@ import {
   ISLAND_MOODS,
   islandCodes,
   islandLayout,
+  josa,
 } from '@mmo/shared';
 import type { AdminActionEntry, CharacterSummary, Economy, Store } from '../store.ts';
 import { DuplicateError } from '../store.ts';
@@ -322,7 +323,7 @@ export class AdminService {
     for (const c of projects.contributions)
       if (c.characterId === t.characterId)
         mine.set(c.projectId, (mine.get(c.projectId) ?? 0) + c.amount);
-    if (!mine.size) return ok(`${t.name}은(는) 아직 마을 의뢰에 낸 것이 없어요.`);
+    if (!mine.size) return ok(`${t.name}${josa(t.name, '은')} 아직 마을 의뢰에 낸 것이 없어요.`);
     return ok([
       `${t.name}의 마을 의뢰 기여`,
       ...[...mine].map(
@@ -508,7 +509,7 @@ export class AdminService {
         rid,
         r,
       );
-      return ok(`#${id} ${t.name}에게 ${label}을(를) 줬어요 (가방).`, id);
+      return ok(`#${id} ${t.name}에게 ${label}${josa(label, '을')} 줬어요 (가방).`, id);
     }
     // 접속하지 않음 → 운영자 편지 (한 통에 99개씩)
     const mailIds: number[] = [];
@@ -533,7 +534,10 @@ export class AdminService {
       reason,
       rid,
     );
-    return ok(`#${id} ${t.name}은(는) 접속 중이 아니라 운영자 편지로 ${label}을(를) 보냈어요.`, id);
+    return ok(
+      `#${id} ${t.name}${josa(t.name, '은')} 접속 중이 아니라 운영자 편지로 ${label}${josa(label, '을')} 보냈어요.`,
+      id,
+    );
   }
 
   private async take(
@@ -551,7 +555,7 @@ export class AdminService {
     const t = await this.target(name);
     if (!t) return this.notFound(name);
     const live = this.deps.hub.get(t.accountId);
-    if (!live) return fail(`${t.name}이(가) 접속해 있을 때만 회수할 수 있어요.`);
+    if (!live) return fail(`${t.name}${josa(t.name, '이')} 접속해 있을 때만 회수할 수 있어요.`);
     const r = live.apply({
       kind: 'take',
       itemId: item.id,
@@ -560,7 +564,10 @@ export class AdminService {
     });
     if (!r.ok) return fail(`${t.name}: ${r.reason}`);
     const id = await this.record(actor, 'take', t, { itemId: item.id, quantity }, reason, rid, r);
-    return ok(`#${id} ${t.name}의 가방에서 ${item.name}×${quantity}을(를) 뺐어요.`, id);
+    return ok(
+      `#${id} ${t.name}의 가방에서 ${item.name}×${quantity}${josa(quantity, '을')} 뺐어요.`,
+      id,
+    );
   }
 
   private async gold(actor: Actor, name: string, delta: number, reason: string, rid: string) {
@@ -576,7 +583,8 @@ export class AdminService {
       const id = await this.record(actor, 'gold', t, { delta, via: 'live' }, reason, rid, r);
       return ok(`#${id} ${t.name}의 골드 ${sign}G.`, id);
     }
-    if (delta < 0) return fail(`${t.name}이(가) 접속해 있을 때만 골드를 뺄 수 있어요.`);
+    if (delta < 0)
+      return fail(`${t.name}${josa(t.name, '이')} 접속해 있을 때만 골드를 뺄 수 있어요.`);
     const mailId = await this.deps.store.sendSystemMail({
       toCharacterId: t.characterId,
       fromCharacterId: 'system',
@@ -593,7 +601,10 @@ export class AdminService {
       reason,
       rid,
     );
-    return ok(`#${id} ${t.name}은(는) 접속 중이 아니라 운영자 편지로 ${delta}G를 보냈어요.`, id);
+    return ok(
+      `#${id} ${t.name}${josa(t.name, '은')} 접속 중이 아니라 운영자 편지로 ${delta}G를 보냈어요.`,
+      id,
+    );
   }
 
   /** 접속 중인 사람을 위치로 옮김 (같은 맵이면 바로, 다른 맵이면 그 맵으로 옮겨 감) */
@@ -615,7 +626,10 @@ export class AdminService {
     const t = await this.target(name);
     if (!t) return this.notFound(name);
     const live = this.deps.hub.get(t.accountId);
-    if (!live) return fail(`${t.name}이(가) 접속 중이 아니에요. 갇혔으면 /구출 을 써 주세요.`);
+    if (!live)
+      return fail(
+        `${t.name}${josa(t.name, '이')} 접속 중이 아니에요. 갇혔으면 /구출 을 써 주세요.`,
+      );
     const before = { map: live.mapId, ...live.position() };
     const r = this.moveLive(live, to);
     if (!r.ok) return fail(`${t.name}: ${r.reason}`);
@@ -624,7 +638,10 @@ export class AdminService {
       before,
       after: to,
     });
-    return ok(`#${id} ${t.name}을(를) ${MAP_NAMES[to.map]}로 데려왔어요.`, id);
+    return ok(
+      `#${id} ${t.name}${josa(t.name, '을')} ${MAP_NAMES[to.map]}${josa(MAP_NAMES[to.map], '으로')} 데려왔어요.`,
+      id,
+    );
   }
 
   private async goto(actor: Actor, name: string, reason: string, rid: string) {
@@ -632,7 +649,7 @@ export class AdminService {
     if (!t) return this.notFound(name);
     const target = this.deps.hub.get(t.accountId);
     const me = this.deps.hub.get(actor.accountId);
-    if (!target) return fail(`${t.name}이(가) 접속 중이 아니에요.`);
+    if (!target) return fail(`${t.name}${josa(t.name, '이')} 접속 중이 아니에요.`);
     if (!me) return fail('게임에 접속해 있을 때만 쓸 수 있어요.');
     const to: Location = {
       map: target.mapId,
@@ -671,7 +688,7 @@ export class AdminService {
       after: to,
     });
     return ok(
-      `#${id} ${t.name}을(를) 광장 처음 위치로 옮겼어요${live ? '' : ' (다음 접속 때)'}.`,
+      `#${id} ${t.name}${josa(t.name, '을')} 광장 처음 위치로 옮겼어요${live ? '' : ' (다음 접속 때)'}.`,
       id,
     );
   }
@@ -680,7 +697,7 @@ export class AdminService {
     const t = await this.target(name);
     if (!t) return this.notFound(name);
     const live = this.deps.hub.get(t.accountId);
-    if (!live) return fail(`${t.name}이(가) 접속 중이 아니에요.`);
+    if (!live) return fail(`${t.name}${josa(t.name, '이')} 접속 중이 아니에요.`);
     live.apply({ kind: 'kick', code: CLOSE_CODE.kicked, text: reason });
     const id = await this.record(actor, 'kick', t, {}, reason, rid);
     return ok(`#${id} ${t.name}의 접속을 끊었어요.`, id);
@@ -809,7 +826,9 @@ export class AdminService {
         return fail('편지 일부를 이미 받았어요. 남은 것은 /회수 로 직접 빼 주세요.');
       else {
         if (!live)
-          return fail(`${t.name}이(가) 접속해 있을 때 되돌릴 수 있어요 (이미 가방에 들어감).`);
+          return fail(
+            `${t.name}${josa(t.name, '이')} 접속해 있을 때 되돌릴 수 있어요 (이미 가방에 들어감).`,
+          );
         const r =
           a.action === 'give'
             ? live.apply({ kind: 'take', itemId: p.itemId!, quantity: p.quantity!, detail: why })
@@ -919,7 +938,10 @@ export class AdminService {
     const r = await board.forceComplete(def.id);
     if (!r.ok) return fail(r.reason);
     const id = await this.record(actor, 'project', null, { projectId: def.id }, reason, rid);
-    return ok(`#${id} 마을 의뢰 "${def.name}"을(를) 달성 처리했어요. ${def.unlockText}`, id);
+    return ok(
+      `#${id} 마을 의뢰 "${def.name}"${josa(def.name, '을')} 달성 처리했어요. ${def.unlockText}`,
+      id,
+    );
   }
 
   // ── 이벤트 (events.ts) ─────────────────────────────
@@ -959,7 +981,7 @@ export class AdminService {
       ok: true,
       after: ev,
     });
-    return ok(`#${id} 이벤트 "${ev.name}"을(를) 끝냈어요.`, id);
+    return ok(`#${id} 이벤트 "${ev.name}"${josa(ev.name, '을')} 끝냈어요.`, id);
   }
 
   // ── 마을 축제 (festival.ts) ────────────────────────
@@ -1007,7 +1029,10 @@ export class AdminService {
       ok: true,
       after: ended,
     });
-    return ok(`#${id} 마을 축제 "${ended.name}"을(를) 끝내고 상을 보냈어요.`, id);
+    return ok(
+      `#${id} 마을 축제 "${ended.name}"${josa(ended.name, '을')} 끝내고 상을 보냈어요.`,
+      id,
+    );
   }
 
   /** 신고 처리·무시·다시 열기 (기록에 남음, 되돌리기 대신 다시 열기) */
@@ -1195,13 +1220,15 @@ export class AdminService {
   /** 스냅샷 때로 되돌림: 접속 중이 아닐 때만. 되돌리기 전 상태를 먼저 스냅샷으로 남김 */
   private async restore(actor: Actor, snapId: number, reason: string, rid: string) {
     const snap = await this.deps.store.getSnapshot(snapId);
-    if (!snap) return fail(`스냅샷 #${snapId}가 없어요.`);
+    if (!snap) return fail(`스냅샷 #${snapId}${josa(snapId, '이')} 없어요.`);
     const t = await this.target(snap.characterName);
     if (!t || t.characterId !== snap.characterId) return fail('스냅샷의 캐릭터가 없어요.');
     if (this.deps.hub.get(t.accountId))
-      return fail(`${t.name}이(가) 접속 중이에요. /추방 으로 내보낸 뒤 되돌려 주세요.`);
+      return fail(
+        `${t.name}${josa(t.name, '이')} 접속 중이에요. /추방 으로 내보낸 뒤 되돌려 주세요.`,
+      );
     const target = economyFromJson(snap.data);
-    if (!target) return fail(`스냅샷 #${snapId}가 깨져 있어 되돌릴 수 없어요.`);
+    if (!target) return fail(`스냅샷 #${snapId}${josa(snapId, '이')} 깨져 있어 되돌릴 수 없어요.`);
     const now = await this.deps.store.loadEconomy(t.characterId);
     const backup = await this.deps.store.addSnapshot({
       characterId: t.characterId,
@@ -1236,7 +1263,7 @@ export class AdminService {
     );
     return ok(
       [
-        `#${id} ${t.name}을(를) 스냅샷 #${snapId} (${fmtDate(snap.createdAt)})로 되돌렸어요.`,
+        `#${id} ${t.name}${josa(t.name, '을')} 스냅샷 #${snapId} (${fmtDate(snap.createdAt)})로 되돌렸어요.`,
         `골드 ${now.gold.toLocaleString()} → ${target.gold.toLocaleString()}G · 아이템 ${itemCount(now)} → ${itemCount(target)}개`,
         `되돌리기 전 상태는 스냅샷 #${backup}에 남겼어요.`,
       ],
@@ -1269,7 +1296,7 @@ export class AdminService {
       },
     );
     return ok(
-      `#${id} 신고 #${req.id}을(를) "${REPORT_STATUS_LABEL[req.status]}"(으)로 바꿨어요.`,
+      `#${id} 신고 #${req.id}${josa(req.id, '을')} "${REPORT_STATUS_LABEL[req.status]}"${josa(REPORT_STATUS_LABEL[req.status], '으로')} 바꿨어요.`,
       id,
     );
   }

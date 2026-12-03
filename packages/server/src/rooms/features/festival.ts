@@ -9,6 +9,7 @@ import {
   type FestivalMessage,
   type FestivalEnterMessage,
   festivalScore,
+  josa,
 } from '@mmo/shared';
 import { isLive, isReq } from '../roomTypes.ts';
 import { queueEconomySave } from './collection.ts';
@@ -60,7 +61,7 @@ export async function handleFestivalEnter(room: RoomCore, client: Client, msg: u
   notice(
     room,
     client,
-    `${itemById(itemId)?.name ?? itemId}을(를) 출품했어요! ${score}점, 지금 ${r.rank}등`,
+    `${itemById(itemId)?.name ?? itemId}${josa(itemById(itemId)?.name ?? itemId, '을')} 출품했어요! ${score}점, 지금 ${r.rank}등`,
     'town',
   );
   client.send(

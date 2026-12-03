@@ -61,7 +61,7 @@ export function syncIslandStars(room: RoomCore) {
     notice(
       room,
       owner.client,
-      `✦ 섬 별점이 ${starText(r.stars)}(으)로 올랐어요! 보상 ${gold.toLocaleString('ko-KR')}G`,
+      `✦ 섬 별점이 ${starText(r.stars)} (별 ${r.stars}개)로 올랐어요! 보상 ${gold.toLocaleString('ko-KR')}G`,
       'town',
     );
 }

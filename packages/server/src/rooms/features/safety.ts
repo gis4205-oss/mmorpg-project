@@ -20,6 +20,7 @@ import {
   type InventoryMessage,
   type InventoryUpdateMessage,
   type SellMessage,
+  josa,
 } from '@mmo/shared';
 import { type Sim, isQty, isReq } from '../roomTypes.ts';
 import { noteFound, queueEconomySave, takeGains } from './collection.ts';
@@ -111,7 +112,8 @@ export function handleDiscard(room: RoomCore, client: Client, msg: unknown) {
   if (room.seen(sim, m.req)) return;
   const item = itemById(sim.eco.inventory[m.slot]?.itemId);
   if (!item) return;
-  if (item.bound) return notice(room, client, `${item.name}은(는) 버릴 수 없어요.`, 'error');
+  if (item.bound)
+    return notice(room, client, `${item.name}${josa(item.name, '은')} 버릴 수 없어요.`, 'error');
   const removed = removeAt(sim.eco.inventory, m.slot, m.quantity);
   if (!removed.ok) return notice(room, client, '개수가 모자라요.', 'error');
   sim.eco.inventory = removed.inventory;

@@ -10,6 +10,7 @@ import {
   outfitFromLook,
   outfitStock,
   wearProblem,
+  josa,
 } from '@mmo/shared';
 import { type Sim, isReq } from '../roomTypes.ts';
 import { queueEconomySave } from './collection.ts';
@@ -49,7 +50,7 @@ export function handleOutfitBuy(room: RoomCore, client: Client, msg: unknown) {
   notice(
     room,
     client,
-    `${item.name}을(를) 샀어요. 옷장(O)에서 입어 보세요. (-${item.price}G)`,
+    `${item.name}${josa(item.name, '을')} 샀어요. 옷장(O)에서 입어 보세요. (-${item.price}G)`,
     'info',
   );
 }

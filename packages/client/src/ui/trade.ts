@@ -1,5 +1,6 @@
 // 잡화점(사기·팔기)·출하함(넣기)·떠돌이 상인(할인 사기) 창 (HTML). 실제 판정은 서버, 여기서는 요청만 보냄
 import {
+  josa,
   merchantStock,
   weeklyDecor,
   cropById,
@@ -186,11 +187,17 @@ export class TradePanel {
       const enough =
         this.inv.gold >= u.gold &&
         u.items.every((i) => countItem(this.inv.slots, i.itemId) >= i.quantity);
+      // 가방에 이미 같은 도구의 더 좋은 것(이번 결과 또는 그 다음 단계)이 있으면 알려 줌 (골드만 쓰지 않게)
+      const better: string[] = [];
+      for (let to: string | undefined = u.to; to; to = UPGRADES.find((x) => x.from === to)?.to)
+        if (countItem(this.inv.slots, to) > 0) better.push(itemById(to)?.name ?? to);
+      const cost = costText(u.gold, u.items);
       r.append(
         row(
           u.to,
-          `${itemById(u.from)?.name} → ${itemById(u.to)?.name}`,
-          locked ? `${SKILL_NAMES[u.skill!]} Lv${u.level}부터` : costText(u.gold, u.items),
+          `${itemById(u.from)?.name} → ${itemById(u.to)?.name}${better.length ? ` (이미 ${better.at(-1)}${josa(better.at(-1)!, '이')} 있어요)` : ''}`,
+          // 잠겨 있어도 얼마가 드는지는 미리 보이게
+          locked ? `${SKILL_NAMES[u.skill!]} Lv${u.level}부터 · ${cost}` : cost,
           [button('업그레이드', () => this.actions.upgrade(u.from), locked || !enough)],
         ),
       );
