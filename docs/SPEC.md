@@ -315,6 +315,7 @@ AdminAction (actorAccountId, actorName, source(chat|web|cli), action, targetAcco
 ServerState (key, value(Json))                   ← 서버 전체 값 (운영자가 바꾼 게임 시계, 예약 공지·점검 등)
 CharacterSnapshot (id, characterId, kind, takenBy, note, gold, items, data(Json)) ← 운영자 되돌리기용 스냅샷
 Character.island                                  ← 내 농장 섬 시드 (shared island.ts, classic = 처음 농장 farm.json). 새 캐릭터는 만들 때 POST /api/character { island } 로 고름
+Invitation  (fromId, toId, createdAt, expiresAt)       ← 섬 초대장 (invite.ts). 한 사람에게 한 장, 쓰면 지움
 ```
 
 - 아이템·작물·레시피 같은 **정적 데이터는 DB가 아닌 `shared/` 패키지의 JSON/TS 파일**로 관리 (버전 관리 쉬움).
@@ -365,7 +366,7 @@ Character.island                                  ← 내 농장 섬 시드 (sha
 | S→C  | `gmReply`                                            | 운영자 명령 결과 (여러 줄, 채팅창에)                 |
 | S→C  | `adminMove`                                          | 운영자가 다른 맵으로 옮김 (그 맵으로 이동)           |
 
-프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 49, 기능이 바뀔 때마다 올림). 위 표는 처음 설계한 메시지만 담고 있고, 전체 목록은 `packages/shared/src/messages.ts`. 운영자 명령은 따로 메시지가 없고 `chat`에 `/명령`으로 보냅니다.
+프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 50, 기능이 바뀔 때마다 올림). 위 표는 처음 설계한 메시지만 담고 있고, 전체 목록은 `packages/shared/src/messages.ts`. 운영자 명령은 따로 메시지가 없고 `chat`에 `/명령`으로 보냅니다.
 
 ---
 

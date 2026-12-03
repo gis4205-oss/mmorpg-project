@@ -94,6 +94,8 @@ export const MapState = schema(
     farmLevel: t.uint8(),
     /** 농장 섬 시드 (farm만, island.ts). 화면이 이 섬 지도를 그림 */
     island: t.string(),
+    /** 주인 섬·집에서 섬 주인이 접속하지 않았음 → 방문객은 구경만 (invite.ts) */
+    ownerAway: t.boolean(),
     /** 집 안 벽지·바닥 (house만, houseStyle.ts의 id. 빈 문자열이면 처음 것) */
     wall: t.string(),
     floor: t.string(),

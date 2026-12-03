@@ -19,6 +19,7 @@ import { adminPage, adminRouter } from './admin/http.ts';
 import { config } from './config.ts';
 import express from 'express';
 import { fileURLToPath } from 'node:url';
+import { IslandVisits } from './visits.ts';
 import { WorldClock } from './worldClock.ts';
 import {
   FeedbackLimiter,
@@ -111,6 +112,7 @@ export function createGameServer(options: AppOptions) {
     feedback: new FeedbackLimiter(),
     mail: new MailLimiter(),
     guestNote: new GuestNoteLimiter(),
+    visits: new IslandVisits(),
     mailClaims: new Set<number>(),
     version: options.version ?? 'dev',
   };

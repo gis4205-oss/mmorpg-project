@@ -227,6 +227,18 @@ export const MESSAGE = {
   gmReply: 'gmReply',
   /** S→C: 운영자가 다른 맵으로 옮김 (AdminMoveMessage). 클라이언트가 그 맵으로 이동 */
   adminMove: 'adminMove',
+  /** 양방향: C→S 초대장 목록 요청(내용 없음), S→C InvitesMessage (invite.ts) */
+  invites: 'invites',
+  /** C→S: 이름으로 섬 초대장 보내기 (InviteSendMessage) */
+  inviteSend: 'inviteSend',
+  /** C→S: 보낸 초대장 취소 (InviteTargetMessage, 받은 사람) */
+  inviteCancel: 'inviteCancel',
+  /** C→S: 받은 초대장 쓰기 (InviteTargetMessage, 섬 주인) → S→C inviteGo */
+  inviteUse: 'inviteUse',
+  /** S→C: 초대장으로 갈 수 있음 (InviteGoMessage) → 비행기 연출 뒤 그 섬으로 */
+  inviteGo: 'inviteGo',
+  /** C→S: 섬 주인이 방문객 내보내기 (VisitorKickMessage) */
+  visitorKick: 'visitorKick',
 } as const;
 
 /** 고른 칸의 아이템(도구·씨앗)으로 대상 칸에 행동. 다 자란 작물은 무엇을 들고 있든 수확 */

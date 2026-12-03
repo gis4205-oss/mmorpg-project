@@ -144,9 +144,15 @@
 
 .friends-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 4px;
   margin-bottom: 8px;
+}
+
+.friends-head strong {
+  white-space: nowrap;
 }
 
 .friends-add {
@@ -170,11 +176,14 @@
 
 .friends-tools {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 4px;
 }
 
 /* 내 방명록 글: 남긴 한마디와 주인 답글 (들여 씀). 접속 점은 친구 목록에만 */
-.visit-row .friend-name::before {
+.visit-row .friend-name::before,
+.invite-card .friend-name::before {
   display: none;
 }
 
@@ -222,6 +231,22 @@
 .friends-help {
   font-size: 13px;
   color: var(--muted);
+}
+
+.friends-section {
+  margin-top: 4px;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.invite-card {
+  cursor: pointer;
+  background: #fff6dc;
+  border-color: var(--accent);
+}
+
+.invite-card:focus-visible {
+  outline: 3px solid var(--sky);
 }
 
 /* ── 플레이어 메뉴 ── */
