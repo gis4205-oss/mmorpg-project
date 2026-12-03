@@ -9,6 +9,7 @@ import {
   describeOffer,
   emptyOffer,
   exchange,
+  giveProblem,
   validOffer,
   isSlotIndex,
   itemById,
@@ -91,6 +92,11 @@ export function handleTradeOffer(room: RoomCore, client: Client, msg: unknown) {
     items: msg.items.map(({ itemId, quantity }) => ({ itemId, quantity })),
     gold: msg.gold,
   };
+  const cant = (offer.items.length > 0 || offer.gold > 0) && giveProblem(sim.eco.skills);
+  if (cant) {
+    notice(room, client, cant, 'error');
+    return sendTrade(room, trade);
+  }
   const short = canAfford(sim.eco.inventory, sim.eco.gold, offer);
   if (short) {
     notice(room, client, short, 'error');
@@ -234,6 +240,8 @@ export function handleGift(room: RoomCore, client: Client, msg: unknown) {
   if (item.kind === 'tool') return notice(room, client, '도구는 선물할 수 없어요.', 'error');
   if (item.bound) return notice(room, client, '남에게 줄 수 없는 물건이에요.', 'error');
   if (slot.quantity < m.quantity) return notice(room, client, '개수가 모자라요.', 'error');
+  const cant = giveProblem(sim.eco.skills);
+  if (cant) return notice(room, client, cant, 'error');
   const gift: TradeOffer = { items: [{ itemId: item.id, quantity: m.quantity }], gold: 0 };
   const r = exchange(
     { inventory: sim.eco.inventory, gold: sim.eco.gold },

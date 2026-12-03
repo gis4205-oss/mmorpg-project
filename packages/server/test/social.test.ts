@@ -2,6 +2,7 @@ import { emptyBag, emptySkills } from '@mmo/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
+  GIVE_MIN_XP,
   MESSAGE,
   TOOL_COOLDOWN_MS,
   addItem,
@@ -80,7 +81,8 @@ describe('소셜: 채팅·친구·농장 방문·거래·선물', () => {
         inventoryReady: true,
         inventory,
         shipping: [],
-        skills: emptySkills(),
+        // 물건·골드를 주려면 숙련도가 조금 있어야 함 (GIVE_MIN_XP)
+        skills: { ...emptySkills(), cooking: GIVE_MIN_XP },
         gathered: {},
         farmLevel: 0,
         decor: [],

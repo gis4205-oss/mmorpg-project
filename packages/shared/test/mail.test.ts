@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  GIVE_MIN_XP,
+  giveProblem,
   MAIL_POSTAGE,
   MAIL_TEXT_MAX,
   MailLimiter,
@@ -41,5 +43,13 @@ describe('우편함', () => {
     expect(lim.check('a', 0)).toBeNull();
     expect(lim.check('a', 5000)).toContain('5초');
     expect(lim.check('a', 10_000)).toBeNull();
+  });
+});
+
+describe('물건·골드 주기 (부캐 막기)', () => {
+  it('숙련도 합이 GIVE_MIN_XP 이상이어야 줄 수 있음', () => {
+    expect(giveProblem({ farming: 0, gathering: 0 })).toContain('숙련도 합이');
+    expect(giveProblem({ farming: GIVE_MIN_XP - 1 })).toContain(`지금 ${GIVE_MIN_XP - 1}`);
+    expect(giveProblem({ farming: 60, fishing: 40 })).toBeNull();
   });
 });

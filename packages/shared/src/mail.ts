@@ -44,6 +44,24 @@ export function cleanLetter(text: unknown): string {
   return lines.slice(0, 4).join('\n').trim().slice(0, MAIL_TEXT_MAX);
 }
 
+/**
+ * 물건·골드를 남에게 줄 수 있는 숙련도 XP 합 (편지·선물·거래). 갓 만든 부캐로 번 골드·꾸미기를
+ * 본캐로 넘기지 못하게 (받는 것은 괜찮음). 숙련도 100은 낚시·채집 조금이면 금방
+ */
+export const GIVE_MIN_XP = 100;
+
+/** 숙련도 XP 합 */
+export const skillXpTotal = (skills: Readonly<Record<string, number>>) =>
+  Object.values(skills).reduce((a, b) => a + b, 0);
+
+/** 아직 물건·골드를 줄 수 없으면 이유 */
+export function giveProblem(skills: Readonly<Record<string, number>>): string | null {
+  const xp = skillXpTotal(skills);
+  return xp < GIVE_MIN_XP
+    ? `숙련도 합이 ${GIVE_MIN_XP}이 되면 물건·골드를 줄 수 있어요. (지금 ${xp})`
+    : null;
+}
+
 /** 편지에 넣을 수 없는 물건이면 이유 (도구·귀속) */
 export function attachProblem(item: ItemDef | undefined): string | null {
   if (!item) return '넣을 물건을 골라 주세요.';

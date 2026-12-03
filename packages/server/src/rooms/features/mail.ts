@@ -4,6 +4,7 @@ import {
   MAIL_GOLD_MAX,
   MAIL_INBOX_MAX,
   attachProblem,
+  giveProblem,
   cleanLetter,
   describeAttachment,
   hasAttachment,
@@ -91,6 +92,10 @@ export async function handleMailSend(room: RoomCore, client: Client, msg: unknow
   if (!text) return notice(room, client, '편지 내용을 적어 주세요.', 'error');
   const name = m.to.trim().slice(0, NAME_MAX_LENGTH);
   if (!name) return notice(room, client, '받는 사람 이름을 적어 주세요.', 'error');
+  if (gold > 0 || withItem) {
+    const cant = giveProblem(sim.eco.skills);
+    if (cant) return notice(room, client, cant, 'error');
+  }
   const why = room.ctx.mail.check(sim.accountId, Date.now());
   if (why) return notice(room, client, why, 'error');
 
