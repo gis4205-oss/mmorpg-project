@@ -1,7 +1,18 @@
 // MapRoom 기능: 이번 주 예쁜 섬·섬 여행 수첩 도장 (shared/prettyIsland.ts, docs/GAME_DATA.md 28장)
 import { type Client } from 'colyseus';
-import { MESSAGE, PRETTY_PRIZE, PRETTY_TOP, weekKey, type PrettyIslandsMessage } from '@mmo/shared';
+import {
+  MESSAGE,
+  PRETTY_PRIZE,
+  PRETTY_TOP,
+  stampRewards,
+  weekKey,
+  type PrettyIslandsMessage,
+} from '@mmo/shared';
 import type { Sim } from '../roomTypes.ts';
+import type { GoldLogEntry } from '../../store.ts';
+import { queueEconomySave } from './collection.ts';
+import { notice } from './guestbook.ts';
+import { sendUpdate } from './safety.ts';
 import type { RoomCore } from '../MapRoom.ts';
 
 const WEEK_MS = 7 * 24 * 60 * 60_000;
@@ -46,7 +57,35 @@ export async function settlePrettyWeek(room: RoomCore, now = Date.now()) {
 export async function recordIslandVisit(room: RoomCore, sim: Sim) {
   if (!room.owner || sim.accountId === room.owner || !room.ownerCharacterId) return;
   try {
-    await room.ctx.store.recordIslandVisit(sim.characterId, room.ownerCharacterId, weekKey());
+    const r = await room.ctx.store.recordIslandVisit(
+      sim.characterId,
+      room.ownerCharacterId,
+      weekKey(),
+    );
+    if (!r.first) return;
+    // 처음 놀러 온 섬: 여행 수첩 도장, 10·25·50곳이면 골드
+    const rewards = stampRewards(r.stamps - 1, r.stamps);
+    const logs: GoldLogEntry[] = [];
+    for (const w of rewards) {
+      sim.eco.gold += w.gold;
+      logs.push({
+        reason: 'island',
+        delta: w.gold,
+        balance: sim.eco.gold,
+        detail: `stamps:${w.stamps}`,
+      });
+    }
+    if (logs.length) {
+      void queueEconomySave(room, sim, logs);
+      sendUpdate(room, sim, { gold: true });
+    }
+    const gold = rewards.reduce((a, w) => a + w.gold, 0);
+    notice(
+      room,
+      sim.client,
+      `✦ 섬 여행 수첩에 ${room.state.ownerName}의 섬 도장! (${r.stamps}곳째)${gold ? ` 보상 ${gold.toLocaleString('ko-KR')}G` : ''}`,
+      'town',
+    );
   } catch (err) {
     console.error('[pretty] 방문 기록 실패', err);
   }
