@@ -47,6 +47,9 @@ import {
   itemById,
   removeAt,
   tileKey,
+  TREE_FRUIT,
+  treeDaysLeft,
+  treeGrown,
 } from '@mmo/shared';
 import { Decor } from '../schema.ts';
 import { type Sim } from '../roomTypes.ts';
@@ -67,6 +70,7 @@ export function syncDecor(room: RoomCore) {
       // 돌리기·이름표: 같은 꾸미기의 값만 바꿈 (클라이언트는 onChange로 다시 그림)
       if (cur.rot !== (d.rot ?? 0)) cur.rot = d.rot ?? 0;
       if (cur.label !== (d.label ?? '')) cur.label = d.label ?? '';
+      if (cur.planted !== (d.planted ?? -1)) cur.planted = d.planted ?? -1;
       continue;
     }
     const v = new Decor();
@@ -75,6 +79,7 @@ export function syncDecor(room: RoomCore) {
     v.kind = d.kind;
     v.rot = d.rot ?? 0;
     v.label = d.label ?? '';
+    v.planted = d.planted ?? -1;
     room.state.decor.set(key, v);
   }
 }
@@ -188,6 +193,8 @@ export function placeDecor(
     kind,
     ...(here === 'house' ? { map: 'house' as const } : {}),
     ...(kind === 'chest' ? { items: emptyChest() } : {}),
+    // 어린 나무: 심은 날부터 TREE_GROW_DAYS일 뒤 열매나무
+    ...(kind === 'young_tree' ? { planted: room.state.day } : {}),
   });
   sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
   sendUpdate(room, sim, { slots: [slot] });
@@ -378,4 +385,44 @@ export function handleChestMove(room: RoomCore, client: Client, msg: unknown) {
 /** 스프링클러가 생기거나 없어지면 물 표시가 바뀌므로 전부 다시 */
 export function syncAllTiles(room: RoomCore) {
   for (const rec of room.farm.values()) room.syncTile(rec);
+}
+
+/** 다 자란 어린 나무 흔들기: 하루 한 번 계절 열매 (주인만, docs/GAME_DATA.md 9장) */
+export function shakeTree(
+  room: RoomCore,
+  client: Client,
+  sim: Sim,
+  d: DecorRecord,
+  guest: boolean,
+) {
+  if (guest) return notice(room, client, '섬 주인만 나무를 흔들 수 있어요.', 'error');
+  const today = room.state.day;
+  if (!treeGrown(d, today))
+    return notice(
+      room,
+      client,
+      `어린 나무가 자라는 중이에요. ${treeDaysLeft(d, today)}일 뒤면 열매가 열려요.`,
+      'info',
+    );
+  const key = `tree:${d.x},${d.y}`;
+  if ((sim.eco.gathered[key] ?? -1) >= today)
+    return notice(
+      room,
+      client,
+      '오늘은 열매가 다 떨어졌어요. 내일 아침에 다시 흔들어 보세요.',
+      'info',
+    );
+  const fruit = TREE_FRUIT[room.worldClock.time().season];
+  const added = addItem(sim.eco.inventory, fruit.itemId, fruit.quantity);
+  if (!added.ok) return notice(room, client, '가방이 가득 찼어요.', 'error');
+  sim.eco.inventory = added.inventory;
+  sim.eco.gathered = { ...sim.eco.gathered, [key]: today };
+  void queueEconomySave(room, sim, []);
+  sendUpdate(room, sim, { slots: added.changed });
+  notice(
+    room,
+    client,
+    `나무를 흔들었더니 ${itemById(fruit.itemId)?.name ?? fruit.itemId} ${fruit.quantity}개가 떨어졌어요!`,
+    'harvest',
+  );
 }
