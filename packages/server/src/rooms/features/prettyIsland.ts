@@ -66,6 +66,8 @@ export async function recordIslandVisit(room: RoomCore, sim: Sim) {
   const xp = Object.values(sim.eco.skills).reduce((a, b) => a + b, 0);
   if (xp < VISIT_MIN_XP) return;
   try {
+    // 섬 주인도 갓 만든 캐릭터면 세지 않음 (부캐 섬을 돌며 도장 골드를 쌓지 못하게)
+    if ((await ownerXp(room)) < VISIT_MIN_XP) return;
     const r = await room.ctx.store.recordIslandVisit(
       sim.characterId,
       room.ownerCharacterId,
@@ -99,6 +101,15 @@ export async function recordIslandVisit(room: RoomCore, sim: Sim) {
   } catch (err) {
     console.error('[pretty] 방문 기록 실패', err);
   }
+}
+
+/** 섬 주인의 숙련도 XP 합 (룸에 있으면 그 접속, 아니면 저장본) */
+async function ownerXp(room: RoomCore): Promise<number> {
+  const live = [...room.sims.values()].find((s) => s.accountId === room.owner && !s.dead);
+  const skills = live
+    ? live.eco.skills
+    : (await room.ctx.store.loadEconomy(room.ownerCharacterId!)).skills;
+  return Object.values(skills).reduce((a, b) => a + b, 0);
 }
 
 /** 처음 놀러 온 섬: 섬 주인 우편함에 방문 기념품 (들꽃 한 송이, 우편함이 가득 차면 그만) */

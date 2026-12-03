@@ -5,6 +5,7 @@ import {
   MESSAGE,
   type TreeShakenMessage,
   STAR_REWARDS,
+  STAR_REWARD_MIN_XP,
   decorAllowed,
   islandRating,
   outdoorDecorStock,
@@ -73,6 +74,7 @@ describe('섬 별점 (룸)', () => {
     const eco = await t.store.loadEconomy(u.character.id);
     eco.inventoryReady = true;
     eco.gold = 0;
+    eco.skills = { ...eco.skills, farming: STAR_REWARD_MIN_XP };
     eco.decor = Array.from({ length: 6 }, (_, i) => ({ x: 20 + i, y: 10, kind: 'flower_pot' }));
     await t.store.saveEconomy(u.character.id, eco, [], true);
     const a = await join(u.token, u.account.id);
@@ -91,6 +93,28 @@ describe('섬 별점 (룸)', () => {
     expect(b.notices.some((s) => s.includes('섬 별점'))).toBe(false);
     await b.room.leave();
     expect((await t.store.loadEconomy(u.character.id)).gold).toBe(STAR_REWARDS[2]);
+  });
+
+  it('갓 만든 캐릭터는 별 보상을 미루고, 숙련도를 쌓으면 받음 (부캐 별 골드 막기)', async () => {
+    const u = await t.makeUser('star3', { map: 'farm', ...tileCenter({ tileX: 9, tileY: 9 }) });
+    const eco = await t.store.loadEconomy(u.character.id);
+    eco.inventoryReady = true;
+    eco.gold = 0;
+    eco.decor = Array.from({ length: 6 }, (_, i) => ({ x: 20 + i, y: 10, kind: 'flower_pot' }));
+    await t.store.saveEconomy(u.character.id, eco, [], true);
+    const a = await join(u.token, u.account.id);
+    await vi.waitFor(() => expect(a.state().islandStars).toBe(2), { timeout: 3000 });
+    await vi.waitFor(() =>
+      expect(a.notices.some((s) => s.includes('숙련도를 조금 더'))).toBe(true),
+    );
+    const sim = () =>
+      [...(t.colyseus.getRoomById(a.room.roomId) as unknown as RoomCore).sims.values()][0]!;
+    expect(sim().eco.gold).toBe(0);
+    expect(sim().eco.islandStars ?? 0).toBe(0);
+    // 숙련도가 쌓이면 다음 매김에 보상
+    sim().eco.skills = { ...sim().eco.skills, farming: STAR_REWARD_MIN_XP };
+    await vi.waitFor(() => expect(sim().eco.gold).toBe(STAR_REWARDS[2]), { timeout: 3000 });
+    await a.room.leave();
   });
 
   it('잡화점에서 섬 꾸미기를 삼', async () => {
