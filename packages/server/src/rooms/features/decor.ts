@@ -47,7 +47,9 @@ import {
   itemById,
   removeAt,
   tileKey,
-  TREE_FRUIT,
+  FRUIT_TREES,
+  SEASON_NAMES,
+  isFruitTree,
   treeDaysLeft,
   treeGrown,
 } from '@mmo/shared';
@@ -194,7 +196,7 @@ export function placeDecor(
     ...(here === 'house' ? { map: 'house' as const } : {}),
     ...(kind === 'chest' ? { items: emptyChest() } : {}),
     // 어린 나무: 심은 날부터 TREE_GROW_DAYS일 뒤 열매나무
-    ...(kind === 'young_tree' ? { planted: room.state.day } : {}),
+    ...(isFruitTree(kind) ? { planted: room.state.day } : {}),
   });
   sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
   sendUpdate(room, sim, { slots: [slot] });
@@ -412,7 +414,14 @@ export function shakeTree(
       '오늘은 열매가 다 떨어졌어요. 내일 아침에 다시 흔들어 보세요.',
       'info',
     );
-  const fruit = TREE_FRUIT[room.worldClock.time().season];
+  const season = room.worldClock.time().season;
+  const fruit = FRUIT_TREES[d.kind]?.fruit[season];
+  if (!fruit) {
+    const when = Object.keys(FRUIT_TREES[d.kind]?.fruit ?? {})
+      .map((x) => SEASON_NAMES[x as keyof typeof SEASON_NAMES])
+      .join('·');
+    return notice(room, client, `이 나무는 ${when}에 열매가 열려요. 지금은 쉬는 중이에요.`, 'info');
+  }
   const added = addItem(sim.eco.inventory, fruit.itemId, fruit.quantity);
   if (!added.ok) return notice(room, client, '가방이 가득 찼어요.', 'error');
   sim.eco.inventory = added.inventory;

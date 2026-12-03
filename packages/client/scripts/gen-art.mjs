@@ -854,7 +854,7 @@ const props = new Pixels(48, 32);
 
 // ── 아이콘: items.png (16×16, 8열 × 16줄) ──
 // 순서 = packages/shared/src/items.ts의 FORAGE 순서, 13 도끼, 14 곡괭이
-const items = new Pixels(S * 8, S * 17);
+const items = new Pixels(S * 8, S * 18);
 const itemIconAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -2062,7 +2062,84 @@ node(27, (p) => {
   }
 });
 
+// 28~30 다 자란 사과나무·복숭아나무·밤나무 (열매 색만 다름)
+const fruitTree = (fruit, light) => (p) => {
+  treeArt(p, '#4f8f4d', '#3b713c', WOOD);
+  for (const [x, y] of [
+    [4, 9],
+    [10, 6],
+    [7, 13],
+    [12, 11],
+    [5, 4],
+    [9, 10],
+  ]) {
+    p.rect(x, y, 2, 2, fruit);
+    p.set(x, y, light);
+  }
+};
+node(28, fruitTree('#d23a3a', '#ff9a8a'));
+node(29, fruitTree('#f4a07a', '#ffe0d0'));
+node(30, fruitTree('#8a5a2a', '#c8935a'));
+
 writeFileSync(join(OUT, 'nodes.png'), nodes.toPng());
+// 열매나무 묘목 (decor.png 27~29, 아이콘 items.png 136~138): 어린 나무 + 열매 색 한 점
+const saplingArt = (fruit) => (p) => {
+  youngTreeArt(p);
+  p.rect(5, 6, 2, 2, fruit);
+  p.rect(10, 4, 2, 2, fruit);
+};
+decorAt(27, saplingArt('#d23a3a'));
+decorAt(28, saplingArt('#f4a07a'));
+decorAt(29, saplingArt('#8a5a2a'));
+itemIconAt(136, saplingArt('#d23a3a'));
+itemIconAt(137, saplingArt('#f4a07a'));
+itemIconAt(138, saplingArt('#8a5a2a'));
+// 열매 (items.png 133~135): 사과·복숭아·밤
+itemIconAt(133, (p) => {
+  p.circle(8, 9, 5, '#d23a3a');
+  p.circle(6, 7, 2, '#ff8a7a');
+  p.rect(8, 2, 1, 3, '#6a4428');
+  p.rect(9, 2, 3, 2, '#4f8f4d');
+});
+itemIconAt(134, (p) => {
+  p.circle(8, 9, 5, '#f4a07a');
+  p.circle(6, 8, 2.5, '#ffd0b0');
+  p.rect(8, 4, 1, 9, '#e07a5a');
+  p.rect(9, 2, 3, 2, '#4f8f4d');
+});
+itemIconAt(135, (p) => {
+  p.circle(8, 10, 5, '#8a5a2a');
+  p.rect(4, 4, 8, 3, '#8a5a2a');
+  p.rect(6, 2, 4, 2, '#5a3a1a');
+  p.circle(6, 8, 1.5, '#c8935a');
+});
+// 새 요리 (items.png 139~141): 군밤·복숭아 주스·사과파이
+itemIconAt(139, (p) => {
+  p.rect(2, 10, 12, 4, '#9aa3ad');
+  p.rect(2, 10, 12, 1, '#c8d0d8');
+  for (const [x, y] of [
+    [4, 7],
+    [8, 6],
+    [11, 8],
+    [6, 9],
+  ]) {
+    p.circle(x, y, 2, '#8a5a2a');
+    p.set(x, y - 1, '#e8c890');
+  }
+});
+itemIconAt(140, (p) => {
+  p.rect(5, 3, 6, 11, '#d8f0f8');
+  p.rect(5, 6, 6, 8, '#f4a07a');
+  p.rect(5, 6, 6, 1, '#ffd0b0');
+  p.rect(9, 1, 1, 6, '#d95b4b');
+});
+itemIconAt(141, (p) => {
+  p.rect(2, 8, 12, 5, '#d9a05a');
+  p.rect(2, 7, 12, 1, '#f0c890');
+  for (const x of [3, 6, 9, 12]) p.rect(x, 9, 1, 3, '#b8542a');
+  p.rect(1, 13, 14, 1, '#9aa3ad');
+});
+
 writeFileSync(join(OUT, 'decor.png'), decor.toPng());
 // 집 안 가구 (여러 칸): 48 × 48 칸에 아래 가운데 맞춰 그림. 순서 = shared FURNITURE
 const FURN_ORDER = FURNITURE;

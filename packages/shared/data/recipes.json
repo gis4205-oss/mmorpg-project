@@ -169,6 +169,27 @@
       "energy": 75,
       "sellPrice": 360,
       "frame": 119
+    },
+    {
+      "id": "roasted_chestnut",
+      "name": "군밤",
+      "energy": 35,
+      "sellPrice": 110,
+      "frame": 139
+    },
+    {
+      "id": "peach_juice",
+      "name": "복숭아 주스",
+      "energy": 40,
+      "sellPrice": 160,
+      "frame": 140
+    },
+    {
+      "id": "apple_pie",
+      "name": "사과파이",
+      "energy": 55,
+      "sellPrice": 220,
+      "frame": 141
     }
   ],
   "recipes": [
@@ -916,6 +937,67 @@
       ],
       "output": {
         "itemId": "fish_tank",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "roasted_chestnut",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 1,
+      "xp": 10,
+      "options": [
+        [
+          {
+            "itemId": "chestnut",
+            "quantity": 3
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "roasted_chestnut",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "peach_juice",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 2,
+      "xp": 12,
+      "options": [
+        [
+          {
+            "itemId": "peach",
+            "quantity": 2
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "peach_juice",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "apple_pie",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 3,
+      "xp": 15,
+      "options": [
+        [
+          {
+            "itemId": "apple",
+            "quantity": 2
+          },
+          {
+            "itemId": "wild_berry",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "apple_pie",
         "quantity": 1
       }
     }

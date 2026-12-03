@@ -12,6 +12,7 @@ import { DIG_SPOTS, GIANTS, RARE_SPAWNS, digChance } from './spawns.ts';
 import { mapInfo } from './world/collision.ts';
 import { SEASON_NAMES, type Season } from './gameClock.ts';
 import { smeltRecipeById } from './smelting.ts';
+import { FRUIT_TREES } from './decor.ts';
 
 /** 확률을 "1/1,000 (0.1%)"처럼 */
 export function oddsText(p: number): string {
@@ -61,6 +62,17 @@ export function itemSources(itemId: string): string[] {
   } else if (item.buyPrice && (item.kind === 'tool' || item.id === 'fertilizer'))
     out.push(`잡화점 ${item.buyPrice}G`);
   else if (item.buyPrice && item.kind === 'decor') out.push(`잡화점 가구 ${item.buyPrice}G`);
+
+  // 섬의 열매나무 (decor.ts FRUIT_TREES)
+  for (const [kind, tree] of Object.entries(FRUIT_TREES)) {
+    const seasons = (Object.keys(tree!.fruit) as Season[]).filter(
+      (s) => tree!.fruit[s]?.itemId === itemId,
+    );
+    if (seasons.length)
+      out.push(
+        `내 섬의 ${itemById(kind)?.name ?? kind} (다 자라면 하루 한 번 흔들기, ${seasons.map((s) => SEASON_NAMES[s]).join('·')})`,
+      );
+  }
   const merchant = MERCHANT_DECOR.find((d) => d.itemId === itemId);
   if (merchant) out.push(`떠돌이 상인 한정 꾸미기 ${merchant.price}G (주마다 2종)`);
   const upgrade = UPGRADES.find((u) => u.to === itemId);

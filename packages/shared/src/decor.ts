@@ -22,6 +22,9 @@ export const DECOR_KINDS = [
   'signpost',
   'bird_bath',
   'well',
+  'apple_tree',
+  'peach_tree',
+  'chestnut_tree',
   // 집 안 가구 (잡화점)
   'bed',
   'table',
@@ -67,6 +70,9 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   signpost: true,
   bird_bath: true,
   well: true,
+  apple_tree: true,
+  peach_tree: true,
+  chestnut_tree: true,
   bed: true,
   table: true,
   chair: true,
@@ -135,6 +141,9 @@ const OUTDOOR_ONLY: readonly DecorKind[] = [
   'signpost',
   'bird_bath',
   'well',
+  'apple_tree',
+  'peach_tree',
+  'chestnut_tree',
 ];
 
 /** 이 꾸미기를 이 맵에 놓을 수 있는지 */
@@ -285,25 +294,46 @@ export interface DecorRecord {
   planted?: number;
 }
 
-// ── 자라는 나무 (GAME_DATA.md 9장): 어린 나무를 놓고 TREE_GROW_DAYS일이 지나면 열매나무, 하루 한 번 흔들어 열매 ──
+// ── 자라는 나무 (GAME_DATA.md 10장): 어린 나무·열매나무 묘목을 놓고 TREE_GROW_DAYS일이 지나면 다 자람,
+// 하루 한 번 흔들어 제철 열매 ──
 export const TREE_GROW_DAYS = 7;
-/** 다 자랐는지 (심은 날을 모르는 옛 나무는 다 자란 것으로) */
-export const treeGrown = (d: { kind: string; planted?: number }, today: number) =>
-  d.kind === 'young_tree' &&
-  (d.planted === undefined || d.planted < 0 || today - d.planted >= TREE_GROW_DAYS);
-/** 다 자랄 때까지 남은 날 */
-export const treeDaysLeft = (d: { planted?: number }, today: number) =>
-  d.planted === undefined || d.planted < 0 ? 0 : Math.max(0, TREE_GROW_DAYS - (today - d.planted));
-/** 계절마다 떨어지는 열매 (봄·여름 산딸기, 가을 숲버섯, 겨울 솔방울) */
-export const TREE_FRUIT: Record<
-  'spring' | 'summer' | 'autumn' | 'winter',
-  { itemId: string; quantity: number }
-> = {
+type Drop = { itemId: string; quantity: number };
+/** 계절마다 떨어지는 열매 (어린 나무: 봄·여름 산딸기, 가을 숲버섯, 겨울 솔방울) */
+export const TREE_FRUIT: Record<'spring' | 'summer' | 'autumn' | 'winter', Drop> = {
   spring: { itemId: 'wild_berry', quantity: 2 },
   summer: { itemId: 'wild_berry', quantity: 3 },
   autumn: { itemId: 'mushroom', quantity: 2 },
   winter: { itemId: 'pinecone', quantity: 3 },
 };
+/** 자라는 나무: 다 자란 그림(nodes.png 프레임)·제철 열매 (없는 계절은 쉼) */
+export const FRUIT_TREES: Partial<
+  Record<DecorKind, { grownFrame: number; fruit: Partial<Record<keyof typeof TREE_FRUIT, Drop>> }>
+> = {
+  young_tree: { grownFrame: 27, fruit: TREE_FRUIT },
+  apple_tree: {
+    grownFrame: 28,
+    fruit: { summer: { itemId: 'apple', quantity: 2 }, autumn: { itemId: 'apple', quantity: 3 } },
+  },
+  peach_tree: {
+    grownFrame: 29,
+    fruit: { spring: { itemId: 'peach', quantity: 2 }, summer: { itemId: 'peach', quantity: 3 } },
+  },
+  chestnut_tree: {
+    grownFrame: 30,
+    fruit: {
+      autumn: { itemId: 'chestnut', quantity: 3 },
+      winter: { itemId: 'chestnut', quantity: 2 },
+    },
+  },
+};
+export const isFruitTree = (kind: string): boolean => kind in FRUIT_TREES;
+/** 다 자랐는지 (심은 날을 모르는 옛 나무는 다 자란 것으로) */
+export const treeGrown = (d: { kind: string; planted?: number }, today: number) =>
+  isFruitTree(d.kind) &&
+  (d.planted === undefined || d.planted < 0 || today - d.planted >= TREE_GROW_DAYS);
+/** 다 자랄 때까지 남은 날 */
+export const treeDaysLeft = (d: { planted?: number }, today: number) =>
+  d.planted === undefined || d.planted < 0 ? 0 : Math.max(0, TREE_GROW_DAYS - (today - d.planted));
 
 export const emptyChest = (): Inventory => Array.from({ length: CHEST_SIZE }, () => null);
 

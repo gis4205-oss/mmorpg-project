@@ -39,6 +39,9 @@ describe('islandRating', () => {
       'signpost',
       'bird_bath',
       'well',
+      'apple_tree',
+      'peach_tree',
+      'chestnut_tree',
     ]);
   });
 });

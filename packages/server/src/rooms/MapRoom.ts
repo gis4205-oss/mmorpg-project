@@ -11,6 +11,7 @@ import {
   TOOL_RANGE,
   decorMapOf,
   isDecorKind,
+  isFruitTree,
   isOwnedMap,
   isPrivateMap,
   type CollisionGrid,
@@ -1061,7 +1062,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (decorHere && item?.tool === 'sickle')
         return pickUpDecor(this, client, sim, decorHere, guest);
       // 어린 나무: 다 자랐으면 흔들어 열매 (낫이 아닌 무엇을 들고 있어도)
-      if (decorHere?.kind === 'young_tree') return shakeTree(this, client, sim, decorHere, guest);
+      if (decorHere && isFruitTree(decorHere.kind))
+        return shakeTree(this, client, sim, decorHere, guest);
       // 집 안에서는 가구 놓기·거두기만
       if (mapId === 'house')
         return notice(

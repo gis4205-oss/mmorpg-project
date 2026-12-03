@@ -22,6 +22,7 @@ import {
   type GuestbookEntry,
   type GuestVisit,
   type FarmTileRecord,
+  isFruitTree,
 } from '@mmo/shared';
 import type { Db } from './db.ts';
 import { PRETTY_MAIL_PREFIX, type EconomyRaw } from './economyReport.ts';
@@ -331,7 +332,7 @@ export class PrismaStore implements Store {
                   ...(cleanRot(kind, rot) ? { rot: cleanRot(kind, rot) } : {}),
                   ...(kind === 'chest' ? { items: cleanChest(items) } : {}),
                   ...(kind === 'chest' && label ? { label: cleanChestLabel(label) } : {}),
-                  ...(kind === 'young_tree' && planted >= 0 ? { planted } : {}),
+                  ...(isFruitTree(kind) && planted >= 0 ? { planted } : {}),
                 },
               ]
             : [];

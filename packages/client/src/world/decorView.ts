@@ -19,6 +19,8 @@ import {
   isUnderlay,
   tileKey,
   treeGrown,
+  FRUIT_TREES,
+  isFruitTree,
   type CollisionGrid,
   type DecorKind,
   type DecorRecord,
@@ -59,6 +61,9 @@ const FRAME: Partial<Record<DecorKind, number>> = {
   signpost: 24,
   bird_bath: 25,
   well: 26,
+  apple_tree: 27,
+  peach_tree: 28,
+  chestnut_tree: 29,
 };
 
 export class DecorView {
@@ -81,7 +86,7 @@ export class DecorView {
     if (day === this.day) return;
     this.day = day;
     for (const it of [...this.items.values()])
-      if (it.rec.kind === 'young_tree') this.set({ ...it.rec }, false);
+      if (isFruitTree(it.rec.kind)) this.set({ ...it.rec }, false);
   }
 
   constructor(
@@ -100,10 +105,10 @@ export class DecorView {
       kind: d.kind,
       ...(rot ? { rot } : {}),
       ...(label ? { label } : {}),
-      ...(d.kind === 'young_tree' && (d.planted ?? -1) >= 0 ? { planted: d.planted } : {}),
+      ...(isFruitTree(d.kind) && (d.planted ?? -1) >= 0 ? { planted: d.planted } : {}),
     };
     const key = decorKey(rec);
-    // 다 자란 어린 나무 = 열매나무 (nodes.png 27, 두 칸 높이)
+    // 다 자란 나무 = 열매나무 (nodes.png FRUIT_TREES.grownFrame, 두 칸 높이)
     const grown = treeGrown(rec, this.day);
     const old = this.items.get(key);
     old?.img.destroy();
@@ -112,7 +117,9 @@ export class DecorView {
     const bottom = (d.y + fh) * TILE_SIZE;
     const furniture = FURNITURE.includes(d.kind) ? furnitureFrame(d.kind, rot) : null;
     const img = grown
-      ? this.scene.add.image(d.x * TILE_SIZE + TILE_SIZE / 2, bottom, 'nodes', 27).setOrigin(0.5, 1)
+      ? this.scene.add
+          .image(d.x * TILE_SIZE + TILE_SIZE / 2, bottom, 'nodes', FRUIT_TREES[d.kind]!.grownFrame)
+          .setOrigin(0.5, 1)
       : furniture
         ? this.scene.add
             .image((d.x + fw / 2) * TILE_SIZE, bottom, 'furniture', furniture.frame)
@@ -143,7 +150,7 @@ export class DecorView {
     const prev = this.items.get(decorKey({ x: d.x, y: d.y, kind: d.kind }))?.rec;
     const turned = (prev?.rot ?? 0) !== cleanRot(d.kind, d.rot);
     const relabeled = (prev?.label ?? '') !== (d.kind === 'chest' ? (d.label ?? '') : '');
-    const replanted = d.kind === 'young_tree' && (prev?.planted ?? -1) !== (d.planted ?? -1);
+    const replanted = isFruitTree(d.kind) && (prev?.planted ?? -1) !== (d.planted ?? -1);
     if (!turned && !relabeled && !replanted) return;
     this.set(d, false);
     const it = this.items.get(decorKey({ x: d.x, y: d.y, kind: d.kind }));
