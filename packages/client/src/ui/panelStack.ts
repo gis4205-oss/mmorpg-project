@@ -49,6 +49,12 @@ export function closeTopPanel(): boolean {
   return true;
 }
 
+/** 지금 맨 위에 열린 창 (없으면 null) — 게임패드가 창 안을 움직일 때 */
+export function topPanel(): HTMLElement | null {
+  order = order.filter(visible);
+  return order.at(-1) ?? panels.find((p) => visible(p.el))?.el ?? null;
+}
+
 /** Esc와 같음: 맨 위 창을 닫고, 없으면 fallback (게임패드 B) */
 export function pressEscape() {
   if (!closeTopPanel()) fallback?.();

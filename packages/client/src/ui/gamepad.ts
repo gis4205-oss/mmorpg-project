@@ -1,8 +1,9 @@
 // 게임패드 (브라우저 Gamepad API, 표준 배치 — 엑스박스·플스 패드):
+// 창이 열려 있으면 십자키·스틱으로 창 안을 고르고 A로 누름 (B 닫기).
 // 왼쪽 스틱·십자키 걷기 · A 사용 · X 말 걸기 · B 창 닫기 · Y 가방 · LB/RB 툴바 칸 · LT 가구 돌리기 · RT 꾸미기 밀기.
 // 사용·말 걸기·돌리기·밀기는 키 바꾸기(ui/keyBinds.ts)와 같은 행동으로 들어감
 import { keyBinds, type BindAction } from './keyBinds.ts';
-import { pressEscape } from './panelStack.ts';
+import { pressEscape, topPanel } from './panelStack.ts';
 
 /** 스틱이 이만큼 기울어야 걸음 (스틱이 조금 쏠려 있어도 가만히 있게) */
 export const STICK_DEADZONE = 0.35;
@@ -62,6 +63,98 @@ export function stickMove(x: number, y: number, dead = STICK_DEADZONE): PadMove 
   };
 }
 
+/** 창 안에서 고를 수 있는 것 (단추·입력칸·가방 칸 등) */
+const FOCUSABLE =
+  'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"]), .inv-slot';
+
+const shown = (el: HTMLElement) => {
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 && !el.closest('[hidden]');
+};
+
+/** 창 안에서 dir 쪽으로 가장 가까운 것 (가운데 기준, 옆으로 벗어난 만큼 더 멀게 침) */
+export function nearestInDirection<
+  T extends { rect: { x: number; y: number; w: number; h: number } },
+>(from: T['rect'], items: T[], dir: 'up' | 'down' | 'left' | 'right'): T | null {
+  const cx = from.x + from.w / 2;
+  const cy = from.y + from.h / 2;
+  let best: T | null = null;
+  let bestScore = Infinity;
+  for (const it of items) {
+    const x = it.rect.x + it.rect.w / 2;
+    const y = it.rect.y + it.rect.h / 2;
+    const dx = x - cx;
+    const dy = y - cy;
+    const along = dir === 'up' ? -dy : dir === 'down' ? dy : dir === 'left' ? -dx : dx;
+    const side = dir === 'up' || dir === 'down' ? Math.abs(dx) : Math.abs(dy);
+    if (along <= 1) continue;
+    // 같은 줄(왼쪽·오른쪽)·같은 칸(위·아래)에 겹치는 것을 먼저
+    const overlap =
+      dir === 'up' || dir === 'down'
+        ? it.rect.x < from.x + from.w && from.x < it.rect.x + it.rect.w
+        : it.rect.y < from.y + from.h && from.y < it.rect.y + it.rect.h;
+    const score = along + side * 2 + (overlap ? 0 : 1000);
+    if (score < bestScore) {
+      bestScore = score;
+      best = it;
+    }
+  }
+  return best;
+}
+
+let focused: HTMLElement | null = null;
+function setFocus(el: HTMLElement | null) {
+  focused?.classList.remove('pad-focus');
+  focused = el;
+  if (!el) return;
+  el.classList.add('pad-focus');
+  if (el.matches('button, input, select, textarea, summary, [tabindex]'))
+    el.focus({ preventScroll: true });
+  el.scrollIntoView({ block: 'nearest' });
+}
+
+/** 창이 열려 있으면: 십자키·스틱으로 고르고 A로 누름, B로 닫기 */
+function menuStep(
+  panel: HTMLElement,
+  dir: 'up' | 'down' | 'left' | 'right' | null,
+  press: boolean,
+) {
+  const items = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(shown);
+  if (!items.length) return;
+  if (!focused || !panel.contains(focused) || !shown(focused)) setFocus(items[0]!);
+  else if (dir) {
+    const rect = (el: HTMLElement) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.left, y: r.top, w: r.width, h: r.height };
+    };
+    const next = nearestInDirection(
+      rect(focused),
+      items.filter((el) => el !== focused).map((el) => ({ el, rect: rect(el) })),
+      dir,
+    );
+    if (next) setFocus(next.el);
+  }
+  if (press && focused) focused.click();
+}
+
+/** 십자키·스틱을 누르고 있으면 처음 0.3초 뒤부터 0.12초마다 한 칸씩 */
+let held: { dir: string; next: number } | null = null;
+function repeatDir(dir: 'up' | 'down' | 'left' | 'right' | null, now: number) {
+  if (!dir) {
+    held = null;
+    return null;
+  }
+  if (!held || held.dir !== dir) {
+    held = { dir, next: now + 300 };
+    return dir;
+  }
+  if (now >= held.next) {
+    held.next = now + 120;
+    return dir;
+  }
+  return null;
+}
+
 const NONE: PadMove = { up: false, down: false, left: false, right: false };
 let prev = new Set<number>();
 let announced = false;
@@ -87,6 +180,29 @@ export function pollGamepad(hooks: PadHooks): PadMove {
   const now = new Set<number>();
   if (!typing) for (let i = 0; i < pad.buttons.length; i++) if (pressedBtn(pad, i)) now.add(i);
   const edge = (i: number) => now.has(i) && !prev.has(i);
+  const stick = stickMove(pad.axes[0] ?? 0, pad.axes[1] ?? 0, 0.5);
+  // 창이 열려 있으면 창 안을 움직임 (걷기·사용은 쉼)
+  const panel = typing ? null : topPanel();
+  if (panel) {
+    for (const [, a] of ACTION_BUTTONS) keyBinds.pad(a, false);
+    const dir =
+      now.has(BTN.UP) || stick.up
+        ? 'up'
+        : now.has(BTN.DOWN) || stick.down
+          ? 'down'
+          : now.has(BTN.LEFT) || stick.left
+            ? 'left'
+            : now.has(BTN.RIGHT) || stick.right
+              ? 'right'
+              : null;
+    menuStep(panel, repeatDir(dir, performance.now()), edge(BTN.A));
+    if (edge(BTN.B)) pressEscape();
+    if (edge(BTN.Y)) hooks.bag();
+    prev = now;
+    return NONE;
+  }
+  setFocus(null);
+  held = null;
   for (const [b, a] of ACTION_BUTTONS) keyBinds.pad(a, now.has(b));
   if (edge(BTN.B)) pressEscape();
   if (edge(BTN.Y)) hooks.bag();
@@ -94,12 +210,12 @@ export function pollGamepad(hooks: PadHooks): PadMove {
   if (edge(BTN.RB)) hooks.slot(1);
   prev = now;
   if (typing) return NONE;
-  const stick = stickMove(pad.axes[0] ?? 0, pad.axes[1] ?? 0);
+  const walk = stickMove(pad.axes[0] ?? 0, pad.axes[1] ?? 0);
   return {
-    up: stick.up || now.has(BTN.UP),
-    down: stick.down || now.has(BTN.DOWN),
-    left: stick.left || now.has(BTN.LEFT),
-    right: stick.right || now.has(BTN.RIGHT),
+    up: walk.up || now.has(BTN.UP),
+    down: walk.down || now.has(BTN.DOWN),
+    left: walk.left || now.has(BTN.LEFT),
+    right: walk.right || now.has(BTN.RIGHT),
   };
 }
 
@@ -115,6 +231,7 @@ export const PAD_KEYS: readonly (readonly [string, string])[] = [
   ['A', '사용'],
   ['X', '말 걸기·열기'],
   ['B', '맨 위 창 닫기'],
+  ['창 안에서', '십자키·스틱으로 고르고 A로 누르기'],
   ['Y', '가방'],
   ['LB / RB', '툴바 칸 옮기기'],
   ['LT / RT', '가구 돌리기 / 꾸미기 밀기'],
