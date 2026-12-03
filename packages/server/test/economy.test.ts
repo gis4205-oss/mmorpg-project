@@ -318,10 +318,14 @@ describe('인벤토리·상점·출하함', () => {
     const bar = sim.eco.inventory.slice(0, TOOLBAR_SIZE);
     sim.eco.inventory[TOOLBAR_SIZE + 5] = { itemId: 'spinach', quantity: 4 };
     await send(s, MESSAGE.sortBag, {});
-    expect(sim.eco.inventory.slice(0, TOOLBAR_SIZE)).toEqual(bar);
-    expect(sim.eco.inventory.filter((x) => x?.itemId === 'spinach')).toHaveLength(
-      bar.some((x) => x?.itemId === 'spinach') ? 2 : 1,
+    // 툴바는 자리·물건 그대로 (같은 물건이면 개수만 채워짐)
+    expect(sim.eco.inventory.slice(0, TOOLBAR_SIZE).map((x) => x?.itemId)).toEqual(
+      bar.map((x) => x?.itemId),
     );
+    expect(sim.eco.inventory.filter((x) => x?.itemId === 'spinach')).toHaveLength(1);
+    expect(s.notices.at(-1)?.text).toContain('가방을 정리했어요');
+    await send(s, MESSAGE.sortBag, {});
+    expect(s.notices.at(-1)?.text).toContain('이미 정리돼 있어요');
     expect(countItem(sim.eco.inventory, 'spinach')).toBe(5);
     await s.room.leave();
     await goldMatchesLog(u.account.id);

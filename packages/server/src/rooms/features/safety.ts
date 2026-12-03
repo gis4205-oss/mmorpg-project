@@ -131,10 +131,18 @@ export function handleSortBag(room: RoomCore, client: Client) {
   const changed = after.flatMap((s, i) =>
     s?.itemId === before[i]?.itemId && s?.quantity === before[i]?.quantity ? [] : [i],
   );
-  if (changed.length === 0) return;
+  // 눌러도 바뀐 게 없으면 고장 난 줄 앎 → 툴바는 정리하지 않는다는 것까지 알려 줌
+  if (changed.length === 0)
+    return notice(room, client, '이미 정리돼 있어요. (툴바 1~0칸은 자리를 바꾸지 않아요)', 'info');
   sim.eco.inventory = after;
   void queueEconomySave(room, sim, []);
   sendUpdate(room, sim, { slots: changed });
+  notice(
+    room,
+    client,
+    '가방을 정리했어요. (툴바 1~0칸은 자리 그대로, 같은 물건은 툴바 칸에 모음)',
+    'info',
+  );
 }
 
 export function handleSell(room: RoomCore, client: Client, msg: unknown, mode: 'sell' | 'ship') {

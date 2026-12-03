@@ -62,4 +62,21 @@ describe('가방 정리', () => {
     expect(out.slice(TOOLBAR_SIZE + 4).every((s) => s === null)).toBe(true);
     expect(out).toHaveLength(inv.length);
   });
+
+  it('툴바에 같은 물건이 있으면 가방 것으로 그 칸을 먼저 채움 (자리는 그대로)', () => {
+    const inv = emptyInventory();
+    inv[2] = { itemId: 'wood', quantity: 90 };
+    inv[4] = { itemId: 'hoe', quantity: 1 };
+    inv[TOOLBAR_SIZE + 3] = { itemId: 'wood', quantity: 30 };
+    inv[TOOLBAR_SIZE + 6] = { itemId: 'hoe', quantity: 1 };
+    const out = sortBag(inv);
+    expect(out[2]).toEqual({ itemId: 'wood', quantity: 99 });
+    // 괭이는 한 칸에 하나라 가방에 남음
+    expect(out[4]).toEqual({ itemId: 'hoe', quantity: 1 });
+    expect(out.slice(TOOLBAR_SIZE, TOOLBAR_SIZE + 2)).toEqual([
+      { itemId: 'hoe', quantity: 1 },
+      { itemId: 'wood', quantity: 21 },
+    ]);
+    expect(out.slice(TOOLBAR_SIZE + 2).every((s) => s === null)).toBe(true);
+  });
 });

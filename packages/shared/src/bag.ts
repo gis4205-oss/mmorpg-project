@@ -192,14 +192,23 @@ export function cleanBag(raw: Partial<BagState> | null | undefined): BagState {
 const SORT_KINDS = ['tool', 'seed', 'crop', 'forage', 'fish', 'food', 'craft', 'decor', 'ticket'];
 
 /**
- * 툴바(앞 TOOLBAR_SIZE칸)는 두고 나머지 가방 칸을 정리: 같은 물건은 한 칸에 모으고(최대 묶음까지)
+ * 툴바(앞 TOOLBAR_SIZE칸)는 자리 그대로 두고(같은 물건이 가방에 있으면 그 칸을 묶음 최대까지 채움)
+ * 나머지 가방 칸을 정리: 같은 물건은 한 칸에 모으고(최대 묶음까지)
  * 종류 → 이름 순으로 앞에서부터 채움. 빈 칸은 뒤로. 물건 수는 그대로
  */
 export function sortBag(inv: Inventory, toolbar = TOOLBAR_SIZE): Inventory {
-  const head = inv.slice(0, toolbar);
   const counts = new Map<string, number>();
   for (const s of inv.slice(toolbar))
     if (s) counts.set(s.itemId, (counts.get(s.itemId) ?? 0) + s.quantity);
+  // 툴바에 같은 물건이 있으면 가방 것으로 먼저 채움 (칸 자리·물건은 그대로, 개수만 늘어남)
+  const head = inv.slice(0, toolbar).map((s) => {
+    const left = s ? (counts.get(s.itemId) ?? 0) : 0;
+    if (!s || left === 0) return s;
+    const add = Math.min(left, (itemById(s.itemId)?.stack ?? 1) - s.quantity);
+    if (add <= 0) return s;
+    counts.set(s.itemId, left - add);
+    return { ...s, quantity: s.quantity + add };
+  });
   const kindRank = (id: string) => {
     const i = SORT_KINDS.indexOf(itemById(id)?.kind ?? '');
     return i < 0 ? SORT_KINDS.length : i;
@@ -213,6 +222,7 @@ export function sortBag(inv: Inventory, toolbar = TOOLBAR_SIZE): Inventory {
   const tail: Inventory = [];
   for (const id of ids) {
     let left = counts.get(id)!;
+    if (left <= 0) continue;
     const max = itemById(id)?.stack ?? 1;
     while (left > 0) {
       const q = Math.min(max, left);
