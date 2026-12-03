@@ -48,3 +48,32 @@ export const keyLines = (rows: readonly (readonly [string, string])[], perLine =
     );
   return out;
 };
+
+/** 패드 버튼 이름을 나눔: "LB / RB" → [{btn:'LB'}, ' / ', {btn:'RB'}] */
+const PAD_BTN = /\b(A|B|X|Y|LB|RB|LT|RT)\b/g;
+export function padKeyParts(text: string): (string | { btn: string })[] {
+  const out: (string | { btn: string })[] = [];
+  let at = 0;
+  for (const m of text.matchAll(PAD_BTN)) {
+    if (m.index! > at) out.push(text.slice(at, m.index));
+    out.push({ btn: m[1]! });
+    at = m.index! + m[0].length;
+  }
+  if (at < text.length) out.push(text.slice(at));
+  return out;
+}
+
+/** 패드 버튼 이름 → 버튼 그림 (색 동그라미·어깨 버튼), 나머지 글은 그대로 */
+export function padKeyCell(text: string): DocumentFragment {
+  const out = document.createDocumentFragment();
+  for (const p of padKeyParts(text))
+    out.append(
+      typeof p === 'string'
+        ? p
+        : Object.assign(document.createElement('kbd'), {
+            className: `pad-btn pad-${p.btn.toLowerCase()}`,
+            textContent: p.btn,
+          }),
+    );
+  return out;
+}

@@ -2,8 +2,8 @@
 // 맵을 옮겨도 그대로 (main.ts에서 한 번 만듦)
 import { audio } from '../audio/engine.ts';
 import './settings.css';
-import { TOUCH_KEYS, pcKeys } from './keyGuide.ts';
-import { PAD_KEYS } from './gamepad.ts';
+import { TOUCH_KEYS, padKeyCell, pcKeys } from './keyGuide.ts';
+import { PAD_KEYS, isPadActive } from './gamepad.ts';
 import { BIND_LABEL, keyBinds, keyLabel, type BindAction } from './keyBinds.ts';
 import { isTouchDevice } from './touch.ts';
 import { registerPanel } from './panelStack.ts';
@@ -16,6 +16,8 @@ const isField = (el: EventTarget | null) =>
 export class SettingsUI {
   private button: HTMLButtonElement;
   private root: HTMLDivElement;
+  /** 키 안내 표를 다시 그림 (창을 열 때마다: 패드를 쓰는 중이면 패드 표가 먼저) */
+  private redrawKeys?: () => void;
 
   constructor(openPassword?: () => void) {
     this.button = Object.assign(document.createElement('button'), {
@@ -46,12 +48,30 @@ export class SettingsUI {
     const table = document.createElement('dl');
     const drawTable = () => {
       table.replaceChildren();
-      for (const [k, v] of isTouchDevice()
-        ? TOUCH_KEYS
-        : [...pcKeys(), ...PAD_KEYS.map(([b, w]) => [`패드 ${b}`, w] as const)]) {
-        const dt = Object.assign(document.createElement('dt'), { textContent: k });
-        const dd = Object.assign(document.createElement('dd'), { textContent: v });
-        table.append(dt, dd);
+      const group = (title: string, rows: readonly (readonly [string, string])[], pad = false) => {
+        const head = Object.assign(document.createElement('dt'), {
+          className: 'keys-group',
+          textContent: title,
+        });
+        table.append(head);
+        for (const [k, v] of rows) {
+          const dt = document.createElement('dt');
+          if (pad) dt.append(padKeyCell(k));
+          else dt.textContent = k;
+          const dd = Object.assign(document.createElement('dd'), { textContent: v });
+          table.append(dt, dd);
+        }
+      };
+      if (isTouchDevice()) return group('휴대폰', TOUCH_KEYS);
+      // 패드를 쓰는 중이면 패드 표를 먼저
+      const pc = () => group('키보드', pcKeys());
+      const pad = () => group('게임패드', PAD_KEYS, true);
+      if (isPadActive()) {
+        pad();
+        pc();
+      } else {
+        pc();
+        pad();
       }
     };
     drawTable();
@@ -59,6 +79,7 @@ export class SettingsUI {
     if (!isTouchDevice()) keys.append(this.rebindRows());
     keys.append(table);
     keyBinds.onChange(drawTable);
+    this.redrawKeys = drawTable;
     const slider = (label: string, key: 'bgm' | 'sfx' | 'amb') => {
       const row = Object.assign(document.createElement('label'), { className: 'sound-row' });
       const input = Object.assign(document.createElement('input'), {
@@ -227,6 +248,7 @@ export class SettingsUI {
 
   toggle(open = this.root.hidden) {
     if (!open) this.onClose();
+    else this.redrawKeys?.();
     this.root.hidden = !open;
     this.label();
   }
