@@ -8,6 +8,7 @@ import {
   type ChatSendMessage,
   type EmoteId,
 } from '@mmo/shared';
+import { keyHint } from './touch.ts';
 
 const MAX_LINES = 60;
 
@@ -49,7 +50,7 @@ export class ChatUI {
       b.addEventListener('click', () => this.actions.emote(e.id));
       emotes.append(b);
     });
-    const friends = this.button('친구 (F)', () => this.actions.toggleFriends());
+    const friends = this.button(keyHint('친구', 'F'), () => this.actions.toggleFriends());
     const top = document.createElement('div');
     top.className = 'chat-row';
     top.append(emotes, friends);
@@ -89,7 +90,11 @@ export class ChatUI {
     });
     this.toggle.addEventListener('click', () => {
       const open = document.body.classList.toggle('chat-open');
-      if (open) this.toggle.classList.remove('unread');
+      // 펼치면 바로 쓸 수 있게 입력칸에 (한 번 더 누르지 않아도), 접으면 키보드도 내림
+      if (open) {
+        this.toggle.classList.remove('unread');
+        this.input.focus();
+      } else this.input.blur();
     });
     document.body.append(this.root, this.toggle);
     this.setChannel('near');

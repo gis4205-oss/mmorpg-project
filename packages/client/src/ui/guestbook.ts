@@ -4,6 +4,7 @@
 import { GUEST_NOTE_MAX, type GuestbookMessage } from '@mmo/shared';
 import './board.css';
 import { registerPanel } from './panelStack.ts';
+import { keyHint } from './touch.ts';
 
 export interface GuestbookActions {
   like(liked: boolean): void;
@@ -88,7 +89,7 @@ export class GuestbookPanel {
     title.textContent = this.book ? `${this.book.ownerName}의 집 방명록` : '방명록';
     head.append(
       title,
-      button('닫기 (E)', () => this.close()),
+      button(keyHint('닫기', 'E'), () => this.close()),
     );
     r.append(head);
     const book = this.book;

@@ -15,6 +15,7 @@ import { drawOutfit } from '../art/character.ts';
 import { outfitIcon } from '../art/outfitIcons.ts';
 import './wardrobe.css';
 import { registerPanel } from './panelStack.ts';
+import { keyHint } from './touch.ts';
 
 /** 옷 한 벌 미리보기: 아래·왼쪽·오른쪽·위를 보고 서 있는 모습 (4배) */
 export function outfitPreview(o: Outfit, canvas = document.createElement('canvas')) {
@@ -88,7 +89,7 @@ export class WardrobePanel {
     const r = this.root;
     r.replaceChildren();
     const head = el('div', 'trade-head');
-    const x = btn('닫기 (O)', () => this.close());
+    const x = btn(keyHint('닫기', 'O'), () => this.close());
     head.append(el('strong', '', '옷장'), x);
     r.append(head);
     const o = this.draft;

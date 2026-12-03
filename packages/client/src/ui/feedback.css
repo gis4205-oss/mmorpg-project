@@ -25,7 +25,7 @@
 .feedback-panel {
   position: fixed;
   right: calc(12px + var(--sa-r));
-  bottom: calc(92px + var(--sa-b));
+  bottom: calc((92px + var(--sa-b)) / var(--tz, 1));
   z-index: 7;
   width: min(360px, calc(100% - 24px));
   display: flex;
@@ -78,4 +78,17 @@
 .feedback-count {
   font-size: 13px;
   color: #6b5d73;
+}
+
+/* 휴대폰: 화면보다 길면 창 안을 스크롤 (가로 화면에서 보내기 버튼이 화면 밖으로 나가던 것) */
+body.touch .feedback-panel {
+  max-height: calc((100dvh - 140px - var(--sa-t) - var(--sa-b)) / var(--tz, 1));
+  overflow-y: auto;
+}
+
+@media (max-height: 520px) {
+  body.touch .feedback-panel {
+    top: calc((8px + var(--sa-t)) / var(--tz, 1));
+    max-height: calc((100dvh - 16px - var(--sa-t) - var(--sa-b)) / var(--tz, 1));
+  }
 }

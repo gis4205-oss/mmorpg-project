@@ -29,6 +29,10 @@ export function isTouchDevice(): boolean {
   );
 }
 
+/** 버튼 글에 붙이는 키 안내: PC는 "닫기 (K)", 휴대폰은 키보드가 없으니 "닫기" */
+export const keyHint = (label: string, key: string): string =>
+  isTouchDevice() ? label : `${label} (${key})`;
+
 /** 조이스틱이 이만큼(반지름 비율) 넘게 기울어야 그 방향으로 걸음 */
 const DEAD = 0.3;
 /** 대각선: 다른 축도 이 비율을 넘으면 같이 누름 (8방향) */

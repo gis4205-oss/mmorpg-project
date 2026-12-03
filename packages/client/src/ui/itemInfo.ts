@@ -78,7 +78,8 @@ function showTip(anchor: HTMLElement, itemId: string, quantity: number) {
   const w = t.offsetWidth;
   const h = t.offsetHeight;
   const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8));
-  const top = r.top - h - 6 >= 8 ? r.top - h - 6 : Math.min(innerHeight - h - 8, r.bottom + 6);
+  const top =
+    r.top - h - 6 >= 8 ? r.top - h - 6 : Math.max(8, Math.min(innerHeight - h - 8, r.bottom + 6));
   t.style.left = `${left}px`;
   t.style.top = `${top}px`;
 }

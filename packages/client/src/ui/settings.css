@@ -21,7 +21,7 @@
 .sound-panel {
   position: fixed;
   right: calc(12px + var(--sa-r));
-  bottom: calc(132px + var(--sa-b));
+  bottom: calc((132px + var(--sa-b)) / var(--tz, 1));
   z-index: 7;
   width: min(280px, calc(100% - 24px));
   display: flex;
@@ -85,7 +85,7 @@
     z-index: 3;
   }
   body:not(.touch) .sound-panel {
-    top: calc(44px + var(--sa-t));
+    top: calc((44px + var(--sa-t)) / var(--tz, 1));
     bottom: auto;
   }
 }
@@ -99,7 +99,7 @@ body.touch .sound-open {
 }
 
 body.touch .sound-panel {
-  top: calc(166px + var(--sa-t));
+  top: calc((166px + var(--sa-t)) / var(--tz, 1));
   bottom: auto;
 }
 
@@ -110,7 +110,7 @@ body.touch .sound-panel {
 }
 
 .sound-panel {
-  max-height: calc(100dvh - 160px - var(--sa-t) - var(--sa-b));
+  max-height: calc((100dvh - 160px - var(--sa-t) - var(--sa-b)) / var(--tz, 1));
   overflow-y: auto;
 }
 
@@ -199,4 +199,17 @@ body.touch .sound-panel {
 
 .settings-rebind > button {
   align-self: flex-start;
+}
+
+/* 휴대폰: 창 위쪽(166px)부터 화면 아래까지만 (작은 폰에서 아래가 잘리던 것) */
+body.touch .sound-panel {
+  max-height: calc((100dvh - 174px - var(--sa-t) - var(--sa-b)) / var(--tz, 1));
+}
+
+/* 휴대폰 가로(키가 낮음): 위에서부터 화면 높이만큼 */
+@media (max-height: 520px) {
+  body.touch .sound-panel {
+    top: calc((8px + var(--sa-t)) / var(--tz, 1));
+    max-height: calc((100dvh - 16px - var(--sa-t) - var(--sa-b)) / var(--tz, 1));
+  }
 }

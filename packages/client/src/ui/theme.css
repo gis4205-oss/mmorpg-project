@@ -307,6 +307,9 @@
 :root body.text-large .chat-root,
 :root body.text-large .inv-bag {
   zoom: 1.15;
+  /* zoom은 창의 top·bottom·max-height도 1.15배로 키움 → 그 값들은 var(--tz)로 나눠 둠
+     (글자 크게에서 설정 창이 화면 아래로 넘쳐 닫기를 못 누르던 것) */
+  --tz: 1.15;
   /* 확대한 뒤에도 화면 폭 안에 (좁은 휴대폰) */
   max-width: calc((100vw - 24px) / 1.15);
   box-sizing: border-box;

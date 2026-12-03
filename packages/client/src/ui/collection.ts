@@ -26,7 +26,7 @@ import {
 } from '@mmo/shared';
 import { itemIcon } from './inventory.ts';
 import { tabBar } from './tabs.ts';
-import { isTouchDevice } from './touch.ts';
+import { isTouchDevice, keyHint } from './touch.ts';
 import { outfitPreview } from './wardrobe.ts';
 import './collection.css';
 import { registerPanel } from './panelStack.ts';
@@ -97,7 +97,7 @@ export class CollectionPanel {
 
     const head = el('div', 'trade-head');
     head.append(el('strong', '', '도감'), el('span', '', `${count} / ${total}`));
-    head.append(btn('닫기 (B)', () => this.close()));
+    head.append(btn(keyHint('닫기', 'B'), () => this.close()));
     r.append(head);
     if (!s) {
       r.append(el('div', 'trade-empty', '도감을 불러오는 중이에요…'));

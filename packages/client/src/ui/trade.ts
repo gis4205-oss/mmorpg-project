@@ -41,6 +41,7 @@ import { attachItemTip } from './itemInfo.ts';
 import { outfitIcon } from '../art/outfitIcons.ts';
 import { tabBar, type Tab } from './tabs.ts';
 import { registerPanel } from './panelStack.ts';
+import { keyHint } from './touch.ts';
 
 export type TradeMode = 'shop' | 'bin' | 'merchant';
 
@@ -308,7 +309,7 @@ export class TradePanel {
       this.mode === 'shop' ? '잡화점' : this.mode === 'merchant' ? '떠돌이 상인' : '출하함';
     const gold = document.createElement('span');
     gold.textContent = `${this.inv.gold.toLocaleString()}G`;
-    const x = button('닫기 (E)', () => this.close());
+    const x = button(keyHint('닫기', 'E'), () => this.close());
     head.append(title, gold, x);
     r.append(head);
 

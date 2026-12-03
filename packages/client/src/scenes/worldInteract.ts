@@ -23,13 +23,27 @@ import { flyPlane } from '../ui/plane.ts';
 import { audio } from '../audio/engine.ts';
 import type { WorldScene } from './WorldScene.ts';
 
-/** 지금 서 있는 곳에서 닿는 상호작용 지점 */
+/** 지금 서 있는 곳에서 닿는 상호작용 지점: 바라보는 칸의 지점이 먼저, 그다음 가까운 순
+ * (목록 앞 지점이 먼저 열려 출하함을 보고 E를 눌렀는데 화덕이 열리던 것) */
 export function nearSpot(scene: WorldScene) {
   const me = scene.myTile();
-  return scene.spots.find(
-    (p) =>
-      (p.mode !== 'merchant' || scene.merchantHere()) &&
-      Math.max(Math.abs(p.tileX - me.x), Math.abs(p.tileY - me.y)) <= INTERACT_RANGE,
+  const front = scene.facingTile();
+  const dist = (p: { tileX: number; tileY: number }, t: { x: number; y: number }) =>
+    Math.max(Math.abs(p.tileX - t.x), Math.abs(p.tileY - t.y));
+  const near = scene.spots.filter(
+    (p) => (p.mode !== 'merchant' || scene.merchantHere()) && dist(p, me) <= INTERACT_RANGE,
+  );
+  return (
+    near.find((p) => dist(p, front) === 0) ??
+    near.reduce<(typeof near)[number] | undefined>(
+      (best, p) =>
+        !best ||
+        dist(p, me) < dist(best, me) ||
+        (dist(p, me) === dist(best, me) && dist(p, front) < dist(best, front))
+          ? p
+          : best,
+      undefined,
+    )
   );
 }
 

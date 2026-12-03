@@ -5,7 +5,7 @@ import './settings.css';
 import { TOUCH_KEYS, padKeyCell, pcKeys } from './keyGuide.ts';
 import { PAD_KEYS, isPadActive } from './gamepad.ts';
 import { BIND_LABEL, keyBinds, keyLabel, type BindAction } from './keyBinds.ts';
-import { isTouchDevice } from './touch.ts';
+import { isTouchDevice, keyHint } from './touch.ts';
 import { registerPanel } from './panelStack.ts';
 import { motion } from './motion.ts';
 import { textSize } from './textSize.ts';
@@ -109,7 +109,7 @@ export class SettingsUI {
       checked: audio.settings.muted,
     });
     box.addEventListener('change', () => audio.set({ muted: box.checked }));
-    mute.append(box, document.createTextNode(' 소리 끄기 (M)'));
+    mute.append(box, document.createTextNode(` ${keyHint('소리 끄기', 'M')}`));
     const calm = Object.assign(document.createElement('label'), { className: 'sound-mute' });
     const calmBox = Object.assign(document.createElement('input'), {
       type: 'checkbox',
@@ -204,8 +204,17 @@ export class SettingsUI {
             msg.textContent = '그대로 두었어요.';
             return stopWaiting();
           }
+          const before = Object.fromEntries(
+            (Object.keys(BIND_LABEL) as BindAction[]).map((a) => [a, keyBinds.label(a)]),
+          );
           const err = keyBinds.set(action, e.code);
-          msg.textContent = err ?? `${BIND_LABEL[action]}: ${keyLabel(e.code)} 키로 바꿨어요.`;
+          // 다른 행동이 쓰던 키면 서로 바뀜 → 그쪽도 알려 줌
+          const swapped = (Object.keys(BIND_LABEL) as BindAction[]).find(
+            (a) => a !== action && keyBinds.label(a) !== before[a],
+          );
+          msg.textContent =
+            err ??
+            `${BIND_LABEL[action]}: ${keyLabel(e.code)} 키로 바꿨어요.${swapped ? ` ${BIND_LABEL[swapped]}는 ${keyBinds.label(swapped)} 키로 바뀌었어요.` : ''}`;
           stopWaiting();
         };
         // 다른 단축키(가방 I·소리 M·창 닫기 Esc …)보다 먼저 받음

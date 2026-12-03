@@ -9,7 +9,7 @@ import {
   type ChestMessage,
   type Slot,
 } from '@mmo/shared';
-import { isTouchDevice } from './touch.ts';
+import { isTouchDevice, keyHint } from './touch.ts';
 import { itemIcon, type InventoryUI } from './inventory.ts';
 import { attachItemTip } from './itemInfo.ts';
 import './board.css';
@@ -77,11 +77,11 @@ export class ChestPanel {
     title.textContent = `${this.label || '보관 상자'} (${used}/${CHEST_SIZE})`;
     const close = document.createElement('button');
     close.type = 'button';
-    close.textContent = '닫기 (E)';
+    close.textContent = keyHint('닫기', 'E');
     close.addEventListener('click', () => this.close());
     head.append(title, close);
 
-    close.textContent = isTouchDevice() ? '닫기' : '닫기 (E)';
+    close.textContent = keyHint('닫기', 'E');
     const hint = document.createElement('div');
     hint.className = 'trade-empty';
     // 휴대폰: 처음 누르면 이름을 보여 주고, 한 번 더 누르면 옮김 (마우스를 올려 이름을 볼 수 없어서)

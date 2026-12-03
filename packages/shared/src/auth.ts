@@ -63,13 +63,15 @@ export interface ApiError {
 export const toMapId = (v: unknown): MapId => (isMapId(v) ? v : 'town');
 
 /** 룸 연결이 끊긴 이유 (Colyseus close code, 4000번대는 앱이 정함) */
+// Colyseus가 4000~4010을 씀 (4001 서버 종료, 4002 오류, 4003 다시 잇기 실패 …) → 게임 것은 41xx
+// (겹쳐서 다시 잇기에 실패했는데 "운영자가 접속을 차단했습니다"가 뜨던 것)
 export const CLOSE_CODE = {
   /** 같은 계정으로 다른 곳에서 접속함 */
-  duplicateLogin: 4001,
+  duplicateLogin: 4101,
   /** 운영자가 접속을 끊음 */
-  kicked: 4002,
+  kicked: 4102,
   /** 접속이 차단됨 */
-  banned: 4003,
+  banned: 4103,
   /** 점검 시작 (예약한 점검 시각이 됨) */
-  maintenance: 4004,
+  maintenance: 4104,
 } as const;

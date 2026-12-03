@@ -5,6 +5,7 @@ import {
   type SmeltMessage,
   GRADE_COLOR,
   gradeOf,
+  giveProblem,
   isOwnedMap,
   type UnshipMessage,
   type DiscardMessage,
@@ -144,6 +145,7 @@ export function createUi(scene: WorldScene) {
       } satisfies MailSendMessage),
     claim: (id) => scene.room?.send(MESSAGE.mailClaim, { req: req(), id }),
     remove: (id) => scene.room?.send(MESSAGE.mailDelete, { id }),
+    giveProblem: () => giveProblem(scene.skills.xp),
   });
   scene.guestbook =
     scene.mapId === 'house'

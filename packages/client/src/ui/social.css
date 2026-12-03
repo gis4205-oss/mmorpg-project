@@ -40,7 +40,7 @@
 .chat-root {
   position: fixed;
   left: calc(12px + var(--sa-l));
-  bottom: calc(110px + var(--sa-b));
+  bottom: calc((110px + var(--sa-b)) / var(--tz, 1));
   z-index: 4;
   width: min(340px, calc(100% - 24px));
   display: flex;
@@ -408,7 +408,7 @@
     grid-template-columns: 1fr;
   }
   .chat-root {
-    bottom: calc(150px + var(--sa-b));
+    bottom: calc((150px + var(--sa-b)) / var(--tz, 1));
   }
 }
 
