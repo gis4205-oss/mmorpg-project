@@ -5,10 +5,11 @@ import {
   PRETTY_PRIZE,
   PRETTY_TOP,
   stampRewards,
+  VISIT_MIN_XP,
   weekKey,
   type PrettyIslandsMessage,
 } from '@mmo/shared';
-import type { Sim } from '../roomTypes.ts';
+import { isLive, type Sim } from '../roomTypes.ts';
 import type { GoldLogEntry } from '../../store.ts';
 import { queueEconomySave } from './collection.ts';
 import { notice } from './guestbook.ts';
@@ -56,13 +57,16 @@ export async function settlePrettyWeek(room: RoomCore, now = Date.now()) {
 /** 손님이 남의 섬(농장·집)에 들어옴: 이번 주 방문 기록 + 처음이면 여행 수첩 도장 */
 export async function recordIslandVisit(room: RoomCore, sim: Sim) {
   if (!room.owner || sim.accountId === room.owner || !room.ownerCharacterId) return;
+  // 갓 만든 캐릭터는 세지 않음 (부캐로 도장·예쁜 섬 1등을 쌓지 못하게)
+  const xp = Object.values(sim.eco.skills).reduce((a, b) => a + b, 0);
+  if (xp < VISIT_MIN_XP) return;
   try {
     const r = await room.ctx.store.recordIslandVisit(
       sim.characterId,
       room.ownerCharacterId,
       weekKey(),
     );
-    if (!r.first) return;
+    if (!r.first || !isLive(room.ctx, sim, sim.client.sessionId)) return;
     // 처음 놀러 온 섬: 여행 수첩 도장, 10·25·50곳이면 골드
     const rewards = stampRewards(r.stamps - 1, r.stamps);
     const logs: GoldLogEntry[] = [];

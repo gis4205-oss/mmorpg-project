@@ -3,6 +3,7 @@
 import { decorMapOf, islandRating, starRewards, starText } from '@mmo/shared';
 import type { GoldLogEntry } from '../../store.ts';
 import type { RoomCore } from '../MapRoom.ts';
+import { isLive } from '../roomTypes.ts';
 import { queueEconomySave } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { sendUpdate } from './safety.ts';
@@ -16,7 +17,9 @@ export function syncIslandStars(room: RoomCore) {
   if (room.state.islandStars !== r.stars) room.state.islandStars = r.stars;
   if (room.state.islandPoints !== r.points) room.state.islandPoints = r.points;
   // 주인이 여기 있으면 별 보상 (처음 오른 별만)
-  const owner = [...room.sims.values()].find((s) => s.accountId === room.owner);
+  const owner = [...room.sims.entries()].find(
+    ([id, s]) => s.accountId === room.owner && isLive(room.ctx, s, id),
+  )?.[1];
   if (!owner) return;
   const best = owner.eco.islandStars ?? 0;
   if (r.stars <= best) return;

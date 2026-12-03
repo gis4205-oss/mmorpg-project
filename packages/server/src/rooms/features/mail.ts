@@ -24,7 +24,7 @@ import {
   removeAt,
 } from '@mmo/shared';
 import type { EconomySave, GoldLogEntry } from '../../store.ts';
-import { type Sim, isQty, isReq } from '../roomTypes.ts';
+import { type Sim, isLive, isQty, isReq } from '../roomTypes.ts';
 import { notice } from './guestbook.ts';
 import { sendUpdate } from './safety.ts';
 import type { RoomCore } from '../MapRoom.ts';
@@ -110,7 +110,7 @@ export async function handleMailSend(room: RoomCore, client: Client, msg: unknow
   if (inbox.total >= MAIL_INBOX_MAX)
     return notice(room, client, `${to.name}님의 우편함이 가득 찼어요.`, 'error');
   // 기다리는 동안 나갔거나 가방·골드가 바뀌었을 수 있으니 지금 값으로 다시 확인
-  if (!room.sims.has(client.sessionId)) return;
+  if (!isLive(room.ctx, room.sims.get(client.sessionId), client.sessionId)) return;
   const cost = mailCost(gold);
   if (sim.eco.gold < cost)
     return notice(room, client, `골드가 모자라요. (우표 포함 ${cost}G 필요)`, 'error');
@@ -203,7 +203,7 @@ export async function handleMailClaim(room: RoomCore, client: Client, msg: unkno
     const mail = await room.ctx.store.getMail(id, sim.characterId);
     if (!mail || mail.claimedAt || !hasAttachment(mail))
       return notice(room, client, '받을 것이 없는 편지예요.', 'error');
-    if (!room.sims.has(client.sessionId)) return;
+    if (!isLive(room.ctx, room.sims.get(client.sessionId), client.sessionId)) return;
     const before = sim.eco.inventory;
     if (mail.itemId && mail.quantity > 0) {
       const r = addItem(before, mail.itemId, mail.quantity);
@@ -234,7 +234,8 @@ export async function handleMailClaim(room: RoomCore, client: Client, msg: unkno
       const prev = sim.eco.inventory;
       if (mail.itemId && mail.quantity > 0)
         sim.eco.inventory = removeItem(sim.eco.inventory, mail.itemId, mail.quantity).inventory;
-      sim.eco.gold -= mail.gold;
+      // 그 사이 써 버렸어도 골드가 0 아래로 내려가지 않게
+      sim.eco.gold = Math.max(0, sim.eco.gold - mail.gold);
       sim.ecoDirty = true;
       if (withDecor) sim.decorDirty = true;
       sendUpdate(room, sim, {

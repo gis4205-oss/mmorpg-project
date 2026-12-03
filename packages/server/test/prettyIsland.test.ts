@@ -6,6 +6,7 @@ import {
   PRETTY_PRIZE,
   stampRewards,
   tileCenter,
+  VISIT_MIN_XP,
   weekKey,
   weekStart,
   type PrettyIslandsMessage,
@@ -54,6 +55,14 @@ describe('예쁜 섬 (서버)', () => {
     return { room, notices, pretty: () => pretty as PrettyIslandsMessage | null };
   }
   const farm = () => ({ map: 'farm', ...tileCenter({ tileX: 9, tileY: 9 }) });
+  /** 손님으로 세려면 숙련도 XP가 조금 있어야 함 (VISIT_MIN_XP) */
+  async function skilled(u: User, gold?: number) {
+    const eco = await t.store.loadEconomy(u.character.id);
+    eco.inventoryReady = true;
+    eco.skills = { ...eco.skills, farming: VISIT_MIN_XP };
+    if (gold !== undefined) eco.gold = gold;
+    await t.store.saveEconomy(u.character.id, eco, []);
+  }
 
   // 정산은 이 주에 누가 처음 들어올 때 한 번 → 다른 테스트보다 먼저
   it('지난주 1등에게 편지로 골드, 한 번만', async () => {
@@ -81,6 +90,7 @@ describe('예쁜 섬 (서버)', () => {
   it('친구가 내 섬에 오면 이번 주 순위에 오르고, 손님 도장이 하나', async () => {
     const owner = await t.makeUser(`pr${++n}`);
     const guest = await t.makeUser(`pr${++n}`, farm());
+    await skilled(guest);
     await t.store.addFriend(owner.character.id, guest.character.id);
     const o = await join(owner, 'town');
     const visit = await join(guest, 'farm', { owner: owner.account.id });
@@ -105,10 +115,7 @@ describe('예쁜 섬 (서버)', () => {
 
   it('도장 10곳째면 500G', async () => {
     const guest = await t.makeUser(`pr${++n}`, farm());
-    const eco = await t.store.loadEconomy(guest.character.id);
-    eco.inventoryReady = true;
-    eco.gold = 0;
-    await t.store.saveEconomy(guest.character.id, eco, []);
+    await skilled(guest, 0);
     for (let i = 0; i < 9; i++) {
       const o = await t.makeUser(`pr${++n}`);
       await t.store.recordIslandVisit(guest.character.id, o.character.id, weekKey());
@@ -123,5 +130,16 @@ describe('예쁜 섬 (서버)', () => {
     await vi.waitFor(async () =>
       expect((await t.store.loadEconomy(guest.character.id)).gold).toBe(500),
     );
+  });
+
+  it('갓 만든 캐릭터(숙련도 XP가 적음)는 방문으로 세지 않음', async () => {
+    const owner = await t.makeUser(`pr${++n}`);
+    const alt = await t.makeUser(`pr${++n}`, farm());
+    await t.store.addFriend(owner.character.id, alt.character.id);
+    const visit = await join(alt, 'farm', { owner: owner.account.id });
+    await new Promise((r) => setTimeout(r, 400));
+    expect(visit.notices.some((x) => x.includes('여행 수첩'))).toBe(false);
+    await visit.room.leave();
+    expect(await t.store.countStamps(alt.character.id)).toBe(0);
   });
 });

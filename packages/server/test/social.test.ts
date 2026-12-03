@@ -364,6 +364,26 @@ describe('소셜: 채팅·친구·농장 방문·거래·선물', () => {
     expect(countItem((await savedEconomy(b.user)).inventory, 'potato')).toBe(0);
   });
 
+  it('상대가 다른 곳에서 새로 접속하는 중이면 확인해도 교환되지 않음 (복제 방지)', async () => {
+    const { a, b } = await openTrade([['potato', 5]], 100, [], 50);
+    await send(a, MESSAGE.tradeOffer, { items: [{ itemId: 'potato', quantity: 5 }], gold: 0 });
+    await send(b, MESSAGE.tradeOffer, { items: [], gold: 50 });
+    await send(b, MESSAGE.tradeConfirm);
+    // B의 새 접속이 막 등록됨 (이전 접속은 아직 룸에 있지만 살아 있는 접속이 아님)
+    await t.sessions.claim(b.user.account.id, {
+      sessionId: 'new-window',
+      save: async () => {},
+      kick: () => {},
+    });
+    await send(a, MESSAGE.tradeConfirm);
+    expect(a.closed.at(-1)).toMatchObject({ done: false });
+    expect(countItem(a.slots, 'potato')).toBe(5);
+    expect(a.gold).toBe(100);
+    t.sessions.release(b.user.account.id, 'new-window');
+    await a.room.leave();
+    await b.room.leave();
+  });
+
   it('거래 중 아이템을 다른 칸으로 옮겨도 복사되지 않음', async () => {
     const { a, b } = await openTrade([['potato', 10]], 0, [], 0);
     await send(a, MESSAGE.tradeOffer, { items: [{ itemId: 'potato', quantity: 10 }], gold: 0 });

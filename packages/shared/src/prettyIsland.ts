@@ -6,6 +6,11 @@ export const PRETTY_TOP = 5;
 export const PRETTY_PRIZE = 1000;
 /** 도장 n곳을 모으면 받는 골드 */
 export const STAMP_REWARDS: Readonly<Record<number, number>> = { 10: 500, 25: 1500, 50: 4000 };
+/**
+ * 방문으로 세는 손님의 숙련도 XP 합 (갓 만든 부캐로 도장·예쁜 섬 1등을 쉽게 쌓지 못하게).
+ * 이보다 적으면 방문 기록·도장이 없음
+ */
+export const VISIT_MIN_XP = 100;
 
 export interface PrettyIslandRow {
   name: string;
