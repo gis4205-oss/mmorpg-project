@@ -3,6 +3,7 @@
 import { isTouchDevice } from './touch.ts';
 import './help.css';
 import { registerPanel } from './panelStack.ts';
+import { PC_KEYS, keyLines } from './keyGuide.ts';
 
 const SEEN_KEY = 'mmo.help.seen';
 
@@ -34,10 +35,8 @@ function sections(touch: boolean): Section[] {
             '가방: 칸을 누르고 옮길 칸을 누르면 옮겨요 · 가로로 돌렸을 때 작으면 "전체 화면" 단추',
           ]
         : [
-            '방향키·WASD 걷기 · 1~0 도구 고르기 · Space 쓰기·줍기·먹이 주기 · E 말 걸기·열기',
-            'I 가방 · K 숙련도 · O 옷장 · B 도감 · F 친구 · H 도움말 · M 소리 · F8 의견 보내기 · Esc 맨 위 창 닫기',
-            '내 집·농장에서 R 가구 돌리기 · Q 꾸미기 밀기',
-            'Enter 채팅 · /w 이름 귓속말 · /도움 채팅 도움말',
+            ...keyLines(PC_KEYS),
+            '설정 창(오른쪽 아래 "설정")에서 소리·글자 크기·움직임 줄이기와 키 안내',
           ],
     },
     {

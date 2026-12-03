@@ -518,7 +518,7 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 
 <!-- 메시지 표 끝 -->
 
-프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 56, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
+프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 57, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
 
 ---
 

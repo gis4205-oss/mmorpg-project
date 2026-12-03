@@ -7,7 +7,7 @@ import { SocialUI } from './ui/social.ts';
 // 공통 UI 모양(색 토큰·도트 폰트·테두리)
 import { loadPixelFont } from './ui/theme.ts';
 import { audio } from './audio/engine.ts';
-import { SoundUI } from './ui/sound.ts';
+import { SettingsUI } from './ui/settings.ts';
 import { helpPanel } from './ui/help.ts';
 import { installFullscreenButton } from './ui/fullscreen.ts';
 import { PasswordPanel } from './ui/password.ts';
@@ -32,7 +32,7 @@ const social = new SocialUI();
 
 // 소리: 첫 클릭·키 입력 때 켜짐. 설정 창(소리 버튼, M = 끄기)
 audio.install();
-new SoundUI(() => passwordPanel.open());
+new SettingsUI(() => passwordPanel.open());
 const passwordPanel = new PasswordPanel(session);
 // 도움말 (H, 처음 접속한 기기에서는 저절로 한 번)
 helpPanel().showOnce();

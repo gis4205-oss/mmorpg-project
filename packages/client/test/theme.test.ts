@@ -17,7 +17,16 @@ describe('UI 테마', () => {
   });
 
   it('다른 UI CSS는 팔레트 색을 hex로 다시 쓰지 않음 (토큰을 씀)', () => {
-    const files = ['auth', 'board', 'feedback', 'fishing', 'inventory', 'social', 'sound', 'touch'];
+    const files = [
+      'auth',
+      'board',
+      'feedback',
+      'fishing',
+      'inventory',
+      'settings',
+      'social',
+      'touch',
+    ];
     const palette = new Set(Object.values(UI as Record<string, string>));
     for (const f of files) {
       const text = readFileSync(new URL(`../src/ui/${f}.css`, import.meta.url), 'utf8');

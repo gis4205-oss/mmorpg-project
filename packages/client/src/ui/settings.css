@@ -1,4 +1,4 @@
-/* 소리 설정 (버튼은 의견 보내기 버튼 왼쪽) — 공통 모양은 theme.css */
+/* 설정 창 (버튼은 의견 보내기 버튼 왼쪽) — 공통 모양은 theme.css */
 .sound-open,
 .sound-panel {
   font-family: var(--ui-font);
@@ -101,4 +101,40 @@ body.touch .sound-open {
 body.touch .sound-panel {
   top: calc(166px + var(--sa-t));
   bottom: auto;
+}
+
+/* 섹션 제목 (소리·화면·키 안내·계정) */
+.sound-panel .trade-section {
+  margin-top: 4px;
+  border-bottom: 2px solid var(--muted);
+}
+
+.sound-panel {
+  max-height: calc(100dvh - 160px - var(--sa-t) - var(--sa-b));
+  overflow-y: auto;
+}
+
+.settings-keys summary {
+  cursor: pointer;
+}
+
+.settings-keys dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 10px;
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+
+.settings-keys dt {
+  font-family: var(--pixel-font);
+  font-weight: 700;
+}
+
+.settings-keys dd {
+  margin: 0;
+}
+
+.sound-panel button.sound-close:not(:last-child) {
+  align-self: flex-start;
 }
