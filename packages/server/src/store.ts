@@ -187,6 +187,8 @@ export interface Economy {
   requests?: RequestProgress;
   /** 주민 친밀도 (residents.ts). 없으면 저장하지 않음 */
   residents?: ResidentBonds;
+  /** 섬 별점 최고 (islandRating.ts). 없으면 저장하지 않음 */
+  islandStars?: number;
   /** 화로에 넣은 것 (smelting.ts). 없으면 저장하지 않음 */
   smelting?: SmeltJob[];
   /** 집 고치기 (houseStyle.ts). 없으면 저장하지 않음 */

@@ -1,0 +1,48 @@
+// MapRoom 기능: 섬 별점 (islandRating.ts, docs/GAME_DATA.md 27장) — 내 농장 룸에서 1초마다 점수를 매겨 상태에 싣고,
+// 주인이 처음으로 별이 오르면 골드 보상 (최고 별 eco.islandStars는 내려가지 않음)
+import { decorMapOf, islandRating, starRewards, starText } from '@mmo/shared';
+import type { GoldLogEntry } from '../../store.ts';
+import type { RoomCore } from '../MapRoom.ts';
+import { queueEconomySave } from './collection.ts';
+import { notice } from './guestbook.ts';
+import { sendUpdate } from './safety.ts';
+
+export function syncIslandStars(room: RoomCore) {
+  if (room.mapId !== 'farm' || !room.owner) return;
+  const decor = [...room.decor.values()].filter((d) => decorMapOf(d) === 'farm');
+  let crops = 0;
+  for (const t of room.farm.values()) if (t.crop && !t.withered) crops++;
+  const r = islandRating(decor, crops);
+  if (room.state.islandStars !== r.stars) room.state.islandStars = r.stars;
+  if (room.state.islandPoints !== r.points) room.state.islandPoints = r.points;
+  // 주인이 여기 있으면 별 보상 (처음 오른 별만)
+  const owner = [...room.sims.values()].find((s) => s.accountId === room.owner);
+  if (!owner) return;
+  const best = owner.eco.islandStars ?? 0;
+  if (r.stars <= best) return;
+  const rewards = starRewards(best, r.stars);
+  owner.eco.islandStars = r.stars;
+  const logs: GoldLogEntry[] = [];
+  for (const w of rewards) {
+    owner.eco.gold += w.gold;
+    logs.push({
+      reason: 'island',
+      delta: w.gold,
+      balance: owner.eco.gold,
+      detail: `stars:${w.stars}`,
+    });
+  }
+  void queueEconomySave(room, owner, logs);
+  if (logs.length) sendUpdate(room, owner, { gold: true });
+  const open = room.ctx.openIslands.get(owner.accountId);
+  if (open) open.stars = r.stars;
+  // 별 1개(처음)는 조용히 기록만
+  const gold = rewards.reduce((a, w) => a + w.gold, 0);
+  if (gold > 0)
+    notice(
+      room,
+      owner.client,
+      `✦ 섬 별점이 ${starText(r.stars)}(으)로 올랐어요! 보상 ${gold.toLocaleString('ko-KR')}G`,
+      'town',
+    );
+}

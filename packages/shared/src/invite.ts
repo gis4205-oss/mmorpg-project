@@ -77,6 +77,8 @@ export interface OpenIslandInfo {
   /** 섬 주인이 지금 접속 중 (아니면 구경만) */
   online: boolean;
   openedAt: number;
+  /** 섬 별점 (최고, islandRating.ts) */
+  stars: number;
 }
 
 /** S→C: 섬 구경 목록 + 내 섬이 공개 중인지 */

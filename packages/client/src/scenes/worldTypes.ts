@@ -107,7 +107,9 @@ export interface StateCallbacks {
       | 'island'
       | 'ownerAway'
       | 'goldenWarp'
-      | 'goldenUntil',
+      | 'goldenUntil'
+      | 'islandStars'
+      | 'islandPoints',
     cb: () => void,
     immediate?: boolean,
   ): () => void;

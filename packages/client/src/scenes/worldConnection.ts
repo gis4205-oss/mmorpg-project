@@ -5,6 +5,9 @@ import {
   type SmeltingMessage,
   isMapId,
   isOwnedMap,
+  MAP_NAMES,
+  STAR_THRESHOLDS,
+  starText,
   type BreakfastMessage,
   MESSAGE,
   PROTOCOL_VERSION,
@@ -187,16 +190,37 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
     if (s) audio.play(s);
     if (n.kind === 'social' || n.kind === 'town') scene.social.chat.system(n.text);
   });
-  // 친구 농장이면 "OO의 농장", 주인이 접속하지 않았으면 "· 구경만"
+  // 친구 농장이면 "OO의 농장", 주인이 접속하지 않았으면 "· 구경만", 농장이면 섬 별점 "★★★☆☆"
   const ownerLabel = () => {
-    const st = room.state as { ownerName?: string; ownerAway?: boolean };
+    const st = room.state as {
+      ownerName?: string;
+      ownerAway?: boolean;
+      islandStars?: number;
+      islandPoints?: number;
+    };
+    const stars = scene.mapId === 'farm' && st.islandStars ? ` · ${starText(st.islandStars)}` : '';
     if (isOwnedMap(scene.mapId) && scene.owner && st.ownerName) {
-      const place = `${st.ownerName}의 ${scene.mapId === 'house' ? '집' : '농장'}`;
+      const place = `${st.ownerName}의 ${scene.mapId === 'house' ? '집' : '농장'}${stars}`;
       scene.registry.set('mapLabel', st.ownerAway ? `${place} · 주인 없음(구경만)` : place);
+    } else if (scene.mapId === 'farm') {
+      scene.registry.set('mapLabel', `${MAP_NAMES.farm}${stars}`);
+      // 내 섬: HUD에 점수·다음 별까지
+      scene.registry.set(
+        'islandStars',
+        st.islandStars
+          ? {
+              stars: st.islandStars,
+              points: st.islandPoints ?? 0,
+              next: STAR_THRESHOLDS[st.islandStars] ?? null,
+            }
+          : null,
+      );
     }
   };
   $.listen('ownerName', ownerLabel, true);
   $.listen('ownerAway', ownerLabel, true);
+  $.listen('islandStars', ownerLabel, true);
+  $.listen('islandPoints', ownerLabel, true);
   // 황금섬: 내 섬의 워프 / 황금섬에서 남은 시간 (HUD)
   $.listen(
     'goldenWarp',

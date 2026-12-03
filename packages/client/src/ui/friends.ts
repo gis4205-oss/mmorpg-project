@@ -10,6 +10,7 @@ import {
   type InvitesMessage,
   type OpenIslandsMessage,
   islandLayout,
+  starText,
 } from '@mmo/shared';
 import { registerPanel } from './panelStack.ts';
 
@@ -247,7 +248,7 @@ export class FriendsUI {
       row.dataset.online = String(o.online);
       const name = document.createElement('div');
       name.className = 'friend-name';
-      name.textContent = `${o.name}님의 ${islandLayout(o.island).name}`;
+      name.textContent = `${o.name}님의 ${islandLayout(o.island).name} ${starText(o.stars)}`;
       const sub = document.createElement('div');
       sub.className = 'friend-sub';
       sub.textContent = `${o.online ? '주인 접속 중' : '주인 없음 · 구경만'} · ${ago(o.openedAt)} 공개`;

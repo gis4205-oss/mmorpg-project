@@ -1,0 +1,62 @@
+// 섬 별점 (docs/GAME_DATA.md 27장): 내 농장에 놓은 꾸미기·밭으로 점수를 매겨 별 1~5개.
+// 처음으로 별이 오르면 골드 보상 (내려가도 받은 보상은 그대로, 최고 별은 저장)
+import type { DecorKind } from './decor.ts';
+
+/** 꾸미기 하나의 점수 (없는 것은 DECOR_POINT_DEFAULT, 보관 상자는 0) */
+export const DECOR_POINTS: Partial<Record<DecorKind, number>> = {
+  fence: 1,
+  stone_path: 1,
+  flower_pot: 4,
+  chest: 0,
+  lantern: 6,
+  bench: 6,
+  scarecrow: 6,
+};
+export const DECOR_POINT_DEFAULT = 3;
+/** 점수가 있는 꾸미기 종류마다 덤 */
+export const VARIETY_POINTS = 4;
+/** 작물 3칸에 1점, 최대 */
+export const CROP_POINTS_MAX = 30;
+/** 별 n개가 되는 점수 (index = 별 - 1) */
+export const STAR_THRESHOLDS = [0, 25, 70, 150, 280] as const;
+/** 처음으로 별 n개가 되면 받는 골드 */
+export const STAR_REWARDS: Readonly<Record<number, number>> = { 2: 300, 3: 800, 4: 1500, 5: 3000 };
+
+export interface IslandRating {
+  points: number;
+  stars: number;
+  /** 다음 별까지 남은 점수 (별 5개면 0) */
+  toNext: number;
+}
+
+export function islandRating(decor: readonly { kind: string }[], crops: number): IslandRating {
+  let points = 0;
+  const kinds = new Set<string>();
+  for (const d of decor) {
+    const p = DECOR_POINTS[d.kind as DecorKind] ?? DECOR_POINT_DEFAULT;
+    points += p;
+    if (p > 0) kinds.add(d.kind);
+  }
+  points += kinds.size * VARIETY_POINTS;
+  points += Math.min(CROP_POINTS_MAX, Math.floor(Math.max(0, crops) / 3));
+  let stars = 1;
+  for (let s = STAR_THRESHOLDS.length; s >= 1; s--)
+    if (points >= STAR_THRESHOLDS[s - 1]!) {
+      stars = s;
+      break;
+    }
+  const next = STAR_THRESHOLDS[stars];
+  return { points, stars, toNext: next === undefined ? 0 : next - points };
+}
+
+/** 최고 별 before → 지금 별 after가 되면서 새로 받는 골드 */
+export function starRewards(before: number, after: number): { stars: number; gold: number }[] {
+  const out: { stars: number; gold: number }[] = [];
+  for (let s = Math.max(before, 1) + 1; s <= after; s++)
+    if (STAR_REWARDS[s]) out.push({ stars: s, gold: STAR_REWARDS[s]! });
+  return out;
+}
+
+/** "★★★☆☆" */
+export const starText = (stars: number) =>
+  '★'.repeat(Math.max(0, Math.min(5, stars))) + '☆'.repeat(5 - Math.max(0, Math.min(5, stars)));

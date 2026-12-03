@@ -83,6 +83,8 @@ model Character {
   outfit         String?
   /// 집 고치기: { owned: 산 벽지·바닥 id, wall, floor } (packages/shared/src/houseStyle.ts)
   house          Json?
+  /// 섬 별점 최고 (islandRating.ts, 별 보상을 두 번 받지 않게)
+  islandStars    Int                 @default(0)
   /// 내 농장 섬 (packages/shared/src/island.ts 시드, classic = 처음 농장 farm.json)
   island         String              @default("classic")
   /// 저장 데이터 버전 (packages/shared/src/saveData.ts SAVE_VERSION). 불러올 때 옛 버전·옛 아이템 id를 올림

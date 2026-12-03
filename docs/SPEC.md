@@ -317,6 +317,7 @@ ServerState (key, value(Json))                   ← 서버 전체 값 (운영�
 CharacterSnapshot (id, characterId, kind, takenBy, note, gold, items, data(Json)) ← 운영자 되돌리기용 스냅샷
 Character.island                                  ← 내 농장 섬 시드 (shared island.ts, classic = 처음 농장 farm.json). 새 캐릭터는 만들 때 POST /api/character { island } 로 고름
 Invitation  (fromId, toId, createdAt, expiresAt)       ← 섬 초대장 (invite.ts). 한 사람에게 한 장, 쓰면 지움
+Character.islandStars                             ← 섬 별점 최고 (islandRating.ts, 별 보상을 두 번 받지 않게)
 ```
 
 - 아이템·작물·레시피 같은 **정적 데이터는 DB가 아닌 `shared/` 패키지의 JSON/TS 파일**로 관리 (버전 관리 쉬움).
@@ -513,7 +514,7 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 
 <!-- 메시지 표 끝 -->
 
-프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 53, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
+프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 54, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
 
 ---
 
