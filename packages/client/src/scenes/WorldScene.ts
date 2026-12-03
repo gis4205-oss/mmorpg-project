@@ -59,6 +59,7 @@ import {
 } from '@mmo/shared';
 import { ensureOutfit, idle, lookCode, walkKey } from '../art/outfitSprites.ts';
 import { joinMap, type MapConnection, type NetStatus } from '../network.ts';
+import { showIslandTipOnce } from '../ui/islandTip.ts';
 import { logout } from '../ui/auth.ts';
 import { FarmView } from '../world/farmView.ts';
 import { InventoryUI } from '../ui/inventory.ts';
@@ -511,6 +512,8 @@ export class WorldScene extends Phaser.Scene {
     this.registry.set('goldenUntil', 0);
     this.registry.set('goldenWarpUntil', 0);
     this.registry.set('islandStars', null);
+    // 처음 내 섬에 들어오면 (이 기기에서 한 번) 섬에서 할 수 있는 것 짧게
+    if (data.map === 'farm' && !this.owner) showIslandTipOnce(this.game);
     this.setNet({ state: 'connecting', players: 0 });
     joinMap(this.session, data.map, data.from, this.owner).then(
       (conn) => this.attach(conn, generation),
