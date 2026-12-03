@@ -507,10 +507,13 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 | C→S  | `golden`       | 내 섬의 황금 워프를 밟음 / 황금섬 선착장에서 돌아가기 (GoldenMessage, golden.ts) |
 | C→S  | `islandMove`   | 잡화점에서 섬 이사 (IslandMoveMessage, island.ts). 결과는 notice + islandMoved   |
 | S→C  | `islandMoved`  | 섬 이사 끝 ({ island: 새 시드 })                                                 |
+| C→S  | `islandOpen`   | 오늘 내 섬 공개 켜기·끄기 (IslandOpenMessage, invite.ts) → S→C openIslands       |
+| C↔S  | `openIslands`  | C→S 섬 구경 목록 요청(내용 없음), S→C OpenIslandsMessage                         |
+| C→S  | `islandVisit`  | 공개한 섬으로 놀러 가기 (InviteTargetMessage, 섬 주인) → S→C inviteGo            |
 
 <!-- 메시지 표 끝 -->
 
-프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 52, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
+프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 53, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
 
 ---
 

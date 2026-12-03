@@ -33,7 +33,7 @@ import type { FarmEvents } from '../farms.ts';
 import type { ScheduleBoard } from '../schedule.ts';
 import type { CharacterRecord, Economy, ContributionSave, GoldLogEntry, Store } from '../store.ts';
 import type { WorldClock } from '../worldClock.ts';
-import type { IslandVisits } from '../visits.ts';
+import type { IslandVisits, OpenIslands } from '../visits.ts';
 import type { GoldenBoard } from '../golden.ts';
 
 export interface ServerContext {
@@ -67,6 +67,8 @@ export interface ServerContext {
   guestNote: GuestNoteLimiter;
   /** 섬 초대장 출입증·내보낸 손님 */
   visits: IslandVisits;
+  /** 오늘 공개한 섬 (섬 구경) */
+  openIslands: OpenIslands;
   /** 황금섬 워프·머무는 시간 */
   golden: GoldenBoard;
   /** 운영자 도구: 접속 중인 사람에게 할 일을 받는 곳 */

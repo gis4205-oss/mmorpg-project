@@ -23,6 +23,7 @@ import {
   type TradeStateMessage,
   type InviteGoMessage,
   type InvitesMessage,
+  type OpenIslandsMessage,
 } from '@mmo/shared';
 import { ChatUI } from './chat.ts';
 import { ExchangeUI } from './exchange.ts';
@@ -84,6 +85,9 @@ export class SocialUI {
       invite: (name) => this.send(MESSAGE.inviteSend, { name }),
       cancelInvite: (characterId) => this.send(MESSAGE.inviteCancel, { characterId }),
       useInvite: (inv) => this.send(MESSAGE.inviteUse, { characterId: inv.characterId }),
+      openIslands: () => this.send(MESSAGE.openIslands),
+      setOpen: (open) => this.send(MESSAGE.islandOpen, { open }),
+      visitOpen: (characterId) => this.send(MESSAGE.islandVisit, { characterId }),
     });
     this.exchange = new ExchangeUI({
       offer: (o: TradeOffer) => this.send(MESSAGE.tradeOffer, o),
@@ -111,6 +115,7 @@ export class SocialUI {
     );
     room.onMessage(MESSAGE.blocks, (m: BlocksMessage) => this.friends.setBlocks(m.blocked));
     room.onMessage(MESSAGE.invites, (m: InvitesMessage) => this.friends.setInvites(m));
+    room.onMessage(MESSAGE.openIslands, (m: OpenIslandsMessage) => this.friends.setOpenIslands(m));
     room.onMessage(MESSAGE.inviteGo, (m: InviteGoMessage) => {
       this.friends.close();
       host.flyTo(m);

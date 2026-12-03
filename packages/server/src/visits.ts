@@ -37,3 +37,45 @@ export class IslandVisits {
     return false;
   }
 }
+
+export interface OpenIsland {
+  accountId: string;
+  characterId: string;
+  name: string;
+  island: string;
+  openedAt: number;
+  until: number;
+}
+
+/** 오늘 공개한 섬 (서버 메모리, 오늘 KST가 끝나면 저절로 빠짐) */
+export class OpenIslands {
+  private open = new Map<string, OpenIsland>();
+
+  set(o: OpenIsland) {
+    this.open.set(o.accountId, o);
+  }
+
+  close(accountId: string) {
+    this.open.delete(accountId);
+  }
+
+  get(accountId: string, now = Date.now()): OpenIsland | undefined {
+    const o = this.open.get(accountId);
+    if (o && o.until <= now) {
+      this.open.delete(accountId);
+      return undefined;
+    }
+    return o;
+  }
+
+  byCharacter(characterId: string, now = Date.now()): OpenIsland | undefined {
+    for (const o of this.list(now)) if (o.characterId === characterId) return o;
+    return undefined;
+  }
+
+  /** 최근에 연 것부터 */
+  list(now = Date.now()): OpenIsland[] {
+    for (const [k, o] of this.open) if (o.until <= now) this.open.delete(k);
+    return [...this.open.values()].sort((a, b) => b.openedAt - a.openedAt);
+  }
+}

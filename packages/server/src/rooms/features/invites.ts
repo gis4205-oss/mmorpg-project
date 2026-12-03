@@ -1,6 +1,11 @@
 // MapRoom 기능: 섬 초대장·내보내기·주인 없으면 구경만 (invite.ts, docs/ISLAND_DESIGN.md 6장)
 import { type Client } from 'colyseus';
 import {
+  CLASSIC_ISLAND,
+  OPEN_ISLANDS_MAX,
+  kstDayEnd,
+  type IslandOpenMessage,
+  type OpenIslandsMessage,
   INVITES_SENT_MAX,
   INVITE_TTL_MS,
   LOOK_ONLY_TEXT,
@@ -205,4 +210,88 @@ export async function handleVisitorKick(room: RoomCore, client: Client, msg: unk
   );
   guest.client.send(MESSAGE.adminMove, { map: 'town' } satisfies AdminMoveMessage);
   notice(room, client, `${guest.name}님을 내보냈어요. 오늘은 다시 올 수 없어요.`, 'social');
+}
+
+// ── 섬 구경 공개 ─────────────────────────────────────
+
+function openIslandsOf(room: RoomCore, accountId: string): OpenIslandsMessage {
+  const { openIslands, social } = room.ctx;
+  return {
+    islands: openIslands
+      .list()
+      .filter((o) => o.accountId !== accountId)
+      .slice(0, OPEN_ISLANDS_MAX)
+      .map((o) => ({
+        characterId: o.characterId,
+        name: o.name,
+        island: o.island,
+        online: !!social.online(o.characterId),
+        openedAt: o.openedAt,
+      })),
+    mine: !!openIslands.get(accountId),
+  };
+}
+
+export function handleOpenIslands(room: RoomCore, client: Client) {
+  const sim = room.sims.get(client.sessionId);
+  if (sim) client.send(MESSAGE.openIslands, openIslandsOf(room, sim.accountId));
+}
+
+/** 오늘 내 섬 공개 켜기·끄기 */
+export async function handleIslandOpen(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  const open = (msg as Partial<IslandOpenMessage> | null)?.open;
+  if (!sim || typeof open !== 'boolean') return;
+  const { openIslands, store } = room.ctx;
+  if (!open) {
+    openIslands.close(sim.accountId);
+    notice(room, client, '내 섬 공개를 그만했어요.', 'social');
+  } else {
+    const c = await store.findCharacterByAccount(sim.accountId);
+    if (!c) return;
+    const now = Date.now();
+    openIslands.set({
+      accountId: sim.accountId,
+      characterId: sim.characterId,
+      name: sim.name,
+      island: c.island ?? CLASSIC_ISLAND,
+      openedAt: now,
+      until: kstDayEnd(now),
+    });
+    notice(
+      room,
+      client,
+      '오늘 내 섬을 공개했어요. 친구 창 "섬 구경"에서 누구나 놀러 올 수 있어요 (내가 접속하지 않으면 구경만).',
+      'social',
+    );
+  }
+  client.send(MESSAGE.openIslands, openIslandsOf(room, sim.accountId));
+}
+
+/** 공개한 섬으로 놀러 가기: 확인되면 출입증을 주고 inviteGo (초대장과 같은 비행기) */
+export async function handleIslandVisit(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  const to = (msg as Partial<InviteTargetMessage> | null)?.characterId;
+  if (!sim || typeof to !== 'string') return;
+  const { openIslands, social, visits } = room.ctx;
+  const o = openIslands.byCharacter(to);
+  if (!o) {
+    notice(room, client, '이 섬은 지금 공개 중이 아니에요.', 'error');
+    return void client.send(MESSAGE.openIslands, openIslandsOf(room, sim.accountId));
+  }
+  if (o.accountId === sim.accountId) return notice(room, client, '내 섬이에요.', 'error');
+  if (
+    (await social.blocksAsync(o.characterId, sim.characterId)) ||
+    (await social.blocksAsync(sim.characterId, o.characterId))
+  )
+    return notice(room, client, '이 섬에는 갈 수 없어요.', 'error');
+  if (visits.kicked(sim.accountId, o.accountId))
+    return notice(room, client, '오늘은 이 섬에 다시 갈 수 없어요.', 'error');
+  visits.grant(sim.accountId, o.accountId);
+  client.send(MESSAGE.inviteGo, {
+    owner: o.accountId,
+    ownerName: o.name,
+    island: o.island,
+  } satisfies InviteGoMessage);
+  social.notice(o.characterId, `${sim.name}님이 내 섬을 구경하러 날아오고 있어요!`);
 }
