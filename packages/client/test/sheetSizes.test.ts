@@ -48,7 +48,10 @@ describe('그림판 크기', () => {
         ...Object.values(k.seasonFrames ?? {}),
         ...(k.emptyFrame !== undefined ? [k.emptyFrame] : []),
       ]),
-      ...Object.values(FRUIT_TREES).map((t) => t!.grownFrame),
+      ...Object.values(FRUIT_TREES).flatMap((t) => [
+        t!.grownFrame,
+        ...(t!.blossomFrame !== undefined ? [t!.blossomFrame] : []),
+      ]),
       // worldUi·worldOverlays가 직접 쓰는 번호
       ...[
         ...src('scenes/worldUi.ts').matchAll(/'nodes',[^)]*?(\d+)\s*:\s*(\d+)/g),

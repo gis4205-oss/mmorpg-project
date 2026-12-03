@@ -453,6 +453,14 @@ export function shakeTree(
     const when = Object.keys(FRUIT_TREES[d.kind]?.fruit ?? {})
       .map((x) => SEASON_NAMES[x as keyof typeof SEASON_NAMES])
       .join('·');
+    // 봄에 꽃이 피는 나무: 꽃 구경
+    if (season === 'spring' && FRUIT_TREES[d.kind]?.blossomFrame !== undefined)
+      return notice(
+        room,
+        client,
+        `${itemById(d.kind)?.name.replace(' 묘목', '') ?? '나무'}에 꽃이 활짝 피었어요! ${when}에 열매가 열려요.`,
+        'info',
+      );
     return notice(room, client, `이 나무는 ${when}에 열매가 열려요. 지금은 쉬는 중이에요.`, 'info');
   }
   const added = addItem(sim.eco.inventory, fruit.itemId, fruit.quantity);

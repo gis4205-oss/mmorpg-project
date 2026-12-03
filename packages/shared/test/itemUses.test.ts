@@ -1,6 +1,6 @@
 // 가방 설명 카드: 아이템을 어디에 쓰는지 (itemUses.ts)
 import { describe, expect, it } from 'vitest';
-import { ITEMS, itemUses, treeFruitToday } from '../src/index.ts';
+import { ITEMS, grownTreeFrame, itemUses, treeFruitToday } from '../src/index.ts';
 
 describe('itemUses', () => {
   it('종류마다 쓰는 곳이 나옴', () => {
@@ -56,5 +56,14 @@ describe('날씨에 따른 열매', () => {
       bonus: 'wind',
     });
     expect(treeFruitToday('peach_tree', 'winter', 'wind', 'rain')).toBeNull();
+  });
+});
+
+describe('봄 꽃', () => {
+  it('봄에 열매가 안 열리는 사과·밤나무는 봄에 꽃 그림, 다른 계절·복숭아는 그대로', () => {
+    expect(grownTreeFrame('apple_tree', 'spring')).toBe(31);
+    expect(grownTreeFrame('chestnut_tree', 'spring')).toBe(32);
+    expect(grownTreeFrame('apple_tree', 'summer')).toBe(28);
+    expect(grownTreeFrame('peach_tree', 'spring')).toBe(29);
   });
 });
