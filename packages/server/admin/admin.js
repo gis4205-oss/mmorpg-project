@@ -37,6 +37,7 @@ const GOLD_REASON_LABEL = {
   request: '주민 부탁',
   outfit: '옷 구매',
   house: '집 고치기',
+  island: '섬 (별점·도장·이사)',
   collection: '도감 보상',
   admin: '운영자',
 };
@@ -568,6 +569,25 @@ function renderEconomy(view) {
             ),
           ),
         ),
+        el('h3', {}, '섬 보상 흐름'),
+        r.island
+          ? el(
+              'ul',
+              { class: 'list' },
+              [
+                ['섬 별점 보상', r.island.stars],
+                ['여행 수첩 도장 보상', r.island.stamps],
+                ['예쁜 섬 1등 편지 (받은 것)', r.island.pretty],
+                ['섬 이사 (쓴 골드)', r.island.move],
+              ].map(([label, x]) =>
+                el(
+                  'li',
+                  {},
+                  `${label} (${x.count}번): ${x.gold > 0 ? '+' : x.gold < 0 ? '−' : ''}${gold(Math.abs(x.gold))}`,
+                ),
+              ),
+            )
+          : el('p', { class: 'muted' }, '기록 없음'),
         el(
           'div',
           { class: 'grid' },

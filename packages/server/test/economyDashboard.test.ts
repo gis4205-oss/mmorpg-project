@@ -58,6 +58,29 @@ describe('경제 모니터링', () => {
     expect(r.warnings[0]).toContain('쏠림');
   });
 
+  it('섬 보상 흐름: 별점·도장·예쁜 섬 편지·섬 이사를 나눠서', () => {
+    const r = buildEconomyReport({
+      days: [],
+      items: [
+        { reason: 'island', detail: 'stars:2', delta: 300 },
+        { reason: 'island', detail: 'stars:3', delta: 800 },
+        { reason: 'island', detail: 'stamps:10', delta: 500 },
+        { reason: 'island', detail: 'abc12345', delta: -5000 },
+        { reason: 'mail', detail: '마을 게시판의 편지: 1,000G', delta: 1000 },
+        { reason: 'mail', detail: '친구의 편지: 10G', delta: 10 },
+        { reason: 'sell', detail: 'potato x3', delta: 90 },
+      ],
+      golds: [],
+      active7d: 0,
+    });
+    expect(r.island).toEqual({
+      stars: { gold: 1100, count: 2 },
+      stamps: { gold: 500, count: 1 },
+      pretty: { gold: 1000, count: 1 },
+      move: { gold: -5000, count: 1 },
+    });
+  });
+
   it('회수율이 30%보다 낮으면 "쌓이는 중" 경고', () => {
     const r = buildEconomyReport({
       days: [

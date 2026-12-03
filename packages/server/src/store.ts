@@ -856,7 +856,11 @@ export class MemoryStore implements Store {
         if (l.delta > 0) x.pos += l.delta;
         else x.neg += l.delta;
         x.count++;
-        if (l.detail && ['sell', 'ship', 'buy'].includes(l.reason))
+        if (
+          l.detail &&
+          (['sell', 'ship', 'buy', 'island'].includes(l.reason) ||
+            (l.reason === 'mail' && l.detail.startsWith('마을 게시판의 편지')))
+        )
           items.push({ reason: l.reason, detail: l.detail, delta: l.delta });
       }
     return {
