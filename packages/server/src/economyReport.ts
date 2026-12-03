@@ -179,6 +179,31 @@ export function buildEconomyReport(raw: EconomyRaw) {
   const gift = reason('gift');
   const mail = reason('mail');
 
+  // 섬 보상 흐름: 별점·도장 보상(+), 예쁜 섬 1등 편지(+), 섬 이사(−) (GAME_DATA.md 26~28장)
+  const island = {
+    stars: { gold: 0, count: 0 },
+    stamps: { gold: 0, count: 0 },
+    pretty: { gold: 0, count: 0 },
+    move: { gold: 0, count: 0 },
+  };
+  for (const r of raw.items) {
+    const slot =
+      r.reason === 'island'
+        ? r.detail.startsWith('stars:')
+          ? island.stars
+          : r.detail.startsWith('stamps:')
+            ? island.stamps
+            : r.delta < 0
+              ? island.move
+              : null
+        : r.reason === 'mail' && r.delta > 0 && r.detail.startsWith(PRETTY_MAIL_PREFIX)
+          ? island.pretty
+          : null;
+    if (!slot) continue;
+    slot.gold += r.delta;
+    slot.count++;
+  }
+
   const recovery = created > 0 ? removed / created : 0;
   const top10Share = supply > 0 ? top10 / supply : 0;
   const warnings: string[] = [];
@@ -225,6 +250,10 @@ export function buildEconomyReport(raw: EconomyRaw) {
       topSold: itemTotals(['sell', 'ship']),
       topBought: itemTotals(['buy']),
     },
+    island,
     warnings,
   };
 }
+
+/** 예쁜 섬 1등 편지를 받을 때 골드 기록 내용의 앞부분 (prettyIsland.ts 보낸 이 "마을 게시판") */
+export const PRETTY_MAIL_PREFIX = '마을 게시판의 편지';

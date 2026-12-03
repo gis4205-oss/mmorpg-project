@@ -24,7 +24,7 @@ import {
   type FarmTileRecord,
 } from '@mmo/shared';
 import type { Db } from './db.ts';
-import type { EconomyRaw } from './economyReport.ts';
+import { PRETTY_MAIL_PREFIX, type EconomyRaw } from './economyReport.ts';
 import { upgradeEconomy } from './saveMigrate.ts';
 import {
   SNAPSHOT_KEEP,
@@ -1020,8 +1020,11 @@ export class PrismaStore implements Store {
       this.db.goldLog.findMany({
         where: {
           createdAt: { gte: since },
-          reason: { in: ['sell', 'ship', 'buy'] },
           detail: { not: null },
+          OR: [
+            { reason: { in: ['sell', 'ship', 'buy', 'island'] } },
+            { reason: 'mail', detail: { startsWith: PRETTY_MAIL_PREFIX } },
+          ],
         },
         select: { reason: true, detail: true, delta: true },
         take: 20_000,
