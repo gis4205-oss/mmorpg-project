@@ -57,6 +57,7 @@ import {
   encodeInput,
   groundOf,
   islandLayout,
+  airportSpot,
   islandInfo,
   CLASSIC_ISLAND,
   type TiledMap,
@@ -279,7 +280,7 @@ export class WorldScene extends Phaser.Scene {
   } | null = null;
   private goldenSentAt = 0;
   private spots: {
-    mode: TradeMode | 'board' | Station | 'mailbox' | 'guestbook' | 'dock';
+    mode: TradeMode | 'board' | Station | 'mailbox' | 'guestbook' | 'dock' | 'airport';
     tileX: number;
     tileY: number;
     hint: Phaser.GameObjects.Text;
@@ -832,7 +833,7 @@ export class WorldScene extends Phaser.Scene {
       flyTo: (go) => {
         if (this.leaving) return;
         // 비행기 연출 뒤 그 섬의 마을 문(비행장) 옆에 내림
-        void flyPlane(go.ownerName).then(() => {
+        void flyPlane(`${go.ownerName}님의 섬으로 날아가는 중…`).then(() => {
           if (!this.leaving)
             this.travel({ map: 'farm', from: 'town', owner: go.owner, island: go.island });
         });
@@ -1215,6 +1216,23 @@ export class WorldScene extends Phaser.Scene {
         .setDepth(100000);
       this.spots.push({ mode: 'guestbook', ...book, hint: this.hint(c.x, c.y - 22) });
     }
+    // 섬 비행장 (마을 문 옆): E로 비행기를 타고 마을로 (초대장 손님이 돌아갈 때)
+    if (this.mapId === 'farm') {
+      const a = airportSpot(this.mapData);
+      const c = tileCenter(a);
+      this.add
+        .sprite(c.x, c.y + TILE_SIZE / 2, 'nodes', 26)
+        .setOrigin(0.5, 1)
+        .setDepth(c.y + 7);
+      this.nameLabel('비행장', '#ffffff')
+        .setPosition(c.x, c.y - 24)
+        .setDepth(100000);
+      this.spots.push({
+        mode: 'airport',
+        ...a,
+        hint: this.hint(c.x, c.y - 34).setText('E 비행기'),
+      });
+    }
     // 황금섬 선착장: E로 내 섬에 돌아감
     const dock = this.info.points.golden_dock;
     if (dock) {
@@ -1430,6 +1448,11 @@ export class WorldScene extends Phaser.Scene {
     } else if (spot.mode === 'guestbook') {
       this.guestbook?.show();
       this.room.send(MESSAGE.guestbook);
+    } else if (spot.mode === 'airport') {
+      if (this.leaving) return;
+      void flyPlane('마을로 날아가는 중…').then(() => {
+        if (!this.leaving) this.travel({ map: 'town', from: 'farm' });
+      });
     } else if (spot.mode === 'dock') {
       this.room.send(MESSAGE.golden, { action: 'leave' } satisfies GoldenMessage);
     } else {
