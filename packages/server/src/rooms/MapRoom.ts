@@ -162,6 +162,7 @@ import {
   notice,
   sendGuestbook,
 } from './features/guestbook.ts';
+import { handleIslandMove, onOwnerMoved } from './features/islandMove.ts';
 import {
   goldenOnOwnerJoin,
   handleGolden,
@@ -282,6 +283,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     stopUnlock: (() => void) | null = null;
     stopFarm: (() => void) | null = null;
     stopStyle: (() => void) | null = null;
+    stopIsland: (() => void) | null = null;
     // 거래: sessionId → 거래 (양쪽 모두 같은 객체), 신청 "보낸>받는" → 만료 시각
     trades = new Map<string, Trade>();
     invites = new Map<string, number>();
@@ -335,6 +337,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         // 잡화점에서 벽지·바닥을 바꾸면 열려 있는 집 안도 바로
         if (mapId === 'house')
           this.stopStyle = ctx.farms.onStyle(options.owner, (style) => setHouseStyle(this, style));
+        // 주인이 섬 이사를 하면 손님을 마을로 (비면 닫히고 다음에 새 섬으로 열림)
+        if (mapId === 'farm')
+          this.stopIsland = ctx.farms.onIsland(options.owner, () => onOwnerMoved(this));
         // 주인이 접속했는지 (없으면 방문객은 구경만)·황금 워프: 화면 표시용으로 1초마다
         void this.farmReady.then(() => syncOwnerAway(this));
         this.clock.setInterval(() => {
@@ -514,6 +519,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onLive(MESSAGE.friendRemove, (client, msg: unknown) => {
         void this.handleFriendRemove(client, msg);
       });
+      // 섬 이사 (features/islandMove.ts)
+      this.onLive(
+        MESSAGE.islandMove,
+        (client, msg: unknown) => void handleIslandMove(this, client, msg),
+      );
       // 황금섬 (features/golden.ts)
       this.onLive(MESSAGE.golden, (client, msg: unknown) => handleGolden(this, client, msg));
       // 섬 초대장·내보내기 (features/invites.ts)
@@ -844,6 +854,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.stopUnlock?.();
       this.stopFarm?.();
       this.stopStyle?.();
+      this.stopIsland?.();
       await this.saveAll();
     }
 

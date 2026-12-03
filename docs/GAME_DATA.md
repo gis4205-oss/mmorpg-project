@@ -290,6 +290,7 @@ M8-2 구현값 (`packages/shared/src/fishing.ts`, `data/fish.json`):
 | 캐릭터 옷 (잡화점, 계절별 교체) | 외형 변경                        | 300 ~ 1,500G                 |
 | 비료 (잡화점, 소모품)           | 그 칸 수확 때 2개 확률 +20%      | 한 칸에 30G (수확하면 다 씀) |
 | 집 고치기 (잡화점, 벽지·바닥)   | 내 집 안 벽지·바닥 바꾸기 (아래) | 3,000 ~ 8,000G               |
+| 섬 이사 (잡화점 집 고치기 탭)   | 내 농장 섬을 새 섬으로 (아래)    | 5,000G                       |
 
 **비료** (`packages/shared/src/farm.ts` `fertilize`·`FERTILIZER_BONUS`): 갈아 둔 칸(작물이 있어도 됨)에 들고 쓰면 흙이 짙어짐. 그 칸을 수확할 때 2개 나올 확률에 +20% (농사 숙련도 확률과 합), 수확하면 다 씀 (다시 자라는 작물도). 시든 덩굴·스프링클러 칸·이미 뿌린 칸은 안 됨. 농장이 넓을수록, 심을 때마다 쓰는 되풀이 소모처. 저장: `FarmTile.fertilized`.
 
@@ -302,6 +303,8 @@ M8-2 구현값 (`packages/shared/src/fishing.ts`, `data/fish.json`):
 | 하늘 물방울 벽지 `wall_sky`   | 4,000G | 짙은 마룻바닥 `floor_dark`  | 4,000G |
 | 장미 꽃무늬 벽지 `wall_rose`  | 5,000G | 돌바닥 `floor_stone`        | 5,000G |
 | 나무 판벽 `wall_panel`        | 7,000G | 보랏빛 카펫 `floor_carpet`  | 8,000G |
+
+- **섬 이사** (`ISLAND_MOVE_PRICE`, `islandMoveProblem`): 새 섬 후보 4개(다시 뽑기 3번) 중 하나로. 농장에 놓은 꾸미기·보관 상자, 밭의 작물·스프링클러가 하나라도 있으면 안 됨 (갈아 둔 흙은 사라짐). 집 안·가방은 그대로. 골드 기록 사유 `island`
 
 **캐릭터 옷** (`packages/shared/src/outfit.ts`): 잡화점에서 사서 옷장(O)에 모으고, 옷장에서 골라 입음. 다른 사람에게도 보임.
 

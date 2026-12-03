@@ -567,6 +567,10 @@ export class PrismaStore implements Store {
     await this.db.houseGuest.deleteMany({ where: { ownerId, guestId } });
   }
 
+  async setCharacterIsland(characterId: string, island: string) {
+    await this.db.character.update({ where: { id: characterId }, data: { island } });
+  }
+
   async saveInvitation(fromId: string, toId: string, expiresAt: Date) {
     await this.db.invitation.upsert({
       where: { fromId_toId: { fromId, toId } },

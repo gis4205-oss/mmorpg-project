@@ -241,6 +241,10 @@ export const MESSAGE = {
   visitorKick: 'visitorKick',
   /** C→S: 내 섬의 황금 워프를 밟음 / 황금섬 선착장에서 돌아가기 (GoldenMessage, golden.ts) */
   golden: 'golden',
+  /** C→S: 잡화점에서 섬 이사 (IslandMoveMessage, island.ts). 결과는 notice + islandMoved */
+  islandMove: 'islandMove',
+  /** S→C: 섬 이사 끝 ({ island: 새 시드 }) */
+  islandMoved: 'islandMoved',
 } as const;
 
 /** 고른 칸의 아이템(도구·씨앗)으로 대상 칸에 행동. 다 자란 작물은 무엇을 들고 있든 수확 */

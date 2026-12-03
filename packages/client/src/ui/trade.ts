@@ -33,6 +33,7 @@ import {
   ownsStyle,
   type HouseStyleDef,
   type HouseStyleMessage,
+  ISLAND_MOVE_PRICE,
 } from '@mmo/shared';
 import { itemIcon, type InventoryUI } from './inventory.ts';
 import { outfitIcon } from '../art/outfitIcons.ts';
@@ -76,6 +77,8 @@ export interface TradeActions {
   buyOutfit(itemId: string): void;
   /** 벽지·바닥 사기(안 가진 것) 또는 바꾸기(가진 것) */
   houseStyle(id: string): void;
+  /** 섬 이사 창 열기 */
+  islandMove(): void;
 }
 
 export class TradePanel {
@@ -160,6 +163,13 @@ export class TradePanel {
         r.append(el);
       }
     }
+    // 섬 이사: 새 섬 후보 중에서 골라 내 농장 섬을 바꿈 (서버가 골드·농장 비었는지 확인)
+    r.append(section('섬 이사 (내 농장 섬을 새 섬으로, 농장을 먼저 비워야 해요)'));
+    r.append(
+      row('island_move', '섬 이사', `${ISLAND_MOVE_PRICE.toLocaleString()}G`, [
+        button('섬 고르기', () => this.actions.islandMove(), this.inv.gold < ISLAND_MOVE_PRICE),
+      ]),
+    );
   }
 
   /** 도구 업그레이드·농장 확장 (잡화점) */

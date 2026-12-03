@@ -18,6 +18,32 @@ export const CLASSIC_ISLAND = 'classic';
 /** 섬 고르기: 후보 수·다시 뽑기 횟수 */
 export const ISLAND_CHOICES = 4;
 export const ISLAND_REROLLS = 3;
+/** 섬 이사 (잡화점): 값. 농장의 꾸미기·작물·스프링클러를 다 치워야 함 (갈아 둔 흙은 사라짐) */
+export const ISLAND_MOVE_PRICE = 5000;
+
+/** C→S: 섬 이사 (잡화점 가까이에서) */
+export interface IslandMoveMessage {
+  req: string;
+  seed: string;
+}
+
+/** 이사할 수 없는 이유 (없으면 null). farmDecor = 농장에 놓은 꾸미기·상자 수 */
+export function islandMoveProblem(p: {
+  gold: number;
+  current: string;
+  seed: string;
+  farmDecor: number;
+  crops: number;
+  sprinklers: number;
+}): string | null {
+  if (!isIslandSeed(p.seed) || p.seed === CLASSIC_ISLAND) return '고를 수 없는 섬이에요.';
+  if (p.seed === p.current) return '지금 사는 섬이에요.';
+  if (p.gold < ISLAND_MOVE_PRICE)
+    return `섬 이사는 ${ISLAND_MOVE_PRICE.toLocaleString('ko-KR')}G예요. 골드가 모자라요.`;
+  if (p.farmDecor > 0) return '농장에 놓은 꾸미기·보관 상자를 낫으로 모두 거둬 주세요.';
+  if (p.crops > 0 || p.sprinklers > 0) return '밭의 작물과 스프링클러를 모두 치워 주세요.';
+  return null;
+}
 
 /** 칸 영역 [x, y, 폭, 높이] */
 export type Rect = readonly [number, number, number, number];
