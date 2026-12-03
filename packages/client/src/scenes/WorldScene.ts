@@ -100,6 +100,7 @@ import {
 } from './worldTypes.ts';
 import { attach as attachImpl } from './worldConnection.ts';
 import { createUi as createUiImpl } from './worldUi.ts';
+import { keyBinds } from '../ui/keyBinds.ts';
 import {
   nearSpot as nearSpotImpl,
   furnitureTarget as furnitureTargetImpl,
@@ -372,11 +373,6 @@ export class WorldScene extends Phaser.Scene {
       down: K.DOWN,
       left: K.LEFT,
       right: K.RIGHT,
-      w: K.W,
-      a: K.A,
-      s: K.S,
-      d: K.D,
-      space: K.SPACE,
     }) as Record<KeyName, Phaser.Input.Keyboard.Key>;
 
     // 농장: 칸 그리기, 도구가 닿을 칸 테두리 (서 있는 칸)
@@ -420,9 +416,13 @@ export class WorldScene extends Phaser.Scene {
       }
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => setEscFallback(null));
-    kb.on('keydown-E', () => this.interact());
-    kb.on('keydown-R', () => this.turnFurniture());
-    kb.on('keydown-Q', () => this.pushFurniture());
+    // 말 걸기·돌리기·밀기·사용은 바꿀 수 있는 키 (ui/keyBinds.ts)
+    const offKeys = [
+      keyBinds.onPress('talk', () => this.interact()),
+      keyBinds.onPress('turn', () => this.turnFurniture()),
+      keyBinds.onPress('push', () => this.pushFurniture()),
+    ];
+    this.events.once('shutdown', () => offKeys.forEach((off) => off()));
     // 스페이스·클릭 모두 같은 칸: 내가 서 있는 칸 (테두리로 표시)
     const act = () => {
       // 입질을 기다리는 중에 한 번 더 누르면 그만 (휴대폰에는 ESC가 없음)
@@ -454,7 +454,7 @@ export class WorldScene extends Phaser.Scene {
       this.useTool(t.x, t.y);
     };
     this.retryAct = act;
-    kb.on('keydown-SPACE', act);
+    offKeys.push(keyBinds.onPress('use', act));
     this.touch = isTouchDevice()
       ? new TouchControls({
           use: act,
@@ -611,10 +611,10 @@ export class WorldScene extends Phaser.Scene {
     if (this.fishing) return { up: false, down: false, left: false, right: false };
     const t = this.touch?.input();
     return {
-      up: k.up.isDown || k.w.isDown || !!t?.up,
-      down: k.down.isDown || k.s.isDown || !!t?.down,
-      left: k.left.isDown || k.a.isDown || !!t?.left,
-      right: k.right.isDown || k.d.isDown || !!t?.right,
+      up: k.up.isDown || keyBinds.isDown('up') || !!t?.up,
+      down: k.down.isDown || keyBinds.isDown('down') || !!t?.down,
+      left: k.left.isDown || keyBinds.isDown('left') || !!t?.left,
+      right: k.right.isDown || keyBinds.isDown('right') || !!t?.right,
     };
   }
 
@@ -630,7 +630,10 @@ export class WorldScene extends Phaser.Scene {
   }
 
   hint(x: number, y: number) {
-    return this.nameLabel('E', '#ffffff').setPosition(x, y).setDepth(100001).setVisible(false);
+    return this.nameLabel(keyBinds.label('talk'), '#ffffff')
+      .setPosition(x, y)
+      .setDepth(100001)
+      .setVisible(false);
   }
 
   /** 떠돌이 상인이 지금 와 있는지 (장터 해금 + 주말) */

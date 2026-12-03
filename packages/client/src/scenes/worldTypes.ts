@@ -65,7 +65,7 @@ export const INTERP_DELAY_MS = 100;
 /** 예측 위치와 서버 위치 차이가 이보다 크면 보간 없이 바로 맞춤 */
 export const SNAP_DISTANCE = 32;
 
-export type KeyName = 'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd' | 'space';
+export type KeyName = 'up' | 'down' | 'left' | 'right';
 
 export interface Snapshot {
   t: number;
