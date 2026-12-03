@@ -38,6 +38,7 @@ import {
   type DecorRecord,
   INTERACT_RANGE,
   MESSAGE,
+  type TreeShakenMessage,
   TILE_GID,
   TILE_SIZE,
   TOOL_COOLDOWN_MS,
@@ -407,16 +408,22 @@ export function shakeTree(
       'info',
     );
   const key = `tree:${d.x},${d.y}`;
-  if ((sim.eco.gathered[key] ?? -1) >= today)
+  // 흔든 모습은 맵 모두에게 (열매가 없어도 잎은 흔들림)
+  const shaken = (fruit?: { itemId: string; quantity: number }) =>
+    room.broadcast(MESSAGE.treeShaken, { x: d.x, y: d.y, ...fruit } satisfies TreeShakenMessage);
+  if ((sim.eco.gathered[key] ?? -1) >= today) {
+    shaken();
     return notice(
       room,
       client,
       '오늘은 열매가 다 떨어졌어요. 내일 아침에 다시 흔들어 보세요.',
       'info',
     );
+  }
   const season = room.worldClock.time().season;
   const fruit = FRUIT_TREES[d.kind]?.fruit[season];
   if (!fruit) {
+    shaken();
     const when = Object.keys(FRUIT_TREES[d.kind]?.fruit ?? {})
       .map((x) => SEASON_NAMES[x as keyof typeof SEASON_NAMES])
       .join('·');
@@ -428,6 +435,7 @@ export function shakeTree(
   sim.eco.gathered = { ...sim.eco.gathered, [key]: today };
   void queueEconomySave(room, sim, []);
   sendUpdate(room, sim, { slots: added.changed });
+  shaken(fruit);
   notice(
     room,
     client,
