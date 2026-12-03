@@ -84,9 +84,16 @@ describe('예쁜 섬 (서버)', () => {
     await t.store.addFriend(owner.character.id, guest.character.id);
     const o = await join(owner, 'town');
     const visit = await join(guest, 'farm', { owner: owner.account.id });
+    await vi.waitFor(() =>
+      expect(visit.notices.some((x) => x.includes('섬 여행 수첩') && x.includes('1곳째'))).toBe(
+        true,
+      ),
+    );
     await visit.room.leave();
     // 다시 와도 한 번만
     const again = await join(guest, 'farm', { owner: owner.account.id });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(again.notices.some((x) => x.includes('섬 여행 수첩'))).toBe(false);
     await again.room.leave();
     const g = await join(guest, 'town');
     g.room.send(MESSAGE.prettyIslands);
@@ -94,5 +101,27 @@ describe('예쁜 섬 (서버)', () => {
     expect(g.pretty()!.top).toEqual([{ name: owner.character.name, stars: 0, visitors: 1 }]);
     await g.room.leave();
     await o.room.leave();
+  });
+
+  it('도장 10곳째면 500G', async () => {
+    const guest = await t.makeUser(`pr${++n}`, farm());
+    const eco = await t.store.loadEconomy(guest.character.id);
+    eco.inventoryReady = true;
+    eco.gold = 0;
+    await t.store.saveEconomy(guest.character.id, eco, []);
+    for (let i = 0; i < 9; i++) {
+      const o = await t.makeUser(`pr${++n}`);
+      await t.store.recordIslandVisit(guest.character.id, o.character.id, weekKey());
+    }
+    const owner = await t.makeUser(`pr${++n}`);
+    await t.store.addFriend(owner.character.id, guest.character.id);
+    const visit = await join(guest, 'farm', { owner: owner.account.id });
+    await vi.waitFor(() =>
+      expect(visit.notices.some((x) => x.includes('10곳째') && x.includes('500G'))).toBe(true),
+    );
+    await visit.room.leave();
+    await vi.waitFor(async () =>
+      expect((await t.store.loadEconomy(guest.character.id)).gold).toBe(500),
+    );
   });
 });
