@@ -37,6 +37,7 @@ import {
   ISLAND_MOVE_PRICE,
 } from '@mmo/shared';
 import { itemIcon, type InventoryUI } from './inventory.ts';
+import { attachItemTip } from './itemInfo.ts';
 import { outfitIcon } from '../art/outfitIcons.ts';
 import { tabBar, type Tab } from './tabs.ts';
 import { registerPanel } from './panelStack.ts';
@@ -437,6 +438,7 @@ function row(itemId: string, name: string, price: string, buttons: HTMLElement[]
   label.textContent = name;
   const grade = gradeOf(itemId);
   if (grade !== 'common') label.dataset.grade = grade;
+  attachItemTip(el, () => (itemById(itemId) ? { itemId } : null));
   const p = document.createElement('span');
   p.className = 'trade-price';
   p.textContent = price;

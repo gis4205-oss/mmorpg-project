@@ -11,6 +11,7 @@ import {
 } from '@mmo/shared';
 import { isTouchDevice } from './touch.ts';
 import { itemIcon, type InventoryUI } from './inventory.ts';
+import { attachItemTip } from './itemInfo.ts';
 import './board.css';
 import { registerPanel } from './panelStack.ts';
 
@@ -149,7 +150,7 @@ export class ChestPanel {
       el.className = 'inv-slot';
       el.disabled = !s;
       if (s) {
-        el.title = `${itemById(s.itemId)?.name ?? s.itemId} ×${s.quantity}`;
+        attachItemTip(el, () => s);
         el.append(itemIcon(s.itemId));
         if (s.quantity > 1) {
           const q = document.createElement('span');

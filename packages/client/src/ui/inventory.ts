@@ -16,15 +16,13 @@ import {
   GRADE_LABEL,
   ICON_SHEETS,
   gradeOf,
-  itemKindLabel,
-  itemSources,
-  itemUses,
 } from '@mmo/shared';
 import './inventory.css';
 import { audio } from '../audio/engine.ts';
 import { ITEM_TABS, inItemTab, tabBar, type ItemTab } from './tabs.ts';
 import { isTouchDevice } from './touch.ts';
 import { registerPanel } from './panelStack.ts';
+import { attachItemTip, itemInfoNodes } from './itemInfo.ts';
 
 /** 아이콘 그림판 (shared ICON_SHEETS) */
 const SHEET = Object.fromEntries(
@@ -326,42 +324,15 @@ export class InventoryUI {
   /** 가방에서 누른(옮기려고 집은) 아이템의 설명 카드 */
   private renderInfo() {
     const slot = this.picked !== null ? this.slots[this.picked] : null;
-    const def = itemById(slot?.itemId);
-    this.infoEl.hidden = !def;
-    if (!def || !slot) return this.infoEl.replaceChildren();
-    const grade = gradeOf(def.id);
-    const head = document.createElement('div');
-    head.className = 'inv-info-head';
-    head.append(itemIcon(def.id));
-    const name = document.createElement('strong');
-    name.textContent = `${def.name}${slot.quantity > 1 ? ` ×${slot.quantity}` : ''}`;
-    if (grade !== 'common') name.dataset.grade = grade;
-    const kind = document.createElement('span');
-    kind.className = 'inv-info-kind';
-    kind.textContent = `${itemKindLabel(def)}${grade !== 'common' ? ` · ${GRADE_LABEL[grade]}` : ''}`;
-    head.append(name, kind);
-    const list = (title: string, lines: string[]) => {
-      if (!lines.length) return [];
-      const h = document.createElement('div');
-      h.className = 'inv-info-sub';
-      h.textContent = title;
-      const ul = document.createElement('ul');
-      for (const line of lines) {
-        const li = document.createElement('li');
-        li.textContent = line;
-        ul.append(li);
-      }
-      return [h, ul];
-    };
-    const hint = document.createElement('div');
-    hint.className = 'inv-info-hint';
-    hint.textContent = '다른 칸을 누르면 그리로 옮겨요 · 같은 칸을 다시 누르면 닫혀요';
-    this.infoEl.replaceChildren(
-      head,
-      ...list('어디에 쓰나요', itemUses(def.id)),
-      ...list('어디서 얻나요', itemSources(def.id).slice(0, 4)),
-      hint,
-    );
+    const nodes = slot
+      ? itemInfoNodes(
+          slot.itemId,
+          slot.quantity,
+          '다른 칸을 누르면 그리로 옮겨요 · 같은 칸을 다시 누르면 닫혀요',
+        )
+      : [];
+    this.infoEl.hidden = !nodes.length;
+    this.infoEl.replaceChildren(...nodes);
   }
 
   private renderStatus() {
@@ -421,7 +392,8 @@ export class InventoryUI {
       const grade = gradeOf(s.itemId);
       // 일반이 아닌 아이템은 등급 색 테두리 (고급 초록 · 희귀 파랑 · 진귀 보라 · 전설 주황)
       if (grade !== 'common') el.dataset.grade = grade;
-      el.title = `${itemById(s.itemId)?.name ?? s.itemId}${s.quantity > 1 ? ` ×${s.quantity}` : ''}${grade !== 'common' ? ` · ${GRADE_LABEL[grade]}` : ''}`;
+      // 마우스를 올리거나 길게 누르면 설명 말풍선 (가방에서 고른 칸은 아래 카드로)
+      attachItemTip(el, () => (inBag && this.picked === i ? null : this.slots[i]));
       if (s.quantity > 1) {
         const q = document.createElement('span');
         q.className = 'inv-qty';
