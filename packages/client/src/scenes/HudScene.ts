@@ -27,6 +27,7 @@ import { textSize } from '../ui/textSize.ts';
 import { safeInsets, type Insets } from '../ui/safeArea.ts';
 import { WORLD_FONT } from '../world/worldText.ts';
 import { gameZoom } from '../world/zoom.ts';
+import { HudMinimap } from './hudMinimap.ts';
 import { isTouchDevice } from '../ui/touch.ts';
 
 /** 도트 폰트(보통 굵기 Galmuri14)는 15px 배수에서 선명함 */
@@ -62,6 +63,7 @@ export class HudScene extends Phaser.Scene {
   /** 시간대 색·밤 불빛·날씨 파티클 */
   private ambience!: Ambience;
   private lines!: Phaser.GameObjects.Text;
+  private minimap!: HudMinimap;
   private weatherIcon!: Phaser.GameObjects.Image;
   private fps!: Phaser.GameObjects.Text;
   /** 최근 10초의 1초 단위 fps (가장 낮은 값을 같이 보여 줌: 60fps 유지 확인용) */
@@ -101,11 +103,15 @@ export class HudScene extends Phaser.Scene {
     const offSize = textSize.onChange(() => this.layout());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, offSize);
 
+    // 지도 (N): 시간대 어둠보다 위, HUD 글·알림보다 아래
+    this.minimap = new HudMinimap(this);
+
     this.layout();
     this.scale.on(Phaser.Scale.Events.RESIZE, this.layout, this);
   }
 
-  override update() {
+  override update(_time: number, delta: number) {
+    this.minimap.update(delta);
     const map: unknown = this.registry.get('map');
     const net = this.registry.get('net') as NetStatus | undefined;
     const clock = this.registry.get('clock') as
@@ -199,6 +205,7 @@ export class HudScene extends Phaser.Scene {
         );
       }
     this.lines.setText(parts).setColor(status.color);
+    this.layoutMinimap();
     // 모르는 날씨면 이전 아이콘이 남지 않게 숨김
     const icon = world && Object.hasOwn(UI, world.weather) ? UI[world.weather as Weather] : null;
     this.weatherIcon.setVisible(icon !== null);
@@ -247,6 +254,8 @@ export class HudScene extends Phaser.Scene {
         wordWrap: { width: this.toastWidth(), useAdvancedWrap: true },
       })
       .setOrigin(0.5, 1)
+      // 지도·HUD 글보다 위
+      .setDepth(10)
       .setShadow(1, 1, '#000', 0)
       .setBackgroundColor('#1b2430cc')
       .setPadding(6 * z, 3 * z, 6 * z, 3 * z);
@@ -311,13 +320,35 @@ export class HudScene extends Phaser.Scene {
     this.fps.setFontFamily(this.fontFamily()).setFontSize(size).setOrigin(0, 0);
 
     this.layoutToasts();
+    this.layoutMinimap();
+  }
+
+  /** 지도 자리: 화면 크기·안전 영역·HUD 글 아래 끝 (글 줄 수가 바뀌면 update에서도) */
+  private layoutMinimap() {
+    const { width, height } = this.scale;
+    this.minimap.layout({
+      width,
+      height,
+      safe: this.safe,
+      zoom: this.zoom,
+      hudBottom: this.lines.y + this.lines.height,
+      // 날씨 아이콘은 글 오른쪽에 붙어 있음
+      hudRight: Math.max(
+        this.lines.x + this.lines.width,
+        this.weatherIcon.visible ? this.weatherIcon.x + this.weatherIcon.displayWidth : 0,
+      ),
+    });
   }
 
   private layoutToasts() {
     const { width, height } = this.scale;
     const size = this.fontSize();
     // 휴대폰은 아래쪽에 툴바·채팅·조작 버튼이 있어서 화면 가운데쯤에
-    let y = isTouchDevice() ? Math.round(height * 0.45) : height - 130 - this.safe.bottom;
+    // PC: 아래 채팅 칸 바로 위 (좁은 창에서는 채팅·툴바가 높아서 130px 위로는 가려짐)
+    const chatTop = document.querySelector('.chat-root')?.getBoundingClientRect().top;
+    let y = isTouchDevice()
+      ? Math.round(height * 0.45)
+      : Math.min(height - 130 - this.safe.bottom, chatTop ? Math.round(chatTop) - 8 : height);
     for (let i = this.toasts.length - 1; i >= 0; i--) {
       const t = this.toasts[i]!;
       t.setFontSize(size)

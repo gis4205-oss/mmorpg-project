@@ -34,6 +34,7 @@ const RESERVED: Readonly<Record<string, string>> = {
   KeyB: '도감',
   KeyF: '친구',
   KeyH: '도움말',
+  KeyN: '지도',
   KeyM: '소리',
   Enter: '채팅',
   NumpadEnter: '채팅',

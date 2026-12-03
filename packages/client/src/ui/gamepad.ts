@@ -1,10 +1,11 @@
 // 게임패드 (브라우저 Gamepad API, 표준 배치 — 엑스박스·플스 패드):
 // 창이 열려 있으면 십자키·스틱으로 창 안을 고르고 A로 누름 (B 닫기).
-// 왼쪽 스틱·십자키 걷기 · A 사용 · X 말 걸기 · B 창 닫기 · Y 가방 · LB/RB 툴바 칸 · LT 가구 돌리기 · RT 꾸미기 밀기.
+// 왼쪽 스틱·십자키 걷기 · A 사용 · X 말 걸기 · B 창 닫기 · Y 가방 · LB/RB 툴바 칸 · LT 가구 돌리기 · RT 꾸미기 밀기 · 보기 지도.
 // 사용·말 걸기·돌리기·밀기는 키 바꾸기(ui/keyBinds.ts)와 같은 행동으로 들어감
 import { keyBinds, type BindAction } from './keyBinds.ts';
 import { pressEscape, topPanel } from './panelStack.ts';
 import { motion } from './motion.ts';
+import { minimapPrefs } from './minimapPrefs.ts';
 
 /** 스틱이 이만큼 기울어야 걸음 (스틱이 조금 쏠려 있어도 가만히 있게) */
 export const STICK_DEADZONE = 0.35;
@@ -18,6 +19,8 @@ const BTN = {
   RB: 5,
   LT: 6,
   RT: 7,
+  /** 보기(View)·Select·공유 버튼 */
+  BACK: 8,
   UP: 12,
   DOWN: 13,
   LEFT: 14,
@@ -243,6 +246,7 @@ export function pollGamepad(hooks: PadHooks): PadMove {
   if (edge(BTN.Y)) hooks.bag();
   if (edge(BTN.LB)) hooks.slot(-1);
   if (edge(BTN.RB)) hooks.slot(1);
+  if (edge(BTN.BACK)) minimapPrefs.cycle();
   prev = now;
   if (typing) return NONE;
   const walk = stickMove(pad.axes[0] ?? 0, pad.axes[1] ?? 0);
@@ -270,4 +274,5 @@ export const PAD_KEYS: readonly (readonly [string, string])[] = [
   ['Y', '가방'],
   ['LB / RB', '툴바 칸 옮기기'],
   ['LT / RT', '가구 돌리기 / 꾸미기 밀기'],
+  ['보기(View·Select) 버튼', '지도: 작게 → 크게 → 끔'],
 ];

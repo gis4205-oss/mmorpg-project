@@ -8,6 +8,13 @@ import { BIND_LABEL, keyBinds, keyLabel, type BindAction } from './keyBinds.ts';
 import { isTouchDevice, keyHint } from './touch.ts';
 import { registerPanel } from './panelStack.ts';
 import { motion } from './motion.ts';
+import {
+  minimapPrefs,
+  MINIMAP_MODE_LABEL,
+  OPACITY_MAX,
+  OPACITY_MIN,
+  type MinimapMode,
+} from './minimapPrefs.ts';
 import { textSize } from './textSize.ts';
 
 const isField = (el: EventTarget | null) =>
@@ -124,6 +131,45 @@ export class SettingsUI {
     });
     bigBox.addEventListener('change', () => textSize.set(bigBox.checked));
     big.append(bigBox, document.createTextNode(' 글자 크게 (창·채팅·이름·화면 위 정보)'));
+    // 지도 (N): 모양과 투명도 (scenes/hudMinimap.ts)
+    const mapRow = Object.assign(document.createElement('label'), { className: 'sound-row' });
+    const mapMode = document.createElement('select');
+    mapMode.setAttribute('aria-label', '지도 모양');
+    for (const m of ['corner', 'overlay', 'off'] as const)
+      mapMode.append(new Option(MINIMAP_MODE_LABEL[m], m));
+    mapMode.addEventListener('change', () =>
+      minimapPrefs.set({ mode: mapMode.value as MinimapMode }),
+    );
+    mapRow.append(
+      Object.assign(document.createElement('span'), { textContent: keyHint('지도', 'N') }),
+      mapMode,
+    );
+    const alphaRow = Object.assign(document.createElement('label'), { className: 'sound-row' });
+    const alpha = Object.assign(document.createElement('input'), {
+      type: 'range',
+      min: String(Math.round(OPACITY_MIN * 100)),
+      max: String(Math.round(OPACITY_MAX * 100)),
+      step: '5',
+    });
+    const alphaValue = Object.assign(document.createElement('span'), {
+      className: 'sound-value',
+    });
+    alpha.addEventListener('input', () => {
+      minimapPrefs.set({ opacity: Number(alpha.value) / 100 });
+      alphaValue.textContent = alpha.value;
+    });
+    const syncMap = () => {
+      mapMode.value = minimapPrefs.mode;
+      alpha.value = String(Math.round(minimapPrefs.opacity * 100));
+      alphaValue.textContent = alpha.value;
+    };
+    syncMap();
+    minimapPrefs.onChange(syncMap);
+    alphaRow.append(
+      Object.assign(document.createElement('span'), { textContent: '진하기' }),
+      alpha,
+      alphaValue,
+    );
     const close = Object.assign(document.createElement('button'), {
       type: 'button',
       className: 'sound-close',
@@ -153,6 +199,8 @@ export class SettingsUI {
       section('화면'),
       big,
       calm,
+      mapRow,
+      alphaRow,
       keys,
       ...(openPassword ? [section('계정'), pw] : []),
       note,
