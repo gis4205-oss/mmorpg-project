@@ -314,7 +314,7 @@ AdminAction (actorAccountId, actorName, source(chat|web|cli), action, targetAcco
              params, before, after, reason, requestId(unique), result, error, revertedBy) ← 운영자 기록
 ServerState (key, value(Json))                   ← 서버 전체 값 (운영자가 바꾼 게임 시계, 예약 공지·점검 등)
 CharacterSnapshot (id, characterId, kind, takenBy, note, gold, items, data(Json)) ← 운영자 되돌리기용 스냅샷
-Character.island                                  ← 내 농장 섬 시드 (shared island.ts, classic = 처음 농장 farm.json)
+Character.island                                  ← 내 농장 섬 시드 (shared island.ts, classic = 처음 농장 farm.json). 새 캐릭터는 만들 때 POST /api/character { island } 로 고름
 ```
 
 - 아이템·작물·레시피 같은 **정적 데이터는 DB가 아닌 `shared/` 패키지의 JSON/TS 파일**로 관리 (버전 관리 쉬움).

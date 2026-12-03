@@ -7,6 +7,7 @@ import {
   generateIsland,
   isIslandSeed,
   islandChoices,
+  islandLayout,
   randomIslandSeed,
   reachableFrom,
   type Rect,
@@ -34,7 +35,10 @@ describe('섬 생성기', () => {
     expect(isIslandSeed('ABC')).toBe(false);
     expect(isIslandSeed('a b')).toBe(false);
     expect(isIslandSeed(5)).toBe(false);
-    expect(new Set(islandChoices(4, rand)).size).toBe(4);
+    const picks = islandChoices(4, rand);
+    expect(new Set(picks).size).toBe(4);
+    // 후보끼리 섬 이름(성격)이 겹치지 않음
+    expect(new Set(picks.map((s) => islandLayout(s).mood)).size).toBe(4);
   });
 
   it.each(SEEDS.map((seed) => [seed]))('%s: 뼈대·걸어서 닿음·칸 수', (seed) => {

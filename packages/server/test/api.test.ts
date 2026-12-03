@@ -179,6 +179,20 @@ describe('/api', () => {
     expect(me.character?.name).toBe('바다');
   });
 
+  it('캐릭터 만들기: 고른 섬 시드를 저장, classic·잘못된 시드는 400', async () => {
+    const s = (await post('/signup', { username: 'islander', password: 'password1' }))
+      .body as SessionInfo;
+    for (const island of ['classic', 'AB', 'abc-1234', 42]) {
+      const r = await post('/character', { name: '섬사람', look: 1, island }, s.token);
+      expect(r.status).toBe(400);
+      expect((r.body as ApiError).error).toContain('섬');
+    }
+    const made = await post('/character', { name: '섬사람', look: 1, island: 'k3m9p2qa' }, s.token);
+    expect(made.status).toBe(201);
+    expect((made.body as CharacterInfo).island).toBe('k3m9p2qa');
+    expect(((await get('/me', s.token)).body as SessionInfo).character?.island).toBe('k3m9p2qa');
+  });
+
   it('잘못된 JSON은 JSON 오류로 답함', async () => {
     const res = await fetch(`${t.url}/api/login`, {
       method: 'POST',

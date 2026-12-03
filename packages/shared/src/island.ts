@@ -500,11 +500,21 @@ export function generateIsland(seed: string): IslandLayout {
   };
 }
 
-/** 섬 후보 n개 (서로 다른 시드) */
+/** 섬 후보 n개 (서로 다른 시드, 되도록 섬 성격도 서로 다르게 — 이름이 겹치지 않게) */
 export function islandChoices(n = ISLAND_CHOICES, rand: () => number = Math.random): string[] {
-  const out = new Set<string>();
-  while (out.size < n) out.add(randomIslandSeed(rand));
-  return [...out];
+  const out: string[] = [];
+  const moods = new Set<IslandMood>();
+  const distinct = n <= Object.keys(ISLAND_MOODS).length;
+  for (let tries = 0; out.length < n; tries++) {
+    const seed = randomIslandSeed(rand);
+    if (out.includes(seed)) continue;
+    const mood = islandLayout(seed).mood;
+    // 성격이 겹치면 다시 (드물게 오래 걸리면 겹쳐도 받음)
+    if (distinct && moods.has(mood) && tries < 60) continue;
+    moods.add(mood);
+    out.push(seed);
+  }
+  return out;
 }
 
 // ── 규칙 검사 (테스트·서버가 시드를 받을 때) ───────────────
