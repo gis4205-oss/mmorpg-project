@@ -310,6 +310,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     giant: { id: string; hp: number; hitBy: Set<string>; down: boolean } | null = null;
 
     override onCreate(options: Partial<JoinOptions> = {}) {
+      // 함께 쓰는 맵(마을·숲·해변…)은 아무도 없어도 닫지 않음: 닫혔다가 다시 열리면 반짝이는 자리·땅 파기 자리·
+      // 큰 나무가 새로 생겨서, 맵을 나갔다 들어오기만 해도 또 주울 수 있었음 (서버를 다시 켤 때만 새로)
+      if (!isOwnedMap(mapId) && !isPrivateMap(mapId)) this.autoDispose = false;
       this.setPatchRate(TICK_MS);
       this.setSimulationInterval(() => this.tick(), TICK_MS);
       this.clock.setInterval(() => void this.saveAll(), ctx.saveIntervalMs ?? SAVE_INTERVAL_MS);
