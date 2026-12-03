@@ -138,3 +138,23 @@ body.touch .sound-panel {
 .sound-panel button.sound-close:not(:last-child) {
   align-self: flex-start;
 }
+
+/* 키 바꾸기: [행동 이름 | 지금 키 단추] */
+.settings-rebind {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0;
+}
+
+.settings-rebind .sound-row {
+  grid-template-columns: 1fr 96px;
+}
+
+.settings-rebind .sound-row button {
+  padding: 2px 6px;
+}
+
+.settings-rebind > button {
+  align-self: flex-start;
+}

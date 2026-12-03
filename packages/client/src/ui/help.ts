@@ -3,7 +3,8 @@
 import { isTouchDevice } from './touch.ts';
 import './help.css';
 import { registerPanel } from './panelStack.ts';
-import { PC_KEYS, keyLines } from './keyGuide.ts';
+import { keyLines, pcKeys } from './keyGuide.ts';
+import { keyBinds } from './keyBinds.ts';
 
 const SEEN_KEY = 'mmo.help.seen';
 
@@ -13,9 +14,9 @@ interface Section {
 }
 
 function sections(touch: boolean): Section[] {
-  const use = touch ? '사용 버튼' : 'Space';
-  const talk = touch ? 'E 버튼' : 'E';
-  const touchPush = touch ? '밀기 버튼' : 'Q';
+  const use = touch ? '사용 버튼' : keyBinds.label('use');
+  const talk = touch ? 'E 버튼' : keyBinds.label('talk');
+  const touchPush = touch ? '밀기 버튼' : keyBinds.label('push');
   const book = touch ? '⋯ → 도감' : '도감 B';
   return [
     {
@@ -35,8 +36,8 @@ function sections(touch: boolean): Section[] {
             '가방: 칸을 누르고 옮길 칸을 누르면 옮겨요 · 가로로 돌렸을 때 작으면 "전체 화면" 단추',
           ]
         : [
-            ...keyLines(PC_KEYS),
-            '설정 창(오른쪽 아래 "설정")에서 소리·글자 크기·움직임 줄이기와 키 안내',
+            ...keyLines(pcKeys()),
+            '설정 창(오른쪽 아래 "설정")에서 소리·글자 크기·움직임 줄이기, 키 안내·키 바꾸기',
           ],
     },
     {

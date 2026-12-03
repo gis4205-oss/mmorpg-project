@@ -2,7 +2,8 @@
 // 맵을 옮겨도 그대로 (main.ts에서 한 번 만듦)
 import { audio } from '../audio/engine.ts';
 import './settings.css';
-import { PC_KEYS, TOUCH_KEYS } from './keyGuide.ts';
+import { TOUCH_KEYS, pcKeys } from './keyGuide.ts';
+import { BIND_LABEL, keyBinds, keyLabel, type BindAction } from './keyBinds.ts';
 import { isTouchDevice } from './touch.ts';
 import { registerPanel } from './panelStack.ts';
 import { motion } from './motion.ts';
@@ -42,12 +43,19 @@ export class SettingsUI {
     summary.className = 'trade-section';
     summary.textContent = isTouchDevice() ? '조작 안내' : '키 안내';
     const table = document.createElement('dl');
-    for (const [k, v] of isTouchDevice() ? TOUCH_KEYS : PC_KEYS) {
-      const dt = Object.assign(document.createElement('dt'), { textContent: k });
-      const dd = Object.assign(document.createElement('dd'), { textContent: v });
-      table.append(dt, dd);
-    }
-    keys.append(summary, table);
+    const drawTable = () => {
+      table.replaceChildren();
+      for (const [k, v] of isTouchDevice() ? TOUCH_KEYS : pcKeys()) {
+        const dt = Object.assign(document.createElement('dt'), { textContent: k });
+        const dd = Object.assign(document.createElement('dd'), { textContent: v });
+        table.append(dt, dd);
+      }
+    };
+    drawTable();
+    keys.append(summary);
+    if (!isTouchDevice()) keys.append(this.rebindRows());
+    keys.append(table);
+    keyBinds.onChange(drawTable);
     const slider = (label: string, key: 'bgm' | 'sfx' | 'amb') => {
       const row = Object.assign(document.createElement('label'), { className: 'sound-row' });
       const input = Object.assign(document.createElement('input'), {
@@ -140,12 +148,82 @@ export class SettingsUI {
     document.body.append(this.button, this.root);
   }
 
+  /** 키 바꾸기: 행동마다 지금 키 단추 → 누르고 새 키 (Esc 그만두기), 기본 키로 */
+  private rebindRows() {
+    const box = document.createElement('div');
+    box.className = 'settings-rebind';
+    const msg = Object.assign(document.createElement('p'), { className: 'sound-note' });
+    msg.textContent = '단추를 누르고 새 키를 누르면 바뀌어요. 방향키는 늘 걷기.';
+    const buttons = new Map<BindAction, HTMLButtonElement>();
+    let waiting: { action: BindAction; stop: () => void } | null = null;
+    const draw = () => {
+      for (const [a, b] of buttons) b.textContent = keyBinds.label(a);
+    };
+    const stopWaiting = () => {
+      waiting?.stop();
+      waiting = null;
+      keyBinds.setCapturing(false);
+      draw();
+    };
+    for (const action of Object.keys(BIND_LABEL) as BindAction[]) {
+      const row = Object.assign(document.createElement('div'), { className: 'sound-row' });
+      const b = Object.assign(document.createElement('button'), { type: 'button' });
+      b.setAttribute('aria-label', `${BIND_LABEL[action]} 키 바꾸기`);
+      b.addEventListener('click', () => {
+        stopWaiting();
+        b.textContent = '키를 누르세요…';
+        keyBinds.setCapturing(true);
+        const onKey = (e: KeyboardEvent) => {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          if (e.code === 'Escape') {
+            msg.textContent = '그대로 두었어요.';
+            return stopWaiting();
+          }
+          const err = keyBinds.set(action, e.code);
+          msg.textContent = err ?? `${BIND_LABEL[action]}: ${keyLabel(e.code)} 키로 바꿨어요.`;
+          stopWaiting();
+        };
+        // 다른 단축키(가방 I·소리 M·창 닫기 Esc …)보다 먼저 받음
+        window.addEventListener('keydown', onKey, { capture: true, once: true });
+        waiting = {
+          action,
+          stop: () => window.removeEventListener('keydown', onKey, { capture: true }),
+        };
+      });
+      buttons.set(action, b);
+      row.append(
+        Object.assign(document.createElement('span'), { textContent: BIND_LABEL[action] }),
+        b,
+      );
+      box.append(row);
+    }
+    const reset = Object.assign(document.createElement('button'), {
+      type: 'button',
+      textContent: '기본 키로',
+    });
+    reset.addEventListener('click', () => {
+      stopWaiting();
+      keyBinds.reset();
+      msg.textContent = '기본 키(WASD·Space·E·R·Q)로 돌렸어요.';
+    });
+    keyBinds.onChange(draw);
+    draw();
+    // 창을 닫으면 기다리던 키 바꾸기도 그만
+    this.onClose = stopWaiting;
+    box.append(msg, reset);
+    return box;
+  }
+
+  private onClose: () => void = () => {};
+
   private label() {
     this.button.textContent = audio.settings.muted ? '설정 · 소리 꺼짐' : '설정';
     this.button.setAttribute('aria-pressed', String(!this.root.hidden));
   }
 
   toggle(open = this.root.hidden) {
+    if (!open) this.onClose();
     this.root.hidden = !open;
     this.label();
   }

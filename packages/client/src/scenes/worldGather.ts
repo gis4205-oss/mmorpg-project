@@ -1,4 +1,5 @@
 // WorldScene 나눔: 낚시·채집·도구 쓰기 (WorldScene.ts에서 옮김)
+import { keyBinds } from '../ui/keyBinds.ts';
 import {
   isOwnedMap,
   isDecorKind,
@@ -72,7 +73,7 @@ export function fishTick(scene: WorldScene) {
   }
   const g = f.game!;
   const holding =
-    scene.keys.space.isDown ||
+    keyBinds.isDown('use') ||
     // 휴대폰은 사용 버튼만 (Phaser는 조이스틱·버튼을 누른 손가락도 화면 누름으로 셈)
     (!scene.touch && scene.input.activePointer.isDown) ||
     !!scene.touch?.holding;
