@@ -3,6 +3,7 @@
 import { audio } from '../audio/engine.ts';
 import './settings.css';
 import { TOUCH_KEYS, pcKeys } from './keyGuide.ts';
+import { PAD_KEYS } from './gamepad.ts';
 import { BIND_LABEL, keyBinds, keyLabel, type BindAction } from './keyBinds.ts';
 import { isTouchDevice } from './touch.ts';
 import { registerPanel } from './panelStack.ts';
@@ -45,7 +46,9 @@ export class SettingsUI {
     const table = document.createElement('dl');
     const drawTable = () => {
       table.replaceChildren();
-      for (const [k, v] of isTouchDevice() ? TOUCH_KEYS : pcKeys()) {
+      for (const [k, v] of isTouchDevice()
+        ? TOUCH_KEYS
+        : [...pcKeys(), ...PAD_KEYS.map(([b, w]) => [`패드 ${b}`, w] as const)]) {
         const dt = Object.assign(document.createElement('dt'), { textContent: k });
         const dd = Object.assign(document.createElement('dd'), { textContent: v });
         table.append(dt, dd);
