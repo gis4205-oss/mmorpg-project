@@ -2,6 +2,7 @@
 // - 접속 중인 사람은 그 사람이 있는 룸을 통해 (AdminHub.apply) → 메모리 원본이 바뀌고 평소처럼 저장
 // - 접속하지 않은 사람에게 주는 것은 운영자 편지로 (받기가 이미 두 번 받기를 막음)
 // - 바꾸는 일은 모두 운영자 기록(AdminAction)에 남김. 같은 요청 번호는 한 번만 처리
+import type { GoldenBoard } from '../golden.ts';
 import { randomUUID } from 'node:crypto';
 import {
   isOwnedMap,
@@ -93,6 +94,8 @@ const fmtDate = (d: Date | null | undefined) =>
 
 export interface AdminDeps {
   store: Store;
+  /** 황금섬 워프 (/황금섬) */
+  golden: GoldenBoard;
   hub: AdminHub;
   social: SocialHub;
   board: TownBoard;
@@ -147,7 +150,8 @@ export type AdminRequest =
   | { action: 'maintenance'; at: number; text: string }
   | { action: 'maintenanceCancel' }
   | { action: 'residentPoints'; target: string; residentId: string; delta: number }
-  | { action: 'smeltFinish'; target: string };
+  | { action: 'smeltFinish'; target: string }
+  | { action: 'golden'; target: string };
 
 export class AdminService {
   constructor(private deps: AdminDeps) {}
@@ -437,6 +441,8 @@ export class AdminService {
         return this.residentPoints(actor, req.target, req.residentId, req.delta, reason, rid);
       case 'smeltFinish':
         return this.smeltFinish(actor, req.target, reason, rid);
+      case 'golden':
+        return this.goldenWarp(actor, req.target, reason, rid);
     }
   }
 
@@ -1081,6 +1087,19 @@ export class AdminService {
       `#${id} ${t.name}의 ${def.name} 친밀도 ${(r.before as { points: number }).points} → ${after}점 (하트 ${residentHearts(after)}).`,
       id,
     );
+  }
+
+  /** 황금 워프를 바로 엶 (메모리, 1시간). 내 섬 룸이 1초 안에 자리를 정해 보여 줌 */
+  private async goldenWarp(actor: Actor, name: string, reason: string, rid: string) {
+    const t = await this.target(name);
+    if (!t) return this.notFound(name);
+    this.deps.golden.force(t.accountId, Date.now());
+    this.deps.social.notice(
+      t.characterId,
+      '✦ 내 섬에 반짝이는 황금 워프가 열렸어요! 1시간 동안 열려 있어요.',
+    );
+    const id = await this.record(actor, 'golden', t, {}, reason, rid, { ok: true });
+    return ok(`#${id} ${t.name}의 섬에 황금 워프를 열었어요 (1시간, 내 섬에 들어가면 보임).`, id);
   }
 
   private async smeltFinish(actor: Actor, name: string, reason: string, rid: string) {

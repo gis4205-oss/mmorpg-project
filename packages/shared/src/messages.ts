@@ -239,6 +239,8 @@ export const MESSAGE = {
   inviteGo: 'inviteGo',
   /** C→S: 섬 주인이 방문객 내보내기 (VisitorKickMessage) */
   visitorKick: 'visitorKick',
+  /** C→S: 내 섬의 황금 워프를 밟음 / 황금섬 선착장에서 돌아가기 (GoldenMessage, golden.ts) */
+  golden: 'golden',
 } as const;
 
 /** 고른 칸의 아이템(도구·씨앗)으로 대상 칸에 행동. 다 자란 작물은 무엇을 들고 있든 수확 */

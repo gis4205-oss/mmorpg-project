@@ -170,6 +170,8 @@ export async function runGmCommand(
     }
     case '화로완료':
       return name ? run({ action: 'smeltFinish', target: name }, rest(1)) : usage('화로완료');
+    case '황금섬':
+      return name ? run({ action: 'golden', target: name }, rest(1)) : usage('황금섬');
     case '예약목록':
       return service.schedules();
     case '예약공지': {

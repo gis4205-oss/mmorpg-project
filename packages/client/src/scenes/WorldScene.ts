@@ -9,6 +9,7 @@ import {
   gradeOf,
   isMapId,
   isOwnedMap,
+  isPrivateMap,
   FREEZING_MAPS,
   isDecorKind,
   isUnderlay,
@@ -35,6 +36,8 @@ import {
   MAP_NAMES,
   critterById,
   MESSAGE,
+  GOLDEN_WARP_REACH,
+  type GoldenMessage,
   PROTOCOL_VERSION,
   TICK_MS,
   TILE_GID,
@@ -129,6 +132,7 @@ import { idleFrame } from './PreloadScene.ts';
 import { ACT_MS, actKey, ensureOutfit, idle, lookCode, walkKey } from '../art/outfitSprites.ts';
 import { joinMap, type MapConnection, type NetStatus } from '../network.ts';
 import { flyPlane } from '../ui/plane.ts';
+import { motion } from '../ui/motion.ts';
 import { logout, showMessage } from '../ui/auth.ts';
 import { FarmView, type FarmTileState } from '../world/farmView.ts';
 import { InventoryUI } from '../ui/inventory.ts';
@@ -266,8 +270,16 @@ export class WorldScene extends Phaser.Scene {
   private flowers: Phaser.GameObjects.Image[] = [];
   private festivalDecor: FestivalDecor | null = null;
   private winterView: WinterView | null = null;
+  /** 내 섬의 황금 워프 (golden.ts): 칸·그림, 밟았다고 보낸 시각 */
+  private goldenWarp: {
+    x: number;
+    y: number;
+    sprite: Phaser.GameObjects.Sprite;
+    label: Phaser.GameObjects.Text;
+  } | null = null;
+  private goldenSentAt = 0;
   private spots: {
-    mode: TradeMode | 'board' | Station | 'mailbox' | 'guestbook';
+    mode: TradeMode | 'board' | Station | 'mailbox' | 'guestbook' | 'dock';
     tileX: number;
     tileY: number;
     hint: Phaser.GameObjects.Text;
@@ -539,6 +551,8 @@ export class WorldScene extends Phaser.Scene {
 
     this.registry.set('map', data.map);
     this.registry.set('mapLabel', MAP_NAMES[data.map]);
+    this.registry.set('goldenUntil', 0);
+    this.registry.set('goldenWarpUntil', 0);
     this.setNet({ state: 'connecting', players: 0 });
     joinMap(this.session, data.map, data.from, this.owner).then(
       (conn) => this.attach(conn, generation),
@@ -556,6 +570,15 @@ export class WorldScene extends Phaser.Scene {
           this.leaving = false;
           return this.travel({ map: 'town' });
         }
+        // 황금섬 시간이 끝났으면 (서버가 다시 켜졌을 때 등) 내 섬으로
+        if (isPrivateMap(data.map) && code === 403) {
+          this.game.events.emit('notice', {
+            text: (err as Error).message || '황금섬에 갈 수 없어요.',
+            kind: 'error',
+          } satisfies NoticeMessage);
+          this.leaving = false;
+          return this.travel({ map: 'farm' });
+        }
         console.warn('서버 연결 실패 → 오프라인으로 걷기 (저장 안 됨)', err);
         this.setNet({ state: 'offline', players: 0 });
         this.showSelf();
@@ -572,6 +595,7 @@ export class WorldScene extends Phaser.Scene {
         this.acc -= TICK_MS;
       }
     }
+    this.checkGoldenWarp();
     const alpha = this.leaving ? 1 : this.acc / TICK_MS;
     const x = this.prev.x + (this.curr.x - this.prev.x) * alpha;
     const y = this.prev.y + (this.curr.y - this.prev.y) * alpha;
@@ -778,6 +802,18 @@ export class WorldScene extends Phaser.Scene {
     };
     $.listen('ownerName', ownerLabel, true);
     $.listen('ownerAway', ownerLabel, true);
+    // 황금섬: 내 섬의 워프 / 황금섬에서 남은 시간 (HUD)
+    $.listen(
+      'goldenWarp',
+      () => this.showGoldenWarp((room.state as { goldenWarp?: string }).goldenWarp ?? ''),
+      true,
+    );
+    $.listen(
+      'goldenUntil',
+      () =>
+        this.registry.set('goldenUntil', (room.state as { goldenUntil?: number }).goldenUntil ?? 0),
+      true,
+    );
     this.social.attach({
       room,
       bubble: (session, text) => this.showBubble(session, text),
@@ -1179,6 +1215,34 @@ export class WorldScene extends Phaser.Scene {
         .setDepth(100000);
       this.spots.push({ mode: 'guestbook', ...book, hint: this.hint(c.x, c.y - 22) });
     }
+    // 황금섬 선착장: E로 내 섬에 돌아감
+    const dock = this.info.points.golden_dock;
+    if (dock) {
+      const c = tileCenter(dock);
+      this.nameLabel('선착장', '#ffe38a')
+        .setPosition(c.x, c.y + 10)
+        .setDepth(100000);
+      this.spots.push({
+        mode: 'dock',
+        ...dock,
+        hint: this.hint(c.x, c.y - 10).setText('E 내 섬으로'),
+      });
+    }
+    // 황금섬: 섬 전체에 금빛을 덧칠, 지도 밖도 바다색 (섬이 화면보다 작음)
+    if (this.mapId === 'golden') this.cameras.main.setBackgroundColor('#5f9fc4');
+    if (this.mapId === 'golden')
+      this.add
+        .rectangle(
+          0,
+          0,
+          this.mapData.width * TILE_SIZE,
+          this.mapData.height * TILE_SIZE,
+          0xffc23a,
+          0.16,
+        )
+        .setOrigin(0)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(99990);
     // 등대 불빛 (의뢰 4 달성 후 밤에)
     this.lighthouse = null;
     const lh = this.info.points.lighthouse;
@@ -1366,6 +1430,8 @@ export class WorldScene extends Phaser.Scene {
     } else if (spot.mode === 'guestbook') {
       this.guestbook?.show();
       this.room.send(MESSAGE.guestbook);
+    } else if (spot.mode === 'dock') {
+      this.room.send(MESSAGE.golden, { action: 'leave' } satisfies GoldenMessage);
     } else {
       this.trade.open(spot.mode, this.gameTime());
     }
@@ -1892,6 +1958,47 @@ export class WorldScene extends Phaser.Scene {
   private playAct(sprite: Phaser.GameObjects.Sprite, skin: string, facing: Facing) {
     sprite.setData('actUntil', performance.now() + ACT_MS);
     sprite.anims.play(actKey(skin, facing));
+  }
+
+  /** 내 섬의 황금 워프 그림 ("x,y,끝시각", 빈 문자열이면 없음) */
+  private showGoldenWarp(value: string) {
+    this.goldenWarp?.sprite.destroy();
+    this.goldenWarp?.label.destroy();
+    this.goldenWarp = null;
+    const [x, y, until] = value.split(',').map(Number);
+    const open = value !== '' && Number.isFinite(x) && Number.isFinite(y) && until! > Date.now();
+    this.registry.set('goldenWarpUntil', open && !this.owner ? until : 0);
+    if (!open) return;
+    const c = tileCenter({ tileX: x!, tileY: y! });
+    const sprite = this.add
+      .sprite(c.x, c.y + TILE_SIZE / 2, 'nodes', 25)
+      .setOrigin(0.5, 1)
+      .setDepth(c.y + 7);
+    if (!motion.reduced)
+      this.tweens.add({
+        targets: sprite,
+        alpha: 0.65,
+        duration: 700,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+    const label = this.nameLabel(this.owner ? '황금 워프' : '황금 워프 (밟으면 출발)', '#ffd84a')
+      .setPosition(c.x, c.y - 22)
+      .setDepth(100000);
+    this.goldenWarp = { x: x!, y: y!, sprite, label };
+  }
+
+  /** 내 섬에서 황금 워프를 밟으면 서버에 알림 (서버가 자리·시간을 다시 확인) */
+  private checkGoldenWarp() {
+    const w = this.goldenWarp;
+    if (!w || this.owner || this.leaving || !this.room || this.mapId !== 'farm') return;
+    const me = this.myTile();
+    if (Math.max(Math.abs(me.x - w.x), Math.abs(me.y - w.y)) > GOLDEN_WARP_REACH - 1) return;
+    const now = Date.now();
+    if (now - this.goldenSentAt < 2000) return;
+    this.goldenSentAt = now;
+    this.room.send(MESSAGE.golden, { action: 'enter' } satisfies GoldenMessage);
   }
 
   private nameLabel(text: string, color: string) {

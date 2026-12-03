@@ -694,6 +694,37 @@ function house() {
   return m;
 }
 
+// ── 황금섬 golden (28 × 20): 내 섬에 아주 드물게 열리는 워프로 혼자 가는 작은 섬 (golden.ts).
+// 포털 없음 — 10분이 지나거나 선착장(golden_dock)에서 E를 누르면 내 섬으로 돌아감. 금빛은 화면이 덧칠함
+function golden() {
+  const m = new MapBuilder(28, 20);
+  m.fillGround(0, 0, 28, 20, T.WATER);
+  // 둥근 섬: 바깥 모래, 안쪽 풀밭
+  const cx = 14;
+  const cy = 9.5;
+  for (let y = 1; y < 19; y++)
+    for (let x = 1; x < 27; x++) {
+      const d = Math.hypot((x + 0.5 - cx) / 12, (y + 0.5 - cy) / 8);
+      if (d < 0.78) m.g(x, y, T.GRASS);
+      else if (d < 1) m.g(x, y, T.SAND);
+    }
+  // 선착장: 아래 가운데 모래 길 (여기서 E로 돌아감)
+  m.fillGround(13, 16, 2, 2, T.SAND);
+  m.sprinkle(T.GRASS_FLOWERS, 60, 21, [3, 3, 22, 13]);
+  m.blobPond(19, 7, 2.2, 1.6, 23);
+  for (const [x, y] of [
+    [6, 6],
+    [9, 4],
+    [21, 12],
+    [7, 12],
+  ])
+    m.tree(x, y);
+  m.spawn(14, 15);
+  m.point('golden_dock', 14, 16);
+  m.scatter('golden_sparkle', 14, 29, [3, 3, 22, 12], [T.GRASS, T.GRASS_FLOWERS, T.SAND]);
+  return m;
+}
+
 mkdirSync(OUT, { recursive: true });
 for (const [id, build] of Object.entries({
   town,
@@ -705,6 +736,7 @@ for (const [id, build] of Object.entries({
   marsh,
   cave,
   house,
+  golden,
 })) {
   const m = build();
   writeFileSync(join(OUT, `${id}.json`), JSON.stringify(m.toTiled()));

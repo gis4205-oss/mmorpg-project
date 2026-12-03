@@ -11,6 +11,7 @@ import {
   WATER_CAN_CAPACITY,
   characterNameError,
   isIslandSeed,
+  isPrivateMap,
   isLook,
   mapInfo,
   normalizeUsername,
@@ -38,7 +39,8 @@ export interface ApiDeps {
 export const toCharacterInfo = (c: CharacterRecord): CharacterInfo => ({
   name: c.name,
   look: c.look,
-  currentMap: toMapId(c.currentMap),
+  // 황금섬에서 나갔으면 다시 접속할 때는 내 섬 (황금섬은 워프로만)
+  currentMap: isPrivateMap(c.currentMap) ? 'farm' : toMapId(c.currentMap),
   island: c.island ?? CLASSIC_ISLAND,
 });
 

@@ -98,7 +98,16 @@ export interface StateCallbacks {
     cb: () => void,
   ): () => void;
   listen(
-    prop: 'day' | 'weather' | 'ownerName' | 'wall' | 'floor' | 'island' | 'ownerAway',
+    prop:
+      | 'day'
+      | 'weather'
+      | 'ownerName'
+      | 'wall'
+      | 'floor'
+      | 'island'
+      | 'ownerAway'
+      | 'goldenWarp'
+      | 'goldenUntil',
     cb: () => void,
     immediate?: boolean,
   ): () => void;

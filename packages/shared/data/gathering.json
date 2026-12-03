@@ -251,6 +251,68 @@
           "quantity": 2
         }
       ]
+    },
+    {
+      "id": "golden_sparkle",
+      "name": "황금 반짝이",
+      "hits": 1,
+      "xp": 10,
+      "frame": 24,
+      "drops": [
+        {
+          "itemId": "rainbow_crystal",
+          "quantity": 1,
+          "chance": 0.02,
+          "rare": true
+        },
+        {
+          "itemId": "golden_lotus",
+          "quantity": 1,
+          "chance": 0.03,
+          "rare": true
+        },
+        {
+          "itemId": "star_melon_seed",
+          "quantity": 2,
+          "chance": 0.08
+        },
+        {
+          "itemId": "violet_corn_seed",
+          "quantity": 2,
+          "chance": 0.08
+        },
+        {
+          "itemId": "snow_cabbage_seed",
+          "quantity": 2,
+          "chance": 0.08
+        },
+        {
+          "itemId": "golden_mushroom",
+          "quantity": 1,
+          "chance": 0.15,
+          "rare": true
+        },
+        {
+          "itemId": "pearl",
+          "quantity": 1,
+          "chance": 0.15,
+          "rare": true
+        },
+        {
+          "itemId": "crystal",
+          "quantity": 2,
+          "chance": 0.3
+        },
+        {
+          "itemId": "geode",
+          "quantity": 1,
+          "chance": 0.4
+        },
+        {
+          "itemId": "iron_ore",
+          "quantity": 3
+        }
+      ]
     }
   ]
 }
