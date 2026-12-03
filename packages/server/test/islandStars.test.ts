@@ -151,4 +151,44 @@ describe('섬 별점 (룸)', () => {
     await vi.waitFor(() => expect(a.notices.some((s) => s.includes('자라는 중'))).toBe(true));
     await a.room.leave();
   });
+
+  it('열매나무를 밀어도 오늘 흔든 기록이 따라감 (밀어서 또 흔들기 막기)', async () => {
+    const u = await t.makeUser('tree2', { map: 'farm', ...tileCenter({ tileX: 9, tileY: 9 }) });
+    const eco = await t.store.loadEconomy(u.character.id);
+    eco.inventoryReady = true;
+    eco.decor = [{ x: 9, y: 11, kind: 'young_tree', planted: -1 }];
+    await t.store.saveEconomy(u.character.id, eco, [], true);
+    const a = await join(u.token, u.account.id);
+    await new Promise((r) => setTimeout(r, 300));
+    a.room.send(MESSAGE.useTool, { slot: 9, x: 9, y: 11 });
+    await vi.waitFor(() =>
+      expect(
+        a.notices.some(
+          (s) => s.includes('주웠어요') || s.includes('떨어졌어요!') || s.includes('탐스러워요'),
+        ),
+      ).toBe(true),
+    );
+    // 흔든 날이 상태에도 (떨어진 열매 그림)
+    await vi.waitFor(() => {
+      const st = [
+        ...(a.room.state as { decor: Map<string, { shaken: number }> }).decor.values(),
+      ][0];
+      expect(st?.shaken).toBeGreaterThanOrEqual(0);
+    });
+    await new Promise((r) => setTimeout(r, 400));
+    a.room.send(MESSAGE.decorPush, { x: 9, y: 11, dir: 'right' });
+    await vi.waitFor(() => {
+      const d = [
+        ...(a.room.state as { decor: Map<string, { x: number; shaken: number }> }).decor.values(),
+      ][0];
+      expect(d?.x).toBe(10);
+      expect(d?.shaken).toBeGreaterThanOrEqual(0);
+    });
+    await new Promise((r) => setTimeout(r, 400));
+    a.room.send(MESSAGE.useTool, { slot: 9, x: 10, y: 11 });
+    await vi.waitFor(() =>
+      expect(a.notices.some((s) => s.includes('오늘은 열매가 다 떨어졌어요'))).toBe(true),
+    );
+    await a.room.leave();
+  });
 });

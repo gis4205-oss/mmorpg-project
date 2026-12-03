@@ -1,6 +1,7 @@
 // 꾸미기(울타리·돌길·화분)와 보관 상자 (docs/GAME_DATA.md 9장), 집 안 가구 (21장).
 // 주인만 내 농장·내 집에 놓고 거둠. 서버가 판정하고 클라이언트는 그림·충돌 예측에 같은 함수를 씀
 import { renameItemId } from './saveData.ts';
+import type { Weather } from './weather.ts';
 import { MAP_IDS, TILE_SIZE } from './constants.ts';
 import { addItem, itemById, type Inventory } from './items.ts';
 import { arrivalTile, mapInfo, tileBlocked, type CollisionGrid } from './world/collision.ts';
@@ -331,6 +332,22 @@ export const FRUIT_TREES: Partial<
     },
   },
 };
+/**
+ * 오늘 흔들면 나오는 열매 (제철이 아니면 null). 날씨 덤 1개:
+ * 바람 부는 날은 바람에 떨어진 열매까지(wind), 비 온 다음 날은 탐스럽게 하나 더(rain). 둘 다면 1개만
+ */
+export function treeFruitToday(
+  kind: DecorKind,
+  season: keyof typeof TREE_FRUIT,
+  today: Weather,
+  yesterday: Weather,
+): (Drop & { bonus?: 'wind' | 'rain' }) | null {
+  const base = FRUIT_TREES[kind]?.fruit[season];
+  if (!base) return null;
+  const bonus = today === 'wind' ? 'wind' : yesterday === 'rain' ? 'rain' : undefined;
+  return bonus ? { ...base, quantity: base.quantity + 1, bonus } : { ...base };
+}
+
 export const isFruitTree = (kind: string): boolean => kind in FRUIT_TREES;
 /** 다 자랐는지 (심은 날을 모르는 옛 나무는 다 자란 것으로) */
 export const treeGrown = (d: { kind: string; planted?: number }, today: number) =>

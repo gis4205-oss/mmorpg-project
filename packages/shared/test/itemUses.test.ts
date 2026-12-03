@@ -1,6 +1,6 @@
 // 가방 설명 카드: 아이템을 어디에 쓰는지 (itemUses.ts)
 import { describe, expect, it } from 'vitest';
-import { ITEMS, itemUses } from '../src/index.ts';
+import { ITEMS, itemUses, treeFruitToday } from '../src/index.ts';
 
 describe('itemUses', () => {
   it('종류마다 쓰는 곳이 나옴', () => {
@@ -34,5 +34,27 @@ describe('열매나무', () => {
     expect(itemUses('chestnut_tree').some((s) => s.includes('가을 밤'))).toBe(true);
     expect(itemUses('apple').some((s) => s.includes('사과파이'))).toBe(true);
     expect(recipeById('peach_juice')?.output.itemId).toBe('peach_juice');
+  });
+});
+
+describe('날씨에 따른 열매', () => {
+  it('바람 부는 날·비 온 다음 날 1개 더 (둘 다면 1개만), 제철이 아니면 없음', () => {
+    expect(treeFruitToday('peach_tree', 'summer', 'sunny', 'sunny')).toEqual({
+      itemId: 'peach',
+      quantity: 2,
+    });
+    expect(treeFruitToday('peach_tree', 'summer', 'wind', 'sunny')).toMatchObject({
+      quantity: 3,
+      bonus: 'wind',
+    });
+    expect(treeFruitToday('peach_tree', 'summer', 'sunny', 'rain')).toMatchObject({
+      quantity: 3,
+      bonus: 'rain',
+    });
+    expect(treeFruitToday('peach_tree', 'summer', 'wind', 'rain')).toMatchObject({
+      quantity: 3,
+      bonus: 'wind',
+    });
+    expect(treeFruitToday('peach_tree', 'winter', 'wind', 'rain')).toBeNull();
   });
 });

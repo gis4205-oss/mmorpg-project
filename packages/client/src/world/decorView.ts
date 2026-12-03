@@ -23,6 +23,7 @@ import {
   FRUIT_TREES,
   isFruitTree,
   itemById,
+  seasonOfDay,
   type CollisionGrid,
   type DecorKind,
   type DecorRecord,
@@ -40,6 +41,8 @@ export interface DecorState {
   label?: string;
   /** 어린 나무를 심은 게임 날짜 (-1 = 모름) */
   planted?: number;
+  /** 열매나무를 마지막으로 흔든 게임 날짜 (-1 = 없음) */
+  shaken?: number;
 }
 
 /** furniture.png: 앞모습 FURNITURE 순서, 그 뒤에 옆모습 TURN_FRAMES 순서 (gen-art.mjs와 같음) */
@@ -76,8 +79,47 @@ export class DecorView {
       img: Phaser.GameObjects.Image;
       tag?: Phaser.GameObjects.Text;
       grown?: boolean;
+      /** 마지막으로 흔든 날 (열매나무) */
+      shaken?: number;
+      /** 바람 부는 날 나무 밑에 떨어진 열매 그림 */
+      fallen?: Phaser.GameObjects.Image[];
     }
   >();
+  /** 오늘 날씨 (바람 부는 날 떨어진 열매) */
+  private weather = 'sunny';
+
+  setWeather(weather: string) {
+    if (weather === this.weather) return;
+    this.weather = weather;
+    for (const key of this.items.keys()) this.refreshFallen(key);
+  }
+
+  /** 바람 부는 날, 다 자란 제철 나무를 오늘 아직 안 흔들었으면 나무 밑에 열매 두어 개 */
+  private refreshFallen(key: string) {
+    const it = this.items.get(key);
+    if (!it) return;
+    const fruit = FRUIT_TREES[it.rec.kind]?.fruit[seasonOfDay(this.day)];
+    const want = this.weather === 'wind' && !!it.grown && !!fruit && (it.shaken ?? -1) < this.day;
+    if (!want) {
+      it.fallen?.forEach((f) => f.destroy());
+      it.fallen = undefined;
+      return;
+    }
+    if (it.fallen) return;
+    const icon = itemById(fruit!.itemId)?.icon;
+    if (icon?.sheet !== 'items') return;
+    const ground = (it.rec.y + 1) * TILE_SIZE;
+    const cx = (it.rec.x + 0.5) * TILE_SIZE;
+    it.fallen = [
+      [-6, -1],
+      [5, 1],
+    ].map(([dx, dy]) =>
+      this.scene.add
+        .image(cx + dx!, ground + dy!, 'itemsheet', icon.frame)
+        .setScale(0.45)
+        .setDepth(ground + 0.5),
+    );
+  }
   /** 처음 받은 꾸미기를 다 그린 뒤 true → 새로 놓은 것만 효과 */
   live = false;
   /** 오늘 게임 날짜 (어린 나무가 다 자랐는지) */
@@ -105,6 +147,7 @@ export class DecorView {
         audio.play('harvest');
       }
     }
+    for (const key of this.items.keys()) this.refreshFallen(key);
   }
 
   /**
@@ -226,7 +269,9 @@ export class DecorView {
     img.setDepth(DECOR_FLAT.includes(d.kind) ? 0.25 : bottom - 1);
     // 상자 이름표: 상자 위에 작은 글씨
     const tag = label ? this.labelText(d.x, d.y, label) : undefined;
-    this.items.set(key, { rec, img, tag, grown });
+    old?.fallen?.forEach((f) => f.destroy());
+    this.items.set(key, { rec, img, tag, grown, shaken: d.shaken ?? old?.shaken ?? -1 });
+    this.refreshFallen(key);
     this.redraw(d.x, d.y);
     if (this.live && effect) {
       pop(this.scene, img);
@@ -242,6 +287,13 @@ export class DecorView {
     const turned = (prev?.rot ?? 0) !== cleanRot(d.kind, d.rot);
     const relabeled = (prev?.label ?? '') !== (d.kind === 'chest' ? (d.label ?? '') : '');
     const replanted = isFruitTree(d.kind) && (prev?.planted ?? -1) !== (d.planted ?? -1);
+    // 흔든 날만 바뀜: 그림은 그대로, 떨어진 열매만 다시
+    const key = decorKey({ x: d.x, y: d.y, kind: d.kind });
+    const cur = this.items.get(key);
+    if (cur && (d.shaken ?? -1) !== (cur.shaken ?? -1)) {
+      cur.shaken = d.shaken ?? -1;
+      this.refreshFallen(key);
+    }
     if (!turned && !relabeled && !replanted) return;
     this.set(d, false);
     const it = this.items.get(decorKey({ x: d.x, y: d.y, kind: d.kind }));
@@ -282,6 +334,7 @@ export class DecorView {
     if (!it) return;
     it.img.destroy();
     it.tag?.destroy();
+    it.fallen?.forEach((f) => f.destroy());
     this.items.delete(key);
     this.redraw(d.x, d.y);
     this.onChange();
