@@ -4,12 +4,14 @@ import { Client, type Room } from '@colyseus/sdk';
 import {
   MESSAGE,
   STAR_REWARDS,
+  decorAllowed,
   islandRating,
+  outdoorDecorStock,
   starRewards,
   tileCenter,
   type NoticeMessage,
 } from '@mmo/shared';
-import type { MapState } from '../src/rooms/MapRoom.ts';
+import type { MapState, RoomCore } from '../src/rooms/MapRoom.ts';
 import { bootTestServer } from './helpers.ts';
 
 const PORT = 2646;
@@ -27,6 +29,17 @@ describe('islandRating', () => {
       { stars: 3, gold: STAR_REWARDS[3] },
     ]);
     expect(starRewards(3, 3)).toEqual([]);
+    // 섬 꾸미기는 밖에만, 별점에 들어감
+    expect(decorAllowed('well', 'farm')).toBe(true);
+    expect(decorAllowed('well', 'house')).toBe(false);
+    expect(islandRating([{ kind: 'well' }], 0).points).toBe(9 + 4);
+    expect(outdoorDecorStock().map((i) => i.id)).toEqual([
+      'flower_bed',
+      'young_tree',
+      'signpost',
+      'bird_bath',
+      'well',
+    ]);
   });
 });
 
@@ -74,5 +87,31 @@ describe('섬 별점 (룸)', () => {
     expect(b.notices.some((s) => s.includes('섬 별점'))).toBe(false);
     await b.room.leave();
     expect((await t.store.loadEconomy(u.character.id)).gold).toBe(STAR_REWARDS[2]);
+  });
+
+  it('잡화점에서 섬 꾸미기를 삼', async () => {
+    const u = await t.makeUser('star2', { map: 'town', ...tileCenter({ tileX: 17, tileY: 12 }) });
+    const eco = await t.store.loadEconomy(u.character.id);
+    eco.inventoryReady = true;
+    eco.gold = 2000;
+    await t.store.saveEconomy(u.character.id, eco, [
+      { reason: 'admin', delta: 2000, balance: 2000 },
+    ]);
+    const sdk = new Client(t.url);
+    sdk.auth.token = u.token;
+    const room = await sdk.joinOrCreate('town', {});
+    room.onMessage('*', () => {});
+    room.send(MESSAGE.hello, {});
+    room.send(MESSAGE.inventory);
+    await new Promise((r) => setTimeout(r, 300));
+    room.send(MESSAGE.buy, { req: 'b1', itemId: 'well', quantity: 1 });
+    await vi.waitFor(() => {
+      const sim = [
+        ...(t.colyseus.getRoomById(room.roomId) as unknown as RoomCore).sims.values(),
+      ][0]!;
+      expect(sim.eco.gold).toBe(500);
+      expect(sim.eco.inventory.some((s) => s?.itemId === 'well')).toBe(true);
+    });
+    await room.leave();
   });
 });

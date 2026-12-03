@@ -277,15 +277,25 @@ const DECOR_ITEMS: ItemDef[] = (
     ['lantern', '등불', 150, 42],
     ['bench', '나무 벤치', 100, 43],
     ['scarecrow', '허수아비', 200, 44],
+    // 섬 꾸미기 (잡화점, 밖에만, GAME_DATA.md 9장): [.., 파는 값, 프레임, 잡화점 값]
+    ['flower_bed', '꽃 화단', 75, 128, 300],
+    ['young_tree', '어린 나무', 125, 129, 500],
+    ['signpost', '나무 표지판', 100, 130, 400],
+    ['bird_bath', '새 물그릇', 225, 131, 900],
+    ['well', '작은 우물', 375, 132, 1500],
   ] as const
-).map(([id, name, sellPrice, frame]) => ({
+).map(([id, name, sellPrice, frame, buy]: readonly [string, string, number, number, number?]) => ({
   id,
   name,
   kind: 'decor',
   sellPrice,
   stack: STACK_MAX,
   icon: { sheet: 'items', frame },
+  ...(buy ? { buyPrice: buy } : {}),
 }));
+
+/** 잡화점 섬 꾸미기 (내 농장 밖에 놓는 것) */
+export const outdoorDecorStock = (): ItemDef[] => DECOR_ITEMS.filter((i) => i.buyPrice);
 
 /** 집 안 가구 (GAME_DATA.md 21장). items.png 88번부터 (88~95 처음 8종, 96~ 늘어난 것)
  * buy: 잡화점 값 (없으면 작업대에서 만듦), season: 그 계절에만 잡화점에서 팖 */

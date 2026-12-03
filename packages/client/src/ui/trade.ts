@@ -24,6 +24,7 @@ import {
   lockedSeeds,
   shopStock,
   furnitureStock,
+  outdoorDecorStock,
   furnitureSeason,
   SEASON_NAMES,
   type Season,
@@ -339,6 +340,9 @@ export class TradePanel {
         for (const item of stock.filter((i) => furnitureSeason(i.id)))
           r.append(this.buyRow(item, item.buyPrice ?? 0, `${item.buyPrice ?? 0}G`, false));
         r.append(empty('작업대에서 협탁·화분 선반·무쇠 난로·어항을 만들 수 있어요.'));
+        r.append(section('섬 꾸미기 (내 농장 밖에 놓기 · 섬 별점이 올라요)'));
+        for (const item of outdoorDecorStock())
+          r.append(this.buyRow(item, item.buyPrice ?? 0, `${item.buyPrice ?? 0}G`, false));
       }
       if (show('house')) this.renderHouse(r);
       if (show('outfit')) this.renderOutfits(r);
