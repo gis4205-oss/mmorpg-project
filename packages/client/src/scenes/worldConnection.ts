@@ -1,0 +1,333 @@
+// WorldScene 나눔: 룸에 붙기 — 서버 메시지·상태 변화를 화면에 연결 (WorldScene.ts에서 옮김)
+import { Callbacks } from '@colyseus/sdk';
+import {
+  CLOSE_CODE,
+  type SmeltingMessage,
+  isMapId,
+  isOwnedMap,
+  type BreakfastMessage,
+  MESSAGE,
+  PROTOCOL_VERSION,
+  type ChestMessage,
+  type MailMessage,
+  type GmReplyMessage,
+  type AdminMoveMessage,
+  type MailboxMessage,
+  type GuestbookMessage,
+  type FishEndMessage,
+  type FishStartMessage,
+  type GatherHitMessage,
+  type ActMessage,
+  type SpawnPickedMessage,
+  type HouseStyleMessage,
+  type WardrobeMessage,
+  type CollectionMessage,
+  type CrittersMessage,
+  type RequestsMessage,
+  type ResidentsMessage,
+  type FestivalMessage,
+  type ResidentTalkMessage,
+  type EventMessage,
+  type MaintenanceMessage,
+  type GatheredMessage,
+  type SkillsMessage,
+  type ProjectsMessage,
+  type ClockMessage,
+  type InventoryMessage,
+  type InventoryUpdateMessage,
+  type NoticeMessage,
+} from '@mmo/shared';
+import { ensureOutfit, lookCode } from '../art/outfitSprites.ts';
+import { type MapConnection } from '../network.ts';
+import { flyPlane } from '../ui/plane.ts';
+import { showMessage } from '../ui/auth.ts';
+import { type FarmTileState } from '../world/farmView.ts';
+import { type DecorState } from '../world/decorView.ts';
+import { type SpawnState } from '../world/spawnView.ts';
+import { audio, type SfxName } from '../audio/engine.ts';
+import { floatText } from '../world/effects.ts';
+import {
+  type PlayerState,
+  type StateCallbacks,
+  type WorldStatus,
+  asFacing,
+  nameText,
+} from './worldTypes.ts';
+import type { WorldScene } from './WorldScene.ts';
+
+export function attach(scene: WorldScene, { room, welcome }: MapConnection, generation: number) {
+  // 연결되는 사이에 다른 맵으로 이동했으면 이 룸은 버림
+  if (generation !== scene.generation || scene.leaving) {
+    void room.leave();
+    return;
+  }
+  if (welcome.protocolVersion !== PROTOCOL_VERSION) {
+    void room.leave();
+    scene.setNet({ state: 'version', players: 0 });
+    return;
+  }
+  scene.room = room;
+  scene.registry.set('clock', {
+    worldEpochMs: welcome.worldEpochMs,
+    clockOffsetMs: welcome.serverTimeMs - Date.now(),
+  });
+  scene.setNet({ state: 'online', db: welcome.db });
+
+  const me = room.sessionId;
+  const $ = Callbacks.get(room) as unknown as StateCallbacks;
+  const state = room.state as { day: number; weather: string };
+  $.onAdd('players', (p: PlayerState, id: string) => {
+    if (id === me) {
+      // 처음 받은 위치로 바로 옮김 (로그인하면 저장된 위치에서 시작)
+      scene.prev = { x: p.x, y: p.y };
+      scene.curr = { x: p.x, y: p.y };
+      scene.facing = asFacing(p.facing);
+      scene.look = p.look;
+      scene.skin = ensureOutfit(scene, p.outfit || lookCode(p.look));
+      scene.updateMe(p);
+      scene.label.setText(nameText(p));
+      $.onChange(p, () => {
+        scene.reconcile(p);
+        if (scene.label.text !== nameText(p)) scene.label.setText(nameText(p));
+        // 옷장에서 옷을 갈아입으면
+        if (p.outfit && p.outfit !== scene.skin) scene.skin = ensureOutfit(scene, p.outfit);
+      });
+      scene.showSelf();
+    } else {
+      scene.addRemote(id, p);
+      $.onChange(p, () => scene.pushSnapshot(id, p));
+    }
+    scene.setNet({ players: scene.remotes.size + 1 });
+  });
+  $.onRemove('players', (_p: PlayerState, id: string) => {
+    scene.removeRemote(id);
+    scene.setNet({ players: scene.remotes.size + 1 });
+  });
+  $.onAdd('tiles', (t: FarmTileState) => {
+    scene.farmView.set(t);
+    $.onChange(t, () => scene.farmView.set(t));
+  });
+  $.onRemove('tiles', (t: FarmTileState) => scene.farmView.remove(t.x, t.y));
+  $.onAdd('decor', (d: DecorState) => {
+    scene.decorView.set(d);
+    $.onChange(d, () => scene.decorView.update(d));
+  });
+  $.onRemove('decor', (d: DecorState) => scene.decorView.remove(d));
+  $.onAdd('spawns', (s: SpawnState, id: string) => {
+    scene.spawnView.add(id, s);
+    $.onChange(s, () => scene.spawnView.change(id, s));
+  });
+  $.onRemove('spawns', (_s: SpawnState, id: string) => scene.spawnView.remove(id));
+  room.onMessage(MESSAGE.spawnPicked, (m: SpawnPickedMessage) => scene.spawnView.markPicked(m.id));
+  room.onMessage(MESSAGE.chest, (m: ChestMessage) => scene.chest.set(m));
+  room.onMessage(MESSAGE.smelting, (m: SmeltingMessage) => scene.craft.setSmelting(m.jobs));
+  room.onMessage(MESSAGE.sleep, () => scene.sleepFade());
+  // 든든한 아침: 머리 위로 글자가 떠오름
+  room.onMessage(MESSAGE.breakfast, (m: BreakfastMessage) => {
+    floatText(
+      scene,
+      scene.sprite.x,
+      scene.sprite.y,
+      m.weatherMatch ? '날씨 딱 맞는 아침!' : '든든한 아침!',
+      '#ffe38a',
+    );
+    audio.play('harvest');
+  });
+  room.onMessage(MESSAGE.mail, (m: MailMessage) => {
+    if (m.letters) scene.mail.set(m.letters);
+    if (m.sent) scene.mail.sent();
+  });
+  room.onMessage(MESSAGE.mailbox, (m: MailboxMessage) => scene.onMailbox(m.unread));
+  const onWorld = () => {
+    scene.registry.set('world', { day: state.day, weather: state.weather } satisfies WorldStatus);
+    scene.refreshNodes();
+    scene.winterView?.show(state.weather === 'snow');
+  };
+  $.listen('day', onWorld, true);
+  $.listen('weather', onWorld, true);
+  // 농장: 룸이 알려 준 섬이 그린 섬과 다르면 그 섬으로 다시 (시드를 모르고 들어온 친구 농장 등)
+  if (scene.mapId === 'farm')
+    $.listen(
+      'island',
+      () => {
+        const seed = (room.state as { island?: string }).island;
+        if (!seed || seed === scene.island || scene.leaving) return;
+        scene.travel({ ...scene.lastData, island: seed });
+      },
+      true,
+    );
+  // 집 안: 주인이 고른 벽지·바닥 (잡화점에서 바꾸면 바로)
+  if (scene.houseLayers.length) {
+    $.listen('wall', () => scene.paintHouse(), true);
+    $.listen('floor', () => scene.paintHouse(), true);
+  }
+  // 운영자 명령 결과: 채팅창에 여러 줄
+  room.onMessage(MESSAGE.gmReply, (m: GmReplyMessage) => {
+    for (const line of m.lines) scene.social.chat.system(line, m.kind === 'error' ? 'error' : 'gm');
+  });
+  // 운영자가 다른 맵으로 옮김 (소환·구출·가기)
+  room.onMessage(MESSAGE.adminMove, (m: AdminMoveMessage) => {
+    if (scene.leaving || !isMapId(m.map)) return;
+    scene.travel({ map: m.map, ...(m.owner ? { owner: m.owner } : {}) });
+  });
+  room.onMessage(MESSAGE.notice, (n: NoticeMessage) => {
+    scene.game.events.emit('notice', n);
+    const sound: Partial<Record<NoticeMessage['kind'], SfxName>> = {
+      error: 'error',
+      harvest: 'harvest',
+      social: 'bell',
+      town: 'fanfare',
+    };
+    // 숙련도 레벨업·주민과 더 친해짐은 전용 소리 (마을 소식 팡파르 대신)
+    const s = n.text.includes('숙련도 Lv')
+      ? 'levelup'
+      : n.text.includes('더 친해졌어요')
+        ? 'heart'
+        : sound[n.kind];
+    if (s) audio.play(s);
+    if (n.kind === 'social' || n.kind === 'town') scene.social.chat.system(n.text);
+  });
+  // 친구 농장이면 "OO의 농장", 주인이 접속하지 않았으면 "· 구경만"
+  const ownerLabel = () => {
+    const st = room.state as { ownerName?: string; ownerAway?: boolean };
+    if (isOwnedMap(scene.mapId) && scene.owner && st.ownerName) {
+      const place = `${st.ownerName}의 ${scene.mapId === 'house' ? '집' : '농장'}`;
+      scene.registry.set('mapLabel', st.ownerAway ? `${place} · 주인 없음(구경만)` : place);
+    }
+  };
+  $.listen('ownerName', ownerLabel, true);
+  $.listen('ownerAway', ownerLabel, true);
+  // 황금섬: 내 섬의 워프 / 황금섬에서 남은 시간 (HUD)
+  $.listen(
+    'goldenWarp',
+    () => scene.showGoldenWarp((room.state as { goldenWarp?: string }).goldenWarp ?? ''),
+    true,
+  );
+  $.listen(
+    'goldenUntil',
+    () =>
+      scene.registry.set('goldenUntil', (room.state as { goldenUntil?: number }).goldenUntil ?? 0),
+    true,
+  );
+  scene.social.attach({
+    room,
+    bubble: (session, text) => scene.showBubble(session, text),
+    emote: (session, id) => scene.showEmote(session, id),
+    visitFarm: (friend, map) => {
+      if (scene.leaving) return;
+      scene.travel({
+        map,
+        from: 'town',
+        owner: friend.accountId,
+        ...(friend.island ? { island: friend.island } : {}),
+      });
+    },
+    mine: () => ({ slots: scene.inv.slots, gold: scene.inv.gold, selected: scene.inv.selected }),
+    dev: (command) => room.send(MESSAGE.dev, { command }),
+    flyTo: (go) => {
+      if (scene.leaving) return;
+      // 비행기 연출 뒤 그 섬의 마을 문(비행장) 옆에 내림
+      void flyPlane(`${go.ownerName}님의 섬으로 날아가는 중…`).then(() => {
+        if (!scene.leaving)
+          scene.travel({ map: 'farm', from: 'town', owner: go.owner, island: go.island });
+      });
+    },
+    canKick: () => isOwnedMap(scene.mapId) && !scene.owner,
+  });
+  room.onMessage(MESSAGE.inventory, (m: InventoryMessage) => scene.inv.setFull(m));
+  room.onMessage(MESSAGE.guestbook, (m: GuestbookMessage) => {
+    scene.guestbook?.set(m);
+    scene.guestbookLabel?.setText(`방명록 ♥${m.likes}`);
+  });
+  room.onMessage(MESSAGE.projects, (m: ProjectsMessage) => scene.onProjects(m));
+  room.onMessage(MESSAGE.requests, (m: RequestsMessage) => scene.board.setRequests(m));
+  room.onMessage(MESSAGE.residentTalk, (m: ResidentTalkMessage) => {
+    scene.spawnView.say(m.id, m.text);
+    if (m.chat) scene.residentChat.open(m.text, m.chat);
+  });
+  room.onMessage(MESSAGE.residents, (m: ResidentsMessage) => scene.collection.setResidents(m));
+  // 마을 축제: HUD 남은 시간, 광장 장식(마을에서만), 게시판 축제 탭
+  room.onMessage(MESSAGE.festival, (m: FestivalMessage) => {
+    // 모두에게 보내는 순위에는 내 출품이 없으니 이전 것을 지킴
+    const prev = scene.registry.get('festival') as FestivalMessage | undefined;
+    const msg = m.mine || !prev?.mine || !m.festival ? m : { ...m, mine: prev.mine };
+    scene.registry.set('festival', msg);
+    scene.board.setFestival(msg);
+    scene.festivalDecor?.show(scene.mapId === 'town' && !!msg.festival?.active);
+  });
+  room.send(MESSAGE.festival);
+  room.send(MESSAGE.residents);
+  room.onMessage(MESSAGE.gathered, (m: GatheredMessage) => scene.onGathered(m));
+  room.onMessage(MESSAGE.act, (m: ActMessage) => {
+    const r = scene.remotes.get(m.session);
+    if (r && !r.moving) scene.playAct(r.sprite, r.skin, r.facing);
+  });
+  room.onMessage(MESSAGE.fishStart, (m: FishStartMessage) => scene.onFishStart(m));
+  room.onMessage(MESSAGE.fishEnd, (m: FishEndMessage) => {
+    scene.fishing = null;
+    audio.play(m.caught ? 'catch' : 'miss');
+    scene.fishingUi.result(m.caught, m.itemId);
+  });
+  room.onMessage(MESSAGE.gatherHit, (m: GatherHitMessage) => scene.onGatherHit(m));
+  room.onMessage(MESSAGE.skills, (m: SkillsMessage) => {
+    scene.skills.set(m.xp);
+    scene.trade.refresh();
+  });
+  room.onMessage(MESSAGE.houseStyle, (m: HouseStyleMessage) => {
+    scene.houseStyle = m;
+    scene.trade.refresh();
+  });
+  room.send(MESSAGE.houseStyle);
+  room.onMessage(MESSAGE.wardrobe, (m: WardrobeMessage) => {
+    scene.wardrobe = m;
+    scene.wardrobePanel.set(m);
+    scene.trade.refresh();
+  });
+  room.send(MESSAGE.gathered);
+  room.onMessage(MESSAGE.collection, (m: CollectionMessage) => scene.collection.set(m));
+  // 운영자 이벤트: HUD에 남은 시간 (맵을 옮겨도 registry에 남음)
+  room.onMessage(MESSAGE.event, (m: EventMessage) => scene.registry.set('event', m));
+  room.send(MESSAGE.event);
+  // 점검 예정: HUD에 카운트다운 (맵을 옮겨도 registry에 남음)
+  room.onMessage(MESSAGE.maintenance, (m: MaintenanceMessage) =>
+    scene.registry.set('maintenance', m),
+  );
+  room.send(MESSAGE.maintenance);
+  room.onMessage(MESSAGE.critters, (m: CrittersMessage) => {
+    scene.collection.setBonds(m.bonds);
+    if (m.fed) scene.spawnView.heart(m.fed);
+  });
+  room.send(MESSAGE.critters);
+  room.send(MESSAGE.wardrobe);
+  room.send(MESSAGE.collection);
+  room.send(MESSAGE.skills);
+  room.send(MESSAGE.projects);
+  room.onMessage(MESSAGE.inventoryUpdate, (m: InventoryUpdateMessage) => scene.inv.applyUpdate(m));
+  // 핸들러를 등록한 뒤 인벤토리를 요청 (입장 직후 서버가 보낸 것은 놓쳤을 수 있음)
+  room.send(MESSAGE.inventory);
+  room.onMessage(MESSAGE.clock, (c: ClockMessage) => {
+    scene.registry.set('clock', {
+      worldEpochMs: welcome.worldEpochMs,
+      clockOffsetMs: c.serverTimeMs - Date.now(),
+    });
+  });
+  room.onLeave((code: number) => {
+    if (scene.room !== room) return;
+    scene.social.detach(room);
+    scene.room = null;
+    scene.pending = [];
+    for (const id of [...scene.remotes.keys()]) scene.removeRemote(id);
+    scene.setNet({ state: 'lost', players: 0 });
+    const message =
+      code === CLOSE_CODE.duplicateLogin
+        ? '다른 곳에서 같은 계정으로 접속해서 이 화면의 연결을 끊었습니다.'
+        : code === CLOSE_CODE.kicked
+          ? '운영자가 접속을 끊었습니다. 진행은 저장되어 있어요.'
+          : code === CLOSE_CODE.banned
+            ? '운영자가 접속을 차단했습니다.'
+            : code === CLOSE_CODE.maintenance
+              ? '점검을 시작했어요. 진행은 저장되어 있어요. 잠시 뒤에 다시 접속해 주세요.'
+              : '서버와 연결이 끊겼습니다. 마지막 위치는 저장되어 있어요.';
+    void showMessage(message, '다시 접속').then(() => location.reload());
+  });
+}

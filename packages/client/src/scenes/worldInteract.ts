@@ -1,0 +1,244 @@
+// WorldScene 나눔: E 상호작용 — 가까운 지점·가구·상자·침대, 지점 힌트 (WorldScene.ts에서 옮김)
+import Phaser from 'phaser';
+import {
+  isOwnedMap,
+  type SleepMessage,
+  type DecorTurnMessage,
+  type DecorPushMessage,
+  canTurn,
+  decorDistance,
+  decorFoot,
+  INTERACT_RANGE,
+  MESSAGE,
+  type GoldenMessage,
+  TILE_SIZE,
+  FARM_EXPANSIONS,
+  itemById,
+  tileCenter,
+  type ProjectsMessage,
+  type NoticeMessage,
+} from '@mmo/shared';
+import { flyPlane } from '../ui/plane.ts';
+import { audio } from '../audio/engine.ts';
+import type { WorldScene } from './WorldScene.ts';
+
+/** 지금 서 있는 곳에서 닿는 상호작용 지점 */
+export function nearSpot(scene: WorldScene) {
+  const me = scene.myTile();
+  return scene.spots.find(
+    (p) =>
+      (p.mode !== 'merchant' || scene.merchantHere()) &&
+      Math.max(Math.abs(p.tileX - me.x), Math.abs(p.tileY - me.y)) <= INTERACT_RANGE,
+  );
+}
+
+/** 내 집·내 농장에서 바로 앞 칸의 가구·꾸미기 (꾸미기를 들고 있으면 놓기가 먼저라 없음) */
+export function furnitureTarget(scene: WorldScene) {
+  if (!isOwnedMap(scene.mapId) || scene.owner) return undefined;
+  if (itemById(scene.inv.selectedItem()?.itemId)?.kind === 'decor') return undefined;
+  const front = scene.facingTile();
+  const d = scene.decorView.furnitureAt(front.x, front.y);
+  return d ? { ...d, front } : undefined;
+}
+
+/** 바로 앞의 돌릴 수 있는 가구 */
+export function turnTarget(scene: WorldScene) {
+  const d = scene.furnitureTarget();
+  return d && canTurn(d.kind) ? d : undefined;
+}
+
+/** 바라보는 가구를 그쪽으로 한 칸 밀기 (서버가 자리를 보고 옮겨 줌) */
+export function pushFurniture(scene: WorldScene) {
+  const t = scene.furnitureTarget();
+  if (!t || !scene.room) return;
+  scene.room.send(MESSAGE.decorPush, {
+    x: t.front.x,
+    y: t.front.y,
+    dir: scene.facing,
+  } satisfies DecorPushMessage);
+}
+
+/** 바라보는 가구 돌리기 (서버가 자리를 보고 돌려 줌). 돌릴 가구가 없으면 false */
+export function turnFurniture(scene: WorldScene): boolean {
+  const t = scene.turnTarget();
+  if (!t || !scene.room) return false;
+  scene.room.send(MESSAGE.decorTurn, { x: t.front.x, y: t.front.y } satisfies DecorTurnMessage);
+  return true;
+}
+
+/** 내 집에서 바로 옆(1칸)의 침대: 바라보는 침대가 먼저 */
+export function nearBed(scene: WorldScene) {
+  if (scene.mapId !== 'house' || scene.owner) return undefined;
+  const beds = scene.decorView.ofKind('bed');
+  const front = scene.facingTile();
+  const me = scene.myTile();
+  return (
+    beds.find((b) => decorDistance(front.x, front.y, b) === 0) ??
+    beds.find((b) => decorDistance(me.x, me.y, b) <= 1)
+  );
+}
+
+/** 잠: 화면 전체(밤 불빛·UI 포함)가 어두워졌다가 밝아짐 */
+export function sleepFade() {
+  const veil = document.createElement('div');
+  veil.className = 'sleep-veil';
+  veil.textContent = 'Z z z';
+  document.body.append(veil);
+  requestAnimationFrame(() => veil.classList.add('on'));
+  window.setTimeout(() => veil.classList.remove('on'), 1500);
+  window.setTimeout(() => veil.remove(), 2400);
+}
+
+/** 내 농장에서 바라보는(없으면 바로 옆) 보관 상자 */
+export function nearChest(scene: WorldScene) {
+  if (!isOwnedMap(scene.mapId) || scene.owner) return undefined;
+  const chests = scene.decorView.chests();
+  if (chests.length === 0) return undefined;
+  const front = scene.facingTile();
+  const me = scene.myTile();
+  return (
+    chests.find((c) => c.x === front.x && c.y === front.y) ??
+    chests.find((c) => Math.max(Math.abs(c.x - me.x), Math.abs(c.y - me.y)) <= 1)
+  );
+}
+
+export function interact(scene: WorldScene) {
+  if (scene.trade.mode) return scene.trade.close();
+  if (scene.board.open) return scene.board.close();
+  if (scene.craft.station) return scene.craft.close();
+  if (scene.chest.at) return scene.chest.close();
+  if (scene.mail.open) return scene.mail.close();
+  if (scene.guestbook?.open) return scene.guestbook.close();
+  // 내 집에서 바라보는 가구가 돌릴 수 있는 것이면 돌리기 (바로 앞이라 가장 분명한 뜻)
+  if (scene.turnFurniture()) return;
+  const chest = scene.nearChest();
+  if (chest && scene.room) {
+    scene.room.send(MESSAGE.chestOpen, { x: chest.x, y: chest.y });
+    return;
+  }
+  // 내 집 침대: 자기 (밤인지·오늘 잤는지는 서버가 알려 줌)
+  const bed = scene.nearBed();
+  if (bed && scene.room) {
+    scene.room.send(MESSAGE.sleep, { x: bed.x, y: bed.y } satisfies SleepMessage);
+    return;
+  }
+  const spot = scene.nearSpot();
+  if (!spot || !scene.room) return;
+  if (spot.mode === 'board') {
+    scene.board.show();
+    scene.room.send(MESSAGE.projects);
+    scene.room.send(MESSAGE.requests);
+  } else if (spot.mode === 'stove' || spot.mode === 'workbench') {
+    scene.craft.open(spot.mode);
+    if (spot.mode === 'workbench') scene.room?.send(MESSAGE.smelting);
+  } else if (spot.mode === 'mailbox') {
+    scene.mail.show();
+    scene.room.send(MESSAGE.mailOpen);
+  } else if (spot.mode === 'guestbook') {
+    scene.guestbook?.show();
+    scene.room.send(MESSAGE.guestbook);
+  } else if (spot.mode === 'airport') {
+    if (scene.leaving) return;
+    void flyPlane('마을로 날아가는 중…').then(() => {
+      if (!scene.leaving) scene.travel({ map: 'town', from: 'farm' });
+    });
+  } else if (spot.mode === 'dock') {
+    scene.room.send(MESSAGE.golden, { action: 'leave' } satisfies GoldenMessage);
+  } else {
+    scene.trade.open(spot.mode, scene.gameTime());
+  }
+}
+
+/** "E" 안내 표시, 멀어지면 창 닫기, 해금·주말에 따라 장터·상인 보이기 */
+export function updateSpots(scene: WorldScene) {
+  const near = scene.ready ? scene.nearSpot() : undefined;
+  const busy =
+    !!scene.trade.mode ||
+    scene.board.open ||
+    !!scene.craft.station ||
+    !!scene.chest.at ||
+    scene.mail.open ||
+    !!scene.guestbook?.open;
+  // 바라보는 내 가구·꾸미기: "E 돌리기 · Q 밀기" (침대 "E 자기", 상자 "E 열기", 휴대폰은 밀기 버튼)
+  const furn = scene.ready && !busy ? scene.furnitureTarget() : undefined;
+  const turn = furn && canTurn(furn.kind) ? furn : undefined;
+  const chest = scene.ready && !turn ? scene.nearChest() : undefined;
+  const bed = scene.ready && !chest && !turn ? scene.nearBed() : undefined;
+  const bedInFront = !!bed && furn?.kind === 'bed';
+  const chestInFront =
+    !!chest && furn?.kind === 'chest' && furn.x === chest.x && furn.y === chest.y;
+  for (const p of scene.spots) p.hint.setVisible(p === near && !busy && !chest && !bed && !furn);
+  scene.chestHint.setVisible(!!chest && !busy && !chestInFront);
+  scene.bedHint.setVisible(!!bed && !busy && !bedInFront);
+  const label = [
+    turn ? 'E 돌리기' : bedInFront ? 'E 자기' : chestInFront ? 'E 열기' : '',
+    scene.touch ? '' : 'Q 밀기',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  scene.turnHint.setVisible(!!furn && label !== '');
+  scene.touch?.setPush(!!furn);
+  if (furn) {
+    const [w] = decorFoot(furn.kind, furn.rot);
+    if (scene.turnHint.text !== label) scene.turnHint.setText(label);
+    scene.turnHint.setPosition((furn.x + w / 2) * TILE_SIZE, furn.y * TILE_SIZE - 10);
+  }
+  if (bed) scene.bedHint.setPosition((bed.x + 1) * TILE_SIZE, bed.y * TILE_SIZE - 10);
+  // 손이 닿는 땅 파기 자리·반짝이는 자리·동물·큰 나무: "Space 다람쥐"
+  const me = scene.myTile();
+  const sp = scene.ready && !busy && !near && !chest ? scene.spawnView.target(me.x, me.y) : null;
+  scene.spawnHint.setVisible(!!sp);
+  if (sp)
+    scene.spawnHint.setText(`${scene.touch ? '사용' : 'Space'} ${sp.name}`).setPosition(sp.x, sp.y);
+  if (chest) {
+    const c = tileCenter({ tileX: chest.x, tileY: chest.y });
+    scene.chestHint.setPosition(c.x, c.y - 4);
+  }
+  // 상자에서 멀어지면 닫기 (서버는 2칸까지 허락)
+  const openChest = scene.chest.at;
+  if (openChest) {
+    const me = scene.myTile();
+    const far =
+      Math.max(Math.abs(openChest.x - me.x), Math.abs(openChest.y - me.y)) > INTERACT_RANGE;
+    if (far || scene.decorView.at(openChest.x, openChest.y) !== 'chest') scene.chest.close();
+  }
+  if (scene.trade.mode && near?.mode !== scene.trade.mode) scene.trade.close();
+  if (scene.board.open && near?.mode !== 'board') scene.board.close();
+  if (scene.mail.open && near?.mode !== 'mailbox') scene.mail.close();
+  if (scene.guestbook?.open && near?.mode !== 'guestbook') scene.guestbook.close();
+  if (scene.craft.station && near?.mode !== scene.craft.station) scene.craft.close();
+  const t = scene.gameTime();
+  scene.lighthouse?.setVisible(
+    scene.unlocks.includes('lighthouse') && (t.hour >= 20 || t.hour < 6),
+  );
+  const level = (scene.room?.state as { farmLevel?: number } | undefined)?.farmLevel ?? 0;
+  scene.expansion.forEach((imgs, i) => {
+    const on = level >= FARM_EXPANSIONS[i]!.level;
+    if (imgs[0]?.visible !== on) for (const img of imgs) img.setVisible(on);
+  });
+  const open = scene.unlocks.includes('market');
+  const here = scene.merchantHere();
+  for (const o of scene.market) (o as Phaser.GameObjects.Image).setVisible(open);
+  for (const o of scene.merchant) (o as Phaser.GameObjects.Image).setVisible(here);
+  const bloom = scene.unlocks.includes('flowers');
+  for (const o of scene.flowers) o.setVisible(bloom);
+}
+
+/** 안 읽은 편지 수: 우편함 깃발, 새로 늘었으면 알림 (맵을 옮겨도 registry에 남음) */
+export function onMailbox(scene: WorldScene, unread: number) {
+  const before = (scene.registry.get('mailUnread') as number | undefined) ?? 0;
+  scene.registry.set('mailUnread', unread);
+  scene.mailbox?.setFrame(unread > 0 ? 17 : 16);
+  if (unread > before) audio.play('bell');
+  if (unread > before)
+    scene.game.events.emit('notice', {
+      text: `편지가 ${unread}통 와 있어요. 광장 우편함에서 받아 보세요.`,
+      kind: 'social',
+    } satisfies NoticeMessage);
+}
+
+/** 게시판 내용 (기여가 생기면 서버가 모두에게 보냄) */
+export function onProjects(scene: WorldScene, m: ProjectsMessage) {
+  scene.unlocks = m.unlocks;
+  scene.board.set(m);
+}

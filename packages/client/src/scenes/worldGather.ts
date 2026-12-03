@@ -1,0 +1,219 @@
+// WorldScene 나눔: 낚시·채집·도구 쓰기 (WorldScene.ts에서 옮김)
+import {
+  isOwnedMap,
+  isDecorKind,
+  decorDistance,
+  TOOL_RANGE,
+  MESSAGE,
+  TILE_GID,
+  TILE_SIZE,
+  TOOL_COOLDOWN_MS,
+  createCatch,
+  gatherAvailableIn,
+  gatherFrame,
+  gatherKind,
+  groundOf,
+  inToolRange,
+  itemById,
+  tileCenter,
+  type FishResultMessage,
+  type FishStartMessage,
+  type GatherHitMessage,
+  type SpawnHitMessage,
+  GIANTS,
+  type GatheredMessage,
+  type GatherPoint,
+  type NoticeMessage,
+  type UseToolMessage,
+} from '@mmo/shared';
+import { audio } from '../audio/engine.ts';
+import { ACT_BUFFER_MS } from './worldTypes.ts';
+import type { WorldScene } from './WorldScene.ts';
+
+/** 낚싯대를 바라보는 물 칸에 던짐. 물고기·시드는 서버가 정함 */
+export function cast(scene: WorldScene) {
+  if (!scene.room || scene.leaving) return;
+  const front = scene.facingTile();
+  if (groundOf(scene.mapData, front.x, front.y) !== TILE_GID.WATER) {
+    scene.game.events.emit('notice', {
+      text: '물을 바라보고 던지세요.',
+      kind: 'error',
+    } satisfies NoticeMessage);
+    return;
+  }
+  const now = performance.now();
+  if (!scene.toolReady()) return;
+  scene.lastToolAt = now;
+  scene.room.send(MESSAGE.fishCast, { slot: scene.inv.selected, x: front.x, y: front.y });
+}
+
+export function onFishStart(scene: WorldScene, m: FishStartMessage) {
+  scene.fishing = {
+    start: m,
+    phase: 'wait',
+    biteAt: performance.now() + m.biteMs,
+    game: null,
+    toggles: [],
+    holding: false,
+  };
+  scene.fishingUi.waiting(m.bait);
+  audio.play('cast');
+}
+
+/** 서버와 같은 50ms 틱으로 미니게임 진행. 누르고 뗀 틱만 기록해서 끝나면 보냄 */
+export function fishTick(scene: WorldScene) {
+  const f = scene.fishing;
+  if (!f || f.phase === 'sent') return;
+  if (f.phase === 'wait') {
+    if (performance.now() < f.biteAt) return;
+    f.phase = 'play';
+    f.game = createCatch(f.start);
+    audio.play('bite');
+  }
+  const g = f.game!;
+  const holding =
+    scene.keys.space.isDown ||
+    // 휴대폰은 사용 버튼만 (Phaser는 조이스틱·버튼을 누른 손가락도 화면 누름으로 셈)
+    (!scene.touch && scene.input.activePointer.isDown) ||
+    !!scene.touch?.holding;
+  if (holding !== f.holding) {
+    f.holding = holding;
+    f.toggles.push(g.state.tick);
+  }
+  g.step(holding);
+  scene.fishingUi.draw(g.state, f.start.bar);
+  if (g.state.done) {
+    f.phase = 'sent';
+    scene.fishingUi.judging();
+    scene.room?.send(MESSAGE.fishResult, {
+      castId: f.start.castId,
+      toggles: f.toggles,
+    } satisfies FishResultMessage);
+  }
+}
+
+/** 채집 지점 그림 (플레이어마다 따로: 내가 오늘 채집했으면 그루터기·숨김) */
+export function createNodes(scene: WorldScene) {
+  scene.nodes = new Map();
+  scene.gathered = new Set();
+  for (const point of scene.info.gather) {
+    const kind = gatherKind(point.kind);
+    if (!kind) continue;
+    const c = tileCenter(point);
+    const sprite = scene.add
+      .sprite(c.x, c.y + TILE_SIZE / 2, 'nodes', kind.frame)
+      .setOrigin(0.5, 1)
+      .setDepth(c.y + 7);
+    scene.nodes.set(point.id, { point, sprite });
+  }
+  scene.refreshNodes();
+}
+
+export function refreshNodes(scene: WorldScene) {
+  const season = scene.gameTime().season;
+  for (const [id, { point, sprite }] of scene.nodes) {
+    const kind = gatherKind(point.kind)!;
+    const done = scene.gathered.has(id);
+    const empty = done || !gatherAvailableIn(kind, season);
+    if (empty && kind.emptyFrame === undefined) sprite.setVisible(false);
+    else sprite.setVisible(true).setFrame(empty ? kind.emptyFrame! : gatherFrame(kind, season));
+  }
+}
+
+/** 지금 채집할 수 있는 지점: 바라보는 칸 먼저, 그다음 서 있는 칸 */
+export function gatherTarget(scene: WorldScene): GatherPoint | undefined {
+  if (scene.nodes.size === 0) return undefined;
+  const season = scene.gameTime().season;
+  const ok = (t: { x: number; y: number }) =>
+    [...scene.nodes.values()].find(
+      ({ point }) =>
+        point.tileX === t.x &&
+        point.tileY === t.y &&
+        !scene.gathered.has(point.id) &&
+        gatherAvailableIn(gatherKind(point.kind)!, season),
+    )?.point;
+  return ok(scene.facingTile()) ?? ok(scene.myTile());
+}
+
+/**
+ * 도구 쿨다운이 끝났는지. 끝나기 직전(ACT_BUFFER_MS 안)에 누른 것은 버리지 않고 끝나는 순간 한 번 다시 실행
+ * (줄지어 밭을 갈거나 물 줄 때 빠르게 눌러도 빠지지 않게)
+ */
+export function toolReady(scene: WorldScene): boolean {
+  const wait = TOOL_COOLDOWN_MS - (performance.now() - scene.lastToolAt);
+  if (wait <= 0) return true;
+  if (wait <= ACT_BUFFER_MS) {
+    scene.queuedAct?.remove();
+    scene.queuedAct = scene.time.delayedCall(wait + 5, () => {
+      scene.queuedAct = null;
+      if (!scene.leaving && !scene.fishing) scene.retryAct();
+    });
+  }
+  return false;
+}
+
+/** 희귀 채집물 줍기 / 큰 나무 치기 (판정은 서버) */
+export function hitSpawn(scene: WorldScene, id: string, kind: string) {
+  if (!scene.room || scene.leaving) return;
+  const now = performance.now();
+  if (!scene.toolReady()) return;
+  scene.lastToolAt = now;
+  if (kind !== 'resident') scene.playAct(scene.sprite, scene.skin, scene.facing);
+  if (kind === 'giant') audio.play(GIANTS[scene.mapId]?.tool === 'axe' ? 'chop' : 'mine');
+  else if (kind === 'dig') audio.play('till');
+  scene.room.send(MESSAGE.spawnHit, { id, slot: scene.inv.selected } satisfies SpawnHitMessage);
+}
+
+export function gather(scene: WorldScene, point: GatherPoint) {
+  if (!scene.room || scene.leaving) return;
+  const now = performance.now();
+  if (!scene.toolReady()) return;
+  scene.lastToolAt = now;
+  scene.playAct(scene.sprite, scene.skin, scene.facing);
+  scene.room.send(MESSAGE.gather, { pointId: point.id, slot: scene.inv.selected });
+}
+
+export function onGathered(scene: WorldScene, m: GatheredMessage) {
+  if (m.reset) scene.gathered = new Set(m.pointIds);
+  else for (const id of m.pointIds) scene.gathered.add(id);
+  scene.refreshNodes();
+}
+
+/** 도끼·곡괭이로 한 번 침: 살짝 흔들기 */
+export function onGatherHit(scene: WorldScene, m: GatherHitMessage) {
+  const node = scene.nodes.get(m.pointId);
+  if (!node) return;
+  const tool = gatherKind(scene.info.gather.find((p) => p.id === m.pointId)?.kind)?.tool;
+  audio.play(tool === 'axe' ? 'chop' : tool === 'pickaxe' ? 'mine' : 'rustle');
+  scene.tweens.add({
+    targets: node.sprite,
+    x: node.sprite.x + 1,
+    duration: 40,
+    yoyo: true,
+    repeat: 2,
+  });
+}
+
+/** 도구 사용 요청. 결과(칸·기력)는 서버 상태로 돌아옴 */
+export function useTool(scene: WorldScene, x: number, y: number) {
+  if (!scene.room || scene.leaving || !isOwnedMap(scene.mapId)) return;
+  // 집 안: 가구를 들었거나 낫으로 가구를 바라볼 때만 (그 밖의 클릭은 아무 일 없음)
+  if (scene.mapId === 'house' && !scene.houseAction()) return;
+  const now = performance.now();
+  if (!scene.toolReady()) return;
+  const me = scene.myTile();
+  const held = itemById(scene.inv.selectedItem()?.itemId);
+  const near =
+    held?.kind === 'decor' && isDecorKind(held.id)
+      ? decorDistance(me.x, me.y, { x, y, kind: held.id }) <= TOOL_RANGE
+      : inToolRange(me.x, me.y, x, y);
+  if (!near) {
+    const notice: NoticeMessage = { text: '너무 멀어요. 2칸 안으로 다가가세요.', kind: 'error' };
+    scene.game.events.emit('notice', notice);
+    return;
+  }
+  scene.lastToolAt = now;
+  scene.playAct(scene.sprite, scene.skin, scene.facing);
+  const msg: UseToolMessage = { slot: scene.inv.selected, x, y };
+  scene.room.send(MESSAGE.useTool, msg);
+}

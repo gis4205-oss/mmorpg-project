@@ -1,67 +1,36 @@
 import Phaser from 'phaser';
-import { Callbacks, type Room } from '@colyseus/sdk';
+import { type Room } from '@colyseus/sdk';
 import {
-  CLOSE_CODE,
-  type ResidentChoiceMessage,
-  type SmeltMessage,
-  type SmeltingMessage,
-  GRADE_COLOR,
-  gradeOf,
-  isMapId,
   isOwnedMap,
   isPrivateMap,
   FREEZING_MAPS,
   isDecorKind,
   isUnderlay,
   isWallDecor,
-  type SleepMessage,
-  type DecorTurnMessage,
-  type UnshipMessage,
-  type DiscardMessage,
-  type BreakfastMessage,
-  type GuestReplyMessage,
-  type ChestLabelMessage,
-  type DecorPushMessage,
-  canTurn,
   decorOf,
-  decorDistance,
   decorFoot,
   decorTiles,
   placeAnchor,
   tileBlocked,
-  TOOL_RANGE,
-  INTERACT_RANGE,
   MAP_DATA,
   MAP_LAYERS,
   MAP_NAMES,
   critterById,
   MESSAGE,
-  GOLDEN_WARP_REACH,
-  type GoldenMessage,
-  PROTOCOL_VERSION,
   TICK_MS,
   TILE_GID,
   TILE_SIZE,
-  TOOL_COOLDOWN_MS,
   VIEW_HEIGHT,
   VIEW_WIDTH,
   arrivalTile,
-  decodeInput,
-  emoteIndex,
-  FARM_EXPANSIONS,
   createCatch,
-  gatherAvailableIn,
-  gatherFrame,
-  gatherKind,
   isWeekend,
   encodeInput,
   groundOf,
   islandLayout,
-  airportSpot,
   islandInfo,
   CLASSIC_ISLAND,
   type TiledMap,
-  inToolRange,
   itemById,
   mapInfo,
   portalAt,
@@ -69,73 +38,29 @@ import {
   tileCenter,
   toGameTime,
   walkSpeedFor,
-  type BuyMessage,
-  type ChestMessage,
-  type ChestMoveMessage,
   type CollisionGrid,
-  type ContributeMessage,
-  type FeedbackMessage,
-  type MailMessage,
-  type GmReplyMessage,
-  type AdminMoveMessage,
-  type MailboxMessage,
-  type MailSendMessage,
-  type GuestbookMessage,
-  type CraftMessage,
-  type FishEndMessage,
-  type FishResultMessage,
   type FishStartMessage,
   type Station,
   type GatherHitMessage,
-  type ActMessage,
-  type SpawnHitMessage,
-  type SpawnPickedMessage,
-  GIANTS,
-  type OutfitBuyMessage,
-  type HouseStyleBuyMessage,
   type HouseStyleMessage,
-  DEFAULT_HOUSE_STYLE,
-  houseTileSwap,
-  HOUSE_BASE_TILES,
-  mapLayer,
-  type OutfitWearMessage,
   type WardrobeMessage,
-  type CollectionMessage,
-  type CrittersMessage,
-  type RequestsMessage,
-  type ResidentsMessage,
-  type FestivalMessage,
-  type FestivalEnterMessage,
-  type ResidentTalkMessage,
-  type RequestTurnInMessage,
-  type EventMessage,
-  type MaintenanceMessage,
   type GatheredMessage,
   type GatherPoint,
-  type SkillsMessage,
   type ProjectsMessage,
-  type ClockMessage,
   type EmoteId,
-  type InventoryMessage,
-  type InventoryUpdateMessage,
   type Facing,
   type MapId,
   type MapInfo,
   type MoveInput,
   type MoveMessage,
   type NoticeMessage,
-  type SellMessage,
   type SessionInfo,
-  type UseToolMessage,
   type Vec,
 } from '@mmo/shared';
-import { idleFrame } from './PreloadScene.ts';
-import { ACT_MS, actKey, ensureOutfit, idle, lookCode, walkKey } from '../art/outfitSprites.ts';
+import { ensureOutfit, idle, lookCode, walkKey } from '../art/outfitSprites.ts';
 import { joinMap, type MapConnection, type NetStatus } from '../network.ts';
-import { flyPlane } from '../ui/plane.ts';
-import { motion } from '../ui/motion.ts';
-import { logout, showMessage } from '../ui/auth.ts';
-import { FarmView, type FarmTileState } from '../world/farmView.ts';
+import { logout } from '../ui/auth.ts';
+import { FarmView } from '../world/farmView.ts';
 import { InventoryUI } from '../ui/inventory.ts';
 import { TradePanel, type TradeMode } from '../ui/trade.ts';
 import type { SocialUI } from '../ui/social.ts';
@@ -145,11 +70,10 @@ import { GuestbookPanel } from '../ui/guestbook.ts';
 import { TouchControls, isTouchDevice } from '../ui/touch.ts';
 import { BoardPanel } from '../ui/board.ts';
 import { SkillsPanel } from '../ui/skills.ts';
-import { newReqId } from '../reqId.ts';
 import { FishingUI } from '../ui/fishing.ts';
 import { CraftPanel } from '../ui/craft.ts';
 import { ChestPanel } from '../ui/chest.ts';
-import { DecorView, type DecorState } from '../world/decorView.ts';
+import { DecorView } from '../world/decorView.ts';
 import { drawDressing, mapLights } from '../world/mapDressing.ts';
 import { WardrobePanel } from '../ui/wardrobe.ts';
 import { CollectionPanel } from '../ui/collection.ts';
@@ -157,25 +81,13 @@ import { helpPanel } from '../ui/help.ts';
 import { gameZoom } from '../world/zoom.ts';
 import { FestivalDecor } from '../world/festivalDecor.ts';
 import { WinterView } from '../world/winterView.ts';
-import { SpawnView, type SpawnState } from '../world/spawnView.ts';
-import { audio, type SfxName } from '../audio/engine.ts';
-import { floatText } from '../world/effects.ts';
+import { SpawnView } from '../world/spawnView.ts';
 import type { LightSource } from '../world/ambience.ts';
 import { setEscFallback } from '../ui/panelStack.ts';
 import { ResidentChatPanel } from '../ui/residentChat.ts';
+import { WORLD_FONT, WORLD_STROKE, worldTextSize, textResolution } from '../world/worldText.ts';
 import {
-  WORLD_FONT,
-  WORLD_STROKE,
-  resizeWorldTexts,
-  worldTextSize,
-  textResolution,
-} from '../world/worldText.ts';
-import { textSize } from '../ui/textSize.ts';
-import {
-  ACT_BUFFER_MS,
-  BUBBLE_MS,
   CAMERA_DEADZONE,
-  EMOTE_MS,
   FEET_DY,
   FURNITURE_LIGHTS,
   INTERP_DELAY_MS,
@@ -183,59 +95,103 @@ import {
   type MeStatus,
   type PlayerState,
   type Remote,
-  SNAP_DISTANCE,
-  type StateCallbacks,
   type WorldData,
-  type WorldStatus,
-  asFacing,
-  nameText,
 } from './worldTypes.ts';
+import { attach as attachImpl } from './worldConnection.ts';
+import { createUi as createUiImpl } from './worldUi.ts';
+import {
+  nearSpot as nearSpotImpl,
+  furnitureTarget as furnitureTargetImpl,
+  turnTarget as turnTargetImpl,
+  pushFurniture as pushFurnitureImpl,
+  turnFurniture as turnFurnitureImpl,
+  nearBed as nearBedImpl,
+  sleepFade as sleepFadeImpl,
+  nearChest as nearChestImpl,
+  interact as interactImpl,
+  updateSpots as updateSpotsImpl,
+  onMailbox as onMailboxImpl,
+  onProjects as onProjectsImpl,
+} from './worldInteract.ts';
+import {
+  cast as castImpl,
+  onFishStart as onFishStartImpl,
+  fishTick as fishTickImpl,
+  createNodes as createNodesImpl,
+  refreshNodes as refreshNodesImpl,
+  gatherTarget as gatherTargetImpl,
+  toolReady as toolReadyImpl,
+  hitSpawn as hitSpawnImpl,
+  gather as gatherImpl,
+  onGathered as onGatheredImpl,
+  onGatherHit as onGatherHitImpl,
+  useTool as useToolImpl,
+} from './worldGather.ts';
+import {
+  showSelf as showSelfImpl,
+  reconcile as reconcileImpl,
+  addRemote as addRemoteImpl,
+  pushSnapshot as pushSnapshotImpl,
+  removeRemote as removeRemoteImpl,
+  renderRemotes as renderRemotesImpl,
+  playAct as playActImpl,
+} from './worldRemotes.ts';
+import {
+  showGoldenWarp as showGoldenWarpImpl,
+  checkGoldenWarp as checkGoldenWarpImpl,
+  showBubble as showBubbleImpl,
+  showEmote as showEmoteImpl,
+  updateBubbles as updateBubblesImpl,
+  paintHouse as paintHouseImpl,
+  houseTarget as houseTargetImpl,
+  houseAction as houseActionImpl,
+} from './worldOverlays.ts';
 export type { MeStatus, WorldData, WorldStatus } from './worldTypes.ts';
 
 export class WorldScene extends Phaser.Scene {
-  private mapId!: MapId;
-  private info!: MapInfo;
-  private keys!: Record<KeyName, Phaser.Input.Keyboard.Key>;
+  mapId!: MapId;
+  info!: MapInfo;
+  keys!: Record<KeyName, Phaser.Input.Keyboard.Key>;
 
   // 내 캐릭터 (예측)
-  private sprite!: Phaser.GameObjects.Sprite;
-  private label!: Phaser.GameObjects.Text;
-  private prev: Vec = { x: 0, y: 0 };
-  private curr: Vec = { x: 0, y: 0 };
-  private facing: Facing = 'down';
-  private moving = false;
-  private look = 0;
+  sprite!: Phaser.GameObjects.Sprite;
+  label!: Phaser.GameObjects.Text;
+  prev: Vec = { x: 0, y: 0 };
+  curr: Vec = { x: 0, y: 0 };
+  facing: Facing = 'down';
+  moving = false;
+  look = 0;
   /** 내가 입은 옷 코드 */
-  private skin = '';
-  private energy = 150;
-  private session!: SessionInfo;
+  skin = '';
+  energy = 150;
+  session!: SessionInfo;
   // 농장
-  private farmView!: FarmView;
-  private inv!: InventoryUI;
-  private trade!: TradePanel;
+  farmView!: FarmView;
+  inv!: InventoryUI;
+  trade!: TradePanel;
   /** 상호작용 지점 (잡화점 주인·출하함)과 머리 위 "E" 안내 */
-  private board!: BoardPanel;
-  private skills!: SkillsPanel;
-  private fishingUi!: FishingUI;
-  private craft!: CraftPanel;
+  board!: BoardPanel;
+  skills!: SkillsPanel;
+  fishingUi!: FishingUI;
+  craft!: CraftPanel;
   /** 보관 상자 창, 꾸미기 그림, 맵 충돌 + 꾸미기 (농장) */
-  private chest!: ChestPanel;
-  private mail!: MailPanel;
+  chest!: ChestPanel;
+  mail!: MailPanel;
   /** 집 방명록 (집 안에서만) */
-  private guestbook: GuestbookPanel | null = null;
-  private guestbookLabel: Phaser.GameObjects.Text | null = null;
+  guestbook: GuestbookPanel | null = null;
+  guestbookLabel: Phaser.GameObjects.Text | null = null;
   /** 휴대폰·태블릿이면 조이스틱과 버튼 */
-  private touch: TouchControls | null = null;
+  touch: TouchControls | null = null;
   /** 우편함 그림 (편지가 오면 깃발) */
-  private mailbox: Phaser.GameObjects.Sprite | null = null;
-  private decorView!: DecorView;
-  private grid!: CollisionGrid;
-  private chestHint!: Phaser.GameObjects.Text;
-  private bedHint!: Phaser.GameObjects.Text;
-  private turnHint!: Phaser.GameObjects.Text;
-  private spawnHint!: Phaser.GameObjects.Text;
+  mailbox: Phaser.GameObjects.Sprite | null = null;
+  decorView!: DecorView;
+  grid!: CollisionGrid;
+  chestHint!: Phaser.GameObjects.Text;
+  bedHint!: Phaser.GameObjects.Text;
+  turnHint!: Phaser.GameObjects.Text;
+  spawnHint!: Phaser.GameObjects.Text;
   /** 지금 낚시 중 (입질 기다림 → 미니게임 → 서버 판정) */
-  private fishing: {
+  fishing: {
     start: FishStartMessage;
     phase: 'wait' | 'play' | 'sent';
     biteAt: number;
@@ -244,78 +200,78 @@ export class WorldScene extends Phaser.Scene {
     holding: boolean;
   } | null = null;
   /** 농장 확장 땅 (흙 그림), 등대 불빛 */
-  private expansion: Phaser.GameObjects.Image[][] = [];
-  private lighthouse: Phaser.GameObjects.Arc | null = null;
+  expansion: Phaser.GameObjects.Image[][] = [];
+  lighthouse: Phaser.GameObjects.Arc | null = null;
   /** 함께 채집물 (희귀·큰 나무) */
-  private spawnView!: SpawnView;
+  spawnView!: SpawnView;
   /** 옷장 (서버가 보낸 것) */
-  private wardrobe: WardrobeMessage | null = null;
+  wardrobe: WardrobeMessage | null = null;
   /** 집 고치기 (잡화점 탭) */
-  private houseStyle: HouseStyleMessage | null = null;
+  houseStyle: HouseStyleMessage | null = null;
   /** 집 안: 벽지·바닥을 바꿔 그릴 바닥·장식 레이어 */
-  private houseLayers: Phaser.Tilemaps.TilemapLayer[] = [];
-  private wardrobePanel!: WardrobePanel;
-  private collection!: CollectionPanel;
+  houseLayers: Phaser.Tilemaps.TilemapLayer[] = [];
+  wardrobePanel!: WardrobePanel;
+  collection!: CollectionPanel;
   /** 밤에 켜지는 맵 장식 (가로등·창문) */
-  private staticLights: LightSource[] = [];
+  staticLights: LightSource[] = [];
   /** 채집 지점 그림 (이름 → 그림), 오늘 이미 채집한 지점 */
-  private nodes = new Map<string, { point: GatherPoint; sprite: Phaser.GameObjects.Sprite }>();
-  private gathered = new Set<string>();
+  nodes = new Map<string, { point: GatherPoint; sprite: Phaser.GameObjects.Sprite }>();
+  gathered = new Set<string>();
   /** 깊은숲 문 안내를 너무 자주 띄우지 않게 */
-  private gateNoticeAt = 0;
+  gateNoticeAt = 0;
   /** 마을 의뢰 해금 (market 등) — 장터 노점·떠돌이 상인 표시 */
-  private unlocks: string[] = [];
-  private market: Phaser.GameObjects.GameObject[] = [];
-  private merchant: Phaser.GameObjects.GameObject[] = [];
+  unlocks: string[] = [];
+  market: Phaser.GameObjects.GameObject[] = [];
+  merchant: Phaser.GameObjects.GameObject[] = [];
   /** 마을 의뢰 3 "광장 꽃밭 가꾸기" 달성 후 광장 화분 */
-  private flowers: Phaser.GameObjects.Image[] = [];
-  private festivalDecor: FestivalDecor | null = null;
-  private winterView: WinterView | null = null;
+  flowers: Phaser.GameObjects.Image[] = [];
+  festivalDecor: FestivalDecor | null = null;
+  winterView: WinterView | null = null;
   /** 내 섬의 황금 워프 (golden.ts): 칸·그림, 밟았다고 보낸 시각 */
-  private goldenWarp: {
+  goldenWarp: {
     x: number;
     y: number;
     sprite: Phaser.GameObjects.Sprite;
     label: Phaser.GameObjects.Text;
   } | null = null;
-  private goldenSentAt = 0;
-  private spots: {
+  goldenSentAt = 0;
+  spots: {
     mode: TradeMode | 'board' | Station | 'mailbox' | 'guestbook' | 'dock' | 'airport';
     tileX: number;
     tileY: number;
     hint: Phaser.GameObjects.Text;
   }[] = [];
-  private target!: Phaser.GameObjects.Rectangle;
-  private residentChat!: ResidentChatPanel;
-  private lastToolAt = 0;
+  target!: Phaser.GameObjects.Rectangle;
+  residentChat!: ResidentChatPanel;
+  lastToolAt = 0;
   /** 쿨다운이 끝나기 직전에 누른 사용 버튼 (끝나면 한 번 실행) */
-  private queuedAct: Phaser.Time.TimerEvent | null = null;
-  private retryAct: () => void = () => {};
-  private lastBits = 0;
-  private seq = 0;
-  private pending: MoveMessage[] = [];
-  private acc = 0;
+  queuedAct: Phaser.Time.TimerEvent | null = null;
+  retryAct: () => void = () => {};
+  lastBits = 0;
+  seq = 0;
+  pending: MoveMessage[] = [];
+  acc = 0;
   /** 서버가 내 위치를 알려 주기 전(또는 연결 실패 전)에는 움직이지 않음 → 시작 위치가 어긋나지 않게 */
-  private ready = false;
-  private leaving = false;
+  ready = false;
+  leaving = false;
   /** create가 불릴 때마다 증가. 이전 맵의 늦게 도착한 연결을 버리는 데 씀 */
-  private generation = 0;
+  generation = 0;
 
   // 네트워크
-  private room: Room | null = null;
-  private remotes = new Map<string, Remote>();
-  private social!: SocialUI;
-  private feedback!: FeedbackUI;
+  room: Room | null = null;
+  remotes = new Map<string, Remote>();
+  social!: SocialUI;
+  feedback!: FeedbackUI;
   /** 지금 들어와 있는 농장의 주인 (없으면 내 농장 또는 마을) */
-  private owner: string | undefined;
+  owner: string | undefined;
   /** 이 장면을 연 값 (섬이 다르면 같은 값 + 섬으로 다시 염) */
-  private lastData: WorldData = { map: 'town' };
+  lastData: WorldData = { map: 'town' };
   /** farm: 그리고 있는 섬 시드 */
-  private island: string | undefined;
+  island: string | undefined;
   /** 이 장면의 지도 (농장은 주인의 섬) */
-  private mapData!: TiledMap;
+  mapData!: TiledMap;
   /** 머리 위 말풍선·이모트 (sessionId → 그림, 사라질 시각) */
-  private bubbles = new Map<
+  bubbles = new Map<
     string,
     {
       obj: Phaser.GameObjects.GameObject & {
@@ -609,7 +565,7 @@ export class WorldScene extends Phaser.Scene {
     this.updateSpots();
   }
 
-  private fixedTick() {
+  fixedTick() {
     this.fishTick();
     const input = this.readInput();
     const bits = encodeInput(input);
@@ -646,7 +602,7 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
-  private readInput(): MoveInput {
+  readInput(): MoveInput {
     const k = this.keys;
     if (this.fishing) return { up: false, down: false, left: false, right: false };
     const t = this.touch?.input();
@@ -660,901 +616,84 @@ export class WorldScene extends Phaser.Scene {
 
   // ── 서버 연결 ─────────────────────────────────────────
 
-  private attach({ room, welcome }: MapConnection, generation: number) {
-    // 연결되는 사이에 다른 맵으로 이동했으면 이 룸은 버림
-    if (generation !== this.generation || this.leaving) {
-      void room.leave();
-      return;
-    }
-    if (welcome.protocolVersion !== PROTOCOL_VERSION) {
-      void room.leave();
-      this.setNet({ state: 'version', players: 0 });
-      return;
-    }
-    this.room = room;
-    this.registry.set('clock', {
-      worldEpochMs: welcome.worldEpochMs,
-      clockOffsetMs: welcome.serverTimeMs - Date.now(),
-    });
-    this.setNet({ state: 'online', db: welcome.db });
-
-    const me = room.sessionId;
-    const $ = Callbacks.get(room) as unknown as StateCallbacks;
-    const state = room.state as { day: number; weather: string };
-    $.onAdd('players', (p: PlayerState, id: string) => {
-      if (id === me) {
-        // 처음 받은 위치로 바로 옮김 (로그인하면 저장된 위치에서 시작)
-        this.prev = { x: p.x, y: p.y };
-        this.curr = { x: p.x, y: p.y };
-        this.facing = asFacing(p.facing);
-        this.look = p.look;
-        this.skin = ensureOutfit(this, p.outfit || lookCode(p.look));
-        this.updateMe(p);
-        this.label.setText(nameText(p));
-        $.onChange(p, () => {
-          this.reconcile(p);
-          if (this.label.text !== nameText(p)) this.label.setText(nameText(p));
-          // 옷장에서 옷을 갈아입으면
-          if (p.outfit && p.outfit !== this.skin) this.skin = ensureOutfit(this, p.outfit);
-        });
-        this.showSelf();
-      } else {
-        this.addRemote(id, p);
-        $.onChange(p, () => this.pushSnapshot(id, p));
-      }
-      this.setNet({ players: this.remotes.size + 1 });
-    });
-    $.onRemove('players', (_p: PlayerState, id: string) => {
-      this.removeRemote(id);
-      this.setNet({ players: this.remotes.size + 1 });
-    });
-    $.onAdd('tiles', (t: FarmTileState) => {
-      this.farmView.set(t);
-      $.onChange(t, () => this.farmView.set(t));
-    });
-    $.onRemove('tiles', (t: FarmTileState) => this.farmView.remove(t.x, t.y));
-    $.onAdd('decor', (d: DecorState) => {
-      this.decorView.set(d);
-      $.onChange(d, () => this.decorView.update(d));
-    });
-    $.onRemove('decor', (d: DecorState) => this.decorView.remove(d));
-    $.onAdd('spawns', (s: SpawnState, id: string) => {
-      this.spawnView.add(id, s);
-      $.onChange(s, () => this.spawnView.change(id, s));
-    });
-    $.onRemove('spawns', (_s: SpawnState, id: string) => this.spawnView.remove(id));
-    room.onMessage(MESSAGE.spawnPicked, (m: SpawnPickedMessage) => this.spawnView.markPicked(m.id));
-    room.onMessage(MESSAGE.chest, (m: ChestMessage) => this.chest.set(m));
-    room.onMessage(MESSAGE.smelting, (m: SmeltingMessage) => this.craft.setSmelting(m.jobs));
-    room.onMessage(MESSAGE.sleep, () => this.sleepFade());
-    // 든든한 아침: 머리 위로 글자가 떠오름
-    room.onMessage(MESSAGE.breakfast, (m: BreakfastMessage) => {
-      floatText(
-        this,
-        this.sprite.x,
-        this.sprite.y,
-        m.weatherMatch ? '날씨 딱 맞는 아침!' : '든든한 아침!',
-        '#ffe38a',
-      );
-      audio.play('harvest');
-    });
-    room.onMessage(MESSAGE.mail, (m: MailMessage) => {
-      if (m.letters) this.mail.set(m.letters);
-      if (m.sent) this.mail.sent();
-    });
-    room.onMessage(MESSAGE.mailbox, (m: MailboxMessage) => this.onMailbox(m.unread));
-    const onWorld = () => {
-      this.registry.set('world', { day: state.day, weather: state.weather } satisfies WorldStatus);
-      this.refreshNodes();
-      this.winterView?.show(state.weather === 'snow');
-    };
-    $.listen('day', onWorld, true);
-    $.listen('weather', onWorld, true);
-    // 농장: 룸이 알려 준 섬이 그린 섬과 다르면 그 섬으로 다시 (시드를 모르고 들어온 친구 농장 등)
-    if (this.mapId === 'farm')
-      $.listen(
-        'island',
-        () => {
-          const seed = (room.state as { island?: string }).island;
-          if (!seed || seed === this.island || this.leaving) return;
-          this.travel({ ...this.lastData, island: seed });
-        },
-        true,
-      );
-    // 집 안: 주인이 고른 벽지·바닥 (잡화점에서 바꾸면 바로)
-    if (this.houseLayers.length) {
-      $.listen('wall', () => this.paintHouse(), true);
-      $.listen('floor', () => this.paintHouse(), true);
-    }
-    // 운영자 명령 결과: 채팅창에 여러 줄
-    room.onMessage(MESSAGE.gmReply, (m: GmReplyMessage) => {
-      for (const line of m.lines)
-        this.social.chat.system(line, m.kind === 'error' ? 'error' : 'gm');
-    });
-    // 운영자가 다른 맵으로 옮김 (소환·구출·가기)
-    room.onMessage(MESSAGE.adminMove, (m: AdminMoveMessage) => {
-      if (this.leaving || !isMapId(m.map)) return;
-      this.travel({ map: m.map, ...(m.owner ? { owner: m.owner } : {}) });
-    });
-    room.onMessage(MESSAGE.notice, (n: NoticeMessage) => {
-      this.game.events.emit('notice', n);
-      const sound: Partial<Record<NoticeMessage['kind'], SfxName>> = {
-        error: 'error',
-        harvest: 'harvest',
-        social: 'bell',
-        town: 'fanfare',
-      };
-      // 숙련도 레벨업·주민과 더 친해짐은 전용 소리 (마을 소식 팡파르 대신)
-      const s = n.text.includes('숙련도 Lv')
-        ? 'levelup'
-        : n.text.includes('더 친해졌어요')
-          ? 'heart'
-          : sound[n.kind];
-      if (s) audio.play(s);
-      if (n.kind === 'social' || n.kind === 'town') this.social.chat.system(n.text);
-    });
-    // 친구 농장이면 "OO의 농장", 주인이 접속하지 않았으면 "· 구경만"
-    const ownerLabel = () => {
-      const st = room.state as { ownerName?: string; ownerAway?: boolean };
-      if (isOwnedMap(this.mapId) && this.owner && st.ownerName) {
-        const place = `${st.ownerName}의 ${this.mapId === 'house' ? '집' : '농장'}`;
-        this.registry.set('mapLabel', st.ownerAway ? `${place} · 주인 없음(구경만)` : place);
-      }
-    };
-    $.listen('ownerName', ownerLabel, true);
-    $.listen('ownerAway', ownerLabel, true);
-    // 황금섬: 내 섬의 워프 / 황금섬에서 남은 시간 (HUD)
-    $.listen(
-      'goldenWarp',
-      () => this.showGoldenWarp((room.state as { goldenWarp?: string }).goldenWarp ?? ''),
-      true,
-    );
-    $.listen(
-      'goldenUntil',
-      () =>
-        this.registry.set('goldenUntil', (room.state as { goldenUntil?: number }).goldenUntil ?? 0),
-      true,
-    );
-    this.social.attach({
-      room,
-      bubble: (session, text) => this.showBubble(session, text),
-      emote: (session, id) => this.showEmote(session, id),
-      visitFarm: (friend, map) => {
-        if (this.leaving) return;
-        this.travel({
-          map,
-          from: 'town',
-          owner: friend.accountId,
-          ...(friend.island ? { island: friend.island } : {}),
-        });
-      },
-      mine: () => ({ slots: this.inv.slots, gold: this.inv.gold, selected: this.inv.selected }),
-      dev: (command) => room.send(MESSAGE.dev, { command }),
-      flyTo: (go) => {
-        if (this.leaving) return;
-        // 비행기 연출 뒤 그 섬의 마을 문(비행장) 옆에 내림
-        void flyPlane(`${go.ownerName}님의 섬으로 날아가는 중…`).then(() => {
-          if (!this.leaving)
-            this.travel({ map: 'farm', from: 'town', owner: go.owner, island: go.island });
-        });
-      },
-      canKick: () => isOwnedMap(this.mapId) && !this.owner,
-    });
-    room.onMessage(MESSAGE.inventory, (m: InventoryMessage) => this.inv.setFull(m));
-    room.onMessage(MESSAGE.guestbook, (m: GuestbookMessage) => {
-      this.guestbook?.set(m);
-      this.guestbookLabel?.setText(`방명록 ♥${m.likes}`);
-    });
-    room.onMessage(MESSAGE.projects, (m: ProjectsMessage) => this.onProjects(m));
-    room.onMessage(MESSAGE.requests, (m: RequestsMessage) => this.board.setRequests(m));
-    room.onMessage(MESSAGE.residentTalk, (m: ResidentTalkMessage) => {
-      this.spawnView.say(m.id, m.text);
-      if (m.chat) this.residentChat.open(m.text, m.chat);
-    });
-    room.onMessage(MESSAGE.residents, (m: ResidentsMessage) => this.collection.setResidents(m));
-    // 마을 축제: HUD 남은 시간, 광장 장식(마을에서만), 게시판 축제 탭
-    room.onMessage(MESSAGE.festival, (m: FestivalMessage) => {
-      // 모두에게 보내는 순위에는 내 출품이 없으니 이전 것을 지킴
-      const prev = this.registry.get('festival') as FestivalMessage | undefined;
-      const msg = m.mine || !prev?.mine || !m.festival ? m : { ...m, mine: prev.mine };
-      this.registry.set('festival', msg);
-      this.board.setFestival(msg);
-      this.festivalDecor?.show(this.mapId === 'town' && !!msg.festival?.active);
-    });
-    room.send(MESSAGE.festival);
-    room.send(MESSAGE.residents);
-    room.onMessage(MESSAGE.gathered, (m: GatheredMessage) => this.onGathered(m));
-    room.onMessage(MESSAGE.act, (m: ActMessage) => {
-      const r = this.remotes.get(m.session);
-      if (r && !r.moving) this.playAct(r.sprite, r.skin, r.facing);
-    });
-    room.onMessage(MESSAGE.fishStart, (m: FishStartMessage) => this.onFishStart(m));
-    room.onMessage(MESSAGE.fishEnd, (m: FishEndMessage) => {
-      this.fishing = null;
-      audio.play(m.caught ? 'catch' : 'miss');
-      this.fishingUi.result(m.caught, m.itemId);
-    });
-    room.onMessage(MESSAGE.gatherHit, (m: GatherHitMessage) => this.onGatherHit(m));
-    room.onMessage(MESSAGE.skills, (m: SkillsMessage) => {
-      this.skills.set(m.xp);
-      this.trade.refresh();
-    });
-    room.onMessage(MESSAGE.houseStyle, (m: HouseStyleMessage) => {
-      this.houseStyle = m;
-      this.trade.refresh();
-    });
-    room.send(MESSAGE.houseStyle);
-    room.onMessage(MESSAGE.wardrobe, (m: WardrobeMessage) => {
-      this.wardrobe = m;
-      this.wardrobePanel.set(m);
-      this.trade.refresh();
-    });
-    room.send(MESSAGE.gathered);
-    room.onMessage(MESSAGE.collection, (m: CollectionMessage) => this.collection.set(m));
-    // 운영자 이벤트: HUD에 남은 시간 (맵을 옮겨도 registry에 남음)
-    room.onMessage(MESSAGE.event, (m: EventMessage) => this.registry.set('event', m));
-    room.send(MESSAGE.event);
-    // 점검 예정: HUD에 카운트다운 (맵을 옮겨도 registry에 남음)
-    room.onMessage(MESSAGE.maintenance, (m: MaintenanceMessage) =>
-      this.registry.set('maintenance', m),
-    );
-    room.send(MESSAGE.maintenance);
-    room.onMessage(MESSAGE.critters, (m: CrittersMessage) => {
-      this.collection.setBonds(m.bonds);
-      if (m.fed) this.spawnView.heart(m.fed);
-    });
-    room.send(MESSAGE.critters);
-    room.send(MESSAGE.wardrobe);
-    room.send(MESSAGE.collection);
-    room.send(MESSAGE.skills);
-    room.send(MESSAGE.projects);
-    room.onMessage(MESSAGE.inventoryUpdate, (m: InventoryUpdateMessage) => this.inv.applyUpdate(m));
-    // 핸들러를 등록한 뒤 인벤토리를 요청 (입장 직후 서버가 보낸 것은 놓쳤을 수 있음)
-    room.send(MESSAGE.inventory);
-    room.onMessage(MESSAGE.clock, (c: ClockMessage) => {
-      this.registry.set('clock', {
-        worldEpochMs: welcome.worldEpochMs,
-        clockOffsetMs: c.serverTimeMs - Date.now(),
-      });
-    });
-    room.onLeave((code: number) => {
-      if (this.room !== room) return;
-      this.social.detach(room);
-      this.room = null;
-      this.pending = [];
-      for (const id of [...this.remotes.keys()]) this.removeRemote(id);
-      this.setNet({ state: 'lost', players: 0 });
-      const message =
-        code === CLOSE_CODE.duplicateLogin
-          ? '다른 곳에서 같은 계정으로 접속해서 이 화면의 연결을 끊었습니다.'
-          : code === CLOSE_CODE.kicked
-            ? '운영자가 접속을 끊었습니다. 진행은 저장되어 있어요.'
-            : code === CLOSE_CODE.banned
-              ? '운영자가 접속을 차단했습니다.'
-              : code === CLOSE_CODE.maintenance
-                ? '점검을 시작했어요. 진행은 저장되어 있어요. 잠시 뒤에 다시 접속해 주세요.'
-                : '서버와 연결이 끊겼습니다. 마지막 위치는 저장되어 있어요.';
-      void showMessage(message, '다시 접속').then(() => location.reload());
-    });
+  attach({ room, welcome }: MapConnection, generation: number) {
+    return attachImpl(this, { room, welcome }, generation);
   }
 
   /** 인벤토리·상점 창(HTML)과 잡화점 주인·출하함 */
-  private createUi() {
-    this.inv = new InventoryUI((from, to) => this.room?.send(MESSAGE.moveItem, { from, to }));
-    this.inv.select((this.registry.get('selectedSlot') as number | undefined) ?? 0);
-    this.inv.onSelect = (i) => this.registry.set('selectedSlot', i);
-    const req = newReqId;
-    this.inv.bagActions = {
-      sort: () => this.room?.send(MESSAGE.sortBag),
-      discard: (slot, quantity) =>
-        this.room?.send(MESSAGE.discard, { req: req(), slot, quantity } satisfies DiscardMessage),
-    };
-    this.trade = new TradePanel(
-      this.inv,
-      {
-        buy: (itemId, quantity, merchant) =>
-          this.room?.send(MESSAGE.buy, {
-            req: req(),
-            itemId,
-            quantity,
-            ...(merchant ? { shop: 'merchant' as const } : {}),
-          } satisfies BuyMessage),
-        sell: (slot, quantity) =>
-          this.room?.send(MESSAGE.sell, { req: req(), slot, quantity } satisfies SellMessage),
-        ship: (slot, quantity) =>
-          this.room?.send(MESSAGE.ship, { req: req(), slot, quantity } satisfies SellMessage),
-        unship: (index) =>
-          this.room?.send(MESSAGE.unship, { req: req(), index } satisfies UnshipMessage),
-        upgrade: (from) => this.room?.send(MESSAGE.upgrade, { req: req(), from }),
-        expand: () => this.room?.send(MESSAGE.expand, { req: req() }),
-        bagQuest: (itemId) => this.room?.send(MESSAGE.bagQuest, { req: req(), itemId }),
-        buyOutfit: (itemId) =>
-          this.room?.send(MESSAGE.outfitBuy, { req: req(), itemId } satisfies OutfitBuyMessage),
-        houseStyle: (id) =>
-          this.room?.send(MESSAGE.houseStyle, { req: req(), id } satisfies HouseStyleBuyMessage),
-      },
-      () => this.skills?.xp ?? null,
-      () => this.wardrobe?.owned ?? [],
-      () => this.houseStyle,
-    );
-    this.wardrobePanel = new WardrobePanel((outfit) =>
-      this.room?.send(MESSAGE.outfitWear, { outfit } satisfies OutfitWearMessage),
-    );
-    this.collection = new CollectionPanel(() => this.gameTime().day);
-    this.fishingUi = new FishingUI();
-    this.craft = new CraftPanel(
-      this.inv,
-      () => this.skills.xp,
-      (recipeId, quantity) =>
-        this.room?.send(MESSAGE.craft, { req: req(), recipeId, quantity } satisfies CraftMessage),
-      (recipeId, quantity) =>
-        this.room?.send(MESSAGE.smelt, { req: req(), recipeId, quantity } satisfies SmeltMessage),
-      () => this.room?.state.day ?? 0,
-    );
-    this.skills = new SkillsPanel();
-    this.residentChat = new ResidentChatPanel((residentId, heart, choice) =>
-      this.room?.send(MESSAGE.residentChoice, {
-        residentId,
-        heart,
-        choice,
-      } satisfies ResidentChoiceMessage),
-    );
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.residentChat.destroy());
-    // 글자 크게를 바꾸면 이미 있는 이름·말풍선도 바로
-    const offSize = textSize.onChange(() => resizeWorldTexts(this.children.list));
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, offSize);
-    this.feedback = new FeedbackUI(
-      (kind, text, client) =>
-        this.room?.send(MESSAGE.feedback, {
-          req: req(),
-          kind,
-          text,
-          client,
-        } satisfies FeedbackMessage),
-      () => this.game.loop.actualFps,
-    );
-    this.mail = new MailPanel(this.inv, {
-      send: (to, text, attach, gold) =>
-        this.room?.send(MESSAGE.mailSend, {
-          req: req(),
-          to,
-          text,
-          ...(attach ? { slot: attach.slot, quantity: attach.quantity } : {}),
-          ...(gold ? { gold } : {}),
-        } satisfies MailSendMessage),
-      claim: (id) => this.room?.send(MESSAGE.mailClaim, { req: req(), id }),
-      remove: (id) => this.room?.send(MESSAGE.mailDelete, { id }),
-    });
-    this.guestbook =
-      this.mapId === 'house'
-        ? new GuestbookPanel(this.session.character?.name ?? '', !this.owner, {
-            like: (liked) => this.room?.send(MESSAGE.guestLike, { liked }),
-            note: (text) => this.room?.send(MESSAGE.guestNote, { text }),
-            erase: (characterId) => this.room?.send(MESSAGE.guestErase, { characterId }),
-            reply: (characterId, text) =>
-              this.room?.send(MESSAGE.guestReply, {
-                characterId,
-                text,
-              } satisfies GuestReplyMessage),
-          })
-        : null;
-    this.chest = new ChestPanel(
-      this.inv,
-      (x, y, dir, slot) =>
-        this.room?.send(MESSAGE.chestMove, { x, y, dir, slot } satisfies ChestMoveMessage),
-      (x, y, text) =>
-        this.room?.send(MESSAGE.chestLabel, { x, y, text } satisfies ChestLabelMessage),
-    );
-    this.createNodes();
-    this.board = new BoardPanel(
-      this.inv,
-      (slot, quantity) =>
-        this.room?.send(MESSAGE.contribute, {
-          req: req(),
-          slot,
-          quantity,
-        } satisfies ContributeMessage),
-      (index, day) =>
-        this.room?.send(MESSAGE.requestTurnIn, {
-          req: req(),
-          index,
-          day,
-        } satisfies RequestTurnInMessage),
-      () => this.room?.send(MESSAGE.requests),
-      (slot) =>
-        this.room?.send(MESSAGE.festivalEnter, { req: req(), slot } satisfies FestivalEnterMessage),
-    );
-    // 물건이 들어오면 머리 위로 "+N 이름" (등급 색). 여러 개면 조금씩 늦게 겹치지 않게
-    this.inv.onGain = (gains) => {
-      gains.slice(0, 3).forEach((g, k) => {
-        const def = itemById(g.itemId);
-        if (!def) return;
-        this.time.delayedCall(k * 180, () => {
-          if (!this.sprite.active) return;
-          floatText(
-            this,
-            this.sprite.x,
-            this.sprite.y - 4,
-            `+${g.n} ${def.name}`,
-            GRADE_COLOR[gradeOf(g.itemId)],
-          );
-        });
-      });
-    };
-    this.inv.onChange = () => {
-      this.trade.refresh();
-      this.board.refresh();
-      this.craft?.refresh();
-      this.chest?.refresh();
-      this.mail?.refresh();
-      this.social.inventoryChanged();
-    };
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.inv.destroy();
-      this.trade.destroy();
-      this.board.destroy();
-      this.skills.destroy();
-      this.wardrobePanel.destroy();
-      this.collection.destroy();
-      this.festivalDecor?.destroy();
-      this.winterView?.destroy();
-      this.fishingUi.destroy();
-      this.craft.destroy();
-      this.chest.destroy();
-      this.feedback.destroy();
-      this.mail.destroy();
-      this.guestbook?.destroy();
-    });
-
-    this.spots = [];
-    const shop = this.info.points.npc_shop;
-    if (shop) {
-      const c = tileCenter(shop);
-      this.add.sprite(c.x, c.y - FEET_DY, 'player', idleFrame(3, 'down')).setDepth(c.y);
-      this.nameLabel('잡화점 주인', '#ffe38a')
-        .setPosition(c.x, c.y - FEET_DY - 9)
-        .setDepth(100000);
-      this.spots.push({ mode: 'shop', ...shop, hint: this.hint(c.x, c.y - FEET_DY - 17) });
-    }
-    // 마을 의뢰 게시판지기
-    const keeper = this.info.points.npc_board;
-    if (keeper) {
-      const c = tileCenter(keeper);
-      this.add.sprite(c.x, c.y - FEET_DY, 'player', idleFrame(2, 'down')).setDepth(c.y);
-      this.nameLabel('게시판지기', '#ffe38a')
-        .setPosition(c.x, c.y - FEET_DY - 9)
-        .setDepth(100000);
-      this.spots.push({ mode: 'board', ...keeper, hint: this.hint(c.x, c.y - FEET_DY - 17) });
-    }
-    // 장터 노점 (의뢰 1 해금 후)과 떠돌이 상인 (+ 주말)
-    this.unlocks = [];
-    this.market = [];
-    this.merchant = [];
-    const stall = this.info.points.market;
-    if (stall) {
-      const c = tileCenter(stall);
-      this.market.push(
-        this.add
-          .image(c.x, c.y + 8, 'props')
-          .setOrigin(0.5, 1)
-          .setDepth(c.y + 8)
-          .setVisible(false),
-        this.nameLabel('장터', '#ffe38a')
-          .setPosition(c.x, c.y - 26)
-          .setDepth(100000)
-          .setVisible(false),
-      );
-    }
-    this.flowers = [];
-    this.festivalDecor = this.mapId === 'town' ? new FestivalDecor(this) : null;
-    if (this.mapId === 'town') {
-      for (const [x, y] of [
-        [23, 14],
-        [36, 14],
-        [23, 25],
-        [36, 25],
-        [27, 16],
-        [32, 16],
-        [26, 21],
-        [33, 21],
-      ]) {
-        const c = tileCenter({ tileX: x!, tileY: y! });
-        // tiles.png 29번(화분) = 프레임 28
-        this.flowers.push(
-          this.add.image(c.x, c.y, 'tilesheet', 28).setDepth(c.y).setVisible(false),
-        );
-      }
-    }
-    const trader = this.info.points.npc_merchant;
-    if (trader) {
-      const c = tileCenter(trader);
-      this.merchant.push(
-        this.add
-          .sprite(c.x, c.y - FEET_DY, 'player', idleFrame(1, 'down'))
-          .setDepth(c.y)
-          .setVisible(false),
-        this.nameLabel('떠돌이 상인', '#ffd0a0')
-          .setPosition(c.x, c.y - FEET_DY - 9)
-          .setDepth(100000)
-          .setVisible(false),
-      );
-      this.spots.push({ mode: 'merchant', ...trader, hint: this.hint(c.x, c.y - FEET_DY - 17) });
-    }
-    // 화덕(농장)·작업대(광장): 요리·제작
-    for (const station of ['stove', 'workbench'] as const) {
-      const p = this.info.points[station];
-      if (!p) continue;
-      const c = tileCenter(p);
-      this.add
-        .sprite(c.x, c.y + TILE_SIZE / 2, 'nodes', station === 'stove' ? 14 : 15)
-        .setOrigin(0.5, 1)
-        .setDepth(c.y + 7);
-      this.spots.push({ mode: station, ...p, hint: this.hint(c.x, c.y - 18) });
-    }
-    // 우편함 (광장): 편지가 오면 깃발이 섬
-    this.mailbox = null;
-    const post = this.info.points.mailbox;
-    if (post) {
-      const c = tileCenter(post);
-      const unread = (this.registry.get('mailUnread') as number | undefined) ?? 0;
-      this.mailbox = this.add
-        .sprite(c.x, c.y + TILE_SIZE / 2, 'nodes', unread > 0 ? 17 : 16)
-        .setOrigin(0.5, 1)
-        .setDepth(c.y + 7);
-      this.nameLabel('우편함', '#ffe38a')
-        .setPosition(c.x, c.y - 26)
-        .setDepth(100000);
-      this.spots.push({ mode: 'mailbox', ...post, hint: this.hint(c.x, c.y - 34) });
-    }
-    // 집 방명록 받침대 (문 옆): 손님은 ♥·한마디, 주인은 받은 것 보기
-    this.guestbookLabel = null;
-    const book = this.info.points.guestbook;
-    if (book) {
-      const c = tileCenter(book);
-      this.guestbookLabel = this.nameLabel('방명록', '#ffe38a')
-        .setPosition(c.x, c.y - 14)
-        .setDepth(100000);
-      this.spots.push({ mode: 'guestbook', ...book, hint: this.hint(c.x, c.y - 22) });
-    }
-    // 섬 비행장 (마을 문 옆): E로 비행기를 타고 마을로 (초대장 손님이 돌아갈 때)
-    if (this.mapId === 'farm') {
-      const a = airportSpot(this.mapData);
-      const c = tileCenter(a);
-      this.add
-        .sprite(c.x, c.y + TILE_SIZE / 2, 'nodes', 26)
-        .setOrigin(0.5, 1)
-        .setDepth(c.y + 7);
-      this.nameLabel('비행장', '#ffffff')
-        .setPosition(c.x, c.y - 24)
-        .setDepth(100000);
-      this.spots.push({
-        mode: 'airport',
-        ...a,
-        hint: this.hint(c.x, c.y - 34).setText('E 비행기'),
-      });
-    }
-    // 황금섬 선착장: E로 내 섬에 돌아감
-    const dock = this.info.points.golden_dock;
-    if (dock) {
-      const c = tileCenter(dock);
-      this.nameLabel('선착장', '#ffe38a')
-        .setPosition(c.x, c.y + 10)
-        .setDepth(100000);
-      this.spots.push({
-        mode: 'dock',
-        ...dock,
-        hint: this.hint(c.x, c.y - 10).setText('E 내 섬으로'),
-      });
-    }
-    // 황금섬: 섬 전체에 금빛을 덧칠, 지도 밖도 바다색 (섬이 화면보다 작음)
-    if (this.mapId === 'golden') this.cameras.main.setBackgroundColor('#5f9fc4');
-    if (this.mapId === 'golden')
-      this.add
-        .rectangle(
-          0,
-          0,
-          this.mapData.width * TILE_SIZE,
-          this.mapData.height * TILE_SIZE,
-          0xffc23a,
-          0.16,
-        )
-        .setOrigin(0)
-        .setBlendMode(Phaser.BlendModes.ADD)
-        .setDepth(99990);
-    // 등대 불빛 (의뢰 4 달성 후 밤에)
-    this.lighthouse = null;
-    const lh = this.info.points.lighthouse;
-    if (lh) {
-      const c = tileCenter(lh);
-      this.lighthouse = this.add
-        .circle(c.x, c.y, 10, 0xfff3a0, 0.85)
-        .setDepth(100000)
-        .setVisible(false);
-    }
-    // 농장 확장 땅: 흙 그림 (단계가 오르면 보임)
-    this.expansion = [];
-    if (this.mapId === 'farm') {
-      const areas = islandLayout(this.island).expansions;
-      for (const area of areas) {
-        const imgs: Phaser.GameObjects.Image[] = [];
-        const [ax, ay, aw, ah] = area;
-        for (let y = ay; y < ay + ah; y++)
-          for (let x = ax; x < ax + aw; x++) {
-            const c = tileCenter({ tileX: x, tileY: y });
-            // tiles.png 8번(흙) = 프레임 7
-            imgs.push(this.add.image(c.x, c.y, 'tilesheet', 7).setDepth(0.1).setVisible(false));
-          }
-        this.expansion.push(imgs);
-      }
-    }
-    const bin = this.info.points.shipping_bin;
-    if (bin) {
-      const c = tileCenter(bin);
-      this.spots.push({ mode: 'bin', ...bin, hint: this.hint(c.x, c.y - 10) });
-    }
-    this.chestHint = this.hint(0, 0);
-    this.bedHint = this.hint(0, 0).setText('E 자기');
-    this.turnHint = this.hint(0, 0).setText('E 돌리기');
-    this.spawnHint = this.nameLabel('', '#ffe38a').setDepth(100001).setVisible(false);
-    // 맵 가장자리 나가는 곳: "← 농장" (어디로 가는지)
-    const W = this.info.grid.width * TILE_SIZE;
-    const H = this.info.grid.height * TILE_SIZE;
-    for (const p of this.info.portals) {
-      const cx = p.x + p.width / 2;
-      const cy = p.y + p.height / 2;
-      const left = cx < TILE_SIZE * 2;
-      const right = cx > W - TILE_SIZE * 2;
-      const top = cy < TILE_SIZE * 2;
-      const bottom = cy > H - TILE_SIZE * 2;
-      const arrow = left ? '← ' : right ? '' : top ? '↑ ' : bottom ? '↓ ' : '';
-      const tail = right ? ' →' : '';
-      // 친구 농장·집에서는 "내 농장"이 아니라 그 친구의 농장·집으로 감
-      const place =
-        this.owner && isOwnedMap(p.targetMap)
-          ? p.targetMap === 'house'
-            ? '집'
-            : '농장'
-          : MAP_NAMES[p.targetMap];
-      this.nameLabel(`${arrow}${place}${tail}`, '#fff4c0')
-        .setPosition(
-          Phaser.Math.Clamp(cx, TILE_SIZE * 2.5, W - TILE_SIZE * 2.5),
-          Phaser.Math.Clamp(cy - 6, TILE_SIZE * 2, H - TILE_SIZE),
-        )
-        .setDepth(100000);
-    }
+  createUi() {
+    return createUiImpl(this);
   }
 
-  private hint(x: number, y: number) {
+  hint(x: number, y: number) {
     return this.nameLabel('E', '#ffffff').setPosition(x, y).setDepth(100001).setVisible(false);
   }
 
   /** 떠돌이 상인이 지금 와 있는지 (장터 해금 + 주말) */
-  private merchantHere() {
+  merchantHere() {
     return this.unlocks.includes('market') && isWeekend(this.gameTime().day);
   }
 
   /** 지금 서 있는 곳에서 닿는 상호작용 지점 */
-  private nearSpot() {
-    const me = this.myTile();
-    return this.spots.find(
-      (p) =>
-        (p.mode !== 'merchant' || this.merchantHere()) &&
-        Math.max(Math.abs(p.tileX - me.x), Math.abs(p.tileY - me.y)) <= INTERACT_RANGE,
-    );
+  nearSpot() {
+    return nearSpotImpl(this);
   }
 
   /** 내 집·내 농장에서 바로 앞 칸의 가구·꾸미기 (꾸미기를 들고 있으면 놓기가 먼저라 없음) */
-  private furnitureTarget() {
-    if (!isOwnedMap(this.mapId) || this.owner) return undefined;
-    if (itemById(this.inv.selectedItem()?.itemId)?.kind === 'decor') return undefined;
-    const front = this.facingTile();
-    const d = this.decorView.furnitureAt(front.x, front.y);
-    return d ? { ...d, front } : undefined;
+  furnitureTarget() {
+    return furnitureTargetImpl(this);
   }
 
   /** 바로 앞의 돌릴 수 있는 가구 */
-  private turnTarget() {
-    const d = this.furnitureTarget();
-    return d && canTurn(d.kind) ? d : undefined;
+  turnTarget() {
+    return turnTargetImpl(this);
   }
 
   /** 바라보는 가구를 그쪽으로 한 칸 밀기 (서버가 자리를 보고 옮겨 줌) */
-  private pushFurniture() {
-    const t = this.furnitureTarget();
-    if (!t || !this.room) return;
-    this.room.send(MESSAGE.decorPush, {
-      x: t.front.x,
-      y: t.front.y,
-      dir: this.facing,
-    } satisfies DecorPushMessage);
+  pushFurniture() {
+    return pushFurnitureImpl(this);
   }
 
   /** 바라보는 가구 돌리기 (서버가 자리를 보고 돌려 줌). 돌릴 가구가 없으면 false */
-  private turnFurniture(): boolean {
-    const t = this.turnTarget();
-    if (!t || !this.room) return false;
-    this.room.send(MESSAGE.decorTurn, { x: t.front.x, y: t.front.y } satisfies DecorTurnMessage);
-    return true;
+  turnFurniture(): boolean {
+    return turnFurnitureImpl(this);
   }
 
   /** 내 집에서 바로 옆(1칸)의 침대: 바라보는 침대가 먼저 */
-  private nearBed() {
-    if (this.mapId !== 'house' || this.owner) return undefined;
-    const beds = this.decorView.ofKind('bed');
-    const front = this.facingTile();
-    const me = this.myTile();
-    return (
-      beds.find((b) => decorDistance(front.x, front.y, b) === 0) ??
-      beds.find((b) => decorDistance(me.x, me.y, b) <= 1)
-    );
+  nearBed() {
+    return nearBedImpl(this);
   }
 
   /** 잠: 화면 전체(밤 불빛·UI 포함)가 어두워졌다가 밝아짐 */
-  private sleepFade() {
-    const veil = document.createElement('div');
-    veil.className = 'sleep-veil';
-    veil.textContent = 'Z z z';
-    document.body.append(veil);
-    requestAnimationFrame(() => veil.classList.add('on'));
-    window.setTimeout(() => veil.classList.remove('on'), 1500);
-    window.setTimeout(() => veil.remove(), 2400);
+  sleepFade() {
+    return sleepFadeImpl();
   }
 
   /** 내 농장에서 바라보는(없으면 바로 옆) 보관 상자 */
-  private nearChest() {
-    if (!isOwnedMap(this.mapId) || this.owner) return undefined;
-    const chests = this.decorView.chests();
-    if (chests.length === 0) return undefined;
-    const front = this.facingTile();
-    const me = this.myTile();
-    return (
-      chests.find((c) => c.x === front.x && c.y === front.y) ??
-      chests.find((c) => Math.max(Math.abs(c.x - me.x), Math.abs(c.y - me.y)) <= 1)
-    );
+  nearChest() {
+    return nearChestImpl(this);
   }
 
-  private interact() {
-    if (this.trade.mode) return this.trade.close();
-    if (this.board.open) return this.board.close();
-    if (this.craft.station) return this.craft.close();
-    if (this.chest.at) return this.chest.close();
-    if (this.mail.open) return this.mail.close();
-    if (this.guestbook?.open) return this.guestbook.close();
-    // 내 집에서 바라보는 가구가 돌릴 수 있는 것이면 돌리기 (바로 앞이라 가장 분명한 뜻)
-    if (this.turnFurniture()) return;
-    const chest = this.nearChest();
-    if (chest && this.room) {
-      this.room.send(MESSAGE.chestOpen, { x: chest.x, y: chest.y });
-      return;
-    }
-    // 내 집 침대: 자기 (밤인지·오늘 잤는지는 서버가 알려 줌)
-    const bed = this.nearBed();
-    if (bed && this.room) {
-      this.room.send(MESSAGE.sleep, { x: bed.x, y: bed.y } satisfies SleepMessage);
-      return;
-    }
-    const spot = this.nearSpot();
-    if (!spot || !this.room) return;
-    if (spot.mode === 'board') {
-      this.board.show();
-      this.room.send(MESSAGE.projects);
-      this.room.send(MESSAGE.requests);
-    } else if (spot.mode === 'stove' || spot.mode === 'workbench') {
-      this.craft.open(spot.mode);
-      if (spot.mode === 'workbench') this.room?.send(MESSAGE.smelting);
-    } else if (spot.mode === 'mailbox') {
-      this.mail.show();
-      this.room.send(MESSAGE.mailOpen);
-    } else if (spot.mode === 'guestbook') {
-      this.guestbook?.show();
-      this.room.send(MESSAGE.guestbook);
-    } else if (spot.mode === 'airport') {
-      if (this.leaving) return;
-      void flyPlane('마을로 날아가는 중…').then(() => {
-        if (!this.leaving) this.travel({ map: 'town', from: 'farm' });
-      });
-    } else if (spot.mode === 'dock') {
-      this.room.send(MESSAGE.golden, { action: 'leave' } satisfies GoldenMessage);
-    } else {
-      this.trade.open(spot.mode, this.gameTime());
-    }
+  interact() {
+    return interactImpl(this);
   }
 
   /** "E" 안내 표시, 멀어지면 창 닫기, 해금·주말에 따라 장터·상인 보이기 */
-  private updateSpots() {
-    const near = this.ready ? this.nearSpot() : undefined;
-    const busy =
-      !!this.trade.mode ||
-      this.board.open ||
-      !!this.craft.station ||
-      !!this.chest.at ||
-      this.mail.open ||
-      !!this.guestbook?.open;
-    // 바라보는 내 가구·꾸미기: "E 돌리기 · Q 밀기" (침대 "E 자기", 상자 "E 열기", 휴대폰은 밀기 버튼)
-    const furn = this.ready && !busy ? this.furnitureTarget() : undefined;
-    const turn = furn && canTurn(furn.kind) ? furn : undefined;
-    const chest = this.ready && !turn ? this.nearChest() : undefined;
-    const bed = this.ready && !chest && !turn ? this.nearBed() : undefined;
-    const bedInFront = !!bed && furn?.kind === 'bed';
-    const chestInFront =
-      !!chest && furn?.kind === 'chest' && furn.x === chest.x && furn.y === chest.y;
-    for (const p of this.spots) p.hint.setVisible(p === near && !busy && !chest && !bed && !furn);
-    this.chestHint.setVisible(!!chest && !busy && !chestInFront);
-    this.bedHint.setVisible(!!bed && !busy && !bedInFront);
-    const label = [
-      turn ? 'E 돌리기' : bedInFront ? 'E 자기' : chestInFront ? 'E 열기' : '',
-      this.touch ? '' : 'Q 밀기',
-    ]
-      .filter(Boolean)
-      .join(' · ');
-    this.turnHint.setVisible(!!furn && label !== '');
-    this.touch?.setPush(!!furn);
-    if (furn) {
-      const [w] = decorFoot(furn.kind, furn.rot);
-      if (this.turnHint.text !== label) this.turnHint.setText(label);
-      this.turnHint.setPosition((furn.x + w / 2) * TILE_SIZE, furn.y * TILE_SIZE - 10);
-    }
-    if (bed) this.bedHint.setPosition((bed.x + 1) * TILE_SIZE, bed.y * TILE_SIZE - 10);
-    // 손이 닿는 땅 파기 자리·반짝이는 자리·동물·큰 나무: "Space 다람쥐"
-    const me = this.myTile();
-    const sp = this.ready && !busy && !near && !chest ? this.spawnView.target(me.x, me.y) : null;
-    this.spawnHint.setVisible(!!sp);
-    if (sp)
-      this.spawnHint.setText(`${this.touch ? '사용' : 'Space'} ${sp.name}`).setPosition(sp.x, sp.y);
-    if (chest) {
-      const c = tileCenter({ tileX: chest.x, tileY: chest.y });
-      this.chestHint.setPosition(c.x, c.y - 4);
-    }
-    // 상자에서 멀어지면 닫기 (서버는 2칸까지 허락)
-    const openChest = this.chest.at;
-    if (openChest) {
-      const me = this.myTile();
-      const far =
-        Math.max(Math.abs(openChest.x - me.x), Math.abs(openChest.y - me.y)) > INTERACT_RANGE;
-      if (far || this.decorView.at(openChest.x, openChest.y) !== 'chest') this.chest.close();
-    }
-    if (this.trade.mode && near?.mode !== this.trade.mode) this.trade.close();
-    if (this.board.open && near?.mode !== 'board') this.board.close();
-    if (this.mail.open && near?.mode !== 'mailbox') this.mail.close();
-    if (this.guestbook?.open && near?.mode !== 'guestbook') this.guestbook.close();
-    if (this.craft.station && near?.mode !== this.craft.station) this.craft.close();
-    const t = this.gameTime();
-    this.lighthouse?.setVisible(
-      this.unlocks.includes('lighthouse') && (t.hour >= 20 || t.hour < 6),
-    );
-    const level = (this.room?.state as { farmLevel?: number } | undefined)?.farmLevel ?? 0;
-    this.expansion.forEach((imgs, i) => {
-      const on = level >= FARM_EXPANSIONS[i]!.level;
-      if (imgs[0]?.visible !== on) for (const img of imgs) img.setVisible(on);
-    });
-    const open = this.unlocks.includes('market');
-    const here = this.merchantHere();
-    for (const o of this.market) (o as Phaser.GameObjects.Image).setVisible(open);
-    for (const o of this.merchant) (o as Phaser.GameObjects.Image).setVisible(here);
-    const bloom = this.unlocks.includes('flowers');
-    for (const o of this.flowers) o.setVisible(bloom);
+  updateSpots() {
+    return updateSpotsImpl(this);
   }
 
   /** 안 읽은 편지 수: 우편함 깃발, 새로 늘었으면 알림 (맵을 옮겨도 registry에 남음) */
-  private onMailbox(unread: number) {
-    const before = (this.registry.get('mailUnread') as number | undefined) ?? 0;
-    this.registry.set('mailUnread', unread);
-    this.mailbox?.setFrame(unread > 0 ? 17 : 16);
-    if (unread > before) audio.play('bell');
-    if (unread > before)
-      this.game.events.emit('notice', {
-        text: `편지가 ${unread}통 와 있어요. 광장 우편함에서 받아 보세요.`,
-        kind: 'social',
-      } satisfies NoticeMessage);
+  onMailbox(unread: number) {
+    return onMailboxImpl(this, unread);
   }
 
   /** 게시판 내용 (기여가 생기면 서버가 모두에게 보냄) */
-  private onProjects(m: ProjectsMessage) {
-    this.unlocks = m.unlocks;
-    this.board.set(m);
+  onProjects(m: ProjectsMessage) {
+    return onProjectsImpl(this, m);
   }
 
-  private updateMe(p: PlayerState) {
+  updateMe(p: PlayerState) {
     this.energy = p.energy;
     this.inv.setMe(p.energy, p.water, p.energyMax || 150);
     const prev = this.registry.get('me') as MeStatus | undefined;
@@ -1581,19 +720,19 @@ export class WorldScene extends Phaser.Scene {
     return lights;
   }
 
-  private gameTime() {
+  gameTime() {
     const clock = this.registry.get('clock') as
       { worldEpochMs: number; clockOffsetMs: number } | undefined;
     return toGameTime(Date.now() + (clock?.clockOffsetMs ?? 0), clock?.worldEpochMs ?? Date.now());
   }
 
   /** 내 발이 있는 칸 */
-  private myTile() {
+  myTile() {
     return { x: Math.floor(this.curr.x / TILE_SIZE), y: Math.floor(this.curr.y / TILE_SIZE) };
   }
 
   /** 바라보는 방향 바로 앞 칸 */
-  private facingTile() {
+  facingTile() {
     const t = this.myTile();
     const d = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] }[this.facing];
     return { x: t.x + d[0]!, y: t.y + d[1]! };
@@ -1605,7 +744,7 @@ export class WorldScene extends Phaser.Scene {
    * 꾸미기는 바라보는 앞 칸에 놓고(여러 칸 가구는 바라보는 쪽으로 뻗음: 왼쪽 위 칸을 돌려줌),
    * 낫을 들고 꾸미기를 바라보면 그 꾸미기를 거둠
    */
-  private targetTile() {
+  targetTile() {
     const front = this.facingTile();
     const held = itemById(this.inv.selectedItem()?.itemId);
     if (isOwnedMap(this.mapId)) {
@@ -1620,7 +759,7 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** 도구가 닿을 칸을 테두리로 표시 (농장, 또는 채집할 수 있는 지점 앞) */
-  private updateTarget() {
+  updateTarget() {
     const node = this.ready && !this.leaving ? this.gatherTarget() : undefined;
     const front = this.facingTile();
     const fishingSpot =
@@ -1655,301 +794,98 @@ export class WorldScene extends Phaser.Scene {
   // ── 낚시 ───────────────────────────────────────────────
 
   /** 낚싯대를 바라보는 물 칸에 던짐. 물고기·시드는 서버가 정함 */
-  private cast() {
-    if (!this.room || this.leaving) return;
-    const front = this.facingTile();
-    if (groundOf(this.mapData, front.x, front.y) !== TILE_GID.WATER) {
-      this.game.events.emit('notice', {
-        text: '물을 바라보고 던지세요.',
-        kind: 'error',
-      } satisfies NoticeMessage);
-      return;
-    }
-    const now = performance.now();
-    if (!this.toolReady()) return;
-    this.lastToolAt = now;
-    this.room.send(MESSAGE.fishCast, { slot: this.inv.selected, x: front.x, y: front.y });
+  cast() {
+    return castImpl(this);
   }
 
-  private onFishStart(m: FishStartMessage) {
-    this.fishing = {
-      start: m,
-      phase: 'wait',
-      biteAt: performance.now() + m.biteMs,
-      game: null,
-      toggles: [],
-      holding: false,
-    };
-    this.fishingUi.waiting(m.bait);
-    audio.play('cast');
+  onFishStart(m: FishStartMessage) {
+    return onFishStartImpl(this, m);
   }
 
   /** 서버와 같은 50ms 틱으로 미니게임 진행. 누르고 뗀 틱만 기록해서 끝나면 보냄 */
-  private fishTick() {
-    const f = this.fishing;
-    if (!f || f.phase === 'sent') return;
-    if (f.phase === 'wait') {
-      if (performance.now() < f.biteAt) return;
-      f.phase = 'play';
-      f.game = createCatch(f.start);
-      audio.play('bite');
-    }
-    const g = f.game!;
-    const holding =
-      this.keys.space.isDown ||
-      // 휴대폰은 사용 버튼만 (Phaser는 조이스틱·버튼을 누른 손가락도 화면 누름으로 셈)
-      (!this.touch && this.input.activePointer.isDown) ||
-      !!this.touch?.holding;
-    if (holding !== f.holding) {
-      f.holding = holding;
-      f.toggles.push(g.state.tick);
-    }
-    g.step(holding);
-    this.fishingUi.draw(g.state, f.start.bar);
-    if (g.state.done) {
-      f.phase = 'sent';
-      this.fishingUi.judging();
-      this.room?.send(MESSAGE.fishResult, {
-        castId: f.start.castId,
-        toggles: f.toggles,
-      } satisfies FishResultMessage);
-    }
+  fishTick() {
+    return fishTickImpl(this);
   }
 
   // ── 채집 ───────────────────────────────────────────────
 
   /** 채집 지점 그림 (플레이어마다 따로: 내가 오늘 채집했으면 그루터기·숨김) */
-  private createNodes() {
-    this.nodes = new Map();
-    this.gathered = new Set();
-    for (const point of this.info.gather) {
-      const kind = gatherKind(point.kind);
-      if (!kind) continue;
-      const c = tileCenter(point);
-      const sprite = this.add
-        .sprite(c.x, c.y + TILE_SIZE / 2, 'nodes', kind.frame)
-        .setOrigin(0.5, 1)
-        .setDepth(c.y + 7);
-      this.nodes.set(point.id, { point, sprite });
-    }
-    this.refreshNodes();
+  createNodes() {
+    return createNodesImpl(this);
   }
 
-  private refreshNodes() {
-    const season = this.gameTime().season;
-    for (const [id, { point, sprite }] of this.nodes) {
-      const kind = gatherKind(point.kind)!;
-      const done = this.gathered.has(id);
-      const empty = done || !gatherAvailableIn(kind, season);
-      if (empty && kind.emptyFrame === undefined) sprite.setVisible(false);
-      else sprite.setVisible(true).setFrame(empty ? kind.emptyFrame! : gatherFrame(kind, season));
-    }
+  refreshNodes() {
+    return refreshNodesImpl(this);
   }
 
   /** 지금 채집할 수 있는 지점: 바라보는 칸 먼저, 그다음 서 있는 칸 */
-  private gatherTarget(): GatherPoint | undefined {
-    if (this.nodes.size === 0) return undefined;
-    const season = this.gameTime().season;
-    const ok = (t: { x: number; y: number }) =>
-      [...this.nodes.values()].find(
-        ({ point }) =>
-          point.tileX === t.x &&
-          point.tileY === t.y &&
-          !this.gathered.has(point.id) &&
-          gatherAvailableIn(gatherKind(point.kind)!, season),
-      )?.point;
-    return ok(this.facingTile()) ?? ok(this.myTile());
+  gatherTarget(): GatherPoint | undefined {
+    return gatherTargetImpl(this);
   }
 
   /**
    * 도구 쿨다운이 끝났는지. 끝나기 직전(ACT_BUFFER_MS 안)에 누른 것은 버리지 않고 끝나는 순간 한 번 다시 실행
    * (줄지어 밭을 갈거나 물 줄 때 빠르게 눌러도 빠지지 않게)
    */
-  private toolReady(): boolean {
-    const wait = TOOL_COOLDOWN_MS - (performance.now() - this.lastToolAt);
-    if (wait <= 0) return true;
-    if (wait <= ACT_BUFFER_MS) {
-      this.queuedAct?.remove();
-      this.queuedAct = this.time.delayedCall(wait + 5, () => {
-        this.queuedAct = null;
-        if (!this.leaving && !this.fishing) this.retryAct();
-      });
-    }
-    return false;
+  toolReady(): boolean {
+    return toolReadyImpl(this);
   }
 
   /** 희귀 채집물 줍기 / 큰 나무 치기 (판정은 서버) */
-  private hitSpawn(id: string, kind: string) {
-    if (!this.room || this.leaving) return;
-    const now = performance.now();
-    if (!this.toolReady()) return;
-    this.lastToolAt = now;
-    if (kind !== 'resident') this.playAct(this.sprite, this.skin, this.facing);
-    if (kind === 'giant') audio.play(GIANTS[this.mapId]?.tool === 'axe' ? 'chop' : 'mine');
-    else if (kind === 'dig') audio.play('till');
-    this.room.send(MESSAGE.spawnHit, { id, slot: this.inv.selected } satisfies SpawnHitMessage);
+  hitSpawn(id: string, kind: string) {
+    return hitSpawnImpl(this, id, kind);
   }
 
-  private gather(point: GatherPoint) {
-    if (!this.room || this.leaving) return;
-    const now = performance.now();
-    if (!this.toolReady()) return;
-    this.lastToolAt = now;
-    this.playAct(this.sprite, this.skin, this.facing);
-    this.room.send(MESSAGE.gather, { pointId: point.id, slot: this.inv.selected });
+  gather(point: GatherPoint) {
+    return gatherImpl(this, point);
   }
 
-  private onGathered(m: GatheredMessage) {
-    if (m.reset) this.gathered = new Set(m.pointIds);
-    else for (const id of m.pointIds) this.gathered.add(id);
-    this.refreshNodes();
+  onGathered(m: GatheredMessage) {
+    return onGatheredImpl(this, m);
   }
 
   /** 도끼·곡괭이로 한 번 침: 살짝 흔들기 */
-  private onGatherHit(m: GatherHitMessage) {
-    const node = this.nodes.get(m.pointId);
-    if (!node) return;
-    const tool = gatherKind(this.info.gather.find((p) => p.id === m.pointId)?.kind)?.tool;
-    audio.play(tool === 'axe' ? 'chop' : tool === 'pickaxe' ? 'mine' : 'rustle');
-    this.tweens.add({
-      targets: node.sprite,
-      x: node.sprite.x + 1,
-      duration: 40,
-      yoyo: true,
-      repeat: 2,
-    });
+  onGatherHit(m: GatherHitMessage) {
+    return onGatherHitImpl(this, m);
   }
 
   /** 도구 사용 요청. 결과(칸·기력)는 서버 상태로 돌아옴 */
-  private useTool(x: number, y: number) {
-    if (!this.room || this.leaving || !isOwnedMap(this.mapId)) return;
-    // 집 안: 가구를 들었거나 낫으로 가구를 바라볼 때만 (그 밖의 클릭은 아무 일 없음)
-    if (this.mapId === 'house' && !this.houseAction()) return;
-    const now = performance.now();
-    if (!this.toolReady()) return;
-    const me = this.myTile();
-    const held = itemById(this.inv.selectedItem()?.itemId);
-    const near =
-      held?.kind === 'decor' && isDecorKind(held.id)
-        ? decorDistance(me.x, me.y, { x, y, kind: held.id }) <= TOOL_RANGE
-        : inToolRange(me.x, me.y, x, y);
-    if (!near) {
-      const notice: NoticeMessage = { text: '너무 멀어요. 2칸 안으로 다가가세요.', kind: 'error' };
-      this.game.events.emit('notice', notice);
-      return;
-    }
-    this.lastToolAt = now;
-    this.playAct(this.sprite, this.skin, this.facing);
-    const msg: UseToolMessage = { slot: this.inv.selected, x, y };
-    this.room.send(MESSAGE.useTool, msg);
+  useTool(x: number, y: number) {
+    return useToolImpl(this, x, y);
   }
 
-  private showSelf() {
-    this.sprite.setVisible(true);
-    this.label.setVisible(true);
-    this.ready = true;
-    // 처음 받은 농장 칸·꾸미기는 다 그렸으니, 이제부터 바뀌는 것만 튀어 보이게
-    this.farmView.live = true;
-    this.decorView.live = true;
-    // 집: 방명록 ♥ 수 (받침대 위 이름표)
-    if (this.guestbook) this.room?.send(MESSAGE.guestbook);
+  showSelf() {
+    return showSelfImpl(this);
   }
 
   /**
    * 서버 위치를 받으면: 서버가 아직 처리하지 않은 내 입력을 그 위에 다시 적용 → 예측 위치.
    * 예측이 맞았다면 차이 0. 틀렸으면(서버가 막았거나 입력을 버림) 서버 쪽으로 맞춤.
    */
-  private reconcile(p: PlayerState) {
-    this.updateMe(p);
-    this.pending = this.pending.filter((m) => m.seq > p.seq);
-    let pos: Vec = { x: p.x, y: p.y };
-    for (const m of this.pending)
-      pos = stepMove(
-        this.grid,
-        pos,
-        decodeInput(m.input),
-        TICK_MS / 1000,
-        walkSpeedFor(this.energy),
-      );
-    const err = Math.hypot(pos.x - this.curr.x, pos.y - this.curr.y);
-    if (err < 0.01) return;
-    if (err > SNAP_DISTANCE) this.prev = { ...pos };
-    this.curr = pos;
+  reconcile(p: PlayerState) {
+    return reconcileImpl(this, p);
   }
 
-  private addRemote(id: string, p: PlayerState) {
-    const skin = ensureOutfit(this, p.outfit || lookCode(p.look));
-    const stand = idle(skin, asFacing(p.facing));
-    const sprite = this.add.sprite(p.x, p.y - FEET_DY, stand.key, stand.frame);
-    sprite.setInteractive({ cursor: 'pointer' }).setData({ session: id, name: p.name });
-    const label = this.nameLabel(nameText(p), '#ffffff').setAlign('center');
-    this.remotes.set(id, {
-      sprite,
-      label,
-      snaps: [{ t: performance.now(), x: p.x, y: p.y }],
-      facing: asFacing(p.facing),
-      moving: p.moving,
-      skin,
-    });
+  addRemote(id: string, p: PlayerState) {
+    return addRemoteImpl(this, id, p);
   }
 
-  private pushSnapshot(id: string, p: PlayerState) {
-    const r = this.remotes.get(id);
-    if (!r) return;
-    // 옷을 갈아입었으면
-    if (p.outfit && p.outfit !== r.skin) r.skin = ensureOutfit(this, p.outfit);
-    r.snaps.push({ t: performance.now(), x: p.x, y: p.y });
-    if (r.snaps.length > 30) r.snaps.splice(0, r.snaps.length - 30);
-    r.facing = asFacing(p.facing);
-    r.moving = p.moving;
-    if (r.label.text !== nameText(p)) r.label.setText(nameText(p));
+  pushSnapshot(id: string, p: PlayerState) {
+    return pushSnapshotImpl(this, id, p);
   }
 
-  private removeRemote(id: string) {
-    const r = this.remotes.get(id);
-    if (!r) return;
-    r.sprite.destroy();
-    r.label.destroy();
-    this.remotes.delete(id);
-    for (const b of this.bubbles.get(id) ?? []) b.obj.destroy();
-    this.bubbles.delete(id);
+  removeRemote(id: string) {
+    return removeRemoteImpl(this, id);
   }
 
   /** renderTime 시점의 위치를 앞뒤 스냅샷 사이 보간으로 구함 (순간이동 방지) */
-  private renderRemotes(renderTime: number) {
-    for (const r of this.remotes.values()) {
-      const s = r.snaps;
-      let x = s[s.length - 1]!.x;
-      let y = s[s.length - 1]!.y;
-      for (let i = s.length - 1; i > 0; i--) {
-        const a = s[i - 1]!;
-        const b = s[i]!;
-        if (a.t <= renderTime && renderTime <= b.t) {
-          const k = b.t === a.t ? 1 : (renderTime - a.t) / (b.t - a.t);
-          x = a.x + (b.x - a.x) * k;
-          y = a.y + (b.y - a.y) * k;
-          break;
-        }
-        if (i === 1 && renderTime < a.t) {
-          x = a.x;
-          y = a.y;
-        }
-      }
-      // 오래된 스냅샷 정리 (보간에 필요한 2개는 남김)
-      while (s.length > 2 && s[1]!.t < renderTime) s.shift();
-      this.place(r.sprite, r.label, x, y);
-      this.animate(r.sprite, r.skin, r.facing, r.moving);
-    }
+  renderRemotes(renderTime: number) {
+    return renderRemotesImpl(this, renderTime);
   }
 
   // ── 그리기 도우미 ─────────────────────────────────────
 
-  private place(
-    sprite: Phaser.GameObjects.Sprite,
-    label: Phaser.GameObjects.Text,
-    x: number,
-    y: number,
-  ) {
+  place(sprite: Phaser.GameObjects.Sprite, label: Phaser.GameObjects.Text, x: number, y: number) {
     // setDepth는 값이 같아도 화면 전체를 다시 정렬하게 함 → 바뀔 때만 (매 프레임 부름)
     sprite.setPosition(x, y - FEET_DY);
     if (sprite.depth !== y) sprite.setDepth(y);
@@ -1958,12 +894,7 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** skin = 입은 옷 코드 (art/outfitSprites.ts) */
-  private animate(
-    sprite: Phaser.GameObjects.Sprite,
-    skin: string,
-    facing: Facing,
-    moving: boolean,
-  ) {
+  animate(sprite: Phaser.GameObjects.Sprite, skin: string, facing: Facing, moving: boolean) {
     if (moving) {
       sprite.setData('actUntil', 0);
       sprite.anims.play(walkKey(skin, facing), true);
@@ -1978,53 +909,21 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** 도구를 휘두르는 동작 (나: 보낼 때, 다른 사람: 서버의 act 알림) */
-  private playAct(sprite: Phaser.GameObjects.Sprite, skin: string, facing: Facing) {
-    sprite.setData('actUntil', performance.now() + ACT_MS);
-    sprite.anims.play(actKey(skin, facing));
+  playAct(sprite: Phaser.GameObjects.Sprite, skin: string, facing: Facing) {
+    return playActImpl(this, sprite, skin, facing);
   }
 
   /** 내 섬의 황금 워프 그림 ("x,y,끝시각", 빈 문자열이면 없음) */
-  private showGoldenWarp(value: string) {
-    this.goldenWarp?.sprite.destroy();
-    this.goldenWarp?.label.destroy();
-    this.goldenWarp = null;
-    const [x, y, until] = value.split(',').map(Number);
-    const open = value !== '' && Number.isFinite(x) && Number.isFinite(y) && until! > Date.now();
-    this.registry.set('goldenWarpUntil', open && !this.owner ? until : 0);
-    if (!open) return;
-    const c = tileCenter({ tileX: x!, tileY: y! });
-    const sprite = this.add
-      .sprite(c.x, c.y + TILE_SIZE / 2, 'nodes', 25)
-      .setOrigin(0.5, 1)
-      .setDepth(c.y + 7);
-    if (!motion.reduced)
-      this.tweens.add({
-        targets: sprite,
-        alpha: 0.65,
-        duration: 700,
-        yoyo: true,
-        repeat: -1,
-        ease: 'Sine.easeInOut',
-      });
-    const label = this.nameLabel(this.owner ? '황금 워프' : '황금 워프 (밟으면 출발)', '#ffd84a')
-      .setPosition(c.x, c.y - 22)
-      .setDepth(100000);
-    this.goldenWarp = { x: x!, y: y!, sprite, label };
+  showGoldenWarp(value: string) {
+    return showGoldenWarpImpl(this, value);
   }
 
   /** 내 섬에서 황금 워프를 밟으면 서버에 알림 (서버가 자리·시간을 다시 확인) */
-  private checkGoldenWarp() {
-    const w = this.goldenWarp;
-    if (!w || this.owner || this.leaving || !this.room || this.mapId !== 'farm') return;
-    const me = this.myTile();
-    if (Math.max(Math.abs(me.x - w.x), Math.abs(me.y - w.y)) > GOLDEN_WARP_REACH - 1) return;
-    const now = Date.now();
-    if (now - this.goldenSentAt < 2000) return;
-    this.goldenSentAt = now;
-    this.room.send(MESSAGE.golden, { action: 'enter' } satisfies GoldenMessage);
+  checkGoldenWarp() {
+    return checkGoldenWarpImpl(this);
   }
 
-  private nameLabel(text: string, color: string) {
+  nameLabel(text: string, color: string) {
     const zoom = this.cameras.main.zoom;
     return this.add
       .text(0, 0, text, {
@@ -2040,44 +939,23 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** sessionId의 머리 위치 (나 또는 다른 플레이어) */
-  private headOf(session: string): { x: number; y: number } | null {
+  headOf(session: string): { x: number; y: number } | null {
     if (session === this.room?.sessionId) return { x: this.sprite.x, y: this.sprite.y - 17 };
     const r = this.remotes.get(session);
     return r ? { x: r.sprite.x, y: r.sprite.y - 17 } : null;
   }
 
   /** 근처 채팅 말풍선 (5초) */
-  private showBubble(session: string, text: string) {
-    const zoom = this.cameras.main.zoom;
-    const t = this.add
-      .text(0, 0, text.length > 40 ? text.slice(0, 39) + '…' : text, {
-        fontFamily: WORLD_FONT,
-        fontSize: worldTextSize('small'),
-        color: '#2b2233',
-        backgroundColor: '#fffaf0',
-        padding: { x: 3, y: 2 },
-        wordWrap: { width: 104, useAdvancedWrap: true },
-        resolution: textResolution(zoom),
-      })
-      .setOrigin(0.5, 1);
-    this.addBubble(session, t, BUBBLE_MS, 2);
+  showBubble(session: string, text: string) {
+    return showBubbleImpl(this, session, text);
   }
 
   /** 이모트 아이콘 (잠깐 위로 튀어 오름) */
-  private showEmote(session: string, id: EmoteId) {
-    const frame = emoteIndex(id);
-    if (frame < 0) return;
-    const icon = this.add.image(0, 0, 'emotes', frame).setOrigin(0.5, 1);
-    this.addBubble(session, icon, EMOTE_MS, 0);
-    this.tweens.add({
-      targets: icon,
-      scale: { from: 0.4, to: 1 },
-      duration: 160,
-      ease: 'Back.Out',
-    });
+  showEmote(session: string, id: EmoteId) {
+    return showEmoteImpl(this, session, id);
   }
 
-  private addBubble(
+  addBubble(
     session: string,
     obj: Phaser.GameObjects.Text | Phaser.GameObjects.Image,
     ms: number,
@@ -2094,30 +972,11 @@ export class WorldScene extends Phaser.Scene {
     this.updateBubbles();
   }
 
-  private updateBubbles() {
-    const now = performance.now();
-    for (const [session, list] of this.bubbles) {
-      const head = this.headOf(session);
-      const alive = list.filter((b) => {
-        if (!head || now > b.until) {
-          b.obj.destroy();
-          return false;
-        }
-        return true;
-      });
-      // 이모트 위에 말풍선이 있으면 그 위로
-      let y = head ? head.y - 4 : 0;
-      for (const b of alive) {
-        b.obj.setPosition(Math.round(head!.x), Math.round(y - b.dy));
-        if (b.obj.depth !== 200000) b.obj.setDepth(200000);
-        y -= (b.obj as unknown as { height: number }).height + 2;
-      }
-      if (alive.length > 0) this.bubbles.set(session, alive);
-      else this.bubbles.delete(session);
-    }
+  updateBubbles() {
+    return updateBubblesImpl(this);
   }
 
-  private travel(next: WorldData) {
+  travel(next: WorldData) {
     if (this.leaving) return;
     this.leaving = true;
     this.moving = false;
@@ -2127,7 +986,7 @@ export class WorldScene extends Phaser.Scene {
     cam.fadeOut(150);
   }
 
-  private setNet(patch: Partial<NetStatus>) {
+  setNet(patch: Partial<NetStatus>) {
     const prev = (this.registry.get('net') as NetStatus | undefined) ?? {
       state: 'connecting',
       players: 0,
@@ -2136,7 +995,7 @@ export class WorldScene extends Phaser.Scene {
     this.registry.set('net', { ...prev, ...patch });
   }
 
-  private applyZoom() {
+  applyZoom() {
     const { width, height } = this.scale;
     const cam = this.cameras.main;
     // 집 안은 최대 1.5배 (가구·캐릭터를 크게). 단 집 가로 전체가 화면에 들어오는 만큼까지만
@@ -2161,32 +1020,16 @@ export class WorldScene extends Phaser.Scene {
 
   /** 집 안에서 가구를 들었거나, 낫으로 가구를 바라볼 때 (놓을·거둘 칸 표시) */
   /** 집 안 벽지·바닥 칸을 주인이 고른 그림으로 (맵 데이터는 그대로, 화면만) */
-  private paintHouse() {
-    const st = this.room?.state as { wall?: string; floor?: string } | undefined;
-    const swap = houseTileSwap(
-      st?.wall || DEFAULT_HOUSE_STYLE.wall,
-      st?.floor || DEFAULT_HOUSE_STYLE.floor,
-    );
-    const map = MAP_DATA.house;
-    (['ground', 'decor'] as const).forEach((name, i) => {
-      const layer = this.houseLayers[i];
-      mapLayer(map, name).data?.forEach((gid, k) => {
-        if (HOUSE_BASE_TILES.has(gid))
-          layer?.putTileAt(swap.get(gid) ?? gid, k % map.width, Math.floor(k / map.width));
-      });
-    });
+  paintHouse() {
+    return paintHouseImpl(this);
   }
 
-  private houseTarget(): boolean {
-    return this.mapId === 'house' && !this.owner && this.houseAction();
+  houseTarget(): boolean {
+    return houseTargetImpl(this);
   }
 
   /** 가구를 들었거나 낫으로 가구를 바라봄 (손님이면 서버가 안 된다고 알려 줌) */
-  private houseAction(): boolean {
-    const held = itemById(this.inv.selectedItem()?.itemId);
-    const front = this.facingTile();
-    return (
-      held?.kind === 'decor' || (held?.tool === 'sickle' && !!this.decorView.at(front.x, front.y))
-    );
+  houseAction(): boolean {
+    return houseActionImpl(this);
   }
 }

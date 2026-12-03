@@ -1,0 +1,448 @@
+// WorldScene 나눔: 맵에 들어갈 때 만드는 창·NPC·상호작용 지점 (WorldScene.ts에서 옮김)
+import Phaser from 'phaser';
+import {
+  type ResidentChoiceMessage,
+  type SmeltMessage,
+  GRADE_COLOR,
+  gradeOf,
+  isOwnedMap,
+  type UnshipMessage,
+  type DiscardMessage,
+  type GuestReplyMessage,
+  type ChestLabelMessage,
+  MAP_NAMES,
+  MESSAGE,
+  TILE_SIZE,
+  islandLayout,
+  airportSpot,
+  itemById,
+  tileCenter,
+  type BuyMessage,
+  type ChestMoveMessage,
+  type ContributeMessage,
+  type FeedbackMessage,
+  type MailSendMessage,
+  type CraftMessage,
+  type OutfitBuyMessage,
+  type HouseStyleBuyMessage,
+  type OutfitWearMessage,
+  type FestivalEnterMessage,
+  type RequestTurnInMessage,
+  type SellMessage,
+} from '@mmo/shared';
+import { idleFrame } from './PreloadScene.ts';
+import { InventoryUI } from '../ui/inventory.ts';
+import { TradePanel } from '../ui/trade.ts';
+import { FeedbackUI } from '../ui/feedback.ts';
+import { MailPanel } from '../ui/mail.ts';
+import { GuestbookPanel } from '../ui/guestbook.ts';
+import { BoardPanel } from '../ui/board.ts';
+import { SkillsPanel } from '../ui/skills.ts';
+import { newReqId } from '../reqId.ts';
+import { FishingUI } from '../ui/fishing.ts';
+import { CraftPanel } from '../ui/craft.ts';
+import { ChestPanel } from '../ui/chest.ts';
+import { WardrobePanel } from '../ui/wardrobe.ts';
+import { CollectionPanel } from '../ui/collection.ts';
+import { FestivalDecor } from '../world/festivalDecor.ts';
+import { floatText } from '../world/effects.ts';
+import { ResidentChatPanel } from '../ui/residentChat.ts';
+import { resizeWorldTexts } from '../world/worldText.ts';
+import { textSize } from '../ui/textSize.ts';
+import { FEET_DY } from './worldTypes.ts';
+import type { WorldScene } from './WorldScene.ts';
+
+/** 인벤토리·상점 창(HTML)과 잡화점 주인·출하함 */
+export function createUi(scene: WorldScene) {
+  scene.inv = new InventoryUI((from, to) => scene.room?.send(MESSAGE.moveItem, { from, to }));
+  scene.inv.select((scene.registry.get('selectedSlot') as number | undefined) ?? 0);
+  scene.inv.onSelect = (i) => scene.registry.set('selectedSlot', i);
+  const req = newReqId;
+  scene.inv.bagActions = {
+    sort: () => scene.room?.send(MESSAGE.sortBag),
+    discard: (slot, quantity) =>
+      scene.room?.send(MESSAGE.discard, { req: req(), slot, quantity } satisfies DiscardMessage),
+  };
+  scene.trade = new TradePanel(
+    scene.inv,
+    {
+      buy: (itemId, quantity, merchant) =>
+        scene.room?.send(MESSAGE.buy, {
+          req: req(),
+          itemId,
+          quantity,
+          ...(merchant ? { shop: 'merchant' as const } : {}),
+        } satisfies BuyMessage),
+      sell: (slot, quantity) =>
+        scene.room?.send(MESSAGE.sell, { req: req(), slot, quantity } satisfies SellMessage),
+      ship: (slot, quantity) =>
+        scene.room?.send(MESSAGE.ship, { req: req(), slot, quantity } satisfies SellMessage),
+      unship: (index) =>
+        scene.room?.send(MESSAGE.unship, { req: req(), index } satisfies UnshipMessage),
+      upgrade: (from) => scene.room?.send(MESSAGE.upgrade, { req: req(), from }),
+      expand: () => scene.room?.send(MESSAGE.expand, { req: req() }),
+      bagQuest: (itemId) => scene.room?.send(MESSAGE.bagQuest, { req: req(), itemId }),
+      buyOutfit: (itemId) =>
+        scene.room?.send(MESSAGE.outfitBuy, { req: req(), itemId } satisfies OutfitBuyMessage),
+      houseStyle: (id) =>
+        scene.room?.send(MESSAGE.houseStyle, { req: req(), id } satisfies HouseStyleBuyMessage),
+    },
+    () => scene.skills?.xp ?? null,
+    () => scene.wardrobe?.owned ?? [],
+    () => scene.houseStyle,
+  );
+  scene.wardrobePanel = new WardrobePanel((outfit) =>
+    scene.room?.send(MESSAGE.outfitWear, { outfit } satisfies OutfitWearMessage),
+  );
+  scene.collection = new CollectionPanel(() => scene.gameTime().day);
+  scene.fishingUi = new FishingUI();
+  scene.craft = new CraftPanel(
+    scene.inv,
+    () => scene.skills.xp,
+    (recipeId, quantity) =>
+      scene.room?.send(MESSAGE.craft, { req: req(), recipeId, quantity } satisfies CraftMessage),
+    (recipeId, quantity) =>
+      scene.room?.send(MESSAGE.smelt, { req: req(), recipeId, quantity } satisfies SmeltMessage),
+    () => scene.room?.state.day ?? 0,
+  );
+  scene.skills = new SkillsPanel();
+  scene.residentChat = new ResidentChatPanel((residentId, heart, choice) =>
+    scene.room?.send(MESSAGE.residentChoice, {
+      residentId,
+      heart,
+      choice,
+    } satisfies ResidentChoiceMessage),
+  );
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.residentChat.destroy());
+  // 글자 크게를 바꾸면 이미 있는 이름·말풍선도 바로
+  const offSize = textSize.onChange(() => resizeWorldTexts(scene.children.list));
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, offSize);
+  scene.feedback = new FeedbackUI(
+    (kind, text, client) =>
+      scene.room?.send(MESSAGE.feedback, {
+        req: req(),
+        kind,
+        text,
+        client,
+      } satisfies FeedbackMessage),
+    () => scene.game.loop.actualFps,
+  );
+  scene.mail = new MailPanel(scene.inv, {
+    send: (to, text, attach, gold) =>
+      scene.room?.send(MESSAGE.mailSend, {
+        req: req(),
+        to,
+        text,
+        ...(attach ? { slot: attach.slot, quantity: attach.quantity } : {}),
+        ...(gold ? { gold } : {}),
+      } satisfies MailSendMessage),
+    claim: (id) => scene.room?.send(MESSAGE.mailClaim, { req: req(), id }),
+    remove: (id) => scene.room?.send(MESSAGE.mailDelete, { id }),
+  });
+  scene.guestbook =
+    scene.mapId === 'house'
+      ? new GuestbookPanel(scene.session.character?.name ?? '', !scene.owner, {
+          like: (liked) => scene.room?.send(MESSAGE.guestLike, { liked }),
+          note: (text) => scene.room?.send(MESSAGE.guestNote, { text }),
+          erase: (characterId) => scene.room?.send(MESSAGE.guestErase, { characterId }),
+          reply: (characterId, text) =>
+            scene.room?.send(MESSAGE.guestReply, {
+              characterId,
+              text,
+            } satisfies GuestReplyMessage),
+        })
+      : null;
+  scene.chest = new ChestPanel(
+    scene.inv,
+    (x, y, dir, slot) =>
+      scene.room?.send(MESSAGE.chestMove, { x, y, dir, slot } satisfies ChestMoveMessage),
+    (x, y, text) =>
+      scene.room?.send(MESSAGE.chestLabel, { x, y, text } satisfies ChestLabelMessage),
+  );
+  scene.createNodes();
+  scene.board = new BoardPanel(
+    scene.inv,
+    (slot, quantity) =>
+      scene.room?.send(MESSAGE.contribute, {
+        req: req(),
+        slot,
+        quantity,
+      } satisfies ContributeMessage),
+    (index, day) =>
+      scene.room?.send(MESSAGE.requestTurnIn, {
+        req: req(),
+        index,
+        day,
+      } satisfies RequestTurnInMessage),
+    () => scene.room?.send(MESSAGE.requests),
+    (slot) =>
+      scene.room?.send(MESSAGE.festivalEnter, { req: req(), slot } satisfies FestivalEnterMessage),
+  );
+  // 물건이 들어오면 머리 위로 "+N 이름" (등급 색). 여러 개면 조금씩 늦게 겹치지 않게
+  scene.inv.onGain = (gains) => {
+    gains.slice(0, 3).forEach((g, k) => {
+      const def = itemById(g.itemId);
+      if (!def) return;
+      scene.time.delayedCall(k * 180, () => {
+        if (!scene.sprite.active) return;
+        floatText(
+          scene,
+          scene.sprite.x,
+          scene.sprite.y - 4,
+          `+${g.n} ${def.name}`,
+          GRADE_COLOR[gradeOf(g.itemId)],
+        );
+      });
+    });
+  };
+  scene.inv.onChange = () => {
+    scene.trade.refresh();
+    scene.board.refresh();
+    scene.craft?.refresh();
+    scene.chest?.refresh();
+    scene.mail?.refresh();
+    scene.social.inventoryChanged();
+  };
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+    scene.inv.destroy();
+    scene.trade.destroy();
+    scene.board.destroy();
+    scene.skills.destroy();
+    scene.wardrobePanel.destroy();
+    scene.collection.destroy();
+    scene.festivalDecor?.destroy();
+    scene.winterView?.destroy();
+    scene.fishingUi.destroy();
+    scene.craft.destroy();
+    scene.chest.destroy();
+    scene.feedback.destroy();
+    scene.mail.destroy();
+    scene.guestbook?.destroy();
+  });
+
+  scene.spots = [];
+  const shop = scene.info.points.npc_shop;
+  if (shop) {
+    const c = tileCenter(shop);
+    scene.add.sprite(c.x, c.y - FEET_DY, 'player', idleFrame(3, 'down')).setDepth(c.y);
+    scene
+      .nameLabel('잡화점 주인', '#ffe38a')
+      .setPosition(c.x, c.y - FEET_DY - 9)
+      .setDepth(100000);
+    scene.spots.push({ mode: 'shop', ...shop, hint: scene.hint(c.x, c.y - FEET_DY - 17) });
+  }
+  // 마을 의뢰 게시판지기
+  const keeper = scene.info.points.npc_board;
+  if (keeper) {
+    const c = tileCenter(keeper);
+    scene.add.sprite(c.x, c.y - FEET_DY, 'player', idleFrame(2, 'down')).setDepth(c.y);
+    scene
+      .nameLabel('게시판지기', '#ffe38a')
+      .setPosition(c.x, c.y - FEET_DY - 9)
+      .setDepth(100000);
+    scene.spots.push({ mode: 'board', ...keeper, hint: scene.hint(c.x, c.y - FEET_DY - 17) });
+  }
+  // 장터 노점 (의뢰 1 해금 후)과 떠돌이 상인 (+ 주말)
+  scene.unlocks = [];
+  scene.market = [];
+  scene.merchant = [];
+  const stall = scene.info.points.market;
+  if (stall) {
+    const c = tileCenter(stall);
+    scene.market.push(
+      scene.add
+        .image(c.x, c.y + 8, 'props')
+        .setOrigin(0.5, 1)
+        .setDepth(c.y + 8)
+        .setVisible(false),
+      scene
+        .nameLabel('장터', '#ffe38a')
+        .setPosition(c.x, c.y - 26)
+        .setDepth(100000)
+        .setVisible(false),
+    );
+  }
+  scene.flowers = [];
+  scene.festivalDecor = scene.mapId === 'town' ? new FestivalDecor(scene) : null;
+  if (scene.mapId === 'town') {
+    for (const [x, y] of [
+      [23, 14],
+      [36, 14],
+      [23, 25],
+      [36, 25],
+      [27, 16],
+      [32, 16],
+      [26, 21],
+      [33, 21],
+    ]) {
+      const c = tileCenter({ tileX: x!, tileY: y! });
+      // tiles.png 29번(화분) = 프레임 28
+      scene.flowers.push(
+        scene.add.image(c.x, c.y, 'tilesheet', 28).setDepth(c.y).setVisible(false),
+      );
+    }
+  }
+  const trader = scene.info.points.npc_merchant;
+  if (trader) {
+    const c = tileCenter(trader);
+    scene.merchant.push(
+      scene.add
+        .sprite(c.x, c.y - FEET_DY, 'player', idleFrame(1, 'down'))
+        .setDepth(c.y)
+        .setVisible(false),
+      scene
+        .nameLabel('떠돌이 상인', '#ffd0a0')
+        .setPosition(c.x, c.y - FEET_DY - 9)
+        .setDepth(100000)
+        .setVisible(false),
+    );
+    scene.spots.push({ mode: 'merchant', ...trader, hint: scene.hint(c.x, c.y - FEET_DY - 17) });
+  }
+  // 화덕(농장)·작업대(광장): 요리·제작
+  for (const station of ['stove', 'workbench'] as const) {
+    const p = scene.info.points[station];
+    if (!p) continue;
+    const c = tileCenter(p);
+    scene.add
+      .sprite(c.x, c.y + TILE_SIZE / 2, 'nodes', station === 'stove' ? 14 : 15)
+      .setOrigin(0.5, 1)
+      .setDepth(c.y + 7);
+    scene.spots.push({ mode: station, ...p, hint: scene.hint(c.x, c.y - 18) });
+  }
+  // 우편함 (광장): 편지가 오면 깃발이 섬
+  scene.mailbox = null;
+  const post = scene.info.points.mailbox;
+  if (post) {
+    const c = tileCenter(post);
+    const unread = (scene.registry.get('mailUnread') as number | undefined) ?? 0;
+    scene.mailbox = scene.add
+      .sprite(c.x, c.y + TILE_SIZE / 2, 'nodes', unread > 0 ? 17 : 16)
+      .setOrigin(0.5, 1)
+      .setDepth(c.y + 7);
+    scene
+      .nameLabel('우편함', '#ffe38a')
+      .setPosition(c.x, c.y - 26)
+      .setDepth(100000);
+    scene.spots.push({ mode: 'mailbox', ...post, hint: scene.hint(c.x, c.y - 34) });
+  }
+  // 집 방명록 받침대 (문 옆): 손님은 ♥·한마디, 주인은 받은 것 보기
+  scene.guestbookLabel = null;
+  const book = scene.info.points.guestbook;
+  if (book) {
+    const c = tileCenter(book);
+    scene.guestbookLabel = scene
+      .nameLabel('방명록', '#ffe38a')
+      .setPosition(c.x, c.y - 14)
+      .setDepth(100000);
+    scene.spots.push({ mode: 'guestbook', ...book, hint: scene.hint(c.x, c.y - 22) });
+  }
+  // 섬 비행장 (마을 문 옆): E로 비행기를 타고 마을로 (초대장 손님이 돌아갈 때)
+  if (scene.mapId === 'farm') {
+    const a = airportSpot(scene.mapData);
+    const c = tileCenter(a);
+    scene.add
+      .sprite(c.x, c.y + TILE_SIZE / 2, 'nodes', 26)
+      .setOrigin(0.5, 1)
+      .setDepth(c.y + 7);
+    scene
+      .nameLabel('비행장', '#ffffff')
+      .setPosition(c.x, c.y - 24)
+      .setDepth(100000);
+    scene.spots.push({
+      mode: 'airport',
+      ...a,
+      hint: scene.hint(c.x, c.y - 34).setText('E 비행기'),
+    });
+  }
+  // 황금섬 선착장: E로 내 섬에 돌아감
+  const dock = scene.info.points.golden_dock;
+  if (dock) {
+    const c = tileCenter(dock);
+    scene
+      .nameLabel('선착장', '#ffe38a')
+      .setPosition(c.x, c.y + 10)
+      .setDepth(100000);
+    scene.spots.push({
+      mode: 'dock',
+      ...dock,
+      hint: scene.hint(c.x, c.y - 10).setText('E 내 섬으로'),
+    });
+  }
+  // 황금섬: 섬 전체에 금빛을 덧칠, 지도 밖도 바다색 (섬이 화면보다 작음)
+  if (scene.mapId === 'golden') scene.cameras.main.setBackgroundColor('#5f9fc4');
+  if (scene.mapId === 'golden')
+    scene.add
+      .rectangle(
+        0,
+        0,
+        scene.mapData.width * TILE_SIZE,
+        scene.mapData.height * TILE_SIZE,
+        0xffc23a,
+        0.16,
+      )
+      .setOrigin(0)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(99990);
+  // 등대 불빛 (의뢰 4 달성 후 밤에)
+  scene.lighthouse = null;
+  const lh = scene.info.points.lighthouse;
+  if (lh) {
+    const c = tileCenter(lh);
+    scene.lighthouse = scene.add
+      .circle(c.x, c.y, 10, 0xfff3a0, 0.85)
+      .setDepth(100000)
+      .setVisible(false);
+  }
+  // 농장 확장 땅: 흙 그림 (단계가 오르면 보임)
+  scene.expansion = [];
+  if (scene.mapId === 'farm') {
+    const areas = islandLayout(scene.island).expansions;
+    for (const area of areas) {
+      const imgs: Phaser.GameObjects.Image[] = [];
+      const [ax, ay, aw, ah] = area;
+      for (let y = ay; y < ay + ah; y++)
+        for (let x = ax; x < ax + aw; x++) {
+          const c = tileCenter({ tileX: x, tileY: y });
+          // tiles.png 8번(흙) = 프레임 7
+          imgs.push(scene.add.image(c.x, c.y, 'tilesheet', 7).setDepth(0.1).setVisible(false));
+        }
+      scene.expansion.push(imgs);
+    }
+  }
+  const bin = scene.info.points.shipping_bin;
+  if (bin) {
+    const c = tileCenter(bin);
+    scene.spots.push({ mode: 'bin', ...bin, hint: scene.hint(c.x, c.y - 10) });
+  }
+  scene.chestHint = scene.hint(0, 0);
+  scene.bedHint = scene.hint(0, 0).setText('E 자기');
+  scene.turnHint = scene.hint(0, 0).setText('E 돌리기');
+  scene.spawnHint = scene.nameLabel('', '#ffe38a').setDepth(100001).setVisible(false);
+  // 맵 가장자리 나가는 곳: "← 농장" (어디로 가는지)
+  const W = scene.info.grid.width * TILE_SIZE;
+  const H = scene.info.grid.height * TILE_SIZE;
+  for (const p of scene.info.portals) {
+    const cx = p.x + p.width / 2;
+    const cy = p.y + p.height / 2;
+    const left = cx < TILE_SIZE * 2;
+    const right = cx > W - TILE_SIZE * 2;
+    const top = cy < TILE_SIZE * 2;
+    const bottom = cy > H - TILE_SIZE * 2;
+    const arrow = left ? '← ' : right ? '' : top ? '↑ ' : bottom ? '↓ ' : '';
+    const tail = right ? ' →' : '';
+    // 친구 농장·집에서는 "내 농장"이 아니라 그 친구의 농장·집으로 감
+    const place =
+      scene.owner && isOwnedMap(p.targetMap)
+        ? p.targetMap === 'house'
+          ? '집'
+          : '농장'
+        : MAP_NAMES[p.targetMap];
+    scene
+      .nameLabel(`${arrow}${place}${tail}`, '#fff4c0')
+      .setPosition(
+        Phaser.Math.Clamp(cx, TILE_SIZE * 2.5, W - TILE_SIZE * 2.5),
+        Phaser.Math.Clamp(cy - 6, TILE_SIZE * 2, H - TILE_SIZE),
+      )
+      .setDepth(100000);
+  }
+}
