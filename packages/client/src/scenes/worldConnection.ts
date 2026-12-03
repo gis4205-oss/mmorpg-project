@@ -51,6 +51,7 @@ import { type DecorState } from '../world/decorView.ts';
 import { type SpawnState } from '../world/spawnView.ts';
 import { audio, type SfxName } from '../audio/engine.ts';
 import { floatText } from '../world/effects.ts';
+import { rumble } from '../ui/gamepad.ts';
 import {
   type PlayerState,
   type StateCallbacks,
@@ -125,9 +126,10 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
   $.onRemove('spawns', (_s: SpawnState, id: string) => scene.spawnView.remove(id));
   room.onMessage(MESSAGE.spawnPicked, (m: SpawnPickedMessage) => scene.spawnView.markPicked(m.id));
   room.onMessage(MESSAGE.chest, (m: ChestMessage) => scene.chest.set(m));
-  room.onMessage(MESSAGE.treeShaken, (m: TreeShakenMessage) =>
-    scene.decorView.shake(m.x, m.y, m.itemId, m.quantity),
-  );
+  room.onMessage(MESSAGE.treeShaken, (m: TreeShakenMessage) => {
+    scene.decorView.shake(m.x, m.y, m.itemId, m.quantity);
+    if (m.itemId) rumble(0.2, 0.5, 120);
+  });
   room.onMessage(MESSAGE.smelting, (m: SmeltingMessage) => scene.craft.setSmelting(m.jobs));
   room.onMessage(MESSAGE.sleep, () => scene.sleepFade());
   // 든든한 아침: 머리 위로 글자가 떠오름
@@ -299,6 +301,7 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
   room.onMessage(MESSAGE.fishEnd, (m: FishEndMessage) => {
     scene.fishing = null;
     audio.play(m.caught ? 'catch' : 'miss');
+    if (m.caught) rumble(0.4, 0.8, 250);
     scene.fishingUi.result(m.caught, m.itemId);
   });
   room.onMessage(MESSAGE.gatherHit, (m: GatherHitMessage) => scene.onGatherHit(m));

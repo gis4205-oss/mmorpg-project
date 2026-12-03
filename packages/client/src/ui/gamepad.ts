@@ -4,6 +4,7 @@
 // 사용·말 걸기·돌리기·밀기는 키 바꾸기(ui/keyBinds.ts)와 같은 행동으로 들어감
 import { keyBinds, type BindAction } from './keyBinds.ts';
 import { pressEscape, topPanel } from './panelStack.ts';
+import { motion } from './motion.ts';
 
 /** 스틱이 이만큼 기울어야 걸음 (스틱이 조금 쏠려 있어도 가만히 있게) */
 export const STICK_DEADZONE = 0.35;
@@ -155,6 +156,38 @@ function repeatDir(dir: 'up' | 'down' | 'left' | 'right' | null, now: number) {
   return null;
 }
 
+/** 마지막으로 쓴 것이 패드인지 (안내 글자를 패드 버튼으로, 진동은 이때만). 키보드를 누르면 false */
+let padActive = false;
+if (typeof window !== 'undefined')
+  window.addEventListener('keydown', () => {
+    padActive = false;
+  });
+export const isPadActive = () => padActive;
+
+const PAD_LABEL: Partial<Record<BindAction, string>> = {
+  use: 'A',
+  talk: 'X',
+  turn: 'LT',
+  push: 'RT',
+};
+/** 머리 위 안내에 쓸 버튼 이름: 패드를 쓰는 중이면 패드 버튼, 아니면 (바꾼) 키 */
+export const promptLabel = (action: BindAction) =>
+  (padActive && PAD_LABEL[action]) || keyBinds.label(action);
+
+let lastPad: Gamepad | null = null;
+/** 짧은 진동 (패드를 쓰는 중이고 진동을 지원할 때만, 움직임 줄이기면 안 함) */
+export function rumble(strong: number, weak: number, ms: number) {
+  if (!padActive || !lastPad || motion.reduced) return;
+  const act = (
+    lastPad as Gamepad & {
+      vibrationActuator?: { playEffect?: (type: string, p: object) => Promise<unknown> };
+    }
+  ).vibrationActuator;
+  act
+    ?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak })
+    ?.catch(() => {});
+}
+
 const NONE: PadMove = { up: false, down: false, left: false, right: false };
 let prev = new Set<number>();
 let announced = false;
@@ -179,6 +212,8 @@ export function pollGamepad(hooks: PadHooks): PadMove {
   );
   const now = new Set<number>();
   if (!typing) for (let i = 0; i < pad.buttons.length; i++) if (pressedBtn(pad, i)) now.add(i);
+  lastPad = pad;
+  if (now.size || Math.hypot(pad.axes[0] ?? 0, pad.axes[1] ?? 0) > STICK_DEADZONE) padActive = true;
   const edge = (i: number) => now.has(i) && !prev.has(i);
   const stick = stickMove(pad.axes[0] ?? 0, pad.axes[1] ?? 0, 0.5);
   // 창이 열려 있으면 창 안을 움직임 (걷기·사용은 쉼)
