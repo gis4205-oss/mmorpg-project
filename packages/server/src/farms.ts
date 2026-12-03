@@ -38,4 +38,21 @@ export class FarmEvents {
   setStyle(owner: string, style: HouseStyle) {
     for (const fn of this.styleListeners.get(owner) ?? []) fn(style);
   }
+
+  private islandListeners = new Map<string, Set<(island: string) => void>>();
+
+  /** 농장 주인(계정)이 섬 이사를 하면 fn (열려 있는 농장 룸이 손님을 내보내고 닫히게) */
+  onIsland(owner: string, fn: (island: string) => void): () => void {
+    let set = this.islandListeners.get(owner);
+    if (!set) this.islandListeners.set(owner, (set = new Set()));
+    set.add(fn);
+    return () => {
+      set.delete(fn);
+      if (set.size === 0) this.islandListeners.delete(owner);
+    };
+  }
+
+  setIsland(owner: string, island: string) {
+    for (const fn of this.islandListeners.get(owner) ?? []) fn(island);
+  }
 }

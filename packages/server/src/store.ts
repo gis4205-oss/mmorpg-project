@@ -150,6 +150,7 @@ export interface GoldLogEntry {
     | 'mail'
     | 'outfit'
     | 'house'
+    | 'island'
     | 'collection'
     | 'request'
     | 'admin';
@@ -370,6 +371,8 @@ export interface Store {
   saveEconomies(saves: EconomySave[]): Promise<void>;
   /** 이름으로 캐릭터 찾기 (대소문자 구분 없음) */
   findCharacterByName(name: string): Promise<CharacterRecord | null>;
+  /** 섬 이사: 내 농장 섬 시드를 바꿈 */
+  setCharacterIsland(characterId: string, island: string): Promise<void>;
   /** characterId가 friendId를 친구로 추가 (이미 있으면 그대로) */
   addFriend(characterId: string, friendId: string): Promise<void>;
   removeFriend(characterId: string, friendId: string): Promise<void>;
@@ -896,6 +899,11 @@ export class MemoryStore implements Store {
       (x) => x.name.toLowerCase() === name.toLowerCase(),
     );
     return c ? { ...c } : null;
+  }
+
+  async setCharacterIsland(characterId: string, island: string) {
+    const c = this.characters.get(characterId);
+    if (c) c.island = island;
   }
 
   async addFriend(characterId: string, friendId: string) {

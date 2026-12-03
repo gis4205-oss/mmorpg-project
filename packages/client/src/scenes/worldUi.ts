@@ -29,6 +29,7 @@ import {
   type FestivalEnterMessage,
   type RequestTurnInMessage,
   type SellMessage,
+  type IslandMoveMessage,
 } from '@mmo/shared';
 import { idleFrame } from './PreloadScene.ts';
 import { InventoryUI } from '../ui/inventory.ts';
@@ -50,6 +51,7 @@ import { ResidentChatPanel } from '../ui/residentChat.ts';
 import { resizeWorldTexts } from '../world/worldText.ts';
 import { textSize } from '../ui/textSize.ts';
 import { FEET_DY } from './worldTypes.ts';
+import { openIslandMove } from '../ui/islandMove.ts';
 import type { WorldScene } from './WorldScene.ts';
 
 /** 인벤토리·상점 창(HTML)과 잡화점 주인·출하함 */
@@ -86,6 +88,10 @@ export function createUi(scene: WorldScene) {
         scene.room?.send(MESSAGE.outfitBuy, { req: req(), itemId } satisfies OutfitBuyMessage),
       houseStyle: (id) =>
         scene.room?.send(MESSAGE.houseStyle, { req: req(), id } satisfies HouseStyleBuyMessage),
+      islandMove: () =>
+        openIslandMove((seed) =>
+          scene.room?.send(MESSAGE.islandMove, { req: req(), seed } satisfies IslandMoveMessage),
+        ),
     },
     () => scene.skills?.xp ?? null,
     () => scene.wardrobe?.owned ?? [],

@@ -273,6 +273,10 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
     scene.skills.set(m.xp);
     scene.trade.refresh();
   });
+  // 섬 이사 끝: 다음에 내 농장에 갈 때 새 섬을 바로 그리게
+  room.onMessage(MESSAGE.islandMoved, (m: { island: string }) => {
+    if (scene.session.character) scene.session.character.island = m.island;
+  });
   room.onMessage(MESSAGE.houseStyle, (m: HouseStyleMessage) => {
     scene.houseStyle = m;
     scene.trade.refresh();

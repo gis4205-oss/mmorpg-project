@@ -1,10 +1,6 @@
 // 로그인·회원가입·캐릭터 만들기 화면 (HTML). 게임(Phaser)은 로그인이 끝난 뒤에 시작
 import {
-  ISLAND_MOODS,
-  ISLAND_REROLLS,
   LOOK_COUNT,
-  islandChoices,
-  islandLayout,
   PASSWORD_MIN,
   characterNameError,
   passwordError,
@@ -12,7 +8,7 @@ import {
   type SessionInfo,
 } from '@mmo/shared';
 import { ApiRequestError, api, saveToken, savedToken } from '../api.ts';
-import { islandPreview } from './islandPreview.ts';
+import { islandPicker } from './islandPicker.ts';
 import './auth.css';
 
 type Mode = 'login' | 'signup';
@@ -202,104 +198,6 @@ function characterForm(session: SessionInfo): Promise<SessionInfo> {
     });
     name.focus();
   });
-}
-
-/**
- * 섬 고르기: 후보 ISLAND_CHOICES개(작은 지도 + 섬 이름), 다시 뽑기 ISLAND_REROLLS번.
- * submit이 오류 문구를 돌려주면 화면에 보여 줌
- */
-function islandPicker(opts: {
-  back: () => void;
-  submit: (seed: string) => Promise<string | null>;
-}) {
-  let seeds = islandChoices();
-  let chosen = 0;
-  let rerolls = ISLAND_REROLLS;
-
-  const hint = el('p', {
-    className: 'auth-hint',
-    textContent: '한 번 고르면 바꿀 수 없어요. 마을·숲·바다는 모두 함께 써요.',
-  });
-  const grid = el('div', { className: 'auth-islands', role: 'radiogroup' });
-  grid.setAttribute('aria-label', '섬 후보');
-  const reroll = el('button', { type: 'button', className: 'auth-secondary' });
-  const back = el('button', { type: 'button', className: 'auth-secondary', textContent: '뒤로' });
-  const error = el('p', { className: 'auth-error', role: 'alert' });
-  const go = el('button', { type: 'submit', className: 'auth-primary' });
-  const root = el('form', {}, [
-    hint,
-    grid,
-    el('div', { className: 'auth-row' }, [back, reroll]),
-    error,
-    go,
-  ]);
-
-  const cards: HTMLButtonElement[] = [];
-  const select = (i: number) => {
-    chosen = i;
-    cards.forEach((c, j) => {
-      c.setAttribute('aria-checked', String(j === i));
-      c.tabIndex = j === i ? 0 : -1;
-    });
-    go.textContent = `${islandLayout(seeds[i]).name}으로 출발`;
-  };
-  const draw = () => {
-    grid.replaceChildren();
-    cards.length = 0;
-    seeds.forEach((seed, i) => {
-      const layout = islandLayout(seed);
-      const pic = islandPreview(layout.map, 3);
-      pic.className = 'auth-island-map';
-      const card = el('button', { type: 'button', className: 'auth-island' }, [
-        pic,
-        el('strong', { textContent: layout.name }),
-        el('span', { textContent: ISLAND_MOODS[layout.mood].desc }),
-      ]);
-      card.setAttribute('role', 'radio');
-      card.addEventListener('click', () => select(i));
-      // 방향키로 후보 옮기기 (2열)
-      card.addEventListener('keydown', (e) => {
-        const step = ({ ArrowRight: 1, ArrowLeft: -1, ArrowDown: 2, ArrowUp: -2 } as const)[
-          e.key as 'ArrowRight'
-        ] as number | undefined;
-        if (step === undefined) return;
-        e.preventDefault();
-        const n = (i + step + seeds.length) % seeds.length;
-        select(n);
-        cards[n]!.focus();
-      });
-      cards.push(card);
-      grid.append(card);
-    });
-    select(0);
-    reroll.textContent = `다시 뽑기 ${rerolls}/${ISLAND_REROLLS}`;
-    reroll.setAttribute('aria-label', `다시 뽑기, ${rerolls}번 남음`);
-    reroll.disabled = rerolls <= 0;
-  };
-  draw();
-
-  reroll.addEventListener('click', () => {
-    if (rerolls <= 0) return;
-    rerolls--;
-    seeds = islandChoices();
-    error.textContent = '';
-    draw();
-    cards[0]!.focus();
-  });
-  back.addEventListener('click', opts.back);
-  root.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    go.disabled = true;
-    error.textContent = '';
-    try {
-      const msg = await opts.submit(seeds[chosen]!);
-      if (msg) error.textContent = msg;
-    } finally {
-      go.disabled = false;
-    }
-  });
-
-  return { root, focus: () => cards[chosen]?.focus() };
 }
 
 /**
