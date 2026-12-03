@@ -59,11 +59,17 @@ describe('날씨에 따른 열매', () => {
   });
 });
 
-describe('봄 꽃', () => {
+describe('봄 꽃·겨울 눈', () => {
   it('봄에 열매가 안 열리는 사과·밤나무는 봄에 꽃 그림, 다른 계절·복숭아는 그대로', () => {
     expect(grownTreeFrame('apple_tree', 'spring')).toBe(31);
     expect(grownTreeFrame('chestnut_tree', 'spring')).toBe(32);
     expect(grownTreeFrame('apple_tree', 'summer')).toBe(28);
     expect(grownTreeFrame('peach_tree', 'spring')).toBe(29);
+  });
+  it('겨울에 쉬는 사과·복숭아나무는 눈 그림, 겨울 열매가 있는 밤나무·어린 나무는 그대로', () => {
+    expect(grownTreeFrame('apple_tree', 'winter')).toBe(33);
+    expect(grownTreeFrame('peach_tree', 'winter')).toBe(33);
+    expect(grownTreeFrame('chestnut_tree', 'winter')).toBe(30);
+    expect(grownTreeFrame('young_tree', 'winter')).toBe(27);
   });
 });

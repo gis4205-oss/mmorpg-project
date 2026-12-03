@@ -2100,6 +2100,23 @@ const BLOSSOM_SPOTS = [
 ];
 node(31, blossomTree('#ffd6e0', '#ffffff', BLOSSOM_SPOTS));
 node(32, blossomTree('#f0e6a0', '#fff8d0', BLOSSOM_SPOTS));
+// 겨울 눈 (열매가 겨울에 안 열리는 나무): 짙은 겨울 잎 위에 소복이 쌓인 눈 33
+node(33, (p) => {
+  treeArt(p, '#3f6f4c', '#2f573c', WOOD);
+  const SNOW = '#f4f8ff';
+  const SNOW_D = '#cfdcec';
+  p.rect(6, 4, 4, 1, SNOW);
+  p.rect(4, 5, 8, 2, SNOW);
+  p.rect(3, 7, 3, 1, SNOW);
+  p.rect(10, 7, 3, 1, SNOW);
+  p.rect(5, 7, 6, 1, SNOW_D);
+  p.rect(2, 12, 4, 1, SNOW);
+  p.rect(10, 12, 4, 1, SNOW);
+  p.rect(6, 10, 4, 1, SNOW);
+  p.rect(2, 13, 3, 1, SNOW_D);
+  p.rect(11, 13, 3, 1, SNOW_D);
+  p.rect(3, 31, 10, 1, '#e8f0fa');
+});
 
 writeFileSync(join(OUT, 'nodes.png'), nodes.toPng());
 // 열매나무 묘목 (decor.png 27~29, 아이콘 items.png 136~138): 어린 나무 + 열매 색 한 점
