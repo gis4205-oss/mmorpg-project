@@ -2,7 +2,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
-  GIANTS,
   ITEMS,
   MESSAGE,
   addItem,
@@ -161,6 +160,27 @@ describe('함께 채집', () => {
     await b.room.leave();
   });
 
+  it('모두 나갔다 다시 들어와도 같은 룸·같은 자리 (반짝이는 자리가 새로 생기지 않음)', async () => {
+    const a = await user();
+    const roomId = a.room.roomId;
+    const before: string[] = [];
+    (a.room.state as unknown as MapState).spawns.forEach((sp, id) => {
+      if (sp.kind === 'rare' || sp.kind === 'dig' || sp.kind === 'giant')
+        before.push(`${id}@${sp.x},${sp.y}`);
+    });
+    await a.room.leave();
+    await wait(500);
+    const b = await user();
+    expect(b.room.roomId).toBe(roomId);
+    const after: string[] = [];
+    (b.room.state as unknown as MapState).spawns.forEach((sp, id) => {
+      if (sp.kind === 'rare' || sp.kind === 'dig' || sp.kind === 'giant')
+        after.push(`${id}@${sp.x},${sp.y}`);
+    });
+    expect(after.sort()).toEqual(before.sort());
+    await b.room.leave();
+  });
+
   it('땅 파기 자리: 괭이가 필요하고, 사람마다 한 번씩 흙 속 물건 (난수 0.99 → 표의 마지막 솔방울)', async () => {
     const a = await user([['hoe', 1]]);
     const b = await user([['hoe', 1]]);
@@ -238,13 +258,12 @@ describe('함께 채집', () => {
   });
 
   it('큰 나무: 도끼가 필요하고, 친 사람 모두 같은 전리품을 받음', async () => {
-    const def = GIANTS.forest!;
     const a = await user([['axe', 1]]);
     const b = await user([['axe', 1]]);
     const c = await user([['axe', 1]]); // 치지 않은 사람
     const id = bring(a, 'giant');
     const room = t.colyseus.getRoomById(a.room.roomId) as unknown as {
-      giant: { hp: number };
+      giant: { hp: number; hitBy: Set<string> };
       state: MapState;
     };
     // 도끼 없이 (빈 칸)
@@ -252,7 +271,8 @@ describe('함께 채집', () => {
     expect(last(a)).toContain('도끼가 필요해요');
     await hit(a, id);
     await hit(b, id);
-    expect(room.giant.hp).toBeLessThan(def.hp);
+    // 둘 다 친 것으로 기록 (체력은 1초마다 2씩 회복해서 한 대씩은 금방 메워짐 → 체력 대신 친 사람으로 확인)
+    expect(room.giant.hitBy.size).toBe(2);
     // 거의 다 친 것으로 만들고 마지막 한 번
     room.giant.hp = 1;
     await hit(b, id);
