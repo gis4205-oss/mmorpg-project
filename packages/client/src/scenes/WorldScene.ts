@@ -590,6 +590,8 @@ export class WorldScene extends Phaser.Scene {
     this.animate(this.sprite, this.skin, this.facing, this.moving);
 
     this.renderRemotes(performance.now() - INTERP_DELAY_MS);
+    // 상자 이름표가 머리 위 이름을 가리지 않게
+    this.decorView.fadeTags([this.label, ...[...this.remotes.values()].map((r) => r.label)]);
     this.updateBubbles();
     this.updateTarget();
     this.updateSpots();

@@ -110,6 +110,7 @@ import {
   type MoveItemMessage,
   type Tool,
   type WelcomeMessage,
+  marketGrid,
 } from '@mmo/shared';
 import type { TokenClaims } from '../auth/token.ts';
 import { AUTO_SNAPSHOT_MS } from '../snapshot.ts';
@@ -373,7 +374,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
 
       // 개발 명령으로 시계가 바뀌면 모두에게 알리고 날짜·날씨를 바로 다시 계산
       // 마을 의뢰 해금: 꽃밭 → 모두 기력 최대치 +10 (바로 적용)
+      // 장터: 노점 카운터는 지나갈 수 없음 (클라이언트도 같은 marketGrid)
+      if (mapId === 'town') this.grid = marketGrid(this.info, ctx.board.isUnlocked('market'));
       this.stopUnlock = ctx.board.onUnlock((unlock) => {
+        if (unlock === 'market' && mapId === 'town') this.grid = marketGrid(this.info, true);
         if (unlock !== 'flowers') return;
         const max = this.energyMax();
         this.state.players.forEach((p) => {
