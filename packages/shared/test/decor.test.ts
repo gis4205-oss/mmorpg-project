@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CHEST_SIZE,
   DECOR_MAX,
+  FRUIT_TREE_MAX,
   addItem,
   cleanChest,
   countItem,
@@ -54,6 +55,9 @@ describe('꾸미기', () => {
     expect(placeProblem({ ...free, occupied: true })).toContain('이미');
     expect(placeProblem({ ...free, someoneThere: true })).toContain('서 있는');
     expect(placeProblem({ ...free, count: DECOR_MAX })).toContain(`${DECOR_MAX}개`);
+    // 열매나무는 섬에 FRUIT_TREE_MAX그루까지
+    expect(placeProblem({ ...free, trees: FRUIT_TREE_MAX - 1 })).toBeNull();
+    expect(placeProblem({ ...free, trees: FRUIT_TREE_MAX })).toContain(`${FRUIT_TREE_MAX}그루`);
   });
 
   it('농장 길목: 출입구·처음 위치·출하함·화덕 주변은 비워 둠', () => {

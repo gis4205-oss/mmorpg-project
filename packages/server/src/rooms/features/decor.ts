@@ -188,6 +188,9 @@ export function placeDecor(
         occupied,
         someoneThere: DECOR_BLOCKS[kind] && tiles.some(([tx, ty]) => someoneOn(room, tx, ty)),
         count: room.decor.size,
+        ...(isFruitTree(kind)
+          ? { trees: [...room.decor.values()].filter((d) => isFruitTree(d.kind)).length }
+          : {}),
       });
   if (problem) return notice(room, client, problem, 'error');
   room.decor.set(decorKey({ x, y, kind }), {
