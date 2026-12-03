@@ -91,6 +91,7 @@ describe('예쁜 섬 (서버)', () => {
   it('친구가 내 섬에 오면 이번 주 순위에 오르고, 손님 도장이 하나', async () => {
     const owner = await t.makeUser(`pr${++n}`);
     const guest = await t.makeUser(`pr${++n}`, farm());
+    await skilled(owner);
     await skilled(guest);
     await t.store.addFriend(owner.character.id, guest.character.id);
     const o = await join(owner, 'town');
@@ -128,6 +129,7 @@ describe('예쁜 섬 (서버)', () => {
       await t.store.recordIslandVisit(guest.character.id, o.character.id, weekKey());
     }
     const owner = await t.makeUser(`pr${++n}`);
+    await skilled(owner);
     await t.store.addFriend(owner.character.id, guest.character.id);
     const visit = await join(guest, 'farm', { owner: owner.account.id });
     await vi.waitFor(() =>
@@ -148,5 +150,18 @@ describe('예쁜 섬 (서버)', () => {
     expect(visit.notices.some((x) => x.includes('여행 수첩'))).toBe(false);
     await visit.room.leave();
     expect(await t.store.countStamps(alt.character.id)).toBe(0);
+  });
+
+  it('갓 만든 캐릭터의 섬에 가도 도장·기념품 없음 (부캐 섬 돌기 막기)', async () => {
+    const alt = await t.makeUser(`pr${++n}`);
+    const guest = await t.makeUser(`pr${++n}`, farm());
+    await skilled(guest);
+    await t.store.addFriend(alt.character.id, guest.character.id);
+    const visit = await join(guest, 'farm', { owner: alt.account.id });
+    await new Promise((r) => setTimeout(r, 400));
+    expect(visit.notices.some((x) => x.includes('여행 수첩'))).toBe(false);
+    await visit.room.leave();
+    expect(await t.store.countStamps(guest.character.id)).toBe(0);
+    expect(await t.store.listMail(alt.character.id)).toHaveLength(0);
   });
 });

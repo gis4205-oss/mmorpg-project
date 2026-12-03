@@ -28,6 +28,11 @@ export const CROP_POINTS_MAX = 30;
 /** 별 n개가 되는 점수 (index = 별 - 1) */
 export const STAR_THRESHOLDS = [0, 25, 70, 150, 280] as const;
 /** 처음으로 별 n개가 되면 받는 골드 */
+/**
+ * 별 골드 보상을 받는 섬 주인의 숙련도 XP 합. 이보다 적으면 별은 보이지만 보상은 미뤄 둠
+ * (부캐에게 꾸미기를 우편으로 넘겨 놓게 하고 별 골드만 받아 가는 것을 막음)
+ */
+export const STAR_REWARD_MIN_XP = 300;
 export const STAR_REWARDS: Readonly<Record<number, number>> = { 2: 300, 3: 800, 4: 1500, 5: 3000 };
 
 export interface IslandRating {
