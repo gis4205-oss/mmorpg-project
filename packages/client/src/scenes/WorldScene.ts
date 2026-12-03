@@ -101,6 +101,7 @@ import {
 import { attach as attachImpl } from './worldConnection.ts';
 import { createUi as createUiImpl } from './worldUi.ts';
 import { keyBinds } from '../ui/keyBinds.ts';
+import { onGamepadFirstSeen, pollGamepad, type PadMove } from '../ui/gamepad.ts';
 import {
   nearSpot as nearSpotImpl,
   furnitureTarget as furnitureTargetImpl,
@@ -423,6 +424,12 @@ export class WorldScene extends Phaser.Scene {
       keyBinds.onPress('push', () => this.pushFurniture()),
     ];
     this.events.once('shutdown', () => offKeys.forEach((off) => off()));
+    onGamepadFirstSeen(() =>
+      this.game.events.emit('notice', {
+        text: '게임패드를 찾았어요: 스틱 걷기 · A 사용 · X 말 걸기 · B 창 닫기 · Y 가방 · LB/RB 툴바',
+        kind: 'info',
+      } satisfies NoticeMessage),
+    );
     // 스페이스·클릭 모두 같은 칸: 내가 서 있는 칸 (테두리로 표시)
     const act = () => {
       // 입질을 기다리는 중에 한 번 더 누르면 그만 (휴대폰에는 ESC가 없음)
@@ -548,6 +555,14 @@ export class WorldScene extends Phaser.Scene {
   }
 
   override update(_time: number, delta: number) {
+    this.padMove = pollGamepad({
+      bag: () => this.inv.toggleBag(),
+      slot: (step) => {
+        const i = (this.inv.selected + step + 10) % 10;
+        this.inv.select(i);
+        this.registry.set('selectedSlot', i);
+      },
+    });
     if (this.ready && !this.leaving) {
       // 고정 간격(50ms)으로 계산 → 서버와 같은 결과. 화면은 두 틱 사이를 보간해서 60fps로 부드럽게
       this.acc += Math.min(delta, 250);
@@ -606,15 +621,18 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  /** 게임패드로 걷는 방향 (update마다 ui/gamepad.ts) */
+  private padMove: PadMove = { up: false, down: false, left: false, right: false };
+
   readInput(): MoveInput {
     const k = this.keys;
     if (this.fishing) return { up: false, down: false, left: false, right: false };
     const t = this.touch?.input();
     return {
-      up: k.up.isDown || keyBinds.isDown('up') || !!t?.up,
-      down: k.down.isDown || keyBinds.isDown('down') || !!t?.down,
-      left: k.left.isDown || keyBinds.isDown('left') || !!t?.left,
-      right: k.right.isDown || keyBinds.isDown('right') || !!t?.right,
+      up: k.up.isDown || keyBinds.isDown('up') || this.padMove.up || !!t?.up,
+      down: k.down.isDown || keyBinds.isDown('down') || this.padMove.down || !!t?.down,
+      left: k.left.isDown || keyBinds.isDown('left') || this.padMove.left || !!t?.left,
+      right: k.right.isDown || keyBinds.isDown('right') || this.padMove.right || !!t?.right,
     };
   }
 

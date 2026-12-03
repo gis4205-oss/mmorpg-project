@@ -37,6 +37,7 @@ function sections(touch: boolean): Section[] {
           ]
         : [
             ...keyLines(pcKeys()),
+            '게임패드: 스틱·십자키 걷기 · A 사용 · X 말 걸기 · B 창 닫기 · Y 가방 · LB/RB 툴바 칸 · LT/RT 가구 돌리기·밀기',
             '설정 창(오른쪽 아래 "설정")에서 소리·글자 크기·움직임 줄이기, 키 안내·키 바꾸기',
           ],
     },

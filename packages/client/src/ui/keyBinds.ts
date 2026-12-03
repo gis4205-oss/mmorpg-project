@@ -105,6 +105,8 @@ const binds = load();
 const listeners = new Set<() => void>();
 const down = new Set<string>();
 const pressHandlers = new Set<{ action: BindAction; fn: () => void }>();
+/** 게임패드로 누르고 있는 행동 (ui/gamepad.ts가 매 프레임 채움) */
+const padDown = new Set<BindAction>();
 
 const isField = (el: EventTarget | null) =>
   el instanceof HTMLElement && !!el.closest('input, textarea, select, [contenteditable]');
@@ -135,7 +137,15 @@ export const keyBinds = {
     return keyLabel(binds[action]);
   },
   isDown(action: BindAction) {
-    return !capturing && down.has(binds[action]);
+    return !capturing && (down.has(binds[action]) || padDown.has(action));
+  },
+  /** 게임패드: 이 행동 버튼을 누름·뗌 (누른 순간이면 키를 누른 것과 같이) */
+  pad(action: BindAction, pressed: boolean) {
+    if (capturing) return;
+    if (pressed && !padDown.has(action)) {
+      padDown.add(action);
+      for (const h of [...pressHandlers]) if (h.action === action) h.fn();
+    } else if (!pressed) padDown.delete(action);
   },
   /** 키를 눌렀을 때 (반복 제외). 돌려받은 함수로 해제 */
   onPress(action: BindAction, fn: () => void) {

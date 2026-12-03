@@ -49,6 +49,11 @@ export function closeTopPanel(): boolean {
   return true;
 }
 
+/** Esc와 같음: 맨 위 창을 닫고, 없으면 fallback (게임패드 B) */
+export function pressEscape() {
+  if (!closeTopPanel()) fallback?.();
+}
+
 let listening = false;
 function ensureListener() {
   if (listening || typeof window === 'undefined') return;
