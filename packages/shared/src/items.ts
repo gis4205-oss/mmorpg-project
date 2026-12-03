@@ -283,6 +283,10 @@ const DECOR_ITEMS: ItemDef[] = (
     ['signpost', '나무 표지판', 100, 130, 400],
     ['bird_bath', '새 물그릇', 225, 131, 900],
     ['well', '작은 우물', 375, 132, 1500],
+    // 열매나무 묘목: 7일 뒤 다 자라 제철에 열매 (decor.ts FRUIT_TREES)
+    ['apple_tree', '사과나무 묘목', 200, 136, 800],
+    ['peach_tree', '복숭아나무 묘목', 225, 137, 900],
+    ['chestnut_tree', '밤나무 묘목', 175, 138, 700],
   ] as const
 ).map(([id, name, sellPrice, frame, buy]: readonly [string, string, number, number, number?]) => ({
   id,
@@ -408,6 +412,10 @@ const FORAGE: [id: string, name: string, sellPrice: number, frame?: number][] = 
   ['arrowhead', '돌 화살촉', 45, 77],
   ['old_coin', '옛 동전', 80, 78],
   ['shell_fossil', '조개 화석', 160, 79],
+  // 섬의 열매나무에서 (decor.ts FRUIT_TREES)
+  ['apple', '사과', 40, 133],
+  ['peach', '복숭아', 50, 134],
+  ['chestnut', '밤', 30, 135],
   // 계절 채집물: 봄 연꽃 자리의 미나리, 겨울 들꽃 자리의 동백꽃
   ['water_parsley', '미나리', 18, 46],
   ['camellia', '동백꽃', 15, 47],

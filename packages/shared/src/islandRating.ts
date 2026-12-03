@@ -16,6 +16,9 @@ export const DECOR_POINTS: Partial<Record<DecorKind, number>> = {
   signpost: 3,
   bird_bath: 7,
   well: 9,
+  apple_tree: 6,
+  peach_tree: 6,
+  chestnut_tree: 6,
 };
 export const DECOR_POINT_DEFAULT = 3;
 /** 점수가 있는 꾸미기 종류마다 덤 */

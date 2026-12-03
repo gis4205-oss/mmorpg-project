@@ -2,7 +2,7 @@
 import { RECIPES, UPGRADES, type Ingredient } from './crafting.ts';
 import { cropById } from './data/crops.ts';
 import { DECOR_POINTS, DECOR_POINT_DEFAULT } from './islandRating.ts';
-import { TREE_GROW_DAYS, decorAllowed, isDecorKind, isWallDecor } from './decor.ts';
+import { FRUIT_TREES, TREE_GROW_DAYS, decorAllowed, isDecorKind, isWallDecor } from './decor.ts';
 import { SEASON_NAMES } from './gameClock.ts';
 import { itemById, type ItemDef } from './items.ts';
 import { SMELT_RECIPES } from './smelting.ts';
@@ -81,10 +81,13 @@ export function itemUses(itemId: string): string[] {
       if (p > 0) out.push(`섬 별점 +${p}점 (처음 놓는 종류면 +4점 더)`);
     }
     if (item.id === 'chest') out.push('물건 36칸 보관');
-    if (item.id === 'young_tree')
-      out.push(
-        `놓고 ${TREE_GROW_DAYS}일이 지나면 열매나무: 하루 한 번 흔들면(사용) 계절 열매가 떨어져요`,
-      );
+    const tree = FRUIT_TREES[item.id];
+    if (tree) {
+      const seasons = (Object.keys(tree.fruit) as (keyof typeof tree.fruit)[])
+        .map((s) => `${SEASON_NAMES[s]} ${nameOf(tree.fruit[s]!.itemId)}`)
+        .join('·');
+      out.push(`놓고 ${TREE_GROW_DAYS}일이 지나면 다 자라요: 하루 한 번 흔들면(사용) ${seasons}`);
+    }
   }
 
   // 요리·제작 재료
