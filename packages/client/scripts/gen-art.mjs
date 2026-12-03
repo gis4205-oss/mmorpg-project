@@ -2047,6 +2047,21 @@ node(26, (p) => {
   p.set(12, 13, '#f4ead8');
 });
 
+// 27 다 자란 열매나무 (섬 꾸미기 어린 나무가 자라면): 둥근 잎 + 빨간·주황 열매
+node(27, (p) => {
+  treeArt(p, '#4f8f4d', '#3b713c', WOOD);
+  for (const [x, y, c] of [
+    [4, 9, '#d95b4b'],
+    [10, 6, '#e8783a'],
+    [7, 13, '#d95b4b'],
+    [12, 12, '#e8783a'],
+    [5, 4, '#d95b4b'],
+  ]) {
+    p.rect(x, y, 2, 2, c);
+    p.set(x, y, '#ffd8c8');
+  }
+});
+
 writeFileSync(join(OUT, 'nodes.png'), nodes.toPng());
 writeFileSync(join(OUT, 'decor.png'), decor.toPng());
 // 집 안 가구 (여러 칸): 48 × 48 칸에 아래 가운데 맞춰 그림. 순서 = shared FURNITURE

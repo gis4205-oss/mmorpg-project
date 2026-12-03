@@ -114,4 +114,29 @@ describe('섬 별점 (룸)', () => {
     });
     await room.leave();
   });
+
+  it('어린 나무: 다 자라면 하루 한 번 흔들어 열매, 자라는 중이면 남은 날', async () => {
+    const u = await t.makeUser('tree1', { map: 'farm', ...tileCenter({ tileX: 9, tileY: 9 }) });
+    const eco = await t.store.loadEconomy(u.character.id);
+    eco.inventoryReady = true;
+    // 심은 날을 모르는 나무 = 다 자람, 아주 먼 날 심은 나무 = 자라는 중
+    eco.decor = [
+      { x: 9, y: 11, kind: 'young_tree', planted: -1 },
+      { x: 10, y: 11, kind: 'young_tree', planted: 1_000_000 },
+    ];
+    await t.store.saveEconomy(u.character.id, eco, [], true);
+    const a = await join(u.token, u.account.id);
+    await new Promise((r) => setTimeout(r, 300));
+    a.room.send(MESSAGE.useTool, { slot: 9, x: 9, y: 11 });
+    await vi.waitFor(() => expect(a.notices.some((s) => s.includes('떨어졌어요!'))).toBe(true));
+    await new Promise((r) => setTimeout(r, 400));
+    a.room.send(MESSAGE.useTool, { slot: 9, x: 9, y: 11 });
+    await vi.waitFor(() =>
+      expect(a.notices.some((s) => s.includes('오늘은 열매가 다 떨어졌어요'))).toBe(true),
+    );
+    await new Promise((r) => setTimeout(r, 400));
+    a.room.send(MESSAGE.useTool, { slot: 9, x: 10, y: 11 });
+    await vi.waitFor(() => expect(a.notices.some((s) => s.includes('자라는 중'))).toBe(true));
+    await a.room.leave();
+  });
 });

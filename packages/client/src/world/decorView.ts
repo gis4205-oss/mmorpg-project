@@ -18,6 +18,7 @@ import {
   isDecorKind,
   isUnderlay,
   tileKey,
+  treeGrown,
   type CollisionGrid,
   type DecorKind,
   type DecorRecord,
@@ -33,6 +34,8 @@ export interface DecorState {
   rot?: number;
   /** 상자 이름표 */
   label?: string;
+  /** 어린 나무를 심은 게임 날짜 (-1 = 모름) */
+  planted?: number;
 }
 
 /** furniture.png: 앞모습 FURNITURE 순서, 그 뒤에 옆모습 TURN_FRAMES 순서 (gen-art.mjs와 같음) */
@@ -61,10 +64,25 @@ const FRAME: Partial<Record<DecorKind, number>> = {
 export class DecorView {
   private items = new Map<
     string,
-    { rec: DecorRecord; img: Phaser.GameObjects.Image; tag?: Phaser.GameObjects.Text }
+    {
+      rec: DecorRecord;
+      img: Phaser.GameObjects.Image;
+      tag?: Phaser.GameObjects.Text;
+      grown?: boolean;
+    }
   >();
   /** 처음 받은 꾸미기를 다 그린 뒤 true → 새로 놓은 것만 효과 */
   live = false;
+  /** 오늘 게임 날짜 (어린 나무가 다 자랐는지) */
+  private day = 0;
+
+  /** 날짜가 바뀌면 어린 나무를 다시 그림 (다 자라면 열매나무) */
+  setDay(day: number) {
+    if (day === this.day) return;
+    this.day = day;
+    for (const it of [...this.items.values()])
+      if (it.rec.kind === 'young_tree') this.set({ ...it.rec }, false);
+  }
 
   constructor(
     private scene: Phaser.Scene,
@@ -82,30 +100,35 @@ export class DecorView {
       kind: d.kind,
       ...(rot ? { rot } : {}),
       ...(label ? { label } : {}),
+      ...(d.kind === 'young_tree' && (d.planted ?? -1) >= 0 ? { planted: d.planted } : {}),
     };
     const key = decorKey(rec);
+    // 다 자란 어린 나무 = 열매나무 (nodes.png 27, 두 칸 높이)
+    const grown = treeGrown(rec, this.day);
     const old = this.items.get(key);
     old?.img.destroy();
     old?.tag?.destroy();
     const [fw, fh] = decorFoot(d.kind, rot);
     const bottom = (d.y + fh) * TILE_SIZE;
     const furniture = FURNITURE.includes(d.kind) ? furnitureFrame(d.kind, rot) : null;
-    const img = furniture
-      ? this.scene.add
-          .image((d.x + fw / 2) * TILE_SIZE, bottom, 'furniture', furniture.frame)
-          .setOrigin(0.5, 1)
-          .setFlipX(furniture.flip)
-      : this.scene.add.image(
-          d.x * TILE_SIZE + TILE_SIZE / 2,
-          d.y * TILE_SIZE + TILE_SIZE / 2,
-          'decor',
-          0,
-        );
+    const img = grown
+      ? this.scene.add.image(d.x * TILE_SIZE + TILE_SIZE / 2, bottom, 'nodes', 27).setOrigin(0.5, 1)
+      : furniture
+        ? this.scene.add
+            .image((d.x + fw / 2) * TILE_SIZE, bottom, 'furniture', furniture.frame)
+            .setOrigin(0.5, 1)
+            .setFlipX(furniture.flip)
+        : this.scene.add.image(
+            d.x * TILE_SIZE + TILE_SIZE / 2,
+            d.y * TILE_SIZE + TILE_SIZE / 2,
+            'decor',
+            0,
+          );
     // 돌길·러그는 바닥(작물 아래), 나머지는 아래쪽 끝 기준으로 캐릭터와 앞뒤로 겹침
     img.setDepth(DECOR_FLAT.includes(d.kind) ? 0.25 : bottom - 1);
     // 상자 이름표: 상자 위에 작은 글씨
     const tag = label ? this.labelText(d.x, d.y, label) : undefined;
-    this.items.set(key, { rec, img, tag });
+    this.items.set(key, { rec, img, tag, grown });
     this.redraw(d.x, d.y);
     if (this.live && effect) {
       pop(this.scene, img);
@@ -120,7 +143,8 @@ export class DecorView {
     const prev = this.items.get(decorKey({ x: d.x, y: d.y, kind: d.kind }))?.rec;
     const turned = (prev?.rot ?? 0) !== cleanRot(d.kind, d.rot);
     const relabeled = (prev?.label ?? '') !== (d.kind === 'chest' ? (d.label ?? '') : '');
-    if (!turned && !relabeled) return;
+    const replanted = d.kind === 'young_tree' && (prev?.planted ?? -1) !== (d.planted ?? -1);
+    if (!turned && !relabeled && !replanted) return;
     this.set(d, false);
     const it = this.items.get(decorKey({ x: d.x, y: d.y, kind: d.kind }));
     if (it && this.live && turned) {
@@ -213,6 +237,7 @@ export class DecorView {
       const it = this.items.get(tileKey(x + dx!, y + dy!));
       if (!it) continue;
       const { rec } = it;
+      if (it.grown) continue;
       if (rec.kind === 'fence') it.img.setFrame(fenceMask(isFence, rec.x, rec.y));
       else if (FRAME[rec.kind] !== undefined) it.img.setFrame(FRAME[rec.kind]!);
     }

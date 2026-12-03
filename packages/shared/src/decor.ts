@@ -281,7 +281,29 @@ export interface DecorRecord {
   items?: Inventory;
   /** 상자 이름표 (없으면 빈 글) */
   label?: string;
+  /** 어린 나무를 심은 게임 날짜 (자라는 나무, TREE_GROW_DAYS) */
+  planted?: number;
 }
+
+// ── 자라는 나무 (GAME_DATA.md 9장): 어린 나무를 놓고 TREE_GROW_DAYS일이 지나면 열매나무, 하루 한 번 흔들어 열매 ──
+export const TREE_GROW_DAYS = 7;
+/** 다 자랐는지 (심은 날을 모르는 옛 나무는 다 자란 것으로) */
+export const treeGrown = (d: { kind: string; planted?: number }, today: number) =>
+  d.kind === 'young_tree' &&
+  (d.planted === undefined || d.planted < 0 || today - d.planted >= TREE_GROW_DAYS);
+/** 다 자랄 때까지 남은 날 */
+export const treeDaysLeft = (d: { planted?: number }, today: number) =>
+  d.planted === undefined || d.planted < 0 ? 0 : Math.max(0, TREE_GROW_DAYS - (today - d.planted));
+/** 계절마다 떨어지는 열매 (봄·여름 산딸기, 가을 숲버섯, 겨울 솔방울) */
+export const TREE_FRUIT: Record<
+  'spring' | 'summer' | 'autumn' | 'winter',
+  { itemId: string; quantity: number }
+> = {
+  spring: { itemId: 'wild_berry', quantity: 2 },
+  summer: { itemId: 'wild_berry', quantity: 3 },
+  autumn: { itemId: 'mushroom', quantity: 2 },
+  winter: { itemId: 'pinecone', quantity: 3 },
+};
 
 export const emptyChest = (): Inventory => Array.from({ length: CHEST_SIZE }, () => null);
 

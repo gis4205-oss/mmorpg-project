@@ -318,7 +318,7 @@ export class PrismaStore implements Store {
       house: cleanHouseStyle(c?.house),
       islandStars: c?.islandStars ?? 0,
       decor: (c?.decor ?? []).flatMap(
-        ({ map, x, y, kind: rawKind, rot, items, label }): DecorRecord[] => {
+        ({ map, x, y, kind: rawKind, rot, items, label, planted }): DecorRecord[] => {
           // 옛 아이템 id는 새 id로. 모르는 것은 화면에 없고 DB에는 그대로 남음 (decorOps)
           const kind = renameItemId(rawKind);
           return isDecorKind(kind)
@@ -331,6 +331,7 @@ export class PrismaStore implements Store {
                   ...(cleanRot(kind, rot) ? { rot: cleanRot(kind, rot) } : {}),
                   ...(kind === 'chest' ? { items: cleanChest(items) } : {}),
                   ...(kind === 'chest' && label ? { label: cleanChestLabel(label) } : {}),
+                  ...(kind === 'young_tree' && planted >= 0 ? { planted } : {}),
                 },
               ]
             : [];
@@ -466,6 +467,7 @@ export class PrismaStore implements Store {
           kind: d.kind,
           rot: d.rot ?? 0,
           label: d.label ?? '',
+          planted: d.planted ?? -1,
           ...(d.items ? { items: d.items.map((s) => (s ? { ...s } : null)) } : {}),
         })),
       }),

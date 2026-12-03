@@ -58,6 +58,8 @@ export const Decor = schema(
     rot: t.uint8(),
     /** 상자 이름표 (손님에게도 보임) */
     label: t.string(),
+    /** 어린 나무를 심은 게임 날짜 (-1 = 모름) */
+    planted: t.int32(),
   },
   'Decor',
 );

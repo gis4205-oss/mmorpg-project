@@ -151,6 +151,7 @@ import {
   handleDecorPush,
   handleDecorTurn,
   pickUpDecor,
+  shakeTree,
   placeDecor,
   syncAllTiles,
   syncDecor,
@@ -1059,6 +1060,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const decorHere = decorAt(this, msg.x, msg.y);
       if (decorHere && item?.tool === 'sickle')
         return pickUpDecor(this, client, sim, decorHere, guest);
+      // 어린 나무: 다 자랐으면 흔들어 열매 (낫이 아닌 무엇을 들고 있어도)
+      if (decorHere?.kind === 'young_tree') return shakeTree(this, client, sim, decorHere, guest);
       // 집 안에서는 가구 놓기·거두기만
       if (mapId === 'house')
         return notice(
