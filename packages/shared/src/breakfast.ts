@@ -30,6 +30,7 @@ export const WARM_DISHES: readonly string[] = [
   'braised_fish',
   'winter_hotpot',
   'roasted_chestnut',
+  'chestnut_potato',
 ];
 /** 시원한 요리 (주스·샐러드): 여름 맑은 날 */
 export const COOL_DISHES: readonly string[] = [
@@ -38,6 +39,7 @@ export const COOL_DISHES: readonly string[] = [
   'tomato_salad',
   'watermelon_punch',
   'peach_juice',
+  'fruit_punch',
 ];
 
 /** 오늘 어울리는 아침: 따뜻한 것 / 시원한 것 / 아무거나 (null) */

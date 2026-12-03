@@ -190,6 +190,27 @@
       "energy": 55,
       "sellPrice": 220,
       "frame": 141
+    },
+    {
+      "id": "apple_jam",
+      "name": "사과잼",
+      "energy": 25,
+      "sellPrice": 120,
+      "frame": 142
+    },
+    {
+      "id": "chestnut_potato",
+      "name": "밤 감자조림",
+      "energy": 45,
+      "sellPrice": 190,
+      "frame": 143
+    },
+    {
+      "id": "fruit_punch",
+      "name": "과일 화채",
+      "energy": 50,
+      "sellPrice": 170,
+      "frame": 144
     }
   ],
   "recipes": [
@@ -998,6 +1019,75 @@
       ],
       "output": {
         "itemId": "apple_pie",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "apple_jam",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 2,
+      "xp": 12,
+      "options": [
+        [
+          {
+            "itemId": "apple",
+            "quantity": 2
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "apple_jam",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "chestnut_potato",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 2,
+      "xp": 14,
+      "options": [
+        [
+          {
+            "itemId": "chestnut",
+            "quantity": 2
+          },
+          {
+            "itemId": "potato",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "chestnut_potato",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "fruit_punch",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 3,
+      "xp": 15,
+      "options": [
+        [
+          {
+            "itemId": "peach",
+            "quantity": 1
+          },
+          {
+            "itemId": "apple",
+            "quantity": 1
+          },
+          {
+            "itemId": "wild_berry",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "fruit_punch",
         "quantity": 1
       }
     }
