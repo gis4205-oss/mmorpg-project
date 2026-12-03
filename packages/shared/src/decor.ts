@@ -313,11 +313,20 @@ export const TREE_FRUIT: Record<'spring' | 'summer' | 'autumn' | 'winter', Drop>
 };
 /** 자라는 나무: 다 자란 그림(nodes.png 프레임)·제철 열매 (없는 계절은 쉼) */
 export const FRUIT_TREES: Partial<
-  Record<DecorKind, { grownFrame: number; fruit: Partial<Record<keyof typeof TREE_FRUIT, Drop>> }>
+  Record<
+    DecorKind,
+    {
+      grownFrame: number;
+      /** 봄에 꽃이 핀 그림 (봄에 열매가 안 열리는 나무, nodes.png) */
+      blossomFrame?: number;
+      fruit: Partial<Record<keyof typeof TREE_FRUIT, Drop>>;
+    }
+  >
 > = {
   young_tree: { grownFrame: 27, fruit: TREE_FRUIT },
   apple_tree: {
     grownFrame: 28,
+    blossomFrame: 31,
     fruit: { summer: { itemId: 'apple', quantity: 1 }, autumn: { itemId: 'apple', quantity: 2 } },
   },
   peach_tree: {
@@ -326,6 +335,7 @@ export const FRUIT_TREES: Partial<
   },
   chestnut_tree: {
     grownFrame: 30,
+    blossomFrame: 32,
     fruit: {
       autumn: { itemId: 'chestnut', quantity: 2 },
       winter: { itemId: 'chestnut', quantity: 1 },
@@ -347,6 +357,13 @@ export function treeFruitToday(
   const bonus = today === 'wind' ? 'wind' : yesterday === 'rain' ? 'rain' : undefined;
   return bonus ? { ...base, quantity: base.quantity + 1, bonus } : { ...base };
 }
+
+/** 다 자란 나무 그림: 봄에 꽃이 피는 나무는 봄에 꽃 그림 */
+export const grownTreeFrame = (kind: DecorKind, season: keyof typeof TREE_FRUIT) => {
+  const t = FRUIT_TREES[kind];
+  if (!t) return undefined;
+  return season === 'spring' && t.blossomFrame !== undefined ? t.blossomFrame : t.grownFrame;
+};
 
 export const isFruitTree = (kind: string): boolean => kind in FRUIT_TREES;
 /** 다 자랐는지 (심은 날을 모르는 옛 나무는 다 자란 것으로) */

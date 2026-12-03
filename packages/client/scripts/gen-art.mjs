@@ -990,7 +990,7 @@ itemIconAt(14, (p) => {
 // 0 나뭇가지 더미, 1 덤불(산딸기), 2 덤불(버섯), 3 덤불(솔방울), 4 나무, 5 바위, 6 구리 광맥,
 // 7 조개 자리, 8 해초, 9 들꽃, 10 고목, 11 이끼꽃, 12 그루터기, 13 돌 부스러기,
 // 14 화덕, 15 작업대, 16 우편함, 17 우편함(편지 옴: 깃발)
-const nodes = new Pixels(S * 8, S * 8);
+const nodes = new Pixels(S * 8, S * 10);
 const node = (i, draw) => {
   const p = new Pixels(S, S * 2);
   draw(p);
@@ -2080,6 +2080,26 @@ const fruitTree = (fruit, light) => (p) => {
 node(28, fruitTree('#d23a3a', '#ff9a8a'));
 node(29, fruitTree('#f4a07a', '#ffe0d0'));
 node(30, fruitTree('#8a5a2a', '#c8935a'));
+// 봄 꽃 (열매가 봄에 안 열리는 나무): 사과꽃(분홍·흰) 31, 밤꽃(연노랑 꽃술) 32
+const blossomTree = (petal, heart, spots) => (p) => {
+  treeArt(p, '#5a9a52', '#447a40', WOOD);
+  for (const [x, y] of spots) {
+    p.rect(x, y, 2, 2, petal);
+    p.set(x + 1, y + 1, heart);
+  }
+};
+const BLOSSOM_SPOTS = [
+  [3, 8],
+  [7, 5],
+  [11, 7],
+  [5, 12],
+  [9, 10],
+  [12, 12],
+  [6, 3],
+  [10, 3],
+];
+node(31, blossomTree('#ffd6e0', '#ffffff', BLOSSOM_SPOTS));
+node(32, blossomTree('#f0e6a0', '#fff8d0', BLOSSOM_SPOTS));
 
 writeFileSync(join(OUT, 'nodes.png'), nodes.toPng());
 // 열매나무 묘목 (decor.png 27~29, 아이콘 items.png 136~138): 어린 나무 + 열매 색 한 점

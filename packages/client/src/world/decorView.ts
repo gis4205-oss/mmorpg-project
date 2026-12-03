@@ -24,6 +24,7 @@ import {
   isFruitTree,
   itemById,
   seasonOfDay,
+  grownTreeFrame,
   type CollisionGrid,
   type DecorKind,
   type DecorRecord,
@@ -252,7 +253,12 @@ export class DecorView {
     const furniture = FURNITURE.includes(d.kind) ? furnitureFrame(d.kind, rot) : null;
     const img = grown
       ? this.scene.add
-          .image(d.x * TILE_SIZE + TILE_SIZE / 2, bottom, 'nodes', FRUIT_TREES[d.kind]!.grownFrame)
+          .image(
+            d.x * TILE_SIZE + TILE_SIZE / 2,
+            bottom,
+            'nodes',
+            grownTreeFrame(d.kind, seasonOfDay(this.day))!,
+          )
           .setOrigin(0.5, 1)
       : furniture
         ? this.scene.add
