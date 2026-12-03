@@ -239,6 +239,16 @@ export interface FriendRecord {
   island: string;
 }
 
+/** 초대장 한 장 (상대 쪽 정보: 받은 것은 섬 주인, 보낸 것은 받은 사람) */
+export interface InviteRecord {
+  characterId: string;
+  accountId: string;
+  name: string;
+  island: string;
+  sentAt: Date;
+  expiresAt: Date;
+}
+
 /** 마을 의뢰 기여 합계 한 줄 */
 export interface ContributionRecord {
   projectId: string;
@@ -381,6 +391,17 @@ export interface Store {
   deleteHouseGuest(ownerId: string, guestId: string): Promise<void>;
   /** 내가(손님) 여러 집 방명록에 남긴 것 전부 */
   listGuestVisits(guestId: string): Promise<GuestVisit[]>;
+  /** 섬 초대장 보내기 (같은 사람에게 이미 있으면 보낸 시각·끝나는 시각을 새로) */
+  saveInvitation(fromId: string, toId: string, expiresAt: Date): Promise<void>;
+  /** 초대장 지우기 (취소·사용·내보내기) */
+  deleteInvitation(fromId: string, toId: string): Promise<void>;
+  /** 아직 유효한 초대장의 끝나는 시각 (없거나 지났으면 null) */
+  findInvitation(fromId: string, toId: string, now: Date): Promise<Date | null>;
+  /** 내가 받은·보낸 유효한 초대장 (지난 것은 지움) */
+  listInvitations(
+    characterId: string,
+    now: Date,
+  ): Promise<{ received: InviteRecord[]; sent: InviteRecord[] }>;
   /** 내가 차단한 사람들 */
   listBlocks(ownerId: string): Promise<{ characterId: string; name: string }[]>;
   /** 차단하기(on)·풀기 */
@@ -978,6 +999,50 @@ export class MemoryStore implements Store {
     handledAt: Date | null;
     note: string | null;
   }[] = [];
+
+  private invitations = new Map<
+    string,
+    { fromId: string; toId: string; sentAt: Date; expiresAt: Date }
+  >();
+
+  async saveInvitation(fromId: string, toId: string, expiresAt: Date) {
+    this.invitations.set(`${fromId}→${toId}`, { fromId, toId, sentAt: new Date(), expiresAt });
+  }
+
+  async deleteInvitation(fromId: string, toId: string) {
+    this.invitations.delete(`${fromId}→${toId}`);
+  }
+
+  async findInvitation(fromId: string, toId: string, now: Date) {
+    const inv = this.invitations.get(`${fromId}→${toId}`);
+    return inv && inv.expiresAt > now ? inv.expiresAt : null;
+  }
+
+  async listInvitations(characterId: string, now: Date) {
+    const received: InviteRecord[] = [];
+    const sent: InviteRecord[] = [];
+    for (const [key, inv] of this.invitations) {
+      if (inv.expiresAt <= now) {
+        this.invitations.delete(key);
+        continue;
+      }
+      const otherId =
+        inv.toId === characterId ? inv.fromId : inv.fromId === characterId ? inv.toId : null;
+      const other = otherId ? this.characters.get(otherId) : undefined;
+      if (!other) continue;
+      const rec: InviteRecord = {
+        characterId: other.id,
+        accountId: other.accountId,
+        name: other.name,
+        island: other.island ?? CLASSIC_ISLAND,
+        sentAt: inv.sentAt,
+        expiresAt: inv.expiresAt,
+      };
+      (inv.toId === characterId ? received : sent).push(rec);
+    }
+    const bySent = (a: InviteRecord, b: InviteRecord) => b.sentAt.getTime() - a.sentAt.getTime();
+    return { received: received.sort(bySent), sent: sent.sort(bySent) };
+  }
 
   async listBlocks(ownerId: string) {
     const out: { characterId: string; name: string }[] = [];

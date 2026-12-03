@@ -174,6 +174,8 @@ describe('집 안 꾸미기', () => {
       },
       [],
     );
+    // 주인이 접속해 있을 때 (없으면 구경만 — invites.test.ts)
+    const o = await join(owner.token, 'house', owner.account.id);
     const g = await join(guest.token, 'house', owner.account.id);
     await tool(g, 'chair', 6, 6);
     expect(g.notices.at(-1)).toContain('내 집에만');
@@ -184,6 +186,7 @@ describe('집 안 꾸미기', () => {
     await wait();
     expect(g.notices.at(-1)).toContain('내 집에서만 옮길');
     await g.room.leave();
+    await o.room.leave();
   });
 
   it('가구 돌리기: 옆으로 돌리면 차지하는 칸이 바뀌고, 막히면 안 돌아감. 방향은 저장', async () => {

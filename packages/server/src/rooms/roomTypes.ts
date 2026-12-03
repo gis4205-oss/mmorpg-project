@@ -33,6 +33,7 @@ import type { FarmEvents } from '../farms.ts';
 import type { ScheduleBoard } from '../schedule.ts';
 import type { CharacterRecord, Economy, ContributionSave, GoldLogEntry, Store } from '../store.ts';
 import type { WorldClock } from '../worldClock.ts';
+import type { IslandVisits } from '../visits.ts';
 
 export interface ServerContext {
   dbStatus: () => WelcomeMessage['db'];
@@ -63,6 +64,8 @@ export interface ServerContext {
   mail: MailLimiter;
   /** 집 방명록 한마디 간격 */
   guestNote: GuestNoteLimiter;
+  /** 섬 초대장 출입증·내보낸 손님 */
+  visits: IslandVisits;
   /** 운영자 도구: 접속 중인 사람에게 할 일을 받는 곳 */
   admin: AdminHub;
   adminService: AdminService;

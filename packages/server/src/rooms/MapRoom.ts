@@ -161,6 +161,15 @@ import {
   notice,
   sendGuestbook,
 } from './features/guestbook.ts';
+import {
+  blockedForLookOnly,
+  handleInviteCancel,
+  handleInviteSend,
+  handleInviteUse,
+  handleInvites,
+  handleVisitorKick,
+  syncOwnerAway,
+} from './features/invites.ts';
 import { handleHouseStyle, handleOutfitWear, setHouseStyle } from './features/houseStyle.ts';
 import {
   handleMailClaim,
@@ -316,6 +325,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         // 잡화점에서 벽지·바닥을 바꾸면 열려 있는 집 안도 바로
         if (mapId === 'house')
           this.stopStyle = ctx.farms.onStyle(options.owner, (style) => setHouseStyle(this, style));
+        // 주인이 접속했는지 (없으면 방문객은 구경만): 화면 표시용으로 1초마다
+        void this.farmReady.then(() => syncOwnerAway(this));
+        this.clock.setInterval(() => syncOwnerAway(this), 1000);
       }
 
       // 개발 명령으로 시계가 바뀌면 모두에게 알리고 날짜·날씨를 바로 다시 계산
@@ -484,6 +496,24 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onLive(MESSAGE.friendRemove, (client, msg: unknown) => {
         void this.handleFriendRemove(client, msg);
       });
+      // 섬 초대장·내보내기 (features/invites.ts)
+      this.onLive(MESSAGE.invites, (client) => void handleInvites(this, client));
+      this.onLive(
+        MESSAGE.inviteSend,
+        (client, msg: unknown) => void handleInviteSend(this, client, msg),
+      );
+      this.onLive(
+        MESSAGE.inviteCancel,
+        (client, msg: unknown) => void handleInviteCancel(this, client, msg),
+      );
+      this.onLive(
+        MESSAGE.inviteUse,
+        (client, msg: unknown) => void handleInviteUse(this, client, msg),
+      );
+      this.onLive(
+        MESSAGE.visitorKick,
+        (client, msg: unknown) => void handleVisitorKick(this, client, msg),
+      );
       this.onLive(MESSAGE.tradeRequest, (client, msg: unknown) =>
         handleTradeRequest(this, client, msg),
       );
@@ -574,6 +604,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onMessage(type, (client: Client, msg: unknown) => {
         const sim = this.sims.get(client.sessionId);
         if (sim && !ctx.sessions.isActive(sim.accountId, client.sessionId)) return;
+        // 주인이 없는 섬: 방문객은 구경만
+        if (this.owner && blockedForLookOnly(this, client, type)) return;
         fn(client, msg);
       });
     }
@@ -604,12 +636,24 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       }
       if (isOwnedMap(mapId)) {
         if (typeof options.owner !== 'string') throw new ServerError(400, '농장 주인이 없어요.');
-        // 내 농장·집, 또는 주인이 나를 친구로 추가해 준 농장·집
+        // 내 농장·집, 주인이 나를 친구로 추가해 준 농장·집, 또는 초대장을 써서 받은 출입증
+        const pending = ctx.admin.hasPendingFarm(claims.sub, options.owner, mapId);
+        if (
+          options.owner !== claims.sub &&
+          !pending &&
+          ctx.visits.kicked(claims.sub, options.owner)
+        )
+          throw new ServerError(403, '오늘은 이 섬에 다시 갈 수 없어요.');
         const ok =
           options.owner === claims.sub ||
-          ctx.admin.hasPendingFarm(claims.sub, options.owner, mapId) ||
+          pending ||
+          ctx.visits.has(claims.sub, options.owner) ||
           (await ctx.store.canVisitFarm(options.owner, claims.sub));
-        if (!ok) throw new ServerError(403, '나를 친구로 추가한 사람의 농장에만 갈 수 있어요.');
+        if (!ok)
+          throw new ServerError(
+            403,
+            '나를 친구로 추가했거나 초대장을 보낸 사람의 섬에만 갈 수 있어요.',
+          );
       }
       return claims;
     }

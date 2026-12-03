@@ -1,0 +1,136 @@
+// 섬 초대장: 보내기 → 받은 사람이 쓰면 그 섬에 들어감, 주인이 없으면 구경만, 내보내면 그날 다시 못 옴
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { Client, type Room } from '@colyseus/sdk';
+import {
+  LOOK_ONLY_TEXT,
+  MESSAGE,
+  tileCenter,
+  type AdminMoveMessage,
+  type InviteGoMessage,
+  type InvitesMessage,
+  type NoticeMessage,
+} from '@mmo/shared';
+import type { MapState } from '../src/rooms/MapRoom.ts';
+import { bootTestServer } from './helpers.ts';
+
+const PORT = 2643;
+
+describe('섬 초대장', () => {
+  let t: Awaited<ReturnType<typeof bootTestServer>>;
+  let n = 0;
+  beforeAll(async () => {
+    t = await bootTestServer(PORT, { saveIntervalMs: 60_000 });
+  });
+  afterAll(async () => {
+    await t.colyseus.shutdown();
+  });
+
+  type User = Awaited<ReturnType<typeof t.makeUser>>;
+
+  /** 룸에 들어가서 받은 메시지를 모아 둠 */
+  async function join(u: User, map: string, options: Record<string, unknown> = {}) {
+    const sdk = new Client(t.url);
+    sdk.auth.token = u.token;
+    const room: Room = await sdk.joinOrCreate(map, options);
+    const notices: string[] = [];
+    let invites: InvitesMessage | null = null;
+    let go: InviteGoMessage | null = null;
+    let moved: AdminMoveMessage | null = null;
+    room.onMessage('*', () => {});
+    room.onMessage(MESSAGE.notice, (m: NoticeMessage) => notices.push(m.text));
+    room.onMessage(MESSAGE.invites, (m: InvitesMessage) => (invites = m));
+    room.onMessage(MESSAGE.inviteGo, (m: InviteGoMessage) => (go = m));
+    room.onMessage(MESSAGE.adminMove, (m: AdminMoveMessage) => (moved = m));
+    room.send(MESSAGE.hello, {});
+    await new Promise((r) => setTimeout(r, 300));
+    return {
+      room,
+      notices,
+      invites: () => invites as InvitesMessage | null,
+      go: () => go as InviteGoMessage | null,
+      moved: () => moved as AdminMoveMessage | null,
+      state: () => t.colyseus.getRoomById(room.roomId)!.state as MapState,
+    };
+  }
+
+  const farmAt = () => ({ map: 'farm', ...tileCenter({ tileX: 9, tileY: 9 }) });
+
+  /** 주인(마을)이 손님에게 초대장을 보내고, 손님(마을)이 받은 초대장을 씀 */
+  async function inviteAndUse(owner: User, guest: User) {
+    const o = await join(owner, 'town');
+    const g = await join(guest, 'town');
+    o.room.send(MESSAGE.inviteSend, { name: guest.character.name });
+    await vi.waitFor(() => expect(g.invites()?.received[0]?.name).toBe(owner.character.name));
+    expect(g.invites()!.received[0]!.owner).toBe(owner.account.id);
+    g.room.send(MESSAGE.inviteUse, { characterId: owner.character.id });
+    await vi.waitFor(() => expect(g.go()?.owner).toBe(owner.account.id));
+    return { o, g };
+  }
+
+  it('초대장이 없으면 못 들어가고, 쓰면 들어감 (한 번 쓰면 사라짐)', async () => {
+    const owner = await t.makeUser(`inv${++n}`, farmAt());
+    const guest = await t.makeUser(`inv${++n}`);
+    await expect(join(guest, 'farm', { owner: owner.account.id })).rejects.toThrow(/초대장/);
+    const { o, g } = await inviteAndUse(owner, guest);
+    expect(g.go()!.ownerName).toBe(owner.character.name);
+    await vi.waitFor(() => expect(g.invites()?.received).toHaveLength(0));
+    await g.room.leave();
+    const visit = await join(guest, 'farm', { owner: owner.account.id, from: 'town' });
+    expect(visit.state().ownerName).toBe(owner.character.name);
+    await visit.room.leave();
+    await o.room.leave();
+  });
+
+  it('주인이 접속하지 않았으면 방문객은 구경만', async () => {
+    const owner = await t.makeUser(`inv${++n}`, farmAt());
+    const guest = await t.makeUser(`inv${++n}`, farmAt());
+    const { o, g } = await inviteAndUse(owner, guest);
+    await g.room.leave();
+    await o.room.leave();
+    const visit = await join(guest, 'farm', { owner: owner.account.id });
+    await vi.waitFor(() => expect(visit.state().ownerAway).toBe(true));
+    visit.room.send(MESSAGE.useTool, { slot: 0, x: 9, y: 10 });
+    await vi.waitFor(() => expect(visit.notices).toContain(LOOK_ONLY_TEXT));
+    // 주인이 접속하면 구경만이 풀림
+    const back = await join(owner, 'town');
+    await vi.waitFor(() => expect(visit.state().ownerAway).toBe(false), { timeout: 3000 });
+    await back.room.leave();
+    await visit.room.leave();
+  });
+
+  it('주인이 내보내면 마을로, 그날은 다시 못 옴', async () => {
+    const owner = await t.makeUser(`inv${++n}`, farmAt());
+    const guest = await t.makeUser(`inv${++n}`, farmAt());
+    const { o, g } = await inviteAndUse(owner, guest);
+    await g.room.leave();
+    await o.room.leave();
+    const home = await join(owner, 'farm', { owner: owner.account.id });
+    const visit = await join(guest, 'farm', { owner: owner.account.id });
+    // 손님은 내보낼 수 없음
+    visit.room.send(MESSAGE.visitorKick, { sessionId: home.room.sessionId });
+    await vi.waitFor(() => expect(visit.notices).toContain('내 섬에서만 내보낼 수 있어요.'));
+    home.room.send(MESSAGE.visitorKick, { sessionId: visit.room.sessionId });
+    await vi.waitFor(() => expect(visit.moved()?.map).toBe('town'));
+    await visit.room.leave();
+    await expect(join(guest, 'farm', { owner: owner.account.id })).rejects.toThrow(/오늘은/);
+    // 친구로 추가해도 그날은 못 옴
+    await t.store.addFriend(owner.character.id, guest.character.id);
+    await expect(join(guest, 'farm', { owner: owner.account.id })).rejects.toThrow(/오늘은/);
+    await home.room.leave();
+  });
+
+  it('차단한 사이에는 초대장을 못 보냄, 보낸 초대장은 취소할 수 있음', async () => {
+    const owner = await t.makeUser(`inv${++n}`);
+    const guest = await t.makeUser(`inv${++n}`);
+    const other = await t.makeUser(`inv${++n}`);
+    await t.store.setBlock(guest.character.id, owner.character.id, true);
+    const o = await join(owner, 'town');
+    o.room.send(MESSAGE.inviteSend, { name: guest.character.name });
+    await vi.waitFor(() => expect(o.notices).toContain('차단한 사이에는 초대장을 보낼 수 없어요.'));
+    o.room.send(MESSAGE.inviteSend, { name: other.character.name });
+    await vi.waitFor(() => expect(o.invites()?.sent[0]?.name).toBe(other.character.name));
+    o.room.send(MESSAGE.inviteCancel, { characterId: other.character.id });
+    await vi.waitFor(() => expect(o.invites()?.sent).toHaveLength(0));
+    await o.room.leave();
+  });
+});

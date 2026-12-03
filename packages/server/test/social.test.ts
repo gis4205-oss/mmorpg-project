@@ -281,12 +281,13 @@ describe('소셜: 채팅·친구·농장 방문·거래·선물', () => {
     ]);
     const owner = await join(ownerU, 'town');
     await send(owner, MESSAGE.friendAdd, { name: guestU.character.name });
-    await owner.room.leave();
+    // 주인이 접속해 있을 때 (없으면 구경만 — invites.test.ts)
     const guest = await join(guestU, 'farm', ownerU.account.id);
     await send(guest, MESSAGE.useTool, { slot: 0, x: 20, y: 19 }, 300);
     expect(lastNotice(guest)).toContain('물주기만');
     expect(st(guest).tiles.size).toBe(0);
     await guest.room.leave();
+    await owner.room.leave();
   });
 
   /** 마을에서 가까이 선 두 사람이 거래를 엶 */

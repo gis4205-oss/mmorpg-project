@@ -1,6 +1,14 @@
 // 친구 창 (HTML, F키): 이름으로 추가, 목록(접속 여부·있는 곳), 귓속말·농장 방문·집 구경·삭제.
 // "내 방명록 글": 친구 집 방명록에 남긴 ♥·한마디와 받은 답글
-import { NAME_MAX_LENGTH, type FriendInfo, type GuestVisit } from '@mmo/shared';
+// "초대장": 이름으로 섬 초대장 보내기, 받은 초대장(두 번 누르면 비행기), 보낸 초대장(취소)
+import {
+  NAME_MAX_LENGTH,
+  inviteLeft,
+  type FriendInfo,
+  type GuestVisit,
+  type InviteInfo,
+  type InvitesMessage,
+} from '@mmo/shared';
 import { registerPanel } from './panelStack.ts';
 
 export interface FriendActions {
@@ -15,13 +23,22 @@ export interface FriendActions {
   blocks(): void;
   /** 차단 풀기 */
   unblock(name: string): void;
+  /** 초대장 목록 요청 */
+  invites(): void;
+  /** 이름으로 섬 초대장 보내기 */
+  invite(name: string): void;
+  /** 보낸 초대장 취소 (받은 사람) */
+  cancelInvite(characterId: string): void;
+  /** 받은 초대장 쓰기 (섬 주인) */
+  useInvite(invite: InviteInfo): void;
 }
 
 export class FriendsUI {
   private root: HTMLElement;
   private list: FriendInfo[] = [];
-  /** 친구 목록 / 내 방명록 글 */
-  private view: 'friends' | 'visits' = 'friends';
+  /** 친구 목록 / 내 방명록 글 / 초대장 */
+  private view: 'friends' | 'visits' | 'invites' = 'friends';
+  private inviteList: InvitesMessage | null = null;
   private visitList: GuestVisit[] | null = null;
   /** 내가 차단한 사람 */
   private blocked: { characterId: string; name: string }[] = [];
@@ -65,6 +82,19 @@ export class FriendsUI {
     if (this.open) this.render();
   }
 
+  setInvites(m: InvitesMessage) {
+    this.inviteList = m;
+    if (this.open) this.render();
+  }
+
+  /** 초대장 창으로 열기 (초대장 알림에서) */
+  showInvites() {
+    this.view = 'invites';
+    if (!this.open) this.toggle();
+    else this.render();
+    this.actions.invites();
+  }
+
   setVisits(visits: GuestVisit[]) {
     this.visitList = visits;
     if (this.open) this.render();
@@ -76,26 +106,26 @@ export class FriendsUI {
     const head = document.createElement('div');
     head.className = 'friends-head';
     const title = document.createElement('strong');
-    title.textContent = this.view === 'friends' ? '친구' : '내 방명록 글';
-    const swap =
-      this.view === 'friends'
-        ? btn('내 방명록 글', () => {
-            this.view = 'visits';
-            this.render();
-            this.actions.visits();
-          })
-        : btn('친구 목록', () => {
-            this.view = 'friends';
-            this.render();
-          });
+    title.textContent = { friends: '친구', visits: '내 방명록 글', invites: '섬 초대장' }[
+      this.view
+    ];
+    const go = (view: 'friends' | 'visits' | 'invites') => {
+      this.view = view;
+      this.render();
+      if (view === 'visits') this.actions.visits();
+      if (view === 'invites') this.actions.invites();
+    };
     const tools = document.createElement('div');
     tools.className = 'friends-tools';
-    tools.append(
-      swap,
-      btn('닫기 (F)', () => this.close()),
-    );
+    const got = this.inviteList?.received.length ?? 0;
+    if (this.view !== 'friends') tools.append(btn('친구 목록', () => go('friends')));
+    if (this.view !== 'invites')
+      tools.append(btn(got ? `초대장 (${got})` : '초대장', () => go('invites')));
+    if (this.view !== 'visits') tools.append(btn('내 방명록 글', () => go('visits')));
+    tools.append(btn('닫기 (F)', () => this.close()));
     head.append(title, tools);
     if (this.view === 'visits') return r.append(head, ...this.visitRows());
+    if (this.view === 'invites') return r.append(head, ...this.inviteRows());
 
     const form = document.createElement('form');
     form.className = 'friends-add';
@@ -148,6 +178,7 @@ export class FriendsUI {
           btn('농장 방문', () => this.actions.visit(f, 'farm')),
           btn('집 구경', () => this.actions.visit(f, 'house')),
         );
+      acts.append(btn('초대장', () => this.actions.invite(f.name)));
       if (!f.added) acts.append(btn('친구 추가', () => this.actions.add(f.name)));
       else acts.append(btn('삭제', () => this.actions.remove(f.characterId)));
       row.append(name, sub, acts);
@@ -172,6 +203,77 @@ export class FriendsUI {
         r.append(row);
       }
     }
+  }
+
+  /** 초대장: 보내기 칸, 받은 초대장(두 번 누르면 출발), 보낸 초대장(취소) */
+  private inviteRows(): HTMLElement[] {
+    const form = document.createElement('form');
+    form.className = 'friends-add';
+    const input = Object.assign(document.createElement('input'), {
+      placeholder: '초대할 캐릭터 이름',
+      maxLength: NAME_MAX_LENGTH,
+    });
+    input.addEventListener('keydown', (e) => e.stopPropagation());
+    form.append(
+      input,
+      btn('보내기', () => {}, 'submit'),
+    );
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = input.value.trim();
+      if (name) this.actions.invite(name);
+      input.value = '';
+    });
+    const help = document.createElement('div');
+    help.className = 'friends-help';
+    help.textContent =
+      '초대장을 받은 사람은 친구가 아니어도 내 섬에 비행기를 타고 놀러 올 수 있어요. 24시간 동안 한 번 쓸 수 있어요. 내가 접속하지 않았으면 손님은 구경만 해요.';
+    const out: HTMLElement[] = [form, help];
+    if (!this.inviteList) return [...out, empty('불러오는 중…')];
+    const { received, sent } = this.inviteList;
+
+    out.push(section(`받은 초대장 (${received.length})`));
+    if (received.length === 0) out.push(empty('받은 초대장이 없어요.'));
+    for (const inv of received) {
+      const card = document.createElement('div');
+      card.className = 'friend-row invite-card';
+      card.tabIndex = 0;
+      card.title = '두 번 누르면 비행기를 타고 출발해요';
+      const name = document.createElement('div');
+      name.className = 'friend-name';
+      name.textContent = `✈ ${inv.name}님의 섬`;
+      const sub = document.createElement('div');
+      sub.className = 'friend-sub';
+      sub.textContent = `${inviteLeft(inv.expiresAt)} · 두 번 누르면 출발`;
+      const acts = document.createElement('div');
+      acts.className = 'friend-actions';
+      acts.append(btn('타고 가기', () => this.actions.useInvite(inv)));
+      card.append(name, sub, acts);
+      card.addEventListener('dblclick', () => this.actions.useInvite(inv));
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && e.target === card) this.actions.useInvite(inv);
+      });
+      out.push(card);
+    }
+
+    out.push(section(`보낸 초대장 (${sent.length})`));
+    if (sent.length === 0) out.push(empty('보낸 초대장이 없어요.'));
+    for (const inv of sent) {
+      const row = document.createElement('div');
+      row.className = 'friend-row visit-row';
+      const name = document.createElement('div');
+      name.className = 'friend-name';
+      name.textContent = inv.name;
+      const sub = document.createElement('div');
+      sub.className = 'friend-sub';
+      sub.textContent = inviteLeft(inv.expiresAt);
+      const acts = document.createElement('div');
+      acts.className = 'friend-actions';
+      acts.append(btn('취소', () => this.actions.cancelInvite(inv.characterId)));
+      row.append(name, sub, acts);
+      out.push(row);
+    }
+    return out;
   }
 
   /** 내 방명록 글 목록 (답글 달린 것 먼저) */
@@ -210,6 +312,13 @@ export class FriendsUI {
       }),
     ];
   }
+}
+
+function section(text: string) {
+  const el = document.createElement('div');
+  el.className = 'friends-section';
+  el.textContent = text;
+  return el;
 }
 
 function empty(text: string) {

@@ -1,0 +1,82 @@
+/* 초대장 비행기 연출 (plane.ts) */
+.plane-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  cursor: pointer;
+  background: linear-gradient(#7fc4ec 0%, #b9e1f5 60%, #e8f5fb 100%);
+  font-family: var(--ui-font);
+  user-select: none;
+}
+
+.plane-cloud {
+  position: absolute;
+  left: 110%;
+  width: 72px;
+  height: 20px;
+  background: #fff;
+  box-shadow:
+    16px -10px 0 #fff,
+    36px -6px 0 #fff,
+    8px 6px 0 #f2f8fc;
+  animation: plane-cloud 2.8s linear infinite;
+}
+
+@keyframes plane-cloud {
+  from {
+    left: 110%;
+  }
+  to {
+    left: -30%;
+  }
+}
+
+.plane-craft {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  width: 128px;
+  image-rendering: pixelated;
+  transform: translate(-50%, -50%);
+  animation: plane-bob 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes plane-bob {
+  from {
+    transform: translate(-50%, -56%);
+  }
+  to {
+    transform: translate(-50%, -44%);
+  }
+}
+
+.plane-text,
+.plane-skip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+  color: var(--ink);
+}
+
+.plane-text {
+  top: 62%;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.plane-skip {
+  bottom: calc(24px + var(--sa-b));
+  font-size: 14px;
+  color: #3d5a73;
+}
+
+.plane-screen.still .plane-cloud,
+.plane-screen.still .plane-craft {
+  animation: none;
+}
+
+.plane-screen.still .plane-cloud {
+  left: var(--x);
+}

@@ -21,6 +21,8 @@ import {
   type TradeInviteMessage,
   type TradeOffer,
   type TradeStateMessage,
+  type InviteGoMessage,
+  type InvitesMessage,
 } from '@mmo/shared';
 import { ChatUI } from './chat.ts';
 import { ExchangeUI } from './exchange.ts';
@@ -41,6 +43,10 @@ export interface SocialHost {
   mine(): { slots: (Slot | null)[]; gold: number; selected: number };
   /** /time 같은 개발 명령 */
   dev(command: string): void;
+  /** 초대장으로 갈 수 있음 → 비행기 연출 뒤 그 섬으로 */
+  flyTo(go: InviteGoMessage): void;
+  /** 내 섬(농장·집)에 있어서 방문객을 내보낼 수 있음 */
+  canKick(): boolean;
 }
 
 export class SocialUI {
@@ -74,6 +80,10 @@ export class SocialUI {
       visits: () => this.send(MESSAGE.guestVisits),
       blocks: () => this.send(MESSAGE.blocks),
       unblock: (name) => this.send(MESSAGE.unblock, { name } satisfies BlockMessage),
+      invites: () => this.send(MESSAGE.invites),
+      invite: (name) => this.send(MESSAGE.inviteSend, { name }),
+      cancelInvite: (characterId) => this.send(MESSAGE.inviteCancel, { characterId }),
+      useInvite: (inv) => this.send(MESSAGE.inviteUse, { characterId: inv.characterId }),
     });
     this.exchange = new ExchangeUI({
       offer: (o: TradeOffer) => this.send(MESSAGE.tradeOffer, o),
@@ -100,6 +110,11 @@ export class SocialUI {
       this.friends.setVisits(m.visits),
     );
     room.onMessage(MESSAGE.blocks, (m: BlocksMessage) => this.friends.setBlocks(m.blocked));
+    room.onMessage(MESSAGE.invites, (m: InvitesMessage) => this.friends.setInvites(m));
+    room.onMessage(MESSAGE.inviteGo, (m: InviteGoMessage) => {
+      this.friends.close();
+      host.flyTo(m);
+    });
     room.onMessage(MESSAGE.tradeInvite, (m: TradeInviteMessage) =>
       this.exchange.showInvite(m.from, m.name),
     );
@@ -109,6 +124,8 @@ export class SocialUI {
       this.chat.system(m.reason);
     });
     if (this.friends.open) room.send(MESSAGE.friends);
+    // 받은 초대장 수 (친구 창 "초대장 (n)")
+    room.send(MESSAGE.invites);
   }
 
   /** 맵을 떠남 (거래는 서버가 취소함) */
@@ -146,6 +163,15 @@ export class SocialUI {
       menu.append(b);
     };
     item('귓속말', () => this.chat.startWhisper(name));
+    if (host.canKick())
+      item('내 섬에서 내보내기', () => {
+        if (
+          window.confirm(
+            `${name}님을 내 섬에서 내보낼까요? 마을로 돌아가고, 오늘은 다시 올 수 없어요. 보낸 초대장도 사라져요.`,
+          )
+        )
+          this.send(MESSAGE.visitorKick, { sessionId: session });
+      });
     item('친구 추가', () => this.send(MESSAGE.friendAdd, { name }));
     item('거래 신청', () => this.send(MESSAGE.tradeRequest, { target: session }));
     item('차단', () => {

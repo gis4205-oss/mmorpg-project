@@ -128,6 +128,7 @@ import {
 import { idleFrame } from './PreloadScene.ts';
 import { ACT_MS, actKey, ensureOutfit, idle, lookCode, walkKey } from '../art/outfitSprites.ts';
 import { joinMap, type MapConnection, type NetStatus } from '../network.ts';
+import { flyPlane } from '../ui/plane.ts';
 import { logout, showMessage } from '../ui/auth.ts';
 import { FarmView, type FarmTileState } from '../world/farmView.ts';
 import { InventoryUI } from '../ui/inventory.ts';
@@ -767,17 +768,16 @@ export class WorldScene extends Phaser.Scene {
       if (s) audio.play(s);
       if (n.kind === 'social' || n.kind === 'town') this.social.chat.system(n.text);
     });
-    // 친구 농장이면 "OO의 농장"
-    $.listen(
-      'ownerName',
-      () => {
-        const ownerName = (room.state as { ownerName?: string }).ownerName;
-        if (isOwnedMap(this.mapId) && this.owner && ownerName) {
-          this.registry.set('mapLabel', `${ownerName}의 ${this.mapId === 'house' ? '집' : '농장'}`);
-        }
-      },
-      true,
-    );
+    // 친구 농장이면 "OO의 농장", 주인이 접속하지 않았으면 "· 구경만"
+    const ownerLabel = () => {
+      const st = room.state as { ownerName?: string; ownerAway?: boolean };
+      if (isOwnedMap(this.mapId) && this.owner && st.ownerName) {
+        const place = `${st.ownerName}의 ${this.mapId === 'house' ? '집' : '농장'}`;
+        this.registry.set('mapLabel', st.ownerAway ? `${place} · 주인 없음(구경만)` : place);
+      }
+    };
+    $.listen('ownerName', ownerLabel, true);
+    $.listen('ownerAway', ownerLabel, true);
     this.social.attach({
       room,
       bubble: (session, text) => this.showBubble(session, text),
@@ -793,6 +793,15 @@ export class WorldScene extends Phaser.Scene {
       },
       mine: () => ({ slots: this.inv.slots, gold: this.inv.gold, selected: this.inv.selected }),
       dev: (command) => room.send(MESSAGE.dev, { command }),
+      flyTo: (go) => {
+        if (this.leaving) return;
+        // 비행기 연출 뒤 그 섬의 마을 문(비행장) 옆에 내림
+        void flyPlane(go.ownerName).then(() => {
+          if (!this.leaving)
+            this.travel({ map: 'farm', from: 'town', owner: go.owner, island: go.island });
+        });
+      },
+      canKick: () => isOwnedMap(this.mapId) && !this.owner,
     });
     room.onMessage(MESSAGE.inventory, (m: InventoryMessage) => this.inv.setFull(m));
     room.onMessage(MESSAGE.guestbook, (m: GuestbookMessage) => {

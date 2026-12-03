@@ -45,6 +45,7 @@ import {
   type FarmSave,
   type TownProjectsRecord,
   type FriendRecord,
+  type InviteRecord,
   type GoldLogEntry,
   type PositionUpdate,
   type Store,
@@ -564,6 +565,58 @@ export class PrismaStore implements Store {
 
   async deleteHouseGuest(ownerId: string, guestId: string) {
     await this.db.houseGuest.deleteMany({ where: { ownerId, guestId } });
+  }
+
+  async saveInvitation(fromId: string, toId: string, expiresAt: Date) {
+    await this.db.invitation.upsert({
+      where: { fromId_toId: { fromId, toId } },
+      create: { fromId, toId, expiresAt },
+      update: { createdAt: new Date(), expiresAt },
+    });
+  }
+
+  async deleteInvitation(fromId: string, toId: string) {
+    await this.db.invitation.deleteMany({ where: { fromId, toId } });
+  }
+
+  async findInvitation(fromId: string, toId: string, now: Date) {
+    const row = await this.db.invitation.findUnique({
+      where: { fromId_toId: { fromId, toId } },
+      select: { expiresAt: true },
+    });
+    return row && row.expiresAt > now ? row.expiresAt : null;
+  }
+
+  async listInvitations(characterId: string, now: Date) {
+    await this.db.invitation.deleteMany({ where: { expiresAt: { lte: now } } });
+    const pick = { select: { id: true, accountId: true, name: true, island: true } } as const;
+    const [got, sent] = await Promise.all([
+      this.db.invitation.findMany({
+        where: { toId: characterId },
+        include: { from: pick },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.db.invitation.findMany({
+        where: { fromId: characterId },
+        include: { to: pick },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+    const rec = (
+      c: { id: string; accountId: string; name: string; island: string },
+      r: { createdAt: Date; expiresAt: Date },
+    ): InviteRecord => ({
+      characterId: c.id,
+      accountId: c.accountId,
+      name: c.name,
+      island: c.island,
+      sentAt: r.createdAt,
+      expiresAt: r.expiresAt,
+    });
+    return {
+      received: got.map((r) => rec(r.from, r)),
+      sent: sent.map((r) => rec(r.to, r)),
+    };
   }
 
   async listBlocks(ownerId: string) {

@@ -38,43 +38,43 @@ model Account {
 
 /// 계정당 캐릭터 1명 (프로토타입)
 model Character {
-  id             String          @id @default(uuid())
-  accountId      String          @unique
-  account        Account         @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  id             String              @id @default(uuid())
+  accountId      String              @unique
+  account        Account             @relation(fields: [accountId], references: [id], onDelete: Cascade)
   /// 머리 위 이름. 2~12자, 서버 전체에서 하나
-  name           String          @unique
+  name           String              @unique
   /// 외형 프리셋 번호 (0~3)
-  look           Int             @default(0)
+  look           Int                 @default(0)
   /// 마지막 위치 (발 위치, px). 30초마다 + 나갈 때 저장
-  currentMap     String          @default("town")
+  currentMap     String              @default("town")
   x              Float
   y              Float
-  facing         String          @default("down")
+  facing         String              @default("down")
   /// 기력 (최대 150). energyDay보다 게임 날짜가 지나면 다시 150
-  energy         Int             @default(150)
+  energy         Int                 @default(150)
   /// 기력을 마지막으로 채운 게임 날짜 (absoluteDay)
-  energyDay      Int             @default(-1)
+  energyDay      Int                 @default(-1)
   /// 든든한 아침을 마지막으로 먹은 게임 날짜 (shared breakfast.ts, 하루에 한 번)
-  breakfastDay   Int             @default(-1)
+  breakfastDay   Int                 @default(-1)
   /// 물뿌리개에 남은 물 (최대 40)
-  water          Int             @default(40)
+  water          Int                 @default(40)
   /// 골드. 바뀔 때마다 GoldLog에 한 줄 (합계 = 지금 골드)
-  gold           Int             @default(0)
+  gold           Int                 @default(0)
   /// 시작 아이템·골드를 받았는지 (처음 접속할 때 한 번)
-  inventoryReady Boolean         @default(false)
+  inventoryReady Boolean             @default(false)
   /// 숙련도 누적 경험치 (레벨은 packages/shared/src/skills.ts의 표로 계산)
-  farmingXp      Int             @default(0)
-  foragingXp     Int             @default(0)
-  fishingXp      Int             @default(0)
-  cookingXp      Int             @default(0)
+  farmingXp      Int                 @default(0)
+  foragingXp     Int                 @default(0)
+  fishingXp      Int                 @default(0)
+  cookingXp      Int                 @default(0)
   /// 농장 확장 단계 (0 처음, 1·2 확장. 영역은 packages/shared/src/crafting.ts)
-  farmLevel      Int             @default(0)
+  farmLevel      Int                 @default(0)
   /// 가방 칸 수 (24 → 확장권 3장 → 30 → 특수 의뢰 3개 → 36. 규칙은 packages/shared/src/bag.ts)
-  bagSize        Int             @default(24)
+  bagSize        Int                 @default(24)
   /// 지금까지 받은 가방 확장권 수 (숙련도 합계 8·12·16)
-  bagTickets     Int             @default(0)
+  bagTickets     Int                 @default(0)
   /// 끝낸 가방 특수 의뢰 수
-  bagQuestsDone  Int             @default(0)
+  bagQuestsDone  Int                 @default(0)
   /// 지금 특수 의뢰에 낸 개수 { itemId: 개수 }
   bagProgress    Json?
   /// 옷장: 산 옷 id 목록 (packages/shared/src/outfit.ts). 처음 옷은 외형에서 정해져 저장하지 않아도 있음
@@ -84,9 +84,9 @@ model Character {
   /// 집 고치기: { owned: 산 벽지·바닥 id, wall, floor } (packages/shared/src/houseStyle.ts)
   house          Json?
   /// 내 농장 섬 (packages/shared/src/island.ts 시드, classic = 처음 농장 farm.json)
-  island         String          @default("classic")
+  island         String              @default("classic")
   /// 저장 데이터 버전 (packages/shared/src/saveData.ts SAVE_VERSION). 불러올 때 옛 버전·옛 아이템 id를 올림
-  saveVersion    Int             @default(0)
+  saveVersion    Int                 @default(0)
   /// 도감: { found: { 아이템 id: 처음 얻은 시각 ms }, rewarded: 받은 보상 수 } (packages/shared/src/collection.ts)
   collection     Json?
   /// 동물 친구: { 동물 id: { hearts, fedDay } } (packages/shared/src/critters.ts)
@@ -102,25 +102,27 @@ model Character {
   shipping       ShippingItem[]
   goldLogs       GoldLog[]
   /// 내가 친구로 추가한 사람들
-  friends        Friendship[]    @relation("friendOf")
+  friends        Friendship[]        @relation("friendOf")
   /// 나를 친구로 추가한 사람들
-  friendedBy     Friendship[]    @relation("friend")
+  friendedBy     Friendship[]        @relation("friend")
   /// 내 집 방명록 (손님들이 남긴 ♥·한마디)
-  houseGuests    HouseGuest[]    @relation("houseOwner")
+  houseGuests    HouseGuest[]        @relation("houseOwner")
   /// 내가 다른 집에 남긴 방명록
-  guestVisits    HouseGuest[]    @relation("houseGuest")
+  guestVisits    HouseGuest[]        @relation("houseGuest")
   contributions  Contribution[]
   /// 내 농장에 놓은 꾸미기·보관 상자
   decor          FarmDecor[]
   mail           Mail[]
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
   /// 내가 차단한 사람 / 나를 차단한 사람
-  blocks         Block[]         @relation("blockOwner")
-  blockedBy      Block[]         @relation("blockTarget")
+  blocks         Block[]             @relation("blockOwner")
+  blockedBy      Block[]             @relation("blockTarget")
+  invitesSent    Invitation[]        @relation("inviteFrom")
+  invitesGot     Invitation[]        @relation("inviteTo")
   /// 내가 한 신고 / 나에 대한 신고
-  reportsMade    Report[]        @relation("reporter")
-  reportsAgainst Report[]        @relation("reportTarget")
+  reportsMade    Report[]            @relation("reporter")
+  reportsAgainst Report[]            @relation("reportTarget")
   /// 운영자 되돌리기용 스냅샷
   snapshots      CharacterSnapshot[]
 }
@@ -380,6 +382,19 @@ model Block {
 
   @@id([ownerId, blockedId])
   @@index([blockedId])
+}
+
+/// 섬 초대장: 섬 주인(fromId)이 손님(toId)에게. 한 사람에게 한 장 (다시 보내면 시간이 새로), 쓰면 지움 (docs/ISLAND_DESIGN.md 6장)
+model Invitation {
+  fromId    String
+  from      Character @relation("inviteFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  toId      String
+  to        Character @relation("inviteTo", fields: [toId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+
+  @@id([fromId, toId])
+  @@index([toId])
 }
 
 /// 플레이어 신고 (운영자가 /신고목록으로 봄)
