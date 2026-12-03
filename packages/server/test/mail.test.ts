@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
+  GIVE_MIN_XP,
   MAIL_POSTAGE,
   MESSAGE,
   addItem,
@@ -49,7 +50,7 @@ describe('우편함', () => {
     await t.colyseus.shutdown();
   });
 
-  async function user(items: [string, number][], gold: number, at = AT_MAILBOX) {
+  async function user(items: [string, number][], gold: number, at = AT_MAILBOX, skilled = true) {
     const u = await t.makeUser(`ml${++n}`, at);
     let inventory = emptyInventory();
     for (const [id, q] of items) inventory = addItem(inventory, id, q).inventory;
@@ -60,7 +61,8 @@ describe('우편함', () => {
         inventoryReady: true,
         inventory,
         shipping: [],
-        skills: emptySkills(),
+        // 물건·골드를 주려면 숙련도가 조금 있어야 함 (GIVE_MIN_XP)
+        skills: skilled ? { ...emptySkills(), cooking: GIVE_MIN_XP } : emptySkills(),
         gathered: {},
         farmLevel: 0,
         decor: [],
@@ -224,5 +226,23 @@ describe('우편함', () => {
     sm.room.send(MESSAGE.mailSend, { req: `m${++req}`, to: me.character.name, text: '나야' });
     await vi.waitFor(() => expect(last(sm)).toContain('나에게는'));
     await sm.room.leave();
+  });
+
+  it('갓 만든 캐릭터는 물건·골드를 넣을 수 없고 글만 보냄 (부캐 골드 넘기기 막기)', async () => {
+    const main = await user([], 0);
+    const alt = await join(await user([['wild_berry', 5]], 500, AT_MAILBOX, false));
+    const before = mails().length;
+    alt.room.send(MESSAGE.mailSend, {
+      req: `m${++req}`,
+      to: main.character.name,
+      text: '골드',
+      gold: 400,
+    });
+    await vi.waitFor(() => expect(last(alt)).toContain('숙련도 합이'));
+    expect(mails()).toHaveLength(before);
+    // 막힌 편지는 보내기 간격에 세지 않음
+    alt.room.send(MESSAGE.mailSend, { req: `m${++req}`, to: main.character.name, text: '안녕' });
+    await vi.waitFor(() => expect(mails()).toHaveLength(before + 1), { timeout: 3000 });
+    await alt.room.leave();
   });
 });

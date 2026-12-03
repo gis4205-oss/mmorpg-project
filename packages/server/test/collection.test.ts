@@ -3,6 +3,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
+  GIVE_MIN_XP,
   COLLECTIBLES,
   COLLECTION_MILESTONES,
   MESSAGE,
@@ -103,7 +104,7 @@ describe('도감', () => {
         inventoryReady: true,
         inventory: addItem(emptyInventory(), 'rainbow_feather', 1).inventory,
         shipping: [],
-        skills: emptySkills(),
+        skills: { ...emptySkills(), cooking: GIVE_MIN_XP },
         gathered: {},
         farmLevel: 0,
         decor: [],
