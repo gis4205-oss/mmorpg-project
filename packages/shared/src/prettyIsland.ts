@@ -11,6 +11,8 @@ export const STAMP_REWARDS: Readonly<Record<number, number>> = { 10: 500, 25: 15
  * 이보다 적으면 방문 기록·도장이 없음
  */
 export const VISIT_MIN_XP = 100;
+/** 처음 놀러 온 손님이 섬 주인에게 두고 가는 방문 기념품 (주인 우편함으로, 손님 가방에서는 안 빠짐) */
+export const VISIT_GIFT = { itemId: 'wildflower', quantity: 1 } as const;
 
 export interface PrettyIslandRow {
   name: string;
