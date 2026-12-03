@@ -35,6 +35,7 @@ import {
   type GatheredMessage,
   type SkillsMessage,
   type ProjectsMessage,
+  type PrettyIslandsMessage,
   type ClockMessage,
   type InventoryMessage,
   type InventoryUpdateMessage,
@@ -264,6 +265,7 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
     scene.guestbookLabel?.setText(`방명록 ♥${m.likes}`);
   });
   room.onMessage(MESSAGE.projects, (m: ProjectsMessage) => scene.onProjects(m));
+  room.onMessage(MESSAGE.prettyIslands, (m: PrettyIslandsMessage) => scene.board.setPretty(m));
   room.onMessage(MESSAGE.requests, (m: RequestsMessage) => scene.board.setRequests(m));
   room.onMessage(MESSAGE.residentTalk, (m: ResidentTalkMessage) => {
     scene.spawnView.say(m.id, m.text);

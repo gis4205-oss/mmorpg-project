@@ -251,6 +251,8 @@ export const MESSAGE = {
   openIslands: 'openIslands',
   /** C→S: 공개한 섬으로 놀러 가기 (InviteTargetMessage, 섬 주인) → S→C inviteGo */
   islandVisit: 'islandVisit',
+  /** 양방향: C→S 이번 주 예쁜 섬 요청(내용 없음), S→C PrettyIslandsMessage (prettyIsland.ts) */
+  prettyIslands: 'prettyIslands',
 } as const;
 
 /** 고른 칸의 아이템(도구·씨앗)으로 대상 칸에 행동. 다 자란 작물은 무엇을 들고 있든 수확 */

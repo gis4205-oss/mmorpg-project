@@ -570,6 +570,65 @@ export class PrismaStore implements Store {
     await this.db.houseGuest.deleteMany({ where: { ownerId, guestId } });
   }
 
+  async recordIslandVisit(visitorId: string, ownerId: string, week: string) {
+    const created = await this.db.islandStamp.createMany({
+      data: [{ visitorId, ownerId }],
+      skipDuplicates: true,
+    });
+    await this.db.islandWeekVisit.createMany({
+      data: [{ week, ownerId, visitorId }],
+      skipDuplicates: true,
+    });
+    return { first: created.count > 0, stamps: await this.countStamps(visitorId) };
+  }
+
+  countStamps(visitorId: string) {
+    return this.db.islandStamp.count({ where: { visitorId } });
+  }
+
+  async prettyIslands(week: string, limit: number) {
+    const groups = await this.db.islandWeekVisit.groupBy({
+      by: ['ownerId'],
+      where: { week },
+      _count: { visitorId: true },
+    });
+    if (groups.length === 0) return [];
+    const chars = await this.db.character.findMany({
+      where: { id: { in: groups.map((g) => g.ownerId) } },
+      select: { id: true, name: true, islandStars: true },
+    });
+    const byId = new Map(chars.map((c) => [c.id, c]));
+    return groups
+      .flatMap((g) => {
+        const c = byId.get(g.ownerId);
+        return c
+          ? [
+              {
+                characterId: c.id,
+                name: c.name,
+                stars: c.islandStars,
+                visitors: g._count.visitorId,
+              },
+            ]
+          : [];
+      })
+      .sort((a, b) => b.visitors - a.visitors || b.stars - a.stars || a.name.localeCompare(b.name))
+      .slice(0, limit);
+  }
+
+  async findWeeklyIsland(week: string) {
+    const row = await this.db.weeklyIsland.findUnique({ where: { week } });
+    return row ? { ownerId: row.ownerId, visitors: row.visitors } : undefined;
+  }
+
+  async saveWeeklyIsland(week: string, ownerId: string | null, visitors: number) {
+    const r = await this.db.weeklyIsland.createMany({
+      data: [{ week, ownerId, visitors }],
+      skipDuplicates: true,
+    });
+    return r.count > 0;
+  }
+
   async setCharacterIsland(characterId: string, island: string) {
     await this.db.character.update({ where: { id: characterId }, data: { island } });
   }

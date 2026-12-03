@@ -122,6 +122,9 @@ model Character {
   blockedBy      Block[]             @relation("blockTarget")
   invitesSent    Invitation[]        @relation("inviteFrom")
   invitesGot     Invitation[]        @relation("inviteTo")
+  stampsGot      IslandStamp[]       @relation("stampVisitor")
+  stampsGiven    IslandStamp[]       @relation("stampOwner")
+  weekVisits     IslandWeekVisit[]   @relation("weekVisitOwner")
   /// 내가 한 신고 / 나에 대한 신고
   reportsMade    Report[]            @relation("reporter")
   reportsAgainst Report[]            @relation("reportTarget")
@@ -397,6 +400,38 @@ model Invitation {
 
   @@id([fromId, toId])
   @@index([toId])
+}
+
+/// 섬 여행 수첩 도장: 손님(visitorId)이 이 섬(ownerId)에 처음 놀러 간 때 (prettyIsland.ts)
+model IslandStamp {
+  visitorId String
+  visitor   Character @relation("stampVisitor", fields: [visitorId], references: [id], onDelete: Cascade)
+  ownerId   String
+  owner     Character @relation("stampOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+
+  @@id([visitorId, ownerId])
+  @@index([ownerId])
+}
+
+/// 이번 주 예쁜 섬: 주(KST 월요일)마다 이 섬에 구경 온 사람 (한 사람 한 번)
+model IslandWeekVisit {
+  week      String
+  ownerId   String
+  owner     Character @relation("weekVisitOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  visitorId String
+  createdAt DateTime  @default(now())
+
+  @@id([week, ownerId, visitorId])
+  @@index([week])
+}
+
+/// 지난주 예쁜 섬 1등 정산 (한 주에 한 번, 보상 편지)
+model WeeklyIsland {
+  week      String   @id
+  ownerId   String?
+  visitors  Int      @default(0)
+  createdAt DateTime @default(now())
 }
 
 /// 플레이어 신고 (운영자가 /신고목록으로 봄)

@@ -183,6 +183,7 @@ export function createUi(scene: WorldScene) {
     () => scene.room?.send(MESSAGE.requests),
     (slot) =>
       scene.room?.send(MESSAGE.festivalEnter, { req: req(), slot } satisfies FestivalEnterMessage),
+    () => scene.room?.send(MESSAGE.prettyIslands),
   );
   // 물건이 들어오면 머리 위로 "+N 이름" (등급 색). 여러 개면 조금씩 늦게 겹치지 않게
   scene.inv.onGain = (gains) => {

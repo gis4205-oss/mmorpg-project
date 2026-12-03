@@ -17,12 +17,16 @@ import {
   type Skill,
   type ProjectsMessage,
   type ProjectView,
+  type PrettyIslandsMessage,
+  PRETTY_PRIZE,
+  STAMP_REWARDS,
+  starText,
 } from '@mmo/shared';
 import { itemIcon, type InventoryUI } from './inventory.ts';
 import { tabBar } from './tabs.ts';
 import { isTouchDevice } from './touch.ts';
 
-type BoardTab = 'projects' | 'requests' | 'festival';
+type BoardTab = 'projects' | 'requests' | 'festival' | 'pretty';
 import './board.css';
 import { registerPanel } from './panelStack.ts';
 
@@ -31,6 +35,7 @@ export class BoardPanel {
   private data: ProjectsMessage | null = null;
   private requests: RequestsMessage | null = null;
   private festival: FestivalMessage | null = null;
+  private pretty: PrettyIslandsMessage | null = null;
   private tab: BoardTab = 'requests';
   open = false;
 
@@ -42,6 +47,8 @@ export class BoardPanel {
     private reloadRequests: () => void = () => {},
     /** 축제 출품 (가방 칸) */
     private enterFestival: (slot: number) => void = () => {},
+    /** 이번 주 예쁜 섬 요청 */
+    private loadPretty: () => void = () => {},
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel board-panel';
@@ -73,6 +80,11 @@ export class BoardPanel {
 
   set(data: ProjectsMessage) {
     this.data = data;
+    if (this.open) this.render();
+  }
+
+  setPretty(data: PrettyIslandsMessage) {
+    this.pretty = data;
     if (this.open) this.render();
   }
 
@@ -124,15 +136,18 @@ export class BoardPanel {
           ...(this.festival?.festival ? [{ id: 'festival' as BoardTab, label: '✿ 축제' }] : []),
           { id: 'requests', label: left ? `오늘의 부탁 (${left})` : '오늘의 부탁' },
           { id: 'projects', label: '마을 의뢰' },
+          { id: 'pretty', label: '예쁜 섬' },
         ],
         this.tab,
         (id) => {
           this.tab = id;
           this.render();
+          if (id === 'pretty') this.loadPretty();
         },
       ),
     );
     if (this.tab === 'requests') return this.renderRequests();
+    if (this.tab === 'pretty') return this.renderPretty();
     if (this.tab === 'festival') return this.renderFestival();
 
     const d = this.data;
@@ -180,6 +195,39 @@ export class BoardPanel {
   }
 
   /** 축제: 주제·남은 시간, 내 출품, 순위 10위, 가방에서 낼 수 있는 것 (점수 = 판매가) */
+  /** 이번 주 예쁜 섬: 구경 온 사람이 많은 섬 순위, 지난주 1등, 내 여행 수첩 도장 */
+  private renderPretty() {
+    const r = this.root;
+    const p = this.pretty;
+    if (!p) return r.append(note('불러오는 중…'));
+    r.append(
+      note(
+        `이번 주(${p.week} 월요일부터) 구경 온 사람이 많은 섬이에요. 친구 창 "섬 구경"에서 내 섬을 공개하거나 초대장을 보내 보세요. 지난주 1등에게는 월요일에 ${PRETTY_PRIZE.toLocaleString()}G 편지가 가요.`,
+      ),
+    );
+    r.append(section('이번 주 예쁜 섬'));
+    if (!p.top.length) r.append(note('아직 이번 주에 구경 온 사람이 없어요.'));
+    else {
+      const ol = document.createElement('ol');
+      ol.className = 'board-ranking';
+      for (const e of p.top) {
+        const li = document.createElement('li');
+        li.textContent = `${e.name}의 섬 ${starText(Math.max(1, e.stars))} — 구경 온 사람 ${e.visitors}명`;
+        ol.append(li);
+      }
+      r.append(ol);
+    }
+    if (p.last)
+      r.append(note(`지난주 1등: ${p.last.name}의 섬 (구경 온 사람 ${p.last.visitors}명)`));
+    r.append(section('내 섬 여행 수첩'));
+    const goals = Object.entries(STAMP_REWARDS)
+      .map(([n, g]) => `${n}곳 ${g.toLocaleString()}G`)
+      .join(' · ');
+    r.append(
+      note(`다른 섬에 처음 놀러 갈 때마다 도장 하나. 지금 ${p.stamps}곳 (모으면: ${goals})`),
+    );
+  }
+
   private renderFestival() {
     const r = this.root;
     const m = this.festival;
