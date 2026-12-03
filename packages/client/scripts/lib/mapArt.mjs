@@ -95,12 +95,12 @@ function sparkle(big) {
 
 // ── 겨울: 눈·얼음 (지붕·처마·나무 위, 풀밭, 물 칸을 덮음) ──
 // 눈은 흰색 3단계: 기본·그늘(푸른 기)·빛. 얼음은 연한 하늘색 + 흰 금·반짝임
-const SNOW = '#f4f8fc';
-const SNOW_SHADE = '#cfdbe8';
-const SNOW_LIGHT = '#ffffff';
-const ICE = '#bfe0ee';
-const ICE_DARK = '#9fcbe0';
-const ICE_LIGHT = '#e4f4fa';
+const SNOW = C.snow;
+const SNOW_SHADE = C.snowShade;
+const SNOW_LIGHT = C.snowLight;
+const ICE = C.ice;
+const ICE_DARK = C.iceDark;
+const ICE_LIGHT = C.iceLight;
 
 /** 지붕 칸 위쪽을 덮은 눈 (아래 가장자리는 물결 모양, 그 아래는 투명) */
 function snowRoof() {
@@ -134,7 +134,7 @@ function snowEave() {
     [9, 1],
     [13, 2],
   ]) {
-    for (let i = 0; i < len; i++) p.set(x, 11 + i, i === len - 1 ? '#d8f0f8cc' : ICE_LIGHT);
+    for (let i = 0; i < len; i++) p.set(x, 11 + i, i === len - 1 ? C.meltDrop : ICE_LIGHT);
   }
   return p;
 }
