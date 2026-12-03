@@ -7,6 +7,7 @@ import {
   stampRewards,
   tileCenter,
   VISIT_MIN_XP,
+  VISIT_GIFT,
   weekKey,
   weekStart,
   type PrettyIslandsMessage,
@@ -105,6 +106,12 @@ describe('예쁜 섬 (서버)', () => {
     await new Promise((r) => setTimeout(r, 300));
     expect(again.notices.some((x) => x.includes('섬 여행 수첩'))).toBe(false);
     await again.room.leave();
+    // 처음 온 손님의 방문 기념품: 주인 우편함에 들꽃 한 송이 (두 번째 방문은 없음)
+    const gifts = (await t.store.listMail(owner.character.id)).filter(
+      (m) => m.itemId === VISIT_GIFT.itemId,
+    );
+    expect(gifts).toHaveLength(1);
+    expect(gifts[0]!.fromName).toBe(guest.character.name);
     const g = await join(guest, 'town');
     g.room.send(MESSAGE.prettyIslands);
     await vi.waitFor(() => expect(g.pretty()?.stamps).toBe(1));

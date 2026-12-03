@@ -6,6 +6,11 @@ import {
   PRETTY_TOP,
   stampRewards,
   VISIT_MIN_XP,
+  VISIT_GIFT,
+  MAIL_INBOX_MAX,
+  itemById,
+  type MailboxMessage,
+  type NoticeMessage,
   weekKey,
   type PrettyIslandsMessage,
 } from '@mmo/shared';
@@ -90,8 +95,36 @@ export async function recordIslandVisit(room: RoomCore, sim: Sim) {
       `✦ 섬 여행 수첩에 ${room.state.ownerName}의 섬 도장! (${r.stamps}곳째)${gold ? ` 보상 ${gold.toLocaleString('ko-KR')}G` : ''}`,
       'town',
     );
+    await leaveVisitGift(room, sim, room.ownerCharacterId);
   } catch (err) {
     console.error('[pretty] 방문 기록 실패', err);
+  }
+}
+
+/** 처음 놀러 온 섬: 섬 주인 우편함에 방문 기념품 (들꽃 한 송이, 우편함이 가득 차면 그만) */
+async function leaveVisitGift(room: RoomCore, sim: Sim, ownerId: string) {
+  const { store, social } = room.ctx;
+  const inbox = await store.countMail(ownerId);
+  if (inbox.total >= MAIL_INBOX_MAX) return;
+  await store.sendSystemMail({
+    toCharacterId: ownerId,
+    fromCharacterId: 'system',
+    fromName: sim.name,
+    text: `${sim.name}님이 처음 놀러 와서 방문 기념품을 두고 갔어요.`,
+    itemId: VISIT_GIFT.itemId,
+    quantity: VISIT_GIFT.quantity,
+    gold: 0,
+  });
+  const name = itemById(VISIT_GIFT.itemId)?.name ?? VISIT_GIFT.itemId;
+  notice(room, sim.client, `섬 주인에게 방문 기념품(${name})을 두고 왔어요.`, 'social');
+  const on = social.online(ownerId);
+  if (on) {
+    on.send(MESSAGE.notice, {
+      text: `${sim.name}님이 내 섬에 처음 놀러 와서 ${name}을(를) 두고 갔어요 (우편함).`,
+      kind: 'social',
+    } satisfies NoticeMessage);
+    const { unread } = await store.countMail(ownerId);
+    on.send(MESSAGE.mailbox, { unread } satisfies MailboxMessage);
   }
 }
 
