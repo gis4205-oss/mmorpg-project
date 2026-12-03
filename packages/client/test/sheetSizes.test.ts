@@ -51,6 +51,7 @@ describe('그림판 크기', () => {
       ...Object.values(FRUIT_TREES).flatMap((t) => [
         t!.grownFrame,
         ...(t!.blossomFrame !== undefined ? [t!.blossomFrame] : []),
+        ...(t!.snowFrame !== undefined ? [t!.snowFrame] : []),
       ]),
       // worldUi·worldOverlays가 직접 쓰는 번호
       ...[

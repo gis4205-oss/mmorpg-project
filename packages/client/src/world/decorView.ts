@@ -175,15 +175,23 @@ export class DecorView {
     const cx = (x + 0.5) * TILE_SIZE;
     const ground = (y + 1) * TILE_SIZE;
     const crown = ground - 24;
-    // 잎 몇 장
-    for (let i = 0; i < 5; i++) {
+    // 잎 몇 장 (봄 꽃나무는 꽃잎, 겨울 눈 나무는 눈송이)
+    const season = seasonOfDay(this.day);
+    const tree = FRUIT_TREES[it.rec.kind];
+    const bits =
+      season === 'winter' && tree?.snowFrame !== undefined
+        ? { color: 0xf4f8ff, n: 9 }
+        : season === 'spring' && tree?.blossomFrame !== undefined
+          ? { color: 0xffd6e0, n: 7 }
+          : { color: 0x6fbf4a, n: 5 };
+    for (let i = 0; i < bits.n; i++) {
       const leaf = scene.add
         .rectangle(
           cx + Phaser.Math.Between(-7, 7),
           crown + Phaser.Math.Between(-4, 4),
           2,
           2,
-          0x6fbf4a,
+          bits.color,
         )
         .setDepth(ground + 2);
       scene.tweens.add({
