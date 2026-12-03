@@ -40,7 +40,7 @@ export function syncGoldenWarp(room: RoomCore) {
   const w = room.ctx.golden.warp(room.owner, Date.now());
   if (w && w.x < 0) {
     const spot = pickWarpSpot(room, room.ctx.rand);
-    if (spot) Object.assign(w, spot);
+    if (spot) room.ctx.golden.placeWarp(room.owner, spot.x, spot.y);
   }
   const value = w && w.x >= 0 ? `${w.x},${w.y},${w.until}` : '';
   if (room.state.goldenWarp !== value) room.state.goldenWarp = value;

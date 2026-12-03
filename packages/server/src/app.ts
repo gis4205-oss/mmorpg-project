@@ -21,6 +21,7 @@ import express from 'express';
 import { fileURLToPath } from 'node:url';
 import { IslandVisits, OpenIslands } from './visits.ts';
 import { GoldenBoard } from './golden.ts';
+import { IslandState } from './islandState.ts';
 import { WorldClock } from './worldClock.ts';
 import {
   FeedbackLimiter,
@@ -84,6 +85,10 @@ export function createGameServer(options: AppOptions) {
   const adminHub = new AdminHub();
   const schedule = new ScheduleBoard(options.store, social, adminHub);
   const golden = new GoldenBoard();
+  const visits = new IslandVisits();
+  const openIslands = new OpenIslands();
+  /** 섬 상태를 서버 상태에 저장·불러오기 (서버가 켜질 때 restore) */
+  const islandState = new IslandState(options.store, golden, visits, openIslands);
   const adminService = new AdminService({
     golden,
     store: options.store,
@@ -115,8 +120,8 @@ export function createGameServer(options: AppOptions) {
     feedback: new FeedbackLimiter(),
     mail: new MailLimiter(),
     guestNote: new GuestNoteLimiter(),
-    visits: new IslandVisits(),
-    openIslands: new OpenIslands(),
+    visits,
+    openIslands,
     golden,
     mailClaims: new Set<number>(),
     version: options.version ?? 'dev',
@@ -174,5 +179,6 @@ export function createGameServer(options: AppOptions) {
     adminHub,
     adminService,
     golden,
+    islandState,
   };
 }

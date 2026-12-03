@@ -26,7 +26,7 @@ if (!dbOk) {
   store = new MemoryStore();
 }
 
-const { server, sessions, clock, events, festival, schedule } = createGameServer({
+const { server, sessions, clock, events, festival, schedule, islandState } = createGameServer({
   worldEpochMs: config.worldEpochMs,
   dbStatus: () => (dbOk ? 'ok' : 'unavailable'),
   store: store!,
@@ -49,6 +49,13 @@ if (config.devCommands) console.log('[dev] dev commands enabled (/time, /day, /s
 if (config.simulateLatencyMs > 0) {
   server.simulateLatency(config.simulateLatencyMs);
   console.log(`[dev] simulating ${config.simulateLatencyMs}ms latency`);
+}
+
+// 황금섬·초대장 출입증·내보낸 손님·섬 구경 공개 (배포해도 이어서)
+try {
+  await islandState.restore();
+} catch (err) {
+  console.error('[island] 저장된 섬 상태를 불러오지 못함', err);
 }
 
 // 운영자가 바꿔 둔 게임 시계 (DB에 저장돼 있으면 이어서)

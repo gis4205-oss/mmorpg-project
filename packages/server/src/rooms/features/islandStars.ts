@@ -34,8 +34,7 @@ export function syncIslandStars(room: RoomCore) {
   }
   void queueEconomySave(room, owner, logs);
   if (logs.length) sendUpdate(room, owner, { gold: true });
-  const open = room.ctx.openIslands.get(owner.accountId);
-  if (open) open.stars = r.stars;
+  room.ctx.openIslands.update(owner.accountId, { stars: r.stars });
   // 별 1개(처음)는 조용히 기록만
   const gold = rewards.reduce((a, w) => a + w.gold, 0);
   if (gold > 0)
