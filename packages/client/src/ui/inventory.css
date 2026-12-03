@@ -190,6 +190,15 @@ body.reduce-motion .inv-slot.gain {
   line-height: 1.45;
 }
 
+.item-tip {
+  position: fixed;
+  z-index: 30;
+  width: min(300px, calc(100vw - 16px));
+  margin: 0;
+  pointer-events: none;
+  box-shadow: 0 4px 0 #0006;
+}
+
 .inv-info-head {
   display: flex;
   align-items: center;
