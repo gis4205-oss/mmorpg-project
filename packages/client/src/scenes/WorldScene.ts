@@ -22,7 +22,7 @@ import {
   type ChestLabelMessage,
   type DecorPushMessage,
   canTurn,
-  decorLayerAt,
+  decorOf,
   decorDistance,
   decorFoot,
   decorTiles,
@@ -52,7 +52,11 @@ import {
   gatherKind,
   isWeekend,
   encodeInput,
-  groundAt,
+  groundOf,
+  islandLayout,
+  islandInfo,
+  CLASSIC_ISLAND,
+  type TiledMap,
   inToolRange,
   itemById,
   mapInfo,
@@ -290,6 +294,12 @@ export class WorldScene extends Phaser.Scene {
   private feedback!: FeedbackUI;
   /** 지금 들어와 있는 농장의 주인 (없으면 내 농장 또는 마을) */
   private owner: string | undefined;
+  /** 이 장면을 연 값 (섬이 다르면 같은 값 + 섬으로 다시 염) */
+  private lastData: WorldData = { map: 'town' };
+  /** farm: 그리고 있는 섬 시드 */
+  private island: string | undefined;
+  /** 이 장면의 지도 (농장은 주인의 섬) */
+  private mapData!: TiledMap;
   /** 머리 위 말풍선·이모트 (sessionId → 그림, 사라질 시각) */
   private bubbles = new Map<
     string,
@@ -310,8 +320,18 @@ export class WorldScene extends Phaser.Scene {
 
   create(data: WorldData) {
     this.mapId = data.map;
+    this.lastData = data;
     const generation = ++this.generation;
-    this.info = mapInfo(data.map);
+    // 농장 = 주인의 섬: 넘겨받은 시드 → 내 농장이면 로그인 때 받은 내 섬 → 모르면 classic (룸이 알려 주면 다시 그림)
+    const session = this.registry.get('session') as SessionInfo | undefined;
+    const mine = !data.owner || data.owner === session?.accountId;
+    this.island =
+      data.map === 'farm'
+        ? (data.island ?? (mine ? session?.character?.island : undefined) ?? CLASSIC_ISLAND)
+        : undefined;
+    const layout = this.island ? islandLayout(this.island) : null;
+    this.mapData = layout?.map ?? MAP_DATA[data.map];
+    this.info = layout ? islandInfo(layout.seed) : mapInfo(data.map);
     this.grid = this.info.grid;
     this.ready = false;
     this.leaving = false;
@@ -328,7 +348,14 @@ export class WorldScene extends Phaser.Scene {
         ? data.owner
         : undefined;
 
-    const map = this.make.tilemap({ key: data.map });
+    // 섬 지도는 미리 받지 않으니 처음 들어갈 때 캐시에 넣음 (classic은 PreloadScene의 'farm')
+    const mapKey = layout && layout.seed !== CLASSIC_ISLAND ? `farm:${layout.seed}` : data.map;
+    if (!this.cache.tilemap.exists(mapKey))
+      this.cache.tilemap.add(mapKey, {
+        format: Phaser.Tilemaps.Formats.TILED_JSON,
+        data: this.mapData,
+      });
+    const map = this.make.tilemap({ key: mapKey });
     // 타일 그림은 tilesheet 하나만 읽음 (같은 그림을 두 번 올리지 않게)
     const tiles = map.addTilesetImage('tiles', 'tilesheet');
     if (!tiles) throw new Error('tiles 타일셋을 찾을 수 없음');
@@ -338,19 +365,13 @@ export class WorldScene extends Phaser.Scene {
     }
     const groundLayer = map.createLayer('ground', tiles)?.setDepth(-3);
     // 풀 가장자리·물가·그림자·물 반짝임 (바닥 위, 장식 아래)
-    const sparkles = drawDressing(this, MAP_DATA[data.map], TILE_SIZE);
+    const sparkles = drawDressing(this, this.mapData, TILE_SIZE);
     // 눈 오는 날: 지붕·나무·땅의 눈과 얼어붙은 연못 (집 안·동굴은 없음)
     this.winterView =
       data.map === 'house' || data.map === 'cave'
         ? null
-        : new WinterView(
-            this,
-            MAP_DATA[data.map],
-            TILE_SIZE,
-            FREEZING_MAPS.includes(data.map),
-            sparkles,
-          );
-    this.staticLights = mapLights(MAP_DATA[data.map], TILE_SIZE);
+        : new WinterView(this, this.mapData, TILE_SIZE, FREEZING_MAPS.includes(data.map), sparkles);
+    this.staticLights = mapLights(this.mapData, TILE_SIZE);
     // 반짝이는 희귀 채집물·큰 나무 (서버 상태로 그림)
     this.spawnView = new SpawnView(this, data.map);
     const decorLayer = map.createLayer('decor', tiles);
@@ -703,6 +724,17 @@ export class WorldScene extends Phaser.Scene {
     };
     $.listen('day', onWorld, true);
     $.listen('weather', onWorld, true);
+    // 농장: 룸이 알려 준 섬이 그린 섬과 다르면 그 섬으로 다시 (시드를 모르고 들어온 친구 농장 등)
+    if (this.mapId === 'farm')
+      $.listen(
+        'island',
+        () => {
+          const seed = (room.state as { island?: string }).island;
+          if (!seed || seed === this.island || this.leaving) return;
+          this.travel({ ...this.lastData, island: seed });
+        },
+        true,
+      );
     // 집 안: 주인이 고른 벽지·바닥 (잡화점에서 바꾸면 바로)
     if (this.houseLayers.length) {
       $.listen('wall', () => this.paintHouse(), true);
@@ -752,7 +784,12 @@ export class WorldScene extends Phaser.Scene {
       emote: (session, id) => this.showEmote(session, id),
       visitFarm: (friend, map) => {
         if (this.leaving) return;
-        this.travel({ map, from: 'town', owner: friend.accountId });
+        this.travel({
+          map,
+          from: 'town',
+          owner: friend.accountId,
+          ...(friend.island ? { island: friend.island } : {}),
+        });
       },
       mine: () => ({ slots: this.inv.slots, gold: this.inv.gold, selected: this.inv.selected }),
       dev: (command) => room.send(MESSAGE.dev, { command }),
@@ -1146,9 +1183,10 @@ export class WorldScene extends Phaser.Scene {
     // 농장 확장 땅: 흙 그림 (단계가 오르면 보임)
     this.expansion = [];
     if (this.mapId === 'farm') {
-      for (const e of FARM_EXPANSIONS) {
+      const areas = islandLayout(this.island).expansions;
+      for (const area of areas) {
         const imgs: Phaser.GameObjects.Image[] = [];
-        const [ax, ay, aw, ah] = e.area;
+        const [ax, ay, aw, ah] = area;
         for (let y = ay; y < ay + ah; y++)
           for (let x = ax; x < ax + aw; x++) {
             const c = tileCenter({ tileX: x, tileY: y });
@@ -1479,7 +1517,7 @@ export class WorldScene extends Phaser.Scene {
     }
     const water =
       (held?.tool === 'water' || !!held?.rod) &&
-      groundAt(this.mapId, front.x, front.y) === TILE_GID.WATER;
+      groundOf(this.mapData, front.x, front.y) === TILE_GID.WATER;
     return water ? front : this.myTile();
   }
 
@@ -1489,7 +1527,7 @@ export class WorldScene extends Phaser.Scene {
     const front = this.facingTile();
     const fishingSpot =
       !!itemById(this.inv.selectedItem()?.itemId)?.rod &&
-      groundAt(this.mapId, front.x, front.y) === TILE_GID.WATER;
+      groundOf(this.mapData, front.x, front.y) === TILE_GID.WATER;
     const show =
       (this.mapId === 'farm' || this.houseTarget() || !!node || fishingSpot) &&
       this.ready &&
@@ -1506,7 +1544,7 @@ export class WorldScene extends Phaser.Scene {
       !!kind &&
       (this.decorView.occupied(tiles, isUnderlay(kind)) ||
         (isWallDecor(kind)
-          ? tiles.some(([x, y]) => decorLayerAt(this.mapId, x, y) !== TILE_GID.IN_WALL)
+          ? tiles.some(([x, y]) => decorOf(this.mapData, x, y) !== TILE_GID.IN_WALL)
           : tiles.some(([x, y]) => tileBlocked(this.info.grid, x, y))));
     this.target
       .setSize(w * TILE_SIZE, h * TILE_SIZE)
@@ -1522,7 +1560,7 @@ export class WorldScene extends Phaser.Scene {
   private cast() {
     if (!this.room || this.leaving) return;
     const front = this.facingTile();
-    if (groundAt(this.mapId, front.x, front.y) !== TILE_GID.WATER) {
+    if (groundOf(this.mapData, front.x, front.y) !== TILE_GID.WATER) {
       this.game.events.emit('notice', {
         text: '물을 바라보고 던지세요.',
         kind: 'error',

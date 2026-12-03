@@ -23,7 +23,7 @@ import {
   decorTiles,
   isUnderlay,
   isWallDecor,
-  decorLayerAt,
+  decorOf,
   TOOL_RANGE,
   decorMapOf,
   isDecorKind,
@@ -42,7 +42,7 @@ import {
   TILE_SIZE,
   TOOL_COOLDOWN_MS,
   addItem,
-  groundAt,
+  groundOf,
   isSlotIndex,
   itemById,
   removeAt,
@@ -162,7 +162,7 @@ export function placeDecor(
     ? // 벽에 거는 것: 벽지 칸에만 (벽은 원래 막힌 칸이라 다른 검사는 없음)
       placeProblem({
         ...wrong,
-        notWall: tiles.some(([tx, ty]) => decorLayerAt(room.mapId, tx, ty) !== TILE_GID.IN_WALL),
+        notWall: tiles.some(([tx, ty]) => decorOf(room.mapData, tx, ty) !== TILE_GID.IN_WALL),
         mapBlocked: false,
         water: false,
         reserved: false,
@@ -174,7 +174,7 @@ export function placeDecor(
     : placeProblem({
         ...wrong,
         mapBlocked: tiles.some(([tx, ty]) => tileBlocked(room.info.grid, tx, ty)),
-        water: tiles.some(([tx, ty]) => groundAt(room.mapId, tx, ty) === TILE_GID.WATER),
+        water: tiles.some(([tx, ty]) => groundOf(room.mapData, tx, ty) === TILE_GID.WATER),
         reserved: tiles.some(([tx, ty]) => reservedTiles(room.mapId).has(tileKey(tx, ty))),
         tilled: tiles.some(([tx, ty]) => room.farm.has(tileKey(tx, ty))),
         occupied,
@@ -248,7 +248,7 @@ export function moveProblem(room: RoomCore, d: DecorRecord, next: DecorRecord): 
   const under = isUnderlay(d.kind);
   return placeProblem({
     mapBlocked: added.some(([tx, ty]) => tileBlocked(room.info.grid, tx, ty)),
-    water: added.some(([tx, ty]) => groundAt(room.mapId, tx, ty) === TILE_GID.WATER),
+    water: added.some(([tx, ty]) => groundOf(room.mapData, tx, ty) === TILE_GID.WATER),
     reserved: added.some(([tx, ty]) => reservedTiles(room.mapId).has(tileKey(tx, ty))),
     // 농장: 갈아 둔 땅·작물·스프링클러 칸으로는 못 밂
     tilled: added.some(([tx, ty]) => room.farm.has(tileKey(tx, ty))),

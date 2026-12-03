@@ -485,7 +485,7 @@ export class PrismaStore implements Store {
   }
 
   async listFriends(characterId: string): Promise<FriendRecord[]> {
-    const pick = { select: { id: true, accountId: true, name: true } } as const;
+    const pick = { select: { id: true, accountId: true, name: true, island: true } } as const;
     const [mine, theirs] = await Promise.all([
       this.db.friendship.findMany({ where: { characterId }, select: { friend: pick } }),
       this.db.friendship.findMany({
@@ -494,7 +494,7 @@ export class PrismaStore implements Store {
       }),
     ]);
     const byId = new Map<string, FriendRecord>();
-    const row = (c: { id: string; accountId: string; name: string }) =>
+    const row = (c: { id: string; accountId: string; name: string; island: string }) =>
       byId.get(c.id) ??
       byId
         .set(c.id, {
@@ -503,6 +503,7 @@ export class PrismaStore implements Store {
           name: c.name,
           added: false,
           addedMe: false,
+          island: c.island,
         })
         .get(c.id)!;
     for (const { friend } of mine) row(friend).added = true;

@@ -56,7 +56,13 @@ import {
   isChatChannel,
   isWeekend,
   isNear,
-  groundAt,
+  groundOf,
+  MAP_DATA,
+  islandLayout,
+  islandInfo,
+  CLASSIC_EXPANSIONS,
+  type Rect,
+  type TiledMap,
   inToolRange,
   isRipe,
   isSlotIndex,
@@ -235,6 +241,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     /** 게임 시계 (this.clock은 Colyseus 타이머) */
     readonly worldClock = clock;
     info: MapInfo = mapInfo(mapId);
+    /** 이 룸의 지도 (농장은 주인의 섬, island.ts) */
+    mapData: TiledMap = MAP_DATA[mapId];
+    /** 농장 1·2차 확장 구역 (섬마다 다름) */
+    expansionAreas: readonly Rect[] = CLASSIC_EXPANSIONS;
     sims = new Map<string, Sim>();
     // 농장
     owner: string | null = null;
@@ -848,6 +858,14 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const ownerChar = await ctx.store.findCharacterByAccount(owner);
       this.state.ownerName = ownerChar?.name ?? '';
       this.ownerCharacterId = ownerChar?.id ?? null;
+      // 농장 = 주인의 섬 (충돌·물·땅·확장 구역 모두 이 지도로)
+      if (mapId === 'farm') {
+        const layout = islandLayout(ownerChar?.island);
+        this.mapData = layout.map;
+        this.info = islandInfo(layout.seed);
+        this.expansionAreas = layout.expansions;
+        this.state.island = layout.seed;
+      }
       if (ownerChar) {
         const eco = await ctx.store.loadEconomy(ownerChar.id);
         this.state.farmLevel = eco.farmLevel;
@@ -1028,14 +1046,15 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         return fail('가방이 가득 찼어요. 자리를 비우고 거두세요.');
       }
 
-      const ground = groundAt(mapId, x, y);
+      const ground = groundOf(this.mapData, x, y);
       const result = useToolOn({
         tool,
         x,
         y,
         cropId: item?.kind === 'seed' ? item.crop : undefined,
         tile: current,
-        tillable: ground === TILE_GID.SOIL || inExpansion(x, y, this.state.farmLevel),
+        tillable:
+          ground === TILE_GID.SOIL || inExpansion(x, y, this.state.farmLevel, this.expansionAreas),
         waterSource: ground === TILE_GID.WATER,
         frozen: isFrozenWater(mapId, this.state.weather as Weather),
         today: this.state.day,

@@ -22,7 +22,7 @@ import {
   simulateCatch,
   skillGauge,
   validToggles,
-  groundAt,
+  groundOf,
   inToolRange,
   isSlotIndex,
   itemById,
@@ -69,7 +69,7 @@ export function handleFishCast(room: RoomCore, client: Client, msg: unknown) {
   sim.lastToolAt = now;
   const px = Math.floor(player.x / TILE_SIZE);
   const py = Math.floor(player.y / TILE_SIZE);
-  if (!inToolRange(px, py, m.x!, m.y!) || groundAt(room.mapId, m.x!, m.y!) !== TILE_GID.WATER)
+  if (!inToolRange(px, py, m.x!, m.y!) || groundOf(room.mapData, m.x!, m.y!) !== TILE_GID.WATER)
     return notice(room, client, '물을 바라보고 던지세요.', 'error');
   if (player.energy < CAST_ENERGY)
     return notice(room, client, '기력이 없어요. 음식을 먹거나 내일 아침이면 회복돼요.', 'error');

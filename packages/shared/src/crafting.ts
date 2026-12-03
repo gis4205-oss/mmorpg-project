@@ -198,14 +198,23 @@ export const FARM_EXPANSIONS: readonly FarmExpansion[] = [
 ];
 
 /** 이 칸이 확장으로 갈 수 있게 된 땅인지 */
-export function inExpansion(x: number, y: number, farmLevel: number): boolean {
+export function inExpansion(
+  x: number,
+  y: number,
+  farmLevel: number,
+  /** 섬마다 다른 확장 구역 (island.ts islandLayout().expansions). 없으면 지금 농장(classic) */
+  areas: readonly (readonly [number, number, number, number])[] = FARM_EXPANSIONS.map(
+    (e) => e.area,
+  ),
+): boolean {
   return FARM_EXPANSIONS.some(
-    (e) =>
+    (e, i) =>
       e.level <= farmLevel &&
-      x >= e.area[0] &&
-      y >= e.area[1] &&
-      x < e.area[0] + e.area[2] &&
-      y < e.area[1] + e.area[3],
+      !!areas[i] &&
+      x >= areas[i][0] &&
+      y >= areas[i][1] &&
+      x < areas[i][0] + areas[i][2] &&
+      y < areas[i][1] + areas[i][3],
   );
 }
 

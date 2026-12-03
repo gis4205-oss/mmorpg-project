@@ -555,6 +555,8 @@ export interface FriendInfo {
   added: boolean;
   /** 상대가 나를 친구로 추가했음 → 상대 농장에 놀러 갈 수 있음 */
   addedMe: boolean;
+  /** 상대 농장 섬 시드 (island.ts, 놀러 갈 때 지도를 미리 그림) */
+  island?: string;
 }
 
 export interface FriendsMessage {

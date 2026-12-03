@@ -13,6 +13,8 @@ export interface WorldData {
   facing?: Facing;
   /** farm: 주인 계정 id (없으면 내 농장). 친구 농장 방문 때 */
   owner?: string;
+  /** farm: 그 농장의 섬 시드 (island.ts). 모르면 들어간 뒤 룸이 알려 준 섬으로 다시 그림 */
+  island?: string;
 }
 
 /** 서버가 보내는 플레이어 상태 (packages/server/src/rooms/MapRoom.ts의 Player) */
@@ -96,7 +98,7 @@ export interface StateCallbacks {
     cb: () => void,
   ): () => void;
   listen(
-    prop: 'day' | 'weather' | 'ownerName' | 'wall' | 'floor',
+    prop: 'day' | 'weather' | 'ownerName' | 'wall' | 'floor' | 'island',
     cb: () => void,
     immediate?: boolean,
   ): () => void;

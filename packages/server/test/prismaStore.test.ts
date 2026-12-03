@@ -181,7 +181,14 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
     await store.addFriend(a.ch.id, b.ch.id);
     await store.addFriend(a.ch.id, b.ch.id); // 두 번 해도 하나
     expect(await store.listFriends(a.ch.id)).toEqual([
-      { characterId: b.ch.id, accountId: b.acc.id, name: b.ch.name, added: true, addedMe: false },
+      {
+        characterId: b.ch.id,
+        accountId: b.acc.id,
+        name: b.ch.name,
+        added: true,
+        addedMe: false,
+        island: 'classic',
+      },
     ]);
     // b의 목록에도 a가 보임 (나를 추가한 사람)
     expect(await store.listFriends(b.ch.id)).toMatchObject([
