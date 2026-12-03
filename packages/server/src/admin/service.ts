@@ -40,6 +40,10 @@ import {
   emptyBond,
   requestDay,
   TOWN_PROJECTS,
+  CLASSIC_ISLAND,
+  ISLAND_MOODS,
+  islandCodes,
+  islandLayout,
 } from '@mmo/shared';
 import type { AdminActionEntry, CharacterSummary, Economy, Store } from '../store.ts';
 import { DuplicateError } from '../store.ts';
@@ -206,8 +210,23 @@ export class AdminService {
     const logs = await this.deps.store.goldLogsPage(c.characterId, undefined, 15);
     const mail = await this.deps.store.countMail(c.characterId);
     const projects = await this.deps.store.loadTownProjects();
+    // 섬: 시드·이름·성격·미리보기(칸 글자)·별점·황금 워프
+    const ch = await this.deps.store.findCharacterByAccount(c.accountId);
+    const layout = islandLayout(ch?.island);
+    const now = Date.now();
+    const island = {
+      seed: layout.seed,
+      name: layout.name,
+      mood: layout.seed === CLASSIC_ISLAND ? '처음 농장' : ISLAND_MOODS[layout.mood].desc,
+      width: layout.map.width,
+      codes: islandCodes(layout.map),
+      stars: eco?.islandStars ?? 0,
+      warpUntil: this.deps.golden.warp(c.accountId, now)?.until ?? null,
+      goldenUntil: this.deps.golden.visitUntil(c.accountId, now),
+    };
     return {
       ...c,
+      island,
       online: !!live,
       where: info?.where ?? (isMapId(c.currentMap) ? MAP_NAMES[c.currentMap] : c.currentMap),
       x: info?.x ?? c.x,

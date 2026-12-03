@@ -946,10 +946,75 @@ function characterDetail(d, reload) {
     card.append(el('div', { class: 'table-wrap' }, table), more);
   }
 
+  if (d.island) card.append(islandSection(d, reload));
   card.append(snapshotSection(d, reload));
   if (d.more) card.append(systemFixSection(d, reload));
   card.append(actionForms(d, reload));
   return card;
+}
+
+/** 섬 미리보기 색 (island.ts islandCodes 글자) */
+const ISLAND_COLORS = {
+  w: '#5aaad0',
+  s: '#eedca4',
+  d: '#a87c53',
+  p: '#d9bd8f',
+  l: '#9cc97f',
+  g: '#7fb069',
+  t: '#3b713c',
+  h: '#cf6b5c',
+  k: '#aea594',
+  b: '#6a9c58',
+  f: '#86603f',
+  c: '#86603f',
+};
+
+/** 내 섬: 이름·성격·시드·별점·미리보기, 황금 워프 상태와 열기 */
+function islandSection(d, reload) {
+  const i = d.island;
+  const px = 4;
+  const rows = Math.ceil(i.codes.length / i.width);
+  const canvas = el('canvas', { width: String(i.width * px), height: String(rows * px) });
+  canvas.className = 'island-map';
+  const g = canvas.getContext('2d');
+  if (g)
+    for (let k = 0; k < i.codes.length; k++) {
+      g.fillStyle = ISLAND_COLORS[i.codes[k]] ?? '#7fb069';
+      g.fillRect((k % i.width) * px, Math.floor(k / i.width) * px, px, px);
+    }
+  const stars = '★'.repeat(i.stars) + '☆'.repeat(Math.max(0, 5 - i.stars));
+  const now = Date.now();
+  const golden = i.goldenUntil
+    ? `황금섬에 있음 (${Math.ceil((i.goldenUntil - now) / 60000)}분 남음)`
+    : i.warpUntil
+      ? `황금 워프 열림 (${Math.ceil((i.warpUntil - now) / 60000)}분 남음)`
+      : '황금 워프 없음';
+  const reason = el('input', {
+    type: 'text',
+    maxlength: '200',
+    placeholder: '이유 (예: 이벤트 당첨)',
+  });
+  const warpBtn = el('button', { type: 'button', class: 'small' }, '황금 워프 열기 (1시간)');
+  warpBtn.addEventListener('click', async () => {
+    if (
+      await sendAction(
+        warpBtn,
+        { action: 'golden', target: d.name },
+        reason.value,
+        `${d.name}의 섬에 황금 워프를 열까요? (1시간, 오늘 이미 갔어도)`,
+      )
+    )
+      reload();
+  });
+  return el(
+    'div',
+    {},
+    el('h3', {}, '섬'),
+    el('p', {}, `${i.name} · ${i.mood} · 시드 `, el('code', {}, i.seed), ` · 별점 ${stars} (최고)`),
+    canvas,
+    el('p', { class: 'muted small' }, `${golden} · 섬 이사 기록은 골드 기록의 "island" 줄`),
+    el('div', { class: 'row' }, el('span', { class: 'label' }, '이유'), reason, warpBtn),
+  );
 }
 
 /** 새 시스템 고치기: 주민 친밀도 더하기·빼기, 화로 바로 끝내기 */

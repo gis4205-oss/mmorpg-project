@@ -116,6 +116,12 @@ describe('웹 관리 페이지 (/admin, /api/admin)', () => {
       expect.objectContaining({ id: 'bori', hearts: 2, chats: [2] }),
     ]);
     expect(full.more.chestItems).toBe(7);
+    // 섬: classic = 처음 농장, 미리보기 글자 40 × 30
+    const isl = (full as unknown as { island: { seed: string; codes: string; warpUntil: null } })
+      .island;
+    expect(isl.seed).toBe('classic');
+    expect(isl.codes).toHaveLength(40 * 30);
+    expect(isl.warpUntil).toBeNull();
     expect(full.more.decor.map((x) => x.kind).sort()).toEqual(['chest', 'fence']);
     expect(full.goldLogs).toHaveLength(15);
     expect(full.goldLogs[0]!.detail).toBe('n60');

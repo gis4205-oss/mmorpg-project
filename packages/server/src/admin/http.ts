@@ -150,6 +150,7 @@ export const WEB_ACTIONS = [
   'maintenanceCancel',
   'residentPoints',
   'smeltFinish',
+  'golden',
 ] as const;
 type WebAction = (typeof WEB_ACTIONS)[number];
 
@@ -293,6 +294,10 @@ export function parseWebRequest(raw: unknown): AdminRequest | string {
       if (!onlyKeys(r, ['target'])) return bad;
       if (!isName(r.target)) return '캐릭터 이름을 적어 주세요.';
       return { action: 'smeltFinish', target: r.target.trim() };
+    case 'golden':
+      if (!onlyKeys(r, ['target'])) return bad;
+      if (!isName(r.target)) return '캐릭터 이름을 적어 주세요.';
+      return { action: 'golden', target: r.target.trim() };
     case 'maintenanceCancel':
       if (!onlyKeys(r, [])) return bad;
       return { action: 'maintenanceCancel' };

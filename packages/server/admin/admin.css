@@ -433,3 +433,12 @@ code {
 .spark-row > span:first-child {
   min-width: 6.5em;
 }
+
+/* 섬 미리보기 (캐릭터 상세) */
+.island-map {
+  display: block;
+  max-width: 100%;
+  image-rendering: pixelated;
+  border: 1px solid var(--line, #ccc);
+  margin: 4px 0;
+}

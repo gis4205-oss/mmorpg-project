@@ -637,6 +637,41 @@ export function airportSpot(map: TiledMap): { tileX: number; tileY: number } {
   return { tileX: PATH_EAST[0] + PATH_EAST[2] - 3, tileY: PATH_EAST[1] };
 }
 
+/**
+ * 섬 지도를 칸마다 글자 하나로 (운영자 웹 미리보기, 40 × 30 = 1,200자).
+ * w 바다 s 모래 d 흙 p 길 l 꽃 g 풀 t 나무 h 집 k 바위 b 덤불 f 울타리 c 출하함·상자
+ */
+export function islandCodes(map: TiledMap): string {
+  const ground = map.layers.find((l) => l.name === 'ground')?.data ?? [];
+  const decor = map.layers.find((l) => l.name === 'decor')?.data ?? [];
+  const D: Record<number, string> = {
+    [TILE.TREE_TOP]: 't',
+    [TILE.TREE_TRUNK]: 't',
+    [TILE.ROOF]: 'h',
+    [TILE.ROOF_EAVE]: 'h',
+    [TILE.WALL]: 'h',
+    [TILE.WINDOW]: 'h',
+    [TILE.DOOR]: 'h',
+    [TILE.DOOR_OPEN]: 'h',
+    [TILE.ROCK]: 'k',
+    [TILE.BUSH]: 'b',
+    [TILE.FENCE]: 'f',
+    [TILE.BIN]: 'c',
+    [TILE.CHEST]: 'c',
+  };
+  const G: Record<number, string> = {
+    [TILE.WATER]: 'w',
+    [TILE.SAND]: 's',
+    [TILE.SOIL]: 'd',
+    [TILE.PATH]: 'p',
+    [TILE.GRASS_FLOWERS]: 'l',
+  };
+  let out = '';
+  for (let i = 0; i < map.width * map.height; i++)
+    out += D[decor[i] ?? 0] ?? G[ground[i] ?? 0] ?? 'g';
+  return out;
+}
+
 /** 시드의 섬 충돌·포털·지점 (농장 룸이 씀) */
 export function islandInfo(seed: string | null | undefined): MapInfo {
   const layout = islandLayout(seed);
