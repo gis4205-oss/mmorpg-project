@@ -10,6 +10,7 @@ import {
   ENERGY_MAX,
   WATER_CAN_CAPACITY,
   characterNameError,
+  isIslandSeed,
   isLook,
   mapInfo,
   normalizeUsername,
@@ -153,8 +154,13 @@ export function apiRouter(deps: ApiDeps) {
 
   router.post('/character', requireAuth, async (req, res) => {
     const claims = res.locals.claims as TokenClaims;
-    const { name: rawName, look } = (req.body ?? {}) as Record<string, unknown>;
-    const err = characterNameError(rawName) ?? (isLook(look) ? null : '외형을 골라 주세요.');
+    const { name: rawName, look, island } = (req.body ?? {}) as Record<string, unknown>;
+    // 섬: 고른 시드 (없으면 첫 섬 classic — 봇·예전 클라이언트). 새로 고르는 섬은 classic이 아닌 시드만
+    const islandOk = island === undefined || (isIslandSeed(island) && island !== CLASSIC_ISLAND);
+    const err =
+      characterNameError(rawName) ??
+      (isLook(look) ? null : '외형을 골라 주세요.') ??
+      (islandOk ? null : '섬을 골라 주세요.');
     if (err) return fail(res, 400, err);
     const start = tileCenter(mapInfo('town').spawn);
     try {
@@ -169,6 +175,7 @@ export function apiRouter(deps: ApiDeps) {
         energy: ENERGY_MAX,
         energyDay: -1,
         water: WATER_CAN_CAPACITY,
+        ...(island === undefined ? {} : { island: island as string }),
       });
       res.status(201).json(toCharacterInfo(c));
     } catch (e) {

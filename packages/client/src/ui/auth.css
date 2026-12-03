@@ -132,6 +132,77 @@
   box-shadow: inset 0 0 0 2px var(--ink);
 }
 
+.auth-panel-wide {
+  width: min(480px, 100%);
+}
+
+.auth-islands {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.auth-island {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px;
+  font: inherit;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  background: var(--paper-hi);
+  cursor: pointer;
+}
+
+.auth-island strong {
+  font-size: 15px;
+}
+
+.auth-island span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.auth-island[aria-checked='true'] {
+  background: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.auth-island[aria-checked='true'] span {
+  color: var(--ink);
+}
+
+.auth-island-map {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  image-rendering: pixelated;
+  display: block;
+  border: 1px solid var(--ink);
+}
+
+.auth-row {
+  display: flex;
+  gap: 8px;
+}
+
+.auth-secondary {
+  white-space: nowrap;
+  flex: 1;
+  font: inherit;
+  font-size: 14px;
+  padding: 8px;
+  border: 2px solid var(--ink);
+  background: var(--paper-hi);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.auth-secondary:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .auth-look-canvas {
   width: 100%;
   aspect-ratio: 1;

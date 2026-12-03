@@ -94,8 +94,8 @@ export const api = {
   login: (username: string, password: string) =>
     request<SessionInfo>('POST', '/login', { username, password }),
   me: (token: string) => request<SessionInfo>('GET', '/me', undefined, token),
-  createCharacter: (token: string, name: string, look: number) =>
-    request<CharacterInfo>('POST', '/character', { name, look }, token),
+  createCharacter: (token: string, name: string, look: number, island: string) =>
+    request<CharacterInfo>('POST', '/character', { name, look, island }, token),
   /** 비밀번호 바꾸기 → 새 토큰 (예전 토큰은 모두 못 씀) */
   changePassword: (token: string, current: string, next: string) =>
     request<SessionInfo>('POST', '/password', { current, next }, token),
