@@ -854,7 +854,7 @@ const props = new Pixels(48, 32);
 
 // ── 아이콘: items.png (16×16, 8열 × 16줄) ──
 // 순서 = packages/shared/src/items.ts의 FORAGE 순서, 13 도끼, 14 곡괭이
-const items = new Pixels(S * 8, S * 18);
+const items = new Pixels(S * 8, S * 19);
 const itemIconAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -2138,6 +2138,27 @@ itemIconAt(141, (p) => {
   p.rect(2, 7, 12, 1, '#f0c890');
   for (const x of [3, 6, 9, 12]) p.rect(x, 9, 1, 3, '#b8542a');
   p.rect(1, 13, 14, 1, '#9aa3ad');
+});
+// 열매 요리 (items.png 142~144): 사과잼·밤 감자조림·과일 화채
+itemIconAt(142, (p) => {
+  p.rect(4, 5, 8, 9, '#f0e6d8');
+  p.rect(4, 7, 8, 7, '#c0302a');
+  p.rect(5, 8, 2, 2, '#e8605a');
+  p.rect(3, 3, 10, 2, '#e8c890');
+  p.rect(3, 4, 10, 1, '#b8904a');
+});
+itemIconAt(143, (p) => {
+  bowl(p, '#a8643a');
+  p.circle(6, 7, 1.5, '#8a5a2a');
+  p.circle(10, 7, 1.5, '#e8c070');
+  p.set(8, 6, '#8a5a2a');
+});
+itemIconAt(144, (p) => {
+  bowl(p, '#ffc0c8');
+  p.circle(5, 7, 1.5, '#f4a07a');
+  p.circle(9, 6, 1.5, '#d23a3a');
+  p.circle(11, 8, 1, '#7a2a5a');
+  p.set(7, 8, '#ffffff');
 });
 
 writeFileSync(join(OUT, 'decor.png'), decor.toPng());
