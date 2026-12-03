@@ -373,6 +373,23 @@ export interface Store {
   saveEconomies(saves: EconomySave[]): Promise<void>;
   /** 이름으로 캐릭터 찾기 (대소문자 구분 없음) */
   findCharacterByName(name: string): Promise<CharacterRecord | null>;
+  /** 손님이 섬에 들어옴: 처음이면 도장(first), 이번 주 방문 기록. stamps = 손님의 도장 수 */
+  recordIslandVisit(
+    visitorId: string,
+    ownerId: string,
+    week: string,
+  ): Promise<{ first: boolean; stamps: number }>;
+  /** 손님의 도장 수 */
+  countStamps(visitorId: string): Promise<number>;
+  /** 그 주 구경 온 사람이 많은 섬 (많은 순, 같으면 별점 순) */
+  prettyIslands(
+    week: string,
+    limit: number,
+  ): Promise<{ characterId: string; name: string; stars: number; visitors: number }[]>;
+  /** 지난주 정산 기록 (없으면 undefined, 1등이 없었으면 ownerId null) */
+  findWeeklyIsland(week: string): Promise<{ ownerId: string | null; visitors: number } | undefined>;
+  /** 정산 기록 남기기 (이미 있으면 false → 두 번 주지 않음) */
+  saveWeeklyIsland(week: string, ownerId: string | null, visitors: number): Promise<boolean>;
   /** 섬 이사: 내 농장 섬 시드를 바꿈 */
   setCharacterIsland(characterId: string, island: string): Promise<void>;
   /** characterId가 friendId를 친구로 추가 (이미 있으면 그대로) */
@@ -901,6 +918,52 @@ export class MemoryStore implements Store {
       (x) => x.name.toLowerCase() === name.toLowerCase(),
     );
     return c ? { ...c } : null;
+  }
+
+  private stamps = new Set<string>();
+  private weekVisits = new Set<string>();
+  private weekly = new Map<string, { ownerId: string | null; visitors: number }>();
+
+  async recordIslandVisit(visitorId: string, ownerId: string, week: string) {
+    const key = `${visitorId}>${ownerId}`;
+    const first = !this.stamps.has(key);
+    this.stamps.add(key);
+    this.weekVisits.add(`${week}|${ownerId}|${visitorId}`);
+    return { first, stamps: await this.countStamps(visitorId) };
+  }
+
+  async countStamps(visitorId: string) {
+    let n = 0;
+    for (const k of this.stamps) if (k.startsWith(`${visitorId}>`)) n++;
+    return n;
+  }
+
+  async prettyIslands(week: string, limit: number) {
+    const counts = new Map<string, number>();
+    for (const k of this.weekVisits) {
+      const [w, owner] = k.split('|') as [string, string];
+      if (w === week) counts.set(owner, (counts.get(owner) ?? 0) + 1);
+    }
+    const rows = [];
+    for (const [id, visitors] of counts) {
+      const c = this.characters.get(id);
+      if (!c) continue;
+      const stars = this.economies.get(id)?.islandStars ?? 0;
+      rows.push({ characterId: id, name: c.name, stars, visitors });
+    }
+    return rows
+      .sort((a, b) => b.visitors - a.visitors || b.stars - a.stars || a.name.localeCompare(b.name))
+      .slice(0, limit);
+  }
+
+  async findWeeklyIsland(week: string) {
+    return this.weekly.get(week);
+  }
+
+  async saveWeeklyIsland(week: string, ownerId: string | null, visitors: number) {
+    if (this.weekly.has(week)) return false;
+    this.weekly.set(week, { ownerId, visitors });
+    return true;
   }
 
   async setCharacterIsland(characterId: string, island: string) {

@@ -166,6 +166,11 @@ import {
 import { handleIslandMove, onOwnerMoved } from './features/islandMove.ts';
 import { syncIslandStars } from './features/islandStars.ts';
 import {
+  handlePrettyIslands,
+  recordIslandVisit,
+  settlePrettyWeek,
+} from './features/prettyIsland.ts';
+import {
   goldenOnOwnerJoin,
   handleGolden,
   syncGoldenWarp,
@@ -528,6 +533,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onLive(MESSAGE.friendRemove, (client, msg: unknown) => {
         void this.handleFriendRemove(client, msg);
       });
+      // 이번 주 예쁜 섬 (features/prettyIsland.ts)
+      this.onLive(MESSAGE.prettyIslands, (client) => void handlePrettyIslands(this, client));
       // 섬 이사 (features/islandMove.ts)
       this.onLive(
         MESSAGE.islandMove,
@@ -797,6 +804,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         sim.eco.decor = withRoomDecor(this, sim.eco.decor);
       this.sims.set(client.sessionId, sim);
       player.title = titleOf(sim.eco.skills);
+      // 남의 섬: 이번 주 방문·여행 수첩 도장 / 주가 바뀌었으면 지난주 예쁜 섬 정산
+      if (isOwnedMap(mapId)) void recordIslandVisit(this, sim);
+      void settlePrettyWeek(this);
       // 내 섬에 들어옴: 오늘 처음이면 황금 워프를 굴림 / 황금섬: 남은 시간 표시
       if (claims.sub === this.owner) goldenOnOwnerJoin(this, client);
       if (this.goldenOwner) tickGoldenIsland(this);

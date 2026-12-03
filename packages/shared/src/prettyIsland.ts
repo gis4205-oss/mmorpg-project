@@ -1,0 +1,50 @@
+// 이번 주 예쁜 섬 (docs/GAME_DATA.md 28장): 주(KST 월요일 0시부터)마다 구경 온 사람 수로 순위,
+// 지난주 1등에게 편지로 골드. 섬 여행 수첩 도장: 다른 섬에 처음 놀러 갈 때마다 도장 하나, 모으면 보상
+
+export const PRETTY_TOP = 5;
+/** 지난주 1등 보상 (편지) */
+export const PRETTY_PRIZE = 1000;
+/** 도장 n곳을 모으면 받는 골드 */
+export const STAMP_REWARDS: Readonly<Record<number, number>> = { 10: 500, 25: 1500, 50: 4000 };
+
+export interface PrettyIslandRow {
+  name: string;
+  /** 섬 별점 (최고) */
+  stars: number;
+  /** 이번 주 구경 온 사람 수 */
+  visitors: number;
+}
+
+/** S→C: 마을 게시판 "예쁜 섬" 탭 */
+export interface PrettyIslandsMessage {
+  week: string;
+  top: PrettyIslandRow[];
+  /** 지난주 1등 (없으면 null) */
+  last: { name: string; visitors: number } | null;
+  /** 내 섬 여행 수첩 도장 수 */
+  stamps: number;
+}
+
+const DAY = 24 * 60 * 60_000;
+const KST = 9 * 60 * 60_000;
+
+/** 이번 주(KST 월요일 0시) 시작 시각 */
+export function weekStart(now = Date.now()): number {
+  const k = now + KST;
+  const dayStart = k - (k % DAY);
+  const dow = new Date(dayStart).getUTCDay(); // 0 = 일요일
+  const back = (dow + 6) % 7;
+  return dayStart - back * DAY - KST;
+}
+
+/** 주 이름 = 그 주 월요일 날짜 (KST, "2026-11-30") */
+export function weekKey(now = Date.now()): string {
+  return new Date(weekStart(now) + KST).toISOString().slice(0, 10);
+}
+
+/** 도장 수 before → after가 되면서 새로 받는 골드 */
+export function stampRewards(before: number, after: number): { stamps: number; gold: number }[] {
+  return Object.entries(STAMP_REWARDS)
+    .map(([n, gold]) => ({ stamps: Number(n), gold }))
+    .filter((r) => r.stamps > before && r.stamps <= after);
+}
