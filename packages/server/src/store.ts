@@ -19,7 +19,12 @@ import {
   CLASSIC_ISLAND,
 } from '@mmo/shared';
 import type { HouseStyle, ReportStatus, SmeltJob } from '@mmo/shared';
-import type { DayReasonRow, EconomyRaw, ItemLogRow } from './economyReport.ts';
+import {
+  SAPLING_IDS,
+  type DayReasonRow,
+  type EconomyRaw,
+  type ItemLogRow,
+} from './economyReport.ts';
 import {
   SNAPSHOT_KEEP,
   economyToJson,
@@ -868,6 +873,21 @@ export class MemoryStore implements Store {
       items,
       golds: [...this.characters.values()].map((c) => this.economies.get(c.id)?.gold ?? 0),
       active7d: this.accounts.size,
+      fruitTrees: (() => {
+        const m = new Map<string, { kind: string; count: number; islands: number }>();
+        for (const eco of this.economies.values()) {
+          const seen = new Set<string>();
+          for (const d of eco.decor) {
+            if (!SAPLING_IDS.has(d.kind) || d.map === 'house') continue;
+            const x =
+              m.get(d.kind) ?? m.set(d.kind, { kind: d.kind, count: 0, islands: 0 }).get(d.kind)!;
+            x.count++;
+            if (!seen.has(d.kind)) x.islands++;
+            seen.add(d.kind);
+          }
+        }
+        return [...m.values()];
+      })(),
     };
   }
 

@@ -588,6 +588,39 @@ function renderEconomy(view) {
               ),
             )
           : el('p', { class: 'muted' }, '기록 없음'),
+        el('h3', {}, '열매나무 흐름'),
+        r.fruit
+          ? el(
+              'ul',
+              { class: 'list' },
+              el(
+                'li',
+                {},
+                `묘목 산 것: ${r.fruit.saplings.quantity}그루 · −${gold(r.fruit.saplings.gold)}`,
+              ),
+              el(
+                'li',
+                {},
+                `열매 판 것: ${r.fruit.fruitSold.quantity}개 · +${gold(r.fruit.fruitSold.gold)}`,
+              ),
+              el(
+                'li',
+                {},
+                `열매 요리 판 것: ${r.fruit.dishSold.quantity}개 · +${gold(r.fruit.dishSold.gold)}`,
+              ),
+              el(
+                'li',
+                {},
+                `지금 심긴 나무: ${
+                  r.fruit.trees.length
+                    ? r.fruit.trees
+                        .map((t) => `${t.name} ${t.count}그루(섬 ${t.islands}곳)`)
+                        .join(' · ')
+                    : '없음'
+                }`,
+              ),
+            )
+          : el('p', { class: 'muted' }, '기록 없음'),
         el(
           'div',
           { class: 'grid' },
@@ -1033,6 +1066,23 @@ function islandSection(d, reload) {
     el('p', {}, `${i.name} · ${i.mood} · 시드 `, el('code', {}, i.seed), ` · 별점 ${stars} (최고)`),
     canvas,
     el('p', { class: 'muted small' }, `${golden} · 섬 이사 기록은 골드 기록의 "island" 줄`),
+    el('h4', {}, `열매나무 ${i.trees?.length ?? 0}그루`),
+    i.trees?.length
+      ? el(
+          'ul',
+          { class: 'list' },
+          i.trees.map((t) =>
+            el(
+              'li',
+              {},
+              `${t.name} (${t.x}, ${t.y}) · `,
+              t.grown
+                ? `다 자람${t.shaken ? ' · 오늘 흔들었음' : ''}`
+                : `자라는 중 (${t.daysLeft}일 남음)`,
+            ),
+          ),
+        )
+      : el('p', { class: 'muted small' }, '심은 열매나무 없음'),
     el('div', { class: 'row' }, el('span', { class: 'label' }, '이유'), reason, warpBtn),
   );
 }
