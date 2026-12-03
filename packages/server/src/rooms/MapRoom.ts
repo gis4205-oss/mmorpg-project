@@ -156,6 +156,7 @@ import {
   placeDecor,
   syncAllTiles,
   syncDecor,
+  syncTreeShaken,
   withRoomDecor,
 } from './features/decor.ts';
 import { handleFestivalEnter } from './features/festival.ts';
@@ -995,6 +996,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         const here = mapId === 'house' ? 'house' : 'farm';
         for (const d of eco.decor) if (decorMapOf(d) === here) this.decor.set(decorKey(d), d);
         syncDecor(this);
+        syncTreeShaken(this, eco.gathered);
       }
       if (mapId !== 'farm') return;
       let changed = false;

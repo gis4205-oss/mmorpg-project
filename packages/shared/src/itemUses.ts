@@ -94,7 +94,7 @@ export function itemUses(itemId: string): string[] {
         .map((s) => `${SEASON_NAMES[s]} ${nameOf(tree.fruit[s]!.itemId)}`)
         .join('·');
       out.push(`놓고 ${TREE_GROW_DAYS}일이 지나면 다 자라요: 하루 한 번 흔들면(사용) ${seasons}`);
-      out.push(`열매나무는 섬에 ${FRUIT_TREE_MAX}그루까지`);
+      out.push(`바람 부는 날·비 온 다음 날은 1개 더 · 열매나무는 섬에 ${FRUIT_TREE_MAX}그루까지`);
     }
   }
 

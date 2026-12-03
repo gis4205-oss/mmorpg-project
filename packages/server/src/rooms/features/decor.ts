@@ -52,6 +52,7 @@ import {
   SEASON_NAMES,
   isFruitTree,
   treeDaysLeft,
+  treeFruitToday,
   treeGrown,
 } from '@mmo/shared';
 import { Decor } from '../schema.ts';
@@ -83,7 +84,18 @@ export function syncDecor(room: RoomCore) {
     v.rot = d.rot ?? 0;
     v.label = d.label ?? '';
     v.planted = d.planted ?? -1;
+    v.shaken = -1;
     room.state.decor.set(key, v);
+  }
+}
+
+/** 열매나무를 오늘 흔들었는지(마지막으로 흔든 날)를 상태에 (손님도 떨어진 열매 그림을 맞게 봄) */
+export function syncTreeShaken(room: RoomCore, gathered: Record<string, number>) {
+  for (const [key, d] of room.decor) {
+    if (!isFruitTree(d.kind)) continue;
+    const st = room.state.decor.get(key);
+    const day = gathered[`tree:${d.x},${d.y}`] ?? -1;
+    if (st && st.shaken !== day) st.shaken = day;
   }
 }
 
@@ -304,8 +316,14 @@ export function handleDecorPush(room: RoomCore, client: Client, msg: unknown) {
   if (problem) return notice(room, client, `더 밀 수 없어요. ${problem}`, 'error');
   room.decor.delete(decorKey(d));
   room.decor.set(decorKey(next), next);
+  // 열매나무: 오늘 흔든 기록도 같이 옮김 (밀어서 같은 날 또 흔들지 못하게)
+  if (isFruitTree(d.kind)) {
+    const { [`tree:${d.x},${d.y}`]: was, ...rest } = sim.eco.gathered;
+    sim.eco.gathered = was === undefined ? rest : { ...rest, [`tree:${next.x},${next.y}`]: was };
+  }
   room.broadcastAct(client, player);
   decorChanged(room, sim);
+  syncTreeShaken(room, sim.eco.gathered);
 }
 
 /** 내 농장의 상자 가까이(2칸)에 있으면 그 상자 */
@@ -424,7 +442,12 @@ export function shakeTree(
     );
   }
   const season = room.worldClock.time().season;
-  const fruit = FRUIT_TREES[d.kind]?.fruit[season];
+  const fruit = treeFruitToday(
+    d.kind,
+    season,
+    room.worldClock.weather(today),
+    room.worldClock.weather(today - 1),
+  );
   if (!fruit) {
     shaken();
     const when = Object.keys(FRUIT_TREES[d.kind]?.fruit ?? {})
@@ -438,11 +461,18 @@ export function shakeTree(
   sim.eco.gathered = { ...sim.eco.gathered, [key]: today };
   void queueEconomySave(room, sim, []);
   sendUpdate(room, sim, { slots: added.changed });
-  shaken(fruit);
+  const st = room.state.decor.get(decorKey(d));
+  if (st) st.shaken = today;
+  shaken({ itemId: fruit.itemId, quantity: fruit.quantity });
+  const name = itemById(fruit.itemId)?.name ?? fruit.itemId;
   notice(
     room,
     client,
-    `나무를 흔들었더니 ${itemById(fruit.itemId)?.name ?? fruit.itemId} ${fruit.quantity}개가 떨어졌어요!`,
+    fruit.bonus === 'wind'
+      ? `바람에 떨어진 열매까지 주웠어요! ${name} ${fruit.quantity}개`
+      : fruit.bonus === 'rain'
+        ? `어제 내린 비 덕분에 열매가 탐스러워요! ${name} ${fruit.quantity}개`
+        : `나무를 흔들었더니 ${name} ${fruit.quantity}개가 떨어졌어요!`,
     'harvest',
   );
 }

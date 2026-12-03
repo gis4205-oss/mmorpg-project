@@ -151,6 +151,7 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
     scene.refreshNodes();
     // 어린 나무가 다 자랐는지 (날짜가 바뀌면 열매나무로)
     scene.decorView.setDay(state.day);
+    scene.decorView.setWeather(state.weather);
     scene.winterView?.show(state.weather === 'snow');
   };
   $.listen('day', onWorld, true);

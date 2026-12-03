@@ -60,6 +60,8 @@ export const Decor = schema(
     label: t.string(),
     /** 어린 나무를 심은 게임 날짜 (-1 = 모름) */
     planted: t.int32(),
+    /** 열매나무를 마지막으로 흔든 게임 날짜 (-1 = 없음): 바람 부는 날 떨어진 열매 그림 */
+    shaken: t.int32(),
   },
   'Decor',
 );
