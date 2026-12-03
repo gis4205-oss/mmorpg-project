@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
   MESSAGE,
+  type TreeShakenMessage,
   STAR_REWARDS,
   decorAllowed,
   islandRating,
@@ -129,14 +130,22 @@ describe('섬 별점 (룸)', () => {
     ];
     await t.store.saveEconomy(u.character.id, eco, [], true);
     const a = await join(u.token, u.account.id);
+    const shakes: TreeShakenMessage[] = [];
+    a.room.onMessage(MESSAGE.treeShaken, (m: TreeShakenMessage) => shakes.push(m));
     await new Promise((r) => setTimeout(r, 300));
     a.room.send(MESSAGE.useTool, { slot: 9, x: 9, y: 11 });
     await vi.waitFor(() => expect(a.notices.some((s) => s.includes('떨어졌어요!'))).toBe(true));
+    // 흔든 모습은 열매와 함께 (손맛 효과)
+    await vi.waitFor(() => expect(shakes[0]).toMatchObject({ x: 9, y: 11 }));
+    expect(shakes[0]!.quantity ?? 0).toBeGreaterThan(0);
     await new Promise((r) => setTimeout(r, 400));
     a.room.send(MESSAGE.useTool, { slot: 9, x: 9, y: 11 });
     await vi.waitFor(() =>
       expect(a.notices.some((s) => s.includes('오늘은 열매가 다 떨어졌어요'))).toBe(true),
     );
+    // 오늘 이미 땄으면 잎만 흔들림
+    await vi.waitFor(() => expect(shakes.length).toBe(2));
+    expect(shakes[1]!.itemId).toBeUndefined();
     await new Promise((r) => setTimeout(r, 400));
     a.room.send(MESSAGE.useTool, { slot: 9, x: 10, y: 11 });
     await vi.waitFor(() => expect(a.notices.some((s) => s.includes('자라는 중'))).toBe(true));

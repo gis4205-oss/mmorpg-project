@@ -253,7 +253,17 @@ export const MESSAGE = {
   islandVisit: 'islandVisit',
   /** 양방향: C→S 이번 주 예쁜 섬 요청(내용 없음), S→C PrettyIslandsMessage (prettyIsland.ts) */
   prettyIslands: 'prettyIslands',
+  /** S→C: 맵 모두에게 열매나무를 흔든 모습 (TreeShakenMessage) — 나무가 흔들리고 열매가 떨어짐 */
+  treeShaken: 'treeShaken',
 } as const;
+
+/** S→C: 열매나무 흔들기 효과. itemId가 없으면 잎만 흔들림 (오늘 이미 땄거나 쉬는 계절) */
+export interface TreeShakenMessage {
+  x: number;
+  y: number;
+  itemId?: string;
+  quantity?: number;
+}
 
 /** 고른 칸의 아이템(도구·씨앗)으로 대상 칸에 행동. 다 자란 작물은 무엇을 들고 있든 수확 */
 export interface UseToolMessage {

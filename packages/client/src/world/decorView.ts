@@ -1,7 +1,8 @@
 // 농장 꾸미기·집 안 가구 그리기: 울타리(옆 울타리와 이어짐)·돌길·화분·보관 상자·가구.
 // 서버 상태(decor)를 그대로 따라 그림. 가구는 여러 칸 (furniture.png, 아래 가운데 기준)
 import Phaser from 'phaser';
-import { pop } from './effects.ts';
+import { floatText, pop } from './effects.ts';
+import { motion } from '../ui/motion.ts';
 import { audio } from '../audio/engine.ts';
 import {
   DECOR_FLAT,
@@ -21,6 +22,7 @@ import {
   treeGrown,
   FRUIT_TREES,
   isFruitTree,
+  itemById,
   type CollisionGrid,
   type DecorKind,
   type DecorRecord,
@@ -85,8 +87,97 @@ export class DecorView {
   setDay(day: number) {
     if (day === this.day) return;
     this.day = day;
-    for (const it of [...this.items.values()])
-      if (isFruitTree(it.rec.kind)) this.set({ ...it.rec }, false);
+    for (const it of [...this.items.values()]) {
+      if (!isFruitTree(it.rec.kind)) continue;
+      const was = it.grown;
+      this.set({ ...it.rec }, false);
+      // 지금 보고 있는 동안 다 자람: 살짝 튀고 글자
+      const now = this.items.get(decorKey(it.rec));
+      if (this.live && !was && now?.grown) {
+        pop(this.scene, now.img);
+        floatText(
+          this.scene,
+          (it.rec.x + 0.5) * TILE_SIZE,
+          it.rec.y * TILE_SIZE - 8,
+          '다 자랐어요!',
+          '#bff59a',
+        );
+        audio.play('harvest');
+      }
+    }
+  }
+
+  /**
+   * 열매나무를 흔든 모습 (서버 treeShaken): 좌우로 흔들리고 잎이 날리고,
+   * 열매가 있으면 나무 아래로 톡톡 떨어졌다 사라짐. 움직임 줄이기면 소리만
+   */
+  shake(x: number, y: number, itemId?: string, quantity = 0) {
+    const it = [...this.items.values()].find((v) => v.rec.x === x && v.rec.y === y && v.grown);
+    audio.play('rustle');
+    if (!it || motion.reduced) return;
+    const { img } = it;
+    const scene = this.scene;
+    scene.tweens.killTweensOf(img);
+    img.setAngle(0);
+    scene.tweens.add({
+      targets: img,
+      angle: { from: -4, to: 4 },
+      duration: 70,
+      yoyo: true,
+      repeat: 2,
+      ease: 'Sine.InOut',
+      onComplete: () => img.setAngle(0),
+    });
+    const cx = (x + 0.5) * TILE_SIZE;
+    const ground = (y + 1) * TILE_SIZE;
+    const crown = ground - 24;
+    // 잎 몇 장
+    for (let i = 0; i < 5; i++) {
+      const leaf = scene.add
+        .rectangle(
+          cx + Phaser.Math.Between(-7, 7),
+          crown + Phaser.Math.Between(-4, 4),
+          2,
+          2,
+          0x6fbf4a,
+        )
+        .setDepth(ground + 2);
+      scene.tweens.add({
+        targets: leaf,
+        x: leaf.x + Phaser.Math.Between(-6, 6),
+        y: leaf.y + Phaser.Math.Between(10, 18),
+        alpha: 0,
+        duration: Phaser.Math.Between(450, 700),
+        ease: 'Sine.In',
+        onComplete: () => leaf.destroy(),
+      });
+    }
+    // 열매: 나무 아래 발치로 떨어져 한 번 튀고 사라짐
+    const icon = itemId ? itemById(itemId)?.icon : undefined;
+    const key = icon?.sheet === 'items' ? 'itemsheet' : icon?.sheet === 'crops' ? 'crops' : null;
+    if (!icon || !key) return;
+    for (let i = 0; i < Math.min(quantity, 5); i++) {
+      const fx = cx + (i - (Math.min(quantity, 5) - 1) / 2) * 6 + Phaser.Math.Between(-1, 1);
+      const fruit = scene.add
+        .image(fx, crown + Phaser.Math.Between(-3, 3), key, icon.frame)
+        .setScale(0.5)
+        .setDepth(ground + 2);
+      scene.tweens.add({
+        targets: fruit,
+        y: ground + 3,
+        delay: 80 + i * 90,
+        duration: 320,
+        ease: 'Bounce.Out',
+      });
+      scene.tweens.add({
+        targets: fruit,
+        alpha: 0,
+        y: ground - 2,
+        delay: 1000 + i * 90,
+        duration: 300,
+        onComplete: () => fruit.destroy(),
+      });
+    }
   }
 
   constructor(

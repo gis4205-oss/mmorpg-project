@@ -12,6 +12,7 @@ import {
   MESSAGE,
   PROTOCOL_VERSION,
   type ChestMessage,
+  type TreeShakenMessage,
   type MailMessage,
   type GmReplyMessage,
   type AdminMoveMessage,
@@ -124,6 +125,9 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
   $.onRemove('spawns', (_s: SpawnState, id: string) => scene.spawnView.remove(id));
   room.onMessage(MESSAGE.spawnPicked, (m: SpawnPickedMessage) => scene.spawnView.markPicked(m.id));
   room.onMessage(MESSAGE.chest, (m: ChestMessage) => scene.chest.set(m));
+  room.onMessage(MESSAGE.treeShaken, (m: TreeShakenMessage) =>
+    scene.decorView.shake(m.x, m.y, m.itemId, m.quantity),
+  );
   room.onMessage(MESSAGE.smelting, (m: SmeltingMessage) => scene.craft.setSmelting(m.jobs));
   room.onMessage(MESSAGE.sleep, () => scene.sleepFade());
   // 든든한 아침: 머리 위로 글자가 떠오름
