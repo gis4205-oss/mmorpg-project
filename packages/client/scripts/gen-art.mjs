@@ -854,7 +854,7 @@ const props = new Pixels(48, 32);
 
 // ── 아이콘: items.png (16×16, 8열 × 16줄) ──
 // 순서 = packages/shared/src/items.ts의 FORAGE 순서, 13 도끼, 14 곡괭이
-const items = new Pixels(S * 8, S * 16);
+const items = new Pixels(S * 8, S * 17);
 const itemIconAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -1384,7 +1384,7 @@ node(22, (p) => {
 // ── 꾸미기·보관 상자 ──
 // 그림: decor.png (16×16, 8열 × 3줄) 0~15 울타리 (이어진 방향: 위 1, 오른쪽 2, 아래 4, 왼쪽 8),
 // 16 돌길, 17 화분, 18 보관 상자. 아이콘: items.png 37 울타리, 38 돌길, 39 화분, 40 상자
-const decor = new Pixels(S * 8, S * 3);
+const decor = new Pixels(S * 8, S * 4);
 const decorAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -1491,6 +1491,76 @@ decorAt(21, scarecrowArt);
 itemIconAt(42, lanternArt);
 itemIconAt(43, benchArt);
 itemIconAt(44, scarecrowArt);
+// 섬 꾸미기 (잡화점, 밖에만): decor.png 22 화단, 23 어린 나무, 24 나무 표지판, 25 새 물그릇, 26 작은 우물
+// 아이콘: items.png 128~132
+const flowerBedArt = (p) => {
+  p.rect(1, 8, 14, 7, '#8a5a3a');
+  p.rect(1, 8, 14, 1, '#b07a4f');
+  p.rect(1, 14, 14, 1, '#5a3a26');
+  p.rect(2, 9, 12, 4, '#6a4a32');
+  for (const [x, c] of [
+    [3, '#f4b6c8'],
+    [6, '#ffe38a'],
+    [9, '#d95b4b'],
+    [12, '#c8a8f0'],
+  ]) {
+    p.rect(x, 6, 1, 3, '#4f8f4d');
+    p.rect(x - 1, 4, 3, 2, c);
+    p.set(x, 4, '#fbf6ea');
+  }
+  p.rect(1, 15, 14, 1, '#00000033');
+};
+const youngTreeArt = (p) => {
+  p.rect(7, 9, 2, 6, '#7a5236');
+  p.rect(5, 14, 6, 1, '#00000033');
+  p.circle(8, 6, 5, '#4f8f4d');
+  p.circle(6, 7, 3, '#3b713c');
+  p.circle(10, 4, 2.5, '#6aae5c');
+  p.set(9, 3, '#93c47d');
+};
+const signpostArt = (p) => {
+  p.rect(7, 6, 2, 9, WOOD_D);
+  p.rect(2, 2, 12, 6, WOOD);
+  p.rect(2, 2, 12, 1, '#cba076');
+  p.rect(2, 7, 12, 1, WOOD_D);
+  p.rect(4, 4, 6, 1, '#5a3a26');
+  p.rect(4, 5, 4, 1, '#5a3a26');
+  p.rect(5, 14, 6, 1, '#00000033');
+};
+const birdBathArt = (p) => {
+  p.rect(6, 9, 4, 5, '#cfc7b8');
+  p.rect(9, 9, 1, 5, '#aea594');
+  p.rect(4, 14, 8, 1, '#aea594');
+  p.rect(2, 5, 12, 4, '#cfc7b8');
+  p.rect(2, 5, 12, 1, '#e2dccf');
+  p.rect(3, 6, 10, 2, '#5aaad0');
+  p.set(5, 6, '#8fd0e8');
+  p.rect(10, 2, 3, 2, '#8a6a4a');
+  p.set(13, 3, '#e8a040');
+  p.set(11, 2, '#2b2233');
+};
+const wellArt = (p) => {
+  p.rect(2, 8, 12, 7, '#aea594');
+  p.rect(2, 8, 12, 1, '#e2dccf');
+  for (const x of [4, 8, 12]) p.rect(x - 1, 9, 1, 6, '#8f877a');
+  p.rect(4, 9, 8, 2, '#3a6a8a');
+  p.rect(2, 2, 1, 7, WOOD_D);
+  p.rect(13, 2, 1, 7, WOOD_D);
+  p.rect(1, 1, 14, 2, '#cf6b5c');
+  p.rect(1, 1, 14, 1, '#e07a5a');
+  p.rect(7, 3, 2, 3, '#8a6a4a');
+  p.rect(2, 15, 12, 1, '#00000033');
+};
+decorAt(22, flowerBedArt);
+decorAt(23, youngTreeArt);
+decorAt(24, signpostArt);
+decorAt(25, birdBathArt);
+decorAt(26, wellArt);
+itemIconAt(128, flowerBedArt);
+itemIconAt(129, youngTreeArt);
+itemIconAt(130, signpostArt);
+itemIconAt(131, birdBathArt);
+itemIconAt(132, wellArt);
 // 집 안 가구 (잡화점) 가방 아이콘: items.png 88~95
 // 침대·식탁·의자·러그·책장·소파·스탠드·괘종시계 (모두 한 칸)
 const bedArt = (p) => {

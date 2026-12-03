@@ -43,7 +43,7 @@ export function furnitureFrame(kind: DecorKind, rot = 0): { frame: number; flip:
   return { frame: FURNITURE.length + TURN_FRAMES.indexOf(kind), flip: rot === 2 };
 }
 
-// decor.png 프레임: 0~15 울타리(이어진 방향), 16 돌길, 17 화분, 18 상자, 19~21 상인 꾸미기
+// decor.png 프레임: 0~15 울타리(이어진 방향), 16 돌길, 17 화분, 18 상자, 19~21 상인 꾸미기, 22~26 섬 꾸미기
 const FRAME: Partial<Record<DecorKind, number>> = {
   stone_path: 16,
   flower_pot: 17,
@@ -51,6 +51,11 @@ const FRAME: Partial<Record<DecorKind, number>> = {
   lantern: 19,
   bench: 20,
   scarecrow: 21,
+  flower_bed: 22,
+  young_tree: 23,
+  signpost: 24,
+  bird_bath: 25,
+  well: 26,
 };
 
 export class DecorView {

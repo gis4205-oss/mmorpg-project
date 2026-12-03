@@ -16,6 +16,12 @@ export const DECOR_KINDS = [
   'lantern',
   'bench',
   'scarecrow',
+  // 섬 꾸미기 (잡화점, 밖에만)
+  'flower_bed',
+  'young_tree',
+  'signpost',
+  'bird_bath',
+  'well',
   // 집 안 가구 (잡화점)
   'bed',
   'table',
@@ -56,6 +62,11 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   lantern: true,
   bench: true,
   scarecrow: true,
+  flower_bed: true,
+  young_tree: true,
+  signpost: true,
+  bird_bath: true,
+  well: true,
   bed: true,
   table: true,
   chair: true,
@@ -115,7 +126,16 @@ export const FURNITURE: readonly DecorKind[] = [
 export const WALL_DECOR: readonly DecorKind[] = ['painting', 'wall_clock', 'wreath'];
 export const isWallDecor = (kind: DecorKind) => WALL_DECOR.includes(kind);
 /** 밖에만 놓는 꾸미기 (나머지 화분·상자·등불·벤치는 어디든) */
-const OUTDOOR_ONLY: readonly DecorKind[] = ['fence', 'stone_path', 'scarecrow'];
+const OUTDOOR_ONLY: readonly DecorKind[] = [
+  'fence',
+  'stone_path',
+  'scarecrow',
+  'flower_bed',
+  'young_tree',
+  'signpost',
+  'bird_bath',
+  'well',
+];
 
 /** 이 꾸미기를 이 맵에 놓을 수 있는지 */
 export function decorAllowed(kind: DecorKind, map: DecorMap): boolean {

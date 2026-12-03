@@ -75,6 +75,7 @@ import {
   removeAt,
   shopStock,
   furnitureStock,
+  outdoorDecorStock,
   merchantStock,
   stepMove,
   tileKey,
@@ -1268,6 +1269,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         : [
             ...shopStock(clock.time().season, sim.eco.skills.farming),
             ...furnitureStock(clock.time().season),
+            ...outdoorDecorStock(),
           ].find((i) => i.id === m.itemId);
       const item = offer?.item ?? shopItem;
       const unit = offer?.price ?? shopItem?.buyPrice;
