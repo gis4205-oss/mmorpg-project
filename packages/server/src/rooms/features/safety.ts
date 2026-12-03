@@ -20,6 +20,7 @@ import {
   type InventoryMessage,
   type InventoryUpdateMessage,
   type SellMessage,
+  josa,
 } from '@mmo/shared';
 import { type Sim, isQty, isReq } from '../roomTypes.ts';
 import { noteFound, queueEconomySave, takeGains } from './collection.ts';
@@ -111,7 +112,8 @@ export function handleDiscard(room: RoomCore, client: Client, msg: unknown) {
   if (room.seen(sim, m.req)) return;
   const item = itemById(sim.eco.inventory[m.slot]?.itemId);
   if (!item) return;
-  if (item.bound) return notice(room, client, `${item.name}은(는) 버릴 수 없어요.`, 'error');
+  if (item.bound)
+    return notice(room, client, `${item.name}${josa(item.name, '은')} 버릴 수 없어요.`, 'error');
   const removed = removeAt(sim.eco.inventory, m.slot, m.quantity);
   if (!removed.ok) return notice(room, client, '개수가 모자라요.', 'error');
   sim.eco.inventory = removed.inventory;
@@ -129,10 +131,18 @@ export function handleSortBag(room: RoomCore, client: Client) {
   const changed = after.flatMap((s, i) =>
     s?.itemId === before[i]?.itemId && s?.quantity === before[i]?.quantity ? [] : [i],
   );
-  if (changed.length === 0) return;
+  // 눌러도 바뀐 게 없으면 고장 난 줄 앎 → 툴바는 정리하지 않는다는 것까지 알려 줌
+  if (changed.length === 0)
+    return notice(room, client, '이미 정리돼 있어요. (툴바 1~0칸은 자리를 바꾸지 않아요)', 'info');
   sim.eco.inventory = after;
   void queueEconomySave(room, sim, []);
   sendUpdate(room, sim, { slots: changed });
+  notice(
+    room,
+    client,
+    '가방을 정리했어요. (툴바 1~0칸은 자리 그대로, 같은 물건은 툴바 칸에 모음)',
+    'info',
+  );
 }
 
 export function handleSell(room: RoomCore, client: Client, msg: unknown, mode: 'sell' | 'ship') {

@@ -9,6 +9,7 @@ import {
   formatKst,
   type MaintenanceMessage,
   type NoticeMessage,
+  josa,
 } from '@mmo/shared';
 import type { AdminHub } from './admin/hub.ts';
 import type { SocialHub } from './social.ts';
@@ -153,7 +154,7 @@ export class ScheduleBoard {
 
   async cancelNotice(id: number): Promise<ScheduleResult<ScheduledNotice>> {
     const n = this.saved.notices.find((x) => x.id === id);
-    if (!n) return { ok: false, error: `예약 공지 #${id}가 없어요.` };
+    if (!n) return { ok: false, error: `예약 공지 #${id}${josa(id, '이')} 없어요.` };
     await this.save({ ...this.saved, notices: this.saved.notices.filter((x) => x.id !== id) });
     return { ok: true, value: n };
   }

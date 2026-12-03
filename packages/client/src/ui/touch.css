@@ -133,7 +133,7 @@ body.touch .game-logout {
 }
 
 body.touch .feedback-panel {
-  top: calc(132px + var(--sa-t));
+  top: calc((132px + var(--sa-t)) / var(--tz, 1));
   bottom: auto;
 }
 
@@ -157,16 +157,17 @@ body.touch .feedback-panel {
 /* 휴대폰 세로: 상점 같은 창이 아래 조작 버튼(아래 270px)을 가리지 않게 */
 body.touch .trade-panel {
   /* 노치·상태 막대가 있는 기기에서도 닫기 단추가 가려지지 않게 (안전 영역만큼 아래로) */
-  top: calc(16px + var(--sa-t));
-  max-height: calc(100% - 350px);
+  top: calc((16px + var(--sa-t)) / var(--tz, 1));
+  /* 조작 버튼 묶음(아래 약 406px) 위까지, 작은 폰에서도 최소 300px (그땐 버튼을 조금 덮음) */
+  max-height: calc(max(300px, calc(100% - 430px)) / var(--tz, 1));
   min-height: 0;
 }
 
 /* 휴대폰 가로: 아래 버튼이 양옆에 있으니 창은 화면 높이만큼 (넘치면 스크롤) */
 @media (max-height: 520px) {
   body.touch .trade-panel {
-    top: calc(8px + var(--sa-t));
-    max-height: calc(100% - 16px - var(--sa-t) - var(--sa-b));
+    top: calc((8px + var(--sa-t)) / var(--tz, 1));
+    max-height: calc((100% - 16px - var(--sa-t) - var(--sa-b)) / var(--tz, 1));
   }
 }
 
@@ -199,7 +200,7 @@ body.touch .trade-panel {
     display: none;
   }
   body.touch .chat-root {
-    top: calc(44px + var(--sa-t));
+    top: calc((44px + var(--sa-t)) / var(--tz, 1));
     bottom: auto;
     left: 50%;
     transform: translateX(-50%);
@@ -242,4 +243,11 @@ body.touch .inv-slot {
   -webkit-touch-callout: none;
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* 휴대폰 세로: 채팅 기록은 조이스틱 아래 빈칸(약 86px)만큼만 (조이스틱·버튼 위에 글이 깔리던 것) */
+@media (min-height: 521px) {
+  body.touch .chat-log {
+    max-height: 80px;
+  }
 }

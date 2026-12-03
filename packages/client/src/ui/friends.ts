@@ -13,6 +13,7 @@ import {
   starText,
 } from '@mmo/shared';
 import { registerPanel } from './panelStack.ts';
+import { keyHint } from './touch.ts';
 
 export interface FriendActions {
   refresh(): void;
@@ -142,7 +143,7 @@ export class FriendsUI {
       tools.append(btn(got ? `초대장 (${got})` : '초대장', () => go('invites')));
     if (this.view !== 'open') tools.append(btn('섬 구경', () => go('open')));
     if (this.view !== 'visits') tools.append(btn('내 방명록 글', () => go('visits')));
-    tools.append(btn('닫기 (F)', () => this.close()));
+    tools.append(btn(keyHint('닫기', 'F'), () => this.close()));
     head.append(title, tools);
     if (this.view === 'visits') return r.append(head, ...this.visitRows());
     if (this.view === 'invites') return r.append(head, ...this.inviteRows());

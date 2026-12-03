@@ -600,6 +600,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 채집·숙련도
       this.onLive(MESSAGE.gather, (client, msg: unknown) => this.handleGather(client, msg));
       this.onLive(MESSAGE.spawnHit, (client, msg: unknown) => handleSpawnHit(this, client, msg));
+      // 안 읽은 편지 수: 입장 직후 서버가 먼저 보낸 것을 클라이언트가 놓쳤을 때 다시
+      this.onLive(MESSAGE.mailbox, (client) => {
+        const sim = this.sims.get(client.sessionId);
+        if (sim) void sendMailbox(this, sim);
+      });
       this.onLive(MESSAGE.gathered, (client) => {
         const sim = this.sims.get(client.sessionId);
         if (sim) sendGathered(this, sim);

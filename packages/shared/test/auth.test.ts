@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CLOSE_CODE,
   characterNameError,
   isLook,
   normalizeUsername,
@@ -35,5 +36,15 @@ describe('입력 규칙', () => {
   it('외형 번호 0~3', () => {
     expect([0, 3].every(isLook)).toBe(true);
     expect([4, -1, 1.5, '1'].some(isLook)).toBe(false);
+  });
+});
+
+describe('끊김 코드', () => {
+  it('Colyseus가 쓰는 4000~4010과 겹치지 않음 (다시 잇기 실패가 "차단"으로 보이던 것)', () => {
+    for (const code of Object.values(CLOSE_CODE)) {
+      expect(code).toBeGreaterThanOrEqual(4100);
+      expect(code).toBeLessThan(5000);
+    }
+    expect(new Set(Object.values(CLOSE_CODE)).size).toBe(Object.values(CLOSE_CODE).length);
   });
 });

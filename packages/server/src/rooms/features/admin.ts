@@ -26,6 +26,7 @@ import {
   tileKey,
   emptyBond,
   RESIDENT_MAX_POINTS,
+  josa,
 } from '@mmo/shared';
 import { queueEconomySave } from './collection.ts';
 import { notice } from './guestbook.ts';
@@ -138,7 +139,7 @@ export function adminApply(room: RoomCore, client: Client, op: LiveOp): LiveResu
       if (before < op.quantity)
         return {
           ok: false,
-          reason: `${itemById(op.itemId)?.name ?? op.itemId}이(가) ${before}개뿐이에요.`,
+          reason: `${itemById(op.itemId)?.name ?? op.itemId}${josa(itemById(op.itemId)?.name ?? op.itemId, '이')} ${before}개뿐이에요.`,
         };
       const prev = sim.eco.inventory;
       sim.eco.inventory = removeItem(sim.eco.inventory, op.itemId, op.quantity).inventory;

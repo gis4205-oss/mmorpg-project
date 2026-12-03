@@ -2,7 +2,10 @@
 .rchat {
   position: fixed;
   left: 50%;
-  bottom: calc(140px + var(--sa-b));
+  bottom: calc((140px + var(--sa-b)) / var(--tz, 1));
+  /* 낮은 화면(휴대폰 가로)에서 위로 넘치지 않게: 넘치면 안에서 스크롤 */
+  max-height: calc((100dvh - 148px - var(--sa-t) - var(--sa-b)) / var(--tz, 1));
+  overflow-y: auto;
   transform: translateX(-50%);
   z-index: 6;
   width: min(420px, calc(100vw - 32px));

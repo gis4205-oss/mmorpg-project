@@ -20,6 +20,7 @@ import {
 import { itemIcon, type InventoryUI } from './inventory.ts';
 import './board.css';
 import { registerPanel } from './panelStack.ts';
+import { keyHint } from './touch.ts';
 
 const ingredientName = (ing: Ingredient) =>
   ing.itemId
@@ -86,7 +87,7 @@ export class CraftPanel {
     title.textContent = this.station === 'stove' ? '화덕 (요리)' : '작업대 (요리·제작)';
     const close = document.createElement('button');
     close.type = 'button';
-    close.textContent = '닫기 (E)';
+    close.textContent = keyHint('닫기', 'E');
     close.addEventListener('click', () => this.close());
     head.append(title, close);
     r.append(head);

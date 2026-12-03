@@ -13,6 +13,7 @@ import {
   type NoticeMessage,
   weekKey,
   type PrettyIslandsMessage,
+  josa,
 } from '@mmo/shared';
 import { isLive, type Sim } from '../roomTypes.ts';
 import type { GoldLogEntry } from '../../store.ts';
@@ -131,7 +132,7 @@ async function leaveVisitGift(room: RoomCore, sim: Sim, ownerId: string) {
   const on = social.online(ownerId);
   if (on) {
     on.send(MESSAGE.notice, {
-      text: `${sim.name}님이 내 섬에 처음 놀러 와서 ${name}을(를) 두고 갔어요 (우편함).`,
+      text: `${sim.name}님이 내 섬에 처음 놀러 와서 ${name}${josa(name, '을')} 두고 갔어요 (우편함).`,
       kind: 'social',
     } satisfies NoticeMessage);
     const { unread } = await store.countMail(ownerId);

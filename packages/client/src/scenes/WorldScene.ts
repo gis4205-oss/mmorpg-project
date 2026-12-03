@@ -5,6 +5,7 @@ import {
   isPrivateMap,
   FREEZING_MAPS,
   isDecorKind,
+  isFruitTree,
   isUnderlay,
   isWallDecor,
   decorOf,
@@ -150,6 +151,9 @@ import {
   houseAction as houseActionImpl,
 } from './worldOverlays.ts';
 export type { MeStatus, WorldData, WorldStatus } from './worldTypes.ts';
+
+/** 휴대폰 세로에서 캐릭터를 화면 가운데보다 이만큼(화면 px) 위에 둠 (아래 조작 버튼 높이의 절반쯤) */
+const PORTRAIT_LIFT_PX = 150;
 
 export class WorldScene extends Phaser.Scene {
   mapId!: MapId;
@@ -420,7 +424,14 @@ export class WorldScene extends Phaser.Scene {
     // 말 걸기·돌리기·밀기·사용은 바꿀 수 있는 키 (ui/keyBinds.ts)
     const offKeys = [
       keyBinds.onPress('talk', () => this.interact()),
-      keyBinds.onPress('turn', () => this.turnFurniture()),
+      keyBinds.onPress('turn', () => {
+        // 바라보는 가구가 돌릴 수 없는 것이면 말없이 지나가던 것 → 알려 줌
+        if (!this.turnFurniture() && this.furnitureTarget())
+          this.game.events.emit('notice', {
+            text: '이 가구는 돌릴 수 없어요.',
+            kind: 'info',
+          } satisfies NoticeMessage);
+      }),
       keyBinds.onPress('push', () => this.pushFurniture()),
     ];
     this.events.once('shutdown', () => offKeys.forEach((off) => off()));
@@ -769,7 +780,7 @@ export class WorldScene extends Phaser.Scene {
    * 도구가 닿을 칸 = 내가 서 있는 칸.
    * 예외: 물뿌리개를 들고 연못을 바라보면 그 물 칸(물 채우기). 연못 안에는 설 수 없으니까.
    * 꾸미기는 바라보는 앞 칸에 놓고(여러 칸 가구는 바라보는 쪽으로 뻗음: 왼쪽 위 칸을 돌려줌),
-   * 낫을 들고 꾸미기를 바라보면 그 꾸미기를 거둠
+   * 낫을 들고 꾸미기를 바라보면 그 꾸미기를 거둠, 다른 것을 들고 열매나무를 바라보면 그 나무를 흔듦
    */
   targetTile() {
     const front = this.facingTile();
@@ -778,6 +789,9 @@ export class WorldScene extends Phaser.Scene {
       if (held?.kind === 'decor' && isDecorKind(held.id))
         return placeAnchor(held.id, front, this.facing);
       if (held?.tool === 'sickle' && this.decorView.at(front.x, front.y)) return front;
+      // 열매나무는 지나갈 수 없는 칸이라 그 위에 설 수 없음 → 바라보는 나무를 흔듦 (낫·꾸미기가 아니면)
+      const tree = this.decorView.at(front.x, front.y);
+      if (tree && isFruitTree(tree) && held?.kind !== 'decor') return front;
     }
     const water =
       (held?.tool === 'water' || !!held?.rod) &&
@@ -1042,7 +1056,11 @@ export class WorldScene extends Phaser.Scene {
     const H = this.info.heightPx;
     const bw = Math.max(W, cam.width / cam.zoom);
     const bh = Math.max(H, cam.height / cam.zoom);
-    cam.setBounds((W - bw) / 2, (H - bh) / 2, bw, bh);
+    // 휴대폰 세로: 아래 약 400px는 조이스틱·버튼·채팅·툴바라서 캐릭터가 그 뒤에 숨음
+    // → 캐릭터를 보이는 위쪽 가운데로 (카메라를 그만큼 아래로, 맵 아래 끝에서도 그럴 수 있게 경계를 늘림)
+    const lift = this.touch && height > width ? Math.round(PORTRAIT_LIFT_PX / cam.zoom) : 0;
+    cam.setFollowOffset(0, -lift);
+    cam.setBounds((W - bw) / 2, (H - bh) / 2, bw, bh + lift);
   }
 
   /** 집 안에서 가구를 들었거나, 낫으로 가구를 바라볼 때 (놓을·거둘 칸 표시) */

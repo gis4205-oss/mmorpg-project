@@ -10,6 +10,7 @@ import {
 } from '@mmo/shared';
 import './board.css';
 import { registerPanel } from './panelStack.ts';
+import { keyHint } from './touch.ts';
 
 export class SkillsPanel {
   private root: HTMLElement;
@@ -50,7 +51,7 @@ export class SkillsPanel {
     title.textContent = '숙련도';
     const close = document.createElement('button');
     close.type = 'button';
-    close.textContent = '닫기 (K)';
+    close.textContent = keyHint('닫기', 'K');
     close.addEventListener('click', () => this.toggle());
     head.append(title, close);
     r.append(head);

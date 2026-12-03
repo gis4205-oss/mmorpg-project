@@ -1,5 +1,6 @@
 // 농사 규칙 (docs/SPEC.md 3.4, docs/GAME_DATA.md 2~3장). 서버가 판정하고 클라이언트는 표시에 같은 함수를 씀
 import { cropById, type Crop } from './data/crops.ts';
+import { josa } from './josa.ts';
 import { WALK_SPEED } from './constants.ts';
 import type { Season } from './gameClock.ts';
 import { seasonOfDay, watersCrops, type Weather } from './weather.ts';
@@ -240,7 +241,8 @@ export function useToolOn(ctx: ToolContext): ToolResult {
     case 'seed': {
       const crop = cropById(ctx.cropId);
       if (!crop) return fail('심을 씨앗을 골라 주세요.');
-      if (crop.season !== ctx.season) return fail(`${crop.name}은(는) 지금 계절에 심을 수 없어요.`);
+      if (crop.season !== ctx.season)
+        return fail(`${crop.name}${josa(crop.name, '은')} 지금 계절에 심을 수 없어요.`);
       if (!tile) return fail('먼저 괭이로 땅을 갈아 주세요.');
       if (tile.crop || tile.withered) return fail('이미 무언가 있어요.');
       return { ok: true, ...base, tile: { ...tile, crop: crop.id, growth: 0, withered: false } };

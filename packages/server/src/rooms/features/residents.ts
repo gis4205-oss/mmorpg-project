@@ -47,6 +47,7 @@ import {
   type Skill,
   type SkillsMessage,
   type NoticeMessage,
+  josa,
 } from '@mmo/shared';
 import { Player, Spawn } from '../schema.ts';
 import { isLive, type Sim } from '../roomTypes.ts';
@@ -171,12 +172,17 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn)
       return notice(
         room,
         sim.client,
-        `${def.name}가 ${name}을(를) 주려고 해요. 가방을 비우고 다시 말을 걸어 주세요.`,
+        `${def.name}${josa(def.name, '이')} ${name}${josa(name, '을')} 주려고 해요. 가방을 비우고 다시 말을 걸어 주세요.`,
         'error',
       );
     sim.eco.inventory = added.inventory;
     bonds[def.id] = { ...bonds[def.id]!, gifted: bonds[def.id]!.gifted + 1 };
-    notice(room, sim.client, `${def.name}가 선물을 줬어요: ${name} ×${gift.quantity}`, 'town');
+    notice(
+      room,
+      sim.client,
+      `${def.name}${josa(def.name, '이')} 선물을 줬어요: ${name} ×${gift.quantity}`,
+      'town',
+    );
     void queueEconomySave(room, sim, []);
     sendUpdate(room, sim, { slots: added.changed });
   }
@@ -212,8 +218,8 @@ export function feedCritter(room: RoomCore, sim: Sim, slot: number, id: string, 
       room,
       sim.client,
       what
-        ? `${def.name}가 ${what}에 고개를 돌렸어요. 도감(B)의 동물 친구에서 좋아하는 먹이를 볼 수 있어요.`
-        : `${def.name}가 궁금한 듯 쳐다봐요. 좋아하는 먹이를 들고 다가가 보세요. (도감 B → 동물 친구)`,
+        ? `${def.name}${josa(def.name, '이')} ${what}에 고개를 돌렸어요. 도감(B)의 동물 친구에서 좋아하는 먹이를 볼 수 있어요.`
+        : `${def.name}${josa(def.name, '이')} 궁금한 듯 쳐다봐요. 좋아하는 먹이를 들고 다가가 보세요. (도감 B → 동물 친구)`,
       'info',
     );
   }
@@ -227,7 +233,7 @@ export function feedCritter(room: RoomCore, sim: Sim, slot: number, id: string, 
       return notice(
         room,
         sim.client,
-        `${def.name}가 선물을 주고 싶어해요! 가방을 한 칸 비우고 다시 먹이를 주세요.`,
+        `${def.name}${josa(def.name, '이')} 선물을 주고 싶어해요! 가방을 한 칸 비우고 다시 먹이를 주세요.`,
         'error',
       );
     inv = added.inventory;
@@ -240,13 +246,18 @@ export function feedCritter(room: RoomCore, sim: Sim, slot: number, id: string, 
     room,
     sim.client,
     r.gained
-      ? `${def.name}가 ${name}을(를) 냠냠! ♥ ${r.bond.hearts}/10`
-      : `단짝 ${def.name}가 ${name}을(를) 냠냠!`,
+      ? `${def.name}${josa(def.name, '이')} ${name}${josa(name, '을')} 냠냠! ♥ ${r.bond.hearts}/10`
+      : `단짝 ${def.name}${josa(def.name, '이')} ${name}${josa(name, '을')} 냠냠!`,
     'harvest',
   );
   if (r.gift) {
     const gift = itemById(r.gift.itemId)?.name ?? r.gift.itemId;
-    notice(room, sim.client, `${def.name}가 선물을 줬어요: ${gift} ×${r.gift.quantity}`, 'town');
+    notice(
+      room,
+      sim.client,
+      `${def.name}${josa(def.name, '이')} 선물을 줬어요: ${gift} ×${r.gift.quantity}`,
+      'town',
+    );
   }
   if (r.gained && r.bond.hearts >= 10)
     notice(room, sim.client, `${def.name}와 단짝이 됐어요! 이제 가끔 선물을 줘요.`, 'town');
@@ -318,26 +329,31 @@ export function grantLuck(
     notice(
       room,
       sim.client,
-      `${label}템 ${name}을(를) 찾았지만 가방이 가득 차서 놓쳤어요…`,
+      `${label}템 ${name}${josa(name, '을')} 찾았지만 가방이 가득 차서 놓쳤어요…`,
       'error',
     );
     return [];
   }
   sim.eco.inventory = added.inventory;
   if (r.grade === 'legendary') {
-    const text = `✦ 전설 ✦ ${sim.name}님이 ${name}을(를) 얻었어요! (${MAP_NAMES[room.mapId]})`;
+    const text = `✦ 전설 ✦ ${sim.name}님이 ${name}${josa(name, '을')} 얻었어요! (${MAP_NAMES[room.mapId]})`;
     room.ctx.social.broadcast(MESSAGE.notice, { text, kind: 'town' } satisfies NoticeMessage);
   } else {
     notice(
       room,
       sim.client,
-      `★ ${label}! ${name}을(를) 얻었어요!`,
+      `★ ${label}! ${name}${josa(name, '을')} 얻었어요!`,
       r.grade === 'epic' ? 'town' : 'harvest',
     );
     if (r.grade === 'epic')
       for (const [sid, other] of room.sims)
         if (sid !== sim.client.sessionId)
-          notice(room, other.client, `${sim.name}님이 진귀한 ${name}을(를) 얻었어요!`, 'social');
+          notice(
+            room,
+            other.client,
+            `${sim.name}님이 진귀한 ${name}${josa(name, '을')} 얻었어요!`,
+            'social',
+          );
   }
   return added.changed;
 }
@@ -351,8 +367,8 @@ export function needTool(room: RoomCore, sim: Sim, tool: 'axe' | 'pickaxe') {
     room,
     sim.client,
     has
-      ? `${need}가 필요해요. 툴바에서 ${need}를 고르세요.`
-      : `${need}가 필요해요. 마을 잡화점에서 살 수 있어요${shop?.buyPrice ? ` (${shop.buyPrice}G)` : ''}.`,
+      ? `${need}${josa(need, '이')} 필요해요. 툴바에서 ${need}${josa(need, '을')} 고르세요.`
+      : `${need}${josa(need, '이')} 필요해요. 마을 잡화점에서 살 수 있어요${shop?.buyPrice ? ` (${shop.buyPrice}G)` : ''}.`,
     'error',
   );
 }
@@ -412,7 +428,7 @@ export function hitGiant(room: RoomCore, sim: Sim, player: Player, slot: number,
     notice(
       room,
       h.client,
-      `${def.name}가 쓰러졌어요! 함께 친 ${helpers.length}명 모두 받았어요: ${got.join(', ')}` +
+      `${def.name}${josa(def.name, '이')} 쓰러졌어요! 함께 친 ${helpers.length}명 모두 받았어요: ${got.join(', ')}` +
         (missed.length ? ` (가방이 가득 차서 못 받음: ${missed.join(', ')})` : ''),
       'harvest',
     );
@@ -422,7 +438,7 @@ export function hitGiant(room: RoomCore, sim: Sim, player: Player, slot: number,
       notice(
         room,
         other.client,
-        `${def.name}가 쓰러졌어요. 내일 아침에 다른 자리에 다시 나타나요.`,
+        `${def.name}${josa(def.name, '이')} 쓰러졌어요. 내일 아침에 다른 자리에 다시 나타나요.`,
         'info',
       );
 }

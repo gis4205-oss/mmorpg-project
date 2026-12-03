@@ -15,6 +15,7 @@ import {
 import { itemIcon, type InventoryUI } from './inventory.ts';
 import './board.css';
 import { registerPanel } from './panelStack.ts';
+import { keyHint } from './touch.ts';
 
 export interface MailActions {
   send(
@@ -25,6 +26,8 @@ export interface MailActions {
   ): void;
   claim(id: number): void;
   remove(id: number): void;
+  /** 물건·골드를 줄 수 없는 까닭 (갓 만든 캐릭터), 줄 수 있으면 null */
+  giveProblem?(): string | null;
 }
 
 type Tab = 'inbox' | 'write';
@@ -100,7 +103,7 @@ export class MailPanel {
     head.className = 'trade-head';
     const title = document.createElement('strong');
     title.textContent = '우편함';
-    const close = button('닫기 (E)', () => this.close());
+    const close = button(keyHint('닫기', 'E'), () => this.close());
     head.append(title, close);
 
     const tabs = document.createElement('div');
@@ -191,6 +194,12 @@ export class MailPanel {
     });
     updateLen();
 
+    // 갓 만든 캐릭터는 물건·골드를 넣을 수 없음: 보내기를 누르기 전에 미리 알려 주고 칸을 막음
+    const giveBlocked = this.actions.giveProblem?.() ?? null;
+    if (giveBlocked) {
+      this.slot = null;
+      this.gold = 0;
+    }
     // 넣을 물건: 가방 칸을 누르면 고름 (도구·귀속 물건은 못 고름)
     const pick = document.createElement('div');
     pick.className = 'inv-grid chest-grid';
@@ -198,7 +207,7 @@ export class MailPanel {
       const el = document.createElement('button');
       el.type = 'button';
       el.className = 'inv-slot';
-      const ok = !!s && !attachProblem(itemById(s.itemId));
+      const ok = !giveBlocked && !!s && !attachProblem(itemById(s.itemId));
       el.disabled = !ok;
       if (s) {
         el.title = `${itemById(s.itemId)?.name ?? s.itemId} ×${s.quantity}`;
@@ -241,7 +250,7 @@ export class MailPanel {
         `/ ${chosen.quantity}개`,
       );
     } else {
-      attach.append('넣을 물건: 위 가방 칸을 누르세요 (없어도 돼요)');
+      attach.append(giveBlocked ?? '넣을 물건: 위 가방 칸을 누르세요 (없어도 돼요)');
     }
 
     const goldRow = document.createElement('div');
@@ -252,6 +261,7 @@ export class MailPanel {
       max: String(MAIL_GOLD_MAX),
       step: '10',
       value: String(this.gold),
+      disabled: !!giveBlocked,
     });
     gold.addEventListener('input', () => {
       this.gold = Math.max(0, Math.min(MAIL_GOLD_MAX, Math.floor(Number(gold.value)) || 0));
@@ -267,7 +277,7 @@ export class MailPanel {
     submit.textContent = '보내기';
     const updateCost = () => {
       const c = mailCost(this.gold);
-      cost.textContent = `우표 ${MAIL_POSTAGE}G${this.gold ? ` + ${this.gold}G` : ''} = ${c}G (가진 골드 ${this.inv.gold}G)`;
+      cost.textContent = `${this.gold ? `우표 ${MAIL_POSTAGE}G + ${this.gold}G = ${c}G` : `우표 ${c}G`} (가진 골드 ${this.inv.gold}G)`;
       submit.disabled = c > this.inv.gold;
     };
     updateCost();
@@ -276,8 +286,15 @@ export class MailPanel {
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       const name = this.to.trim();
-      if (!name) return to.focus();
-      if (!this.text.trim()) return text.focus();
+      // 빈 칸이면 말없이 칸만 고르던 것 → 무엇이 빠졌는지 보여 줌
+      if (!name) {
+        cost.textContent = '받는 사람 이름을 적어 주세요.';
+        return to.focus();
+      }
+      if (!this.text.trim()) {
+        cost.textContent = '편지 내용을 적어 주세요.';
+        return text.focus();
+      }
       const item = this.slot !== null && this.inv.slots[this.slot] ? this.slot : null;
       this.actions.send(
         name,

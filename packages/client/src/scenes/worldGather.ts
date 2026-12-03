@@ -199,7 +199,16 @@ export function onGatherHit(scene: WorldScene, m: GatherHitMessage) {
 
 /** 도구 사용 요청. 결과(칸·기력)는 서버 상태로 돌아옴 */
 export function useTool(scene: WorldScene, x: number, y: number) {
-  if (!scene.room || scene.leaving || !isOwnedMap(scene.mapId)) return;
+  if (!scene.room || scene.leaving) return;
+  if (!isOwnedMap(scene.mapId)) {
+    // 마을에서 괭이·물뿌리개·씨앗을 쓰면 아무 일도 없어 고장 난 줄 앎 → 왜 안 되는지 알려 줌
+    const held = itemById(scene.inv.selectedItem()?.itemId);
+    if (held?.tool || held?.kind === 'seed') {
+      const notice: NoticeMessage = { text: '도구는 농장에서 쓸 수 있어요.', kind: 'error' };
+      scene.game.events.emit('notice', notice);
+    }
+    return;
+  }
   // 집 안: 가구를 들었거나 낫으로 가구를 바라볼 때만 (그 밖의 클릭은 아무 일 없음)
   if (scene.mapId === 'house' && !scene.houseAction()) return;
   const now = performance.now();

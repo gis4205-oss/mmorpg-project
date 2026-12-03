@@ -1,5 +1,6 @@
 // 소셜 규칙: 채팅(길이·도배·금칙어), 이모트, 1:1 거래·선물 교환. 서버가 판정하고 클라이언트는 같은 규칙으로 미리 보여 줌
 import { VIEW_HEIGHT, VIEW_WIDTH } from './constants.ts';
+import { josa } from './josa.ts';
 import { addItem, itemById, type Inventory } from './items.ts';
 
 // ── 채팅 ────────────────────────────────────────────────
@@ -183,7 +184,7 @@ export function canAfford(inv: Inventory, gold: number, offer: TradeOffer): stri
   if (offer.gold > gold) return '골드가 모자라요.';
   for (const it of offer.items) {
     if (countItem(inv, it.itemId) < it.quantity) {
-      return `${itemById(it.itemId)?.name ?? it.itemId}이(가) 모자라요.`;
+      return `${itemById(it.itemId)?.name ?? it.itemId}${josa(itemById(it.itemId)?.name ?? it.itemId, '이')} 모자라요.`;
     }
   }
   return null;

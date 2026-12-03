@@ -28,6 +28,7 @@ import {
   type EatMessage,
   type ExpandMessage,
   type UpgradeMessage,
+  josa,
 } from '@mmo/shared';
 import { type Sim, isQty, isReq } from '../roomTypes.ts';
 import { noteFound, queueEconomySave } from './collection.ts';
@@ -135,8 +136,8 @@ export function handleEat(room: RoomCore, client: Client, msg: unknown) {
       room,
       client,
       weatherMatch
-        ? `날씨에 딱 맞는 든든한 아침! ${item.name}을(를) 먹고 기력 +${player.energy - before} (아침 덤 +${BREAKFAST_BONUS}, 날씨 덤 +${WEATHER_BONUS} 포함)`
-        : `든든한 아침! ${item.name}을(를) 먹고 기력 +${player.energy - before} (아침 덤 +${BREAKFAST_BONUS} 포함)`,
+        ? `날씨에 딱 맞는 든든한 아침! ${item.name}${josa(item.name, '을')} 먹고 기력 +${player.energy - before} (아침 덤 +${BREAKFAST_BONUS}, 날씨 덤 +${WEATHER_BONUS} 포함)`
+        : `든든한 아침! ${item.name}${josa(item.name, '을')} 먹고 기력 +${player.energy - before} (아침 덤 +${BREAKFAST_BONUS} 포함)`,
       'harvest',
     );
     // 하루 한 번이라 바로 저장 (나갔다 들어와도 다시 못 받음)
@@ -153,7 +154,12 @@ export function handleEat(room: RoomCore, client: Client, msg: unknown) {
   );
   sim.ecoDirty = true;
   sendUpdate(room, sim, { slots: [slot] });
-  notice(room, client, `${item.name}을(를) 먹었어요. 기력 +${player.energy - before}`, 'harvest');
+  notice(
+    room,
+    client,
+    `${item.name}${josa(item.name, '을')} 먹었어요. 기력 +${player.energy - before}`,
+    'harvest',
+  );
 }
 
 /** 잡화점에서 도구 업그레이드: 그 칸의 도구가 구리 도구로 바뀜 */
@@ -191,7 +197,12 @@ export function handleUpgrade(room: RoomCore, client: Client, msg: unknown) {
     },
   ]);
   sendUpdate(room, sim, { slots: [slot, ...paid.changed], gold: true });
-  notice(room, client, `${itemById(up.to)!.name}(으)로 업그레이드했어요!`, 'town');
+  notice(
+    room,
+    client,
+    `${itemById(up.to)!.name}${josa(itemById(up.to)!.name, '으로')} 업그레이드했어요!`,
+    'town',
+  );
 }
 
 /** 잡화점에서 농장 확장 (내 농장) */

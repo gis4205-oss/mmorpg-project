@@ -18,6 +18,7 @@ export * from './decor.ts';
 export * from './bag.ts';
 export * from './feedback.ts';
 export * from './mail.ts';
+export * from './josa.ts';
 export * from './merchant.ts';
 export * from './gm.ts';
 export * from './outfit.ts';

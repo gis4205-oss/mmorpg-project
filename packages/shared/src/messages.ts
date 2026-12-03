@@ -221,7 +221,7 @@ export const MESSAGE = {
   mailDelete: 'mailDelete',
   /** S→C: 받은 편지 목록 (MailMessage) */
   mail: 'mail',
-  /** S→C: 안 읽은 편지 수 (MailboxMessage). 접속할 때와 새 편지가 왔을 때 */
+  /** S→C: 안 읽은 편지 수 (MailboxMessage). 접속할 때와 새 편지가 왔을 때. C→S: (내용 없음) 다시 요청 */
   mailbox: 'mailbox',
   /** S→C: 운영자 명령 결과 여러 줄 (GmReplyMessage). 채팅창에 시스템 줄로 */
   gmReply: 'gmReply',

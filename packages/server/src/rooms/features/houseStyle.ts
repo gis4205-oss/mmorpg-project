@@ -14,6 +14,7 @@ import {
   decodeOutfit,
   encodeOutfit,
   wearProblem,
+  josa,
 } from '@mmo/shared';
 import { type Sim, isReq } from '../roomTypes.ts';
 import { queueEconomySave } from './collection.ts';
@@ -65,8 +66,8 @@ export function handleHouseStyle(room: RoomCore, client: Client, msg: unknown) {
     room,
     client,
     res.cost > 0
-      ? `${name}을(를) 샀어요. 집에 가 보세요! (-${res.cost.toLocaleString('ko-KR')}G)`
-      : `집을 ${name}(으)로 바꿨어요.`,
+      ? `${name}${josa(name, '을')} 샀어요. 집에 가 보세요! (-${res.cost.toLocaleString('ko-KR')}G)`
+      : `집을 ${name}${josa(name, '으로')} 바꿨어요.`,
     'info',
   );
 }

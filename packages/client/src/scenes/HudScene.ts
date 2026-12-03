@@ -143,7 +143,8 @@ export class HudScene extends Phaser.Scene {
     const status = STATUS[net?.state ?? 'connecting'];
     let line = status.text;
     if (net?.state === 'online') {
-      line += ` · 이 맵에 ${net.players}명`;
+      // 휴대폰에서 줄이 바뀔 때 "이 / 맵에"로 갈리지 않게 줄바꿈 없는 공백(nbsp)으로 묶음
+      line += ` · 이\u00a0맵에\u00a0${net.players}명`;
       if (net.db === 'unavailable') line += ' · DB 연결 안 됨';
     }
     parts.push(line);
@@ -297,7 +298,15 @@ export class HudScene extends Phaser.Scene {
       .setFontSize(size)
       .setPadding(pad, pad / 2, pad, pad / 2)
       // 아이폰 노치 자리를 피해서
-      .setPosition(pad + this.safe.left, pad + this.safe.top);
+      .setPosition(pad + this.safe.left, pad + this.safe.top)
+      // 휴대폰: 오른쪽 위 의견·로그아웃 버튼(약 110px) 밑으로 글이 들어가지 않게 줄을 바꿈
+      // (큰 글씨에서 "이 맵에 N명" 줄이 버튼 아래로 깔리던 것). 날씨 아이콘 자리도 남김
+      .setWordWrapWidth(
+        isTouchDevice()
+          ? Math.max(120, width - this.safe.left - this.safe.right - pad * 3 - 110 - 20 * z)
+          : null,
+        true,
+      );
     this.weatherIcon.setScale(z);
     this.fps.setFontFamily(this.fontFamily()).setFontSize(size).setOrigin(0, 0);
 

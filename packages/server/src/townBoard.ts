@@ -20,6 +20,7 @@ import {
   type NoticeMessage,
   type ProjectsMessage,
   type TownProjectDef,
+  josa,
 } from '@mmo/shared';
 import type { SocialHub } from './social.ts';
 import type { MailNew, Store } from './store.ts';
@@ -162,7 +163,7 @@ export class TownBoard {
     const def = this.defOf(id);
     if (!def) return { ok: false, reason: '없는 의뢰예요.' };
     if (this.completed.has(id))
-      return { ok: false, reason: `"${def.name}"은(는) 이미 달성했어요.` };
+      return { ok: false, reason: `"${def.name}"${josa(def.name, '은')} 이미 달성했어요.` };
     await this.store.completeTownProject(id, this.thanksMails(def));
     this.completed.add(id);
     this.announce(def);
@@ -246,7 +247,7 @@ export class TownBoard {
       toCharacterId: p.characterId,
       fromCharacterId: 'system',
       fromName: '마을 게시판',
-      text: `마을 의뢰 "${project.name}"을(를) 함께 이뤄 줘서 고마워요. ${i < PROJECT_THANKS_GOLD.length ? `기여 ${i + 1}등! ` : ''}감사 선물을 보내요. (기여 ${p.amount}개, ${i + 1}등 / ${thanks.length}명)`,
+      text: `마을 의뢰 "${project.name}"${josa(project.name, '을')} 함께 이뤄 줘서 고마워요. ${i < PROJECT_THANKS_GOLD.length ? `기여 ${i + 1}등! ` : ''}감사 선물을 보내요. (기여 ${p.amount}개, ${i + 1}등 / ${thanks.length}명)`,
       quantity: 0,
       gold: projectThanksGold(i),
     }));

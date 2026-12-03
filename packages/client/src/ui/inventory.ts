@@ -154,8 +154,7 @@ export class InventoryUI {
     this.bagGrid.className = 'inv-grid';
     this.bagTabs = document.createElement('div');
     this.infoEl = document.createElement('div');
-    this.infoEl.className = 'inv-info';
-    this.infoEl.hidden = true;
+    this.infoEl.className = 'inv-info empty';
     this.bagEl.append(title, this.bagTabs, this.bagGrid, this.infoEl, this.bagTools);
     this.root.append(this.bagEl, this.status, this.toolbar);
     document.body.append(this.root);
@@ -294,11 +293,16 @@ export class InventoryUI {
         this.slotEl(i, String((i + 1) % 10), false),
       ),
     );
+    // "24/36칸"은 24칸을 쓰는 중으로 읽혀서: 지금 칸 수와 늘릴 수 있는 최대를 따로
+    const size =
+      this.slots.length < BAG_MAX
+        ? `가방 ${this.slots.length}칸 (최대 ${BAG_MAX}칸)`
+        : `가방 ${this.slots.length}칸`;
     this.bagTitle.replaceChildren(
       document.createTextNode(
         isTouchDevice()
-          ? `가방 ${this.slots.length}/${BAG_MAX}칸 · 칸을 누르고 옮길 칸을 누르면 옮겨요 (앞 10칸 = 툴바)`
-          : `가방 ${this.slots.length}/${BAG_MAX}칸 (I 닫기 · 누르거나 끌어서 옮기기 · 앞 10칸 = 툴바 · K 숙련도)`,
+          ? `${size} · 칸을 누르고 옮길 칸을 누르면 옮겨요 (앞 10칸 = 툴바)`
+          : `${size} · I 닫기 · 누르거나 끌어서 옮기기 · 앞 10칸 = 툴바 · K 숙련도`,
       ),
       this.bagClose,
     );
@@ -331,8 +335,11 @@ export class InventoryUI {
           '다른 칸을 누르면 그리로 옮겨요 · 같은 칸을 다시 누르면 닫혀요',
         )
       : [];
-    this.infoEl.hidden = !nodes.length;
-    this.infoEl.replaceChildren(...nodes);
+    // 고른 칸이 없으면 안내 한 줄 (넓은 화면에서는 오른쪽 칸에 보이고, 좁은 화면에서는 숨김)
+    this.infoEl.classList.toggle('empty', !nodes.length);
+    this.infoEl.replaceChildren(
+      ...(nodes.length ? nodes : [document.createTextNode('칸을 누르면 여기에 설명이 나와요.')]),
+    );
   }
 
   private renderStatus() {
@@ -368,7 +375,7 @@ export class InventoryUI {
       ? `${pickedDef.name}${picked!.quantity > 1 ? ` ×${picked!.quantity}` : ''}${gradeOf(pickedDef.id) !== 'common' ? ` · ${GRADE_LABEL[gradeOf(pickedDef.id)]}` : ''} → 옮길 칸을 누르세요`
       : def
         ? def.tool === 'water'
-          ? `${def.name} ${this.water}/${WATER_CAN_CAPACITY}`
+          ? `${def.name} ${this.water}/${def.capacity ?? WATER_CAN_CAPACITY}`
           : def.name
         : '빈 칸';
     this.status.append(gold, energy, label);

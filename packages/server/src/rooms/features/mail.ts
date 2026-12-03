@@ -23,6 +23,7 @@ import {
   removeItem,
   itemById,
   removeAt,
+  josa,
 } from '@mmo/shared';
 import type { EconomySave, GoldLogEntry } from '../../store.ts';
 import { type Sim, isLive, isQty, isReq } from '../roomTypes.ts';
@@ -260,7 +261,7 @@ export async function handleMailClaim(room: RoomCore, client: Client, msg: unkno
           undo();
           return notice(room, client, '이미 받은 편지예요.', 'error');
         }
-        notice(room, client, `${what}을(를) 받았어요.`, 'harvest');
+        notice(room, client, `${what}${josa(what, '을')} 받았어요.`, 'harvest');
         await sendMail(room, sim);
       })
       .catch((err: unknown) => {

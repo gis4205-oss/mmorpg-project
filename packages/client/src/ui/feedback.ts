@@ -8,6 +8,7 @@ import {
 } from '@mmo/shared';
 import './feedback.css';
 import { registerPanel } from './panelStack.ts';
+import { keyHint } from './touch.ts';
 
 /** 맵을 옮겨도 쓰던 글이 남도록 (창은 맵마다 새로 만듦) */
 const draft = { kind: 'bug' as FeedbackKind, text: '' };
@@ -31,7 +32,7 @@ export class FeedbackUI {
     this.button = document.createElement('button');
     this.button.type = 'button';
     this.button.className = 'feedback-open';
-    this.button.textContent = '의견 보내기 (F8)';
+    this.button.textContent = keyHint('의견 보내기', 'F8');
     this.button.addEventListener('click', () => this.toggle());
     this.root = document.createElement('form');
     this.root.className = 'feedback-panel';
@@ -72,7 +73,7 @@ export class FeedbackUI {
     const close = document.createElement('button');
     close.type = 'button';
     close.className = 'social-btn';
-    close.textContent = '닫기 (F8)';
+    close.textContent = keyHint('닫기', 'F8');
     close.addEventListener('click', () => this.close());
     head.append(title, close);
 
@@ -117,7 +118,7 @@ export class FeedbackUI {
     const submit = document.createElement('button');
     submit.type = 'submit';
     submit.className = 'social-btn';
-    submit.textContent = '보내기 (Ctrl+Enter)';
+    submit.textContent = keyHint('보내기', 'Ctrl+Enter');
     foot.append(this.count, submit);
 
     r.append(head, kinds, this.text, foot);

@@ -256,10 +256,10 @@ body.reduce-motion .inv-slot.gain {
 .trade-panel {
   position: fixed;
   right: calc(16px + var(--sa-r));
-  top: calc(16px + var(--sa-t));
+  top: calc((16px + var(--sa-t)) / var(--tz, 1));
   z-index: 5;
   width: min(360px, calc(100% - 32px));
-  max-height: calc(100% - 160px);
+  max-height: calc((100% - 160px) / var(--tz, 1));
   overflow-y: auto;
   padding: 10px;
   background: var(--paper);
@@ -416,4 +416,94 @@ body.reduce-motion .inv-slot.gain {
 
 .sleep-veil.on {
   opacity: 1;
+}
+
+/* 가방이 화면보다 길어지면 (휴대폰 가로·낮은 창) 위가 잘려 닫기 버튼을 못 누르던 것:
+   묶음 전체를 화면 높이에 맞추고 가방 안을 스크롤, 제목·닫기 줄은 위에 붙어 있음 */
+.inv-root {
+  max-height: calc(100dvh - 20px - var(--sa-t) - var(--sa-b));
+}
+
+.inv-root > .inv-status,
+.inv-root > .inv-toolbar {
+  flex: none;
+}
+
+.inv-bag {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.inv-bag-title {
+  position: sticky;
+  top: -8px;
+  z-index: 1;
+  margin: -8px -8px 6px;
+  padding: 8px 8px 0;
+  background: #1b2430ee;
+}
+
+/* 말풍선도 화면보다 길면 안에서 스크롤 */
+.item-tip {
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+}
+
+/* 아무 칸도 안 골랐을 때의 설명 칸 안내: 아래에 붙는 좁은 화면에서는 숨김 */
+.inv-info.empty {
+  display: none;
+}
+
+/* 휴대폰 가로처럼 낮은 화면: 가방이 열려 있을 땐 툴바(가방 앞 10칸과 같음)를 숨김 */
+@media (max-height: 520px) {
+  .inv-root:has(.inv-bag:not([hidden])) > .inv-toolbar {
+    display: none;
+  }
+}
+
+/* 넓거나 낮은 화면: 설명 카드는 칸 오른쪽 고정 칸에 (아래에 붙으면 가방이 위로 튀거나 화면 위로 넘쳐서).
+   설명이 길어도 가방 높이는 그대로 (카드 안에서 스크롤) */
+@media (min-width: 700px), (max-height: 520px) {
+  .inv-bag:not([hidden]) {
+    display: grid;
+    grid-template-columns: auto 220px;
+    column-gap: 8px;
+    align-items: start;
+  }
+  .inv-bag > * {
+    grid-column: 1 / -1;
+  }
+  .inv-bag > .inv-grid {
+    grid-column: 1;
+    grid-row: 3;
+  }
+  .inv-bag > .inv-bag-tools {
+    grid-column: 1;
+    grid-row: 4;
+  }
+  .inv-bag > .inv-info {
+    grid-column: 2;
+    grid-row: 3 / span 2;
+    margin-top: 0;
+    height: 0;
+    min-height: 100%;
+    max-height: none;
+  }
+  .inv-bag > .inv-info.empty {
+    display: block;
+    color: var(--muted);
+  }
+}
+
+/* 툴바 위 상태 줄: 든 물건 이름이 길면 줄바꿈 대신 말줄임 (두 줄로 커져 채팅 입력칸을 가리던 것) */
+.inv-status {
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.inv-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

@@ -4,6 +4,7 @@
 import { GUEST_NOTE_MAX, type GuestbookMessage } from '@mmo/shared';
 import './board.css';
 import { registerPanel } from './panelStack.ts';
+import { keyHint } from './touch.ts';
 
 export interface GuestbookActions {
   like(liked: boolean): void;
@@ -88,7 +89,7 @@ export class GuestbookPanel {
     title.textContent = this.book ? `${this.book.ownerName}의 집 방명록` : '방명록';
     head.append(
       title,
-      button('닫기 (E)', () => this.close()),
+      button(keyHint('닫기', 'E'), () => this.close()),
     );
     r.append(head);
     const book = this.book;
@@ -127,7 +128,8 @@ export class GuestbookPanel {
       row.className = 'mail-row';
       const send = button(mine?.note ? '고쳐 남기기' : '남기기', () => {});
       send.type = 'submit';
-      row.append(input, send);
+      // 입력 칸은 한 줄 전체 (휴대폰에서 버튼 옆에 끼어 너무 좁던 것), 버튼은 그 아래
+      row.append(len, send);
       if (mine?.note)
         row.append(
           button('지우기', () => {
@@ -135,7 +137,9 @@ export class GuestbookPanel {
             this.actions.note('');
           }),
         );
-      form.append(row, len);
+      form.append(input, row);
+      // 고쳐 남기거나 지우면 주인의 답글도 지워짐 (shared houseVisit.ts replyAfter) → 미리 알림
+      if (mine?.reply) form.append(note('글을 고치거나 지우면 주인이 단 답글도 지워져요.'));
       form.addEventListener('submit', (e) => {
         e.preventDefault();
         const text = input.value.trim();

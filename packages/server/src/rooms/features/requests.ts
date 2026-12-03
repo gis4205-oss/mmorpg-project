@@ -14,6 +14,7 @@ import {
   dailyRequests,
   nextRequestReset,
   requestDay,
+  josa,
 } from '@mmo/shared';
 import type { GoldLogEntry } from '../../store.ts';
 import { type Sim, isReq } from '../roomTypes.ts';
@@ -83,7 +84,7 @@ export function handleRequestTurnIn(room: RoomCore, client: Client, msg: unknown
     return notice(
       room,
       client,
-      `${name}이(가) ${r.quantity}개 필요해요. (가방에 ${have}개)`,
+      `${name}${josa(name, '이')} ${r.quantity}개 필요해요. (가방에 ${have}개)`,
       'error',
     );
   const before = sim.eco.inventory;

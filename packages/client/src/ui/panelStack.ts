@@ -14,9 +14,23 @@ let observer: MutationObserver | null = null;
 
 const visible = (el: HTMLElement) => el.isConnected && !el.hidden;
 
+/** 창의 원래 z-index (CSS) */
+const baseZ = new WeakMap<HTMLElement, number>();
+
 function bringToTop(el: HTMLElement) {
   order = order.filter((x) => x !== el && visible(x));
-  if (visible(el)) order.push(el);
+  if (!visible(el)) return;
+  order.push(el);
+  // 보이는 것도 맨 위로: 같은 z-index 창끼리는 DOM 순서로 겹쳐서, 나중에 연 창이 먼저 만든 창 뒤에
+  // 가려지는데 Esc는 그 가려진 창을 닫던 것. 다른 열린 창보다 하나 높게 (없으면 원래 값)
+  if (el.parentElement !== document.body) return;
+  if (!baseZ.has(el)) baseZ.set(el, Number(getComputedStyle(el).zIndex) || 0);
+  const base = baseZ.get(el)!;
+  let top = 0;
+  for (const o of order)
+    if (o !== el && o.parentElement === document.body)
+      top = Math.max(top, Number(getComputedStyle(o).zIndex) || 0);
+  el.style.zIndex = top >= base ? String(top + 1) : '';
 }
 
 /** 창 하나 등록. el.hidden이 false가 되면 맨 위로 */
