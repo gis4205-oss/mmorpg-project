@@ -226,6 +226,15 @@ export const GM_COMMANDS: readonly GmCommandDef[] = [
     example: '/화로완료 새내기 날짜가 꼬여 안 나옴',
   },
   {
+    name: '황금섬',
+    aliases: ['golden'],
+    group: '관리',
+    usage: '/황금섬 캐릭터이름 [이유]',
+    summary:
+      '그 캐릭터의 섬에 황금 워프를 바로 엶 (1시간, 오늘 이미 갔어도). 시험·이벤트용 — 내 섬에 들어가면 보임',
+    example: '/황금섬 새내기 이벤트 당첨',
+  },
+  {
     name: '되돌리기',
     aliases: ['revert'],
     group: '관리',
@@ -460,6 +469,7 @@ export const ADMIN_ACTIONS = [
   'maintenanceCancel',
   'residentPoints',
   'smeltFinish',
+  'golden',
 ] as const;
 export type AdminActionKind = (typeof ADMIN_ACTIONS)[number];
 
@@ -498,6 +508,7 @@ export const ADMIN_ACTION_LABEL: Record<AdminActionKind, string> = {
   maintenanceCancel: '점검 취소',
   residentPoints: '친밀도',
   smeltFinish: '화로 완료',
+  golden: '황금섬',
 };
 
 /** 신고 상태: 새 신고 · 처리함 · 무시 */

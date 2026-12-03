@@ -14,6 +14,7 @@ import {
   type EventMessage,
   type MaintenanceMessage,
   countdownText,
+  mmss,
   type FestivalMessage,
 } from '@mmo/shared';
 import type { NetStatus } from '../network.ts';
@@ -152,6 +153,13 @@ export class HudScene extends Phaser.Scene {
         isTouchDevice() && maint.text.length > 12 ? `${maint.text.slice(0, 11)}…` : maint.text;
       parts.push(`※ 점검까지 ${countdownText(maint.at - Date.now())}${text ? ` · ${text}` : ''}`);
     }
+    // 황금섬: 머무는 중이면 남은 시간, 내 섬에 워프가 열려 있으면 닫히기까지
+    const goldenUntil = Number(this.registry.get('goldenUntil') ?? 0);
+    if (goldenUntil > Date.now())
+      parts.push(`✦ 황금섬 · 남은 ${mmss(goldenUntil - Date.now())} (선착장 E: 돌아가기)`);
+    const warpUntil = Number(this.registry.get('goldenWarpUntil') ?? 0);
+    if (warpUntil > Date.now())
+      parts.push(`✦ 황금 워프가 열렸어요 · 닫히기까지 ${mmss(warpUntil - Date.now())}`);
     // 마을 축제: "✿ 봄 축제 · 남은 5시간" (예정이면 "시작까지")
     const fest = (this.registry.get('festival') as FestivalMessage | undefined)?.festival;
     if (fest && fest.endsAt > Date.now()) {

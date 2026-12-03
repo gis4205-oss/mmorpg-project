@@ -20,6 +20,7 @@ import { config } from './config.ts';
 import express from 'express';
 import { fileURLToPath } from 'node:url';
 import { IslandVisits } from './visits.ts';
+import { GoldenBoard } from './golden.ts';
 import { WorldClock } from './worldClock.ts';
 import {
   FeedbackLimiter,
@@ -82,7 +83,9 @@ export function createGameServer(options: AppOptions) {
   const festival = new FestivalBoard(options.store, social);
   const adminHub = new AdminHub();
   const schedule = new ScheduleBoard(options.store, social, adminHub);
+  const golden = new GoldenBoard();
   const adminService = new AdminService({
+    golden,
     store: options.store,
     hub: adminHub,
     social,
@@ -113,6 +116,7 @@ export function createGameServer(options: AppOptions) {
     mail: new MailLimiter(),
     guestNote: new GuestNoteLimiter(),
     visits: new IslandVisits(),
+    golden,
     mailClaims: new Set<number>(),
     version: options.version ?? 'dev',
   };
@@ -125,6 +129,7 @@ export function createGameServer(options: AppOptions) {
       farm: defineRoom(createMapRoom('farm', ctx)).filterBy(['owner']),
       // 집 안 (주인마다 따로): 가구를 놓고 꾸밈
       house: defineRoom(createMapRoom('house', ctx)).filterBy(['owner']),
+      golden: defineRoom(createMapRoom('golden', ctx)).filterBy(['owner']),
       // M8: 공용 채집 지역 (채집 지점은 플레이어마다 따로 다시 생김)
       forest: defineRoom(createMapRoom('forest', ctx)),
       deep_forest: defineRoom(createMapRoom('deep_forest', ctx)),
@@ -167,5 +172,6 @@ export function createGameServer(options: AppOptions) {
     schedule,
     adminHub,
     adminService,
+    golden,
   };
 }

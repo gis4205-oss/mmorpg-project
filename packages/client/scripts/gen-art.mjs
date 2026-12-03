@@ -986,11 +986,11 @@ itemIconAt(14, (p) => {
   p.rect(12, 5, 2, 2, STONE);
 });
 
-// ── 채집 지점 그림: nodes.png (16×32, 8열 × 3줄) ──
+// ── 채집 지점 그림: nodes.png (16×32, 8열 × 4줄) ──
 // 0 나뭇가지 더미, 1 덤불(산딸기), 2 덤불(버섯), 3 덤불(솔방울), 4 나무, 5 바위, 6 구리 광맥,
 // 7 조개 자리, 8 해초, 9 들꽃, 10 고목, 11 이끼꽃, 12 그루터기, 13 돌 부스러기,
 // 14 화덕, 15 작업대, 16 우편함, 17 우편함(편지 옴: 깃발)
-const nodes = new Pixels(S * 8, S * 6);
+const nodes = new Pixels(S * 8, S * 8);
 const node = (i, draw) => {
   const p = new Pixels(S, S * 2);
   draw(p);
@@ -1926,6 +1926,42 @@ writeFileSync(join(OUT, 'ui.png'), ui.toPng());
 writeFileSync(join(OUT, 'emotes.png'), emotes.toPng());
 writeFileSync(join(OUT, 'props.png'), props.toPng());
 writeFileSync(join(OUT, 'items.png'), items.toPng());
+// ── 황금섬 (nodes.png 24·25) ──
+// 24 황금 반짝이: 땅 위 금빛 조각 무더기 + 반짝 십자
+node(24, (p) => {
+  for (const [x, y] of [
+    [4, 28],
+    [8, 29],
+    [11, 27],
+    [6, 26],
+    [10, 30],
+  ]) {
+    p.rect(x, y, 2, 2, '#e0a82e');
+    p.set(x, y, '#fff2a8');
+  }
+  p.rect(3, 30, 10, 1, '#b88420');
+  // 반짝 (위로 솟은 십자)
+  p.rect(8, 17, 1, 7, '#fff6c8');
+  p.rect(5, 20, 7, 1, '#fff6c8');
+  p.set(8, 20, '#ffffff');
+  p.set(12, 23, '#ffe680');
+  p.set(4, 23, '#ffe680');
+});
+// 25 황금 워프: 금빛 고리 문 (가운데 하늘빛 소용돌이)
+node(25, (p) => {
+  p.circle(8, 21, 6.5, '#c8901e');
+  p.circle(8, 21, 5.5, '#ffd84a');
+  p.circle(8, 21, 4.2, '#8fd8f4');
+  p.circle(8, 21, 2.6, '#d8f4ff');
+  p.set(8, 21, '#ffffff');
+  p.set(6, 19, '#ffffff');
+  p.rect(4, 28, 9, 3, '#c8901e');
+  p.rect(5, 28, 7, 1, '#ffe680');
+  p.set(2, 14, '#fff6c8');
+  p.set(14, 16, '#fff6c8');
+  p.set(13, 26, '#ffe680');
+});
+
 writeFileSync(join(OUT, 'nodes.png'), nodes.toPng());
 writeFileSync(join(OUT, 'decor.png'), decor.toPng());
 // 집 안 가구 (여러 칸): 48 × 48 칸에 아래 가운데 맞춰 그림. 순서 = shared FURNITURE

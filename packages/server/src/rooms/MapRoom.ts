@@ -12,6 +12,7 @@ import {
   decorMapOf,
   isDecorKind,
   isOwnedMap,
+  isPrivateMap,
   type CollisionGrid,
   type DecorKind,
   type DecorRecord,
@@ -162,6 +163,12 @@ import {
   sendGuestbook,
 } from './features/guestbook.ts';
 import {
+  goldenOnOwnerJoin,
+  handleGolden,
+  syncGoldenWarp,
+  tickGoldenIsland,
+} from './features/golden.ts';
+import {
   blockedForLookOnly,
   handleInviteCancel,
   handleInviteSend,
@@ -259,6 +266,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     owner: string | null = null;
     /** 주인 캐릭터 id (농장·집을 불러온 뒤) */
     ownerCharacterId: string | null = null;
+    /** 황금섬 룸: 그 섬에 간 사람 (계정 id), 시간이 끝나 돌려보냈는지 */
+    goldenOwner: string | null = null;
+    goldenEnded = false;
     /** 집 방명록: 손님 캐릭터 id → 주인에게 마지막으로 알린 때 */
     guestNoticeAt = new Map<string, number>();
     farm = new Map<string, FarmTileRecord>();
@@ -325,9 +335,17 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         // 잡화점에서 벽지·바닥을 바꾸면 열려 있는 집 안도 바로
         if (mapId === 'house')
           this.stopStyle = ctx.farms.onStyle(options.owner, (style) => setHouseStyle(this, style));
-        // 주인이 접속했는지 (없으면 방문객은 구경만): 화면 표시용으로 1초마다
+        // 주인이 접속했는지 (없으면 방문객은 구경만)·황금 워프: 화면 표시용으로 1초마다
         void this.farmReady.then(() => syncOwnerAway(this));
-        this.clock.setInterval(() => syncOwnerAway(this), 1000);
+        this.clock.setInterval(() => {
+          syncOwnerAway(this);
+          syncGoldenWarp(this);
+        }, 1000);
+      }
+      // 황금섬: 나만의 룸, 시간이 끝나면 내 섬으로
+      if (isPrivateMap(mapId) && typeof options.owner === 'string') {
+        this.goldenOwner = options.owner;
+        this.clock.setInterval(() => tickGoldenIsland(this), 1000);
       }
 
       // 개발 명령으로 시계가 바뀌면 모두에게 알리고 날짜·날씨를 바로 다시 계산
@@ -496,6 +514,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onLive(MESSAGE.friendRemove, (client, msg: unknown) => {
         void this.handleFriendRemove(client, msg);
       });
+      // 황금섬 (features/golden.ts)
+      this.onLive(MESSAGE.golden, (client, msg: unknown) => handleGolden(this, client, msg));
       // 섬 초대장·내보내기 (features/invites.ts)
       this.onLive(MESSAGE.invites, (client) => void handleInvites(this, client));
       this.onLive(
@@ -634,6 +654,12 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
             '숲 다리가 아직 끊겨 있어요. 마을 의뢰 "숲 다리 수리"를 함께 채워 주세요.',
           );
       }
+      if (isPrivateMap(mapId)) {
+        const until =
+          options.owner === claims.sub ? ctx.golden.visitUntil(claims.sub, Date.now()) : null;
+        if (until === null)
+          throw new ServerError(403, '황금섬은 황금 워프를 밟았을 때만 갈 수 있어요.');
+      }
       if (isOwnedMap(mapId)) {
         if (typeof options.owner !== 'string') throw new ServerError(400, '농장 주인이 없어요.');
         // 내 농장·집, 주인이 나를 친구로 추가해 준 농장·집, 또는 초대장을 써서 받은 출입증
@@ -743,6 +769,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         sim.eco.decor = withRoomDecor(this, sim.eco.decor);
       this.sims.set(client.sessionId, sim);
       player.title = titleOf(sim.eco.skills);
+      // 내 섬에 들어옴: 오늘 처음이면 황금 워프를 굴림 / 황금섬: 남은 시간 표시
+      if (claims.sub === this.owner) goldenOnOwnerJoin(this, client);
+      if (this.goldenOwner) tickGoldenIsland(this);
       ctx.social.register({
         accountId: claims.sub,
         characterId: fresh.id,

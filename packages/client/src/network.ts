@@ -1,6 +1,7 @@
 import { Client, type Room } from '@colyseus/sdk';
 import {
   isOwnedMap,
+  isPrivateMap,
   MESSAGE,
   type JoinOptions,
   type MapId,
@@ -28,7 +29,11 @@ export async function joinMap(
   sdk.auth.token = session.token;
   const options: JoinOptions = {
     from,
-    owner: isOwnedMap(map) ? (owner ?? session.accountId) : undefined,
+    owner: isOwnedMap(map)
+      ? (owner ?? session.accountId)
+      : isPrivateMap(map)
+        ? session.accountId
+        : undefined,
   };
   const room = await sdk.joinOrCreate(map, options);
   // 서버가 입장 직후 보낸 메시지는 핸들러 등록 전에 버려질 수 있어서, 준비된 뒤 hello → welcome

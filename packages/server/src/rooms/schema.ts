@@ -96,6 +96,10 @@ export const MapState = schema(
     island: t.string(),
     /** 주인 섬·집에서 섬 주인이 접속하지 않았음 → 방문객은 구경만 (invite.ts) */
     ownerAway: t.boolean(),
+    /** 내 섬의 황금 워프 "x,y,끝시각" (없으면 빈 문자열, golden.ts) */
+    goldenWarp: t.string(),
+    /** 황금섬 룸: 머물 수 있는 끝 시각 (ms) */
+    goldenUntil: t.float64(),
     /** 집 안 벽지·바닥 (house만, houseStyle.ts의 id. 빈 문자열이면 처음 것) */
     wall: t.string(),
     floor: t.string(),

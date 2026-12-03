@@ -26,6 +26,7 @@ export * from './schedule.ts';
 export * from './saveData.ts';
 export * from './island.ts';
 export * from './invite.ts';
+export * from './golden.ts';
 export * from './world/tileIds.ts';
 export * from './spawns.ts';
 export * from './rarity.ts';

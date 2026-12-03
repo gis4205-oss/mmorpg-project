@@ -8,16 +8,17 @@ export const TEST_SECRET = 'test-secret-that-is-long-enough-for-hs256!';
 
 export async function bootTestServer(port: number, overrides: Partial<AppOptions> = {}) {
   const store = new MemoryStore();
-  const { server, tokens, sessions, board, events, festival, schedule } = createGameServer({
-    worldEpochMs: Date.now(),
-    dbStatus: () => 'unavailable',
-    store,
-    jwtSecret: TEST_SECRET,
-    limiter: new LoginLimiter({ maxFailures: 5, windowMs: 60_000, lockMs: 400 }),
-    // 테스트는 한 IP에서 여러 번 가입함
-    signupLimiter: new LoginLimiter({ maxFailures: 10_000, windowMs: 60_000, lockMs: 400 }),
-    ...overrides,
-  });
+  const { server, tokens, sessions, board, events, festival, schedule, golden, adminService } =
+    createGameServer({
+      worldEpochMs: Date.now(),
+      dbStatus: () => 'unavailable',
+      store,
+      jwtSecret: TEST_SECRET,
+      limiter: new LoginLimiter({ maxFailures: 5, windowMs: 60_000, lockMs: 400 }),
+      // 테스트는 한 IP에서 여러 번 가입함
+      signupLimiter: new LoginLimiter({ maxFailures: 10_000, windowMs: 60_000, lockMs: 400 }),
+      ...overrides,
+    });
   // boot()는 이미 만든 서버를 넘기면 port를 무시하고 2568만 쓰므로, 테스트 파일마다 다른 포트로 직접 listen
   await server.listen(port);
   const colyseus = new ColyseusTestServer(server);
@@ -56,6 +57,8 @@ export async function bootTestServer(port: number, overrides: Partial<AppOptions
     events,
     festival,
     schedule,
+    golden,
+    adminService,
     makeUser,
     url: `http://localhost:${port}`,
   };
