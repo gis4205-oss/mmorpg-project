@@ -68,6 +68,14 @@ Cloudflare 대시보드 → Networking → **Tunnels** → `nas-tunnel` → **Ro
 
 NAS의 NFS 공유는 Proxmox 본체(192.168.0.30)만 허용되어 있어서, VM이 직접 NAS에 쓰지 않고 **Proxmox 본체가 VM에서 백업을 받아 NAS에 저장**합니다. 본체의 백업용 키(`/root/.ssh/mmo_backup`)는 VM에서 `pg_dump` 한 가지만 실행할 수 있게 제한되어 있습니다 (`~mmo/.ssh/authorized_keys`의 `command=`).
 
+이 `command=`는 `/opt/mmo/deploy/pg-dump-backup.sh`를 가리킵니다. 이 스크립트는 덤프를 내보내고, 끝까지 성공하면 그 시각을 DB(`ServerState` `lastBackup`)에 남깁니다. 운영자 웹 대시보드의 "DB 백업"이 이 시각을 보여 주고, 26시간이 넘으면 경고합니다. 본체 스크립트는 고치지 않아도 됩니다.
+
+```sh
+# VM에서 (mmo 사용자): 백업 키 줄의 command=만 바꿈. 바꾸기 전 줄은 authorized_keys.bak에 남김
+cp ~/.ssh/authorized_keys ~/.ssh/authorized_keys.bak
+sed -i 's|command="cd /opt/mmo \&\& docker compose exec -T postgres pg_dump -U mmo -d mmo --format=custom"|command="/opt/mmo/deploy/pg-dump-backup.sh"|' ~/.ssh/authorized_keys
+```
+
 ### 업데이트 (개발 PC에서)
 
 ```powershell

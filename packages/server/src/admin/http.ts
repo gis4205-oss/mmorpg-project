@@ -80,6 +80,8 @@ export interface AdminHttpDeps {
 }
 
 const startedAt = Date.now();
+/** 마지막 DB 백업 시각 (ISO). Proxmox 본체가 백업 키로 부르는 deploy/pg-dump-backup.sh가 덤프에 성공하면 기록 */
+export const BACKUP_STATE_KEY = 'lastBackup';
 const DAY_MS = 24 * 60 * 60_000;
 const MAX_REASON = 200;
 const MAX_NAME = 40;
@@ -409,6 +411,10 @@ export function adminRouter(deps: AdminHttpDeps) {
         lagP99Ms: Math.round(s.lagP99Ms * 10) / 10,
       })),
       db: await store.health().catch(() => null),
+      lastBackupAt: await store
+        .getServerState(BACKUP_STATE_KEY)
+        .then((v) => (typeof v === 'string' ? v : null))
+        .catch(() => null),
       errors: { count: errorCounter.count, last: errorCounter.last },
       online: adminHub.list().map((p) => {
         const { x, y } = p.position();

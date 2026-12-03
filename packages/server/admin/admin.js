@@ -343,6 +343,7 @@ function renderDashboard(view) {
               ? `응답 ${s.db.pingMs}ms${s.db.sizeMb !== null ? ` · ${s.db.sizeMb}MB` : ''}`
               : '확인 못 함',
           ),
+          stat('DB 백업', backupText(s.lastBackupAt)),
           stat('켠 뒤 오류', `${s.errors?.count ?? 0}번`),
           s.errors?.count ? el('p', { class: 'muted small' }, `마지막: ${s.errors.last}`) : '',
         ),
@@ -437,6 +438,15 @@ function sparkRow(label, values, unit) {
     svg,
     el('span', { title: `최근 1시간 최대 ${max}${unit}` }, `${now}${unit}`),
   );
+}
+
+/** 마지막 DB 백업: 시각과 몇 시간 전. 매일 새벽에 하므로 26시간이 넘으면 경고 */
+function backupText(iso) {
+  if (!iso) return '기록 없음';
+  const hours = Math.floor((Date.now() - new Date(iso).getTime()) / 3_600_000);
+  const ago =
+    hours < 1 ? '방금' : hours < 48 ? `${hours}시간 전` : `${Math.floor(hours / 24)}일 전`;
+  return `${fmtTime(iso)} (${ago})${hours >= 26 ? ' ⚠ 하루 넘게 백업 없음' : ''}`;
 }
 
 function stat(label, value) {
