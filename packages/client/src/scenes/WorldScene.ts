@@ -101,7 +101,7 @@ import {
 import { attach as attachImpl } from './worldConnection.ts';
 import { createUi as createUiImpl } from './worldUi.ts';
 import { keyBinds } from '../ui/keyBinds.ts';
-import { onGamepadFirstSeen, pollGamepad, type PadMove } from '../ui/gamepad.ts';
+import { onGamepadFirstSeen, pollGamepad, promptLabel, type PadMove } from '../ui/gamepad.ts';
 import {
   nearSpot as nearSpotImpl,
   furnitureTarget as furnitureTargetImpl,
@@ -647,8 +647,10 @@ export class WorldScene extends Phaser.Scene {
     return createUiImpl(this);
   }
 
-  hint(x: number, y: number) {
-    return this.nameLabel(keyBinds.label('talk'), '#ffffff')
+  /** 머리 위 "E" 안내 (뒤에 붙는 말: "비행기" 등). 패드를 쓰면 "X"로 바뀜 (worldInteract.updateSpots) */
+  hint(x: number, y: number, suffix = '') {
+    return this.nameLabel(promptLabel('talk') + (suffix ? ` ${suffix}` : ''), '#ffffff')
+      .setData('suffix', suffix)
       .setPosition(x, y)
       .setDepth(100001)
       .setVisible(false);

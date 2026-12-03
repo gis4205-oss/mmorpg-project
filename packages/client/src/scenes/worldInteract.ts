@@ -1,4 +1,5 @@
 // WorldScene 나눔: E 상호작용 — 가까운 지점·가구·상자·침대, 지점 힌트 (WorldScene.ts에서 옮김)
+import { promptLabel } from '../ui/gamepad.ts';
 import Phaser from 'phaser';
 import {
   isOwnedMap,
@@ -150,7 +151,17 @@ export function interact(scene: WorldScene) {
 }
 
 /** "E" 안내 표시, 멀어지면 창 닫기, 해금·주말에 따라 장터·상인 보이기 */
+let shownTalk = '';
 export function updateSpots(scene: WorldScene) {
+  // 키보드 ↔ 패드를 바꿔 쓰면 머리 위 안내 글자도 (E ↔ X)
+  const talk = promptLabel('talk');
+  if (talk !== shownTalk) {
+    shownTalk = talk;
+    for (const h of [...scene.spots.map((p) => p.hint), scene.chestHint, scene.bedHint]) {
+      const suffix = (h.getData('suffix') as string | undefined) ?? '';
+      h.setText(talk + (suffix ? ` ${suffix}` : ''));
+    }
+  }
   const near = scene.ready ? scene.nearSpot() : undefined;
   const busy =
     !!scene.trade.mode ||
@@ -171,8 +182,8 @@ export function updateSpots(scene: WorldScene) {
   scene.chestHint.setVisible(!!chest && !busy && !chestInFront);
   scene.bedHint.setVisible(!!bed && !busy && !bedInFront);
   const label = [
-    turn ? 'E 돌리기' : bedInFront ? 'E 자기' : chestInFront ? 'E 열기' : '',
-    scene.touch ? '' : 'Q 밀기',
+    turn ? `${talk} 돌리기` : bedInFront ? `${talk} 자기` : chestInFront ? `${talk} 열기` : '',
+    scene.touch ? '' : `${promptLabel('push')} 밀기`,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -189,7 +200,9 @@ export function updateSpots(scene: WorldScene) {
   const sp = scene.ready && !busy && !near && !chest ? scene.spawnView.target(me.x, me.y) : null;
   scene.spawnHint.setVisible(!!sp);
   if (sp)
-    scene.spawnHint.setText(`${scene.touch ? '사용' : 'Space'} ${sp.name}`).setPosition(sp.x, sp.y);
+    scene.spawnHint
+      .setText(`${scene.touch ? '사용' : promptLabel('use')} ${sp.name}`)
+      .setPosition(sp.x, sp.y);
   if (chest) {
     const c = tileCenter({ tileX: chest.x, tileY: chest.y });
     scene.chestHint.setPosition(c.x, c.y - 4);

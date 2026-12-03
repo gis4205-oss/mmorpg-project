@@ -1,5 +1,6 @@
 // WorldScene 나눔: 낚시·채집·도구 쓰기 (WorldScene.ts에서 옮김)
 import { keyBinds } from '../ui/keyBinds.ts';
+import { rumble } from '../ui/gamepad.ts';
 import {
   isOwnedMap,
   isDecorKind,
@@ -70,6 +71,7 @@ export function fishTick(scene: WorldScene) {
     f.phase = 'play';
     f.game = createCatch(f.start);
     audio.play('bite');
+    rumble(0.6, 0.3, 180);
   }
   const g = f.game!;
   const holding =

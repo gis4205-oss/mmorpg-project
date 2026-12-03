@@ -358,7 +358,7 @@ export function createUi(scene: WorldScene) {
     scene.spots.push({
       mode: 'airport',
       ...a,
-      hint: scene.hint(c.x, c.y - 34).setText('E 비행기'),
+      hint: scene.hint(c.x, c.y - 34, '비행기'),
     });
   }
   // 황금섬 선착장: E로 내 섬에 돌아감
@@ -372,7 +372,7 @@ export function createUi(scene: WorldScene) {
     scene.spots.push({
       mode: 'dock',
       ...dock,
-      hint: scene.hint(c.x, c.y - 10).setText('E 내 섬으로'),
+      hint: scene.hint(c.x, c.y - 10, '내 섬으로'),
     });
   }
   // 황금섬: 섬 전체에 금빛을 덧칠, 지도 밖도 바다색 (섬이 화면보다 작음)
@@ -422,7 +422,7 @@ export function createUi(scene: WorldScene) {
     scene.spots.push({ mode: 'bin', ...bin, hint: scene.hint(c.x, c.y - 10) });
   }
   scene.chestHint = scene.hint(0, 0);
-  scene.bedHint = scene.hint(0, 0).setText('E 자기');
+  scene.bedHint = scene.hint(0, 0, '자기');
   scene.turnHint = scene.hint(0, 0).setText('E 돌리기');
   scene.spawnHint = scene.nameLabel('', '#ffe38a').setDepth(100001).setVisible(false);
   // 맵 가장자리 나가는 곳: "← 농장" (어디로 가는지)
