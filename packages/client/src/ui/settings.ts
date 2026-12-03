@@ -1,6 +1,9 @@
-// 소리 설정 창: 배경음악·효과음 음량, 소리 끄기 (M). 맵을 옮겨도 그대로 (main.ts에서 한 번 만듦)
+// 설정 창: 소리(음량·끄기 M) · 화면(글자 크게·움직임 줄이기) · 키 안내 · 계정(비밀번호).
+// 맵을 옮겨도 그대로 (main.ts에서 한 번 만듦)
 import { audio } from '../audio/engine.ts';
-import './sound.css';
+import './settings.css';
+import { PC_KEYS, TOUCH_KEYS } from './keyGuide.ts';
+import { isTouchDevice } from './touch.ts';
 import { registerPanel } from './panelStack.ts';
 import { motion } from './motion.ts';
 import { textSize } from './textSize.ts';
@@ -8,7 +11,7 @@ import { textSize } from './textSize.ts';
 const isField = (el: EventTarget | null) =>
   el instanceof HTMLElement && !!el.closest('input, textarea, select');
 
-export class SoundUI {
+export class SettingsUI {
   private button: HTMLButtonElement;
   private root: HTMLDivElement;
 
@@ -24,9 +27,27 @@ export class SoundUI {
     });
     registerPanel(this.root, () => this.toggle(false));
     this.root.setAttribute('role', 'dialog');
-    this.root.setAttribute('aria-label', '소리 설정');
+    this.root.setAttribute('aria-label', '설정');
 
-    const title = Object.assign(document.createElement('strong'), { textContent: '소리' });
+    const title = Object.assign(document.createElement('strong'), { textContent: '설정' });
+    const section = (text: string) =>
+      Object.assign(document.createElement('div'), {
+        className: 'trade-section',
+        textContent: text,
+      });
+    // 키 안내: 접어 두었다가 펼침 (창이 너무 길어지지 않게)
+    const keys = document.createElement('details');
+    keys.className = 'settings-keys';
+    const summary = document.createElement('summary');
+    summary.className = 'trade-section';
+    summary.textContent = isTouchDevice() ? '조작 안내' : '키 안내';
+    const table = document.createElement('dl');
+    for (const [k, v] of isTouchDevice() ? TOUCH_KEYS : PC_KEYS) {
+      const dt = Object.assign(document.createElement('dt'), { textContent: k });
+      const dd = Object.assign(document.createElement('dd'), { textContent: v });
+      table.append(dt, dd);
+    }
+    keys.append(summary, table);
     const slider = (label: string, key: 'bgm' | 'sfx' | 'amb') => {
       const row = Object.assign(document.createElement('label'), { className: 'sound-row' });
       const input = Object.assign(document.createElement('input'), {
@@ -82,7 +103,6 @@ export class SoundUI {
       className: 'sound-close',
       textContent: '비밀번호 바꾸기',
     });
-    pw.hidden = !openPassword;
     pw.addEventListener('click', () => {
       this.toggle(false);
       openPassword?.();
@@ -93,14 +113,17 @@ export class SoundUI {
     });
     this.root.append(
       title,
+      section('소리'),
       slider('배경음악', 'bgm'),
       slider('효과음', 'sfx'),
       slider('환경음', 'amb'),
       mute,
-      calm,
+      section('화면'),
       big,
+      calm,
+      keys,
+      ...(openPassword ? [section('계정'), pw] : []),
       note,
-      pw,
       close,
     );
 
@@ -118,7 +141,7 @@ export class SoundUI {
   }
 
   private label() {
-    this.button.textContent = audio.settings.muted ? '소리 꺼짐' : '소리';
+    this.button.textContent = audio.settings.muted ? '설정 · 소리 꺼짐' : '설정';
     this.button.setAttribute('aria-pressed', String(!this.root.hidden));
   }
 
