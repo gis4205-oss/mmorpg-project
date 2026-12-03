@@ -69,6 +69,7 @@ export function economyFromJson(raw: unknown): Economy | null {
   });
   e.inventory = inv;
   if (r.house !== undefined) e.house = cleanHouseStyle(r.house);
+  if (typeof r.islandStars === 'number') e.islandStars = r.islandStars;
   e.inventoryReady = true;
   delete (e as Partial<Economy> & { v?: unknown }).v;
   // 옛 스냅샷: 그때 버전·옛 아이템 id를 지금으로

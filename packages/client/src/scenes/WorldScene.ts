@@ -510,6 +510,7 @@ export class WorldScene extends Phaser.Scene {
     this.registry.set('mapLabel', MAP_NAMES[data.map]);
     this.registry.set('goldenUntil', 0);
     this.registry.set('goldenWarpUntil', 0);
+    this.registry.set('islandStars', null);
     this.setNet({ state: 'connecting', players: 0 });
     joinMap(this.session, data.map, data.from, this.owner).then(
       (conn) => this.attach(conn, generation),

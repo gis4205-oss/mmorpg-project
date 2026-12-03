@@ -163,6 +163,7 @@ import {
   sendGuestbook,
 } from './features/guestbook.ts';
 import { handleIslandMove, onOwnerMoved } from './features/islandMove.ts';
+import { syncIslandStars } from './features/islandStars.ts';
 import {
   goldenOnOwnerJoin,
   handleGolden,
@@ -348,6 +349,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         this.clock.setInterval(() => {
           syncOwnerAway(this);
           syncGoldenWarp(this);
+          syncIslandStars(this);
         }, 1000);
       }
       // 황금섬: 나만의 룸, 시간이 끝나면 내 섬으로

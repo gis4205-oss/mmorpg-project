@@ -274,6 +274,7 @@ export class PrismaStore implements Store {
         residents: true,
         smelting: true,
         house: true,
+        islandStars: true,
         saveVersion: true,
       },
     });
@@ -315,6 +316,7 @@ export class PrismaStore implements Store {
       residents: cleanResidentBonds(c?.residents),
       smelting: cleanSmelting(c?.smelting),
       house: cleanHouseStyle(c?.house),
+      islandStars: c?.islandStars ?? 0,
       decor: (c?.decor ?? []).flatMap(
         ({ map, x, y, kind: rawKind, rot, items, label }): DecorRecord[] => {
           // 옛 아이템 id는 새 id로. 모르는 것은 화면에 없고 DB에는 그대로 남음 (decorOps)
@@ -387,6 +389,7 @@ export class PrismaStore implements Store {
           ...(e.wardrobe ? { wardrobe: e.wardrobe } : {}),
           ...(e.outfit !== undefined ? { outfit: e.outfit } : {}),
           ...(e.collection ? { collection: { ...e.collection } } : {}),
+          ...(e.islandStars !== undefined ? { islandStars: e.islandStars } : {}),
           ...(e.house
             ? { house: { owned: [...e.house.owned], wall: e.house.wall, floor: e.house.floor } }
             : {}),

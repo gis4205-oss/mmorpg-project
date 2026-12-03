@@ -1,0 +1,78 @@
+// 섬 별점: 내 농장의 꾸미기·작물로 별 1~5, 처음 오른 별만 골드 보상 (다시 들어와도 두 번 안 받음)
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { Client, type Room } from '@colyseus/sdk';
+import {
+  MESSAGE,
+  STAR_REWARDS,
+  islandRating,
+  starRewards,
+  tileCenter,
+  type NoticeMessage,
+} from '@mmo/shared';
+import type { MapState } from '../src/rooms/MapRoom.ts';
+import { bootTestServer } from './helpers.ts';
+
+const PORT = 2646;
+
+describe('islandRating', () => {
+  it('꾸미기 점수 + 종류 덤 + 작물, 별 경계', () => {
+    expect(islandRating([], 0)).toEqual({ points: 0, stars: 1, toNext: 25 });
+    const pots = Array.from({ length: 6 }, () => ({ kind: 'flower_pot' }));
+    // 4 × 6 + 종류 1 × 4 = 28 → 별 2개
+    expect(islandRating(pots, 0)).toMatchObject({ points: 28, stars: 2 });
+    expect(islandRating([{ kind: 'chest' }], 0).points).toBe(0);
+    expect(islandRating([], 300).points).toBe(30);
+    expect(starRewards(0, 3)).toEqual([
+      { stars: 2, gold: STAR_REWARDS[2] },
+      { stars: 3, gold: STAR_REWARDS[3] },
+    ]);
+    expect(starRewards(3, 3)).toEqual([]);
+  });
+});
+
+describe('섬 별점 (룸)', () => {
+  let t: Awaited<ReturnType<typeof bootTestServer>>;
+  beforeAll(async () => {
+    t = await bootTestServer(PORT, { saveIntervalMs: 60_000 });
+  });
+  afterAll(async () => {
+    await t.colyseus.shutdown();
+  });
+
+  async function join(token: string, owner: string) {
+    const sdk = new Client(t.url);
+    sdk.auth.token = token;
+    const room: Room = await sdk.joinOrCreate('farm', { owner });
+    const notices: string[] = [];
+    room.onMessage('*', () => {});
+    room.onMessage(MESSAGE.notice, (m: NoticeMessage) => notices.push(m.text));
+    room.send(MESSAGE.hello, {});
+    room.send(MESSAGE.inventory);
+    return { room, notices, state: () => t.colyseus.getRoomById(room.roomId)!.state as MapState };
+  }
+
+  it('처음 별이 오르면 골드, 다시 들어와도 한 번만', async () => {
+    const u = await t.makeUser('star1', { map: 'farm', ...tileCenter({ tileX: 9, tileY: 9 }) });
+    const eco = await t.store.loadEconomy(u.character.id);
+    eco.inventoryReady = true;
+    eco.gold = 0;
+    eco.decor = Array.from({ length: 6 }, (_, i) => ({ x: 20 + i, y: 10, kind: 'flower_pot' }));
+    await t.store.saveEconomy(u.character.id, eco, [], true);
+    const a = await join(u.token, u.account.id);
+    await vi.waitFor(() => expect(a.state().islandStars).toBe(2), { timeout: 3000 });
+    expect(a.state().islandPoints).toBe(28);
+    await vi.waitFor(() => expect(a.notices.some((s) => s.includes('섬 별점'))).toBe(true));
+    await a.room.leave();
+    await vi.waitFor(async () => {
+      const saved = await t.store.loadEconomy(u.character.id);
+      expect(saved.gold).toBe(STAR_REWARDS[2]);
+      expect(saved.islandStars).toBe(2);
+    });
+    const b = await join(u.token, u.account.id);
+    await vi.waitFor(() => expect(b.state().islandStars).toBe(2), { timeout: 3000 });
+    await new Promise((r) => setTimeout(r, 1200));
+    expect(b.notices.some((s) => s.includes('섬 별점'))).toBe(false);
+    await b.room.leave();
+    expect((await t.store.loadEconomy(u.character.id)).gold).toBe(STAR_REWARDS[2]);
+  });
+});

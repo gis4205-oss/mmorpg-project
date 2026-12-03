@@ -45,6 +45,8 @@ export interface OpenIsland {
   island: string;
   openedAt: number;
   until: number;
+  /** 섬 별점 최고 */
+  stars: number;
 }
 
 /** 오늘 공개한 섬 (서버 메모리, 오늘 KST가 끝나면 저절로 빠짐) */

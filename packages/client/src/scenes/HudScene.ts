@@ -15,6 +15,7 @@ import {
   type MaintenanceMessage,
   countdownText,
   mmss,
+  starText,
   type FestivalMessage,
 } from '@mmo/shared';
 import type { NetStatus } from '../network.ts';
@@ -153,6 +154,13 @@ export class HudScene extends Phaser.Scene {
         isTouchDevice() && maint.text.length > 12 ? `${maint.text.slice(0, 11)}…` : maint.text;
       parts.push(`※ 점검까지 ${countdownText(maint.at - Date.now())}${text ? ` · ${text}` : ''}`);
     }
+    // 내 섬: 섬 별점 "✦ 섬 별점 ★★☆☆☆ 28점 · 다음 별까지 42점"
+    const isl = this.registry.get('islandStars') as
+      { stars: number; points: number; next: number | null } | null | undefined;
+    if (isl)
+      parts.push(
+        `✦ 섬 별점 ${starText(isl.stars)} ${isl.points}점${isl.next !== null ? ` · 다음 별까지 ${isl.next - isl.points}점` : ''}`,
+      );
     // 황금섬: 머무는 중이면 남은 시간, 내 섬에 워프가 열려 있으면 닫히기까지
     const goldenUntil = Number(this.registry.get('goldenUntil') ?? 0);
     if (goldenUntil > Date.now())

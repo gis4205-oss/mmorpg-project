@@ -227,6 +227,7 @@ function openIslandsOf(room: RoomCore, accountId: string): OpenIslandsMessage {
         island: o.island,
         online: !!social.online(o.characterId),
         openedAt: o.openedAt,
+        stars: o.stars,
       })),
     mine: !!openIslands.get(accountId),
   };
@@ -257,6 +258,7 @@ export async function handleIslandOpen(room: RoomCore, client: Client, msg: unkn
       island: c.island ?? CLASSIC_ISLAND,
       openedAt: now,
       until: kstDayEnd(now),
+      stars: Math.max(1, sim.eco.islandStars ?? 0),
     });
     notice(
       room,
