@@ -325,49 +325,192 @@ Invitation  (fromId, toId, createdAt, expiresAt)       ← 섬 초대장 (invite
 
 ---
 
-## 7. 네트워크 메시지 (초안)
+## 7. 네트워크 메시지
 
-| 방향 | 메시지                                               | 내용                                                 |
-| ---- | ---------------------------------------------------- | ---------------------------------------------------- |
-| C→S  | `move`                                               | 입력 번호 `seq` + 방향키 4비트 `input`               |
-| C→S  | `useTool`                                            | 도구 종류, 대상 타일 좌표                            |
-| C→S  | `interact`                                           | 대상 오브젝트/NPC id                                 |
-| C↔S  | `chat`                                               | 채널(near/all/whisper), 텍스트, 받는 이              |
-| C↔S  | `emote`                                              | 이모트 id (근처 사람에게)                            |
-| S→C  | `act`                                                | 근처 사람이 도구를 휘두름 (도구 쓰는 동작)           |
-| C↔S  | `wardrobe`                                           | 옷장 요청 / 옷장(산 옷 id) + 입은 옷                 |
-| C→S  | `outfitBuy`                                          | 잡화점에서 옷 사기 (요청 번호, 옷 id)                |
-| C→S  | `outfitWear`                                         | 옷 갈아입기 (encodeOutfit 문자열)                    |
-| C→S  | `spawnHit`                                           | 반짝이는 희귀 채집물 줍기·큰 나무 치기 (id, 도구 칸) |
-| S→C  | `spawnPicked`                                        | 내가 그 희귀 채집물을 주웠음 (내 화면에서 숨김)      |
-| C↔S  | `friends` / `friendAdd` / `friendRemove`             | 친구 목록 요청·추가·삭제                             |
-| C→S  | `tradeRequest` / `tradeAnswer` / `tradeOffer`        | 1:1 거래: 신청·수락·내 내용 전체                     |
-| C→S  | `tradeConfirm` / `tradeCancel`                       | 확인(양쪽 확인 시 서버가 한 번에 교환)               |
-| S→C  | `tradeInvite` / `tradeState` / `tradeClosed`         | 거래 신청 받음·창 내용·끝남                          |
-| C→S  | `gift`                                               | 선물 (요청 번호, 받는 사람, 칸, 개수)                |
-| C↔S  | `projects`                                           | 마을 의뢰 게시판 (진행률·내 기여·순위)               |
-| C→S  | `contribute`                                         | 기여 (요청 번호, 칸, 개수)                           |
-| C→S  | `gather`                                             | 채집 (지점, 고른 칸)                                 |
-| S→C  | `gatherHit` / `gathered`                             | 도구로 한 번 침 / 오늘 채집한 지점                   |
-| C↔S  | `skills`                                             | 숙련도 경험치                                        |
-| C→S  | `fishCast` / `fishResult`                            | 낚싯대 던지기 / 미니게임 입력(누르고 뗀 틱)          |
-| S→C  | `fishStart` / `fishEnd`                              | 입질 시간·시드 / 서버 판정 결과                      |
-| C→S  | `craft` / `eat`                                      | 요리·제작 / 음식 먹기                                |
-| C→S  | `upgrade` / `expand`                                 | 도구 업그레이드 / 농장 확장                          |
-| C→S  | `chestOpen` / `chestMove`                            | 보관 상자 열기 / 가방 칸 ↔ 상자 칸                   |
-| S→C  | `chest`                                              | 보관 상자 내용 (주인에게만)                          |
-| C→S  | `bagTicket` / `bagQuest`                             | 가방 확장권 쓰기 / 특수 의뢰에 내기                  |
-| C→S  | `mailOpen` / `mailSend` / `mailClaim` / `mailDelete` | 우편함 열기 / 편지 보내기 / 받기 / 지우기            |
-| S→C  | `mail` / `mailbox`                                   | 받은 편지 목록 / 안 읽은 편지 수                     |
-| C→S  | `feedback`                                           | 플레이테스트 의견 (서버가 위치·시각을 붙임)          |
-| S→C  | (상태 동기화)                                        | 플레이어 위치·외형, 타일 상태, 오브젝트              |
-| S→C  | `inventoryUpdate`                                    | 변경된 슬롯만                                        |
-| S→C  | `clock`                                              | 게임 시각, 날짜, 계절, 날씨                          |
-| S→C  | `notice`                                             | 시스템 알림 (의뢰 달성 등)                           |
-| S→C  | `gmReply`                                            | 운영자 명령 결과 (여러 줄, 채팅창에)                 |
-| S→C  | `adminMove`                                          | 운영자가 다른 맵으로 옮김 (그 맵으로 이동)           |
+Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` 주석에서 만든 표라 손으로 고치지 않습니다 — 주석을 고친 뒤 `packages/server`에서 `node scripts/specMessages.ts`를 돌리면 다시 쓰이고, 테스트(`server/test/specMessages.test.ts`)가 표와 코드가 같은지 확인합니다. 위치·외형·타일·꾸미기 같은 상태는 메시지가 아니라 Colyseus 상태 동기화(`server/src/rooms/schema.ts`)로 갑니다.
 
-프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 52, 기능이 바뀔 때마다 올림). 위 표는 처음 설계한 메시지만 담고 있고, 전체 목록은 `packages/shared/src/messages.ts`. 운영자 명령은 따로 메시지가 없고 `chat`에 `/명령`으로 보냅니다.
+<!-- 메시지 표: messages.ts에서 만듦 (packages/server/scripts/specMessages.ts) -->
+
+#### 기본
+
+| 방향 | 메시지            | 내용                                                                              |
+| ---- | ----------------- | --------------------------------------------------------------------------------- |
+| C→S  | `hello`           | 준비 완료, 접속 정보 요청                                                         |
+| S→C  | `welcome`         | hello에 대한 답                                                                   |
+| C→S  | `move`            | 이동 입력 (MoveMessage). 위치는 보내지 않음 — 서버가 계산                         |
+| C→S  | `useTool`         | 도구 사용 (UseToolMessage)                                                        |
+| C→S  | `dev`             | 채팅창의 "/" 운영자 명령 (/지급 등, gm.ts). 권한은 서버가 확인, 결과는 gmReply    |
+| S→C  | `notice`          | 화면 알림 (NoticeMessage)                                                         |
+| S→C  | `clock`           | 서버 시계가 바뀜 (개발 명령). ClockMessage                                        |
+| C→S  | `moveItem`        | 인벤토리 칸 옮기기 (MoveItemMessage)                                              |
+| C→S  | `buy`             | 잡화점에서 사기 (BuyMessage)                                                      |
+| C→S  | `sell`            | 잡화점에 팔기 (SellMessage)                                                       |
+| C→S  | `ship`            | 출하함에 넣기 (ShipMessage)                                                       |
+| C→S  | `block`           | 이 사람 차단 (BlockMessage) — 귓속말·채팅·편지·방명록·거래·선물을 받지 않음       |
+| C→S  | `unblock`         | 차단 풀기 (BlockMessage)                                                          |
+| C↔S  | `blocks`          | C→S 차단 목록 요청(내용 없음), S→C BlocksMessage                                  |
+| C→S  | `report`          | 운영자에게 신고 (ReportMessage)                                                   |
+| C→S  | `unship`          | 출하함에 넣은 것 되찾기 (UnshipMessage, 아침 6시 전까지)                          |
+| C→S  | `discard`         | 가방 칸 버리기 (DiscardMessage)                                                   |
+| C→S  | `sortBag`         | 가방 정리 (내용 없음, 툴바 칸은 그대로)                                           |
+| S→C  | `inventory`       | 내 인벤토리 전체. 클라이언트가 같은 이름으로 요청하면 다시 보냄. InventoryMessage |
+| S→C  | `inventoryUpdate` | 바뀐 칸·골드만. InventoryUpdateMessage                                            |
+
+#### 소셜 (M6)
+
+| 방향 | 메시지  | 내용                                                                |
+| ---- | ------- | ------------------------------------------------------------------- |
+| C↔S  | `chat`  | 채팅. C→S ChatSendMessage, S→C ChatMessage                          |
+| C↔S  | `emote` | 이모트. C→S EmoteSendMessage, S→C EmoteMessage (근처 사람에게)      |
+| S→C  | `act`   | 근처 사람이 도구를 휘두름 (ActMessage) → 그 캐릭터의 도구 쓰는 동작 |
+
+#### 함께 채집 (spawns.ts)
+
+| 방향 | 메시지        | 내용                                                                 |
+| ---- | ------------- | -------------------------------------------------------------------- |
+| C→S  | `spawnHit`    | 반짝이는 희귀 채집물 줍기·큰 나무 치기 (SpawnHitMessage)             |
+| S→C  | `spawnPicked` | 내가 이 희귀 채집물을 주웠음 (SpawnPickedMessage) → 내 화면에서 숨김 |
+
+#### 캐릭터 옷 (docs/GAME_DATA.md 10장)
+
+| 방향 | 메시지        | 내용                                                                                                             |
+| ---- | ------------- | ---------------------------------------------------------------------------------------------------------------- |
+| C↔S  | `wardrobe`    | C→S 옷장 요청(내용 없음), S→C WardrobeMessage                                                                    |
+| C→S  | `outfitBuy`   | 잡화점에서 옷 사기 (OutfitBuyMessage)                                                                            |
+| C→S  | `outfitWear`  | 옷장에서 골라 입기 (OutfitWearMessage)                                                                           |
+| C↔S  | `houseStyle`  | C→S 집 고치기 상태 요청(내용 없음) 또는 사기·바꾸기(HouseStyleBuyMessage), S→C HouseStyleMessage (houseStyle.ts) |
+| C↔S  | `maintenance` | C→S 점검 예정 요청(내용 없음), S→C MaintenanceMessage (정하거나 취소하면 모두에게)                               |
+
+#### 마을 축제 (festival.ts, docs/GAME_DATA.md 20장)
+
+| 방향 | 메시지          | 내용                                                             |
+| ---- | --------------- | ---------------------------------------------------------------- |
+| C↔S  | `festival`      | C→S 축제 요청(내용 없음), S→C FestivalMessage (시작·끝·출품마다) |
+| C→S  | `festivalEnter` | 게시판에서 출품 (FestivalEnterMessage)                           |
+
+#### 침대에서 자기 (sleep.ts, docs/GAME_DATA.md 22장)
+
+| 방향 | 메시지      | 내용                                                         |
+| ---- | ----------- | ------------------------------------------------------------ |
+| C↔S  | `sleep`     | C→S 침대에서 자기 (SleepMessage), S→C 잔 결과 (SleptMessage) |
+| S→C  | `breakfast` | 든든한 아침을 먹음 (BreakfastMessage, breakfast.ts)          |
+
+#### 집 구경 방명록 (houseVisit.ts, docs/GAME_DATA.md 23장)
+
+| 방향 | 메시지        | 내용                                                                          |
+| ---- | ------------- | ----------------------------------------------------------------------------- |
+| C↔S  | `guestbook`   | C→S 방명록 요청(내용 없음), S→C GuestbookMessage (바뀔 때마다 집 안 모두에게) |
+| C→S  | `guestLike`   | ♥ 누르기/거두기 (GuestLikeMessage)                                            |
+| C→S  | `guestNote`   | 한마디 남기기 (GuestNoteMessage, 빈 글 = 지우기)                              |
+| C→S  | `guestErase`  | 집 주인이 한 줄 지우기 (GuestEraseMessage)                                    |
+| C→S  | `guestReply`  | 집 주인이 한 줄에 답글 달기 (GuestReplyMessage, 빈 글 = 답글 지우기)          |
+| C↔S  | `guestVisits` | C→S 내가 남긴 방명록 글 요청(내용 없음), S→C GuestVisitsMessage               |
+| C→S  | `decorTurn`   | 내 집 가구 돌리기 (DecorTurnMessage, (x, y) = 가구가 차지한 칸 하나)          |
+| C→S  | `decorPush`   | 내 집 가구를 바라보는 쪽으로 한 칸 밀기 (DecorPushMessage)                    |
+
+#### 주민과 친해지기 (residents.ts, docs/GAME_DATA.md 19장)
+
+| 방향 | 메시지           | 내용                                                  |
+| ---- | ---------------- | ----------------------------------------------------- |
+| C↔S  | `residents`      | C→S 주민 친밀도 요청(내용 없음), S→C ResidentsMessage |
+| S→C  | `residentTalk`   | 주민이 한 말 (말풍선) ResidentTalkMessage             |
+| C→S  | `residentChoice` | 고르기 대화에서 대답 고르기 (ResidentChoiceMessage)   |
+
+#### 주민 부탁 (requests.ts, docs/GAME_DATA.md 18장)
+
+| 방향 | 메시지          | 내용                                                 |
+| ---- | --------------- | ---------------------------------------------------- |
+| C↔S  | `requests`      | C→S 오늘의 부탁 요청(내용 없음), S→C RequestsMessage |
+| C→S  | `requestTurnIn` | 게시판에서 부탁 들어주기 (RequestTurnInMessage)      |
+
+#### 운영자 이벤트 (events.ts, docs/GAME_DATA.md 17장)
+
+| 방향 | 메시지  | 내용                                                                                   |
+| ---- | ------- | -------------------------------------------------------------------------------------- |
+| C↔S  | `event` | C→S 이벤트 요청(내용 없음), S→C 지금 진행 중인 이벤트 (요청·시작·끝날 때) EventMessage |
+
+#### 친해지기 (critters.ts, docs/GAME_DATA.md 16장)
+
+| 방향 | 메시지     | 내용                                                                  |
+| ---- | ---------- | --------------------------------------------------------------------- |
+| C↔S  | `critters` | C→S 동물 친구 요청(내용 없음), S→C CrittersMessage (먹이를 줄 때마다) |
+
+#### 도감 (collection.ts, docs/GAME_DATA.md 15장)
+
+| 방향 | 메시지         | 내용                                                                    |
+| ---- | -------------- | ----------------------------------------------------------------------- |
+| C↔S  | `collection`   | C→S 도감 요청(내용 없음), S→C CollectionMessage (새로 기록될 때마다)    |
+| C↔S  | `friends`      | C→S 친구 목록 요청(내용 없음), S→C FriendsMessage                       |
+| C→S  | `friendAdd`    | 이름으로 친구 추가 (FriendAddMessage)                                   |
+| C→S  | `friendRemove` | 친구 삭제 (FriendRemoveMessage)                                         |
+| C→S  | `tradeRequest` | 같은 맵의 사람에게 거래 신청 (TradeRequestMessage)                      |
+| S→C  | `tradeInvite`  | 거래 신청이 왔음 (TradeInviteMessage)                                   |
+| C→S  | `tradeAnswer`  | 거래 신청에 답 (TradeAnswerMessage)                                     |
+| C→S  | `tradeOffer`   | 내가 올린 내용 전체를 바꿈 (TradeOfferMessage). 바뀌면 양쪽 확인이 풀림 |
+| C→S  | `tradeConfirm` | 확인. 양쪽 다 확인하면 서버가 한 번에 교환                              |
+| C→S  | `tradeCancel`  | 거래 취소                                                               |
+| S→C  | `tradeState`   | 거래 창 내용 (TradeStateMessage)                                        |
+| S→C  | `tradeClosed`  | 거래가 끝남 (TradeClosedMessage)                                        |
+| C→S  | `gift`         | 같은 맵의 사람에게 선물 (GiftMessage)                                   |
+
+#### 마을 의뢰 (M7)
+
+| 방향 | 메시지       | 내용                                                                          |
+| ---- | ------------ | ----------------------------------------------------------------------------- |
+| C↔S  | `projects`   | C→S 게시판 내용 요청(내용 없음), S→C ProjectsMessage (기여가 생기면 모두에게) |
+| C→S  | `contribute` | 게시판지기 앞에서 기여 (ContributeMessage)                                    |
+
+#### 채집·숙련도 (M8)
+
+| 방향 | 메시지      | 내용                                                                       |
+| ---- | ----------- | -------------------------------------------------------------------------- |
+| C→S  | `gather`    | 채집 지점에서 채집 (GatherMessage). 도끼·곡괭이는 여러 번                  |
+| S→C  | `gatherHit` | 도구로 한 번 쳤음 (GatherHitMessage)                                       |
+| C↔S  | `gathered`  | C→S 요청(내용 없음), S→C 이 맵에서 오늘 이미 채집한 지점 (GatheredMessage) |
+| C↔S  | `skills`    | C→S 요청(내용 없음), S→C 내 숙련도 경험치 (SkillsMessage)                  |
+
+#### 낚시·요리·제작·업그레이드 (M8-2)
+
+| 방향 | 메시지         | 내용                                                                             |
+| ---- | -------------- | -------------------------------------------------------------------------------- |
+| C→S  | `fishCast`     | 낚싯대 던지기 (FishCastMessage)                                                  |
+| S→C  | `fishStart`    | 입질까지 기다릴 시간과 미니게임 시드 (FishStartMessage)                          |
+| C→S  | `fishResult`   | 미니게임에서 누르고 뗀 틱들 (FishResultMessage). 서버가 다시 돌려서 판정         |
+| S→C  | `fishEnd`      | 낚시 결과 (FishEndMessage)                                                       |
+| C→S  | `craft`        | 화덕·작업대에서 요리·제작 (CraftMessage)                                         |
+| C→S  | `smelt`        | 광장 작업대 화로에 광석 넣기 (SmeltMessage)                                      |
+| C→S  | `smelting`     | 화로 상태 요청 / S→C: 화로에 들어 있는 것 (SmeltingMessage)                      |
+| C→S  | `eat`          | 음식 먹기 (EatMessage)                                                           |
+| C→S  | `upgrade`      | 잡화점에서 도구 업그레이드 (UpgradeMessage)                                      |
+| C→S  | `expand`       | 잡화점에서 농장 확장 (ExpandMessage)                                             |
+| C→S  | `chestOpen`    | 내 농장의 보관 상자 열기 (ChestOpenMessage)                                      |
+| C→S  | `chestMove`    | 가방 칸 ↔ 상자 칸 옮기기 (ChestMoveMessage)                                      |
+| C→S  | `chestLabel`   | 상자 이름표 붙이기 (ChestLabelMessage, 빈 글 = 떼기)                             |
+| S→C  | `chest`        | 상자 내용 (ChestMessage)                                                         |
+| C→S  | `bagTicket`    | 가방 확장권 쓰기 (BagTicketMessage)                                              |
+| C→S  | `bagQuest`     | 잡화점 주인 특수 의뢰에 아이템 내기 (BagQuestMessage)                            |
+| C→S  | `feedback`     | 플레이테스트 의견 (FeedbackMessage). 서버가 notice로 답함                        |
+| C→S  | `mailOpen`     | 우편함 열기 (받은 편지를 모두 읽음으로). 서버가 mail로 답함                      |
+| C→S  | `mailSend`     | 편지 보내기 (MailSendMessage)                                                    |
+| C→S  | `mailClaim`    | 편지에 든 물건·골드 받기 (MailClaimMessage)                                      |
+| C→S  | `mailDelete`   | 편지 지우기 (MailDeleteMessage, 받을 것이 남았으면 거부)                         |
+| S→C  | `mail`         | 받은 편지 목록 (MailMessage)                                                     |
+| S→C  | `mailbox`      | 안 읽은 편지 수 (MailboxMessage). 접속할 때와 새 편지가 왔을 때                  |
+| S→C  | `gmReply`      | 운영자 명령 결과 여러 줄 (GmReplyMessage). 채팅창에 시스템 줄로                  |
+| S→C  | `adminMove`    | 운영자가 다른 맵으로 옮김 (AdminMoveMessage). 클라이언트가 그 맵으로 이동        |
+| C↔S  | `invites`      | C→S 초대장 목록 요청(내용 없음), S→C InvitesMessage (invite.ts)                  |
+| C→S  | `inviteSend`   | 이름으로 섬 초대장 보내기 (InviteSendMessage)                                    |
+| C→S  | `inviteCancel` | 보낸 초대장 취소 (InviteTargetMessage, 받은 사람)                                |
+| C→S  | `inviteUse`    | 받은 초대장 쓰기 (InviteTargetMessage, 섬 주인) → S→C inviteGo                   |
+| S→C  | `inviteGo`     | 초대장으로 갈 수 있음 (InviteGoMessage) → 비행기 연출 뒤 그 섬으로               |
+| C→S  | `visitorKick`  | 섬 주인이 방문객 내보내기 (VisitorKickMessage)                                   |
+| C→S  | `golden`       | 내 섬의 황금 워프를 밟음 / 황금섬 선착장에서 돌아가기 (GoldenMessage, golden.ts) |
+| C→S  | `islandMove`   | 잡화점에서 섬 이사 (IslandMoveMessage, island.ts). 결과는 notice + islandMoved   |
+| S→C  | `islandMoved`  | 섬 이사 끝 ({ island: 새 시드 })                                                 |
+
+<!-- 메시지 표 끝 -->
+
+프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 52, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
 
 ---
 
