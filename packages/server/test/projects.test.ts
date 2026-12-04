@@ -20,7 +20,7 @@ import {
   type ProjectsMessage,
 } from '@mmo/shared';
 import { SocialHub } from '../src/social.ts';
-import { TownBoard } from '../src/townBoard.ts';
+import { TOWN_RELOAD_MS, TownBoard } from '../src/townBoard.ts';
 import { WorldClock } from '../src/worldClock.ts';
 import { bootTestServer } from './helpers.ts';
 
@@ -199,6 +199,29 @@ describe('마을 의뢰', () => {
       });
     }
     for (const s of [a, b, farmer, far]) await s.room.leave();
+  });
+
+  it('처음 불러오기가 실패하면 조금 뒤 다시 불러옴 (기여가 계속 막히지 않음)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    const load = vi
+      .spyOn(t.store, 'loadTownProjects')
+      .mockRejectedValueOnce(new Error('DB 잠깐 안 됨'));
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const board = new TownBoard(
+        t.store,
+        new SocialHub(t.store),
+        scaleProjects(TOWN_PROJECTS, SCALE),
+      );
+      await board.ready;
+      expect(board.loaded).toBe(false);
+      await vi.advanceTimersByTimeAsync(TOWN_RELOAD_MS);
+      await vi.waitFor(() => expect(board.loaded).toBe(true));
+    } finally {
+      vi.useRealTimers();
+      load.mockRestore();
+      errors.mockRestore();
+    }
   });
 
   it('서버를 다시 켜도 진행률과 해금이 그대로 (DB에서 다시 계산)', async () => {

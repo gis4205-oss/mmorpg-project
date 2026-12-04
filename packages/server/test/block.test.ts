@@ -1,5 +1,5 @@
 // 차단·신고 (shared/src/social.ts): 차단하면 귓속말·전체 채팅·편지·이모트를 받지 않음, 풀면 다시. 신고는 DB에, 같은 사람은 10분에 한 번
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
   MESSAGE,
@@ -12,6 +12,8 @@ import {
   type EmoteMessage,
   type NoticeMessage,
 } from '@mmo/shared';
+import { SocialHub } from '../src/social.ts';
+import type { Store } from '../src/store.ts';
 import { bootTestServer } from './helpers.ts';
 
 const PORT = 2637;
@@ -155,5 +157,44 @@ describe('차단·신고', () => {
     });
     expect(reports.filter((r) => r.reporterName === ua.character.name)).toHaveLength(1);
     await a.room.leave();
+  });
+});
+
+describe('차단 목록을 읽기 전', () => {
+  const player = (characterId: string) => ({
+    accountId: `a-${characterId}`,
+    characterId,
+    name: characterId,
+    sessionId: `s-${characterId}`,
+    where: '마을 광장',
+    send: () => {},
+  });
+
+  it('읽기 전에는 남의 말을 받지 않고, 실패하면 다시 읽음', async () => {
+    vi.useFakeTimers();
+    try {
+      let fail = true;
+      const listBlocks = vi.fn(async () => {
+        if (fail) throw new Error('db down');
+        return [{ characterId: 'bad', name: 'bad' }];
+      });
+      const store = { listBlocks, listFriends: async () => [] } as unknown as Store;
+      const hub = new SocialHub(store);
+      hub.register(player('me'));
+      // 아직 못 읽음: 누구든 차단한 것으로
+      expect(hub.blocks('me', 'friend')).toBe(true);
+      expect(hub.blocks('nobody-online', 'me')).toBe(false);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(listBlocks).toHaveBeenCalledTimes(1);
+      expect(hub.blocks('me', 'friend')).toBe(true);
+      fail = false;
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(listBlocks).toHaveBeenCalledTimes(2);
+      expect(hub.blocks('me', 'friend')).toBe(false);
+      expect(hub.blocks('me', 'bad')).toBe(true);
+      hub.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

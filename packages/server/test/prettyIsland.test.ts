@@ -121,7 +121,7 @@ describe('예쁜 섬 (서버)', () => {
     await o.room.leave();
   });
 
-  it('도장 10곳째면 500G', async () => {
+  it('도장 10곳째면 500G (우편함으로)', async () => {
     const guest = await t.makeUser(`pr${++n}`, farm());
     await skilled(guest, 0);
     for (let i = 0; i < 9; i++) {
@@ -136,9 +136,12 @@ describe('예쁜 섬 (서버)', () => {
       expect(visit.notices.some((x) => x.includes('10곳째') && x.includes('500G'))).toBe(true),
     );
     await visit.room.leave();
-    await vi.waitFor(async () =>
-      expect((await t.store.loadEconomy(guest.character.id)).gold).toBe(500),
+    // 보상은 도장과 같은 트랜잭션의 편지로 (도장만 남고 보상이 빠지지 않게)
+    const prize = t.store.mail.filter(
+      (m) => m.toCharacterId === guest.character.id && m.gold === 500,
     );
+    expect(prize).toHaveLength(1);
+    expect(prize[0]!.fromName).toBe('여행 수첩');
   });
 
   it('갓 만든 캐릭터(숙련도 XP가 적음)는 방문으로 세지 않음', async () => {

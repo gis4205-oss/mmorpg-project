@@ -45,7 +45,8 @@ export function cast(scene: WorldScene) {
     return;
   }
   // 얼음 위에서 미끄러지는 중이면 (shared ice.ts) 멈춘 뒤에
-  if (slidingOnIce(scene.grid, scene.ice, scene.sprite, scene.vel)) {
+  // 발 위치(curr, 서버와 같은 기준)로: 그림은 발보다 조금 위에 그려져서 얼음 가장자리에서 어긋남
+  if (slidingOnIce(scene.grid, scene.ice, scene.curr, scene.vel)) {
     scene.game.events.emit('notice', {
       text: '미끄러지는 중에는 낚싯대를 던질 수 없어요. 멈춘 뒤에 던지세요.',
       kind: 'error',

@@ -19,6 +19,7 @@ import {
   type InviteTargetMessage,
   type InvitesMessage,
   type VisitorKickMessage,
+  CLOSE_CODE,
 } from '@mmo/shared';
 import type { RoomCore } from '../MapRoom.ts';
 import type { InviteRecord } from '../../store.ts';
@@ -186,6 +187,9 @@ export async function handleInviteUse(room: RoomCore, client: Client, msg: unkno
   }
 }
 
+/** 내보낸 손님이 이 시간 안에 마을로 옮겨 가지 않으면 연결을 끊음 */
+export const KICK_GRACE = { ms: 5000 };
+
 /** 섬 주인이 내 섬(농장·집)에 있는 방문객을 내보냄: 마을로, 그날 다시 못 옴, 내가 보낸 초대장도 지움 */
 export async function handleVisitorKick(room: RoomCore, client: Client, msg: unknown) {
   const sim = room.sims.get(client.sessionId);
@@ -210,6 +214,12 @@ export async function handleVisitorKick(room: RoomCore, client: Client, msg: unk
   );
   guest.client.send(MESSAGE.adminMove, { map: 'town' } satisfies AdminMoveMessage);
   notice(room, client, `${guest.name}님을 내보냈어요. 오늘은 다시 올 수 없어요.`, 'social');
+  // 손님 화면이 마을로 옮겨 가지 못했으면(오래된 화면 등) 조금 뒤 서버가 연결을 끊음
+  room.clock.setTimeout(() => {
+    if (room.sims.get(target) !== guest || guest.dead) return;
+    guest.evicted = true;
+    guest.client.leave(CLOSE_CODE.visitorKicked);
+  }, KICK_GRACE.ms);
 }
 
 // ── 섬 구경 공개 ─────────────────────────────────────

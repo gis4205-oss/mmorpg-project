@@ -122,7 +122,22 @@ export class FestivalBoard {
    * 출품 (진행 중일 때만). 이미 냈으면 점수가 더 높을 때만 바꿈.
    * 가방에서 빼는 것은 부르는 쪽(MapRoom)이 성공한 뒤에 함
    */
-  async enter(
+  enter(
+    e: Omit<FestivalEntry, 'at'>,
+  ): Promise<{ ok: true; rank: number } | { ok: false; reason: string }> {
+    // 출품은 하나씩 차례로: 동시에 낸 두 사람이 같은 옛 목록에 자기 것만 붙여 저장하면 앞 출품이 사라짐
+    const run = this.entering.then(() => this.enterNow(e));
+    this.entering = run.then(
+      () => {},
+      () => {},
+    );
+    return run;
+  }
+
+  /** 출품 차례 (enter가 줄 세움) */
+  private entering: Promise<void> = Promise.resolve();
+
+  private async enterNow(
     e: Omit<FestivalEntry, 'at'>,
   ): Promise<{ ok: true; rank: number } | { ok: false; reason: string }> {
     const f = this.active();

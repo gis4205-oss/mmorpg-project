@@ -76,6 +76,11 @@ export class GoldenBoard {
     const d = this.today(accountId, now);
     if (d.rolled) return false;
     d.rolled = true;
+    // 어제 밤에 열린 워프가 아직 남아 있으면 그대로 (새로 굴려 자리·시간을 덮지 않음)
+    if (d.warp && d.warp.until > now) {
+      this.onChange();
+      return false;
+    }
     if (rand() >= GOLDEN_CHANCE) {
       this.onChange();
       return false;

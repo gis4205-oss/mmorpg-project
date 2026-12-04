@@ -31,6 +31,9 @@ export type ContributeResult =
   | { ok: true; project: TownProjectDef; plan: ContributionPlan; completed: boolean }
   | { ok: false; reason: string };
 
+/** 마을 의뢰 처음 불러오기가 실패했을 때 다시 해 보는 간격 (번째 × 이 값, 최대 1분) */
+export const TOWN_RELOAD_MS = 5000;
+
 export class TownBoard {
   readonly ready: Promise<void>;
   /** DB에서 다 불러왔는지 (그 전에는 기여를 받지 않음) */
@@ -61,8 +64,26 @@ export class TownBoard {
     this.today = opts.today;
     this.scale = opts.scale ?? 1;
     this.ready = this.load().catch((err: unknown) => {
-      console.error('[town] 마을 의뢰를 불러오지 못함', err);
+      console.error('[town] 마을 의뢰를 불러오지 못함 — 조금 뒤 다시', err);
+      this.retryLoad();
     });
+  }
+
+  /** 처음 불러오기가 실패하면 DB가 돌아올 때까지 조금씩 다시 (안 그러면 서버를 켤 때까지 기여가 계속 막힘) */
+  private retryLoad(attempt = 1) {
+    const timer = setTimeout(
+      () => {
+        if (this.loaded) return;
+        this.load()
+          .then(() => this.broadcast())
+          .catch((err: unknown) => {
+            console.error(`[town] 마을 의뢰 다시 불러오기 실패 (${attempt})`, err);
+            this.retryLoad(attempt + 1);
+          });
+      },
+      Math.min(60_000, TOWN_RELOAD_MS * attempt),
+    );
+    timer.unref?.();
   }
 
   private async load() {
@@ -164,8 +185,14 @@ export class TownBoard {
     if (!def) return { ok: false, reason: '없는 의뢰예요.' };
     if (this.completed.has(id))
       return { ok: false, reason: `"${def.name}"${josa(def.name, '은')} 이미 달성했어요.` };
-    await this.store.completeTownProject(id, this.thanksMails(def));
+    // 기다리기 전에 먼저 달성으로 (저장하는 사이 마지막 기여가 들어와 감사 편지가 두 번 가지 않게)
     this.completed.add(id);
+    try {
+      await this.store.completeTownProject(id, this.thanksMails(def));
+    } catch (err) {
+      this.completed.delete(id);
+      throw err;
+    }
     this.announce(def);
     this.broadcast();
     return { ok: true };

@@ -382,11 +382,15 @@ export interface Store {
   saveEconomies(saves: EconomySave[]): Promise<void>;
   /** 이름으로 캐릭터 찾기 (대소문자 구분 없음) */
   findCharacterByName(name: string): Promise<CharacterRecord | null>;
-  /** 손님이 섬에 들어옴: 처음이면 도장(first), 이번 주 방문 기록. stamps = 손님의 도장 수 */
+  /**
+   * 손님이 섬에 들어옴: 처음이면 도장(first), 이번 주 방문 기록. stamps = 손님의 도장 수.
+   * mails: 처음 찍힌 도장이면 그 도장 수로 만든 편지(도장 보상·방문 기념품)를 도장과 같은 트랜잭션으로
+   */
   recordIslandVisit(
     visitorId: string,
     ownerId: string,
     week: string,
+    mails?: (stamps: number) => MailNew[],
   ): Promise<{ first: boolean; stamps: number }>;
   /** 손님의 도장 수 */
   countStamps(visitorId: string): Promise<number>;
@@ -397,8 +401,13 @@ export interface Store {
   ): Promise<{ characterId: string; name: string; stars: number; visitors: number }[]>;
   /** 지난주 정산 기록 (없으면 undefined, 1등이 없었으면 ownerId null) */
   findWeeklyIsland(week: string): Promise<{ ownerId: string | null; visitors: number } | undefined>;
-  /** 정산 기록 남기기 (이미 있으면 false → 두 번 주지 않음) */
-  saveWeeklyIsland(week: string, ownerId: string | null, visitors: number): Promise<boolean>;
+  /** 정산 기록 남기기 (이미 있으면 false → 두 번 주지 않음). 처음 남길 때만 상금 편지를 같은 트랜잭션으로 */
+  saveWeeklyIsland(
+    week: string,
+    ownerId: string | null,
+    visitors: number,
+    prize?: MailNew,
+  ): Promise<boolean>;
   /** 섬 이사: 내 농장 섬 시드를 바꿈 */
   setCharacterIsland(characterId: string, island: string): Promise<void>;
   /** characterId가 friendId를 친구로 추가 (이미 있으면 그대로) */
@@ -967,12 +976,19 @@ export class MemoryStore implements Store {
   private weekVisits = new Set<string>();
   private weekly = new Map<string, { ownerId: string | null; visitors: number }>();
 
-  async recordIslandVisit(visitorId: string, ownerId: string, week: string) {
+  async recordIslandVisit(
+    visitorId: string,
+    ownerId: string,
+    week: string,
+    mails?: (stamps: number) => MailNew[],
+  ) {
     const key = `${visitorId}>${ownerId}`;
     const first = !this.stamps.has(key);
     this.stamps.add(key);
     this.weekVisits.add(`${week}|${ownerId}|${visitorId}`);
-    return { first, stamps: await this.countStamps(visitorId) };
+    const stamps = await this.countStamps(visitorId);
+    if (first) for (const m of mails?.(stamps) ?? []) await this.sendSystemMail(m);
+    return { first, stamps };
   }
 
   async countStamps(visitorId: string) {
@@ -1003,9 +1019,10 @@ export class MemoryStore implements Store {
     return this.weekly.get(week);
   }
 
-  async saveWeeklyIsland(week: string, ownerId: string | null, visitors: number) {
+  async saveWeeklyIsland(week: string, ownerId: string | null, visitors: number, prize?: MailNew) {
     if (this.weekly.has(week)) return false;
     this.weekly.set(week, { ownerId, visitors });
+    if (prize) await this.sendSystemMail(prize);
     return true;
   }
 

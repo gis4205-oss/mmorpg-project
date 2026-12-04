@@ -91,7 +91,7 @@ export const MAX_QUEUE = 20;
 export const BUDGET_SLACK_TICKS = 5;
 export const BUDGET_RATE = 1.02;
 /** 한 틱에 처리하는 이동 입력 최대 수: 네트워크에 밀렸던 입력이 한꺼번에 오면 몇 틱에 나눠 (다른 사람 화면에서 순간이동처럼 튀지 않게) */
-export const MAX_STEPS_PER_TICK = 4;
+export const MAX_STEPS_PER_TICK = 8;
 /** 나가기·접속 인계 전에 남은 저장을 다시 해 보는 횟수와 간격 */
 export const LEAVE_SAVE_TRIES = 3;
 export const LEAVE_SAVE_GAP_MS = 300;
@@ -132,6 +132,8 @@ export interface Sim {
    * (MapRoom.onLive). 받은 골드·물건을 저장이 확정되기 전에 써 버리지 못하게
    */
   hold?: Promise<void> | null;
+  /** 섬 주인이 내보냄: 마지막 위치를 마을 시작 자리로 저장 (다시 접속하면 마을에서) */
+  evicted?: boolean;
   /** 저장에 실패한 골드 기록 → 다음 경제 저장에 다시 실음 (GoldLog 합계 = 골드가 깨지지 않게) */
   pendingLogs: GoldLogEntry[];
   /** 저장에 실패한 마을 의뢰 기여 → 다음 경제 저장에 다시 실음 (기여량·달성이 사라지지 않게) */

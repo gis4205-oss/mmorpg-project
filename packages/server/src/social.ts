@@ -17,6 +17,8 @@ export interface OnlinePlayer {
 
 /** 맵을 옮길 때 잠깐 나갔다 들어오는 것을 "접속 끊김"으로 알리지 않도록 조금 기다렸다 알림 */
 const NOTIFY_DELAY_MS = 800;
+/** 차단 목록 읽기가 실패했을 때 다시 읽는 간격 */
+const BLOCK_RETRY_MS = 3000;
 
 export class SocialHub {
   private byAccount = new Map<string, OnlinePlayer>();
@@ -26,6 +28,9 @@ export class SocialHub {
   private blockSets = new Map<string, Set<string>>();
   /** 신고 간격: "신고자→대상" → 마지막 신고 시각 */
   private lastReport = new Map<string, number>();
+  /** 읽고 있는 차단 목록 (마지막으로 시작한 것만 씀) */
+  private blockLoads = new Map<string, symbol>();
+  private retries = new Set<ReturnType<typeof setTimeout>>();
 
   constructor(private store: Store) {}
 
@@ -33,19 +38,43 @@ export class SocialHub {
     this.byAccount.set(p.accountId, p);
     this.byCharacter.set(p.characterId, p);
     this.notifyRelated(p.characterId);
-    if (!this.blockSets.has(p.characterId))
-      void this.store
-        .listBlocks(p.characterId)
-        .then((list) => {
-          if (this.byCharacter.has(p.characterId))
-            this.blockSets.set(p.characterId, new Set(list.map((b) => b.characterId)));
-        })
-        .catch((err: unknown) => console.error('[social] 차단 목록 읽기 실패', err));
+    if (!this.blockSets.has(p.characterId)) this.loadBlocks(p.characterId);
   }
 
-  /** owner가 other를 차단했는지 (접속 중인 owner만, 바로 판정) */
+  /** 차단 목록 읽기. 실패하면 접속해 있는 동안 다시 읽음 (그동안은 남의 말을 받지 않음) */
+  private loadBlocks(characterId: string) {
+    const token = Symbol(characterId);
+    this.blockLoads.set(characterId, token);
+    void this.store
+      .listBlocks(characterId)
+      .then((list) => {
+        if (this.blockLoads.get(characterId) !== token) return;
+        this.blockLoads.delete(characterId);
+        if (this.byCharacter.has(characterId))
+          this.blockSets.set(characterId, new Set(list.map((b) => b.characterId)));
+      })
+      .catch((err: unknown) => {
+        console.error('[social] 차단 목록 읽기 실패', err);
+        if (this.blockLoads.get(characterId) !== token) return;
+        const t = setTimeout(() => {
+          this.retries.delete(t);
+          if (this.byCharacter.has(characterId) && !this.blockSets.has(characterId))
+            this.loadBlocks(characterId);
+          else this.blockLoads.delete(characterId);
+        }, BLOCK_RETRY_MS);
+        t.unref?.();
+        this.retries.add(t);
+      });
+  }
+
+  /**
+   * owner가 other를 차단했는지 (접속 중인 owner만, 바로 판정).
+   * 접속했는데 아직 목록을 못 읽었으면 차단한 것으로 봄 — 차단한 사람의 말이 잠깐이라도 새지 않게
+   */
   blocks(ownerId: string, otherId: string): boolean {
-    return this.blockSets.get(ownerId)?.has(otherId) ?? false;
+    const set = this.blockSets.get(ownerId);
+    if (set) return set.has(otherId);
+    return ownerId !== otherId && this.byCharacter.has(ownerId);
   }
 
   /** owner가 other를 차단했는지 (접속하지 않았으면 DB에서) */
@@ -56,10 +85,11 @@ export class SocialHub {
 
   async setBlock(ownerId: string, otherId: string, on: boolean) {
     await this.store.setBlock(ownerId, otherId, on);
-    const set = this.blockSets.get(ownerId) ?? new Set<string>();
-    if (on) set.add(otherId);
-    else set.delete(otherId);
-    if (this.byCharacter.has(ownerId)) this.blockSets.set(ownerId, set);
+    const set = this.blockSets.get(ownerId);
+    if (set) {
+      if (on) set.add(otherId);
+      else set.delete(otherId);
+    } else if (this.byCharacter.has(ownerId)) this.loadBlocks(ownerId); // 읽는 중이면 바뀐 뒤로 다시 읽음
   }
 
   /** 신고 간격 확인 후 기록 (너무 이르면 false) */
@@ -88,6 +118,7 @@ export class SocialHub {
     this.byAccount.delete(accountId);
     this.byCharacter.delete(p.characterId);
     this.blockSets.delete(p.characterId);
+    this.blockLoads.delete(p.characterId);
     this.notifyRelated(p.characterId);
   }
 
@@ -156,5 +187,7 @@ export class SocialHub {
   dispose() {
     for (const t of this.pendingNotify.values()) clearTimeout(t);
     this.pendingNotify.clear();
+    for (const t of this.retries) clearTimeout(t);
+    this.retries.clear();
   }
 }

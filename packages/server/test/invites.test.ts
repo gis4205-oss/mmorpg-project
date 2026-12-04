@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
+  CLOSE_CODE,
   LOOK_ONLY_TEXT,
   MESSAGE,
   tileCenter,
@@ -12,6 +13,7 @@ import {
   type NoticeMessage,
 } from '@mmo/shared';
 import type { MapState } from '../src/rooms/MapRoom.ts';
+import { KICK_GRACE } from '../src/rooms/features/invites.ts';
 import { bootTestServer } from './helpers.ts';
 
 const PORT = 2643;
@@ -121,6 +123,31 @@ describe('섬 초대장', () => {
     await t.store.addFriend(owner.character.id, guest.character.id);
     await expect(join(guest, 'farm', { owner: owner.account.id })).rejects.toThrow(/오늘은/);
     await home.room.leave();
+  });
+
+  it('내보낸 손님이 마을로 옮겨 가지 않으면 서버가 끊고, 다시 접속하면 마을에서', async () => {
+    const owner = await t.makeUser(`inv${++n}`, farmAt());
+    const guest = await t.makeUser(`inv${++n}`, farmAt());
+    const { o, g } = await inviteAndUse(owner, guest);
+    await g.room.leave();
+    await o.room.leave();
+    const grace = KICK_GRACE.ms;
+    KICK_GRACE.ms = 200;
+    try {
+      const home = await join(owner, 'farm', { owner: owner.account.id });
+      const visit = await join(guest, 'farm', { owner: owner.account.id });
+      let code = 0;
+      visit.room.onLeave((c: number) => (code = c));
+      home.room.send(MESSAGE.visitorKick, { sessionId: visit.room.sessionId });
+      // 손님 화면이 마을로 옮겨 가지 않음 (그대로 둠)
+      await vi.waitFor(() => expect(code).toBe(CLOSE_CODE.visitorKicked), { timeout: 3000 });
+      await vi.waitFor(() =>
+        expect(t.store.characters.get(guest.character.id)?.currentMap).toBe('town'),
+      );
+      await home.room.leave();
+    } finally {
+      KICK_GRACE.ms = grace;
+    }
   });
 
   it('차단한 사이에는 초대장을 못 보냄, 보낸 초대장은 취소할 수 있음', async () => {

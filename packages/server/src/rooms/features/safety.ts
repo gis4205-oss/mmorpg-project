@@ -66,7 +66,13 @@ export async function handleReport(room: RoomCore, client: Client, msg: unknown)
   if (!sim || typeof m.name !== 'string') return;
   const reason = cleanReportReason(m.reason);
   if (!reason) return notice(room, client, '신고 사유를 적어 주세요.', 'error');
-  const target = await room.ctx.store.findCharacterByName(m.name.trim().slice(0, NAME_MAX_LENGTH));
+  let target: Awaited<ReturnType<typeof room.ctx.store.findCharacterByName>>;
+  try {
+    target = await room.ctx.store.findCharacterByName(m.name.trim().slice(0, NAME_MAX_LENGTH));
+  } catch (err) {
+    console.error('[report] 대상 찾기 실패', err);
+    return notice(room, client, '신고를 보내지 못했어요. 잠시 뒤 다시 해 주세요.', 'error');
+  }
   if (!target || target.id === sim.characterId) return;
   if (!room.ctx.social.reportGate(sim.characterId, target.id, Date.now(), REPORT_GAP_MS))
     return notice(room, client, '이미 신고했어요. 운영자가 확인할게요.', 'info');

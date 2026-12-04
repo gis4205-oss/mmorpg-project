@@ -182,7 +182,7 @@ export function buildEconomyReport(raw: EconomyRaw) {
   const gift = reason('gift');
   const mail = reason('mail');
 
-  // 섬 보상 흐름: 별점·도장 보상(+), 예쁜 섬 1등 편지(+), 섬 이사(−) (GAME_DATA.md 26~28장)
+  // 섬 보상 흐름: 별점·도장 보상(+, 도장은 예전엔 island stamps:N, 지금은 여행 수첩 편지), 예쁜 섬 1등 편지(+), 섬 이사(−) (GAME_DATA.md 26~28장)
   const island = {
     stars: { gold: 0, count: 0 },
     stamps: { gold: 0, count: 0 },
@@ -201,7 +201,9 @@ export function buildEconomyReport(raw: EconomyRaw) {
               : null
         : r.reason === 'mail' && r.delta > 0 && r.detail.startsWith(PRETTY_MAIL_PREFIX)
           ? island.pretty
-          : null;
+          : r.reason === 'mail' && r.delta > 0 && r.detail.startsWith(STAMP_MAIL_PREFIX)
+            ? island.stamps
+            : null;
     if (!slot) continue;
     slot.gold += r.delta;
     slot.count++;
@@ -299,3 +301,6 @@ export const FRUIT_DISH_IDS: ReadonlySet<string> = new Set(
 
 /** 예쁜 섬 1등 편지를 받을 때 골드 기록 내용의 앞부분 (prettyIsland.ts 보낸 이 "마을 게시판") */
 export const PRETTY_MAIL_PREFIX = '마을 게시판의 편지';
+/** 여행 수첩 도장 보상 편지를 보낸 이 (받을 때 골드 기록 "여행 수첩의 편지: …" → 섬 보상 도장) */
+export const STAMP_MAIL_FROM = '여행 수첩';
+export const STAMP_MAIL_PREFIX = `${STAMP_MAIL_FROM}의 편지`;

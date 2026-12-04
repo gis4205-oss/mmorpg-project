@@ -71,6 +71,7 @@ import {
   isMapId,
   isWatered,
   itemById,
+  josa,
   mapInfo,
   moveSlot,
   removeAt,
@@ -823,6 +824,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 이전 접속이 방금 저장한 최신 값을 쓰도록 다시 읽음
       const fresh = (await ctx.store.findCharacterByAccount(claims.sub)) ?? character;
       await this.farmReady;
+      // 기다리는 일은 날짜를 정하기 전에 (06:00을 넘겨 로딩이 끝나면 어제 기준으로 기력·출하를 계산하지 않게)
+      const account = await ctx.store.findAccount(claims.sub);
+      const eco = await ctx.store.loadEconomy(fresh.id);
 
       const today = clock.today();
       const from = isMapId(options.from) ? options.from : undefined;
@@ -832,7 +836,6 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         moved && !boxBlocked(this.moveGrid(), moved.x, moved.y)
           ? { x: moved.x, y: moved.y }
           : startPosition(this.info, fresh, moved ? undefined : from, this.grid);
-      const account = await ctx.store.findAccount(claims.sub);
       const player = new Player();
       player.name = fresh.name;
       player.look = fresh.look;
@@ -863,7 +866,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         energyDay: restored ? today : fresh.energyDay,
         breakfastDay: fresh.breakfastDay ?? -1,
         client,
-        eco: await ctx.store.loadEconomy(fresh.id),
+        eco,
         ecoDirty: false,
         decorDirty: false,
         saveChain: Promise.resolve(),
@@ -1123,7 +1126,6 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     // ── 농장 ─────────────────────────────────────────────
 
     async loadFarm(owner: string) {
-      const today = clock.today();
       const ownerChar = await ctx.store.findCharacterByAccount(owner);
       this.state.ownerName = ownerChar?.name ?? '';
       this.ownerCharacterId = ownerChar?.id ?? null;
@@ -1147,6 +1149,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (mapId !== 'farm') return;
       let changed = false;
       const records = await ctx.store.loadFarm(owner);
+      // 날짜는 다 읽은 뒤에 (읽는 동안 06:00이 지나면, 빈 밭으로 먼저 날이 바뀐 방이 이 밭의 하루를 건너뜀)
+      const today = clock.today();
       const wet = sprinkledKeys(records);
       for (const rec of records) {
         const advanced = advanceTile(rec, today, clock.weather, wet.has(tileKey(rec.x, rec.y)));
@@ -1450,6 +1454,19 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const item = offer?.item ?? shopItem;
       const unit = offer?.price ?? shopItem?.buyPrice;
       if (!item || !unit) return notice(this, client, '지금은 팔지 않는 물건이에요.', 'error');
+      // 기본 농기구는 잃었을 때 다시 사는 것: 같은 종류(구리·철 포함)가 가방에 있으면 안 삼
+      if (item.tool) {
+        const have = sim.eco.inventory.find((s) => itemById(s?.itemId)?.tool === item.tool);
+        if (have || m.quantity > 1) {
+          const name = itemById(have?.itemId)?.name ?? item.name;
+          return notice(
+            this,
+            client,
+            `${name}${josa(name, '이')} 이미 가방에 있어요. 농기구는 잃었을 때 하나만 다시 살 수 있어요.`,
+            'error',
+          );
+        }
+      }
       const cost = unit * m.quantity;
       if (sim.eco.gold < cost)
         return notice(this, client, `골드가 모자라요. (${cost}G 필요)`, 'error');
@@ -1745,11 +1762,13 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         const p = this.state.players.get(id);
         if (!sim || !p) continue;
         if (!force && !ctx.sessions.isActive(sim.accountId, id)) continue;
+        // 섬 주인이 내보낸 손님: 다시 접속하면 마을 시작 자리에서
+        const town = sim.evicted ? tileCenter(mapInfo('town').spawn) : null;
         updates.push({
           characterId: sim.characterId,
-          currentMap: mapId,
-          x: p.x,
-          y: p.y,
+          currentMap: town ? 'town' : mapId,
+          x: town?.x ?? p.x,
+          y: town?.y ?? p.y,
           facing: p.facing,
           energy: p.energy,
           energyDay: sim.energyDay,
