@@ -11,6 +11,7 @@ import {
 } from './residents.ts';
 import type { Season } from './gameClock.ts';
 import type { Weather } from './weather.ts';
+import type { SkyEvent } from './sky.ts';
 
 export interface TalkContext {
   /** 오늘 이 주민의 부탁을 들어줌 */
@@ -22,6 +23,8 @@ export interface TalkContext {
   sameField: boolean;
   /** 게임 시각 (시) — 있으면 시간대 말도 섞임 */
   hour?: number;
+  /** 오늘 하늘 일 (무지개·안개, sky.ts) */
+  sky?: SkyEvent | string;
 }
 
 interface Topics {
@@ -68,7 +71,7 @@ export function residentLineFor(
   ctx: TalkContext,
 ): string {
   const t = RESIDENT_TOPICS[def.id];
-  if (!t) return residentLine(def, bond, day, season, weather, ctx.hour);
+  if (!t) return residentLine(def, bond, day, season, weather, ctx.hour, ctx.sky);
   if (ctx.helpedToday) return t.helped;
   const extra: string[] = [];
   if (ctx.festivalActive) extra.push(t.festival);
@@ -76,7 +79,7 @@ export function residentLineFor(
   if (ctx.sameField) extra.push(t.title);
   // 이야깃거리가 있으면 이틀에 하루쯤 그 이야기 (같은 날엔 같은 말)
   if (extra.length && (day + def.id.length) % 2 === 0) return extra[day % extra.length]!;
-  return residentLine(def, bond, day, season, weather, ctx.hour);
+  return residentLine(def, bond, day, season, weather, ctx.hour, ctx.sky);
 }
 
 export interface ResidentChat {

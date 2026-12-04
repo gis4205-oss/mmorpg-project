@@ -81,7 +81,7 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
 
   const me = room.sessionId;
   const $ = Callbacks.get(room) as unknown as StateCallbacks;
-  const state = room.state as { day: number; weather: string };
+  const state = room.state as { day: number; weather: string; sky?: string };
   $.onAdd('players', (p: PlayerState, id: string) => {
     if (id === me) {
       // 처음 받은 위치로 바로 옮김 (로그인하면 저장된 위치에서 시작)
@@ -151,7 +151,11 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
   // 입장 직후 서버가 보낸 수는 핸들러를 등록하기 전이면 놓침 → 다시 요청
   room.send(MESSAGE.mailbox);
   const onWorld = () => {
-    scene.registry.set('world', { day: state.day, weather: state.weather } satisfies WorldStatus);
+    scene.registry.set('world', {
+      day: state.day,
+      weather: state.weather,
+      sky: state.sky ?? '',
+    } satisfies WorldStatus);
     scene.refreshNodes();
     // 어린 나무가 다 자랐는지 (날짜가 바뀌면 열매나무로)
     scene.decorView.setDay(state.day);
@@ -160,6 +164,7 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
   };
   $.listen('day', onWorld, true);
   $.listen('weather', onWorld, true);
+  $.listen('sky', onWorld, true);
   // 농장: 룸이 알려 준 섬이 그린 섬과 다르면 그 섬으로 다시 (시드를 모르고 들어온 친구 농장 등)
   if (scene.mapId === 'farm')
     $.listen(

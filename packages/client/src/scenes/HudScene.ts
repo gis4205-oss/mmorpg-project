@@ -4,6 +4,8 @@ import {
   VIEW_HEIGHT,
   VIEW_WIDTH,
   WEATHER_LABEL,
+  SKY_LABEL,
+  skyStrength,
   formatGameTime,
   isMapId,
   toGameTime,
@@ -20,7 +22,7 @@ import {
 } from '@mmo/shared';
 import type { NetStatus } from '../network.ts';
 import type { WorldScene, WorldStatus } from './WorldScene.ts';
-import { Ambience, DARK_MAPS, NO_WEATHER_FX, weatherFx } from '../world/ambience.ts';
+import { Ambience, DARK_MAPS, INDOOR_MAPS, NO_WEATHER_FX, weatherFx } from '../world/ambience.ts';
 import { ambienceFor, audio } from '../audio/engine.ts';
 import { PIXEL_FONT, PIXEL_SIZE } from '../ui/theme.ts';
 import { textSize } from '../ui/textSize.ts';
@@ -125,7 +127,16 @@ export class HudScene extends Phaser.Scene {
     const parts = [label ?? (isMapId(map) ? MAP_NAMES[map] : '')];
     if (clock) {
       const t = toGameTime(Date.now() + clock.clockOffsetMs, clock.worldEpochMs);
-      const weather = world ? ` · ${WEATHER_LABEL[world.weather as Weather] ?? ''}` : '';
+      // 무지개·안개는 바깥에서만 (동굴·집 안은 없음)
+      const mapId = typeof map === 'string' ? map : undefined;
+      const sky =
+        world && !(mapId && INDOOR_MAPS.includes(mapId))
+          ? skyStrength(world.sky, t.hour, t.minute)
+          : 0;
+      const skyLabel = sky > 0 && world ? (SKY_LABEL[world.sky as 'rainbow' | 'fog'] ?? '') : '';
+      const weather = world
+        ? ` · ${WEATHER_LABEL[world.weather as Weather] ?? ''}${skyLabel ? ` · ${skyLabel}` : ''}`
+        : '';
       parts.push(`${formatGameTime(t)}${weather}`);
       const worldScene = this.scene.get('world') as WorldScene | undefined;
       const live = worldScene?.sys.isActive();
@@ -142,6 +153,7 @@ export class HudScene extends Phaser.Scene {
           ? weatherFx(t.season, world.weather, t.hour, typeof map === 'string' ? map : undefined)
           : NO_WEATHER_FX,
       );
+      this.ambience.setSky(world?.sky ?? '', sky);
       // 배경음악: 계절·낮밤, 비 오는 소리 (눈·겨울은 빗소리 없음)
       audio.setScene(t.season, t.hour, world?.weather === 'rain' && t.season !== 'winter');
       // 환경음: 맵·낮밤·계절·날씨 (비 오는 날은 빗소리만)

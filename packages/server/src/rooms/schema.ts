@@ -90,6 +90,8 @@ export const MapState = schema(
     /** 오늘 게임 날짜 (absoluteDay) */
     day: t.uint32(),
     weather: t.string(),
+    /** 오늘 하늘 일: 'rainbow' | 'fog' | '' (shared sky.ts — 그림·말만) */
+    sky: t.string(),
     /** 농장 칸 (town은 비어 있음). 키 "x,y" */
     tiles: t.map(FarmTile),
     /** 농장 주인 캐릭터 이름 (town은 빈 문자열). 손님 화면에 "OO의 농장" */

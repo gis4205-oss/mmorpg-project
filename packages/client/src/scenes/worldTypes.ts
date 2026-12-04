@@ -49,6 +49,8 @@ export interface MeStatus {
 export interface WorldStatus {
   day: number;
   weather: string;
+  /** 오늘 하늘 일: 'rainbow' | 'fog' | '' (shared sky.ts) */
+  sky: string;
 }
 
 /** 스프라이트 중심은 발 위치보다 5.5px 위 (16px 그림의 발밑 상자 중심) */
@@ -101,6 +103,7 @@ export interface StateCallbacks {
     prop:
       | 'day'
       | 'weather'
+      | 'sky'
       | 'ownerName'
       | 'wall'
       | 'floor'

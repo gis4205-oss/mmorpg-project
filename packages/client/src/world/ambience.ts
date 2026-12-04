@@ -214,6 +214,11 @@ const STYLE: Record<Exclude<Precip, null>, PrecipStyle> = {
   lightFallLeaf: { ...FALL_LEAF, rate: 2.5, speedX: [15, 45], speedY: [25, 45], lifespan: 12000 },
 };
 
+/** 무지개 띠 (바깥 빨강 → 안쪽 보라, 옅은 파스텔) */
+const RAINBOW = [0xff8a8a, 0xffbf7a, 0xfff08a, 0xa8ec8a, 0x8ad4ff, 0xa59cff, 0xd6a0ff];
+const FOG_COLOR = 0xe8eef2;
+const FOG_BANDS = 5;
+
 /** 여름 맑은 낮의 따뜻한 색 (아주 옅게) */
 export const WARM_TINT = { color: 0xffd27a, alpha: 0.05 };
 /** 반딧불: 1초에 이만큼 (화면 크기와 상관없이, 휴대폰에서도 가볍게) */
@@ -236,6 +241,9 @@ export class Ambience {
   private fireflies = false;
   private warm = false;
   private zoom = 1;
+  /** 무지개·안개 (sky.ts). 날씨 파티클(-3) 위, 시간대 색(-2) 아래: 새벽·밤 색이 위에 덮임 */
+  private skyG: Phaser.GameObjects.Graphics;
+  private skyDrawn = false;
 
   constructor(private scene: Phaser.Scene) {
     // HUD 글자(depth 0)보다 아래: 파티클(-3) → 시간대 색(-2) → 반딧불(-1.5) → 불빛(-1)
@@ -244,6 +252,50 @@ export class Ambience {
       .setOrigin(0)
       .setAlpha(0)
       .setDepth(-2);
+    this.skyG = scene.add.graphics().setDepth(-2.5);
+  }
+
+  /**
+   * 무지개·안개: strength 0~1 (skyStrength). 화면에 붙어 있음 (하늘 일이라 카메라를 따라가지 않음).
+   * 안개 띠는 천천히 흐름 (움직임 줄이기면 멈춤)
+   */
+  setSky(event: string, strength: number) {
+    const g = this.skyG;
+    if (strength <= 0 || (event !== 'rainbow' && event !== 'fog')) {
+      if (this.skyDrawn) g.clear();
+      this.skyDrawn = false;
+      return;
+    }
+    this.skyDrawn = true;
+    g.clear();
+    const { width, height } = this.scene.scale;
+    const z = this.zoom;
+    if (event === 'rainbow') {
+      // 화면 위쪽에 크게 걸린 반원. 띠마다 도트 2칸 굵기, 옅게
+      const r = Math.max(width, height) * 0.55;
+      const cx = width * 0.62;
+      const cy = height * 0.78;
+      const band = 2 * z;
+      RAINBOW.forEach((color, i) => {
+        g.lineStyle(band, color, 0.32 * strength);
+        g.beginPath();
+        g.arc(cx, cy, r - i * band, Math.PI, Math.PI * 2);
+        g.strokePath();
+      });
+      return;
+    }
+    // 안개: 화면 전체를 옅게 + 옆으로 흐르는 띠
+    g.fillStyle(FOG_COLOR, 0.26 * strength).fillRect(0, 0, width, height);
+    const drift = motion.reduced ? 0 : this.scene.time.now * 0.006 * z;
+    const bw = width * 0.9;
+    const bh = 34 * z;
+    for (let i = 0; i < FOG_BANDS; i++) {
+      const y = ((i + 0.5) / FOG_BANDS) * height;
+      const speed = i % 2 ? 1 : -0.7;
+      const x =
+        ((((drift * speed + i * 137 * z) % (width + bw)) + width + bw) % (width + bw)) - bw / 2;
+      g.fillStyle(FOG_COLOR, 0.16 * strength).fillEllipse(x, y, bw, bh);
+    }
   }
 
   /** 화면 크기·확대 배율이 바뀌면 */

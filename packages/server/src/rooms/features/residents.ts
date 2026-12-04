@@ -21,6 +21,7 @@ import {
   type CrittersMessage,
   type ResidentsMessage,
   type Weather,
+  skyEvent,
   type ResidentTalkMessage,
   TALK_POINTS,
   addPoints,
@@ -95,6 +96,7 @@ export function talkContext(room: RoomCore, sim: Sim, kind: RequestKind, day: nu
     projectName: room.ctx.board.active()?.name,
     sameField: titleOf(sim.eco.skills) === SKILL_TITLES[SKILL_OF[kind]],
     hour: room.worldClock.time().hour,
+    sky: skyEvent(day, room.worldClock.weather(day), room.worldClock.weather(day - 1)),
   };
 }
 

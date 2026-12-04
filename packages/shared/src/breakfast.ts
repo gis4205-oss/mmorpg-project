@@ -6,6 +6,7 @@ import { RECIPES } from './crafting.ts';
 import { DAY_START_HOUR, type Season } from './gameClock.ts';
 import { SLEEP_BONUS } from './sleep.ts';
 import { WEATHER_LABEL, type Weather } from './weather.ts';
+import { skyNotice, type SkyEvent } from './sky.ts';
 
 /** 아침 식사로 더 차는 기력 */
 export const BREAKFAST_BONUS = 20;
@@ -66,9 +67,14 @@ export const isBreakfastTime = (hour: number) =>
 export const MORNING_NOTICE = `아침이에요! ${BREAKFAST_END_HOUR}시 전에 요리를 먹으면 든든한 아침: 가득해도 먹을 수 있고 기력 +${BREAKFAST_BONUS} 더.`;
 
 /** 오늘 날씨에 맞춘 아침 알림 (어울리는 요리가 있으면 한 줄 더, 내일 날씨를 알면 예보도) */
-export function morningNotice(weather: Weather, season: Season, tomorrow?: Weather): string {
+export function morningNotice(
+  weather: Weather,
+  season: Season,
+  tomorrow?: Weather,
+  sky?: SkyEvent | string,
+): string {
   const forecast = tomorrow ? ` 내일은 ${WEATHER_LABEL[tomorrow]} 예보예요.` : '';
-  return morningBase(weather, season) + forecast;
+  return morningBase(weather, season) + skyNotice(sky ?? '') + forecast;
 }
 
 function morningBase(weather: Weather, season: Season): string {
