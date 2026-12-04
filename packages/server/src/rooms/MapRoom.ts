@@ -88,6 +88,7 @@ import {
   DIG_SPOTS,
   type FestivalMessage,
   type Weather,
+  skyEvent,
   RESIDENTS,
   type EventMessage,
   crittersOn,
@@ -330,6 +331,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.clock.setInterval(() => this.flushEconomies(), ECO_FLUSH_MS);
       this.state.day = clock.today();
       this.state.weather = clock.weather(this.state.day);
+      this.state.sky = skyEvent(
+        this.state.day,
+        this.state.weather as Weather,
+        clock.weather(this.state.day - 1),
+      );
       // 함께 채집물: 1초마다 사라짐·다시 나타남·큰 나무 체력 회복
       if (
         RARE_SPAWNS[mapId] ||
@@ -404,6 +410,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
               this.state.weather as Weather,
               clock.time().season,
               clock.weather(this.state.day + 1),
+              this.state.sky,
             ),
             'info',
           );
@@ -943,6 +950,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const newDay = today > this.state.day;
       this.state.day = Math.max(this.state.day, today);
       this.state.weather = clock.weather(this.state.day);
+      this.state.sky = skyEvent(
+        this.state.day,
+        this.state.weather as Weather,
+        clock.weather(this.state.day - 1),
+      );
       if (newDay) {
         for (const [id, sim] of this.sims) {
           // 다른 곳에서 새로 접속하는 중인 접속은 건너뜀 (새 접속이 정산함 — 출하 골드를 두 번 받지 않게)
@@ -964,6 +976,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
                 this.state.weather as Weather,
                 clock.time().season,
                 clock.weather(this.state.day + 1),
+                this.state.sky,
               ),
               'info',
             );

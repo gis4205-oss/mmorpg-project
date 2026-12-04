@@ -15,7 +15,7 @@ export const seasonOfDay = (absoluteDay: number): Season =>
   SEASONS[Math.floor((absoluteDay % DAYS_PER_YEAR) / DAYS_PER_SEASON)] as Season;
 
 /** 0 이상 1 미만의 값을 날짜마다 고정으로 */
-function dayRandom(absoluteDay: number, seed: number): number {
+export function dayRandom(absoluteDay: number, seed: number): number {
   let t = (Math.imul(absoluteDay + 1, 0x9e3779b1) ^ seed) >>> 0;
   t = Math.imul(t ^ (t >>> 15), t | 1);
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);

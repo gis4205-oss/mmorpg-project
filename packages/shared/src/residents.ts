@@ -5,6 +5,7 @@ import type { Season } from './gameClock.ts';
 import type { Outfit } from './outfit.ts';
 import type { RequestKind } from './requests.ts';
 import type { Weather } from './weather.ts';
+import type { SkyEvent } from './sky.ts';
 import { residentPeriod, type ResidentPeriod } from './residentSchedule.ts';
 
 export interface ResidentGift {
@@ -33,6 +34,9 @@ export interface ResidentDef {
   /** 바람 부는 날 / 눈 오는 날 */
   windLine: string;
   snowLine: string;
+  /** 비 갠 아침 무지개 / 이른 아침 안개가 낀 날 (sky.ts) */
+  rainbowLine: string;
+  fogLine: string;
   /** 다른 주민 이야기 (마을 사람들끼리 아는 사이) */
   gossip: readonly string[];
   /** 하트 5 (가장 친한 사이)면 가끔 */
@@ -89,6 +93,8 @@ export const RESIDENTS: readonly ResidentDef[] = [
     },
     windLine: '바람 부는 날엔 나무 밑을 잘 봐요. 열매가 떨어져 있거든요.',
     snowLine: '눈 위에 난 작은 발자국, 누구 것일까요?',
+    rainbowLine: '무지개 끝에는 귀한 약초가 자란대요. 저는 아직 못 찾았지만요.',
+    fogLine: '안개 낀 아침엔 숲 냄새가 더 짙어요. 천천히 걸어요.',
     gossip: [
       '모락 씨는 제가 캔 버섯을 보면 눈이 반짝여요.',
       '물결 씨는 숲에 오면 길을 꼭 한 번 잃어요. 바다 사람이라 그런가 봐요.',
@@ -148,6 +154,8 @@ export const RESIDENTS: readonly ResidentDef[] = [
     },
     windLine: '바람 부는 날엔 찌가 흔들려서 헷갈려요. 눈 크게 떠요!',
     snowLine: '눈 오는 날 연못은 거울 같아요. 물고기도 조용하고요.',
+    rainbowLine: '비 갠 날 무지개 아래 연못에서 큰 녀석이 잘 물어요. 제 느낌이지만요!',
+    fogLine: '안개 낀 물가는 조용해서 찌 떨리는 소리까지 들려요.',
     gossip: [
       '보리 씨가 구운 빵은 바다에 들고 가도 눅눅해지지 않아요. 비결이 뭘까요?',
       '솔잎 씨는 숲에선 날쌘데, 배만 타면 얼굴이 하얘져요.',
@@ -207,6 +215,8 @@ export const RESIDENTS: readonly ResidentDef[] = [
     },
     windLine: '바람 부는 날엔 밀가루가 날려서 큰일이에요. 하하.',
     snowLine: '눈 오는 날엔 오븐 앞이 세상에서 제일 따뜻한 곳이에요.',
+    rainbowLine: '무지개 봤어요? 오늘은 일곱 빛깔 쿠키라도 구워 볼까 봐요.',
+    fogLine: '안개 낀 아침엔 갓 구운 빵 냄새가 더 멀리 퍼져요.',
     gossip: [
       '모락 씨랑은 가끔 빵이랑 국을 바꿔 먹어요. 둘 다 이득이죠!',
       '물결 씨가 새벽에 연못 가는 길에 꼭 빵 냄새를 맡고 가요.',
@@ -266,6 +276,8 @@ export const RESIDENTS: readonly ResidentDef[] = [
     },
     windLine: '바람이 부니 국물 냄새가 마을 끝까지 날아가겠네요.',
     snowLine: '눈 오는 날엔 뜨거운 국 한 그릇이 최고의 선물이죠.',
+    rainbowLine: '비 그친 뒤에 무지개라니, 오늘은 손님이 많겠어요.',
+    fogLine: '안개가 자욱하네요. 이런 날엔 따끈한 국물이 생각나죠.',
     gossip: [
       '솔잎 씨가 가져다주는 약초는 향이 달라요. 숲을 정말 잘 아나 봐요.',
       '보리 씨 빵을 국에 찍어 먹어 봤어요? 꼭 해 봐요.',
@@ -346,9 +358,12 @@ export function residentLine(
   season: Season,
   weather: Weather,
   hour?: number,
+  sky?: SkyEvent | string,
 ): string {
   const pool = [...def.lines, def.seasonLines[season], ...def.gossip];
   if (hour !== undefined) pool.push(def.timeLines[residentPeriod(hour)]);
+  if (sky === 'rainbow') pool.push(def.rainbowLine, def.rainbowLine);
+  if (sky === 'fog') pool.push(def.fogLine, def.fogLine);
   const wet = { rain: def.wetLine, snow: def.snowLine, wind: def.windLine, sunny: null }[weather];
   if (wet) pool.push(wet, wet);
   const hearts = residentHearts(b?.points ?? 0);
