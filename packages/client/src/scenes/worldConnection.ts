@@ -4,6 +4,7 @@ import {
   CLOSE_CODE,
   birthdaysOn,
   type SnowGatheredMessage,
+  type SnowThrownMessage,
   type HarvestMessage,
   tileCenter,
   type SmeltingMessage,
@@ -57,6 +58,7 @@ import { type SpawnState } from '../world/spawnView.ts';
 import { audio, type SfxName } from '../audio/engine.ts';
 import { floatText, splash } from '../world/effects.ts';
 import { rumble } from '../ui/gamepad.ts';
+import { playSnowball } from '../world/snowballFx.ts';
 import {
   type PlayerState,
   type StateCallbacks,
@@ -141,6 +143,24 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
     splash(scene, c.x, c.y, 0xf4f8ff);
     floatText(scene, c.x, c.y + 12, '+1 눈덩이', '#e8f4ff');
     audio.play('rustle');
+  });
+  // 눈싸움: 날아가는 눈덩이 (나·근처 사람이 던진 것)
+  room.onMessage(MESSAGE.snowball, (m: SnowThrownMessage) => {
+    // 맵을 옮기는 중 늦게 온 옛 맵 눈덩이는 그리지 않음
+    if (scene.room !== room) return;
+    playSnowball(
+      {
+        scene,
+        spriteOf: (id) => (id === room.sessionId ? scene.sprite : scene.remotes.get(id)?.sprite),
+        throwPose: (id) => {
+          const r = scene.remotes.get(id);
+          if (r) scene.playAct(r.sprite, r.skin, r.facing);
+        },
+        mySession: () => room.sessionId,
+        rumble: () => rumble(0.3, 0.6, 140),
+      },
+      m,
+    );
   });
   room.onMessage(MESSAGE.smelting, (m: SmeltingMessage) => scene.craft.setSmelting(m.jobs));
   room.onMessage(MESSAGE.sleep, () => scene.sleepFade());

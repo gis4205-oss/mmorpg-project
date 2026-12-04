@@ -259,7 +259,25 @@ export const MESSAGE = {
   snowGathered: 'snowGathered',
   /** 양방향: C→S 가을 수확제 상태 요청(내용 없음) 또는 바구니에 내기 (HarvestOfferMessage), S→C HarvestMessage (harvest.ts) */
   harvest: 'harvest',
+  /** 양방향: C→S 들고 있는 눈덩이 던지기 (SnowThrowMessage), S→C 근처 모두에게 날아간 눈덩이 (SnowThrownMessage) — snowball.ts */
+  snowball: 'snowball',
 } as const;
+
+/** C→S: 들고 있는 눈덩이(툴바 칸)를 바라보는 쪽으로. facing = 누른 순간 바라본 쪽 (돌자마자 던져도 서버가 아직 옛 방향일 수 있어서 — 위치는 서버 것) */
+export interface SnowThrowMessage {
+  slot: number;
+  facing?: string;
+}
+
+/** S→C: 눈덩이가 (x, y)에서 (toX, toY)까지 날아감. hit = 맞은 사람 세션 */
+export interface SnowThrownMessage {
+  session: string;
+  x: number;
+  y: number;
+  toX: number;
+  toY: number;
+  hit?: string;
+}
 
 /** C→S: 들고 있는 가을 작물을 수확 바구니에 (한 번에 HARVEST_BATCH개까지) */
 export interface HarvestOfferMessage {

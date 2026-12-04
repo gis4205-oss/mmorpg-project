@@ -210,6 +210,7 @@ import {
 } from './features/mail.ts';
 import { handleOutfitBuy, wardrobeOf } from './features/outfit.ts';
 import { handleHarvest } from './features/harvest.ts';
+import { handleSnowball } from './features/snowball.ts';
 import { handleRequestTurnIn, sendRequests } from './features/requests.ts';
 import {
   gainXp,
@@ -500,6 +501,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       }
       // 가을 수확제: 상태 요청·바구니에 내기 (내기는 마을에서만)
       this.onLive(MESSAGE.harvest, (client, msg: unknown) => void handleHarvest(this, client, msg));
+      this.onLive(MESSAGE.snowball, (client, msg: unknown) => handleSnowball(this, client, msg));
       this.onLive(MESSAGE.residents, (client) => {
         const sim = this.sims.get(client.sessionId);
         if (sim) sendResidents(this, sim);
