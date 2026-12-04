@@ -3,6 +3,9 @@
 // 그래서 룸이 입장할 때 "이 사람에게 할 일을 받는 함수(apply)"를 등록하고, 운영자 서비스는 그 함수로만 바꿈
 import { isOwnedMap, type MapId } from '@mmo/shared';
 
+/** 운영자가 다른 맵으로 옮긴 자리는 이만큼만 기다림 (맵 이동은 보통 1초 안) */
+export const PENDING_MOVE_MS = 60_000;
+
 export interface Location {
   map: MapId;
   /** farm이면 주인 계정 id */
@@ -61,7 +64,8 @@ export interface LivePlayer {
 export class AdminHub {
   private live = new Map<string, LivePlayer>();
   /** 운영자가 다른 맵으로 옮기는 중: 그 맵에 들어오면 이 위치에 세움 (계정 id → 위치) */
-  readonly pendingMoves = new Map<string, Location>();
+  /** 다른 맵으로 옮겨 갈 자리 (at: 명령 시각 — PENDING_MOVE_MS가 지나면 버림) */
+  readonly pendingMoves = new Map<string, Location & { at?: number }>();
 
   register(p: LivePlayer) {
     this.live.set(p.accountId, p);
@@ -82,7 +86,7 @@ export class AdminHub {
 
   /** 이 룸에 들어오는 사람에게 운영자가 정해 둔 위치가 있으면 꺼냄 (한 번만) */
   takePendingMove(accountId: string, map: MapId, owner: string | null): Location | undefined {
-    const p = this.pendingMoves.get(accountId);
+    const p = this.fresh(accountId);
     if (!p || p.map !== map || (isOwnedMap(map) && p.owner !== owner)) return undefined;
     this.pendingMoves.delete(accountId);
     return p;
@@ -90,7 +94,17 @@ export class AdminHub {
 
   /** 운영자가 이 농장·집으로 옮기는 중인지 (친구가 아니어도 들어갈 수 있게) */
   hasPendingFarm(accountId: string, owner: string, map: MapId = 'farm'): boolean {
-    const p = this.pendingMoves.get(accountId);
+    const p = this.fresh(accountId);
     return !!p && p.map === map && p.owner === owner;
+  }
+
+  /** 아직 유효한 운영자 이동 (클라이언트가 이동 중이라 무시했으면 나중 접속에 남지 않게 버림) */
+  private fresh(accountId: string) {
+    const p = this.pendingMoves.get(accountId);
+    if (p?.at !== undefined && Date.now() - p.at > PENDING_MOVE_MS) {
+      this.pendingMoves.delete(accountId);
+      return undefined;
+    }
+    return p;
   }
 }

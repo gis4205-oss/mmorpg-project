@@ -614,7 +614,7 @@ export class AdminService {
   private moveLive(live: LivePlayer, to: Location) {
     const sameRoom = live.mapId === to.map && (!isOwnedMap(to.map) || live.owner === to.owner);
     if (sameRoom) return live.apply({ kind: 'place', x: to.x, y: to.y });
-    this.deps.hub.pendingMoves.set(live.accountId, to);
+    this.deps.hub.pendingMoves.set(live.accountId, { ...to, at: Date.now() });
     return live.apply({ kind: 'travel', map: to.map, owner: to.owner });
   }
 

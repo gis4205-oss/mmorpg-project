@@ -62,6 +62,7 @@ import {
   MAP_DATA,
   islandLayout,
   islandInfo,
+  airportSpot,
   CLASSIC_EXPANSIONS,
   type Rect,
   type TiledMap,
@@ -148,6 +149,7 @@ import {
   isReq,
   isUseToolMessage,
   startPosition,
+  exitTargets,
 } from './roomTypes.ts';
 import { adminApply, handleFeedback, handleGm, handleSleep } from './features/admin.ts';
 import { grantTickets, handleBagQuest, handleBagTicket } from './features/bag.ts';
@@ -802,6 +804,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         save: async () => {
           // 기다리기 전에 잡아 둠: 그사이 옛 창이 닫혀 onLeave가 목록에서 지워도 남은 것을 저장하게
           const old = this.sims.get(client.sessionId);
+          // 떠나는 자리 (새 접속이 포털을 타고 왔다고 하면 여기서 확인)
+          this.noteExit(client.sessionId);
           await this.savePlayers([client.sessionId], { force: true });
           // 앞선 저장이 실패해 다시 실을 것(가방·상자·기여)이 남았으면 끊기 전에 다시 저장
           // (안 그러면 새 접속이 DB의 옛 가방과 방에 남은 새 상자를 함께 읽어 물건이 복제·소실됨)
@@ -823,11 +827,24 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 기다리는 일은 날짜를 정하기 전에 (06:00을 넘겨 로딩이 끝나면 어제 기준으로 기력·출하를 계산하지 않게)
       const account = await ctx.store.findAccount(claims.sub);
       const eco = await ctx.store.loadEconomy(fresh.id);
+      // DB를 기다리는 동안 또 다른 접속이 이 접속을 밀어냈으면 여기서 멈춤 (아직 sim이 없어 dead를 못 붙임 → 낡은 경제를 등록·저장하지 않게)
+      if (!ctx.sessions.isActive(claims.sub, client.sessionId))
+        throw new ServerError(409, '다른 곳에서 다시 접속했어요.');
 
       const today = clock.today();
-      const from = isMapId(options.from) ? options.from : undefined;
       // 운영자가 소환·구출한 사람은 정해 둔 위치에 (막힌 칸이면 평소대로)
       const moved = ctx.admin.takePendingMove(claims.sub, mapId, this.owner);
+      // 어디서 왔는지: 마을·숲 같은 함께 쓰는 맵은 방금 떠난 맵의 이 맵 포털(·섬 비행장) 옆이었을 때만 믿음
+      // (아무 맵이나 골라 순간 이동하지 못하게). 섬·집은 onAuth가 갈 수 있는지 이미 봤고 도착은 섬 문
+      const asked = isMapId(options.from) ? options.from : undefined;
+      const shared = !isOwnedMap(mapId) && !isPrivateMap(mapId);
+      const from =
+        asked && (!shared || ctx.sessions.cameFrom(claims.sub, asked, mapId)) ? asked : undefined;
+      // 포털로 오지 않았으면: 마지막에 있던 맵(다시 접속)·마을(어디서든 돌아갈 곳)·운영자 이동만
+      if (shared && !from && !moved && fresh.currentMap !== mapId && mapId !== 'town') {
+        ctx.sessions.release(claims.sub, client.sessionId);
+        throw new ServerError(403, '그곳으로 바로 갈 수 없어요. 마을로 갈게요.');
+      }
       const pos =
         moved && !boxBlocked(this.moveGrid(), moved.x, moved.y)
           ? { x: moved.x, y: moved.y }
@@ -955,6 +972,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 거래 도중 나가면 아무것도 교환하지 않고 끝냄
       closeTrade(this, client.sessionId, '상대가 자리를 떠나서 거래가 취소됐어요.');
       const sim = this.sims.get(client.sessionId);
+      // 떠나는 자리 (다음 룸이 포털을 타고 왔는지 확인할 때). 밀려난 접속은 인계 때 이미 적음
+      this.noteExit(client.sessionId);
       if (sim) ctx.social.unregister(sim.accountId, client.sessionId);
       if (sim) ctx.admin.unregister(sim.accountId, client.sessionId);
       if (sim) {
@@ -968,6 +987,43 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       }
       this.state.players.delete(client.sessionId);
       this.sims.delete(client.sessionId);
+    }
+
+    /** 맵을 떠나는 자리를 적어 둠 (다음 룸이 from을 믿어도 되는지, sessions.cameFrom) */
+    noteExit(sessionId: string) {
+      const sim = this.sims.get(sessionId);
+      const p = this.state.players.get(sessionId);
+      if (!sim || !p || sim.dead) return;
+      const airport = mapId === 'farm' ? airportSpot(this.mapData) : undefined;
+      // 아직 처리하지 않은 이동 입력까지 걸어 본 자리 (클라이언트는 예측 위치가 포털에 닿자마자 떠남)
+      const pos = { x: p.x, y: p.y };
+      const vel = { vx: p.vx, vy: p.vy };
+      const ice = this.ice();
+      for (const msg of sim.queue) {
+        const r = stepSlide(
+          this.grid,
+          ice,
+          pos,
+          vel,
+          decodeInput(msg.input),
+          TICK_MS / 1000,
+          walkSpeedFor(p.energy),
+        );
+        pos.x = r.x;
+        pos.y = r.y;
+        vel.vx = r.vx;
+        vel.vy = r.vy;
+      }
+      ctx.sessions.noteExit(sim.accountId, {
+        map: mapId,
+        near: [
+          ...new Set([
+            ...exitTargets(this.info, p, airport),
+            ...exitTargets(this.info, pos, airport),
+          ]),
+        ],
+        at: Date.now(),
+      });
     }
 
     /**

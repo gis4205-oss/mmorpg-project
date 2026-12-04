@@ -9,6 +9,7 @@ import {
   type CollisionGrid,
   ChatLimiter,
   STACK_MAX,
+  TILE_SIZE,
   arrivalTile,
   boxBlocked,
   isSlotIndex,
@@ -19,6 +20,7 @@ import {
   type MapId,
   type MapInfo,
   type MoveMessage,
+  type TilePoint,
   type UseToolMessage,
   type Vec,
   type WelcomeMessage,
@@ -217,6 +219,26 @@ export function startPosition(
     if (inside && !boxBlocked(grid, c.x, c.y)) return { x: c.x, y: c.y };
   }
   return tileCenter(info.spawn);
+}
+
+/** 떠날 때 이만큼 안의 포털은 "탔다"고 봄 (서버 위치는 클라이언트 예측보다 몇 걸음 늦을 수 있음) */
+export const EXIT_REACH_PX = 5 * TILE_SIZE;
+
+/**
+ * 맵을 떠나는 자리에서 갈 수 있는 곳: 가까운 포털의 목적지 (+ 섬 비행장 옆이면 마을).
+ * 다음 룸은 이 목록에 있을 때만 "포털을 타고 왔다(from)"는 말을 믿고 포털 도착 칸에 세움
+ */
+export function exitTargets(info: MapInfo, pos: Vec, airport?: TilePoint): MapId[] {
+  const near = (x: number, y: number, w: number, h: number) => {
+    const dx = Math.max(x - pos.x, 0, pos.x - (x + w));
+    const dy = Math.max(y - pos.y, 0, pos.y - (y + h));
+    return Math.hypot(dx, dy) <= EXIT_REACH_PX;
+  };
+  const out = new Set<MapId>();
+  for (const p of info.portals) if (near(p.x, p.y, p.width, p.height)) out.add(p.targetMap);
+  if (airport && near(airport.tileX * TILE_SIZE, airport.tileY * TILE_SIZE, TILE_SIZE, TILE_SIZE))
+    out.add('town');
+  return [...out];
 }
 
 /** 이 접속이 아직 살아 있는지 (기다리는 요청은 await 뒤에 꼭 다시 확인: 그 사이 다른 곳에서 새로 접속했을 수 있음) */

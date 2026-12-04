@@ -1,3 +1,5 @@
+import type { MapId } from '@mmo/shared';
+
 /**
  * 계정마다 "지금 살아 있는 접속" 하나를 기억 (서버 1대 기준).
  * - 같은 계정이 다시 들어오면 이전 접속의 위치를 먼저 저장하고 끊음 (중복 접속 방지)
@@ -11,8 +13,22 @@ export interface ActiveSession {
   kick: () => void;
 }
 
+/** 맵을 떠난 자리: 다음 룸이 "포털을 타고 왔다(from)"는 말을 믿어도 되는지 확인할 때 씀 */
+export interface MapExit {
+  /** 떠난 맵 */
+  map: MapId;
+  /** 떠날 때 서버 위치에서 닿을 만한 포털(·비행장)의 목적지 */
+  near: MapId[];
+  at: number;
+}
+
+/** 떠난 자리는 이만큼만 믿음 (맵 이동은 보통 1초 안에 끝남. 느린 휴대폰·재접속 여유) */
+export const EXIT_TTL_MS = 60_000;
+
 export class SessionRegistry {
   private byAccount = new Map<string, ActiveSession>();
+  /** 계정마다 마지막으로 떠난 맵·자리 */
+  private exits = new Map<string, MapExit>();
   /** 계정마다 진행 중인 인계(이전 접속 저장·끊기). 다음 인계는 앞 인계가 끝난 뒤에 */
   private handoff = new Map<string, Promise<void>>();
 
@@ -41,6 +57,20 @@ export class SessionRegistry {
     } finally {
       if (this.handoff.get(accountId) === mine) this.handoff.delete(accountId);
     }
+  }
+
+  /** 맵을 떠남 (onLeave 시작, 또는 다른 곳에서 다시 접속해 인계할 때) */
+  noteExit(accountId: string, exit: MapExit): void {
+    this.exits.set(accountId, exit);
+    // 오래된 기록 정리 (계정 수만큼만 쌓이지만, 서버를 오래 켜 둘 때를 위해)
+    if (this.exits.size > 2000)
+      for (const [id, e] of this.exits) if (exit.at - e.at > EXIT_TTL_MS) this.exits.delete(id);
+  }
+
+  /** 방금 from 맵의 to로 가는 포털(·비행장) 옆에서 떠났는지 */
+  cameFrom(accountId: string, from: MapId, to: MapId, now = Date.now()): boolean {
+    const e = this.exits.get(accountId);
+    return !!e && e.map === from && now - e.at <= EXIT_TTL_MS && e.near.includes(to);
   }
 
   isActive(accountId: string, sessionId: string): boolean {

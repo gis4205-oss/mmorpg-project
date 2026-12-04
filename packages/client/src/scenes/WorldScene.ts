@@ -634,6 +634,15 @@ export class WorldScene extends Phaser.Scene {
           this.leaving = false;
           return this.travel({ map: 'farm' });
         }
+        // 함께 쓰는 맵에 바로 갈 수 없음 (포털 옆이 아니었음·숲 다리 등) → 마을로
+        if (code === 403 && data.map !== 'town') {
+          this.game.events.emit('notice', {
+            text: (err as Error).message || '그곳으로 갈 수 없어요.',
+            kind: 'error',
+          } satisfies NoticeMessage);
+          this.leaving = false;
+          return this.travel({ map: 'town' });
+        }
         console.warn('서버 연결 실패 → 오프라인으로 걷기 (저장 안 됨)', err);
         this.setNet({ state: 'offline', players: 0 });
         this.showSelf();
