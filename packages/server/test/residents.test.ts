@@ -50,7 +50,7 @@ describe('주민과 친해지기', () => {
     await t.colyseus.shutdown();
   });
 
-  it('마을에 주민 4명, 말을 걸면 말풍선 + 하루 한 번 친밀도, 하트가 오르면 선물', async () => {
+  it('마을에 주민 5명, 말을 걸면 말풍선 + 하루 한 번 친밀도, 하트가 오르면 선물', async () => {
     const u = await t.makeUser('rs1');
     await t.store.saveEconomy(
       u.character.id,

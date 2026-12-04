@@ -1,4 +1,4 @@
-// 주민과 친해지기 (docs/GAME_DATA.md 19장): 주민 부탁(requests.ts)을 하는 주민 4명이 마을을 돌아다님.
+// 주민과 친해지기 (docs/GAME_DATA.md 19장): 주민 부탁(requests.ts)을 하는 주민 5명이 마을을 돌아다님.
 // 하루 한 번(매일 오전 6시 기준) 말을 걸면 친밀도 +10, 그 주민의 부탁을 들어주면 +25. 100마다 하트 1 (최대 5).
 // 하트가 오르면 다음에 말을 걸 때 선물을 줌 (가방이 가득하면 다음에)
 import type { Season } from './gameClock.ts';
@@ -159,6 +159,7 @@ export const RESIDENTS: readonly ResidentDef[] = [
     gossip: [
       '보리 씨가 구운 빵은 바다에 들고 가도 눅눅해지지 않아요. 비결이 뭘까요?',
       '솔잎 씨는 숲에선 날쌘데, 배만 타면 얼굴이 하얘져요.',
+      '너울 씨는 바다 냄새만 맡고도 내일 날씨를 맞혀요. 등대에서 오래 살아서 그런가 봐요.',
     ],
     bestLines: [
       '당신이랑 있으면 파도 소리가 더 잔잔하게 들려요.',
@@ -293,6 +294,70 @@ export const RESIDENTS: readonly ResidentDef[] = [
       winter: { itemId: 'seaweed_soup', quantity: 1 },
     },
   },
+  {
+    id: 'neoul',
+    name: '등대지기 너울',
+    requestKind: 'repair',
+    outfit: {
+      skin: 3,
+      hair: 'spiky',
+      hairColor: 'silver',
+      top: 'sweater',
+      topColor: 'navy',
+      bottom: 'pants',
+      bottomColor: 'slate',
+      hat: 'beanie',
+      hatColor: 'red',
+    },
+    gifts: [
+      { itemId: 'conch', quantity: 2 },
+      { itemId: 'copper_bar', quantity: 1 },
+      { itemId: 'iron_bar', quantity: 1 },
+      { itemId: 'shell_lamp', quantity: 1 },
+      { itemId: 'geode', quantity: 1 },
+    ],
+    lines: [
+      '등대 불은 하룻밤도 쉬면 안 돼요. 그래서 낮에 잠깐씩 자 두죠.',
+      '바다는 매일 다른 얼굴이에요. 오늘은 어떤 얼굴일까요.',
+      '배가 무사히 들어오는 걸 본 날은 잠이 잘 와요.',
+      '등대 계단이 몇 칸인지 알아요? 저는 눈 감고도 올라가요.',
+    ],
+    seasonLines: {
+      spring: '봄바다는 물빛이 연해서 등대 불도 부드럽게 보여요.',
+      summer: '여름 밤바다엔 별이 잔뜩 비쳐서 불빛이 두 개 같아요.',
+      autumn: '가을바람이 세지면 등대 창문부터 단단히 닫아요.',
+      winter: '겨울엔 등대 유리에 성에가 껴요. 아침마다 닦는 게 일이죠.',
+    },
+    wetLine: '비 오는 밤엔 등대 불이 더 소중해요. 오늘은 일찍 올라가야겠어요.',
+    closeLines: [
+      '당신 섬 쪽에서 불빛이 보이면 괜히 반가워요.',
+      '등대 위에서 보면 당신 섬이 제일 먼저 눈에 들어와요.',
+    ],
+    timeLines: {
+      morning: '아침엔 밤새 켠 등을 끄고 바다부터 살펴요.',
+      day: '낮에는 등대 부품을 손보거나 마을에 재료를 구하러 와요.',
+      evening: '해 질 녘이 제일 바빠요. 곧 불을 켜러 가야 하거든요.',
+      night: '밤엔 등불이 일하고 저는 가끔 내다봐요. 오늘 바다는 조용하네요.',
+    },
+    windLine: '바람 부는 날엔 파도가 높아요. 바닷가에선 조심해요.',
+    snowLine: '눈 오는 밤 등대 불빛은 눈송이에 번져서 꼭 꽃 같아요.',
+    rainbowLine: '무지개가 바다 위에 걸리면 등대가 다리 기둥처럼 보여요.',
+    fogLine: '안개 낀 날엔 등대가 제일 바빠요. 뱃고동 소리 들었어요?',
+    gossip: [
+      '물결 씨는 새벽마다 등대 아래서 낚시를 해요. 늘 손을 흔들어 주죠.',
+      '모락 씨 식당 불빛은 등대에서도 보여요. 마을의 두 번째 등대예요.',
+    ],
+    bestLines: [
+      '등대 맨 꼭대기, 아무도 데려간 적 없는 곳인데… 다음에 같이 올라가요.',
+      '당신이 있어서 이제 바다를 지키는 게 덜 외로워요.',
+    ],
+    treats: {
+      spring: { itemId: 'conch', quantity: 1 },
+      summer: { itemId: 'seaweed', quantity: 2 },
+      autumn: { itemId: 'copper_ore', quantity: 2 },
+      winter: { itemId: 'clam', quantity: 2 },
+    },
+  },
 ];
 
 export const residentById = (id: string | undefined) => RESIDENTS.find((r) => r.id === id);
@@ -373,9 +438,9 @@ export function residentLine(
   return pool[i]!;
 }
 
-/** 작은 선물: 하트 3 이상, 그날 처음 말을 걸 때, 주민마다 4일에 한 번 (주민끼리 날이 엇갈림) */
+/** 작은 선물: 하트 3 이상, 그날 처음 말을 걸 때, 주민마다 5일에 한 번 (주민끼리 날이 엇갈림) */
 export const TREAT_HEARTS = 3;
-export const TREAT_EVERY_DAYS = 4;
+export const TREAT_EVERY_DAYS = 5;
 export function treatDue(
   def: ResidentDef,
   b: ResidentBond | undefined,

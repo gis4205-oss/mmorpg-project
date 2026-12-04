@@ -57,6 +57,15 @@ export const RESIDENT_SCHEDULES: Record<string, Schedule> = {
     night: { x: 30, y: 13 },
     wet: { x: 24, y: 14 },
   },
+  // 등대지기: 아침엔 바다로 가는 남쪽 길(물때 보기), 낮엔 마을 가운데 길(재료 구하기),
+  // 저녁엔 동쪽 언덕 길목(바다 쪽 하늘 보기), 밤엔 남쪽 끝 집
+  neoul: {
+    morning: { x: 30, y: 36 },
+    day: { x: 31, y: 30 },
+    evening: { x: 50, y: 19 },
+    night: { x: 34, y: 35 },
+    wet: { x: 23, y: 13 },
+  },
 };
 
 /** 지금 가야 할 자리 (일과가 없는 주민은 undefined → 처음 자리 근처를 돌아다님) */
