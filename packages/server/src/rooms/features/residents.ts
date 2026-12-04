@@ -17,6 +17,10 @@ import {
   isBirthday,
   thankDue,
   RESIDENTS,
+  NEW_YEAR_LETTERS,
+  newYearKey,
+  newYearNotice,
+  newYearOf,
   type MailboxMessage,
   type LuckSource,
   GRADE_LABEL,
@@ -600,5 +604,59 @@ export function gainXp(room: RoomCore, sim: Sim, skill: Skill, amount: number, m
       p.title = title;
       if (title) notice(room, sim.client, `새 칭호: "${title}"! 이름 아래에 보여요.`, 'town');
     }
+  }
+}
+
+/** 새해 편지를 보내는 중인 접속 */
+const greeting = new WeakSet<Sim>();
+/** 새해 편지 저장이 실패하면 다시 시도하는 횟수·간격 (테스트에서 간격을 줄임) */
+export const NEW_YEAR_RETRY = { tries: 5, ms: 30_000 };
+
+/**
+ * 새해 첫날 인사 (shared newYear.ts): 봄 1~3일(2년차부터) 처음 들어오거나 06시가 되면 다섯 주민의 새해 편지를 한 번에.
+ * 감사 편지처럼 ServerState 키(newyear:<캐릭터>:<해>)를 처음 넣은 트랜잭션에서만 → 접속이 겹쳐도 한 묶음
+ */
+export async function sendNewYear(
+  room: RoomCore,
+  sim: Sim,
+  sessionId: string,
+  /** 다시 시도할 때: 처음 확인한 해 (기간이 지나도 그 해 편지는 보냄) */
+  retry?: { year: number; left: number },
+) {
+  const year = retry?.year ?? newYearOf(room.worldClock.today());
+  if (year === null || greeting.has(sim)) return;
+  greeting.add(sim);
+  const { store } = room.ctx;
+  try {
+    if (!isLive(room.ctx, sim, sessionId)) return;
+    const fresh = await store.claimServerState(
+      newYearKey(sim.characterId, year),
+      true,
+      NEW_YEAR_LETTERS.map((l) => ({
+        toCharacterId: sim.characterId,
+        fromCharacterId: 'system',
+        fromName: residentById(l.resident)?.name ?? l.resident,
+        text: l.text,
+        ...(l.itemId ? { itemId: l.itemId } : {}),
+        quantity: l.itemId ? 1 : 0,
+        gold: 0,
+      })),
+    );
+    if (!fresh || !isLive(room.ctx, sim, sessionId)) return;
+    notice(room, sim.client, newYearNotice(year + 1), 'town');
+    const { unread } = await store.countMail(sim.characterId);
+    if (isLive(room.ctx, sim, sessionId))
+      sim.client.send(MESSAGE.mailbox, { unread } satisfies MailboxMessage);
+  } catch (err) {
+    console.error('[residents] 새해 편지 실패', err);
+    // 저장이 잠깐 안 될 때: 같은 해로 조금 뒤 다시 (봄 3일에 실패해도 그 해 편지를 놓치지 않게)
+    const left = retry ? retry.left - 1 : NEW_YEAR_RETRY.tries;
+    if (left > 0)
+      room.clock.setTimeout(
+        () => void sendNewYear(room, sim, sessionId, { year, left }),
+        NEW_YEAR_RETRY.ms,
+      );
+  } finally {
+    greeting.delete(sim);
   }
 }

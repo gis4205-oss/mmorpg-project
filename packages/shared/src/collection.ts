@@ -20,9 +20,9 @@ const KIND_TAB: Partial<Record<ItemKind, CollectionTab>> = {
   craft: 'food',
 };
 
-/** 이 아이템이 도감의 어느 쪽에 들어가는지 (도구·씨앗·꾸미기는 없음) */
+/** 이 아이템이 도감의 어느 쪽에 들어가는지 (도구·씨앗·꾸미기, 귀속 물건(새해 떡국 등 한 해 한 번 받는 것)은 없음) */
 export const collectionTab = (item: ItemDef | undefined): CollectionTab | null =>
-  (item && KIND_TAB[item.kind]) ?? null;
+  item && !item.bound ? (KIND_TAB[item.kind] ?? null) : null;
 
 /** 도감에 실리는 아이템 (아이템 목록 순서) */
 export const COLLECTIBLES: readonly ItemDef[] = ITEMS.filter((i) => collectionTab(i) !== null);

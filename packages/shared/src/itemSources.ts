@@ -177,6 +177,8 @@ export function itemSources(itemId: string): string[] {
     out.push(
       '겨울 별빛 축제 기념품 (겨울 22~28일, 마을 별빛 트리가 다 차고 겨울 장식 5개 이상 걸면)',
     );
+  if (itemId === 'tteokguk')
+    out.push('새해 인사 편지 (봄 1~3일, 2년차부터 해마다 한 그릇 — 식당 주인 모락)');
   if (itemId === 'snowball') out.push('눈 오는 날 섬에서 맨손으로 빈 땅에 서서 쓰기 (기력 1)');
   return out;
 }
