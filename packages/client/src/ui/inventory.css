@@ -100,8 +100,12 @@ body.reduce-motion .inv-slot.gain {
   position: absolute;
   left: 2px;
   top: 0;
-  font-size: 10px;
+  /* 칸 모서리 표시는 11px 이상 (docs/ART_STYLE.md 3장) */
+  font-size: 11px;
+  line-height: 1;
   color: #c9d6e2;
+  /* 아이템 그림 위에서도 읽히게 */
+  text-shadow: 1px 1px 0 #000;
 }
 
 .inv-qty {
@@ -238,7 +242,7 @@ body.reduce-motion .inv-slot.gain {
 .inv-info-hint {
   margin-top: 4px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .inv-bag-tools {
