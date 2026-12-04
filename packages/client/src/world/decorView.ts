@@ -25,6 +25,7 @@ import {
   itemById,
   seasonOfDay,
   grownTreeFrame,
+  snowmanFrame,
   type CollisionGrid,
   type DecorKind,
   type DecorRecord,
@@ -57,7 +58,8 @@ export function furnitureFrame(kind: DecorKind, rot = 0): { frame: number; flip:
   return { frame: FURNITURE.length + TURN_FRAMES.indexOf(kind), flip: rot === 2 };
 }
 
-// decor.png 프레임: 0~15 울타리(이어진 방향), 16 돌길, 17 화분, 18 상자, 19~21 상인 꾸미기, 22~26 섬 꾸미기
+// decor.png 프레임: 0~15 울타리(이어진 방향), 16 돌길, 17 화분, 18 상자, 19~21 상인 꾸미기, 22~26 섬 꾸미기,
+// 27~29 열매나무 묘목, 30~33 눈사람 (shared snowmanFrame — 계절·꾸밈마다, FRAME에는 겨울 모자 그림)
 const FRAME: Partial<Record<DecorKind, number>> = {
   stone_path: 16,
   flower_pot: 17,
@@ -73,6 +75,7 @@ const FRAME: Partial<Record<DecorKind, number>> = {
   apple_tree: 27,
   peach_tree: 28,
   chestnut_tree: 29,
+  snowman: 30,
 };
 
 export class DecorView {
@@ -136,6 +139,8 @@ export class DecorView {
     if (day === this.day) return;
     this.day = day;
     for (const it of [...this.items.values()]) {
+      // 계절이 바뀌면 눈사람이 녹음 (겨울이 오면 다시 그대로)
+      if (it.rec.kind === 'snowman') this.redraw(it.rec.x, it.rec.y);
       if (!isFruitTree(it.rec.kind)) continue;
       const was = it.grown;
       this.set({ ...it.rec }, false);
@@ -499,6 +504,9 @@ export class DecorView {
       const { rec } = it;
       if (it.grown) continue;
       if (rec.kind === 'fence') it.img.setFrame(fenceMask(isFence, rec.x, rec.y));
+      // 눈사람: 겨울엔 꾸밈(rot)대로, 겨울이 지나면 녹은 모습
+      else if (rec.kind === 'snowman')
+        it.img.setFrame(snowmanFrame(rec.rot, seasonOfDay(this.day)));
       else if (FRAME[rec.kind] !== undefined) it.img.setFrame(FRAME[rec.kind]!);
     }
   }

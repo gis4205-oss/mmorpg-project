@@ -171,6 +171,7 @@ export function itemSources(itemId: string): string[] {
   }
 
   if (item.kind === 'ticket') out.push('숙련도 합계 8·12·16 보상');
+  if (itemId === 'snowball') out.push('눈 오는 날 섬에서 맨손으로 빈 땅에 서서 쓰기 (기력 1)');
   return out;
 }
 

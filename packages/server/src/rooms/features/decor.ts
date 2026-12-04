@@ -60,7 +60,11 @@ import {
   fishById,
   josa,
   nextPrintFish,
+  SNOWBALL_ENERGY,
+  SNOWMAN_STYLES,
+  type SnowGatheredMessage,
 } from '@mmo/shared';
+import type { Player } from '../schema.ts';
 import { Decor } from '../schema.ts';
 import { type Sim } from '../roomTypes.ts';
 import { queueEconomySave } from './collection.ts';
@@ -206,6 +210,7 @@ export function placeDecor(
         occupied,
         someoneThere: DECOR_BLOCKS[kind] && tiles.some(([tx, ty]) => someoneOn(room, tx, ty)),
         count: room.decor.size,
+        notWinter: kind === 'snowman' && room.worldClock.time().season !== 'winter',
         ...(isFruitTree(kind)
           ? { trees: [...room.decor.values()].filter((d) => isFruitTree(d.kind)).length }
           : {}),
@@ -282,7 +287,12 @@ export function handleDecorTurn(room: RoomCore, client: Client, msg: unknown) {
   const m = msg as Partial<DecorTurnMessage> | null;
   if (!Number.isInteger(m?.x) || !Number.isInteger(m?.y)) return;
   if (!room.owner || sim.accountId !== room.owner)
-    return notice(room, client, '가구는 내 집에서만 돌릴 수 있어요.', 'error');
+    return notice(
+      room,
+      client,
+      room.mapId === 'house' ? '가구는 내 집에서만 돌릴 수 있어요.' : '내 섬에서만 꾸밀 수 있어요.',
+      'error',
+    );
   const now = Date.now();
   if (now - sim.lastToolAt < TOOL_COOLDOWN_MS) return;
   sim.lastToolAt = now;
@@ -311,6 +321,45 @@ export function handleDecorTurn(room: RoomCore, client: Client, msg: unknown) {
   else delete d.rot;
   room.broadcastAct(client, player);
   decorChanged(room, sim);
+  if (d.kind === 'snowman') notice(room, client, `눈사람 꾸밈: ${SNOWMAN_STYLES[rot]}`, 'info');
+}
+
+/**
+ * 눈 오는 날 섬(내 섬·친구 섬)에서 맨손으로 빈 땅에 서서 쓰면 눈덩이 하나 (기력 1, 눈사람 재료, 팔 수 없음).
+ * 도구처럼 발밑 칸 (클라이언트 targetTile).
+ * 눈이 아니거나 빈 땅이 아니면 false (원래 도구 처리로)
+ */
+export function gatherSnow(
+  room: RoomCore,
+  client: Client,
+  sim: Sim,
+  player: Player,
+  x: number,
+  y: number,
+): boolean {
+  if (room.mapId !== 'farm' || room.state.weather !== 'snow') return false;
+  if (
+    room.farm.has(tileKey(x, y)) ||
+    decorAt(room, x, y) ||
+    tileBlocked(room.info.grid, x, y) ||
+    groundOf(room.mapData, x, y) === TILE_GID.WATER
+  )
+    return false;
+  if (player.energy < SNOWBALL_ENERGY) {
+    notice(room, client, '기력이 없어요. 내일 아침이면 회복돼요.', 'error');
+    return true;
+  }
+  const added = addItem(sim.eco.inventory, 'snowball', 1);
+  if (!added.ok) {
+    notice(room, client, '가방이 가득 찼어요.', 'error');
+    return true;
+  }
+  player.energy -= SNOWBALL_ENERGY;
+  sim.eco.inventory = added.inventory;
+  sim.ecoDirty = true;
+  sendUpdate(room, sim, { slots: added.changed });
+  client.send(MESSAGE.snowGathered, { x, y } satisfies SnowGatheredMessage);
+  return true;
 }
 
 /** 꾸미기가 자리를 바꿀 때(돌리기·밀기): 새로 차지하는 칸을 놓을 때처럼 검사 (자기 자신은 빼고) */

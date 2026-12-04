@@ -985,6 +985,29 @@
       }
     },
     {
+      "id": "snowman",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "snowball",
+            "quantity": 3
+          },
+          {
+            "itemId": "twig",
+            "quantity": 2
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "snowman",
+        "quantity": 1
+      }
+    },
+    {
       "id": "roasted_chestnut",
       "station": "cook",
       "skill": "cooking",

@@ -3,6 +3,8 @@ import { Callbacks } from '@colyseus/sdk';
 import {
   CLOSE_CODE,
   birthdaysOn,
+  type SnowGatheredMessage,
+  tileCenter,
   type SmeltingMessage,
   isMapId,
   isOwnedMap,
@@ -52,7 +54,7 @@ import { type FarmTileState } from '../world/farmView.ts';
 import { type DecorState } from '../world/decorView.ts';
 import { type SpawnState } from '../world/spawnView.ts';
 import { audio, type SfxName } from '../audio/engine.ts';
-import { floatText } from '../world/effects.ts';
+import { floatText, splash } from '../world/effects.ts';
 import { rumble } from '../ui/gamepad.ts';
 import {
   type PlayerState,
@@ -132,6 +134,13 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
     scene.decorView.shake(m.x, m.y, m.itemId, m.quantity);
     if (m.itemId) rumble(0.2, 0.5, 120);
   });
+  // 눈 오는 날 맨손으로 뭉친 눈덩이: 눈 가루 + "+1 눈덩이"
+  room.onMessage(MESSAGE.snowGathered, (m: SnowGatheredMessage) => {
+    const c = tileCenter({ tileX: m.x, tileY: m.y });
+    splash(scene, c.x, c.y, 0xf4f8ff);
+    floatText(scene, c.x, c.y + 12, '+1 눈덩이', '#e8f4ff');
+    audio.play('rustle');
+  });
   room.onMessage(MESSAGE.smelting, (m: SmeltingMessage) => scene.craft.setSmelting(m.jobs));
   room.onMessage(MESSAGE.sleep, () => scene.sleepFade());
   // 든든한 아침: 머리 위로 글자가 떠오름
@@ -165,6 +174,18 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
     scene.winterView?.show(state.weather === 'snow');
     // 오늘 생일인 주민이 있으면 광장 생일 잔치 (residents.ts)
     scene.party?.show(birthdaysOn(state.day).length > 0);
+    // 눈 오는 날 섬에 오면 하루 한 번: 눈덩이 뭉치는 법 (눈사람 재료)
+    if (
+      state.weather === 'snow' &&
+      scene.mapId === 'farm' &&
+      scene.registry.get('snowTipDay') !== state.day
+    ) {
+      scene.registry.set('snowTipDay', state.day);
+      scene.game.events.emit('notice', {
+        text: '눈이 와요! 맨손(빈 칸)으로 빈 땅에 서서 쓰면 눈덩이를 뭉쳐요. 작업대에서 눈사람을 만들 수 있어요.',
+        kind: 'info',
+      } satisfies NoticeMessage);
+    }
   };
   $.listen('day', onWorld, true);
   $.listen('weather', onWorld, true);

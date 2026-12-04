@@ -157,6 +157,7 @@ import {
   handleDecorTurn,
   pickUpDecor,
   putFishInTank,
+  gatherSnow,
   shakeTree,
   placeDecor,
   syncAllTiles,
@@ -481,15 +482,16 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           MESSAGE.guestReply,
           (client, msg: unknown) => void handleGuestReply(this, client, msg),
         );
+      }
+      // 꾸미기 밀기·돌리기: 내 집 가구와 내 농장 꾸미기 (농장에서 돌릴 수 있는 것은 눈사람 꾸밈)
+      if (isOwnedMap(mapId)) {
+        this.onLive(MESSAGE.decorPush, (client, msg: unknown) =>
+          handleDecorPush(this, client, msg),
+        );
         this.onLive(MESSAGE.decorTurn, (client, msg: unknown) =>
           handleDecorTurn(this, client, msg),
         );
       }
-      // 꾸미기 밀기: 내 집 가구와 내 농장 꾸미기
-      if (isOwnedMap(mapId))
-        this.onLive(MESSAGE.decorPush, (client, msg: unknown) =>
-          handleDecorPush(this, client, msg),
-        );
       this.onLive(MESSAGE.residents, (client) => {
         const sim = this.sims.get(client.sessionId);
         if (sim) sendResidents(this, sim);
@@ -1108,6 +1110,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 어항: 물고기를 들고 Space로 넣기 (주인만)
       if (decorHere?.kind === 'fish_tank' && item && fishById(item.id))
         return putFishInTank(this, client, sim, decorHere, msg.slot, guest);
+      // 눈 오는 날 맨손으로 빈 땅: 눈덩이 (친구 섬에서도)
+      if (!item && gatherSnow(this, client, sim, player, msg.x, msg.y)) return;
       // 집 안에서는 가구 놓기·거두기만
       if (mapId === 'house')
         return notice(

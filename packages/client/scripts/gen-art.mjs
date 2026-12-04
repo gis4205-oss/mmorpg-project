@@ -1391,7 +1391,7 @@ node(22, (p) => {
 // ── 꾸미기·보관 상자 ──
 // 그림: decor.png (16×16, 8열 × 3줄) 0~15 울타리 (이어진 방향: 위 1, 오른쪽 2, 아래 4, 왼쪽 8),
 // 16 돌길, 17 화분, 18 보관 상자. 아이콘: items.png 37 울타리, 38 돌길, 39 화분, 40 상자
-const decor = new Pixels(S * 8, S * 4);
+const decor = new Pixels(S * 8, S * 5);
 const decorAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -2208,6 +2208,72 @@ itemIconAt(144, (p) => {
   p.circle(11, 8, 1, '#7a2a5a');
   p.set(7, 8, '#ffffff');
 });
+
+// 눈사람 (decor.png 30~32 꾸밈: 모자·목도리·양동이, 33 녹은 눈사람 / 아이콘 items.png 145 눈덩이, 146 눈사람)
+const SNOW = '#f4f8ff';
+const SNOW_D = '#c8d4e8';
+const snowBody = (p) => {
+  p.circle(8, 11.5, 4.6, SNOW);
+  p.circle(8, 6, 3.4, SNOW);
+  // 아래쪽 그늘
+  p.rect(4, 14, 8, 1, SNOW_D);
+  p.rect(11, 9, 1, 4, SNOW_D);
+  p.rect(10, 5, 1, 3, SNOW_D);
+  // 눈·당근 코·단추
+  p.set(7, 5, '#2b2233');
+  p.set(9, 5, '#2b2233');
+  p.rect(8, 6, 2, 1, '#f08a3a');
+  p.set(8, 10, '#2b2233');
+  p.set(8, 12, '#2b2233');
+  // 나뭇가지 팔
+  p.rect(1, 8, 3, 1, WOOD_D);
+  p.set(1, 7, WOOD_D);
+  p.rect(12, 8, 3, 1, WOOD_D);
+  p.set(14, 7, WOOD_D);
+};
+const snowmanHat = (p) => {
+  snowBody(p);
+  p.rect(5, 2, 6, 1, '#2b2233');
+  p.rect(6, 0, 4, 2, '#2b2233');
+  p.rect(6, 1, 4, 1, '#c0392b');
+};
+const snowmanScarf = (p) => {
+  snowBody(p);
+  p.rect(5, 8, 7, 2, '#d8574a');
+  p.rect(9, 9, 2, 3, '#d8574a');
+  p.set(10, 11, '#a83e34');
+  p.rect(5, 8, 7, 1, '#ea7e70');
+};
+const snowmanBucket = (p) => {
+  snowBody(p);
+  p.rect(5, 1, 6, 2, '#8a96a8');
+  p.rect(6, 0, 4, 1, '#a8b4c4');
+  p.rect(5, 2, 6, 1, '#6a7688');
+};
+// 녹은 눈사람: 납작한 눈 웅덩이에 당근·나뭇가지·모자
+const snowmanMelted = (p) => {
+  p.rect(2, 12, 12, 3, SNOW);
+  p.rect(3, 11, 9, 1, SNOW);
+  p.rect(1, 13, 14, 1, SNOW);
+  p.rect(2, 14, 12, 1, SNOW_D);
+  p.rect(4, 15, 9, 1, '#9cc8e8');
+  p.rect(6, 12, 2, 1, '#f08a3a');
+  p.rect(9, 11, 4, 1, WOOD_D);
+  p.rect(3, 10, 4, 1, '#2b2233');
+  p.rect(4, 9, 2, 1, '#2b2233');
+};
+decorAt(30, snowmanHat);
+decorAt(31, snowmanScarf);
+decorAt(32, snowmanBucket);
+decorAt(33, snowmanMelted);
+itemIconAt(145, (p) => {
+  p.circle(8, 9, 5, SNOW);
+  p.rect(5, 12, 7, 1, SNOW_D);
+  p.rect(11, 7, 1, 4, SNOW_D);
+  p.set(6, 6, '#ffffff');
+  p.set(5, 7, '#ffffff');
+});
+itemIconAt(146, snowmanScarf);
 
 writeFileSync(join(OUT, 'decor.png'), decor.toPng());
 // 집 안 가구 (여러 칸): 48 × 48 칸에 아래 가운데 맞춰 그림. 순서 = shared FURNITURE
