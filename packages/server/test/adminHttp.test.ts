@@ -66,6 +66,13 @@ describe('웹 관리 페이지 (/admin, /api/admin)', () => {
     expect(Array.isArray(status.stats)).toBe(true);
     expect(status.db).toEqual({ pingMs: 0, sizeMb: null });
     expect(typeof status.errors.count).toBe('number');
+    // DB 백업 시각: 기록이 없으면 null, deploy/pg-dump-backup.sh가 남기면 그 시각
+    expect((status as { lastBackupAt?: string | null }).lastBackupAt).toBeNull();
+    await t.store.setServerState('lastBackup', '2026-12-04T19:30:00Z');
+    const again = (await (await get('/api/admin/status', gm.adminToken)).json()) as {
+      lastBackupAt: string | null;
+    };
+    expect(again.lastBackupAt).toBe('2026-12-04T19:30:00Z');
 
     const list = (await (await get('/api/admin/characters?q=web', gm.adminToken)).json()) as {
       name: string;
