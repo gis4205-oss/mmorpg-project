@@ -5,12 +5,15 @@ import { registerPanel } from './panelStack.ts';
 export class ResidentChatPanel {
   private root: HTMLElement;
 
+  /** 창 목록(panelStack) 등록 풀기 — destroy에서 */
+  private offPanel: () => void = () => {};
+
   constructor(private choose: (residentId: string, heart: number, choice: number) => void) {
     this.root = document.createElement('div');
     this.root.className = 'rchat';
     this.root.setAttribute('role', 'dialog');
     this.root.hidden = true;
-    registerPanel(this.root, () => this.close());
+    this.offPanel = registerPanel(this.root, () => this.close());
     document.body.append(this.root);
   }
 
@@ -40,6 +43,7 @@ export class ResidentChatPanel {
   }
 
   destroy() {
+    this.offPanel();
     this.root.remove();
   }
 }

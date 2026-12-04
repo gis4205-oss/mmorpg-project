@@ -39,6 +39,9 @@ export class BoardPanel {
   private tab: BoardTab = 'requests';
   open = false;
 
+  /** 창 목록(panelStack) 등록 풀기 — destroy에서 */
+  private offPanel: () => void = () => {};
+
   constructor(
     private inv: InventoryUI,
     private contribute: (slot: number, quantity: number) => void,
@@ -52,7 +55,7 @@ export class BoardPanel {
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel board-panel';
-    registerPanel(this.root, () => this.close());
+    this.offPanel = registerPanel(this.root, () => this.close());
     this.root.hidden = true;
     document.body.append(this.root);
   }
@@ -75,6 +78,7 @@ export class BoardPanel {
   }
 
   destroy() {
+    this.offPanel();
     this.root.remove();
   }
 

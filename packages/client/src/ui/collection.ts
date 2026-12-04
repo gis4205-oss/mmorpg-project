@@ -51,10 +51,13 @@ export class CollectionPanel {
   private residents: ResidentsMessage | null = null;
 
   /** today: 지금 게임 날짜 (오늘 먹이를 줬는지 표시) */
+  /** 창 목록(panelStack) 등록 풀기 — destroy에서 */
+  private offPanel: () => void = () => {};
+
   constructor(private today: () => number = () => -1) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel collection-panel';
-    registerPanel(this.root, () => this.close());
+    this.offPanel = registerPanel(this.root, () => this.close());
     this.root.hidden = true;
     document.body.append(this.root);
   }
@@ -89,6 +92,7 @@ export class CollectionPanel {
   }
 
   destroy() {
+    this.offPanel();
     this.root.remove();
   }
 

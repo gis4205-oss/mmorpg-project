@@ -26,10 +26,13 @@ export class ExchangeUI {
   private inviteTimer: ReturnType<typeof setTimeout> | undefined;
   private state: TradeStateMessage | null = null;
 
+  /** 창 목록(panelStack) 등록 풀기 — destroy에서 */
+  private offPanel: () => void = () => {};
+
   constructor(private actions: ExchangeActions) {
     this.root = document.createElement('div');
     this.root.className = 'xchg-panel';
-    registerPanel(this.root, () => this.actions.cancel());
+    this.offPanel = registerPanel(this.root, () => this.actions.cancel());
     this.root.hidden = true;
     document.body.append(this.root);
   }
@@ -39,6 +42,7 @@ export class ExchangeUI {
   }
 
   destroy() {
+    this.offPanel();
     this.closeInvite();
     this.root.remove();
   }

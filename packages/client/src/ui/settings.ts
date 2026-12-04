@@ -226,10 +226,22 @@ export class SettingsUI {
     box.className = 'settings-rebind';
     const msg = Object.assign(document.createElement('p'), { className: 'sound-note' });
     msg.textContent = '단추를 누르고 새 키를 누르면 바뀌어요. 방향키는 늘 걷기.';
+    const reset = Object.assign(document.createElement('button'), {
+      type: 'button',
+      textContent: '기본 키로',
+    });
     const buttons = new Map<BindAction, HTMLButtonElement>();
     let waiting: { action: BindAction; stop: () => void } | null = null;
     const draw = () => {
       for (const [a, b] of buttons) b.textContent = keyBinds.label(a);
+    };
+    // 알림 글은 방금 바꾼 줄 바로 아래로 옮겨 보여 줌 (목록 아래에 두면 스크롤 밖이라 안 보이던 것)
+    const say = (text: string, row: HTMLElement | null, error = false) => {
+      msg.textContent = text;
+      msg.classList.toggle('error', error);
+      if (row) row.after(msg);
+      else reset.before(msg);
+      msg.scrollIntoView?.({ block: 'nearest' });
     };
     const stopWaiting = () => {
       waiting?.stop();
@@ -249,7 +261,7 @@ export class SettingsUI {
           e.preventDefault();
           e.stopImmediatePropagation();
           if (e.code === 'Escape') {
-            msg.textContent = '그대로 두었어요.';
+            say('그대로 두었어요.', row);
             return stopWaiting();
           }
           const before = Object.fromEntries(
@@ -260,9 +272,12 @@ export class SettingsUI {
           const swapped = (Object.keys(BIND_LABEL) as BindAction[]).find(
             (a) => a !== action && keyBinds.label(a) !== before[a],
           );
-          msg.textContent =
+          say(
             err ??
-            `${BIND_LABEL[action]}: ${keyLabel(e.code)} 키로 바꿨어요.${swapped ? ` ${BIND_LABEL[swapped]}는 ${keyBinds.label(swapped)} 키로 바뀌었어요.` : ''}`;
+              `${BIND_LABEL[action]}: ${keyLabel(e.code)} 키로 바꿨어요.${swapped ? ` ${BIND_LABEL[swapped]} 키는 ${keyBinds.label(swapped)} 키로 바뀌었어요.` : ''}`,
+            row,
+            !!err,
+          );
           stopWaiting();
         };
         // 다른 단축키(가방 I·소리 M·창 닫기 Esc …)보다 먼저 받음
@@ -279,20 +294,17 @@ export class SettingsUI {
       );
       box.append(row);
     }
-    const reset = Object.assign(document.createElement('button'), {
-      type: 'button',
-      textContent: '기본 키로',
-    });
     reset.addEventListener('click', () => {
       stopWaiting();
       keyBinds.reset();
-      msg.textContent = '기본 키(WASD·Space·E·R·Q)로 돌렸어요.';
+      say('기본 키(WASD·Space·E·R·Q)로 돌렸어요.', null);
     });
     keyBinds.onChange(draw);
     draw();
     // 창을 닫으면 기다리던 키 바꾸기도 그만
     this.onClose = stopWaiting;
-    box.append(msg, reset);
+    box.prepend(msg);
+    box.append(reset);
     return box;
   }
 

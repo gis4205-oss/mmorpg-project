@@ -24,6 +24,8 @@ import { WORLD_FONT } from '../world/worldText.ts';
 import { people } from '../ui/people.ts';
 
 const TEX = 'minimap';
+/** 휴대폰 세로: 화면 아래에서 조이스틱 위 끝까지 (touch.css --touch-bottom 270px + 조이스틱 112px) */
+const TOUCH_STICK_TOP = 270 + 112;
 /** 표시를 다시 그리는 간격 (ms) */
 const MARK_MS = 100;
 /** 지도가 필요 없는 곳 (집 안은 화면에 다 보임) */
@@ -225,9 +227,14 @@ export class HudMinimap {
         x = Math.round(12 + v.safe.left);
         y = Math.round(v.hudBottom + 8);
       } else {
-        // 휴대폰 세로: 오른쪽 위 단추 줄(의견·로그아웃·소리·도움말·전체 화면, 약 230px) 아래
-        x = Math.round(v.width - 12 - v.safe.right - w);
-        y = Math.round(240 + v.safe.top);
+        // 휴대폰 세로: 왼쪽 아래 조이스틱 바로 위 (오른쪽 위 단추 줄 아래 화면 1/3쯤에 떠서
+        // 주민·사람 이름표를 가리던 것). 자리가 모자라면 예전처럼 단추 줄(약 230px) 아래 오른쪽
+        x = Math.round(12 + v.safe.left);
+        y = Math.round(v.height - v.safe.bottom - TOUCH_STICK_TOP - 8 - h);
+        if (y < Math.max(v.hudBottom, 240 + v.safe.top) + 8) {
+          x = Math.round(v.width - 12 - v.safe.right - w);
+          y = Math.round(240 + v.safe.top);
+        }
       }
     } else {
       // PC: 오른쪽 위 (좁은 창은 위쪽 단추 줄 아래)

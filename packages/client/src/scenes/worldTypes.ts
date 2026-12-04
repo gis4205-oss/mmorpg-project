@@ -62,6 +62,8 @@ export const FEET_DY = 5.5;
 export const CAMERA_DEADZONE = { w: 24, h: 16 };
 /** 도구 쿨다운이 이만큼 남았을 때 누르면 기억했다가 끝나는 순간 실행 */
 export const ACT_BUFFER_MS = 150;
+/** 낚시 결과를 보낸 뒤 판정을 이만큼 기다림 (안 오면 그만 — 걷기·사용이 막힌 채 남지 않게) */
+export const FISH_RESULT_TIMEOUT_MS = 8000;
 export const BUBBLE_MS = 5000;
 export const EMOTE_MS = 2200;
 

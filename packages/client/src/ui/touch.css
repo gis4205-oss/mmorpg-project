@@ -249,5 +249,23 @@ body.touch .inv-slot {
 @media (min-height: 521px) {
   body.touch .chat-log {
     max-height: 80px;
+    min-height: 0;
+    flex: 0 1 auto;
+  }
+  /* 채팅창 전체(기록 + 이모트 줄 + 입력 줄)가 조작 버튼(아래 270px) 밑에서 끝나게: 넘치면 기록이 줄어 안에서 스크롤
+     (줄이 쌓이면 기록이 조이스틱·가방·⋯ 단추 위로 올라가던 것). 채팅창 아래 끝은 110px, 좁은 폰 150px (social.css) */
+  body.touch .chat-root {
+    max-height: calc((var(--touch-bottom, 270px) - 110px - 6px) / var(--tz, 1));
+  }
+  /* 채팅창 단추 줄을 조금 낮게 (기록이 두 줄은 보이게) */
+  :root body.touch .chat-root .social-btn {
+    min-height: 30px;
+    padding: 3px 8px;
+  }
+}
+
+@media (min-height: 521px) and (max-width: 520px) {
+  body.touch .chat-root {
+    max-height: calc((var(--touch-bottom, 270px) - 150px - 6px) / var(--tz, 1));
   }
 }

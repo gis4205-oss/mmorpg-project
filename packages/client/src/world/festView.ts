@@ -99,9 +99,11 @@ export class FestView {
   update(me: { x: number; y: number }, heldId: string | undefined, useKey: string) {
     const can =
       this.active && !!heldId && this.fest.accepts(heldId) && nearFest(this.fest, me.x, me.y);
-    if (can !== this.canOffer || (can && !this.label.text.includes(useKey))) {
+    // 키 이름은 글에 들었는지가 아니라 마지막으로 쓴 값과 정확히 비교 (S로 바꿔도 "Space"에 S가 있어 그대로이던 것)
+    if (can !== this.canOffer || useKey !== this.useKey) {
       this.canOffer = can;
-      this.refresh(useKey);
+      this.useKey = useKey;
+      this.refresh();
     }
   }
 
@@ -110,7 +112,11 @@ export class FestView {
     return this.canOffer;
   }
 
-  private refresh(useKey = 'Space') {
+  /** 이름표에 쓴 사용 키 이름 (바꾼 키·패드 A·휴대폰 "사용") — 서버 상태로 다시 그릴 때도 이것 */
+  private useKey = 'Space';
+
+  private refresh() {
+    const useKey = this.useKey;
     const s = this.status;
     if (!s?.active) {
       this.label.setVisible(false);

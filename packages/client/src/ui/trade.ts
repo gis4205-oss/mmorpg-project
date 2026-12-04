@@ -94,6 +94,9 @@ export class TradePanel {
   /** 고른 분류 (창을 새로 열면 전체) */
   private tab: string = 'all';
 
+  /** 창 목록(panelStack) 등록 풀기 — destroy에서 */
+  private offPanel: () => void = () => {};
+
   constructor(
     private inv: InventoryUI,
     private actions: TradeActions,
@@ -106,7 +109,7 @@ export class TradePanel {
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel';
-    registerPanel(this.root, () => this.close());
+    this.offPanel = registerPanel(this.root, () => this.close());
     this.root.hidden = true;
     document.body.append(this.root);
   }
@@ -127,6 +130,7 @@ export class TradePanel {
   }
 
   destroy() {
+    this.offPanel();
     this.root.remove();
   }
 

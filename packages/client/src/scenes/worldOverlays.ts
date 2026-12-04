@@ -18,6 +18,7 @@ import {
 import { motion } from '../ui/motion.ts';
 import { WORLD_FONT, worldTextSize, textResolution } from '../world/worldText.ts';
 import { BUBBLE_MS, EMOTE_MS } from './worldTypes.ts';
+import { boxOf, liftOverlaps, type Box } from '../world/declutter.ts';
 import type { WorldScene } from './WorldScene.ts';
 
 /** 내 섬의 황금 워프 그림 ("x,y,끝시각", 빈 문자열이면 없음) */
@@ -95,7 +96,12 @@ export function showEmote(scene: WorldScene, session: string, id: EmoteId) {
 
 export function updateBubbles(scene: WorldScene) {
   const now = performance.now();
-  for (const [session, list] of scene.bubbles) {
+  // 다른 사람·주민의 이름과 말풍선을 가리지 않게: 이름표·주민 글은 고정, 말풍선은 차례로 놓으며 겹치면 위로
+  const me = scene.room?.sessionId;
+  const order = [...scene.bubbles.keys()].sort((a, b) => (a === me ? -1 : b === me ? 1 : 0));
+  const placed: { obj: Bubble['obj']; box: Box }[] = [];
+  for (const session of order) {
+    const list = scene.bubbles.get(session)!;
     const head = scene.headOf(session);
     const alive = list.filter((b) => {
       if (!head || now > b.until) {
@@ -110,11 +116,25 @@ export function updateBubbles(scene: WorldScene) {
       b.obj.setPosition(Math.round(head!.x), Math.round(y - b.dy));
       if (b.obj.depth !== 200000) b.obj.setDepth(200000);
       y -= (b.obj as unknown as { height: number }).height + 2;
+      placed.push({ obj: b.obj, box: boxOf(b.obj as unknown as Parameters<typeof boxOf>[0]) });
     }
     if (alive.length > 0) scene.bubbles.set(session, alive);
     else scene.bubbles.delete(session);
   }
+  if (!placed.length) return;
+  const labels = [scene.label, ...[...scene.remotes.values()].map((r) => r.label)].filter(
+    (l) => l.visible,
+  );
+  const lift = liftOverlaps(
+    [...labels.map(boxOf), ...scene.spawnView.textBoxes()],
+    placed.map((p) => p.box),
+  );
+  placed.forEach((p, i) => {
+    if (lift[i]) p.obj.setPosition(p.box.x + p.box.w / 2, Math.round(p.box.y + p.box.h + lift[i]!));
+  });
 }
+
+type Bubble = NonNullable<ReturnType<WorldScene['bubbles']['get']>>[number];
 
 /** 집 안에서 가구를 들었거나, 낫으로 가구를 바라볼 때 (놓을·거둘 칸 표시) */
 /** 집 안 벽지·바닥 칸을 주인이 고른 그림으로 (맵 데이터는 그대로, 화면만) */

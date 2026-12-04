@@ -127,6 +127,9 @@ export class InventoryUI {
   /** 가방 버튼: 정리·버리기 (WorldScene이 연결) */
   bagActions: { sort(): void; discard(slot: number, quantity: number): void } | null = null;
 
+  /** 창 목록(panelStack) 등록 풀기 — destroy에서 */
+  private offPanel: () => void = () => {};
+
   constructor(private onMove: (from: number, to: number) => void) {
     this.bagClose = Object.assign(document.createElement('button'), {
       type: 'button',
@@ -143,7 +146,7 @@ export class InventoryUI {
     this.bagEl = document.createElement('div');
     this.bagEl.className = 'inv-bag';
     this.bagEl.hidden = true;
-    registerPanel(this.bagEl, () => !this.bagEl.hidden && this.toggleBag());
+    this.offPanel = registerPanel(this.bagEl, () => !this.bagEl.hidden && this.toggleBag());
     const title = document.createElement('div');
     title.className = 'inv-bag-title';
     title.textContent = '가방';
@@ -162,6 +165,7 @@ export class InventoryUI {
   }
 
   destroy() {
+    this.offPanel();
     this.root.remove();
   }
 

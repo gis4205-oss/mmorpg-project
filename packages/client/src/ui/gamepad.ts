@@ -106,13 +106,20 @@ export function nearestInDirection<
   return best;
 }
 
+/** 글을 쓰는 칸 (패드로 지나가기만 해서는 들어가지 않음 — 들어가면 패드가 쉬어서 못 빠져나오던 것) */
+export const isTextField = (el: Element | null): boolean =>
+  !!el?.matches?.(
+    'textarea, select, [contenteditable], input:not([type=button]):not([type=submit]):not([type=checkbox]):not([type=radio]):not([type=range])',
+  );
+
 let focused: HTMLElement | null = null;
 function setFocus(el: HTMLElement | null) {
   focused?.classList.remove('pad-focus');
   focused = el;
   if (!el) return;
   el.classList.add('pad-focus');
-  if (el.matches('button, input, select, textarea, summary, [tabindex]'))
+  // 단추는 진짜 포커스도 (화면 읽기·Enter), 글 칸은 표시만 — A를 눌러야 들어감
+  if (el.matches('button, select, summary, [tabindex], input') && !isTextField(el))
     el.focus({ preventScroll: true });
   el.scrollIntoView({ block: 'nearest' });
 }
@@ -138,7 +145,11 @@ function menuStep(
     );
     if (next) setFocus(next.el);
   }
-  if (press && focused) focused.click();
+  if (press && focused) {
+    // 글 칸은 A로 들어감 (키보드로 씀, B로 나옴)
+    if (isTextField(focused)) focused.focus({ preventScroll: true });
+    else focused.click();
+  }
 }
 
 /** 십자키·스틱을 누르고 있으면 처음 0.3초 뒤부터 0.12초마다 한 칸씩 */
@@ -209,18 +220,25 @@ export function pollGamepad(hooks: PadHooks): PadMove {
     announced = true;
     onConnect?.();
   }
-  // 글을 쓰는 중이면 패드는 쉼
-  const typing = !!(document.activeElement as HTMLElement | null)?.closest?.(
-    'input, textarea, select, [contenteditable]',
-  );
+  // 글을 쓰는 중이면 패드는 쉼 — 단 B는 글 칸에서 나옴 (패드만으로도 빠져나올 수 있게)
+  const active = document.activeElement as HTMLElement | null;
+  const typing = !!active?.closest?.('input, textarea, select, [contenteditable]');
   const now = new Set<number>();
-  if (!typing) for (let i = 0; i < pad.buttons.length; i++) if (pressedBtn(pad, i)) now.add(i);
+  for (let i = 0; i < pad.buttons.length; i++) if (pressedBtn(pad, i)) now.add(i);
+  if (typing) {
+    if (now.has(BTN.B) && !prev.has(BTN.B)) active?.blur();
+    for (const [, a] of ACTION_BUTTONS) keyBinds.pad(a, false);
+    // 누르고 있던 버튼이 글 칸을 나온 뒤 새로 누른 것으로 셈되지 않게 지금 상태를 기억
+    prev = now;
+    lastPad = pad;
+    return NONE;
+  }
   lastPad = pad;
   if (now.size || Math.hypot(pad.axes[0] ?? 0, pad.axes[1] ?? 0) > STICK_DEADZONE) padActive = true;
   const edge = (i: number) => now.has(i) && !prev.has(i);
   const stick = stickMove(pad.axes[0] ?? 0, pad.axes[1] ?? 0, 0.5);
   // 창이 열려 있으면 창 안을 움직임 (걷기·사용은 쉼)
-  const panel = typing ? null : topPanel();
+  const panel = topPanel();
   if (panel) {
     for (const [, a] of ACTION_BUTTONS) keyBinds.pad(a, false);
     const dir =
@@ -248,7 +266,6 @@ export function pollGamepad(hooks: PadHooks): PadMove {
   if (edge(BTN.RB)) hooks.slot(1);
   if (edge(BTN.BACK)) minimapPrefs.cycle();
   prev = now;
-  if (typing) return NONE;
   const walk = stickMove(pad.axes[0] ?? 0, pad.axes[1] ?? 0);
   return {
     up: walk.up || now.has(BTN.UP),

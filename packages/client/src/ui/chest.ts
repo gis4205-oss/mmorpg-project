@@ -23,6 +23,9 @@ export class ChestPanel {
   /** 이름표 */
   private label = '';
 
+  /** 창 목록(panelStack) 등록 풀기 — destroy에서 */
+  private offPanel: () => void = () => {};
+
   constructor(
     private inv: InventoryUI,
     private move: (x: number, y: number, dir: 'put' | 'take', slot: number) => void,
@@ -31,7 +34,7 @@ export class ChestPanel {
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel board-panel chest-panel';
-    registerPanel(this.root, () => this.close());
+    this.offPanel = registerPanel(this.root, () => this.close());
     this.root.hidden = true;
     // 이름표를 쓰는 동안 게임 키(E·숫자)가 먹지 않게
     this.root.addEventListener('keydown', (e) => {
@@ -60,6 +63,7 @@ export class ChestPanel {
   }
 
   destroy() {
+    this.offPanel();
     this.root.remove();
   }
 
@@ -81,7 +85,6 @@ export class ChestPanel {
     close.addEventListener('click', () => this.close());
     head.append(title, close);
 
-    close.textContent = keyHint('닫기', 'E');
     const hint = document.createElement('div');
     hint.className = 'trade-empty';
     // 휴대폰: 처음 누르면 이름을 보여 주고, 한 번 더 누르면 옮김 (마우스를 올려 이름을 볼 수 없어서)

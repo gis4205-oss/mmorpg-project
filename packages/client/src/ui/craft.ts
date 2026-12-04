@@ -40,6 +40,9 @@ export class CraftPanel {
   /** 화로에 들어 있는 것 (서버가 smelting 메시지로 알려 줌) */
   private smelting: SmeltJob[] = [];
 
+  /** 창 목록(panelStack) 등록 풀기 — destroy에서 */
+  private offPanel: () => void = () => {};
+
   constructor(
     private inv: InventoryUI,
     private skills: () => SkillXp,
@@ -49,7 +52,7 @@ export class CraftPanel {
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel board-panel';
-    registerPanel(this.root, () => this.close());
+    this.offPanel = registerPanel(this.root, () => this.close());
     this.root.hidden = true;
     document.body.append(this.root);
   }
@@ -66,6 +69,7 @@ export class CraftPanel {
   }
 
   destroy() {
+    this.offPanel();
     this.root.remove();
   }
 
