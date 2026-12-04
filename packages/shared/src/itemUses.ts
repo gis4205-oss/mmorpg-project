@@ -56,6 +56,8 @@ export function itemUses(itemId: string): string[] {
   if (item.rod) out.push('낚싯대: 물가를 바라보고 던져 물고기를 낚아요');
   if (item.area && item.area > 1) out.push(`한 번에 ${item.area}칸`);
   if (item.capacity) out.push(`물 ${item.capacity}번 담음`);
+  if (item.id === 'snowball')
+    out.push('들고 Space: 바라보는 쪽으로 던져 눈싸움 (밖에서, 하나씩 써요)');
 
   if (item.kind === 'seed' && item.crop) {
     const crop = cropById(item.crop);

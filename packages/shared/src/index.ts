@@ -50,3 +50,4 @@ export * from './houseVisit.ts';
 export * from './smelting.ts';
 export * from './residentTalk.ts';
 export * from './harvest.ts';
+export * from './snowball.ts';

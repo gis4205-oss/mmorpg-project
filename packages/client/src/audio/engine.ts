@@ -61,6 +61,8 @@ export const SFX_NAMES = [
   'levelup',
   'heart',
   'shutter',
+  'toss',
+  'splat',
 ] as const;
 export type SfxName = (typeof SFX_NAMES)[number];
 
@@ -341,6 +343,13 @@ export class AudioEngine {
       case 'levelup': // 숙련도 레벨업: 반짝 오르는 아르페지오 + 맑은 끝음
         notes([523, 659, 784, 1047, 1319], 0.07, 'triangle', 0.17, 0.28);
         this.tone(b, t + 0.38, { freq: 2093, dur: 0.7, vol: 0.08 });
+        break;
+      case 'toss': // 눈덩이 휙
+        this.hiss(b, t, { filter: 'bandpass', freq: 1200, to: 3000, q: 1.5, dur: 0.12, vol: 0.16 });
+        break;
+      case 'splat': // 눈덩이 퍽: 부드럽게 부서지는 소리 + 낮은 퉁
+        this.hiss(b, t, { filter: 'lowpass', freq: 2200, dur: 0.16, vol: 0.3 });
+        this.tone(b, t, { freq: 220, to: 120, dur: 0.08, vol: 0.12 });
         break;
       case 'shutter': // 사진 찰칵: 짧은 딸깍 두 번
         this.hiss(b, t, { filter: 'highpass', freq: 2500, dur: 0.03, vol: 0.3 });

@@ -58,6 +58,9 @@ import {
   type SessionInfo,
   type Vec,
   type HarvestOfferMessage,
+  type SnowThrowMessage,
+  SNOWBALL_COOLDOWN_MS,
+  SNOWBALL_INDOOR_MAPS,
 } from '@mmo/shared';
 import { ensureOutfit, idle, lookCode, walkKey } from '../art/outfitSprites.ts';
 import { joinMap, type MapConnection, type NetStatus } from '../network.ts';
@@ -265,6 +268,8 @@ export class WorldScene extends Phaser.Scene {
   target!: Phaser.GameObjects.Rectangle;
   residentChat!: ResidentChatPanel;
   lastToolAt = 0;
+  /** 마지막으로 눈덩이를 던진 때 (서버 SNOWBALL_COOLDOWN_MS와 같게 — 빨리 눌러 버려지는 것 막기) */
+  lastSnowAt = 0;
   /** 쿨다운이 끝나기 직전에 누른 사용 버튼 (끝나면 한 번 실행) */
   queuedAct: Phaser.Time.TimerEvent | null = null;
   retryAct: () => void = () => {};
@@ -478,6 +483,8 @@ export class WorldScene extends Phaser.Scene {
         return this.room?.send(MESSAGE.harvest, {
           slot: this.inv.selected,
         } satisfies HarvestOfferMessage);
+      // 눈싸움: 눈덩이를 들고 → 바라보는 쪽으로 던짐 (집 안은 서버가 안내)
+      if (held?.id === 'snowball') return this.throwSnowball();
       // 동물 옆이면 들고 있는 것을 먹이로. 좋아하지 않는 음식이면 그냥 먹음
       const likes = spawn?.kind === 'critter' ? critterById(spawn.item)?.likes : undefined;
       if (spawn && likes && !(held?.kind === 'food' && !likes.includes(held.id)))
@@ -922,6 +929,26 @@ export class WorldScene extends Phaser.Scene {
   /** 도끼·곡괭이로 한 번 침: 살짝 흔들기 */
   onGatherHit(m: GatherHitMessage) {
     return onGatherHitImpl(this, m);
+  }
+
+  /** 눈싸움: 들고 있는 눈덩이를 바라보는 쪽으로 (맞았는지는 서버가 snowball로 알려 줌) */
+  throwSnowball() {
+    if (!this.room || this.leaving) return;
+    if (SNOWBALL_INDOOR_MAPS.includes(this.mapId)) {
+      this.game.events.emit('notice', {
+        text: '눈싸움은 밖에서 해요.',
+        kind: 'info',
+      } satisfies NoticeMessage);
+      return;
+    }
+    const now = performance.now();
+    if (now - this.lastSnowAt < SNOWBALL_COOLDOWN_MS) return;
+    this.lastSnowAt = now;
+    this.playAct(this.sprite, this.skin, this.facing);
+    this.room.send(MESSAGE.snowball, {
+      slot: this.inv.selected,
+      facing: this.facing,
+    } satisfies SnowThrowMessage);
   }
 
   /** 도구 사용 요청. 결과(칸·기력)는 서버 상태로 돌아옴 */
