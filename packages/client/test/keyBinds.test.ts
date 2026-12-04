@@ -26,3 +26,9 @@ describe('키 바꾸기', () => {
     expect(keyBinds.get('talk')).toBe('KeyE');
   });
 });
+
+describe('키 바꾸기 안내 글', () => {
+  it('키 이름 뒤 조사 대신 "키는" (Tab는 → Tab 키는)', () => {
+    expect(keyBinds.set('use', 'Tab')).toBe('Tab 키는 채팅 범위 키예요.');
+  });
+});

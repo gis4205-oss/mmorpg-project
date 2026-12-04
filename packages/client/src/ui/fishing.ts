@@ -10,6 +10,8 @@ export class FishingUI {
   private bar: HTMLElement;
   private fish: HTMLElement;
   private fill: HTMLElement;
+  /** 결과를 보여 준 뒤 닫는 타이머 (다시 던지면 취소 — 새 게이지를 숨기지 않게) */
+  private closeTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     this.root = document.createElement('div');
@@ -36,11 +38,18 @@ export class FishingUI {
   }
 
   destroy() {
+    this.cancelClose();
     this.root.remove();
+  }
+
+  private cancelClose() {
+    if (this.closeTimer) clearTimeout(this.closeTimer);
+    this.closeTimer = null;
   }
 
   /** 입질을 기다리는 중 */
   waiting(bait: boolean) {
+    this.cancelClose();
     this.root.hidden = false;
     this.root.dataset.phase = 'wait';
     this.status.textContent = `찌를 던졌어요… 입질을 기다리는 중${bait ? ' (미끼 사용)' : ''} · 한 번 더 누르면 그만`;
@@ -49,6 +58,8 @@ export class FishingUI {
 
   /** 미니게임 한 틱 그리기 */
   draw(s: CatchState, bar: number) {
+    this.cancelClose();
+    this.root.hidden = false;
     this.root.dataset.phase = 'play';
     this.status.textContent = isTouchDevice()
       ? '입질! 사용 버튼을 누르고 있으면 칸이 올라가요'
@@ -70,10 +81,20 @@ export class FishingUI {
     this.status.textContent = caught
       ? `잡았다! ${itemById(itemId)?.name ?? ''}${cm}${record ? ' · 새 기록!' : ''}`
       : '놓쳤어요… 다시 던져 보세요';
-    setTimeout(() => this.close(), 1200);
+    this.cancelClose();
+    this.closeTimer = setTimeout(() => this.close(), 1200);
+  }
+
+  /** 서버 판정이 오지 않음 (연결이 끊기거나 맵이 바뀜) */
+  lost() {
+    this.root.dataset.phase = 'escaped';
+    this.status.textContent = '낚시 결과를 받지 못했어요. 다시 던져 보세요';
+    this.cancelClose();
+    this.closeTimer = setTimeout(() => this.close(), 1600);
   }
 
   close() {
+    this.cancelClose();
     this.root.hidden = true;
   }
 }

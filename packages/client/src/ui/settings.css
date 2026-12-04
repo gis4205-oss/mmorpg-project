@@ -201,6 +201,12 @@ body.touch .sound-panel {
   align-self: flex-start;
 }
 
+/* 키를 못 바꾼 까닭 (다른 단축키 키 등): 바꾸려던 줄 바로 아래에 빨갛게 */
+.settings-rebind .sound-note.error {
+  color: var(--bad);
+  font-weight: 700;
+}
+
 /* 휴대폰: 창 위쪽(166px)부터 화면 아래까지만 (작은 폰에서 아래가 잘리던 것) */
 body.touch .sound-panel {
   max-height: calc((100dvh - 174px - var(--sa-t) - var(--sa-b)) / var(--tz, 1));

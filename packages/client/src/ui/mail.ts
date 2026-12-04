@@ -44,13 +44,16 @@ export class MailPanel {
   private quantity = 1;
   private gold = 0;
 
+  /** 창 목록(panelStack) 등록 풀기 — destroy에서 */
+  private offPanel: () => void = () => {};
+
   constructor(
     private inv: InventoryUI,
     private actions: MailActions,
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel board-panel mail-panel';
-    registerPanel(this.root, () => this.close());
+    this.offPanel = registerPanel(this.root, () => this.close());
     this.root.hidden = true;
     // 글을 쓰는 동안 게임 단축키가 먹지 않게
     this.root.addEventListener('keydown', (e) => {
@@ -71,6 +74,7 @@ export class MailPanel {
   }
 
   destroy() {
+    this.offPanel();
     this.root.remove();
   }
 

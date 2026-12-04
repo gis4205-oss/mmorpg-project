@@ -25,6 +25,9 @@ export class FeedbackUI {
     }
   };
 
+  /** 창 목록(panelStack) 등록 풀기 — destroy에서 */
+  private offPanel: () => void = () => {};
+
   constructor(
     private send: (kind: FeedbackKind, text: string, client: string) => void,
     private fps: () => number,
@@ -36,7 +39,7 @@ export class FeedbackUI {
     this.button.addEventListener('click', () => this.toggle());
     this.root = document.createElement('form');
     this.root.className = 'feedback-panel';
-    registerPanel(this.root, () => this.close());
+    this.offPanel = registerPanel(this.root, () => this.close());
     this.root.hidden = true;
     this.render();
     document.body.append(this.button, this.root);
@@ -59,6 +62,7 @@ export class FeedbackUI {
   }
 
   destroy() {
+    this.offPanel();
     window.removeEventListener('keydown', this.onKey);
     this.button.remove();
     this.root.remove();

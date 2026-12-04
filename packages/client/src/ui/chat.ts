@@ -89,12 +89,11 @@ export class ChatUI {
       textContent: '채팅',
     });
     this.toggle.addEventListener('click', () => {
-      const open = document.body.classList.toggle('chat-open');
       // 펼치면 바로 쓸 수 있게 입력칸에 (한 번 더 누르지 않아도), 접으면 키보드도 내림
-      if (open) {
-        this.toggle.classList.remove('unread');
-        this.input.focus();
-      } else this.input.blur();
+      if (document.body.classList.contains('chat-open')) {
+        document.body.classList.remove('chat-open');
+        this.input.blur();
+      } else this.open();
     });
     document.body.append(this.root, this.toggle);
     this.setChannel('near');
@@ -108,11 +107,11 @@ export class ChatUI {
     if (typing) return;
     if (e.key === 'Enter') {
       e.preventDefault();
-      this.input.focus();
+      this.open();
     } else if (e.key === '/' && document.activeElement === document.body) {
       e.preventDefault();
       this.input.value = '/';
-      this.input.focus();
+      this.open();
     } else if (e.key === 'f' || e.key === 'F' || e.key === 'ㄹ') {
       this.actions.toggleFriends();
     }
@@ -123,13 +122,20 @@ export class ChatUI {
     this.root.remove();
   }
 
-  /** 귓속말 보낼 준비 (플레이어 메뉴·친구 창에서) */
-  startWhisper(name: string) {
-    // 휴대폰 가로 화면에서는 채팅이 접혀 있으니 펼침
+  /**
+   * 채팅 입력 시작: 채팅 단추·Enter·/·귓속말이 모두 이것 (휴대폰 가로 화면에서는 접혀 있던 채팅을 펼침 —
+   * 외장 키보드로 Enter를 눌러도 숨은 입력칸에만 들어가 아무것도 안 보이던 것)
+   */
+  open() {
     document.body.classList.add('chat-open');
     this.toggle.classList.remove('unread');
-    this.input.value = `/w ${name} `;
     this.input.focus();
+  }
+
+  /** 귓속말 보낼 준비 (플레이어 메뉴·친구 창에서) */
+  startWhisper(name: string) {
+    this.input.value = `/w ${name} `;
+    this.open();
   }
 
   add(m: ChatMessage) {

@@ -197,7 +197,7 @@ body.reduce-motion .inv-slot.gain {
 .item-tip {
   position: fixed;
   z-index: 30;
-  width: min(300px, calc(100vw - 16px));
+  width: min(300px, calc(100vw - 16px - var(--sa-l) - var(--sa-r)));
   margin: 0;
   pointer-events: none;
   box-shadow: 0 4px 0 #0006;
@@ -450,13 +450,31 @@ body.reduce-motion .inv-slot.gain {
 
 /* 말풍선도 화면보다 길면 안에서 스크롤 */
 .item-tip {
-  max-height: calc(100dvh - 16px);
+  max-height: calc(100dvh - 16px - var(--sa-t) - var(--sa-b));
   overflow-y: auto;
 }
 
-/* 아무 칸도 안 골랐을 때의 설명 칸 안내: 아래에 붙는 좁은 화면에서는 숨김 */
+/* 좁은 세로 화면: 설명 카드는 칸 아래 늘 같은 높이 자리에 (칸을 누를 때마다 카드가 생기며 가방이 위로
+   밀려 다음 누름이 다른 칸에 떨어지던 것). 안 골랐을 때도 자리는 비워 두고 안내 한 줄, 길면 안에서 스크롤 */
+.inv-bag > .inv-info {
+  height: 132px;
+  max-height: none;
+}
+
 .inv-info.empty {
-  display: none;
+  color: var(--muted);
+}
+
+/* 버리기 단추 글이 길어도 줄이 늘지 않게 (가방 높이가 바뀌지 않게) */
+.inv-bag-tools {
+  flex-wrap: nowrap;
+}
+
+.inv-bag-tools > button {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* 휴대폰 가로처럼 낮은 화면: 가방이 열려 있을 땐 툴바(가방 앞 10칸과 같음)를 숨김 */

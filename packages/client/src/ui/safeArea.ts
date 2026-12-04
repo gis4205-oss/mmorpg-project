@@ -27,3 +27,22 @@ export function safeInsets(): Insets {
     left: px(cs.paddingLeft),
   };
 }
+
+/** 화면 좌표 (x, y)에 w×h 상자를 둘 자리: 화면 가장자리 8px + 노치·홈 막대(안전 영역) 안쪽 */
+export function fitInSafeArea(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  view = { width: window.innerWidth, height: window.innerHeight },
+  safe = safeInsets(),
+): { left: number; top: number } {
+  const minX = 8 + safe.left;
+  const minY = 8 + safe.top;
+  const maxX = view.width - 8 - safe.right - w;
+  const maxY = view.height - 8 - safe.bottom - h;
+  return {
+    left: Math.round(Math.max(minX, Math.min(x, maxX))),
+    top: Math.round(Math.max(minY, Math.min(y, maxY))),
+  };
+}

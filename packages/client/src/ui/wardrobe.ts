@@ -50,10 +50,13 @@ export class WardrobePanel {
   /** 고르는 중인 옷 (입기 전) */
   private draft: Outfit | null = null;
 
+  /** 창 목록(panelStack) 등록 풀기 — destroy에서 */
+  private offPanel: () => void = () => {};
+
   constructor(private wear: (code: string) => void) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel wardrobe-panel';
-    registerPanel(this.root, () => this.close());
+    this.offPanel = registerPanel(this.root, () => this.close());
     this.root.hidden = true;
     document.body.append(this.root);
   }
@@ -82,6 +85,7 @@ export class WardrobePanel {
   }
 
   destroy() {
+    this.offPanel();
     this.root.remove();
   }
 

@@ -25,6 +25,7 @@ import {
 import { flyPlane } from '../ui/plane.ts';
 import { audio } from '../audio/engine.ts';
 import type { WorldScene } from './WorldScene.ts';
+import { talkPick } from './worldUse.ts';
 import { lightLevel } from '../world/ambience.ts';
 
 /** 지금 서 있는 곳에서 닿는 상호작용 지점: 바라보는 칸의 지점이 먼저, 그다음 가까운 순
@@ -140,6 +141,32 @@ export function nearChest(scene: WorldScene) {
   );
 }
 
+/**
+ * 말 걸기 키가 닿는 것: 바로 옆(1칸) 주민과 가까운 지점(우편함·상점 …) 중 하나.
+ * 바라보는 쪽이 먼저, 그다음 더 가까운 쪽, 같으면 주민 (주민 옆에서 E를 눌렀는데 광장 우편함이 열리던 것)
+ */
+export function talkTarget(
+  scene: WorldScene,
+):
+  | { kind: 'resident'; id: string; name: string; x: number; y: number }
+  | { kind: 'spot'; spot: NonNullable<ReturnType<WorldScene['nearSpot']>> }
+  | null {
+  const me = scene.myTile();
+  const front = scene.facingTile();
+  const res = scene.spawnView.target(me.x, me.y, 'resident');
+  const spot = scene.nearSpot();
+  if (!res) return spot ? { kind: 'spot', spot } : null;
+  const resident = { kind: 'resident' as const, id: res.id, name: res.name, x: res.x, y: res.y };
+  if (!spot) return resident;
+  const pick = talkPick(
+    me,
+    front,
+    { x: res.tileX, y: res.tileY },
+    { x: spot.tileX, y: spot.tileY },
+  );
+  return pick === 'resident' ? resident : { kind: 'spot', spot };
+}
+
 export function interact(scene: WorldScene) {
   if (scene.trade.mode) return scene.trade.close();
   if (scene.board.open) return scene.board.close();
@@ -160,8 +187,11 @@ export function interact(scene: WorldScene) {
     scene.room.send(MESSAGE.sleep, { x: bed.x, y: bed.y } satisfies SleepMessage);
     return;
   }
-  const spot = scene.nearSpot();
-  if (!spot || !scene.room) return;
+  const target = talkTarget(scene);
+  if (!target || !scene.room) return;
+  // 주민: 사용 키와 같은 말 걸기 (들고 있는 것은 생일 선물 판정에 씀)
+  if (target.kind === 'resident') return scene.hitSpawn(target.id, 'resident');
+  const spot = target.spot;
   if (spot.mode === 'board') {
     scene.board.show();
     scene.room.send(MESSAGE.projects);
@@ -218,8 +248,11 @@ export function updateSpots(scene: WorldScene) {
   const bedInFront = !!bed && furn?.kind === 'bed';
   const chestInFront =
     !!chest && furn?.kind === 'chest' && furn.x === chest.x && furn.y === chest.y;
+  // 말 걸기 키가 갈 곳: 주민이 더 가까우면 지점 안내 대신 주민 안내
+  const tt = scene.ready && !busy ? talkTarget(scene) : null;
+  const hintSpot = tt?.kind === 'spot' ? tt.spot : undefined;
   for (const p of scene.spots)
-    p.hint.setVisible(p === near && !busy && !chest && !bed && !furn && !print);
+    p.hint.setVisible(p === hintSpot && !chest && !bed && !furn && !print);
   scene.chestHint.setVisible(!!chest && !busy && !chestInFront);
   scene.bedHint.setVisible(!!bed && !busy && !bedInFront);
   const label = print
@@ -246,14 +279,21 @@ export function updateSpots(scene: WorldScene) {
     scene.turnHint.setPosition((hintAt.x + w / 2) * TILE_SIZE, hintAt.y * TILE_SIZE - 10);
   }
   if (bed) scene.bedHint.setPosition((bed.x + 1) * TILE_SIZE, bed.y * TILE_SIZE - 10);
-  // 손이 닿는 땅 파기 자리·반짝이는 자리·동물·큰 나무: "Space 다람쥐"
+  // 손이 닿는 땅 파기 자리·반짝이는 자리·동물·큰 나무: "Space 다람쥐", 주민: "E 너울"
   const me = scene.myTile();
-  const sp = scene.ready && !busy && !near && !chest ? scene.spawnView.target(me.x, me.y) : null;
+  const sp =
+    tt?.kind === 'resident'
+      ? tt
+      : scene.ready && !busy && !hintSpot && !chest
+        ? scene.spawnView.target(me.x, me.y)
+        : null;
   scene.spawnHint.setVisible(!!sp);
-  if (sp)
-    scene.spawnHint
-      .setText(`${scene.touch ? '사용' : promptLabel('use')} ${sp.name}`)
-      .setPosition(sp.x, sp.y);
+  if (sp) {
+    const key = sp.kind === 'resident' ? talk : scene.touch ? '사용' : promptLabel('use');
+    const text = `${key} ${sp.name}`;
+    if (scene.spawnHint.text !== text) scene.spawnHint.setText(text);
+    scene.spawnHint.setPosition(sp.x, sp.y);
+  }
   if (chest) {
     const c = tileCenter({ tileX: chest.x, tileY: chest.y });
     scene.chestHint.setPosition(c.x, c.y - 4);

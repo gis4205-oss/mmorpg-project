@@ -1,5 +1,11 @@
 // 섬 고르기 (캐릭터 만들기·잡화점 섬 이사): 후보 ISLAND_CHOICES개(작은 지도 + 섬 이름), 다시 뽑기 ISLAND_REROLLS번
-import { ISLAND_MOODS, ISLAND_REROLLS, islandChoices, islandLayout } from '@mmo/shared';
+import {
+  ISLAND_MOODS,
+  ISLAND_MOVE_PRICE,
+  ISLAND_REROLLS,
+  islandChoices,
+  islandLayout,
+} from '@mmo/shared';
 import { islandPreview } from './islandPreview.ts';
 import './auth.css';
 
@@ -33,7 +39,9 @@ export function islandPicker(opts: {
 
   const hint = el('p', {
     className: 'auth-hint',
-    textContent: opts.hint ?? '한 번 고르면 바꿀 수 없어요. 마을·숲·바다는 모두 함께 써요.',
+    textContent:
+      opts.hint ??
+      `잘 골라 주세요. 나중에 바꾸려면 잡화점에서 섬 이사(${ISLAND_MOVE_PRICE.toLocaleString('ko-KR')}G, 농장을 비운 뒤)를 해야 해요. 마을·숲·바다는 모두 함께 써요.`,
   });
   const grid = el('div', { className: 'auth-islands', role: 'radiogroup' });
   grid.setAttribute('aria-label', '섬 후보');

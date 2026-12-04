@@ -99,10 +99,13 @@ export class HelpPanel {
   private root: HTMLElement;
   private button: HTMLButtonElement;
 
+  /** 창 목록(panelStack) 등록 풀기 — destroy에서 */
+  private offPanel: () => void = () => {};
+
   constructor() {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel help-panel';
-    registerPanel(this.root, () => this.close());
+    this.offPanel = registerPanel(this.root, () => this.close());
     this.root.hidden = true;
     this.button = Object.assign(document.createElement('button'), {
       className: 'help-open',
@@ -147,6 +150,7 @@ export class HelpPanel {
   }
 
   destroy() {
+    this.offPanel();
     this.root.remove();
     this.button.remove();
   }

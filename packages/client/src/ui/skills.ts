@@ -16,10 +16,13 @@ export class SkillsPanel {
   private root: HTMLElement;
   xp: SkillXp = emptySkills();
 
+  /** 창 목록(panelStack) 등록 풀기 — destroy에서 */
+  private offPanel: () => void = () => {};
+
   constructor() {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel board-panel';
-    registerPanel(this.root, () => this.open && this.toggle());
+    this.offPanel = registerPanel(this.root, () => this.open && this.toggle());
     this.root.hidden = true;
     document.body.append(this.root);
   }
@@ -34,6 +37,7 @@ export class SkillsPanel {
   }
 
   destroy() {
+    this.offPanel();
     this.root.remove();
   }
 
