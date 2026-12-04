@@ -13,17 +13,33 @@ export interface ActiveSession {
 
 export class SessionRegistry {
   private byAccount = new Map<string, ActiveSession>();
+  /** 계정마다 진행 중인 인계(이전 접속 저장·끊기). 다음 인계는 앞 인계가 끝난 뒤에 */
+  private handoff = new Map<string, Promise<void>>();
 
-  /** 새 접속을 등록하고, 있던 접속은 저장 후 끊음 */
+  /**
+   * 새 접속을 등록하고, 있던 접속은 저장 후 끊음.
+   * 인계는 계정마다 차례로: A → B → C가 빠르게 들어와도 C는 A의 저장이 끝난 뒤에 경제를 읽음
+   * (B가 A를 기다리는 동안 C가 B만 정리하고 A의 저장 전에 읽으면 낡은 값을 다시 저장할 수 있음)
+   */
   async claim(accountId: string, next: ActiveSession): Promise<void> {
     const prev = this.byAccount.get(accountId);
     this.byAccount.set(accountId, next);
-    if (prev && prev.sessionId !== next.sessionId) {
-      try {
-        await prev.save();
-      } finally {
-        prev.kick();
-      }
+    const before = this.handoff.get(accountId) ?? Promise.resolve();
+    const mine = before
+      .catch(() => {})
+      .then(async () => {
+        if (!prev || prev.sessionId === next.sessionId) return;
+        try {
+          await prev.save();
+        } finally {
+          prev.kick();
+        }
+      });
+    this.handoff.set(accountId, mine);
+    try {
+      await mine;
+    } finally {
+      if (this.handoff.get(accountId) === mine) this.handoff.delete(accountId);
     }
   }
 
