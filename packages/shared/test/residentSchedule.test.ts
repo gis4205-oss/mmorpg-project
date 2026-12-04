@@ -31,7 +31,7 @@ describe('주민 하루 일과', () => {
     ]);
   });
 
-  it('주민 4명 모두 일과가 있고, 비·눈 오는 낮엔 처마 밑(밤엔 그대로 집)', () => {
+  it('주민 5명 모두 일과가 있고, 비·눈 오는 낮엔 처마 밑(밤엔 그대로 집)', () => {
     for (const r of RESIDENTS) expect(RESIDENT_SCHEDULES[r.id], r.id).toBeDefined();
     expect(residentAnchor('bori', 12, 'rain')).toEqual(RESIDENT_SCHEDULES.bori!.wet);
     expect(residentAnchor('bori', 12, 'wind')).toEqual(RESIDENT_SCHEDULES.bori!.day);

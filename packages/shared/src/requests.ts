@@ -32,7 +32,7 @@ export const REQUEST_XP = 10;
 /** 부탁할 아이템의 판매가 상한 (이보다 비싼 것은 부탁하지 않음) */
 const MAX_PRICE = 150;
 
-export type RequestKind = 'forage' | 'fish' | 'crop' | 'food';
+export type RequestKind = 'forage' | 'fish' | 'crop' | 'food' | 'repair';
 
 /** 부탁하는 주민 (이름만, 종류마다 한 명) */
 export const REQUESTERS: Record<RequestKind, string> = {
@@ -40,6 +40,7 @@ export const REQUESTERS: Record<RequestKind, string> = {
   fish: '어부 물결',
   crop: '빵집 보리',
   food: '식당 주인 모락',
+  repair: '등대지기 너울',
 };
 
 export const SKILL_OF: Record<RequestKind, Skill> = {
@@ -47,6 +48,8 @@ export const SKILL_OF: Record<RequestKind, Skill> = {
   fish: 'fishing',
   crop: 'farming',
   food: 'cooking',
+  // 등대 고칠 재료(나무·돌·광석)도 채집 숙련도
+  repair: 'foraging',
 };
 
 export interface DailyRequest {
@@ -74,6 +77,14 @@ export function requestCandidates(season: Season): Record<RequestKind, string[]>
       if ((d.chance ?? 1) >= 0.5 && (!d.seasons || d.seasons.includes(season)) && cheap(d.itemId))
         forage.add(d.itemId);
   }
+  // 등대 고칠 재료: 도끼·곡괭이로 얻는 것 (나무·돌·광석)
+  const repair = new Set<string>();
+  for (const k of GATHER_KINDS) {
+    if (!k.tool || !onMaps(k.id)) continue;
+    for (const d of k.drops)
+      if ((d.chance ?? 1) >= 0.5 && (!d.seasons || d.seasons.includes(season)) && cheap(d.itemId))
+        repair.add(d.itemId);
+  }
   const fish = FISH.filter(
     (f) =>
       !f.unlock && !f.rain && !f.night && (!f.seasons || f.seasons.includes(season)) && cheap(f.id),
@@ -86,7 +97,7 @@ export function requestCandidates(season: Season): Record<RequestKind, string[]>
   const food = RECIPES.filter(
     (r) => r.station === 'cook' && r.level <= 1 && r.options.some((opt) => opt.every(ok)),
   ).map((r) => r.output.itemId);
-  return { forage: [...forage], fish, crop, food: [...new Set(food)] };
+  return { forage: [...forage], fish, crop, food: [...new Set(food)], repair: [...repair] };
 }
 
 /** 문자열 → 32비트 씨앗 */

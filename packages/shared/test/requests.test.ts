@@ -16,7 +16,7 @@ describe('주민 부탁', () => {
   it('계절마다 종류별로 부탁할 것이 있음, 희귀·비싼 것은 없음', () => {
     for (const season of SEASONS) {
       const c = requestCandidates(season);
-      for (const kind of ['forage', 'fish', 'crop', 'food'] as const)
+      for (const kind of ['forage', 'fish', 'crop', 'food', 'repair'] as const)
         expect(c[kind].length, `${season} ${kind}`).toBeGreaterThan(0);
       for (const id of Object.values(c).flat()) {
         expect(itemById(id), id).toBeDefined();
