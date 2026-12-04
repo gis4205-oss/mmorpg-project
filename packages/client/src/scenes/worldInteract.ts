@@ -23,6 +23,7 @@ import {
 import { flyPlane } from '../ui/plane.ts';
 import { audio } from '../audio/engine.ts';
 import type { WorldScene } from './WorldScene.ts';
+import { lightLevel } from '../world/ambience.ts';
 
 /** 지금 서 있는 곳에서 닿는 상호작용 지점: 바라보는 칸의 지점이 먼저, 그다음 가까운 순
  * (목록 앞 지점이 먼저 열려 출하함을 보고 E를 눌렀는데 화덕이 열리던 것) */
@@ -236,8 +237,10 @@ export function updateSpots(scene: WorldScene) {
   if (scene.guestbook?.open && near?.mode !== 'guestbook') scene.guestbook.close();
   if (scene.craft.station && near?.mode !== scene.craft.station) scene.craft.close();
   const t = scene.gameTime();
-  scene.lighthouse?.setVisible(
-    scene.unlocks.includes('lighthouse') && (t.hour >= 20 || t.hour < 6),
+  scene.lighthouse?.update(
+    scene.time.now,
+    lightLevel(t.hour, t.minute),
+    scene.unlocks.includes('lighthouse'),
   );
   const level = (scene.room?.state as { farmLevel?: number } | undefined)?.farmLevel ?? 0;
   scene.expansion.forEach((imgs, i) => {

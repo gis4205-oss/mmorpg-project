@@ -343,3 +343,79 @@ export function buildGlow() {
         if ((x + 0.5 - 16) ** 2 + (y + 0.5 - 16) ** 2 <= r * r) p.set(x, y, c);
   return p;
 }
+
+/**
+ * lighthouse.png (48×96): 등대언덕의 등대. 돌 받침 + 빨강·흰 줄무늬 탑 + 난간 + 등실(유리) + 빨간 지붕.
+ * 맵에서는 탑이 선 3칸 폭이 보이지 않는 막힌 칸이고, 그 위에 이 그림을 세움 (client worldUi.ts). 불빛은 따로(glow·빛줄기)
+ */
+export function buildLighthouse() {
+  const W = 48;
+  const H = 96;
+  const p = new Pixels(W, H);
+  const C = {
+    stone: '#a4a2aa',
+    stoneLight: '#c4c2ca',
+    stoneDark: '#7c7a84',
+    white: '#ece8e0',
+    whiteDark: '#c8c2b6',
+    red: '#d8574a',
+    redDark: '#a83e34',
+    redLight: '#ea7e70',
+    iron: '#3a3440',
+    ironLight: '#5a5262',
+    glass: '#fff1a8',
+    glassDark: '#e8c870',
+    door: '#6a4a32',
+    doorDark: '#4a3222',
+  };
+  // 받침 (돌, 벽돌 줄눈)
+  p.rect(4, 78, 40, 18, C.stone);
+  p.rect(4, 78, 40, 2, C.stoneLight);
+  p.rect(4, 94, 40, 2, C.stoneDark);
+  for (let y = 82; y < 94; y += 4)
+    for (let x = 4 + ((y / 4) % 2) * 4; x < 44; x += 8) p.rect(x, y, 1, 3, C.stoneDark);
+  for (let y = 81; y < 94; y += 4) p.rect(4, y, 40, 1, C.stoneDark);
+  // 문 (위가 둥근)
+  p.rect(19, 84, 10, 12, C.door);
+  p.rect(20, 83, 8, 1, C.door);
+  p.rect(27, 84, 2, 12, C.doorDark);
+  p.set(21, 90, '#e8c070');
+  // 탑: 아래로 갈수록 넓게, 10px마다 빨강·흰 띠
+  for (let y = 30; y < 78; y++) {
+    const half = Math.round(14 + ((y - 30) / 48) * 4);
+    const band = Math.floor((y - 30) / 10) % 2 === 0 ? 'red' : 'white';
+    const base = band === 'red' ? C.red : C.white;
+    const dark = band === 'red' ? C.redDark : C.whiteDark;
+    const light = band === 'red' ? C.redLight : '#ffffff';
+    p.rect(24 - half, y, half * 2, 1, base);
+    p.rect(24 - half, y, 3, 1, light);
+    p.rect(24 + half - 5, y, 5, 1, dark);
+  }
+  // 작은 창 둘
+  p.rect(22, 44, 4, 6, C.iron);
+  p.rect(23, 45, 2, 2, C.ironLight);
+  p.rect(22, 64, 4, 6, C.iron);
+  p.rect(23, 65, 2, 2, C.ironLight);
+  // 난간 (등실 아래 둘레)
+  p.rect(6, 26, 36, 4, C.iron);
+  p.rect(6, 26, 36, 1, C.ironLight);
+  for (let x = 8; x < 42; x += 3) p.rect(x, 22, 1, 4, C.iron);
+  p.rect(6, 21, 36, 1, C.iron);
+  // 등실: 유리 + 창살
+  p.rect(14, 12, 20, 14, C.iron);
+  p.rect(16, 13, 16, 12, C.glass);
+  p.rect(16, 22, 16, 3, C.glassDark);
+  for (const x of [20, 24, 28]) p.rect(x, 13, 1, 12, C.iron);
+  p.set(17, 14, '#ffffff');
+  p.set(18, 14, '#ffffff');
+  // 지붕 (빨간 원뿔) + 꼭대기 공
+  for (let y = 4; y < 12; y++) {
+    const half = Math.round(3 + (y - 4) * 1.4);
+    p.rect(24 - half, y, half * 2, 1, C.red);
+    p.rect(24 + half - 3, y, 3, 1, C.redDark);
+  }
+  p.rect(12, 11, 24, 1, C.redDark);
+  p.circle(24, 2.5, 1.6, C.iron);
+  p.outline(0, 0, W, H, '#1b2430');
+  return p;
+}

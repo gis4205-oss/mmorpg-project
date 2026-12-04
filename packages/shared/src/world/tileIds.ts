@@ -34,7 +34,7 @@ export const TILE = {
 /** decor 레이어에 놓이면 지나갈 수 없는 타일 (tiles.mjs BLOCKING_DECOR 중 섬에서 쓰는 것 포함 전부) */
 export const BLOCKING_DECOR_TILES: ReadonlySet<number> = new Set([
   9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 34, 35, 36,
-  38,
+  38, 39,
 ]);
 
 /** ground 레이어에 있으면 지나갈 수 없는 타일 */

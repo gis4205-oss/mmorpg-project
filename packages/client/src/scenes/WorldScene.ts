@@ -151,6 +151,7 @@ import {
   houseAction as houseActionImpl,
 } from './worldOverlays.ts';
 import { FishingFx } from '../world/fishingFx.ts';
+import type { LighthouseView } from '../world/lighthouseView.ts';
 export type { MeStatus, WorldData, WorldStatus } from './worldTypes.ts';
 
 /** 휴대폰 세로에서 캐릭터를 화면 가운데보다 이만큼(화면 px) 위에 둠 (아래 조작 버튼 높이의 절반쯤) */
@@ -213,7 +214,7 @@ export class WorldScene extends Phaser.Scene {
   } | null = null;
   /** 농장 확장 땅 (흙 그림), 등대 불빛 */
   expansion: Phaser.GameObjects.Image[][] = [];
-  lighthouse: Phaser.GameObjects.Arc | null = null;
+  lighthouse: LighthouseView | null = null;
   /** 함께 채집물 (희귀·큰 나무) */
   spawnView!: SpawnView;
   /** 옷장 (서버가 보낸 것) */
@@ -759,7 +760,7 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** 밤 불빛 자리 (HUD의 화면 효과가 매 프레임 읽음): 가로등·창문 + 등불 꾸미기 + 등대 */
-  lightSources(hour: number): LightSource[] {
+  lightSources(): LightSource[] {
     const lights = [...this.staticLights];
     for (const d of this.decorView?.ofKind('lantern') ?? [])
       lights.push({ x: (d.x + 0.5) * TILE_SIZE, y: (d.y + 0.5) * TILE_SIZE - 4, size: 1 });
@@ -771,8 +772,8 @@ export class WorldScene extends Phaser.Scene {
           y: (d.y + decorFoot(kind, d.rot)[1]) * TILE_SIZE - up,
           size,
         });
-    if (this.lighthouse && this.unlocks.includes('lighthouse') && (hour >= 20 || hour < 6))
-      lights.push({ x: this.lighthouse.x, y: this.lighthouse.y, size: 3 });
+    if (this.lighthouse)
+      lights.push(...this.lighthouse.lights(this.unlocks.includes('lighthouse')));
     return lights;
   }
 

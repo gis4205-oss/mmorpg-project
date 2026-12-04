@@ -143,7 +143,7 @@ export class HudScene extends Phaser.Scene {
       this.ambience.update(
         t.hour,
         t.minute,
-        live ? worldScene!.lightSources(t.hour) : [],
+        live ? worldScene!.lightSources() : [],
         live ? worldScene!.cameras.main : undefined,
         typeof map === 'string' && DARK_MAPS.includes(map),
       );

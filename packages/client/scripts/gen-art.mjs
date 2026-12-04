@@ -10,7 +10,7 @@ import { C } from './lib/palette.mjs';
 import { FURNITURE, LOOK_COUNT, canTurn, outfitFromLook } from '@mmo/shared';
 import { drawOutfit } from '../src/art/character.ts';
 import { buildProduceSheet } from './lib/produce.mjs';
-import { buildEdgeSheet, buildFxSheet, buildGlow } from './lib/mapArt.mjs';
+import { buildEdgeSheet, buildFxSheet, buildGlow, buildLighthouse } from './lib/mapArt.mjs';
 import { buildGiants, drawRareIcons } from './lib/spawnArt.mjs';
 import { buildCritters } from './lib/critterArt.mjs';
 import { BIG_FURNITURE, SIDE_FURNITURE } from './lib/furnitureArt.mjs';
@@ -1989,6 +1989,7 @@ writeFileSync(join(OUT, 'edges.png'), buildEdgeSheet().toPng());
 // 화면 효과: 날씨 파티클, 밤 불빛
 writeFileSync(join(OUT, 'fx.png'), buildFxSheet().toPng());
 writeFileSync(join(OUT, 'glow.png'), buildGlow().toPng());
+writeFileSync(join(OUT, 'lighthouse.png'), buildLighthouse().toPng());
 // 함께 채집: 큰 나무·바위·수정 (희귀 채집물 아이콘은 items.png 63~68)
 writeFileSync(join(OUT, 'giants.png'), buildGiants().toPng());
 writeFileSync(join(OUT, 'critters.png'), buildCritters().toPng());

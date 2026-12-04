@@ -19,6 +19,9 @@ import {
   wanderStep,
   WANDER_RADIUS,
   residentAnchor,
+  residentMap,
+  RESIDENTS,
+  RESIDENT_MAPS,
   nearestSpot,
   walkableTiles,
   distanceField,
@@ -93,7 +96,7 @@ export function residentTarget(
     room.worldClock.time().hour,
     room.state.weather as Weather,
   );
-  if (!anchor) return undefined;
+  if (!anchor || (anchor.map ?? 'town') !== room.mapId) return undefined;
   const k = `${anchor.x},${anchor.y}`;
   let spot = room.anchorSpots.get(k);
   if (!spot) {
@@ -103,6 +106,27 @@ export function residentTarget(
     room.anchorSpots.set(k, spot);
   }
   return spot;
+}
+
+/**
+ * 주민이 이 맵에 있을 시간이면 나타나고, 아니면 사라짐 (등대지기: 낮엔 마을, 저녁·밤엔 등대언덕).
+ * 처음 열 때와 1초마다
+ */
+export function syncResidents(room: RoomCore) {
+  const hour = room.worldClock.time().hour;
+  const weather = room.state.weather as Weather;
+  for (const r of RESIDENTS) {
+    let id: string | undefined;
+    room.state.spawns.forEach((s, sid) => {
+      if (s.kind === 'resident' && s.item === r.id) id = sid;
+    });
+    const here = residentMap(r.id, hour, weather) === room.mapId;
+    if (here && !id) spawnCritter(room, r.id, 'resident');
+    else if (!here && id) {
+      room.state.spawns.delete(id);
+      room.critterHomes.delete(id);
+    }
+  }
 }
 
 /** 이 칸까지 걸음 수 (플레이어가 걸을 수 있는 칸 위로, 자리마다 한 번만 계산) */
@@ -169,6 +193,7 @@ export function spawnGiant(room: RoomCore) {
 /** 1초마다: 날짜 확인, 남은 시간이 지난 희귀 채집물 치우기·다시 놓기, 큰 나무 회복 */
 export function updateSpawns(room: RoomCore) {
   room.checkDay();
+  if (RESIDENT_MAPS.includes(room.mapId)) syncResidents(room);
   wanderCritters(room);
   const now = Date.now();
   for (const [id, r] of room.rares) {
