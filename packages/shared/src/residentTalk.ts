@@ -1,4 +1,4 @@
-// 주민 대화 (docs/GAME_DATA.md 19장): 그날의 일에 맞는 말 + 하트 2·4에서 한 번씩 고르기 대화.
+// 주민 대화 (docs/GAME_DATA.md 19장): 그날의 일에 맞는 말 + 하트 1~5마다 한 번씩 고르기 대화.
 // - 오늘 그 주민의 부탁을 들어줬으면 먼저 고마워함
 // - 축제 중·마을 의뢰 진행 중·그 분야 Lv10 칭호가 있으면 가끔 그 이야기 (같은 날엔 같은 말)
 // - 고르기 대화: 질문 하나에 대답 셋. 마음에 드는 대답은 친밀도 +15, 나머지도 +5 (나쁜 대답은 없음)
@@ -20,6 +20,8 @@ export interface TalkContext {
   projectName?: string;
   /** 플레이어 칭호가 이 주민 분야 (titleOf와 같은 숙련도) */
   sameField: boolean;
+  /** 게임 시각 (시) — 있으면 시간대 말도 섞임 */
+  hour?: number;
 }
 
 interface Topics {
@@ -66,7 +68,7 @@ export function residentLineFor(
   ctx: TalkContext,
 ): string {
   const t = RESIDENT_TOPICS[def.id];
-  if (!t) return residentLine(def, bond, day, season, weather);
+  if (!t) return residentLine(def, bond, day, season, weather, ctx.hour);
   if (ctx.helpedToday) return t.helped;
   const extra: string[] = [];
   if (ctx.festivalActive) extra.push(t.festival);
@@ -74,7 +76,7 @@ export function residentLineFor(
   if (ctx.sameField) extra.push(t.title);
   // 이야깃거리가 있으면 이틀에 하루쯤 그 이야기 (같은 날엔 같은 말)
   if (extra.length && (day + def.id.length) % 2 === 0) return extra[day % extra.length]!;
-  return residentLine(def, bond, day, season, weather);
+  return residentLine(def, bond, day, season, weather, ctx.hour);
 }
 
 export interface ResidentChat {
@@ -91,15 +93,35 @@ const opt = (text: string, reply: string, best = false) => ({
   points: best ? CHAT_BEST_POINTS : CHAT_POINTS,
 });
 
-/** 주민마다 하트 2·4 대화 */
+/** 주민마다 하트 1~5 대화 (1 처음 알아 가기 · 3 속마음 · 5 가장 친한 사이) */
 export const RESIDENT_CHATS: Record<string, Record<number, ResidentChat>> = {
   solip: {
+    1: {
+      question: '처음 숲에 왔을 때 뭐가 제일 신기했어요?',
+      options: [
+        opt('발밑에 숨어 있는 작은 것들이요', '그쵸? 숲은 고개를 숙여야 보이는 게 많아요.', true),
+        opt('키 큰 나무들이요', '저 나무들, 저보다 훨씬 오래 여기 있었대요.'),
+        opt('길이 다 비슷해 보이는 거요', '하하, 처음엔 다 그래요. 이끼 쪽이 북쪽이에요.'),
+      ],
+    },
     2: {
       question: '숲에서 제일 좋아하는 소리가 뭐예요?',
       options: [
         opt('바람에 잎이 스치는 소리', '저도요! 그 소리를 들으면 걸음이 느려져요.', true),
         opt('새가 우는 소리', '아침 숲의 새소리, 정말 부지런하죠.'),
         opt('발밑에서 가지가 부러지는 소리', '하하, 그건 제가 자주 내는 소리예요.'),
+      ],
+    },
+    3: {
+      question: '가끔은 숲에 혼자 있는 게 외롭기도 해요. 당신은 혼자 있는 시간 좋아해요?',
+      options: [
+        opt(
+          '좋아해요. 그래도 같이 걷는 날도 좋아요.',
+          '…그 말 들으니 마음이 놓여요. 다음엔 같이 걸어요.',
+          true,
+        ),
+        opt('저는 사람 많은 게 좋아요', '그럼 광장에서 만나요. 저도 가끔은 북적이고 싶거든요.'),
+        opt('외로우면 저를 불러요', '정말요? 그럼 진짜로 부를 거예요.'),
       ],
     },
     4: {
@@ -110,14 +132,46 @@ export const RESIDENT_CHATS: Record<string, Record<number, ResidentChat>> = {
         opt('저는 길을 잘 잃어서요', '걱정 마요, 이끼가 길을 알려 줘요.'),
       ],
     },
+    5: {
+      question: '제 약초 수첩, 당신한테 맡겨도 될까요? 제가 아는 숲이 다 적혀 있어요.',
+      options: [
+        opt(
+          '소중히 간직할게요. 같이 채워 가요.',
+          '고마워요. 이제 이 수첩은 우리 둘의 숲이에요.',
+          true,
+        ),
+        opt('제가 받아도 되는 걸까요?', '당신이니까 주는 거예요. 망설이지 마요.'),
+        opt('저도 제 걸 하나 적어 넣을게요', '좋아요! 당신이 찾은 자리, 제일 앞장에 적어 줘요.'),
+      ],
+    },
   },
   mulgyeol: {
+    1: {
+      question: '바다랑 연못, 어디가 더 좋아요?',
+      options: [
+        opt(
+          '둘 다요. 그날 기분에 따라 달라요.',
+          '역시 아는 사람이네요. 물도 기분이 매일 달라요.',
+          true,
+        ),
+        opt('넓은 바다요', '파도 소리 들으면 마음이 확 트이죠.'),
+        opt('조용한 연못이요', '연못은 생각하기 좋은 곳이에요.'),
+      ],
+    },
     2: {
       question: '낚시할 때 무슨 생각 해요?',
       options: [
         opt('아무 생각 안 해요. 그게 좋아요.', '맞아요, 찌만 보는 시간이 제일 맑아요.', true),
         opt('오늘 저녁 메뉴요', '하하, 잡히면 생선구이, 안 잡히면 해초국이죠.'),
         opt('큰 물고기 잡는 상상이요', '그 상상이 있어야 또 던지게 돼요.'),
+      ],
+    },
+    3: {
+      question: '사실 한 번 큰 파도에 배를 잃은 적이 있어요. 그래도 바다가 좋은 건 이상하죠?',
+      options: [
+        opt('그만큼 바다를 사랑하는 거예요', '…맞아요. 무서워도 좋은 건 좋은 거더라고요.', true),
+        opt('다치지 않아서 다행이에요', '고마워요. 그날 이후로 등대 불빛이 제일 반가워요.'),
+        opt('다음 배는 더 튼튼하게 만들어요', '그럼요! 이번엔 돛도 두 개 달 거예요.'),
       ],
     },
     4: {
@@ -128,14 +182,42 @@ export const RESIDENT_CHATS: Record<string, Record<number, ResidentChat>> = {
         opt('마을이 그리워지지 않을까요?', '그래서 꼭 돌아올 거예요. 여기 등대가 보이는 곳으로.'),
       ],
     },
+    5: {
+      question: '제 배 이름을 아직 못 정했어요. 당신이 지어 줄래요?',
+      options: [
+        opt('파도소리호', '파도소리호… 들을 때마다 오늘이 생각나겠네요. 좋아요.', true),
+        opt('등대지기호', '등대를 따라 돌아오는 배라니, 멋진데요.'),
+        opt('물결호', '하하, 제 이름이요? 쑥스럽지만 마음에 들어요.'),
+      ],
+    },
   },
   bori: {
+    1: {
+      question: '아침은 꼭 먹는 편이에요?',
+      options: [
+        opt('네, 하루의 시작이니까요', '훌륭해요! 내일 아침엔 빵 냄새 따라 와요.', true),
+        opt('바빠서 자주 거르는 편이에요', '안 돼요! 빵 한 조각이라도 들고 가요.'),
+        opt('늦잠 자서 점심이 아침이에요', '하하, 그럼 점심에 갓 구운 걸로 챙겨 둘게요.'),
+      ],
+    },
     2: {
       question: '빵 중에 뭐가 제일 좋아요?',
       options: [
         opt('갓 구운 식빵이요', '그쵸! 겉은 바삭, 속은 폭신. 내일 하나 남겨 둘게요.', true),
         opt('달콤한 잼빵이요', '딸기잼 듬뿍 바른 거요? 다음에 꼭 만들게요.'),
         opt('빵보다 밥이요', '하하, 솔직해서 좋아요. 그래도 한 입만 먹어 봐요.'),
+      ],
+    },
+    3: {
+      question: '빵이 망가진 날엔 속상해서 혼자 다 먹어 버려요. 당신은 속상할 때 뭐 해요?',
+      options: [
+        opt(
+          '맛있는 걸 먹어요. 보리 씨처럼요.',
+          '하하! 우리 둘 다 먹보네요. 다음엔 같이 먹어요.',
+          true,
+        ),
+        opt('밭에 나가서 흙을 만져요', '그거 좋네요. 저도 반죽 만지면 마음이 풀려요.'),
+        opt('그냥 일찍 자요', '맞아요, 자고 나면 내일 빵은 또 잘 부풀 거예요.'),
       ],
     },
     4: {
@@ -146,8 +228,28 @@ export const RESIDENT_CHATS: Record<string, Record<number, ResidentChat>> = {
         opt('폭신폭신 구름빵', '귀여워요! 아이들이 좋아하겠어요.'),
       ],
     },
+    5: {
+      question: '나중에 섬에 빵 축제를 열고 싶어요. 같이 준비해 줄래요?',
+      options: [
+        opt(
+          '물론이죠. 밀은 제 밭에서 키울게요.',
+          '최고의 짝꿍이에요! 첫 빵은 당신 밀로 구울게요.',
+          true,
+        ),
+        opt('저는 시식 담당 할게요', '하하, 제일 중요한 자리예요. 맡겨요!'),
+        opt('포스터를 그려 볼게요', '와, 마을 게시판에 크게 붙여요!'),
+      ],
+    },
   },
   morak: {
+    1: {
+      question: '오늘 뭐 먹었어요? 솔직하게요.',
+      options: [
+        opt('아직 제대로 못 먹었어요', '그럴 줄 알았어요. 다음엔 식당에 먼저 들러요.', true),
+        opt('직접 해 먹었어요', '오, 요리하는 사람이네요! 다음에 실력 좀 봐야겠어요.'),
+        opt('산딸기 몇 개요', '그건 간식이에요. 밥을 먹어요, 밥을!'),
+      ],
+    },
     2: {
       question: '요리할 때 제일 중요한 게 뭐라고 생각해요?',
       options: [
@@ -156,12 +258,28 @@ export const RESIDENT_CHATS: Record<string, Record<number, ResidentChat>> = {
         opt('불 조절이요', '오, 뭘 좀 아시네요. 센 불은 성격이 급하거든요.'),
       ],
     },
+    3: {
+      question: '사실 저, 처음엔 요리를 정말 못했어요. 믿겨요?',
+      options: [
+        opt('지금 맛을 보면 노력한 게 느껴져요', '…그 말이 제일 듣고 싶었어요. 고마워요.', true),
+        opt('전혀 안 믿겨요', '하하, 냄비 세 개를 태우고 나서야 지금이 됐어요.'),
+        opt('어떻게 잘하게 됐어요?', '매일 한 그릇씩, 먹어 줄 사람을 생각하면서요.'),
+      ],
+    },
     4: {
       question: '식당에 당신 이름을 딴 메뉴를 하나 만들고 싶은데, 어떤 맛이 좋아요?',
       options: [
         opt('따뜻하고 순한 국물 맛이요', '비 오는 날 생각나는 그 맛으로 만들게요.', true),
         opt('맵고 화끈한 맛이요', '좋아요, 대신 물 한 컵은 꼭 같이 드릴게요.'),
         opt('달콤한 디저트요', '식당 첫 디저트네요! 보리한테 빵 좀 빌려야겠어요.'),
+      ],
+    },
+    5: {
+      question: '제 비법 육수 만드는 법, 당신한테 알려 줘도 될까요? 아무한테도 안 알려 준 거예요.',
+      options: [
+        opt('영광이에요. 소중히 배울게요.', '좋아요. 첫 번째 비밀은… 서두르지 않는 거예요.', true),
+        opt('제가 따라 할 수 있을까요?', '할 수 있어요. 제가 옆에서 볼게요.'),
+        opt('대신 저도 비밀 하나 알려 줄게요', '하하, 거래 성립! 기대할게요.'),
       ],
     },
   },

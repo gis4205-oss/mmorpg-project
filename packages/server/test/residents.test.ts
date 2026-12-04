@@ -17,6 +17,7 @@ import {
   emptySkills,
   mapInfo,
   requestDay,
+  treatDue,
   type Inventory,
   type InventoryMessage,
   type InventoryUpdateMessage,
@@ -146,8 +147,8 @@ describe('주민과 친해지기', () => {
         farmLevel: 0,
         decor: [],
         bag: emptyBag(),
-        // 하트 2, 선물은 다 받았고 오늘 이미 말을 걸었음 (친밀도는 대답으로만 오름)
-        residents: { bori: { points: 200, talkDay: day, gifted: 2 } },
+        // 하트 2, 선물은 다 받았고 하트 1 대화는 끝냄, 오늘 이미 말을 걸었음 (친밀도는 대답으로만 오름)
+        residents: { bori: { points: 200, talkDay: day, gifted: 2, chats: [1] } },
       },
       [],
     );
@@ -191,8 +192,66 @@ describe('주민과 친해지기', () => {
     await room.leave();
     await vi.waitFor(async () => {
       const eco = await t.store.loadEconomy(u.character.id);
-      expect(eco.residents?.bori?.chats).toEqual([2]);
+      expect(eco.residents?.bori?.chats).toEqual([1, 2]);
     });
+  });
+
+  it('작은 선물: 하트 3 이상이면 주민마다 4일에 한 번, 그날 처음 말을 걸 때 계절 물건', async () => {
+    const u = await t.makeUser('rs-treat');
+    const day = requestDay(Date.now());
+    const season = clock.time().season;
+    // 하트 3, 하트 선물·대화는 다 끝냄, 오늘 아직 말 안 함
+    const bond = { points: 300, talkDay: day - 1, gifted: 3, chats: [1, 2, 3] };
+    const who = RESIDENTS.find((r) => treatDue(r, bond, day, season))!;
+    const treat = treatDue(who, bond, day, season)!;
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory: emptyInventory(),
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: [],
+        bag: emptyBag(),
+        residents: { [who.id]: bond },
+      },
+      [],
+    );
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const room: Room = await sdk.joinOrCreate('town', {});
+    let slots: Inventory = [];
+    room.onMessage('*', () => {});
+    room.onMessage(MESSAGE.inventoryUpdate, (m: InventoryUpdateMessage) => {
+      for (const [i, slot] of m.slots ?? []) slots[i] = slot;
+    });
+    await new Promise<void>((resolve) => {
+      room.onMessage(MESSAGE.inventory, (m: InventoryMessage) => {
+        slots = m.slots;
+        resolve();
+      });
+      room.send(MESSAGE.inventory);
+    });
+    const server = t.colyseus.getRoomById(room.roomId) as unknown as { state: MapState };
+    let id = '';
+    server.state.spawns.forEach((sp, sid) => {
+      if (sp.kind === 'resident' && sp.item === who.id) {
+        id = sid;
+        sp.x = town.spawn.tileX;
+        sp.y = town.spawn.tileY - 1;
+      }
+    });
+    room.send(MESSAGE.spawnHit, { id, slot: 0 });
+    await vi.waitFor(() => expect(countItem(slots, treat.itemId)).toBe(treat.quantity));
+    // 같은 날 다시 말을 걸어도 또 주지 않음
+    await new Promise((r) => setTimeout(r, 300));
+    room.send(MESSAGE.spawnHit, { id, slot: 0 });
+    await new Promise((r) => setTimeout(r, 400));
+    expect(countItem(slots, treat.itemId)).toBe(treat.quantity);
+    await room.leave();
   });
 
   it('하루 일과: 시간대가 바뀌면 그 자리로 한 칸씩 걸어가서 근처에 머묾', async () => {

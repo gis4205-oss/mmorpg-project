@@ -33,6 +33,7 @@ import {
   feed,
   pendingChat,
   residentLineFor,
+  treatDue,
   SKILL_OF,
   SKILL_TITLES,
   DIG_ENERGY,
@@ -93,6 +94,7 @@ export function talkContext(room: RoomCore, sim: Sim, kind: RequestKind, day: nu
     festivalActive: !!room.ctx.festival.active(),
     projectName: room.ctx.board.active()?.name,
     sameField: titleOf(sim.eco.skills) === SKILL_TITLES[SKILL_OF[kind]],
+    hour: room.worldClock.time().hour,
   };
 }
 
@@ -133,7 +135,7 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn)
   if (!def) return;
   const day = requestDay(Date.now());
   const bonds = (sim.eco.residents ??= {});
-  // 하트 2·4 고르기 대화가 남았으면 그것부터 (한 번씩), 아니면 그날의 말
+  // 하트 1~5 고르기 대화가 남았으면 그것부터 (한 번씩), 아니면 그날의 말
   const pending = pendingChat(def.id, bonds[def.id]);
   if (pending) {
     sim.client.send(MESSAGE.residentTalk, {
@@ -159,12 +161,37 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn)
       text: `${def.name}: ${line}`,
     } satisfies ResidentTalkMessage);
   }
-  if ((bonds[def.id]?.talkDay ?? -1) !== day) {
+  const firstToday = (bonds[def.id]?.talkDay ?? -1) !== day;
+  if (firstToday) {
     addResidentPoints(room, sim, def.id, TALK_POINTS);
     bonds[def.id] = { ...bonds[def.id]!, talkDay: day };
     sim.ecoDirty = true;
   }
   const gift = giftDue(def, bonds[def.id]!);
+  // 하트 선물이 없는 날, 그날 처음 말을 걸면 가끔 작은 선물 (가방이 가득하면 그냥 넘어감)
+  const treat =
+    !gift && firstToday ? treatDue(def, bonds[def.id], day, room.worldClock.time().season) : null;
+  if (treat) {
+    const added = addItem(sim.eco.inventory, treat.itemId, treat.quantity);
+    const name = itemById(treat.itemId)?.name ?? treat.itemId;
+    if (added.ok) {
+      sim.eco.inventory = added.inventory;
+      notice(
+        room,
+        sim.client,
+        `${def.name}${josa(def.name, '이')} 작은 선물을 챙겨 줬어요: ${name} ×${treat.quantity}`,
+        'town',
+      );
+      void queueEconomySave(room, sim, []);
+      sendUpdate(room, sim, { slots: added.changed });
+    } else
+      notice(
+        room,
+        sim.client,
+        `${def.name}${josa(def.name, '이')} ${name}${josa(name, '을')} 주려다 가방이 가득해서 웃으며 넣어 뒀어요.`,
+        'info',
+      );
+  }
   if (gift) {
     const added = addItem(sim.eco.inventory, gift.itemId, gift.quantity);
     const name = itemById(gift.itemId)?.name ?? gift.itemId;

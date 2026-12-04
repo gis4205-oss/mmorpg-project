@@ -5,6 +5,7 @@ import type { Season } from './gameClock.ts';
 import type { Outfit } from './outfit.ts';
 import type { RequestKind } from './requests.ts';
 import type { Weather } from './weather.ts';
+import { residentPeriod, type ResidentPeriod } from './residentSchedule.ts';
 
 export interface ResidentGift {
   itemId: string;
@@ -27,6 +28,17 @@ export interface ResidentDef {
   wetLine: string;
   /** 하트 3 이상이면 가끔 */
   closeLines: readonly string[];
+  /** 시간대마다 (06–11 아침, 11–17 낮, 17–21 저녁, 21–06 밤 — residentSchedule.ts) */
+  timeLines: Record<ResidentPeriod, string>;
+  /** 바람 부는 날 / 눈 오는 날 */
+  windLine: string;
+  snowLine: string;
+  /** 다른 주민 이야기 (마을 사람들끼리 아는 사이) */
+  gossip: readonly string[];
+  /** 하트 5 (가장 친한 사이)면 가끔 */
+  bestLines: readonly string[];
+  /** 하트 3 이상이면 며칠에 한 번 주는 작은 선물 (계절마다) */
+  treats: Record<Season, ResidentGift>;
 }
 
 export const RESIDENTS: readonly ResidentDef[] = [
@@ -56,6 +68,7 @@ export const RESIDENTS: readonly ResidentDef[] = [
       '숲길을 걷다 보면 발밑에 좋은 게 많아요.',
       '버섯은 비 온 다음 날 더 잘 보여요.',
       '흙더미가 들썩이면 괭이로 살짝 파 보세요.',
+      '약초는 필요한 만큼만 따요. 내일도 숲에 와야 하니까요.',
     ],
     seasonLines: {
       spring: '봄 들꽃 냄새, 좋지 않아요?',
@@ -68,6 +81,28 @@ export const RESIDENTS: readonly ResidentDef[] = [
       '당신이랑 같이 숲에 가면 하나도 안 무서워요.',
       '제 비밀 채집 자리, 언젠가 알려 줄게요.',
     ],
+    timeLines: {
+      morning: '아침 이슬 맺힌 풀잎, 밟기 아까울 만큼 예뻐요.',
+      day: '한낮엔 작업대에서 말린 약초를 정리해요.',
+      evening: '해 질 녘엔 숲 냄새가 한결 진해져요.',
+      night: '밤 숲은 쉬는 시간이에요. 저도 이제 들어가야죠.',
+    },
+    windLine: '바람 부는 날엔 나무 밑을 잘 봐요. 열매가 떨어져 있거든요.',
+    snowLine: '눈 위에 난 작은 발자국, 누구 것일까요?',
+    gossip: [
+      '모락 씨는 제가 캔 버섯을 보면 눈이 반짝여요.',
+      '물결 씨는 숲에 오면 길을 꼭 한 번 잃어요. 바다 사람이라 그런가 봐요.',
+    ],
+    bestLines: [
+      '숲이 당신을 기억하는 것 같아요. 오늘따라 새들이 조용히 반겨요.',
+      '이제 당신은 숲 식구예요. 제가 그렇게 정했어요.',
+    ],
+    treats: {
+      spring: { itemId: 'wildflower', quantity: 2 },
+      summer: { itemId: 'wild_berry', quantity: 2 },
+      autumn: { itemId: 'pinecone', quantity: 3 },
+      winter: { itemId: 'mushroom', quantity: 1 },
+    },
   },
   {
     id: 'mulgyeol',
@@ -95,6 +130,7 @@ export const RESIDENTS: readonly ResidentDef[] = [
       '찌가 쑥 들어가면 그때 감아요. 서두르면 놓쳐요.',
       '물고기도 좋아하는 시간이 있어요.',
       '미끼를 쓰면 확실히 덜 도망가요.',
+      '놓친 물고기는 다음에 더 크게 돌아온대요. 할머니 말씀이에요.',
     ],
     seasonLines: {
       spring: '봄 연못은 붕어가 신났어요.',
@@ -104,6 +140,28 @@ export const RESIDENTS: readonly ResidentDef[] = [
     },
     wetLine: '비 오는 날이 진짜 낚시하기 좋은 날이에요.',
     closeLines: ['당신 낚시 솜씨, 이제 제법인데요?', '다음엔 같이 선착장 끝까지 가 봐요.'],
+    timeLines: {
+      morning: '아침 물안개가 걷힐 때가 입질이 제일 좋아요.',
+      day: '한낮엔 물고기도 그늘로 숨어요. 저도 좀 쉴래요.',
+      evening: '저녁엔 장터에서 오늘 잡은 걸 자랑해요.',
+      night: '밤바다 소리 들으면서 그물을 손질해요.',
+    },
+    windLine: '바람 부는 날엔 찌가 흔들려서 헷갈려요. 눈 크게 떠요!',
+    snowLine: '눈 오는 날 연못은 거울 같아요. 물고기도 조용하고요.',
+    gossip: [
+      '보리 씨가 구운 빵은 바다에 들고 가도 눅눅해지지 않아요. 비결이 뭘까요?',
+      '솔잎 씨는 숲에선 날쌘데, 배만 타면 얼굴이 하얘져요.',
+    ],
+    bestLines: [
+      '당신이랑 있으면 파도 소리가 더 잔잔하게 들려요.',
+      '배가 완성되면 첫 항해는 당신이랑 가기로 했어요. 약속이에요.',
+    ],
+    treats: {
+      spring: { itemId: 'bait', quantity: 3 },
+      summer: { itemId: 'seaweed', quantity: 2 },
+      autumn: { itemId: 'bait', quantity: 3 },
+      winter: { itemId: 'clam', quantity: 1 },
+    },
   },
   {
     id: 'bori',
@@ -131,6 +189,7 @@ export const RESIDENTS: readonly ResidentDef[] = [
       '갓 수확한 채소로 만든 빵이 제일 맛있어요.',
       '물은 매일 주는 게 제일 중요해요.',
       '오늘도 오븐이 따끈따끈해요.',
+      '밀가루 묻은 손으로 인사해서 미안해요!',
     ],
     seasonLines: {
       spring: '봄엔 딸기 빵이 잘 팔려요.',
@@ -140,6 +199,28 @@ export const RESIDENTS: readonly ResidentDef[] = [
     },
     wetLine: '비 오는 날엔 밭에 물 안 줘도 돼서 좋죠?',
     closeLines: ['당신 몫으로 빵 하나 남겨 뒀어요.', '같이 밭 구경 가도 돼요?'],
+    timeLines: {
+      morning: '새벽에 반죽해 둔 빵이 이제 막 나왔어요!',
+      day: '점심때 장터는 사람이 많아서 신나요.',
+      evening: '저녁엔 남은 빵을 이웃들한테 나눠요.',
+      night: '내일 아침 반죽을 덮어 두고 왔어요. 잘 부풀겠죠?',
+    },
+    windLine: '바람 부는 날엔 밀가루가 날려서 큰일이에요. 하하.',
+    snowLine: '눈 오는 날엔 오븐 앞이 세상에서 제일 따뜻한 곳이에요.',
+    gossip: [
+      '모락 씨랑은 가끔 빵이랑 국을 바꿔 먹어요. 둘 다 이득이죠!',
+      '물결 씨가 새벽에 연못 가는 길에 꼭 빵 냄새를 맡고 가요.',
+    ],
+    bestLines: [
+      '당신이 오는 날엔 빵이 더 잘 부푸는 것 같아요. 진짜예요!',
+      '섬 아침빵 레시피, 당신한테만 알려 줄게요. 비밀이에요.',
+    ],
+    treats: {
+      spring: { itemId: 'spinach_seed', quantity: 2 },
+      summer: { itemId: 'tomato_seed', quantity: 2 },
+      autumn: { itemId: 'carrot_seed', quantity: 2 },
+      winter: { itemId: 'winter_radish_seed', quantity: 2 },
+    },
   },
   {
     id: 'morak',
@@ -167,6 +248,7 @@ export const RESIDENTS: readonly ResidentDef[] = [
       '요리는 재료가 반이에요.',
       '화덕 앞에 서면 마음이 편해져요.',
       '배고프면 아무것도 못 해요. 꼭 챙겨 먹어요!',
+      '맛있다는 한마디면 하루 피곤이 싹 가요.',
     ],
     seasonLines: {
       spring: '봄나물 볶음, 생각만 해도 군침 돌아요.',
@@ -176,6 +258,28 @@ export const RESIDENTS: readonly ResidentDef[] = [
     },
     wetLine: '비 오는 날엔 국물 요리가 잘 나가요.',
     closeLines: ['당신은 우리 식당 단골이에요.', '새 요리 맛보기, 당신한테 제일 먼저!'],
+    timeLines: {
+      morning: '아침엔 장터에서 제일 싱싱한 재료부터 골라요.',
+      day: '점심 장사 끝! 이제 저녁 육수를 올려야죠.',
+      evening: '저녁 광장은 다들 배고픈 얼굴이라 좋아요.',
+      night: '불 끄기 전에 냄비를 다 닦아야 마음이 편해요.',
+    },
+    windLine: '바람이 부니 국물 냄새가 마을 끝까지 날아가겠네요.',
+    snowLine: '눈 오는 날엔 뜨거운 국 한 그릇이 최고의 선물이죠.',
+    gossip: [
+      '솔잎 씨가 가져다주는 약초는 향이 달라요. 숲을 정말 잘 아나 봐요.',
+      '보리 씨 빵을 국에 찍어 먹어 봤어요? 꼭 해 봐요.',
+    ],
+    bestLines: [
+      '당신 이름 붙인 메뉴, 이제 손님들이 제일 많이 시켜요.',
+      '식당 문 닫은 뒤에 둘이서 맛보는 새 요리가 제일 맛있어요.',
+    ],
+    treats: {
+      spring: { itemId: 'seaweed_soup', quantity: 1 },
+      summer: { itemId: 'seaweed_soup', quantity: 1 },
+      autumn: { itemId: 'seaweed_soup', quantity: 1 },
+      winter: { itemId: 'seaweed_soup', quantity: 1 },
+    },
   },
 ];
 
@@ -197,7 +301,7 @@ export const TALK_POINTS = 10;
 export const REQUEST_POINTS = 25;
 export const POINTS_PER_HEART = 100;
 /** 고르기 대화가 열리는 하트 (residentTalk.ts) */
-export const CHAT_HEARTS: readonly number[] = [2, 4];
+export const CHAT_HEARTS: readonly number[] = [1, 2, 3, 4, 5];
 export const RESIDENT_MAX_HEARTS = 5;
 /** 친밀도 점수 최대 (하트 5개) */
 export const RESIDENT_MAX_POINTS = RESIDENT_MAX_HEARTS * POINTS_PER_HEART;
@@ -209,7 +313,7 @@ export interface ResidentBond {
   talkDay: number;
   /** 선물을 받은 하트 수 */
   gifted: number;
-  /** 끝낸 고르기 대화 (하트 2·4, residentTalk.ts). 없으면 아직 */
+  /** 끝낸 고르기 대화 (하트 1~5, residentTalk.ts). 없으면 아직 */
   chats?: number[];
 }
 
@@ -231,19 +335,41 @@ export function giftDue(def: ResidentDef, b: ResidentBond): ResidentGift | null 
   return b.gifted < residentHearts(b.points) ? (def.gifts[b.gifted] ?? null) : null;
 }
 
-/** 오늘 할 말 (날짜·친밀도로 정해짐: 같은 날 다시 걸면 같은 말) */
+/**
+ * 오늘 할 말 (날짜·친밀도·날씨·시간대로 정해짐: 같은 날 같은 시간대에 다시 걸면 같은 말).
+ * hour(게임 시각)를 주면 시간대 말도 섞임. 비·눈·바람 말은 두 번 넣어 그날 더 자주
+ */
 export function residentLine(
   def: ResidentDef,
   b: ResidentBond | undefined,
   day: number,
   season: Season,
   weather: Weather,
+  hour?: number,
 ): string {
-  const pool = [...def.lines, def.seasonLines[season]];
-  if (weather === 'rain') pool.push(def.wetLine, def.wetLine);
-  if (residentHearts(b?.points ?? 0) >= 3) pool.push(...def.closeLines);
+  const pool = [...def.lines, def.seasonLines[season], ...def.gossip];
+  if (hour !== undefined) pool.push(def.timeLines[residentPeriod(hour)]);
+  const wet = { rain: def.wetLine, snow: def.snowLine, wind: def.windLine, sunny: null }[weather];
+  if (wet) pool.push(wet, wet);
+  const hearts = residentHearts(b?.points ?? 0);
+  if (hearts >= 3) pool.push(...def.closeLines);
+  if (hearts >= RESIDENT_MAX_HEARTS) pool.push(...def.bestLines);
   const i = Math.abs((day * 31 + def.id.length) % pool.length);
   return pool[i]!;
+}
+
+/** 작은 선물: 하트 3 이상, 그날 처음 말을 걸 때, 주민마다 4일에 한 번 (주민끼리 날이 엇갈림) */
+export const TREAT_HEARTS = 3;
+export const TREAT_EVERY_DAYS = 4;
+export function treatDue(
+  def: ResidentDef,
+  b: ResidentBond | undefined,
+  day: number,
+  season: Season,
+): ResidentGift | null {
+  if (residentHearts(b?.points ?? 0) < TREAT_HEARTS) return null;
+  const offset = RESIDENTS.findIndex((r) => r.id === def.id);
+  return (day + offset) % TREAT_EVERY_DAYS === 0 ? def.treats[season] : null;
 }
 
 /** DB 값 → 사이 (모르는 주민·이상한 값은 버림) */
