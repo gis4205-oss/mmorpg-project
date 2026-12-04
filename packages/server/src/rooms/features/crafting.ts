@@ -152,14 +152,14 @@ export function handleFishResult(room: RoomCore, client: Client, msg: unknown) {
   sim.eco.inventory = added.inventory;
   gainXp(room, sim, 'fishing', FISH_XP[fish.grade!], false);
   const lucky = grantLuck(room, sim, 'normal', 'fishing');
-  void queueEconomySave(room, sim, []);
-  sendUpdate(room, sim, { slots: [...added.changed, ...lucky] });
-  // 크기: 기록만 (판매가는 그대로). 그 물고기의 가장 큰 기록을 넘으면 "새 기록!"
+  // 크기: 기록만 (판매가는 그대로). 그 물고기의 가장 큰 기록을 넘으면 "새 기록!".
+  // 저장 큐에 넣기 전에 기록 → 물고기·XP·크기 기록이 같은 저장본에 들어감
   const size = fishSize(fish.id, room.ctx.rand());
   const c = (sim.eco.collection ??= emptyCollection());
   const first = !c.sizes?.[fish.id];
   const record = recordSize(c, fish.id, size) && !first;
-  sim.ecoDirty = true;
+  void queueEconomySave(room, sim, []);
+  sendUpdate(room, sim, { slots: [...added.changed, ...lucky] });
   client.send(MESSAGE.fishEnd, {
     caught: true,
     itemId: fish.id,

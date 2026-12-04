@@ -103,7 +103,8 @@ export function createUi(scene: WorldScene) {
   scene.wardrobePanel = new WardrobePanel((outfit) =>
     scene.room?.send(MESSAGE.outfitWear, { outfit } satisfies OutfitWearMessage),
   );
-  scene.collection = new CollectionPanel(() => scene.gameTime().day);
+  // 게임 날짜는 월드 시작부터 센 날(absoluteDay) — 생일·먹이 준 날이 서버와 같은 기준
+  scene.collection = new CollectionPanel(() => scene.gameTime().absoluteDay);
   scene.fishingUi = new FishingUI();
   scene.fishingFx = new FishingFx(scene);
   scene.craft = new CraftPanel(

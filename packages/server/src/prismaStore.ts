@@ -414,6 +414,8 @@ export class PrismaStore implements Store {
                       talkDay: v.talkDay,
                       gifted: v.gifted,
                       ...(v.chats?.length ? { chats: v.chats } : {}),
+                      // 생일 선물 날짜: 빠지면 다시 읽을 때 같은 생일에 또 받을 수 있음
+                      ...(v.bday !== undefined ? { bday: v.bday } : {}),
                     },
                   ]),
                 ),

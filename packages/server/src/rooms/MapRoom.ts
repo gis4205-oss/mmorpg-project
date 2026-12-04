@@ -760,6 +760,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           client.leave(CLOSE_CODE.duplicateLogin);
         },
       });
+      // 기다리는 동안 더 새 접속이 들어와 이 접속이 밀려났으면 여기서 멈춤 (낡은 경제를 읽지 않게)
+      if (!ctx.sessions.isActive(claims.sub, client.sessionId))
+        throw new ServerError(409, '다른 곳에서 다시 접속했어요.');
       // 이전 접속이 방금 저장한 최신 값을 쓰도록 다시 읽음
       const fresh = (await ctx.store.findCharacterByAccount(claims.sub)) ?? character;
       await this.farmReady;

@@ -142,7 +142,8 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn,
   const day = requestDay(Date.now());
   const bonds = (sim.eco.residents ??= {});
   // 생일: 좋아하는 것을 들고 말을 걸면 생일 선물 (생일마다 한 번, 친밀도 +60)
-  const gameDay = room.state.day;
+  // 상태의 날짜는 1초마다 따라가서 06시 직후 잠깐 어제일 수 있음 → 시계로 바로 판정
+  const gameDay = room.worldClock.today();
   const held = isSlotIndex(slot) ? sim.eco.inventory[slot] : null;
   if (birthdayGiftOk(def, bonds[def.id], gameDay, held?.itemId)) {
     const name = itemById(held!.itemId)?.name ?? held!.itemId;

@@ -326,10 +326,15 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
         farmLevel: 2,
         decor: [],
         bag: emptyBag(),
+        // 주민 생일 선물 날짜·물고기 크기 기록도 다시 읽혀야 함 (빠지면 생일 선물을 또 받음)
+        residents: { solip: { points: 60, talkDay: 9, gifted: 0, bday: 9 } },
+        collection: { found: { crucian: 1 }, rewarded: 0, filled: true, sizes: { crucian: 23.4 } },
       },
       [],
     );
     const after = await store.loadEconomy(ch.id);
+    expect(after.residents?.solip?.bday).toBe(9);
+    expect(after.collection?.sizes).toEqual({ crucian: 23.4 });
     expect(after.skills).toEqual({ farming: 120, foraging: 30, fishing: 0, cooking: 5 });
     expect(after.gathered).toEqual({ 'forest:g1': 7, 'hill:g3': 7 });
     expect(after.farmLevel).toBe(2);
