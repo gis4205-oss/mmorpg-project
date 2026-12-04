@@ -256,6 +256,12 @@ export class HudMinimap {
     this.oy = y + border;
   }
 
+  /** 작은 지도가 화면 아래 반쪽(휴대폰 세로: 조이스틱 위)에 떠 있으면 그 위 끝 y, 아니면 null — 알림이 피해 가게 */
+  lowTop(screenHeight: number): number | null {
+    if (!this.img.visible || minimapPrefs.mode !== 'corner') return null;
+    return this.img.y > screenHeight / 2 ? this.img.y : null;
+  }
+
   /** 월드 px → 지도 위 화면 px */
   private at(px: number, py: number): [number, number] {
     const k = this.t / TILE_SIZE;

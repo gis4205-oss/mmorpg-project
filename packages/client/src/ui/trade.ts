@@ -87,7 +87,7 @@ export interface TradeActions {
 
 export class TradePanel {
   mode: TradeMode | null = null;
-  private root: HTMLElement;
+  readonly root: HTMLElement;
   private season: Season = 'spring';
   /** 떠돌이 상인 목록용 (이번 주 한정 꾸미기) */
   private time: GameTime | null = null;

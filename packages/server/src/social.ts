@@ -58,6 +58,8 @@ export class SocialHub {
         if (this.blockLoads.get(characterId) !== token) return;
         const t = setTimeout(() => {
           this.retries.delete(t);
+          // 그사이 나갔다 다시 들어와 새로 읽기 시작했으면 그쪽에 맡김
+          if (this.blockLoads.get(characterId) !== token) return;
           if (this.byCharacter.has(characterId) && !this.blockSets.has(characterId))
             this.loadBlocks(characterId);
           else this.blockLoads.delete(characterId);

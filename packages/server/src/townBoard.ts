@@ -43,6 +43,8 @@ export class TownBoard {
   /** 의뢰 id → 캐릭터 id → { 이름, 목표별 기여 } */
   private players = new Map<string, Map<string, { name: string; goals: number[] }>>();
   private completed = new Set<string>();
+  /** 운영자가 바로 달성시키고 저장을 기다리는 의뢰 */
+  private forcing = new Set<string>();
   private unlockListeners = new Set<(unlock: string) => void>();
   private readonly store: Store;
   private readonly social: SocialHub;
@@ -75,7 +77,11 @@ export class TownBoard {
       () => {
         if (this.loaded) return;
         this.load()
-          .then(() => this.broadcast())
+          .then(() => {
+            // 그사이 열린 맵 룸은 해금이 꺼진 채로 만들어졌으니 지금 켬 (장터 카운터·꽃밭 기력)
+            for (const unlock of this.unlocks()) for (const fn of this.unlockListeners) fn(unlock);
+            this.broadcast();
+          })
           .catch((err: unknown) => {
             console.error(`[town] 마을 의뢰 다시 불러오기 실패 (${attempt})`, err);
             this.retryLoad(attempt + 1);
@@ -159,7 +165,8 @@ export class TownBoard {
     itemId: string,
     quantity: number,
   ): ContributeResult {
-    if (!this.loaded)
+    // 운영자 바로 달성을 저장하는 중에는 다음 의뢰를 받지 않음 (저장이 실패해 앞 의뢰로 돌아가면 엉뚱한 의뢰에 기여가 남음)
+    if (!this.loaded || this.forcing.size)
       return { ok: false, reason: '게시판을 준비하는 중이에요. 잠시 뒤에 다시 해 주세요.' };
     const project = this.active();
     if (!project)
@@ -187,11 +194,14 @@ export class TownBoard {
       return { ok: false, reason: `"${def.name}"${josa(def.name, '은')} 이미 달성했어요.` };
     // 기다리기 전에 먼저 달성으로 (저장하는 사이 마지막 기여가 들어와 감사 편지가 두 번 가지 않게)
     this.completed.add(id);
+    this.forcing.add(id);
     try {
       await this.store.completeTownProject(id, this.thanksMails(def));
     } catch (err) {
       this.completed.delete(id);
       throw err;
+    } finally {
+      this.forcing.delete(id);
     }
     this.announce(def);
     this.broadcast();

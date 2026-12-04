@@ -35,7 +35,7 @@ const optionText = (r: Recipe) =>
     .join(' 또는 ');
 
 export class CraftPanel {
-  private root: HTMLElement;
+  readonly root: HTMLElement;
   station: Station | null = null;
   /** 화로에 들어 있는 것 (서버가 smelting 메시지로 알려 줌) */
   private smelting: SmeltJob[] = [];

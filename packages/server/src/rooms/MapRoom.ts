@@ -805,10 +805,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       await ctx.sessions.claim(claims.sub, {
         sessionId: client.sessionId,
         save: async () => {
+          // 기다리기 전에 잡아 둠: 그사이 옛 창이 닫혀 onLeave가 목록에서 지워도 남은 것을 저장하게
+          const old = this.sims.get(client.sessionId);
           await this.savePlayers([client.sessionId], { force: true });
           // 앞선 저장이 실패해 다시 실을 것(가방·상자·기여)이 남았으면 끊기 전에 다시 저장
           // (안 그러면 새 접속이 DB의 옛 가방과 방에 남은 새 상자를 함께 읽어 물건이 복제·소실됨)
-          const old = this.sims.get(client.sessionId);
           if (old) await this.flushLeftovers(old);
         },
         kick: () => {
@@ -966,7 +967,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         await sim.saveChain;
         // 기다리는 동안 앞선 저장(축제·마을 의뢰 기여 등)이 실패해 다시 실을 것이 남았으면 한 번 더
         // (안 그러면 가방에서 빠진 물건의 기여가 접속과 함께 사라짐)
-        if (ctx.sessions.isActive(sim.accountId, client.sessionId)) await this.flushLeftovers(sim);
+        // 접속 인계 중이어도(새 접속이 아직 읽기 전) 남은 것은 저장. 인계가 끝나 밀려난 접속(dead)은 저장하지 않음
+        await this.flushLeftovers(sim);
         ctx.sessions.release(sim.accountId, client.sessionId);
       }
       this.state.players.delete(client.sessionId);
@@ -1777,8 +1779,18 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         });
       }
       if (updates.length === 0) return;
+      // 이 저장이 끝나기 전에 들어온 경제 저장(먹기 등)은 뒤에 줄 세움: DB에서 위치 저장이 잠깐 기다리는 사이
+      // 먹기 저장이 먼저 확정되면, 늦게 끝난 위치 저장이 새 기력·아침 기록을 옛 값으로 덮음
+      const saved = ctx.store.savePositions(updates);
+      const settled = saved.then(
+        () => {},
+        () => {},
+      );
+      for (const u of updates)
+        for (const sim of this.sims.values())
+          if (sim.characterId === u.characterId) sim.saveChain = sim.saveChain.then(() => settled);
       try {
-        await ctx.store.savePositions(updates);
+        await saved;
       } catch (err) {
         console.error(`[save] ${mapId}: ${updates.length}명 저장 실패`, err);
       }

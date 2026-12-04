@@ -71,7 +71,7 @@ import {
   type ItemDef,
 } from '@mmo/shared';
 import { ensureOutfit, idle, lookCode, walkKey } from '../art/outfitSprites.ts';
-import { joinMap, type MapConnection, type NetStatus } from '../network.ts';
+import { joinMap, muteRoom, type MapConnection, type NetStatus } from '../network.ts';
 import { showIslandTipOnce } from '../ui/islandTip.ts';
 import { logout } from '../ui/auth.ts';
 import { FarmView } from '../world/farmView.ts';
@@ -99,7 +99,7 @@ import type { FestView, StarlightView } from '../world/festView.ts';
 import { WinterView } from '../world/winterView.ts';
 import { SpawnView } from '../world/spawnView.ts';
 import type { LightSource } from '../world/ambience.ts';
-import { panelOpen, setEscFallback, typingInField, worldInputBlocked } from '../ui/panelStack.ts';
+import { setEscFallback, topPanel, typingInField, worldInputBlocked } from '../ui/panelStack.ts';
 import { ResidentChatPanel } from '../ui/residentChat.ts';
 import {
   WORLD_FONT,
@@ -594,7 +594,7 @@ export class WorldScene extends Phaser.Scene {
       if (this.room) {
         this.social.detach(this.room);
         // 떠나는 룸의 메시지·상태 받기를 모두 끊음 (leave가 끝나기 전에 온 것이 새 맵에 적용되지 않게)
-        this.room.removeAllListeners();
+        muteRoom(this.room);
         void this.room.leave();
       }
       this.room = null;
@@ -840,7 +840,16 @@ export class WorldScene extends Phaser.Scene {
   /** 말 걸기 키(E·패드 X·터치 E): E로 연 창은 닫고, 다른 창(가방·설정 …)이 열려 있으면 아무것도 안 함 */
   talk() {
     if (typingInField()) return;
-    if (panelOpen() && !this.spotPanelOpen()) return;
+    const top = topPanel();
+    // 맨 위 창이 E로 연 창(상점·게시판·작업대·상자·우편함·방명록)일 때만 E로 닫음 — 설정·가방이 위에 있으면 그대로
+    if (top && !this.spotPanelOpen()) return;
+    if (
+      top &&
+      ![this.trade, this.board, this.craft, this.chest, this.mail, this.guestbook].some(
+        (p) => p?.root === top,
+      )
+    )
+      return;
     this.interact();
   }
 

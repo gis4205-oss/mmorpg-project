@@ -204,6 +204,8 @@ export function rumble(strong: number, weak: number, ms: number) {
 
 const NONE: PadMove = { up: false, down: false, left: false, right: false };
 let prev = new Set<number>();
+/** 글 칸에서 누른 채 나온 버튼 (뗄 때까지 행동으로 보내지 않음) */
+let muted = new Set<number>();
 let announced = false;
 
 /** 매 프레임 (WorldScene.update): 버튼을 행동으로 보내고 걷는 방향을 돌려줌 */
@@ -222,14 +224,17 @@ export function pollGamepad(hooks: PadHooks): PadMove {
   }
   // 글을 쓰는 중이면 패드는 쉼 — 단 B는 글 칸에서 나옴 (패드만으로도 빠져나올 수 있게)
   const active = document.activeElement as HTMLElement | null;
-  const typing = !!active?.closest?.('input, textarea, select, [contenteditable]');
+  // 체크박스·라디오·단추는 글 칸이 아님 (패드로 골라 A로 누를 수 있게)
+  const typing = isTextField(active);
   const now = new Set<number>();
   for (let i = 0; i < pad.buttons.length; i++) if (pressedBtn(pad, i)) now.add(i);
+  for (const b of muted) if (!now.has(b)) muted.delete(b);
   if (typing) {
     if (now.has(BTN.B) && !prev.has(BTN.B)) active?.blur();
     for (const [, a] of ACTION_BUTTONS) keyBinds.pad(a, false);
-    // 누르고 있던 버튼이 글 칸을 나온 뒤 새로 누른 것으로 셈되지 않게 지금 상태를 기억
+    // 글 칸에서 누르고 있던 버튼은 나온 뒤 한 번 뗄 때까지 쉼 (새로 누른 것으로 셈되지 않게)
     prev = now;
+    muted = new Set(now);
     lastPad = pad;
     return NONE;
   }
@@ -259,7 +264,7 @@ export function pollGamepad(hooks: PadHooks): PadMove {
   }
   setFocus(null);
   held = null;
-  for (const [b, a] of ACTION_BUTTONS) keyBinds.pad(a, now.has(b));
+  for (const [b, a] of ACTION_BUTTONS) keyBinds.pad(a, now.has(b) && !muted.has(b));
   if (edge(BTN.B)) pressEscape();
   if (edge(BTN.Y)) hooks.bag();
   if (edge(BTN.LB)) hooks.slot(-1);

@@ -221,9 +221,12 @@ export class SocialUI {
     }
     document.body.append(menu);
     // 화면 밖·노치(안전 영역)로 나가지 않게
-    const pos = fitInSafeArea(x, y, menu.offsetWidth, menu.offsetHeight);
-    menu.style.left = `${pos.left}px`;
-    menu.style.top = `${pos.top}px`;
+    // 글자 크게(CSS zoom 1.15)면 보이는 크기와 left·top이 함께 커짐 → 보이는 크기로 자리를 잡고 배율로 나눔
+    const z = Number(getComputedStyle(menu).zoom) || 1;
+    const box = menu.getBoundingClientRect();
+    const pos = fitInSafeArea(x, y, box.width, box.height);
+    menu.style.left = `${pos.left / z}px`;
+    menu.style.top = `${pos.top / z}px`;
     this.menu = menu;
     // 다른 창과 같은 순서로 Esc·패드 B (Esc 한 번에 메뉴와 아래 창이 함께 닫히던 것)
     this.offMenu = registerPanel(menu, () => this.closeMenu());

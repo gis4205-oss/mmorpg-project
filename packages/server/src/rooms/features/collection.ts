@@ -115,6 +115,14 @@ export function queueEconomySave(
   const farm = takeFarm(room, sim);
   const contributions = sim.pendingContributions;
   sim.pendingContributions = [];
+  // 앞서 실패한 기력·아침 기록은 이번 저장에 다시 (먹은 음식만 빠지고 기력은 옛 값으로 남지 않게)
+  const player = sim.vitalsDirty ? room.state.players.get(sim.client.sessionId) : undefined;
+  const vitals =
+    extra.vitals ??
+    (player
+      ? { energy: player.energy, energyDay: sim.energyDay, breakfastDay: sim.breakfastDay }
+      : undefined);
+  if (vitals) sim.vitalsDirty = false;
   sim.ecoDirty = false;
   sim.decorDirty = false;
   sim.saveChain = sim.saveChain
@@ -122,11 +130,12 @@ export function queueEconomySave(
       room.ctx.store.saveEconomy(sim.characterId, snapshot, logs, withDecor, {
         farm,
         contributions: contributions.length ? contributions : undefined,
-        ...extra,
+        ...(vitals ? { vitals } : {}),
       }),
     )
     .catch((err: unknown) => {
       sim.ecoDirty = true;
+      if (vitals) sim.vitalsDirty = true;
       if (withDecor) sim.decorDirty = true;
       if (farm) room.farmDirty = true;
       sim.pendingContributions = [...contributions, ...sim.pendingContributions];

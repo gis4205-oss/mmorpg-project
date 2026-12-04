@@ -592,6 +592,8 @@ export class PrismaStore implements Store {
   ) {
     // 도장·이번 주 방문·도장 보상 편지를 한 트랜잭션으로 (도장만 남고 보상이 빠지면 다시는 못 받으니까)
     return this.db.$transaction(async (tx) => {
+      // 같은 사람의 도장 트랜잭션은 차례로 (둘이 겹치면 서로의 새 도장을 못 보고 세어서 이정표 보상이 두 번 가거나 빠짐)
+      await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${visitorId} FOR UPDATE`;
       const created = await tx.islandStamp.createMany({
         data: [{ visitorId, ownerId }],
         skipDuplicates: true,

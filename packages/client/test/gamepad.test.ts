@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PAD_KEYS, STICK_DEADZONE, nearestInDirection, stickMove } from '../src/ui/gamepad.ts';
 import { padKeyParts } from '../src/ui/keyGuide.ts';
 
@@ -50,3 +50,50 @@ describe('키 안내 패드 버튼 그림', () => {
     );
   });
 });
+
+describe('게임패드: 글 칸에서 나올 때', () => {
+  it('채팅에서 A를 누른 채 B로 나오면, A를 한 번 뗄 때까지 사용하지 않음', async () => {
+    const { pollGamepad } = await import('../src/ui/gamepad.ts');
+    const { keyBinds } = await import('../src/ui/keyBinds.ts');
+    const field = {
+      matches: () => true,
+      closest: () => field,
+      blur: () => (doc.activeElement = null),
+    };
+    const doc: { activeElement: unknown } = { activeElement: field };
+    const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }));
+    const pad = { connected: true, buttons, axes: [0, 0] };
+    vi.stubGlobal('document', doc);
+    vi.stubGlobal('navigator', { getGamepads: () => [pad] });
+    let uses = 0;
+    const off = keyBinds.onPress('use', () => uses++);
+    const hooks = { bag: () => {}, slot: () => {} };
+    try {
+      const press = (i: number, on: boolean) => {
+        buttons[i] = { pressed: on, value: on ? 1 : 0 };
+      };
+      press(0, true); // A (채팅 중)
+      pollGamepad(hooks);
+      press(1, true); // B → 글 칸에서 나옴
+      pollGamepad(hooks);
+      expect(doc.activeElement).toBe(null);
+      press(1, false);
+      pollGamepad(hooks); // A는 아직 누르고 있음
+      pollGamepad(hooks);
+      expect(uses).toBe(0);
+      press(0, false);
+      pollGamepad(hooks);
+      press(0, true);
+      pollGamepad(hooks);
+      expect(uses).toBe(1);
+    } finally {
+      off();
+      press0Reset(buttons);
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+function press0Reset(buttons: { pressed: boolean; value: number }[]) {
+  for (let i = 0; i < buttons.length; i++) buttons[i] = { pressed: false, value: 0 };
+}

@@ -153,7 +153,7 @@ export function talkTarget(
   | null {
   const me = scene.myTile();
   const front = scene.facingTile();
-  const res = scene.spawnView.target(me.x, me.y, 'resident');
+  const res = scene.spawnView.target(me.x, me.y, 'resident', front);
   const spot = scene.nearSpot();
   if (!res) return spot ? { kind: 'spot', spot } : null;
   const resident = { kind: 'resident' as const, id: res.id, name: res.name, x: res.x, y: res.y };

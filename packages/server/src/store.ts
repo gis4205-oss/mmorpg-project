@@ -982,12 +982,21 @@ export class MemoryStore implements Store {
     week: string,
     mails?: (stamps: number) => MailNew[],
   ) {
+    // PrismaStore처럼 하나의 트랜잭션: 편지가 실패하면 도장·방문도 지움
     const key = `${visitorId}>${ownerId}`;
+    const visit = `${week}|${ownerId}|${visitorId}`;
     const first = !this.stamps.has(key);
+    const newVisit = !this.weekVisits.has(visit);
     this.stamps.add(key);
-    this.weekVisits.add(`${week}|${ownerId}|${visitorId}`);
+    this.weekVisits.add(visit);
     const stamps = await this.countStamps(visitorId);
-    if (first) for (const m of mails?.(stamps) ?? []) await this.sendSystemMail(m);
+    try {
+      if (first) for (const m of mails?.(stamps) ?? []) await this.sendSystemMail(m);
+    } catch (err) {
+      if (first) this.stamps.delete(key);
+      if (newVisit) this.weekVisits.delete(visit);
+      throw err;
+    }
     return { first, stamps };
   }
 
@@ -1022,7 +1031,13 @@ export class MemoryStore implements Store {
   async saveWeeklyIsland(week: string, ownerId: string | null, visitors: number, prize?: MailNew) {
     if (this.weekly.has(week)) return false;
     this.weekly.set(week, { ownerId, visitors });
-    if (prize) await this.sendSystemMail(prize);
+    // 상금 편지가 실패하면 정산 기록도 지움 (PrismaStore 트랜잭션과 같게)
+    try {
+      if (prize) await this.sendSystemMail(prize);
+    } catch (err) {
+      this.weekly.delete(week);
+      throw err;
+    }
     return true;
   }
 

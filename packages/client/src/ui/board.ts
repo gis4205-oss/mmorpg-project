@@ -31,7 +31,7 @@ import './board.css';
 import { registerPanel } from './panelStack.ts';
 
 export class BoardPanel {
-  private root: HTMLElement;
+  readonly root: HTMLElement;
   private data: ProjectsMessage | null = null;
   private requests: RequestsMessage | null = null;
   private festival: FestivalMessage | null = null;

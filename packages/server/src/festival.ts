@@ -94,13 +94,16 @@ export class FestivalBoard {
   /** 새 축제 (진행 중이거나 예정된 축제가 있으면 거절) */
   async create(f: Omit<Festival, 'id'>): Promise<Festival> {
     if (!this.loaded) throw new Error('저장된 축제를 불러오지 못했어요');
-    const cur = this.festival;
-    if (cur && !cur.settled && festivalEnd(cur) > this.now())
-      throw new FestivalError('이미 진행 중이거나 예정된 축제가 있어요. 먼저 끝내 주세요.');
-    const next: Festival = { ...f, id: randomUUID().slice(0, 8) };
-    await this.save(next, []);
-    this.festival = next;
-    this.entries = [];
+    const next = await this.serial(async () => {
+      const cur = this.festival;
+      if (cur && !cur.settled && festivalEnd(cur) > this.now())
+        throw new FestivalError('이미 진행 중이거나 예정된 축제가 있어요. 먼저 끝내 주세요.');
+      const made: Festival = { ...f, id: randomUUID().slice(0, 8) };
+      await this.save(made, []);
+      this.festival = made;
+      this.entries = [];
+      return made;
+    });
     await this.check();
     return next;
   }
@@ -108,13 +111,16 @@ export class FestivalBoard {
   /** 일찍 끝냄 → 바로 정산 */
   async end(): Promise<Festival | null> {
     if (!this.loaded) throw new Error('저장된 축제를 불러오지 못했어요');
-    const cur = this.festival;
-    const now = this.now();
-    if (!cur || cur.settled || festivalEnd(cur) <= now) return null;
-    const ended = { ...cur, endedAt: now };
-    await this.save(ended, this.entries);
-    this.festival = ended;
-    await this.check();
+    const ended = await this.serial(async () => {
+      const cur = this.festival;
+      const now = this.now();
+      if (!cur || cur.settled || festivalEnd(cur) <= now) return null;
+      const next = { ...cur, endedAt: now };
+      await this.save(next, this.entries);
+      this.festival = next;
+      return next;
+    });
+    if (ended) await this.check();
     return ended;
   }
 
@@ -126,16 +132,22 @@ export class FestivalBoard {
     e: Omit<FestivalEntry, 'at'>,
   ): Promise<{ ok: true; rank: number } | { ok: false; reason: string }> {
     // 출품은 하나씩 차례로: 동시에 낸 두 사람이 같은 옛 목록에 자기 것만 붙여 저장하면 앞 출품이 사라짐
-    const run = this.entering.then(() => this.enterNow(e));
-    this.entering = run.then(
+    return this.serial(() => this.enterNow(e));
+  }
+
+  /**
+   * 출품·개최·일찍 끝내기·정산은 한 줄로: 저장 중인 출품이 정산 뒤에 끝나 "정산 안 됨" 상태로 덮거나,
+   * 정산이 그 출품을 빼고 상금을 보내지 않게
+   */
+  private queue: Promise<void> = Promise.resolve();
+  private serial<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(fn);
+    this.queue = run.then(
       () => {},
       () => {},
     );
     return run;
   }
-
-  /** 출품 차례 (enter가 줄 세움) */
-  private entering: Promise<void> = Promise.resolve();
 
   private async enterNow(
     e: Omit<FestivalEntry, 'at'>,
@@ -178,7 +190,11 @@ export class FestivalBoard {
       this.social.broadcast(MESSAGE.festival, this.message());
     }
     if (f && !f.settled && festivalEnd(f) <= now) {
-      this.settling ??= this.settle(f)
+      this.settling ??= this.serial(async () => {
+        // 줄을 기다린 뒤의 축제·출품으로 (그사이 끝난 출품도 넣고, 이미 정산했으면 그만)
+        const cur = this.festival;
+        if (cur && !cur.settled && festivalEnd(cur) <= this.now()) await this.settle(cur);
+      })
         .catch((err: unknown) => console.error('[festival] 정산 실패 (다음 확인 때 다시)', err))
         .finally(() => (this.settling = null));
       await this.settling;

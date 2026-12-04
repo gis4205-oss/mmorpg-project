@@ -33,7 +33,7 @@ export interface MailActions {
 type Tab = 'inbox' | 'write';
 
 export class MailPanel {
-  private root: HTMLElement;
+  readonly root: HTMLElement;
   open = false;
   private tab: Tab = 'inbox';
   private letters: MailInfo[] | null = null;

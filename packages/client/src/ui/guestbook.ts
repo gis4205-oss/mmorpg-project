@@ -15,7 +15,7 @@ export interface GuestbookActions {
 }
 
 export class GuestbookPanel {
-  private root: HTMLElement;
+  readonly root: HTMLElement;
   open = false;
   private book: GuestbookMessage | null = null;
   /** 쓰던 한마디 (창을 닫았다 열어도 남음) */

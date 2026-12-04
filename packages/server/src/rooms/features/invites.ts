@@ -201,6 +201,8 @@ export async function handleVisitorKick(room: RoomCore, client: Client, msg: unk
   if (!guest || guest.accountId === room.owner)
     return notice(room, client, '그 사람은 여기 없어요.', 'error');
   room.ctx.visits.kick(guest.accountId, room.owner);
+  // 지금부터 이 접속의 마지막 위치는 마을 시작 자리로 저장 (마을로 가기 전에 창을 닫아도 다시 섬에서 시작하지 않게)
+  guest.evicted = true;
   try {
     await room.ctx.store.deleteInvitation(sim.characterId, guest.characterId);
   } catch (err) {
@@ -217,7 +219,6 @@ export async function handleVisitorKick(room: RoomCore, client: Client, msg: unk
   // 손님 화면이 마을로 옮겨 가지 못했으면(오래된 화면 등) 조금 뒤 서버가 연결을 끊음
   room.clock.setTimeout(() => {
     if (room.sims.get(target) !== guest || guest.dead) return;
-    guest.evicted = true;
     guest.client.leave(CLOSE_CODE.visitorKicked);
   }, KICK_GRACE.ms);
 }

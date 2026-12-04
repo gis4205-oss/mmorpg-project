@@ -16,7 +16,7 @@ import './board.css';
 import { registerPanel } from './panelStack.ts';
 
 export class ChestPanel {
-  private root: HTMLElement;
+  readonly root: HTMLElement;
   /** 열려 있는 상자 칸 (없으면 닫힘) */
   at: { x: number; y: number } | null = null;
   private items: (Slot | null)[] = Array.from({ length: CHEST_SIZE }, () => null);

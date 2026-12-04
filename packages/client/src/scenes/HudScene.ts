@@ -402,8 +402,10 @@ export class HudScene extends Phaser.Scene {
     const portrait = touch && height > 520;
     // 휴대폰은 아래쪽에 툴바·채팅·조작 버튼이 있어서 화면 가운데쯤에, 채팅창보다 위
     // PC: 아래 채팅 칸 바로 위 (좁은 창에서는 채팅·툴바가 높아서 130px 위로는 가려짐)
+    // 휴대폰 세로에서 작은 지도가 조이스틱 위에 있으면 그 위까지 (넓은 알림이 지도를 가리던 것)
+    const mapTop = portrait ? this.minimap.lowTop(height) : null;
     const bottom = touch
-      ? Math.min(Math.round(height * 0.45), chatTop)
+      ? Math.min(Math.round(height * 0.45), chatTop, mapTop === null ? height : mapTop - 8)
       : Math.min(height - 130 - this.safe.bottom, chatTop);
     for (const t of this.toasts) t.setFontSize(size).setWordWrapWidth(this.toastWidth(), true);
     const { ys, keep } = stackToasts(
@@ -414,7 +416,11 @@ export class HudScene extends Phaser.Scene {
         // (위로 쌓인 알림의 오른쪽 끝이 단추에 가려 잘리던 것). 가로: 위쪽 단추 줄 아래
         minTop: Math.round((portrait ? 240 : touch ? 44 : 8) + this.safe.top),
         // 휴대폰 세로: 조작 버튼(아래 약 410px) 위까지
-        maxBottom: portrait ? Math.max(bottom, height - 414 - this.safe.bottom) : height - 8,
+        maxBottom: portrait
+          ? mapTop === null
+            ? Math.max(bottom, height - 414 - this.safe.bottom)
+            : bottom
+          : height - 8,
         gap: 2 * this.zoom,
       },
     );

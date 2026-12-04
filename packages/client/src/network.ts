@@ -45,10 +45,19 @@ export async function joinMap(
     return { room, welcome };
   } catch (err) {
     // welcome이 오지 않으면 들어간 룸도 나감 (화면은 오프라인인데 연결이 남아 있던 것)
-    room.removeAllListeners();
+    muteRoom(room);
     void room.leave();
     throw err;
   }
+}
+
+/**
+ * 떠나는 룸의 받기를 모두 끊음 (leave가 끝나기 전에 온 메시지·상태가 새 맵에 적용되지 않게).
+ * removeAllListeners는 SDK가 만들 때 건 정리(상태 해석기 풀기)까지 지워서 다시 걸어 둠
+ */
+export function muteRoom(room: Room) {
+  room.removeAllListeners();
+  room.onLeave(() => (room as unknown as { destroy(): void }).destroy());
 }
 
 /** hello를 보내고 welcome을 기다림. 시간 초과·연결 끊김이면 실패, 어느 쪽이든 임시 받기는 풂 */

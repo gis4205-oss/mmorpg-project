@@ -48,11 +48,11 @@ export async function handleIslandMove(room: RoomCore, client: Client, msg: unkn
     // 골드·기록·섬 바꾸기·밭 비우기를 한 트랜잭션으로 (하나만 실패해서 돈만 빠지거나 옛 밭이 남지 않게)
     const ok = await saveIslandMove(room, sim, m.seed);
     if (!ok) return notice(room, client, '이사하지 못했어요. 잠시 뒤에 다시 해 주세요.', 'error');
+    // 저장이 됐으면 접속이 바뀌었어도 열린 옛 농장 룸은 닫고(옛 밭을 다시 저장하지 않게) 공개 목록도 새 섬으로
+    farms.setIsland(sim.accountId, m.seed);
+    room.ctx.openIslands.update(sim.accountId, { island: m.seed });
     if (!isLive(room.ctx, sim, client.sessionId)) return;
     sendUpdate(room, sim, { gold: true });
-    farms.setIsland(sim.accountId, m.seed);
-    // 오늘 공개 중이면 섬 구경 목록의 섬도 새 섬으로
-    room.ctx.openIslands.update(sim.accountId, { island: m.seed });
     client.send(MESSAGE.islandMoved, { island: m.seed });
     notice(
       room,

@@ -188,6 +188,8 @@ export async function handleMailSend(room: RoomCore, client: Client, msg: unknow
       notice(room, client, '편지를 보내지 못했어요. 잠시 뒤에 다시 해 주세요.', 'error');
     },
   );
+  // 저장이 끝날 때까지 이 사람의 다른 요청은 뒤로 (실패하면 첨부한 물건을 돌려줄 칸이 남아 있게)
+  holdFor(sim, sim.saveChain);
   void saved.then(
     async () => {
       notice(room, client, `${recipient.name}님에게 편지를 보냈어요. (-${cost}G)`, 'social');
@@ -218,6 +220,14 @@ export async function handleMailClaim(room: RoomCore, client: Client, msg: unkno
   const id = m.id!;
   if (room.seen(sim, m.req) || !atMailbox(room, client) || room.ctx.mailClaims.has(id)) return;
   room.ctx.mailClaims.add(id);
+  // 편지를 읽는 것부터 저장이 확정될 때까지 이 사람의 다른 요청(다른 편지 받기 포함)은 뒤로 미룸 (sim.hold):
+  // 받은 골드·물건을 확정 전에 써 버리거나 다른 저장에 실어 보내면, 실패했을 때 온전히 되돌릴 수 없음
+  const run = claimNow(room, client, sim, id).finally(() => room.ctx.mailClaims.delete(id));
+  holdFor(sim, run);
+  await run;
+}
+
+async function claimNow(room: RoomCore, client: Client, sim: Sim, id: number) {
   try {
     const mail = await room.ctx.store.getMail(id, sim.characterId);
     if (!mail || mail.claimedAt || !hasAttachment(mail))
@@ -268,8 +278,6 @@ export async function handleMailClaim(room: RoomCore, client: Client, msg: unkno
       gold: true,
       collect: false,
     });
-    // 받기 저장(트랜잭션)이 확정될 때까지 이 사람의 다른 요청은 뒤로 미룸 (sim.hold):
-    // 받은 골드·물건을 확정 전에 써 버리면 실패했을 때 온전히 되돌릴 수 없음
     const claimed = sim.saveChain.then(() =>
       room.ctx.store.claimMail(id, sim.characterId, receiver),
     );
@@ -285,7 +293,6 @@ export async function handleMailClaim(room: RoomCore, client: Client, msg: unkno
         notice(room, client, '받지 못했어요. 잠시 뒤에 다시 해 주세요.', 'error');
       },
     );
-    holdFor(sim, sim.saveChain);
     await sim.saveChain;
     // 저장 뒤 목록 다시 보내기는 실패해도 받은 것은 그대로 (되돌리면 편지는 받음 표시인데 물건이 사라짐)
     if (!(await claimed.catch(() => false))) return;
@@ -298,8 +305,6 @@ export async function handleMailClaim(room: RoomCore, client: Client, msg: unkno
   } catch (err) {
     console.error('[mail] claim failed', err);
     notice(room, client, '받지 못했어요. 잠시 뒤에 다시 해 주세요.', 'error');
-  } finally {
-    room.ctx.mailClaims.delete(id);
   }
 }
 
