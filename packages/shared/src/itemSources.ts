@@ -171,6 +171,8 @@ export function itemSources(itemId: string): string[] {
   }
 
   if (item.kind === 'ticket') out.push('숙련도 합계 8·12·16 보상');
+  if (itemId === 'harvest_scarecrow')
+    out.push('가을 수확제 기념품 (가을 22~28일, 마을 바구니가 가득 차고 가을 작물 5개 이상 내면)');
   if (itemId === 'snowball') out.push('눈 오는 날 섬에서 맨손으로 빈 땅에 서서 쓰기 (기력 1)');
   return out;
 }

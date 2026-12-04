@@ -17,6 +17,7 @@ import {
   buildLighthouse,
   buildPartyBunting,
   buildPartyMat,
+  buildHarvestDeco,
 } from './lib/mapArt.mjs';
 import { buildGiants, drawRareIcons } from './lib/spawnArt.mjs';
 import { buildCritters } from './lib/critterArt.mjs';
@@ -2000,6 +2001,8 @@ writeFileSync(join(OUT, 'lighthouse.png'), buildLighthouse().toPng());
 // 주민 생일 잔치 (마을 광장): 돗자리·깃발 줄
 writeFileSync(join(OUT, 'party_mat.png'), buildPartyMat().toPng());
 writeFileSync(join(OUT, 'party_bunting.png'), buildPartyBunting().toPng());
+// 가을 수확제 (마을 광장): 볏짚·바구니·호박
+writeFileSync(join(OUT, 'harvest_deco.png'), buildHarvestDeco().toPng());
 // 함께 채집: 큰 나무·바위·수정 (희귀 채집물 아이콘은 items.png 63~68)
 writeFileSync(join(OUT, 'giants.png'), buildGiants().toPng());
 writeFileSync(join(OUT, 'critters.png'), buildCritters().toPng());
@@ -2274,6 +2277,32 @@ itemIconAt(145, (p) => {
   p.set(5, 7, '#ffffff');
 });
 itemIconAt(146, snowmanScarf);
+// 호박 허수아비 (decor.png 34, 아이콘 items.png 147): 가을 수확제 기념품
+const harvestScarecrowArt = (p) => {
+  p.rect(7, 6, 2, 10, WOOD_D);
+  p.rect(2, 8, 12, 2, WOOD);
+  // 체크무늬 셔츠
+  p.rect(5, 7, 6, 6, '#c0392b');
+  for (const [x, y] of [
+    [5, 7],
+    [7, 9],
+    [9, 7],
+    [5, 11],
+    [9, 11],
+  ])
+    p.rect(x, y, 1, 1, '#f6e09a');
+  p.rect(1, 10, 2, 1, '#e8c86a');
+  p.rect(13, 10, 2, 1, '#e8c86a');
+  // 호박 머리 (눈·입이 웃는 얼굴)
+  p.circle(8, 3.5, 3.4, '#ec8a2e');
+  p.rect(7, 0, 1, 7, '#c0641e');
+  p.set(6, 3, '#2b2233');
+  p.set(10, 3, '#2b2233');
+  p.rect(6, 5, 5, 1, '#2b2233');
+  p.set(8, 0, '#5a7a2e');
+};
+decorAt(34, harvestScarecrowArt);
+itemIconAt(147, harvestScarecrowArt);
 
 writeFileSync(join(OUT, 'decor.png'), decor.toPng());
 // 집 안 가구 (여러 칸): 48 × 48 칸에 아래 가운데 맞춰 그림. 순서 = shared FURNITURE

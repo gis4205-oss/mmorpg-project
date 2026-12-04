@@ -59,7 +59,7 @@ export function furnitureFrame(kind: DecorKind, rot = 0): { frame: number; flip:
 }
 
 // decor.png 프레임: 0~15 울타리(이어진 방향), 16 돌길, 17 화분, 18 상자, 19~21 상인 꾸미기, 22~26 섬 꾸미기,
-// 27~29 열매나무 묘목, 30~33 눈사람 (shared snowmanFrame — 계절·꾸밈마다, FRAME에는 겨울 모자 그림)
+// 27~29 열매나무 묘목, 30~33 눈사람 (shared snowmanFrame — 계절·꾸밈마다, FRAME에는 겨울 모자 그림), 34 호박 허수아비
 const FRAME: Partial<Record<DecorKind, number>> = {
   stone_path: 16,
   flower_pot: 17,
@@ -76,6 +76,7 @@ const FRAME: Partial<Record<DecorKind, number>> = {
   peach_tree: 28,
   chestnut_tree: 29,
   snowman: 30,
+  harvest_scarecrow: 34,
 };
 
 export class DecorView {

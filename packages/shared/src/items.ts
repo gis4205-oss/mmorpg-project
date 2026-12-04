@@ -299,6 +299,8 @@ const DECOR_ITEMS: ItemDef[] = (
     ['chestnut_tree', '밤나무 묘목', 175, 138, 700],
     // 겨울 눈사람 (작업대: 눈덩이 3 + 나뭇가지 2, 겨울에만 세움). 팔 수 없음
     ['snowman', '눈사람', 0, 146],
+    // 가을 수확제 기념품 (harvest.ts, 편지로 받음). 팔 수 없음
+    ['harvest_scarecrow', '호박 허수아비', 0, 147],
   ] as const
 ).map(([id, name, sellPrice, frame, buy]: readonly [string, string, number, number, number?]) => ({
   id,
