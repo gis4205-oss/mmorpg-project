@@ -239,7 +239,7 @@ export function handleSpawnHit(room: RoomCore, client: Client, msg: unknown) {
   if (spawn.kind === 'rare') pickRare(room, sim, m.id, spawn);
   else if (spawn.kind === 'dig') dig(room, sim, player, m.slot, m.id);
   else if (spawn.kind === 'critter') feedCritter(room, sim, m.slot, m.id, spawn);
-  else if (spawn.kind === 'resident') talkResident(room, sim, m.id, spawn);
+  else if (spawn.kind === 'resident') talkResident(room, sim, m.id, spawn, m.slot);
   else hitGiant(room, sim, player, m.slot, m.id);
 }
 

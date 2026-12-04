@@ -4,6 +4,8 @@ import { Client, type Room } from '@colyseus/sdk';
 import {
   MESSAGE,
   RESIDENTS,
+  BIRTHDAY_POINTS,
+  isBirthday,
   residentMap,
   type Weather,
   RESIDENT_SCHEDULES,
@@ -345,5 +347,83 @@ describe('주민과 친해지기', () => {
     expect(rooms.map(has)).toEqual([true, false]);
     await town.leave();
     await hill.leave();
+  });
+
+  it('생일: 좋아하는 것을 들고 말을 걸면 생일 선물 (+60, 생일마다 한 번), 아니면 생일 말', async () => {
+    const today = clock.today();
+    let d = today;
+    while (!isBirthday(solip, d)) d++;
+    clock.addDays(d - today);
+    clock.setTime(12, 0);
+    clock.setWeather('sunny');
+    const u = await t.makeUser('rs-bday');
+    const inventory = emptyInventory();
+    inventory[0] = { itemId: solip.likes[0]!, quantity: 2 };
+    inventory[1] = { itemId: 'stone', quantity: 1 };
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory,
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: [],
+        bag: emptyBag(),
+        residents: { [solip.id]: { points: 0, talkDay: -1, gifted: 0 } },
+      },
+      [],
+    );
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const room: Room = await sdk.joinOrCreate('town', {});
+    const talk: string[] = [];
+    let bonds: ResidentsMessage | null = null;
+    let slots: Inventory = [];
+    room.onMessage('*', () => {});
+    room.onMessage(MESSAGE.residentTalk, (m: ResidentTalkMessage) => talk.push(m.text));
+    room.onMessage(MESSAGE.residents, (m: ResidentsMessage) => (bonds = m));
+    room.onMessage(MESSAGE.inventoryUpdate, (m: InventoryUpdateMessage) => {
+      for (const [i, slot] of m.slots ?? []) slots[i] = slot;
+    });
+    await new Promise<void>((resolve) => {
+      room.onMessage(MESSAGE.inventory, (m: InventoryMessage) => {
+        slots = m.slots;
+        resolve();
+      });
+      room.send(MESSAGE.inventory);
+    });
+    const server = t.colyseus.getRoomById(room.roomId) as unknown as RoomCore;
+    server.checkDay(true);
+    expect(server.state.day).toBe(d);
+    let id = '';
+    server.state.spawns.forEach((sp, sid) => {
+      if (sp.kind === 'resident' && sp.item === solip.id) {
+        id = sid;
+        sp.x = town.spawn.tileX;
+        sp.y = town.spawn.tileY - 1;
+      }
+    });
+    // 좋아하지 않는 것(돌)을 들고 말을 걸면 생일 말만, 돌은 그대로
+    room.send(MESSAGE.spawnHit, { id, slot: 1 });
+    await vi.waitFor(() => expect(talk.at(-1)).toContain(solip.birthdayLine));
+    expect(slots[1]?.quantity).toBe(1);
+    await new Promise((r) => setTimeout(r, 400));
+    // 좋아하는 것: 하나만 받고 친밀도 +60, 생일 기록
+    room.send(MESSAGE.spawnHit, { id, slot: 0 });
+    await vi.waitFor(() => expect(talk.at(-1)).toContain(solip.birthdayThanks));
+    await vi.waitFor(() => expect(slots[0]?.quantity).toBe(1));
+    await vi.waitFor(() => expect(bonds!.bonds[solip.id]?.bday).toBe(d));
+    const points = bonds!.bonds[solip.id]!.points;
+    expect(points).toBe(10 + BIRTHDAY_POINTS);
+    // 같은 생일에 또 들고 가도 받지 않음
+    await new Promise((r) => setTimeout(r, 400));
+    room.send(MESSAGE.spawnHit, { id, slot: 0 });
+    await new Promise((r) => setTimeout(r, 400));
+    expect(slots[0]?.quantity).toBe(1);
+    expect(talk.at(-1)).not.toContain(solip.birthdayThanks);
+    await room.leave();
   });
 });

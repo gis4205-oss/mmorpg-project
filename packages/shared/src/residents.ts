@@ -1,7 +1,8 @@
 // 주민과 친해지기 (docs/GAME_DATA.md 19장): 주민 부탁(requests.ts)을 하는 주민 5명이 마을을 돌아다님.
 // 하루 한 번(매일 오전 6시 기준) 말을 걸면 친밀도 +10, 그 주민의 부탁을 들어주면 +25. 100마다 하트 1 (최대 5).
 // 하트가 오르면 다음에 말을 걸 때 선물을 줌 (가방이 가득하면 다음에)
-import type { Season } from './gameClock.ts';
+import { DAYS_PER_SEASON, DAYS_PER_YEAR, SEASONS, SEASON_NAMES, type Season } from './gameClock.ts';
+import { itemById } from './items.ts';
 import type { Outfit } from './outfit.ts';
 import type { RequestKind } from './requests.ts';
 import type { Weather } from './weather.ts';
@@ -43,6 +44,13 @@ export interface ResidentDef {
   bestLines: readonly string[];
   /** 하트 3 이상이면 며칠에 한 번 주는 작은 선물 (계절마다) */
   treats: Record<Season, ResidentGift>;
+  /** 생일 (게임 날짜: 계절 + 1~28일). 그날 좋아하는 것을 들고 말을 걸면 생일 선물 */
+  birthday: { season: Season; day: number };
+  /** 생일 선물로 좋아하는 것 */
+  likes: readonly string[];
+  /** 생일에 (아직 선물을 안 받았으면) 하는 말 / 생일 선물을 받았을 때 */
+  birthdayLine: string;
+  birthdayThanks: string;
 }
 
 export const RESIDENTS: readonly ResidentDef[] = [
@@ -109,6 +117,10 @@ export const RESIDENTS: readonly ResidentDef[] = [
       autumn: { itemId: 'pinecone', quantity: 3 },
       winter: { itemId: 'mushroom', quantity: 1 },
     },
+    birthday: { season: 'spring', day: 9 },
+    likes: ['moss_bloom', 'wildflower', 'mushroom', 'camellia'],
+    birthdayLine: '오늘 제 생일이에요! 숲에서 제일 먼저 핀 꽃을 보러 갔다 왔어요.',
+    birthdayThanks: '어머, 제가 좋아하는 걸 어떻게 알았어요? 숲에 가져가서 오래 볼게요. 고마워요!',
   },
   {
     id: 'mulgyeol',
@@ -171,6 +183,10 @@ export const RESIDENTS: readonly ResidentDef[] = [
       autumn: { itemId: 'bait', quantity: 3 },
       winter: { itemId: 'clam', quantity: 1 },
     },
+    birthday: { season: 'summer', day: 20 },
+    likes: ['sea_bream', 'mackerel', 'grilled_fish', 'bait'],
+    birthdayLine: '오늘 제 생일이에요! 생일엔 꼭 바다에 인사하고 와요.',
+    birthdayThanks: '와, 생일 선물! 오늘 잡은 물고기보다 이게 더 반짝여요. 고마워요!',
   },
   {
     id: 'bori',
@@ -232,6 +248,10 @@ export const RESIDENTS: readonly ResidentDef[] = [
       autumn: { itemId: 'carrot_seed', quantity: 2 },
       winter: { itemId: 'winter_radish_seed', quantity: 2 },
     },
+    birthday: { season: 'autumn', day: 12 },
+    likes: ['strawberry', 'berry_jam', 'pumpkin', 'wild_berry'],
+    birthdayLine: '오늘 제 생일이라 케이크를 굽는 중이에요. 냄새 나죠?',
+    birthdayThanks: '세상에, 생일 선물이에요? 이걸로 내일 특별한 빵을 구울게요. 고마워요!',
   },
   {
     id: 'morak',
@@ -293,6 +313,10 @@ export const RESIDENTS: readonly ResidentDef[] = [
       autumn: { itemId: 'seaweed_soup', quantity: 1 },
       winter: { itemId: 'seaweed_soup', quantity: 1 },
     },
+    birthday: { season: 'winter', day: 22 },
+    likes: ['clam', 'mushroom', 'catfish_stew', 'seaweed_soup'],
+    birthdayLine: '오늘 제 생일이에요. 생일에도 육수는 끓여야죠, 하하.',
+    birthdayThanks: '제 생일을 기억해 줬군요! 이걸로 오늘 저녁은 제가 대접할게요. 고마워요!',
   },
   {
     id: 'neoul',
@@ -357,6 +381,10 @@ export const RESIDENTS: readonly ResidentDef[] = [
       autumn: { itemId: 'copper_ore', quantity: 2 },
       winter: { itemId: 'clam', quantity: 2 },
     },
+    birthday: { season: 'summer', day: 3 },
+    likes: ['conch', 'copper_bar', 'old_wood', 'clam'],
+    birthdayLine: '오늘이 제 생일이에요. 등대 불을 켤 때마다 나이 한 살씩 먹는 기분이에요, 하하.',
+    birthdayThanks: '이걸 저한테요? 등대 창가에 두고 밤마다 볼게요. 정말 고마워요.',
   },
 ];
 
@@ -392,6 +420,8 @@ export interface ResidentBond {
   gifted: number;
   /** 끝낸 고르기 대화 (하트 1~5, residentTalk.ts). 없으면 아직 */
   chats?: number[];
+  /** 마지막으로 생일 선물을 준 게임 날짜 (absoluteDay) */
+  bday?: number;
 }
 
 export type ResidentBonds = Record<string, ResidentBond>;
@@ -438,6 +468,47 @@ export function residentLine(
   return pool[i]!;
 }
 
+/** 생일 선물을 주면 친밀도 + (생일마다 한 번) */
+export const BIRTHDAY_POINTS = 60;
+
+/** 이 게임 날짜(absoluteDay)가 그 주민의 생일인지 */
+export function isBirthday(def: ResidentDef, absoluteDay: number): boolean {
+  const dayOfYear = ((absoluteDay % DAYS_PER_YEAR) + DAYS_PER_YEAR) % DAYS_PER_YEAR;
+  return (
+    SEASONS[Math.floor(dayOfYear / DAYS_PER_SEASON)] === def.birthday.season &&
+    (dayOfYear % DAYS_PER_SEASON) + 1 === def.birthday.day
+  );
+}
+
+/** "여름 3일" */
+export const birthdayLabel = (def: ResidentDef) =>
+  `${SEASON_NAMES[def.birthday.season]} ${def.birthday.day}일`;
+
+/** 좋아하는 것 이름 ("소라·구리 주괴·…") */
+export const likesLabel = (def: ResidentDef) =>
+  def.likes.map((id) => itemById(id)?.name ?? id).join('·');
+
+/** 생일 선물이 되는지: 생일이고, 좋아하는 것이고, 이번 생일에 아직 안 받음 */
+export const birthdayGiftOk = (
+  def: ResidentDef,
+  b: ResidentBond | undefined,
+  absoluteDay: number,
+  itemId: string | undefined,
+) =>
+  isBirthday(def, absoluteDay) && !!itemId && def.likes.includes(itemId) && b?.bday !== absoluteDay;
+
+/** 06:00·접속할 때 알림: 오늘 생일인 주민 (없으면 null) */
+export function birthdayNotice(absoluteDay: number): string | null {
+  const today = RESIDENTS.filter((r) => isBirthday(r, absoluteDay));
+  if (!today.length) return null;
+  return today
+    .map(
+      (r) =>
+        `오늘은 ${r.name}의 생일이에요! 좋아하는 것(${likesLabel(r)}) 하나를 들고 말을 걸면 기뻐해요.`,
+    )
+    .join(' ');
+}
+
 /** 작은 선물: 하트 3 이상, 그날 처음 말을 걸 때, 주민마다 5일에 한 번 (주민끼리 날이 엇갈림) */
 export const TREAT_HEARTS = 3;
 export const TREAT_EVERY_DAYS = 5;
@@ -469,6 +540,7 @@ export function cleanResidentBonds(raw: unknown): ResidentBonds {
       talkDay: int(o.talkDay, -1),
       gifted: Math.max(0, Math.min(residentHearts(points), int(o.gifted, 0))),
       ...(chats.length ? { chats } : {}),
+      ...(typeof o.bday === 'number' && Number.isInteger(o.bday) ? { bday: o.bday } : {}),
     };
   }
   return out;

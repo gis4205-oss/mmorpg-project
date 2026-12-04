@@ -10,6 +10,10 @@ import {
   addXp,
   itemById,
   removeAt,
+  isSlotIndex,
+  BIRTHDAY_POINTS,
+  birthdayGiftOk,
+  isBirthday,
   type LuckSource,
   GRADE_LABEL,
   luckLevel,
@@ -80,7 +84,7 @@ export function addResidentPoints(room: RoomCore, sim: Sim, residentId: string, 
     notice(
       room,
       sim.client,
-      `${def.name}와 더 친해졌어요! ${'♥'.repeat(after)} — 말을 걸면 선물이 있대요`,
+      `${def.name}${josa(def.name, '와')} 더 친해졌어요! ${'♥'.repeat(after)} — 말을 걸면 선물이 있대요`,
       'town',
     );
   sendResidents(room, sim);
@@ -132,11 +136,34 @@ export function handleResidentChoice(room: RoomCore, client: Client, msg: unknow
 }
 
 /** 주민에게 말 걸기: 그날의 말 + 하루 한 번 친밀도, 하트가 올랐으면 선물 */
-export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn) {
+export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slot = -1) {
   const def = residentById(spawn.item);
   if (!def) return;
   const day = requestDay(Date.now());
   const bonds = (sim.eco.residents ??= {});
+  // 생일: 좋아하는 것을 들고 말을 걸면 생일 선물 (생일마다 한 번, 친밀도 +60)
+  const gameDay = room.state.day;
+  const held = isSlotIndex(slot) ? sim.eco.inventory[slot] : null;
+  if (birthdayGiftOk(def, bonds[def.id], gameDay, held?.itemId)) {
+    const name = itemById(held!.itemId)?.name ?? held!.itemId;
+    sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
+    addResidentPoints(room, sim, def.id, BIRTHDAY_POINTS);
+    bonds[def.id] = { ...bonds[def.id]!, bday: gameDay };
+    sim.client.send(MESSAGE.residentTalk, {
+      id,
+      text: `${def.name}: ${def.birthdayThanks}`,
+    } satisfies ResidentTalkMessage);
+    notice(
+      room,
+      sim.client,
+      `${def.name}에게 생일 선물로 ${name}${josa(name, '을')} 줬어요! 친밀도 +${BIRTHDAY_POINTS}`,
+      'harvest',
+    );
+    void queueEconomySave(room, sim, []);
+    sendUpdate(room, sim, { slots: [slot] });
+    sendResidents(room, sim);
+    return;
+  }
   // 하트 1~5 고르기 대화가 남았으면 그것부터 (한 번씩), 아니면 그날의 말
   const pending = pendingChat(def.id, bonds[def.id]);
   if (pending) {
@@ -156,7 +183,10 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn)
       day,
       room.worldClock.time().season,
       room.state.weather as Weather,
-      talkContext(room, sim, def.requestKind, day),
+      {
+        ...talkContext(room, sim, def.requestKind, day),
+        birthday: isBirthday(def, gameDay) && bonds[def.id]?.bday !== gameDay,
+      },
     );
     sim.client.send(MESSAGE.residentTalk, {
       id,
@@ -289,7 +319,12 @@ export function feedCritter(room: RoomCore, sim: Sim, slot: number, id: string, 
     );
   }
   if (r.gained && r.bond.hearts >= 10)
-    notice(room, sim.client, `${def.name}와 단짝이 됐어요! 이제 가끔 선물을 줘요.`, 'town');
+    notice(
+      room,
+      sim.client,
+      `${def.name}${josa(def.name, '와')} 단짝이 됐어요! 이제 가끔 선물을 줘요.`,
+      'town',
+    );
   void queueEconomySave(room, sim, []);
   sendUpdate(room, sim, { slots: changed });
   sendCritters(room, sim, id);
