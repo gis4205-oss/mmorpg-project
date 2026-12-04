@@ -14,6 +14,7 @@ import {
 } from '@mmo/shared';
 import { registerPanel } from './panelStack.ts';
 import { keyHint } from './touch.ts';
+import { people } from './people.ts';
 
 export interface FriendActions {
   refresh(): void;
@@ -77,6 +78,7 @@ export class FriendsUI {
 
   setBlocks(list: { characterId: string; name: string }[]) {
     this.blocked = list;
+    people.setBlocked(list.map((b) => b.name));
     if (this.open) this.render();
   }
 
@@ -90,6 +92,7 @@ export class FriendsUI {
 
   set(list: FriendInfo[]) {
     this.list = list;
+    people.setFriends(list.filter((f) => f.added).map((f) => f.name));
     if (this.open) this.render();
   }
 
@@ -210,7 +213,7 @@ export class FriendsUI {
     if (this.blocked.length > 0) {
       const head2 = document.createElement('div');
       head2.className = 'friends-help';
-      head2.textContent = `차단한 사람 (${this.blocked.length}) — 귓속말·채팅·편지·방명록·거래·선물을 받지 않아요`;
+      head2.textContent = `차단한 사람 (${this.blocked.length}) — 귓속말·채팅·편지·거래 등을 받지 않고 화면에서 흐리게 보여요`;
       r.append(head2);
       for (const b of this.blocked) {
         const row = document.createElement('div');

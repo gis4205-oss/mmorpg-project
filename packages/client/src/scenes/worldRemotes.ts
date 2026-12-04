@@ -12,6 +12,7 @@ import {
 import { ACT_MS, actKey, ensureOutfit, idle, lookCode } from '../art/outfitSprites.ts';
 import { FEET_DY, type PlayerState, SNAP_DISTANCE, asFacing, nameText } from './worldTypes.ts';
 import type { WorldScene } from './WorldScene.ts';
+import { people } from '../ui/people.ts';
 
 export function showSelf(scene: WorldScene) {
   scene.sprite.setVisible(true);
@@ -108,8 +109,16 @@ export function renderRemotes(scene: WorldScene, renderTime: number) {
     while (s.length > 2 && s[1]!.t < renderTime) s.shift();
     scene.place(r.sprite, r.label, x, y);
     scene.animate(r.sprite, r.skin, r.facing, r.moving);
+    // 차단한 사람: 흐리게, 이름 숨김 (누르면 메뉴는 그대로 — 신고·차단 풀기)
+    const blocked = people.blocked.has(r.sprite.getData('name') as string);
+    const alpha = blocked ? BLOCKED_ALPHA : 1;
+    if (r.sprite.alpha !== alpha) r.sprite.setAlpha(alpha);
+    if (r.label.visible === blocked) r.label.setVisible(!blocked);
   }
 }
+
+/** 차단한 사람의 캐릭터 불투명도 (지나가다 겹쳐도 보이긴 하게) */
+const BLOCKED_ALPHA = 0.35;
 
 /** 도구를 휘두르는 동작 (나: 보낼 때, 다른 사람: 서버의 act 알림) */
 export function playAct(

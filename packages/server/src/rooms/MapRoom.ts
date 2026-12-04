@@ -1410,9 +1410,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (now - sim.lastEmoteAt < EMOTE_COOLDOWN_MS) return;
       sim.lastEmoteAt = now;
       const out = { session: client.sessionId, id } as EmoteMessage;
+      // 나를 차단한 사람에게는 보내지 않음 (채팅과 같음)
       for (const [sid, other] of this.sims) {
         const p = this.state.players.get(sid);
-        if (p && isNear(me, p)) other.client.send(MESSAGE.emote, out);
+        if (p && isNear(me, p) && !ctx.social.blocks(other.characterId, sim.characterId))
+          other.client.send(MESSAGE.emote, out);
       }
     }
 

@@ -36,7 +36,7 @@ export async function sendBlocks(room: RoomCore, client: Client) {
   client.send(MESSAGE.blocks, { blocked } satisfies BlocksMessage);
 }
 
-/** 이름으로 차단·풀기. 차단하면 그 사람의 귓속말·채팅·편지·방명록·거래·선물을 받지 않음 */
+/** 이름으로 차단·풀기. 차단하면 그 사람의 귓속말·채팅·이모트·편지·방명록·거래·선물을 받지 않음 (화면에서는 흐리게 — client ui/people.ts) */
 export async function handleBlock(room: RoomCore, client: Client, msg: unknown, on: boolean) {
   const sim = room.sims.get(client.sessionId);
   const name = (msg as Partial<BlockMessage> | null)?.name;
@@ -52,7 +52,7 @@ export async function handleBlock(room: RoomCore, client: Client, msg: unknown, 
     room,
     client,
     on
-      ? `${target.name}님을 차단했어요. 귓속말·채팅·편지·방명록·거래·선물을 받지 않아요. (친구 창에서 풀 수 있어요)`
+      ? `${target.name}님을 차단했어요. 귓속말·채팅·이모트·편지·방명록·거래·선물을 받지 않고, 화면에서도 흐리게 보여요. (친구 창에서 풀 수 있어요)`
       : `${target.name}님 차단을 풀었어요.`,
     'social',
   );
