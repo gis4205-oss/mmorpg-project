@@ -32,6 +32,7 @@ export const WARM_DISHES: readonly string[] = [
   'winter_hotpot',
   'roasted_chestnut',
   'chestnut_potato',
+  'tteokguk',
 ];
 /** 시원한 요리 (주스·샐러드): 여름 맑은 날 */
 export const COOL_DISHES: readonly string[] = [
@@ -97,9 +98,9 @@ function morningBase(weather: Weather, season: Season): string {
 /** 아침 알림을 보낼지 */
 export const wantsMorningNotice = (hour: number, eaten: boolean) => !eaten && isBreakfastTime(hour);
 
-/** 요리로 만든 음식인지 (날로 먹는 열매·채집물은 아님) */
+/** 요리로 만든 음식인지 (날로 먹는 열매·채집물은 아님). 새해 떡국(newYear.ts, 모락이 보냄)도 요리 */
 export const isDish = (itemId: string) =>
-  RECIPES.some((r) => r.station === 'cook' && r.output.itemId === itemId);
+  itemId === 'tteokguk' || RECIPES.some((r) => r.station === 'cook' && r.output.itemId === itemId);
 
 export interface BreakfastContext {
   hour: number;

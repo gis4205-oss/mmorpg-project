@@ -218,6 +218,8 @@ const FOOD_ITEMS: ItemDef[] = recipeData.foods.map((f, i) => ({
   sellPrice: f.sellPrice,
   stack: STACK_MAX,
   icon: { sheet: 'items', frame: (f as { frame?: number }).frame ?? 24 + i },
+  // 새해 떡국(newYear.ts)처럼 편지로만 받는 음식: 거래·선물·판매·버리기 불가, 도감·마을 의뢰에서 빠짐
+  ...((f as { bound?: boolean }).bound ? { bound: true } : {}),
 }));
 
 /** 제작품 (GAME_DATA.md 9장): 미끼(낚시 게이지 +5%, 1회용), 스프링클러(옆 4칸 매일 물), 주괴(화로 제련, smelting.ts) */

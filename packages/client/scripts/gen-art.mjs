@@ -2342,6 +2342,29 @@ const starTreeArt = (p) => {
 decorAt(35, starTreeArt);
 itemIconAt(149, starTreeArt);
 
+// 새해 떡국 (items.png 150, shared newYear.ts): 남색 사기 그릇에 뽀얀 국물, 흰 떡·노란 지단·파·김
+itemIconAt(150, (p) => {
+  p.rect(2, 8, 12, 5, '#3e5a8c');
+  p.rect(3, 13, 10, 1, '#2c4066');
+  p.rect(3, 9, 1, 3, '#6a86b8');
+  p.rect(2, 8, 12, 1, '#5a78ac');
+  p.rect(3, 6, 10, 2, '#efe6d2');
+  for (const [x, y] of [
+    [4, 6],
+    [8, 7],
+    [11, 6],
+  ]) {
+    p.rect(x, y, 2, 1, '#ffffff');
+    p.set(x + 1, y + 1 > 7 ? y : y + 1, '#d9d0bc');
+  }
+  p.rect(6, 6, 2, 1, '#f2c84a');
+  p.set(10, 7, '#f2c84a');
+  p.set(4, 7, '#5aa04a');
+  p.set(10, 6, '#5aa04a');
+  p.set(7, 7, '#2e3a2a');
+  p.set(12, 7, '#2e3a2a');
+});
+
 writeFileSync(join(OUT, 'decor.png'), decor.toPng());
 // 집 안 가구 (여러 칸): 48 × 48 칸에 아래 가운데 맞춰 그림. 순서 = shared FURNITURE
 const FURN_ORDER = FURNITURE;

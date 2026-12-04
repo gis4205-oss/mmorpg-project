@@ -54,7 +54,8 @@ export const isWeekend = (dayOfSeason: number) => {
 export function goalAccepts(goal: ProjectGoal, item: ItemDef | undefined): boolean {
   if (!item) return false;
   if (goal.itemId) return goal.itemId === item.id;
-  return !!goal.kind && goal.kind === item.kind;
+  // 귀속 물건(새해 떡국 등)은 "아무거나" 목표에 못 냄 (보상 골드로 바뀌지 않게)
+  return !!goal.kind && goal.kind === item.kind && !item.bound;
 }
 
 /** 목표를 채울 수 있는 아이템이 게임에 있는지 */

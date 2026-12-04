@@ -211,6 +211,14 @@
       "energy": 50,
       "sellPrice": 170,
       "frame": 144
+    },
+    {
+      "id": "tteokguk",
+      "name": "떡국",
+      "energy": 60,
+      "sellPrice": 0,
+      "frame": 150,
+      "bound": true
     }
   ],
   "recipes": [
