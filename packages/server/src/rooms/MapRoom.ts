@@ -90,6 +90,7 @@ import {
   type Weather,
   skyEvent,
   RESIDENT_MAPS,
+  birthdayNotice,
   type EventMessage,
   crittersOn,
   type WardrobeMessage,
@@ -403,6 +404,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         const sim = this.sims.get(client.sessionId);
         if (!sim?.freshLogin) return;
         sim.freshLogin = false;
+        // 오늘 생일인 주민 (residents.ts)
+        const bday = birthdayNotice(this.state.day);
+        if (bday) notice(this, client, bday, 'town');
         if (wantsMorningNotice(clock.time().hour, sim.breakfastDay >= clock.today()))
           notice(
             this,
@@ -965,6 +969,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
             p.energy = p.energyMax;
             sim.energyDay = today;
           }
+          // 06:00: 오늘 생일인 주민 (residents.ts)
+          const bday = birthdayNotice(today);
+          if (bday) notice(this, sim.client, bday, 'town');
           // 계절 첫날: 이번 계절 작물·시든 작물 안내 (seasonChange.ts)
           if (isSeasonStart(today))
             notice(this, sim.client, seasonNotice(clock.time().season), 'town');

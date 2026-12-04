@@ -487,7 +487,7 @@ export interface SleptMessage {
 
 /** 내 주민 친밀도 (주민 id → 친밀도·마지막으로 말 건 날·받은 선물 수) */
 export interface ResidentsMessage {
-  bonds: Record<string, { points: number; talkDay: number; gifted: number }>;
+  bonds: Record<string, { points: number; talkDay: number; gifted: number; bday?: number }>;
   /** 오늘 날짜 (requestDay, 오늘 말을 걸었는지 보려고) */
   day: number;
 }

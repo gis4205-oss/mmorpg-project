@@ -12,6 +12,9 @@ import {
   type Outfit,
   type ResidentsMessage,
   RESIDENTS,
+  birthdayLabel,
+  isBirthday,
+  likesLabel,
   RESIDENT_MAX_HEARTS,
   POINTS_PER_HEART,
   giftDue,
@@ -210,7 +213,7 @@ export class CollectionPanel {
       el(
         'div',
         'collection-next',
-        `마을 광장의 주민에게 하루 한 번 말을 걸면(${isTouchDevice() ? '사용 버튼' : 'Space'}) +10, 그 주민의 부탁을 들어주면 +25. 100마다 하트 하나, 하트가 오르면 선물을 줘요.`,
+        `마을 광장의 주민에게 하루 한 번 말을 걸면(${isTouchDevice() ? '사용 버튼' : 'Space'}) +10, 그 주민의 부탁을 들어주면 +25. 100마다 하트 하나, 하트가 오르면 선물을 줘요. 생일에 좋아하는 것을 들고 말을 걸면 +60.`,
       ),
     );
     for (const def of RESIDENTS) {
@@ -236,6 +239,19 @@ export class CollectionPanel {
         ),
       );
       if (m && b?.talkDay === m.day) text.append(el('div', 'collection-meta', '오늘 이야기했어요'));
+      // 생일 (게임 날짜): 오늘이면 좋아하는 것까지
+      const today = this.today();
+      text.append(
+        el(
+          'div',
+          'collection-meta',
+          isBirthday(def, today)
+            ? b?.bday === today
+              ? '🎂 오늘 생일! 생일 선물을 줬어요'
+              : `🎂 오늘 생일! 좋아하는 것: ${likesLabel(def)}`
+            : `생일: ${birthdayLabel(def)}`,
+        ),
+      );
       const due = b ? giftDue(def, b) : null;
       if (due)
         text.append(

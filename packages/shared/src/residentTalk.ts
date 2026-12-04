@@ -25,6 +25,8 @@ export interface TalkContext {
   hour?: number;
   /** 오늘 하늘 일 (무지개·안개, sky.ts) */
   sky?: SkyEvent | string;
+  /** 오늘이 이 주민 생일이고 아직 생일 선물을 안 받음 */
+  birthday?: boolean;
 }
 
 interface Topics {
@@ -76,6 +78,7 @@ export function residentLineFor(
   weather: Weather,
   ctx: TalkContext,
 ): string {
+  if (ctx.birthday) return def.birthdayLine;
   const t = RESIDENT_TOPICS[def.id];
   if (!t) return residentLine(def, bond, day, season, weather, ctx.hour, ctx.sky);
   if (ctx.helpedToday) return t.helped;
