@@ -271,12 +271,12 @@ export function updateSpots(scene: WorldScene) {
   if (scene.mail.open && near?.mode !== 'mailbox') scene.mail.close();
   if (scene.guestbook?.open && near?.mode !== 'guestbook') scene.guestbook.close();
   if (scene.craft.station && near?.mode !== scene.craft.station) scene.craft.close();
-  scene.harvestView?.update(
-    scene.myTile(),
-    scene.inv.selectedItem()?.itemId,
-    scene.touch ? '사용' : promptLabel('use'),
-  );
+  const useKey = scene.touch ? '사용' : promptLabel('use');
+  const heldId = scene.inv.selectedItem()?.itemId;
+  scene.harvestView?.update(scene.myTile(), heldId, useKey);
+  scene.starlightView?.update(scene.myTile(), heldId, useKey);
   const t = scene.gameTime();
+  scene.starlightView?.tick(scene.time.now, lightLevel(t.hour, t.minute));
   scene.lighthouse?.update(
     scene.time.now,
     lightLevel(t.hour, t.minute),

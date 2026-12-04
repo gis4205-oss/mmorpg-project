@@ -475,54 +475,55 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 
 #### 낚시·요리·제작·업그레이드 (M8-2)
 
-| 방향 | 메시지          | 내용                                                                                                              |
-| ---- | --------------- | ----------------------------------------------------------------------------------------------------------------- |
-| C→S  | `fishCast`      | 낚싯대 던지기 (FishCastMessage)                                                                                   |
-| S→C  | `fishStart`     | 입질까지 기다릴 시간과 미니게임 시드 (FishStartMessage)                                                           |
-| C→S  | `fishResult`    | 미니게임에서 누르고 뗀 틱들 (FishResultMessage). 서버가 다시 돌려서 판정                                          |
-| S→C  | `fishEnd`       | 낚시 결과 (FishEndMessage)                                                                                        |
-| C→S  | `craft`         | 화덕·작업대에서 요리·제작 (CraftMessage)                                                                          |
-| C→S  | `smelt`         | 광장 작업대 화로에 광석 넣기 (SmeltMessage)                                                                       |
-| C→S  | `smelting`      | 화로 상태 요청 / S→C: 화로에 들어 있는 것 (SmeltingMessage)                                                       |
-| C→S  | `eat`           | 음식 먹기 (EatMessage)                                                                                            |
-| C→S  | `upgrade`       | 잡화점에서 도구 업그레이드 (UpgradeMessage)                                                                       |
-| C→S  | `expand`        | 잡화점에서 농장 확장 (ExpandMessage)                                                                              |
-| C→S  | `chestOpen`     | 내 농장의 보관 상자 열기 (ChestOpenMessage)                                                                       |
-| C→S  | `chestMove`     | 가방 칸 ↔ 상자 칸 옮기기 (ChestMoveMessage)                                                                       |
-| C→S  | `chestLabel`    | 상자 이름표 붙이기 (ChestLabelMessage, 빈 글 = 떼기)                                                              |
-| S→C  | `chest`         | 상자 내용 (ChestMessage)                                                                                          |
-| C→S  | `bagTicket`     | 가방 확장권 쓰기 (BagTicketMessage)                                                                               |
-| C→S  | `bagQuest`      | 잡화점 주인 특수 의뢰에 아이템 내기 (BagQuestMessage)                                                             |
-| C→S  | `feedback`      | 플레이테스트 의견 (FeedbackMessage). 서버가 notice로 답함                                                         |
-| C→S  | `mailOpen`      | 우편함 열기 (받은 편지를 모두 읽음으로). 서버가 mail로 답함                                                       |
-| C→S  | `mailSend`      | 편지 보내기 (MailSendMessage)                                                                                     |
-| C→S  | `mailClaim`     | 편지에 든 물건·골드 받기 (MailClaimMessage)                                                                       |
-| C→S  | `mailDelete`    | 편지 지우기 (MailDeleteMessage, 받을 것이 남았으면 거부)                                                          |
-| S→C  | `mail`          | 받은 편지 목록 (MailMessage)                                                                                      |
-| S→C  | `mailbox`       | 안 읽은 편지 수 (MailboxMessage). 접속할 때와 새 편지가 왔을 때. C→S: (내용 없음) 다시 요청                       |
-| S→C  | `gmReply`       | 운영자 명령 결과 여러 줄 (GmReplyMessage). 채팅창에 시스템 줄로                                                   |
-| S→C  | `adminMove`     | 운영자가 다른 맵으로 옮김 (AdminMoveMessage). 클라이언트가 그 맵으로 이동                                         |
-| C↔S  | `invites`       | C→S 초대장 목록 요청(내용 없음), S→C InvitesMessage (invite.ts)                                                   |
-| C→S  | `inviteSend`    | 이름으로 섬 초대장 보내기 (InviteSendMessage)                                                                     |
-| C→S  | `inviteCancel`  | 보낸 초대장 취소 (InviteTargetMessage, 받은 사람)                                                                 |
-| C→S  | `inviteUse`     | 받은 초대장 쓰기 (InviteTargetMessage, 섬 주인) → S→C inviteGo                                                    |
-| S→C  | `inviteGo`      | 초대장으로 갈 수 있음 (InviteGoMessage) → 비행기 연출 뒤 그 섬으로                                                |
-| C→S  | `visitorKick`   | 섬 주인이 방문객 내보내기 (VisitorKickMessage)                                                                    |
-| C→S  | `golden`        | 내 섬의 황금 워프를 밟음 / 황금섬 선착장에서 돌아가기 (GoldenMessage, golden.ts)                                  |
-| C→S  | `islandMove`    | 잡화점에서 섬 이사 (IslandMoveMessage, island.ts). 결과는 notice + islandMoved                                    |
-| S→C  | `islandMoved`   | 섬 이사 끝 ({ island: 새 시드 })                                                                                  |
-| C→S  | `islandOpen`    | 오늘 내 섬 공개 켜기·끄기 (IslandOpenMessage, invite.ts) → S→C openIslands                                        |
-| C↔S  | `openIslands`   | C→S 섬 구경 목록 요청(내용 없음), S→C OpenIslandsMessage                                                          |
-| C→S  | `islandVisit`   | 공개한 섬으로 놀러 가기 (InviteTargetMessage, 섬 주인) → S→C inviteGo                                             |
-| C↔S  | `prettyIslands` | C→S 이번 주 예쁜 섬 요청(내용 없음), S→C PrettyIslandsMessage (prettyIsland.ts)                                   |
-| S→C  | `treeShaken`    | 맵 모두에게 열매나무를 흔든 모습 (TreeShakenMessage) — 나무가 흔들리고 열매가 떨어짐                              |
-| S→C  | `snowGathered`  | 눈 오는 날 맨손으로 땅을 봐서 눈덩이를 하나 얻음 (SnowGatheredMessage) — 눈 가루 효과·"+1 눈덩이"                 |
-| C↔S  | `harvest`       | C→S 가을 수확제 상태 요청(내용 없음) 또는 바구니에 내기 (HarvestOfferMessage), S→C HarvestMessage (harvest.ts)    |
-| C↔S  | `snowball`      | C→S 들고 있는 눈덩이 던지기 (SnowThrowMessage), S→C 근처 모두에게 날아간 눈덩이 (SnowThrownMessage) — snowball.ts |
+| 방향 | 메시지          | 내용                                                                                                                                   |
+| ---- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| C→S  | `fishCast`      | 낚싯대 던지기 (FishCastMessage)                                                                                                        |
+| S→C  | `fishStart`     | 입질까지 기다릴 시간과 미니게임 시드 (FishStartMessage)                                                                                |
+| C→S  | `fishResult`    | 미니게임에서 누르고 뗀 틱들 (FishResultMessage). 서버가 다시 돌려서 판정                                                               |
+| S→C  | `fishEnd`       | 낚시 결과 (FishEndMessage)                                                                                                             |
+| C→S  | `craft`         | 화덕·작업대에서 요리·제작 (CraftMessage)                                                                                               |
+| C→S  | `smelt`         | 광장 작업대 화로에 광석 넣기 (SmeltMessage)                                                                                            |
+| C→S  | `smelting`      | 화로 상태 요청 / S→C: 화로에 들어 있는 것 (SmeltingMessage)                                                                            |
+| C→S  | `eat`           | 음식 먹기 (EatMessage)                                                                                                                 |
+| C→S  | `upgrade`       | 잡화점에서 도구 업그레이드 (UpgradeMessage)                                                                                            |
+| C→S  | `expand`        | 잡화점에서 농장 확장 (ExpandMessage)                                                                                                   |
+| C→S  | `chestOpen`     | 내 농장의 보관 상자 열기 (ChestOpenMessage)                                                                                            |
+| C→S  | `chestMove`     | 가방 칸 ↔ 상자 칸 옮기기 (ChestMoveMessage)                                                                                            |
+| C→S  | `chestLabel`    | 상자 이름표 붙이기 (ChestLabelMessage, 빈 글 = 떼기)                                                                                   |
+| S→C  | `chest`         | 상자 내용 (ChestMessage)                                                                                                               |
+| C→S  | `bagTicket`     | 가방 확장권 쓰기 (BagTicketMessage)                                                                                                    |
+| C→S  | `bagQuest`      | 잡화점 주인 특수 의뢰에 아이템 내기 (BagQuestMessage)                                                                                  |
+| C→S  | `feedback`      | 플레이테스트 의견 (FeedbackMessage). 서버가 notice로 답함                                                                              |
+| C→S  | `mailOpen`      | 우편함 열기 (받은 편지를 모두 읽음으로). 서버가 mail로 답함                                                                            |
+| C→S  | `mailSend`      | 편지 보내기 (MailSendMessage)                                                                                                          |
+| C→S  | `mailClaim`     | 편지에 든 물건·골드 받기 (MailClaimMessage)                                                                                            |
+| C→S  | `mailDelete`    | 편지 지우기 (MailDeleteMessage, 받을 것이 남았으면 거부)                                                                               |
+| S→C  | `mail`          | 받은 편지 목록 (MailMessage)                                                                                                           |
+| S→C  | `mailbox`       | 안 읽은 편지 수 (MailboxMessage). 접속할 때와 새 편지가 왔을 때. C→S: (내용 없음) 다시 요청                                            |
+| S→C  | `gmReply`       | 운영자 명령 결과 여러 줄 (GmReplyMessage). 채팅창에 시스템 줄로                                                                        |
+| S→C  | `adminMove`     | 운영자가 다른 맵으로 옮김 (AdminMoveMessage). 클라이언트가 그 맵으로 이동                                                              |
+| C↔S  | `invites`       | C→S 초대장 목록 요청(내용 없음), S→C InvitesMessage (invite.ts)                                                                        |
+| C→S  | `inviteSend`    | 이름으로 섬 초대장 보내기 (InviteSendMessage)                                                                                          |
+| C→S  | `inviteCancel`  | 보낸 초대장 취소 (InviteTargetMessage, 받은 사람)                                                                                      |
+| C→S  | `inviteUse`     | 받은 초대장 쓰기 (InviteTargetMessage, 섬 주인) → S→C inviteGo                                                                         |
+| S→C  | `inviteGo`      | 초대장으로 갈 수 있음 (InviteGoMessage) → 비행기 연출 뒤 그 섬으로                                                                     |
+| C→S  | `visitorKick`   | 섬 주인이 방문객 내보내기 (VisitorKickMessage)                                                                                         |
+| C→S  | `golden`        | 내 섬의 황금 워프를 밟음 / 황금섬 선착장에서 돌아가기 (GoldenMessage, golden.ts)                                                       |
+| C→S  | `islandMove`    | 잡화점에서 섬 이사 (IslandMoveMessage, island.ts). 결과는 notice + islandMoved                                                         |
+| S→C  | `islandMoved`   | 섬 이사 끝 ({ island: 새 시드 })                                                                                                       |
+| C→S  | `islandOpen`    | 오늘 내 섬 공개 켜기·끄기 (IslandOpenMessage, invite.ts) → S→C openIslands                                                             |
+| C↔S  | `openIslands`   | C→S 섬 구경 목록 요청(내용 없음), S→C OpenIslandsMessage                                                                               |
+| C→S  | `islandVisit`   | 공개한 섬으로 놀러 가기 (InviteTargetMessage, 섬 주인) → S→C inviteGo                                                                  |
+| C↔S  | `prettyIslands` | C→S 이번 주 예쁜 섬 요청(내용 없음), S→C PrettyIslandsMessage (prettyIsland.ts)                                                        |
+| S→C  | `treeShaken`    | 맵 모두에게 열매나무를 흔든 모습 (TreeShakenMessage) — 나무가 흔들리고 열매가 떨어짐                                                   |
+| S→C  | `snowGathered`  | 눈 오는 날 맨손으로 땅을 봐서 눈덩이를 하나 얻음 (SnowGatheredMessage) — 눈 가루 효과·"+1 눈덩이"                                      |
+| C↔S  | `harvest`       | C→S 가을 수확제 상태 요청(내용 없음) 또는 바구니에 내기 (HarvestOfferMessage), S→C HarvestMessage (harvest.ts)                         |
+| C↔S  | `starlight`     | C→S 겨울 별빛 축제 상태 요청(내용 없음) 또는 트리에 걸기 (HarvestOfferMessage), S→C HarvestMessage (starlight.ts — 수확제와 같은 모양) |
+| C↔S  | `snowball`      | C→S 들고 있는 눈덩이 던지기 (SnowThrowMessage), S→C 근처 모두에게 날아간 눈덩이 (SnowThrownMessage) — snowball.ts                      |
 
 <!-- 메시지 표 끝 -->
 
-프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 77, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
+프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 78, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
 
 ---
 

@@ -31,6 +31,7 @@ import {
   type RequestTurnInMessage,
   type SellMessage,
   type IslandMoveMessage,
+  HARVEST_FEST,
 } from '@mmo/shared';
 import { idleFrame } from './PreloadScene.ts';
 import { InventoryUI } from '../ui/inventory.ts';
@@ -48,7 +49,7 @@ import { WardrobePanel } from '../ui/wardrobe.ts';
 import { CollectionPanel } from '../ui/collection.ts';
 import { FestivalDecor } from '../world/festivalDecor.ts';
 import { PartyView } from '../world/partyView.ts';
-import { HarvestView } from '../world/harvestView.ts';
+import { FestView, StarlightView } from '../world/festView.ts';
 import { floatText } from '../world/effects.ts';
 import { ResidentChatPanel } from '../ui/residentChat.ts';
 import { resizeWorldTexts } from '../world/worldText.ts';
@@ -228,6 +229,7 @@ export function createUi(scene: WorldScene) {
     scene.festivalDecor?.destroy();
     scene.party?.destroy();
     scene.harvestView?.destroy();
+    scene.starlightView?.destroy();
     scene.winterView?.destroy();
     scene.fishingUi.destroy();
     scene.fishingFx.destroy();
@@ -283,8 +285,9 @@ export function createUi(scene: WorldScene) {
   scene.flowers = [];
   scene.festivalDecor = scene.mapId === 'town' ? new FestivalDecor(scene) : null;
   scene.party = scene.mapId === 'town' ? new PartyView(scene) : null;
-  scene.harvestView =
-    scene.mapId === 'town' ? new HarvestView(scene, (t, c) => scene.nameLabel(t, c)) : null;
+  const label = (t: string, c: string) => scene.nameLabel(t, c);
+  scene.harvestView = scene.mapId === 'town' ? new FestView(scene, HARVEST_FEST, label) : null;
+  scene.starlightView = scene.mapId === 'town' ? new StarlightView(scene, label) : null;
   if (scene.mapId === 'town') {
     for (const [x, y] of [
       [23, 14],
