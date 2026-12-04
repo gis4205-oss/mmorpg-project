@@ -27,6 +27,8 @@ export interface TalkContext {
   sky?: SkyEvent | string;
   /** 오늘이 이 주민 생일이고 아직 생일 선물을 안 받음 */
   birthday?: boolean;
+  /** 오늘 생일인 다른 주민 이름 (광장 생일 잔치 이야기) */
+  partyFor?: string;
 }
 
 interface Topics {
@@ -34,6 +36,8 @@ interface Topics {
   festival: string;
   project: (name: string) => string;
   title: string;
+  /** 다른 주민 생일 잔치 날 */
+  party: (name: string) => string;
 }
 
 export const RESIDENT_TOPICS: Record<string, Topics> = {
@@ -42,30 +46,35 @@ export const RESIDENT_TOPICS: Record<string, Topics> = {
     festival: '축제 날엔 숲에서 꽃을 따다 머리에 꽂고 가요.',
     project: (n) => `"${n}" 말이에요, 저도 숲에서 조금씩 보태고 있어요.`,
     title: '숲의 친구라니… 저보다 숲을 더 잘 아는 것 같아요.',
+    party: (n) => `오늘 ${n}의 생일이라 광장에 들꽃을 한 아름 꽂아 뒀어요. 보셨어요?`,
   },
   mulgyeol: {
     helped: '오늘 준 물고기, 손질하면서 계속 웃음이 나더라고요.',
     festival: '축제엔 제일 반짝이는 물고기를 내 볼 생각이에요.',
     project: (n) => `"${n}"이 끝나면 바다에서 보는 마을이 또 달라지겠죠.`,
     title: '바다의 친구가 왔네요! 오늘 물때 좀 봐 줄래요?',
+    party: (n) => `${n}의 생일이에요! 광장 잔치에 생선구이 한 접시 올려놨어요.`,
   },
   bori: {
     helped: '덕분에 오늘 빵 반죽이 아주 잘 부풀었어요!',
     festival: '축제 날엔 빵을 평소의 두 배로 구워요. 냄새 맡으러 와요.',
     project: (n) => `"${n}" 기여하러 가는 길이에요? 빵 하나 들고 가요.`,
     title: '섬의 농부님! 올해 밀 농사도 부탁해요.',
+    party: (n) => `광장 케이크 제가 구웠어요! 오늘 ${n}의 생일이거든요. 한 조각 어때요?`,
   },
   morak: {
     helped: '아까 그 재료로 만든 요리, 손님들이 다 비웠어요.',
     festival: '축제 음식 냄새가 광장까지 퍼지면 그게 제 자랑이에요.',
     project: (n) => `"${n}" 다 되면 식당에서 잔치 한번 해야겠어요.`,
     title: '섬의 요리사가 오셨다! 비법 하나만 알려 줘요.',
+    party: (n) => `오늘은 ${n}의 생일! 잔치 음식은 역시 제 몫이죠. 광장에 들러요.`,
   },
   neoul: {
     helped: '가져다준 재료로 등대 창틀을 고쳤어요. 오늘 밤 불빛이 더 환할 거예요.',
     festival: '축제 날 밤엔 등대 불을 한 번 더 깜빡여요. 마을에 보내는 인사예요.',
     project: (n) => `"${n}" 소식, 등대 위에서도 다 보여요. 힘내요!`,
     title: '숲의 친구시군요. 좋은 나무 고르는 법 좀 알려 줘요. 등대 계단을 고쳐야 하거든요.',
+    party: (n) => `${n}의 생일이라 광장에 깃발 줄을 걸었어요. 등대에서 쓰던 거예요.`,
   },
 };
 
@@ -82,6 +91,8 @@ export function residentLineFor(
   const t = RESIDENT_TOPICS[def.id];
   if (!t) return residentLine(def, bond, day, season, weather, ctx.hour, ctx.sky);
   if (ctx.helpedToday) return t.helped;
+  // 다른 주민 생일이면 그날은 잔치 이야기
+  if (ctx.partyFor) return t.party(ctx.partyFor);
   const extra: string[] = [];
   if (ctx.festivalActive) extra.push(t.festival);
   if (ctx.projectName) extra.push(t.project(ctx.projectName));

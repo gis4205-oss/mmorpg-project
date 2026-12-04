@@ -47,6 +47,7 @@ import { ChestPanel } from '../ui/chest.ts';
 import { WardrobePanel } from '../ui/wardrobe.ts';
 import { CollectionPanel } from '../ui/collection.ts';
 import { FestivalDecor } from '../world/festivalDecor.ts';
+import { PartyView } from '../world/partyView.ts';
 import { floatText } from '../world/effects.ts';
 import { ResidentChatPanel } from '../ui/residentChat.ts';
 import { resizeWorldTexts } from '../world/worldText.ts';
@@ -224,6 +225,7 @@ export function createUi(scene: WorldScene) {
     scene.wardrobePanel.destroy();
     scene.collection.destroy();
     scene.festivalDecor?.destroy();
+    scene.party?.destroy();
     scene.winterView?.destroy();
     scene.fishingUi.destroy();
     scene.fishingFx.destroy();
@@ -278,6 +280,7 @@ export function createUi(scene: WorldScene) {
   }
   scene.flowers = [];
   scene.festivalDecor = scene.mapId === 'town' ? new FestivalDecor(scene) : null;
+  scene.party = scene.mapId === 'town' ? new PartyView(scene) : null;
   if (scene.mapId === 'town') {
     for (const [x, y] of [
       [23, 14],

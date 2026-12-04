@@ -212,6 +212,7 @@ import {
   grantLuck,
   handleResidentChoice,
   needTool,
+  sendBirthdayThanks,
   sendCritters,
   sendGathered,
   sendResidents,
@@ -404,6 +405,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         client.send(MESSAGE.welcome, this.welcomeFor(client));
         // 아침 시간에 새로 접속했고 아직 아침을 안 먹었으면 알림 (맵을 옮길 때는 안 함)
         const sim = this.sims.get(client.sessionId);
+        // 지난 생일에 선물을 줬으면 주민 감사 편지 (맵을 옮길 때도 — 06시가 이동 중에 지나갔을 수 있음)
+        if (sim) void sendBirthdayThanks(this, sim, client.sessionId);
         if (!sim?.freshLogin) return;
         sim.freshLogin = false;
         // 오늘 생일인 주민 (residents.ts)
@@ -977,6 +980,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           // 06:00: 오늘 생일인 주민 (residents.ts)
           const bday = birthdayNotice(today);
           if (bday) notice(this, sim.client, bday, 'town');
+          void sendBirthdayThanks(this, sim, id);
           // 계절 첫날: 이번 계절 작물·시든 작물 안내 (seasonChange.ts)
           if (isSeasonStart(today))
             notice(this, sim.client, seasonNotice(clock.time().season), 'town');

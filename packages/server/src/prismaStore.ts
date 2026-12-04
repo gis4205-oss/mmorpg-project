@@ -416,6 +416,7 @@ export class PrismaStore implements Store {
                       ...(v.chats?.length ? { chats: v.chats } : {}),
                       // 생일 선물 날짜: 빠지면 다시 읽을 때 같은 생일에 또 받을 수 있음
                       ...(v.bday !== undefined ? { bday: v.bday } : {}),
+                      ...(v.thanked !== undefined ? { thanked: v.thanked } : {}),
                     },
                   ]),
                 ),
@@ -998,6 +999,20 @@ export class PrismaStore implements Store {
       }),
       ...this.systemMailOps(mails),
     ]);
+  }
+
+  async claimServerState(key: string, value: unknown, mails?: MailNew[]) {
+    try {
+      await this.db.$transaction([
+        this.db.serverState.create({ data: { key, value: value as Prisma.InputJsonValue } }),
+        ...this.systemMailOps(mails),
+      ]);
+      return true;
+    } catch (err) {
+      // 다른 접속이 먼저 넣음 (고유 키) → 트랜잭션 전체가 되돌려져 편지도 없음
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return false;
+      throw err;
+    }
   }
 
   async completeTownProject(id: string, mails?: MailNew[]) {

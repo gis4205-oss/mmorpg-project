@@ -426,4 +426,70 @@ describe('주민과 친해지기', () => {
     expect(talk.at(-1)).not.toContain(solip.birthdayThanks);
     await room.leave();
   });
+
+  it('생일 감사 편지: 생일 선물을 준 다음 날 접속하면 주민 편지 + 요리 (그 생일에 한 번)', async () => {
+    const u = await t.makeUser('rs-thanks');
+    const base = {
+      gold: 0,
+      inventoryReady: true,
+      inventory: emptyInventory(),
+      shipping: [],
+      skills: emptySkills(),
+      gathered: {},
+      farmLevel: 0,
+      decor: [],
+      bag: emptyBag(),
+    };
+    const bday = clock.today() - 1;
+    await t.store.saveEconomy(
+      u.character.id,
+      { ...base, residents: { [solip.id]: { points: 70, talkDay: -1, gifted: 0, bday } } },
+      [],
+    );
+    const join = async () => {
+      const sdk = new Client(`http://localhost:${PORT}`);
+      sdk.auth.token = u.token;
+      const room: Room = await sdk.joinOrCreate('town', {});
+      const notices: string[] = [];
+      room.onMessage('*', () => {});
+      room.onMessage(MESSAGE.notice, (m: { text: string }) => notices.push(m.text));
+      room.send(MESSAGE.hello, {});
+      return { room, notices };
+    };
+    const a = await join();
+    await vi.waitFor(() => expect(a.notices.some((n) => n.includes('감사 편지'))).toBe(true));
+    let mails = await t.store.listMail(u.character.id);
+    expect(mails).toHaveLength(1);
+    expect(mails[0]).toMatchObject({
+      fromName: solip.name,
+      text: solip.thankLetter,
+      itemId: solip.thankGift,
+      quantity: 1,
+      gold: 0,
+    });
+    await a.room.leave();
+    await vi.waitFor(async () =>
+      expect((await t.store.loadEconomy(u.character.id)).residents?.[solip.id]?.thanked).toBe(bday),
+    );
+    // 다시 접속: 이번 생일 편지는 받았으니 또 오지 않음
+    const b = await join();
+    await new Promise((r) => setTimeout(r, 500));
+    expect(b.notices.some((n) => n.includes('감사 편지'))).toBe(false);
+    await b.room.leave();
+    // 경제 저장이 실패해 thanked를 잃어도 (편지 표시가 있으니) 편지는 한 번만
+    await t.store.saveEconomy(
+      u.character.id,
+      { ...base, residents: { [solip.id]: { points: 70, talkDay: -1, gifted: 0, bday } } },
+      [],
+    );
+    const c = await join();
+    await new Promise((r) => setTimeout(r, 500));
+    expect(c.notices.some((n) => n.includes('감사 편지'))).toBe(false);
+    mails = await t.store.listMail(u.character.id);
+    expect(mails).toHaveLength(1);
+    await c.room.leave();
+    await vi.waitFor(async () =>
+      expect((await t.store.loadEconomy(u.character.id)).residents?.[solip.id]?.thanked).toBe(bday),
+    );
+  });
 });
