@@ -35,7 +35,10 @@ import {
   itemById,
   mapInfo,
   portalAt,
-  stepMove,
+  stepSlide,
+  sliding,
+  onIce,
+  type Velocity,
   tileCenter,
   toGameTime,
   walkSpeedFor,
@@ -276,6 +279,10 @@ export class WorldScene extends Phaser.Scene {
   queuedAct: Phaser.Time.TimerEvent | null = null;
   retryAct: () => void = () => {};
   lastBits = 0;
+  /** 얼음 위 미끄러지는 속도 (shared ice.ts). 땅 위에서는 0 */
+  vel: Velocity = { vx: 0, vy: 0 };
+  /** 오늘 언 물 칸 (눈 오는 날, worldConnection이 날씨를 받을 때 정함). 없으면 null */
+  ice: Uint8Array | null = null;
   seq = 0;
   pending: MoveMessage[] = [];
   acc = 0;
@@ -336,6 +343,8 @@ export class WorldScene extends Phaser.Scene {
     this.acc = 0;
     this.seq = 0;
     this.lastBits = 0;
+    this.vel = { vx: 0, vy: 0 };
+    this.ice = null;
     this.pending = [];
     this.room = null;
     this.remotes = new Map();
@@ -375,7 +384,7 @@ export class WorldScene extends Phaser.Scene {
     const decorLayer = map.createLayer('decor', tiles);
     this.houseLayers =
       data.map === 'house' && groundLayer && decorLayer ? [groundLayer, decorLayer] : [];
-    // collision 레이어는 그리지 않음. 충돌 계산은 @mmo/shared의 stepMove가 함
+    // collision 레이어는 그리지 않음. 충돌 계산은 @mmo/shared의 stepMove·stepSlide가 함
 
     this.session = this.registry.get('session') as SessionInfo;
     this.look = this.session.character?.look ?? 0;
@@ -646,10 +655,30 @@ export class WorldScene extends Phaser.Scene {
     const input = this.readInput();
     const bits = encodeInput(input);
     this.prev = { ...this.curr };
-    // 키를 누르고 있을 때와, 손을 뗀 첫 틱(멈춤을 알리려고)만 계산·전송
-    if (bits !== 0 || this.lastBits !== 0) {
-      const r = stepMove(this.grid, this.curr, input, TICK_MS / 1000, walkSpeedFor(this.energy));
+    // 키를 누르고 있을 때와, 손을 뗀 첫 틱(멈춤을 알리려고), 얼음에서 미끄러지는 동안만 계산·전송
+    if (bits !== 0 || this.lastBits !== 0 || sliding(this.vel)) {
+      const r = stepSlide(
+        this.grid,
+        this.ice,
+        this.curr,
+        this.vel,
+        input,
+        TICK_MS / 1000,
+        walkSpeedFor(this.energy),
+      );
       this.curr = { x: r.x, y: r.y };
+      this.vel = { vx: r.vx, vy: r.vy };
+      // 처음 얼음에 올라서면 하루 한 번 안내
+      if (this.ice && onIce(this.grid, this.ice, this.curr)) {
+        const day = this.gameTime().absoluteDay;
+        if (this.registry.get('iceTipDay') !== day) {
+          this.registry.set('iceTipDay', day);
+          this.game.events.emit('notice', {
+            text: '꽁꽁 언 얼음 위예요! 손을 떼도 주르륵 미끄러지고, 방향을 틀면 크게 돌아요. 땅에 닿으면 멈춰요.',
+            kind: 'info',
+          } satisfies NoticeMessage);
+        }
+      }
       if (r.facing) this.facing = r.facing;
       this.moving = r.moving;
       if (this.room) {

@@ -47,6 +47,9 @@ import {
   type InventoryUpdateMessage,
   type NoticeMessage,
   sizeLabel,
+  iceMask,
+  isFrozenWater,
+  type Weather,
 } from '@mmo/shared';
 import { ensureOutfit, lookCode } from '../art/outfitSprites.ts';
 import { type MapConnection } from '../network.ts';
@@ -195,6 +198,10 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
     scene.decorView.setDay(state.day);
     scene.decorView.setWeather(state.weather);
     scene.winterView?.show(state.weather === 'snow');
+    // 눈 오는 날 언 물 위는 걸을 수 있고 미끄러움 (shared ice.ts, 서버와 같은 칸)
+    scene.ice = isFrozenWater(scene.mapId, state.weather as Weather)
+      ? iceMask(scene.mapData)
+      : null;
     // 오늘 생일인 주민이 있으면 광장 생일 잔치 (residents.ts)
     scene.party?.show(birthdaysOn(state.day).length > 0);
     // 계절 축제: 날짜가 바뀌면 다시 물어봄 (시작·끝)

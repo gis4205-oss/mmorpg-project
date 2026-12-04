@@ -69,6 +69,14 @@ export function handleFishCast(room: RoomCore, client: Client, msg: unknown) {
     return;
   const rod = itemById(sim.eco.inventory[m.slot]?.itemId);
   if (!rod?.rod) return notice(room, client, '툴바에서 낚싯대를 고르세요.', 'error');
+  // 얼음 위에서 미끄러지는 중 (shared ice.ts): 멈춘 뒤에
+  if (player.vx || player.vy)
+    return notice(
+      room,
+      client,
+      '미끄러지는 중에는 낚싯대를 던질 수 없어요. 멈춘 뒤에 던지세요.',
+      'error',
+    );
   const now = Date.now();
   if (now - sim.lastToolAt < TOOL_COOLDOWN_MS) return;
   sim.lastToolAt = now;

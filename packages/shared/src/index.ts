@@ -53,3 +53,4 @@ export * from './seasonFest.ts';
 export * from './harvest.ts';
 export * from './starlight.ts';
 export * from './snowball.ts';
+export * from './ice.ts';

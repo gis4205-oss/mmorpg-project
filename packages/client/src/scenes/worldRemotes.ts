@@ -4,7 +4,7 @@ import {
   MESSAGE,
   TICK_MS,
   decodeInput,
-  stepMove,
+  stepSlide,
   walkSpeedFor,
   type Facing,
   type Vec,
@@ -33,14 +33,22 @@ export function reconcile(scene: WorldScene, p: PlayerState) {
   scene.updateMe(p);
   scene.pending = scene.pending.filter((m) => m.seq > p.seq);
   let pos: Vec = { x: p.x, y: p.y };
-  for (const m of scene.pending)
-    pos = stepMove(
+  // 얼음 위 속도도 서버 값에서 다시 계산 (shared ice.ts)
+  let vel = { vx: p.vx ?? 0, vy: p.vy ?? 0 };
+  for (const m of scene.pending) {
+    const r = stepSlide(
       scene.grid,
+      scene.ice,
       pos,
+      vel,
       decodeInput(m.input),
       TICK_MS / 1000,
       walkSpeedFor(scene.energy),
     );
+    pos = { x: r.x, y: r.y };
+    vel = { vx: r.vx, vy: r.vy };
+  }
+  scene.vel = vel;
   const err = Math.hypot(pos.x - scene.curr.x, pos.y - scene.curr.y);
   if (err < 0.01) return;
   if (err > SNAP_DISTANCE) scene.prev = { ...pos };

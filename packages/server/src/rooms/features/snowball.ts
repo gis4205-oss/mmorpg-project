@@ -9,6 +9,7 @@ import {
   isSlotIndex,
   removeAt,
   snowFlight,
+  withIce,
   type SnowThrowMessage,
   type SnowThrownMessage,
 } from '@mmo/shared';
@@ -46,7 +47,9 @@ export function handleSnowball(room: RoomCore, client: Client, msg: unknown) {
   }
   // 방향은 누른 순간 클라이언트가 본 쪽 (서버는 다음 틱에야 돌아봄 — 보상 없는 놀이라 믿어도 됨), 위치는 서버 것
   const facing = FACINGS.includes(m.facing as never) ? m.facing! : me.facing;
-  const flight = snowFlight(room.grid, me, facing, targets);
+  // 언 연못 위에서도 던지고 맞음 (얼음 칸은 지나감, shared ice.ts)
+  const ice = room.ice();
+  const flight = snowFlight(ice ? withIce(room.grid, ice) : room.grid, me, facing, targets);
 
   sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
   sim.ecoDirty = true;

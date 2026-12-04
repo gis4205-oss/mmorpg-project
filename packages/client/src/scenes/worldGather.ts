@@ -27,6 +27,7 @@ import {
   type GatherPoint,
   type NoticeMessage,
   type UseToolMessage,
+  sliding,
 } from '@mmo/shared';
 import { audio } from '../audio/engine.ts';
 import { ACT_BUFFER_MS } from './worldTypes.ts';
@@ -39,6 +40,14 @@ export function cast(scene: WorldScene) {
   if (groundOf(scene.mapData, front.x, front.y) !== TILE_GID.WATER) {
     scene.game.events.emit('notice', {
       text: '물을 바라보고 던지세요.',
+      kind: 'error',
+    } satisfies NoticeMessage);
+    return;
+  }
+  // 얼음 위에서 미끄러지는 중이면 (shared ice.ts) 멈춘 뒤에
+  if (sliding(scene.vel)) {
+    scene.game.events.emit('notice', {
+      text: '미끄러지는 중에는 낚싯대를 던질 수 없어요. 멈춘 뒤에 던지세요.',
       kind: 'error',
     } satisfies NoticeMessage);
     return;
