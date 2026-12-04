@@ -412,4 +412,54 @@ describe('집 안 꾸미기', () => {
     const after = await t.store.loadEconomy(u.character.id);
     expect(after.decor.find((d) => d.kind === 'fish_print')?.label).toBe('crucian:21.5');
   });
+
+  it('큰 어항: 물고기 넷까지, 다섯째는 먼저 넣은 물고기를 놓아줌, 거두면 넷 다 가방으로', async () => {
+    const u = await t.makeUser('hs8', { map: 'house', ...tileCenter({ tileX: 6, tileY: 3 }) });
+    let inv = emptyInventory();
+    for (const [id, q] of [
+      ['sickle', 1],
+      ['big_tank', 1],
+      ['crucian', 3],
+      ['carp', 2],
+    ] as const)
+      inv = addItem(inv, id, q).inventory;
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory: inv,
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: [],
+        bag: emptyBag(),
+      },
+      [],
+    );
+    const s = await join(u.token, 'house', u.account.id);
+    // (6,4)~(8,4)
+    await tool(s, 'big_tank', 6, 4);
+    expect(state(s).decor.get('6,4')?.kind).toBe('big_tank');
+    for (const [id, x] of [
+      ['crucian', 6],
+      ['carp', 7],
+      ['crucian', 8],
+      ['crucian', 6],
+    ] as const)
+      await tool(s, id, x, 4);
+    expect(state(s).decor.get('6,4')?.label).toBe('crucian,carp,crucian,crucian');
+    expect(s.notices.at(-1)).toContain('4/4');
+    await tool(s, 'carp', 7, 4);
+    expect(state(s).decor.get('6,4')?.label).toBe('carp,crucian,crucian,carp');
+    expect(s.notices.at(-1)).toContain('먼저 넣은 붕어는 놓아줬어요');
+    expect(countItem(s.slots, 'crucian')).toBe(0);
+    await tool(s, 'sickle', 8, 4);
+    expect(state(s).decor.has('6,4')).toBe(false);
+    expect(countItem(s.slots, 'big_tank')).toBe(1);
+    expect(countItem(s.slots, 'carp')).toBe(2);
+    expect(countItem(s.slots, 'crucian')).toBe(2);
+    await s.room.leave();
+  });
 });

@@ -962,6 +962,33 @@
       }
     },
     {
+      "id": "big_tank",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "fish_tank",
+            "quantity": 1
+          },
+          {
+            "itemId": "crystal",
+            "quantity": 3
+          },
+          {
+            "itemId": "iron_bar",
+            "quantity": 2
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "big_tank",
+        "quantity": 1
+      }
+    },
+    {
       "id": "fish_print",
       "station": "craft",
       "skill": "foraging",

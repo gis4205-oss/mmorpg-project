@@ -60,6 +60,8 @@ export const DECOR_KINDS = [
   'wreath',
   // 작업대에서 만드는 벽걸이: 도감 크기 기록을 거는 액자
   'fish_print',
+  // 작업대에서 어항을 넓힘: 물고기 여럿 (BIG_TANK_MAX)
+  'big_tank',
 ] as const;
 export type DecorKind = (typeof DECOR_KINDS)[number];
 export const isDecorKind = (v: unknown): v is DecorKind => DECOR_KINDS.includes(v as DecorKind);
@@ -107,6 +109,7 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   wall_clock: false,
   wreath: false,
   fish_print: false,
+  big_tank: true,
 };
 
 /** 꾸미기를 놓는 맵 */
@@ -139,6 +142,7 @@ export const FURNITURE: readonly DecorKind[] = [
   'wall_clock',
   'wreath',
   'fish_print',
+  'big_tank',
 ];
 /** 벽에 거는 것: 집 안 벽(벽지 칸)에만, 벽을 바라보고 걸음 */
 export const WALL_DECOR: readonly DecorKind[] = ['painting', 'wall_clock', 'wreath', 'fish_print'];
@@ -179,6 +183,7 @@ export const DECOR_FOOT: Partial<Record<DecorKind, readonly [number, number]>> =
   rug: [3, 2],
   plant_shelf: [2, 1],
   fish_tank: [2, 1],
+  big_tank: [3, 1],
   pastel_rug: [3, 2],
   hammock: [2, 1],
   maple_rug: [3, 2],
@@ -293,16 +298,16 @@ export function cleanChestLabel(text: unknown): string {
 }
 // ── 물고기 탁본·어항 (GAME_DATA.md 21장): label 칸에 물고기를 적음 ──
 // 탁본 "crucian:23.4" = 주인 도감의 크기 기록을 그 순간 그대로 (E로 다음 물고기), 어항 "crucian" = 물고기를 들고 Space로 넣음
-export const FISH_DECOR: readonly DecorKind[] = ['fish_print', 'fish_tank'];
+export const FISH_DECOR: readonly DecorKind[] = ['fish_print', 'fish_tank', 'big_tank'];
 export const isFishDecor = (kind: string) => FISH_DECOR.includes(kind as DecorKind);
 export interface DecorFish {
   id: string;
   /** 탁본만: 걸 때의 크기 기록 (cm) */
   cm?: number;
 }
-/** label → 물고기 (모르는 물고기·잘못된 값이면 undefined) */
+/** label → 물고기 (모르는 물고기·잘못된 값이면 undefined). 큰 어항은 tankFishes */
 export function decorFish(kind: string, label: string | undefined): DecorFish | undefined {
-  if (!label || !isFishDecor(kind)) return undefined;
+  if (!label || !isFishDecor(kind) || kind === 'big_tank') return undefined;
   const [id, raw] = label.split(':');
   if (!id || !fishById(id)) return undefined;
   if (kind === 'fish_tank') return { id };
@@ -316,8 +321,47 @@ export const encodeDecorFish = (f: DecorFish) => (f.cm ? `${f.id}:${f.cm}` : f.i
 export function cleanDecorLabel(kind: string, label: unknown): string {
   if (kind === 'chest') return cleanChestLabel(label);
   if (typeof label !== 'string') return '';
+  if (kind === 'big_tank') return tankFishes(kind, label).join(',');
   const f = decorFish(kind, label);
   return f ? encodeDecorFish(f) : '';
+}
+// ── 어항 (작은 어항 1마리, 큰 어항 "crucian,carp,…" BIG_TANK_MAX마리) ──
+export const BIG_TANK_MAX = 4;
+export const isTank = (kind: string) => kind === 'fish_tank' || kind === 'big_tank';
+export const tankCapacity = (kind: string) =>
+  kind === 'big_tank' ? BIG_TANK_MAX : isTank(kind) ? 1 : 0;
+/** 어항 속 물고기 id들 (넣은 차례, 모르는 물고기는 뺌) */
+export function tankFishes(kind: string, label: string | undefined): string[] {
+  if (!label || !isTank(kind)) return [];
+  if (kind === 'fish_tank') {
+    const f = decorFish(kind, label);
+    return f ? [f.id] : [];
+  }
+  return label
+    .split(',')
+    .filter((id) => !!fishById(id))
+    .slice(0, BIG_TANK_MAX);
+}
+/** 물고기 하나 더 넣은 label. 가득 차 있으면 가장 먼저 넣은 물고기를 놓아줌 (freed) */
+export function addTankFish(
+  kind: string,
+  label: string | undefined,
+  fishId: string,
+): { label: string; freed?: string; count: number } {
+  const list = [...tankFishes(kind, label), fishId];
+  const freed = list.length > tankCapacity(kind) ? list.shift() : undefined;
+  return { label: list.join(','), count: list.length, ...(freed ? { freed } : {}) };
+}
+/** 어항에 그릴 크기 (가방 아이콘 배율): 물고기의 보통 크기(잡히는 크기 가운데)를 따라 0.35 ~ 0.75 */
+export function tankFishScale(fishId: string): number {
+  const mid = (f: { size: readonly [number, number] }) => (f.size[0] + f.size[1]) / 2;
+  const f = fishById(fishId);
+  if (!f) return 0.5;
+  const all = FISH.map(mid);
+  const lo = Math.min(...all);
+  const hi = Math.max(...all);
+  const t = hi > lo ? (mid(f) - lo) / (hi - lo) : 0.5;
+  return Math.round((0.35 + 0.4 * Math.sqrt(t)) * 100) / 100;
 }
 /** 이름표 글: "붕어 23.4cm" (어항은 이름만) */
 export function decorFishText(f: DecorFish): string {

@@ -115,6 +115,7 @@ import {
   type WelcomeMessage,
   marketGrid,
   fishById,
+  isTank,
 } from '@mmo/shared';
 import type { TokenClaims } from '../auth/token.ts';
 import { AUTO_SNAPSHOT_MS } from '../snapshot.ts';
@@ -1117,7 +1118,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (decorHere && isFruitTree(decorHere.kind))
         return shakeTree(this, client, sim, decorHere, guest);
       // 어항: 물고기를 들고 Space로 넣기 (주인만)
-      if (decorHere?.kind === 'fish_tank' && item && fishById(item.id))
+      if (decorHere && isTank(decorHere.kind) && item && fishById(item.id))
         return putFishInTank(this, client, sim, decorHere, msg.slot, guest);
       // 눈 오는 날 맨손으로 빈 땅: 눈덩이 (친구 섬에서도)
       if (!item && gatherSnow(this, client, sim, player, msg.x, msg.y)) return;

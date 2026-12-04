@@ -32,8 +32,18 @@ import {
   cleanDecorLabel,
   decorFish,
   decorFishText,
+  isTank,
+  tankFishes,
+  tankFishScale,
 } from '@mmo/shared';
 import { WORLD_FONT, WORLD_STROKE, worldTextSize, textResolution } from './worldText.ts';
+
+/** 어항 속 물고기 하나 */
+interface Swimmer {
+  img: Phaser.GameObjects.Image;
+  tween: Phaser.Tweens.Tween;
+  home: number;
+}
 
 /** 서버가 보내는 꾸미기 (MapRoom.ts의 Decor) */
 export interface DecorState {
@@ -91,8 +101,8 @@ export class DecorView {
       shaken?: number;
       /** 바람 부는 날 나무 밑에 떨어진 열매 그림 */
       fallen?: Phaser.GameObjects.Image[];
-      /** 어항 안에서 헤엄치는 물고기와 왔다 갔다 하는 트윈 (움직임 줄이기면 멈춤) */
-      fish?: { img: Phaser.GameObjects.Image; tween: Phaser.Tweens.Tween; home: number };
+      /** 어항 안에서 헤엄치는 물고기들과 왔다 갔다 하는 트윈 (움직임 줄이기면 멈춤) */
+      fish?: Swimmer[];
     }
   >();
   /** 오늘 날씨 (바람 부는 날 떨어진 열매) */
@@ -304,8 +314,12 @@ export class DecorView {
     const tag = tagText
       ? this.labelText(d.x, d.y, tagText, d.kind === 'fish_print' && d.x % 2 ? 9 : 0)
       : undefined;
-    const swimmer =
-      d.kind === 'fish_tank' && fish ? this.tankFish(fish.id, d.x, bottom, rot) : undefined;
+    const swimmers = isTank(d.kind)
+      ? tankFishes(d.kind, label).flatMap((id, i, all) => {
+          const f = this.tankFish(id, d.kind, d.x, bottom, rot, i, all.length);
+          return f ? [f] : [];
+        })
+      : [];
     old?.fallen?.forEach((f) => f.destroy());
     this.items.set(key, {
       rec,
@@ -313,7 +327,7 @@ export class DecorView {
       tag,
       grown,
       shaken: d.shaken ?? old?.shaken ?? -1,
-      ...(swimmer ? { fish: swimmer } : {}),
+      ...(swimmers.length ? { fish: swimmers } : {}),
     });
     this.refreshFallen(key);
     this.redraw(d.x, d.y);
@@ -368,47 +382,79 @@ export class DecorView {
   }
 
   /** 어항 물고기 지우기 (반복 트윈도 같이 끝냄 — 그림만 지우면 트윈이 남음) */
-  private dropFish(f: { img: Phaser.GameObjects.Image; tween: Phaser.Tweens.Tween } | undefined) {
-    if (!f) return;
-    f.tween.remove();
-    f.img.destroy();
+  private dropFish(fish: Swimmer[] | undefined) {
+    for (const f of fish ?? []) {
+      f.tween.remove();
+      f.img.destroy();
+    }
   }
 
   /** 움직임 줄이기를 켜고 끄면 헤엄치던 물고기도 바로 멈추거나 다시 헤엄침 */
   private applyMotion() {
-    for (const it of this.items.values()) {
-      const f = it.fish;
-      if (!f) continue;
-      if (motion.reduced) {
-        f.tween.pause();
-        f.img.setX(f.home).setFlipX(false);
-      } else f.tween.resume();
-    }
+    for (const it of this.items.values())
+      for (const f of it.fish ?? []) {
+        if (motion.reduced) {
+          f.tween.pause();
+          f.img.setX(f.home).setFlipX(false);
+        } else f.tween.resume();
+      }
   }
 
-  /** 어항 속 물고기: 가방 아이콘을 반 크기로, 유리 안에서 천천히 왔다 갔다 (움직임 줄이기면 가만히) */
-  private tankFish(itemId: string, x: number, bottom: number, rot: number) {
+  /**
+   * 어항 속 물고기: 가방 아이콘을 물고기 크기에 맞춰 줄여서 (tankFishScale), 유리 안에서 천천히 왔다 갔다 (움직임 줄이기면 가만히).
+   * 큰 어항은 물고기마다 자리·높이·빠르기를 다르게
+   */
+  private tankFish(
+    itemId: string,
+    kind: string,
+    x: number,
+    bottom: number,
+    rot: number,
+    index: number,
+    count: number,
+  ): Swimmer | undefined {
     const icon = itemById(itemId)?.icon;
     const key = icon?.sheet === 'items' ? 'itemsheet' : icon?.sheet === 'crops' ? 'crops' : null;
     if (!icon || !key) return undefined;
-    // 앞모습(32×24): 유리 가운데. 옆모습(16×40): 좁은 유리 가운데
-    const side = rot > 0;
-    const cx = side ? (x + 0.5) * TILE_SIZE : (x + 1) * TILE_SIZE;
-    const cy = side ? bottom - 27 : bottom - 15;
+    let cx: number;
+    let cy: number;
+    let reach: number;
+    let duration: number;
+    if (kind === 'big_tank') {
+      // 48×32: 물은 위에서 4~17px. 물고기마다 칸을 나눠 헤엄침
+      const lane = 32 / count;
+      cx = x * TILE_SIZE + 8 + lane * (index + 0.5);
+      cy = bottom - [22, 26, 19, 24][index % 4]!;
+      reach = Math.max(3, Math.min(8, lane / 2 - 2));
+      duration = 2600 + index * 700;
+    } else if (rot > 0) {
+      // 옆모습(16×40): 좁은 유리 가운데
+      cx = (x + 0.5) * TILE_SIZE;
+      cy = bottom - 27;
+      reach = 2;
+      duration = 1800;
+    } else {
+      // 앞모습(32×24): 유리 가운데
+      cx = (x + 1) * TILE_SIZE;
+      cy = bottom - 15;
+      reach = 7;
+      duration = 3200;
+    }
     const img = this.scene.add
       .image(cx, cy, key, icon.frame)
-      .setScale(0.5)
-      .setDepth(bottom - 0.5);
-    const reach = side ? 2 : 7;
+      .setScale(tankFishScale(itemId))
+      .setDepth(bottom - 0.5)
+      .setFlipX(index % 2 === 1);
+    const flip = index % 2 === 1;
     const tween = this.scene.tweens.add({
       targets: img,
-      x: { from: cx - reach, to: cx + reach },
-      duration: side ? 1800 : 3200,
+      x: flip ? { from: cx + reach, to: cx - reach } : { from: cx - reach, to: cx + reach },
+      duration,
       ease: 'Sine.InOut',
       yoyo: true,
       repeat: -1,
-      onYoyo: () => img.setFlipX(true),
-      onRepeat: () => img.setFlipX(false),
+      onYoyo: () => img.setFlipX(!flip),
+      onRepeat: () => img.setFlipX(flip),
     });
     if (motion.reduced) {
       tween.pause();
