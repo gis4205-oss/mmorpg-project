@@ -452,7 +452,9 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
             ? '운영자가 접속을 차단했습니다.'
             : code === CLOSE_CODE.maintenance
               ? '점검을 시작했어요. 진행은 저장되어 있어요. 잠시 뒤에 다시 접속해 주세요.'
-              : '서버와 연결이 끊겼습니다. 마지막 위치는 저장되어 있어요.';
+              : code === CLOSE_CODE.visitorKicked
+                ? '섬 주인이 나를 내보냈어요. 다시 접속하면 마을에서 시작해요.'
+                : '서버와 연결이 끊겼습니다. 마지막 위치는 저장되어 있어요.';
     void showMessage(message, '다시 접속').then(() => location.reload());
   });
 }
