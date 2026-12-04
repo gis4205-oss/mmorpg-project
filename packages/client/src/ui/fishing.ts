@@ -1,7 +1,7 @@
 // 낚시 미니게임 화면 (HTML). 움직이는 물고기를 잡기 칸 안에 3초 동안 두면 성공.
 // 스페이스(또는 마우스)를 누르고 있으면 칸이 올라가고, 떼면 내려감. 판정은 서버가 같은 규칙으로 다시 돌려서 함
 import { isTouchDevice } from './touch.ts';
-import { GAUGE, itemById, type CatchState } from '@mmo/shared';
+import { GAUGE, itemById, sizeLabel, type CatchState } from '@mmo/shared';
 import './fishing.css';
 
 export class FishingUI {
@@ -64,10 +64,11 @@ export class FishingUI {
     this.status.textContent = '…';
   }
 
-  result(caught: boolean, itemId?: string) {
+  result(caught: boolean, itemId?: string, size?: number, record = false) {
     this.root.dataset.phase = caught ? 'caught' : 'escaped';
+    const cm = size ? ` ${sizeLabel(size)}` : '';
     this.status.textContent = caught
-      ? `잡았다! ${itemById(itemId)?.name ?? ''}`
+      ? `잡았다! ${itemById(itemId)?.name ?? ''}${cm}${record ? ' · 새 기록!' : ''}`
       : '놓쳤어요… 다시 던져 보세요';
     setTimeout(() => this.close(), 1200);
   }

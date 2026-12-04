@@ -1,6 +1,7 @@
 // 플레이어 도감 (docs/GAME_DATA.md 15장): 물고기·채집물·작물·요리를 처음 얻으면 기록.
 // 모은 수가 정해진 수에 닿으면 골드 보상 (서버가 한 번씩만 줌)
 import { ITEMS, type ItemDef, type ItemKind } from './items.ts';
+import { fishById } from './fishing.ts';
 
 export type CollectionTab = 'fish' | 'forage' | 'crop' | 'food';
 
@@ -49,6 +50,8 @@ export interface Collection {
   rewarded: number;
   /** 도감이 생기기 전에 가진 것(가방·상자)을 한 번 채웠는지 */
   filled: boolean;
+  /** 물고기 id → 가장 큰 기록 (cm, fishing.ts fishSize) */
+  sizes?: Record<string, number>;
 }
 
 export const emptyCollection = (): Collection => ({ found: {}, rewarded: 0, filled: false });
@@ -64,7 +67,21 @@ export function cleanCollection(raw: unknown): Collection {
       if (isCollectible(id) && typeof at === 'number' && Number.isFinite(at)) out.found[id] = at;
   if (typeof r.rewarded === 'number' && Number.isInteger(r.rewarded))
     out.rewarded = Math.max(0, Math.min(COLLECTION_MILESTONES.length, r.rewarded));
+  const sizes = (raw as { sizes?: unknown }).sizes;
+  if (sizes && typeof sizes === 'object')
+    for (const [id, cm] of Object.entries(sizes as Record<string, unknown>))
+      if (fishById(id) && typeof cm === 'number' && cm > 0 && cm < 1000)
+        (out.sizes ??= {})[id] = cm;
   return out;
+}
+
+/** 물고기 크기 기록: 가장 큰 것보다 크면 바꾸고 true (처음 잡은 것도 true, c를 바꿈) */
+export function recordSize(c: Collection, fishId: string, cm: number): boolean {
+  if (!fishById(fishId) || !(cm > 0)) return false;
+  const best = c.sizes?.[fishId] ?? 0;
+  if (cm <= best) return false;
+  (c.sizes ??= {})[fishId] = cm;
+  return true;
 }
 
 export const foundCount = (c: Collection) => Object.keys(c.found).length;

@@ -548,6 +548,8 @@ export interface CollectionMessage {
   rewarded: number;
   /** 방금 새로 기록된 것 (화면에서 표시) */
   added?: string[];
+  /** 물고기 id → 가장 큰 기록 (cm) */
+  sizes?: Record<string, number>;
 }
 
 /** 점검 예정 (없으면 at null). 화면 위에 카운트다운 */
@@ -781,6 +783,10 @@ export interface FishResultMessage {
 export interface FishEndMessage {
   caught: boolean;
   itemId?: string;
+  /** 잡은 크기 (cm, fishing.ts fishSize) */
+  size?: number;
+  /** 그 물고기의 가장 큰 기록을 넘음 (처음 잡은 것은 아님) */
+  record?: boolean;
 }
 
 export interface CraftMessage {
