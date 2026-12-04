@@ -490,6 +490,11 @@ export interface Store {
   getServerState(key: string): Promise<unknown>;
   /** mails가 있으면 같은 트랜잭션으로 편지도 (축제 정산처럼 "보냈음" 표시와 편지가 함께) */
   setServerState(key: string, value: unknown, mails?: MailNew[]): Promise<void>;
+  /**
+   * 키가 아직 없을 때만 저장하고 편지도 (한 트랜잭션). 처음 넣었으면 true, 이미 있으면 false (편지 없음).
+   * 접속이 겹쳐도 한 번만 주는 보상 (주민 생일 감사 편지)
+   */
+  claimServerState(key: string, value: unknown, mails?: MailNew[]): Promise<boolean>;
   /** 마을 의뢰 달성 기록 (운영자 /의뢰완료) */
   completeTownProject(id: string, mails?: MailNew[]): Promise<void>;
   economySummary(since: Date): Promise<EconomySummary>;
@@ -794,6 +799,13 @@ export class MemoryStore implements Store {
   async setServerState(key: string, value: unknown, mails: MailNew[] = []) {
     this.serverState.set(key, structuredClone(value));
     for (const m of mails) await this.sendSystemMail(m);
+  }
+
+  async claimServerState(key: string, value: unknown, mails: MailNew[] = []) {
+    if (this.serverState.has(key)) return false;
+    this.serverState.set(key, structuredClone(value));
+    for (const m of mails) await this.sendSystemMail(m);
+    return true;
   }
 
   async completeTownProject(id: string, mails: MailNew[] = []) {

@@ -7,7 +7,9 @@ import {
   birthdayGiftOk,
   birthdayLabel,
   birthdayNotice,
+  birthdaysOn,
   cleanResidentBonds,
+  thankDue,
   isBirthday,
   itemById,
   residentLineFor,
@@ -66,5 +68,45 @@ describe('주민 생일', () => {
     expect(birthdayNotice(d + 1)).toBeNull();
     const ctx = { helpedToday: true, festivalActive: false, sameField: false, birthday: true };
     expect(residentLineFor(solip, undefined, 0, 'spring', 'sunny', ctx)).toBe(solip.birthdayLine);
+  });
+
+  it('감사 편지: 생일 선물을 준 다음 날부터, 그 생일에 한 번 (요리가 들어 있음)', () => {
+    for (const r of RESIDENTS) {
+      expect(itemById(r.thankGift)?.kind, r.id).toBe('food');
+      expect(r.thankLetter.length).toBeLessThanOrEqual(80);
+    }
+    const b = { points: 0, talkDay: 0, gifted: 0, bday: 40 };
+    expect(thankDue(undefined, 41)).toBe(false);
+    expect(thankDue({ points: 0, talkDay: 0, gifted: 0 }, 41)).toBe(false);
+    expect(thankDue(b, 40)).toBe(false);
+    expect(thankDue(b, 41)).toBe(true);
+    expect(thankDue({ ...b, thanked: 40 }, 45)).toBe(false);
+    // 다음 해 생일에 또 선물 → 또 편지
+    expect(thankDue({ ...b, bday: 40 + DAYS_PER_YEAR, thanked: 40 }, 41 + DAYS_PER_YEAR)).toBe(
+      true,
+    );
+    expect(cleanResidentBonds({ solip: { ...b, thanked: 40 } }).solip?.thanked).toBe(40);
+    expect(cleanResidentBonds({ solip: { ...b, thanked: 'x' } }).solip?.thanked).toBeUndefined();
+  });
+
+  it('생일 잔치: 다른 주민은 그날 잔치 이야기 (생일인 주민은 생일 말)', () => {
+    const [solip, mulgyeol] = [RESIDENTS[0]!, RESIDENTS[1]!];
+    const d = dayOf(0, solip.birthday.day);
+    expect(birthdaysOn(d).map((r) => r.id)).toEqual([solip.id]);
+    expect(birthdaysOn(d + 1)).toEqual([]);
+    const ctx = {
+      helpedToday: false,
+      festivalActive: true,
+      sameField: false,
+      partyFor: solip.name,
+    };
+    for (const day of [0, 1, 2, 3])
+      expect(residentLineFor(mulgyeol, undefined, day, 'spring', 'sunny', ctx)).toContain(
+        solip.name,
+      );
+    // 부탁을 들어준 날엔 고맙다는 말이 먼저
+    expect(
+      residentLineFor(mulgyeol, undefined, 0, 'spring', 'sunny', { ...ctx, helpedToday: true }),
+    ).not.toContain(solip.name);
   });
 });

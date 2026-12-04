@@ -13,7 +13,11 @@ import {
   isSlotIndex,
   BIRTHDAY_POINTS,
   birthdayGiftOk,
+  birthdaysOn,
   isBirthday,
+  thankDue,
+  RESIDENTS,
+  type MailboxMessage,
   type LuckSource,
   GRADE_LABEL,
   luckLevel,
@@ -104,6 +108,61 @@ export function talkContext(room: RoomCore, sim: Sim, kind: RequestKind, day: nu
   };
 }
 
+/** 감사 편지를 보내는 중인 접속 (접속·06시가 겹쳐도 한 번만) */
+const thanking = new WeakSet<Sim>();
+
+/**
+ * 생일 선물을 준 다음 날부터: 주민이 감사 편지와 요리를 우편함으로 (그 생일에 한 번).
+ * 편지는 ServerState 키를 처음 넣은 트랜잭션에서만 → 접속이 겹치거나 경제 저장이 실패해도 한 통.
+ * 시스템 편지라 우편함 한도(30통)와 상관없이 보냄 (축제 상금처럼)
+ */
+export async function sendBirthdayThanks(room: RoomCore, sim: Sim, sessionId: string) {
+  if (thanking.has(sim)) return;
+  thanking.add(sim);
+  const { store } = room.ctx;
+  try {
+    const today = room.worldClock.today();
+    // 이번에 처리한 생일 (다른 접속이 먼저 보냈어도 우편함 깃발은 이 접속에 다시)
+    let handled = 0;
+    for (const def of RESIDENTS) {
+      const bday = sim.eco.residents?.[def.id]?.bday;
+      if (bday === undefined || !thankDue(sim.eco.residents?.[def.id], today)) continue;
+      if (!isLive(room.ctx, sim, sessionId)) return;
+      const fresh = await store.claimServerState(
+        `bday-thanks:${sim.characterId}:${def.id}:${bday}`,
+        true,
+        [
+          {
+            toCharacterId: sim.characterId,
+            fromCharacterId: 'system',
+            fromName: def.name,
+            text: def.thankLetter,
+            itemId: def.thankGift,
+            quantity: 1,
+            gold: 0,
+          },
+        ],
+      );
+      handled++;
+      if (!isLive(room.ctx, sim, sessionId)) return;
+      const cur = sim.eco.residents?.[def.id];
+      if (cur) sim.eco.residents![def.id] = { ...cur, thanked: bday };
+      sim.ecoDirty = true;
+      if (fresh)
+        notice(room, sim.client, `${def.name}에게서 생일 감사 편지가 왔어요 (우편함).`, 'town');
+    }
+    if (handled) {
+      const { unread } = await store.countMail(sim.characterId);
+      if (isLive(room.ctx, sim, sessionId))
+        sim.client.send(MESSAGE.mailbox, { unread } satisfies MailboxMessage);
+    }
+  } catch (err) {
+    console.error('[residents] 생일 감사 편지 실패', err);
+  } finally {
+    thanking.delete(sim);
+  }
+}
+
 /** 고르기 대화 대답: 친밀도 +15(마음에 드는 대답) 또는 +5, 주민이 대답에 맞는 말 */
 export function handleResidentChoice(room: RoomCore, client: Client, msg: unknown) {
   const sim = room.sims.get(client.sessionId);
@@ -187,6 +246,7 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn,
       {
         ...talkContext(room, sim, def.requestKind, day),
         birthday: isBirthday(def, gameDay) && bonds[def.id]?.bday !== gameDay,
+        partyFor: birthdaysOn(gameDay).find((r) => r.id !== def.id)?.name,
       },
     );
     sim.client.send(MESSAGE.residentTalk, {

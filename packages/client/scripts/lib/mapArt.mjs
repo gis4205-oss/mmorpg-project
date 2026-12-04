@@ -419,3 +419,101 @@ export function buildLighthouse() {
   p.outline(0, 0, W, H, '#1b2430');
   return p;
 }
+
+/**
+ * 주민 생일 잔치 (마을 광장, 오늘 생일인 주민이 있을 때만 — client world/partyView.ts).
+ * 돗자리(48×32, 캐릭터 아래 땅에 깔림): 빨강·흰 체크 천 + 가운데 2단 케이크·촛불 + 선물 상자 둘 + 컵
+ */
+export function buildPartyMat() {
+  const W = 48;
+  const H = 32;
+  const p = new Pixels(W, H);
+  const C = {
+    red: '#e06a5e',
+    redDark: '#b84c44',
+    cloth: '#fbf1e4',
+    clothDark: '#e2d2c0',
+    cream: '#fff8ec',
+    creamDark: '#e8d6c4',
+    pink: '#f29ab6',
+    pinkDark: '#d07090',
+    berry: '#d8384a',
+    candle: '#8ec8f0',
+    flame: '#ffd84a',
+    gift1: '#7cc4a8',
+    gift1Dark: '#56a088',
+    gift2: '#b49ae0',
+    gift2Dark: '#8e74c0',
+    ribbon: '#ffe38a',
+    cup: '#f4f4f4',
+    juice: '#f5a84a',
+  };
+  // 체크 천 (4px 칸, 아래 가장자리 그늘)
+  for (let y = 4; y < 30; y++)
+    for (let x = 2; x < 46; x++) {
+      const on = (Math.floor((x - 2) / 4) + Math.floor((y - 4) / 4)) % 2 === 0;
+      p.set(x, y, on ? C.red : C.cloth);
+    }
+  p.rect(2, 28, 44, 2, C.redDark);
+  for (let x = 2; x < 46; x += 4) p.rect(x, 28, 2, 2, C.clothDark);
+  // 케이크 (2단) + 촛불 셋
+  p.rect(16, 15, 16, 9, C.cream);
+  p.rect(16, 22, 16, 2, C.creamDark);
+  p.rect(16, 15, 16, 2, C.pink);
+  for (let x = 17; x < 32; x += 3) p.set(x, 17, C.pinkDark);
+  p.rect(19, 9, 10, 6, C.cream);
+  p.rect(19, 9, 10, 2, C.pink);
+  p.rect(26, 11, 3, 4, C.creamDark);
+  for (const x of [20, 24, 28]) p.set(x, 16, C.berry);
+  for (const x of [21, 24, 27]) {
+    p.rect(x, 5, 1, 4, C.candle);
+    p.set(x, 4, C.flame);
+  }
+  // 선물 상자 (왼쪽 초록, 오른쪽 보라) + 리본
+  p.rect(5, 17, 8, 7, C.gift1);
+  p.rect(5, 22, 8, 2, C.gift1Dark);
+  p.rect(8, 17, 2, 7, C.ribbon);
+  p.set(7, 16, C.ribbon);
+  p.set(10, 16, C.ribbon);
+  p.rect(36, 18, 7, 6, C.gift2);
+  p.rect(36, 22, 7, 2, C.gift2Dark);
+  p.rect(36, 20, 7, 1, C.ribbon);
+  p.rect(39, 18, 1, 6, C.ribbon);
+  // 주스 컵 둘
+  for (const x of [8, 38]) {
+    p.rect(x, 8, 4, 5, C.cup);
+    p.rect(x, 8, 4, 2, C.juice);
+  }
+  p.outline(0, 0, W, H, '#1b2430');
+  return p;
+}
+
+/** 생일 잔치 깃발 줄 (48×40): 나무 막대 둘 사이로 늘어진 줄에 삼각 깃발 (캐릭터와 앞뒤로 겹침) */
+export function buildPartyBunting() {
+  const W = 48;
+  const H = 40;
+  const p = new Pixels(W, H);
+  const wood = '#9a6a44';
+  const woodDark = '#6e4a2e';
+  const flags = ['#e06a5e', '#ffd84a', '#7cc4a8', '#8ec8f0', '#f29ab6', '#b49ae0'];
+  // 막대 (위에 둥근 꼭지)
+  for (const x of [2, 44]) {
+    p.rect(x, 4, 2, 36, wood);
+    p.rect(x + 1, 4, 1, 36, woodDark);
+    p.rect(x - 1, 2, 4, 2, '#ffd84a');
+  }
+  // 늘어진 줄 (포물선, 가운데가 6px 처짐) + 줄 아래 삼각 깃발 (5px 폭, 1px 띄움)
+  const sag = (x) => 5 + Math.round(6 * (1 - ((x - 23.5) / 20.5) ** 2));
+  for (let x = 4; x < 44; x++) p.set(x, sag(x), '#5a4a3a');
+  let k = 0;
+  for (let x0 = 6; x0 + 5 <= 42; x0 += 6, k++) {
+    const col = flags[k % flags.length];
+    const top = sag(x0 + 2) + 1;
+    for (let r = 0; r < 6; r++) {
+      const half = Math.max(0, 2 - Math.floor(r / 2));
+      p.rect(x0 + 2 - half, top + r, half * 2 + 1, 1, col);
+    }
+  }
+  p.outline(0, 0, W, H, '#1b2430');
+  return p;
+}

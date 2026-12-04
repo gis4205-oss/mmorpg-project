@@ -51,6 +51,9 @@ export interface ResidentDef {
   /** 생일에 (아직 선물을 안 받았으면) 하는 말 / 생일 선물을 받았을 때 */
   birthdayLine: string;
   birthdayThanks: string;
+  /** 생일 선물을 준 사람에게 다음 날 보내는 감사 편지와 그 안에 넣는 요리 (한 번) */
+  thankLetter: string;
+  thankGift: string;
 }
 
 export const RESIDENTS: readonly ResidentDef[] = [
@@ -121,6 +124,9 @@ export const RESIDENTS: readonly ResidentDef[] = [
     likes: ['moss_bloom', 'wildflower', 'mushroom', 'camellia'],
     birthdayLine: '오늘 제 생일이에요! 숲에서 제일 먼저 핀 꽃을 보러 갔다 왔어요.',
     birthdayThanks: '어머, 제가 좋아하는 걸 어떻게 알았어요? 숲에 가져가서 오래 볼게요. 고마워요!',
+    thankLetter:
+      '어제 생일 선물 정말 고마웠어요. 숲 가장자리 동백으로 차를 우렸어요. 따뜻할 때 마셔요.',
+    thankGift: 'camellia_tea',
   },
   {
     id: 'mulgyeol',
@@ -187,6 +193,8 @@ export const RESIDENTS: readonly ResidentDef[] = [
     likes: ['sea_bream', 'mackerel', 'grilled_fish', 'bait'],
     birthdayLine: '오늘 제 생일이에요! 생일엔 꼭 바다에 인사하고 와요.',
     birthdayThanks: '와, 생일 선물! 오늘 잡은 물고기보다 이게 더 반짝여요. 고마워요!',
+    thankLetter: '어제 생일 잔치에 와 줘서 고마워요! 새벽에 잡은 걸로 구웠어요. 식기 전에 먹어요.',
+    thankGift: 'grilled_fish',
   },
   {
     id: 'bori',
@@ -252,6 +260,8 @@ export const RESIDENTS: readonly ResidentDef[] = [
     likes: ['strawberry', 'berry_jam', 'pumpkin', 'wild_berry'],
     birthdayLine: '오늘 제 생일이라 케이크를 굽는 중이에요. 냄새 나죠?',
     birthdayThanks: '세상에, 생일 선물이에요? 이걸로 내일 특별한 빵을 구울게요. 고마워요!',
+    thankLetter: '생일 선물 고마워요! 빵 대신 오늘은 전을 부쳤어요. 밭 채소가 듬뿍 들어갔어요.',
+    thankGift: 'veggie_pancake',
   },
   {
     id: 'morak',
@@ -317,6 +327,8 @@ export const RESIDENTS: readonly ResidentDef[] = [
     likes: ['clam', 'mushroom', 'catfish_stew', 'seaweed_soup'],
     birthdayLine: '오늘 제 생일이에요. 생일에도 육수는 끓여야죠, 하하.',
     birthdayThanks: '제 생일을 기억해 줬군요! 이걸로 오늘 저녁은 제가 대접할게요. 고마워요!',
+    thankLetter: '약속대로 대접할게요. 조개탕을 한 그릇 담아 보내요. 생일 기억해 줘서 고마워요.',
+    thankGift: 'clam_soup',
   },
   {
     id: 'neoul',
@@ -385,6 +397,8 @@ export const RESIDENTS: readonly ResidentDef[] = [
     likes: ['conch', 'copper_bar', 'old_wood', 'clam'],
     birthdayLine: '오늘이 제 생일이에요. 등대 불을 켤 때마다 나이 한 살씩 먹는 기분이에요, 하하.',
     birthdayThanks: '이걸 저한테요? 등대 창가에 두고 밤마다 볼게요. 정말 고마워요.',
+    thankLetter: '선물은 등대 창가에 잘 두었어요. 밤바람이 찰 때 먹으라고 잣죽을 쑤었어요.',
+    thankGift: 'pine_nut_porridge',
   },
 ];
 
@@ -422,6 +436,8 @@ export interface ResidentBond {
   chats?: number[];
   /** 마지막으로 생일 선물을 준 게임 날짜 (absoluteDay) */
   bday?: number;
+  /** 감사 편지를 받은 생일 (bday 값). bday와 같으면 이번 생일 편지는 받음 */
+  thanked?: number;
 }
 
 export type ResidentBonds = Record<string, ResidentBond>;
@@ -499,7 +515,7 @@ export const birthdayGiftOk = (
 
 /** 06:00·접속할 때 알림: 오늘 생일인 주민 (없으면 null) */
 export function birthdayNotice(absoluteDay: number): string | null {
-  const today = RESIDENTS.filter((r) => isBirthday(r, absoluteDay));
+  const today = birthdaysOn(absoluteDay);
   if (!today.length) return null;
   return today
     .map(
@@ -508,6 +524,14 @@ export function birthdayNotice(absoluteDay: number): string | null {
     )
     .join(' ');
 }
+
+/** 감사 편지를 보낼 때: 생일 선물을 준 다음 날부터, 그 생일에 한 번 */
+export const thankDue = (b: ResidentBond | undefined, absoluteDay: number): boolean =>
+  b?.bday !== undefined && b.bday < absoluteDay && b.thanked !== b.bday;
+
+/** 오늘 생일인 주민들 (생일 잔치 장식·주민 말) */
+export const birthdaysOn = (absoluteDay: number): ResidentDef[] =>
+  RESIDENTS.filter((r) => isBirthday(r, absoluteDay));
 
 /** 작은 선물: 하트 3 이상, 그날 처음 말을 걸 때, 주민마다 5일에 한 번 (주민끼리 날이 엇갈림) */
 export const TREAT_HEARTS = 3;
@@ -541,6 +565,9 @@ export function cleanResidentBonds(raw: unknown): ResidentBonds {
       gifted: Math.max(0, Math.min(residentHearts(points), int(o.gifted, 0))),
       ...(chats.length ? { chats } : {}),
       ...(typeof o.bday === 'number' && Number.isInteger(o.bday) ? { bday: o.bday } : {}),
+      ...(typeof o.thanked === 'number' && Number.isInteger(o.thanked)
+        ? { thanked: o.thanked }
+        : {}),
     };
   }
   return out;

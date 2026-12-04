@@ -82,6 +82,7 @@ import { CollectionPanel } from '../ui/collection.ts';
 import { helpPanel } from '../ui/help.ts';
 import { gameZoom } from '../world/zoom.ts';
 import { FestivalDecor } from '../world/festivalDecor.ts';
+import type { PartyView } from '../world/partyView.ts';
 import { WinterView } from '../world/winterView.ts';
 import { SpawnView } from '../world/spawnView.ts';
 import type { LightSource } from '../world/ambience.ts';
@@ -240,6 +241,8 @@ export class WorldScene extends Phaser.Scene {
   /** 마을 의뢰 3 "광장 꽃밭 가꾸기" 달성 후 광장 화분 */
   flowers: Phaser.GameObjects.Image[] = [];
   festivalDecor: FestivalDecor | null = null;
+  /** 주민 생일 잔치 장식 (마을) */
+  party: PartyView | null = null;
   winterView: WinterView | null = null;
   /** 내 섬의 황금 워프 (golden.ts): 칸·그림, 밟았다고 보낸 시각 */
   goldenWarp: {

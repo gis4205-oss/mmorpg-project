@@ -2,6 +2,7 @@
 import { Callbacks } from '@colyseus/sdk';
 import {
   CLOSE_CODE,
+  birthdaysOn,
   type SmeltingMessage,
   isMapId,
   isOwnedMap,
@@ -162,6 +163,8 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
     scene.decorView.setDay(state.day);
     scene.decorView.setWeather(state.weather);
     scene.winterView?.show(state.weather === 'snow');
+    // 오늘 생일인 주민이 있으면 광장 생일 잔치 (residents.ts)
+    scene.party?.show(birthdaysOn(state.day).length > 0);
   };
   $.listen('day', onWorld, true);
   $.listen('weather', onWorld, true);

@@ -27,6 +27,7 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
   afterAll(async () => {
     await db!.account.deleteMany({ where: { id: { in: created } } });
     await db!.townProject.deleteMany({ where: { id: { startsWith: `test_${tag}` } } });
+    await db!.serverState.deleteMany({ where: { key: { startsWith: `test_${tag}` } } });
     await db!.$disconnect();
   });
 
@@ -327,13 +328,14 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
         decor: [],
         bag: emptyBag(),
         // 주민 생일 선물 날짜·물고기 크기 기록도 다시 읽혀야 함 (빠지면 생일 선물을 또 받음)
-        residents: { solip: { points: 60, talkDay: 9, gifted: 0, bday: 9 } },
+        residents: { solip: { points: 60, talkDay: 9, gifted: 0, bday: 9, thanked: 9 } },
         collection: { found: { crucian: 1 }, rewarded: 0, filled: true, sizes: { crucian: 23.4 } },
       },
       [],
     );
     const after = await store.loadEconomy(ch.id);
     expect(after.residents?.solip?.bday).toBe(9);
+    expect(after.residents?.solip?.thanked).toBe(9);
     expect(after.collection?.sizes).toEqual({ crucian: 23.4 });
     expect(after.skills).toEqual({ farming: 120, foraging: 30, fishing: 0, cooking: 5 });
     expect(after.gathered).toEqual({ 'forest:g1': 7, 'hill:g3': 7 });
@@ -514,5 +516,40 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
     expect(await store.claimMail(m!.id, a.id, save(40))).toBe(false);
     expect(await store.deleteMail(m!.id, b.id)).toBe(true);
     expect(await store.countMail(b.id)).toEqual({ total: 0, unread: 0 });
+  });
+
+  it('claimServerState: 키를 처음 넣을 때만 편지도 (동시에 해도 한 통)', async () => {
+    const acc = await store.createAccount(`cl${tag}`, 'x');
+    created.push(acc.id);
+    const c = await store.createCharacter({
+      accountId: acc.id,
+      name: `CL${tag}`,
+      look: 0,
+      currentMap: 'town',
+      x: 0,
+      y: 0,
+      facing: 'down',
+      energy: 150,
+      energyDay: -1,
+      water: 40,
+    });
+    const mail = {
+      toCharacterId: c.id,
+      fromCharacterId: 'system',
+      fromName: '약초꾼 솔잎',
+      text: '고마워요',
+      itemId: 'camellia_tea',
+      quantity: 1,
+      gold: 0,
+    };
+    const key = `test_${tag}_thanks`;
+    const results = await Promise.all([
+      store.claimServerState(key, true, [mail]),
+      store.claimServerState(key, true, [mail]),
+    ]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(await store.claimServerState(key, true, [mail])).toBe(false);
+    expect(await store.getServerState(key)).toBe(true);
+    expect((await store.listMail(c.id)).length).toBe(1);
   });
 });
