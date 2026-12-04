@@ -48,6 +48,7 @@ import { WardrobePanel } from '../ui/wardrobe.ts';
 import { CollectionPanel } from '../ui/collection.ts';
 import { FestivalDecor } from '../world/festivalDecor.ts';
 import { PartyView } from '../world/partyView.ts';
+import { HarvestView } from '../world/harvestView.ts';
 import { floatText } from '../world/effects.ts';
 import { ResidentChatPanel } from '../ui/residentChat.ts';
 import { resizeWorldTexts } from '../world/worldText.ts';
@@ -226,6 +227,7 @@ export function createUi(scene: WorldScene) {
     scene.collection.destroy();
     scene.festivalDecor?.destroy();
     scene.party?.destroy();
+    scene.harvestView?.destroy();
     scene.winterView?.destroy();
     scene.fishingUi.destroy();
     scene.fishingFx.destroy();
@@ -281,6 +283,8 @@ export function createUi(scene: WorldScene) {
   scene.flowers = [];
   scene.festivalDecor = scene.mapId === 'town' ? new FestivalDecor(scene) : null;
   scene.party = scene.mapId === 'town' ? new PartyView(scene) : null;
+  scene.harvestView =
+    scene.mapId === 'town' ? new HarvestView(scene, (t, c) => scene.nameLabel(t, c)) : null;
   if (scene.mapId === 'town') {
     for (const [x, y] of [
       [23, 14],

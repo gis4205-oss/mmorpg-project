@@ -517,3 +517,77 @@ export function buildPartyBunting() {
   p.outline(0, 0, W, H, '#1b2430');
   return p;
 }
+
+/**
+ * 가을 수확제 (마을 광장 분수 왼쪽, 가을 22~28일만 — client world/harvestView.ts) 48×32:
+ * 왼쪽 볏짚 더미와 옥수숫대 묶음, 가운데 큰 수확 바구니(작물이 담김), 오른쪽 호박 셋
+ */
+export function buildHarvestDeco() {
+  const W = 48;
+  const H = 32;
+  const p = new Pixels(W, H);
+  const C = {
+    hay: '#e8c86a',
+    hayDark: '#c8a04a',
+    hayLight: '#f6e09a',
+    stalk: '#d8b860',
+    leaf: '#8aa850',
+    wicker: '#b8844a',
+    wickerDark: '#8a5a2e',
+    wickerLight: '#d8a868',
+    pumpkin: '#ec8a2e',
+    pumpkinDark: '#c0641e',
+    pumpkinLight: '#f6aa58',
+    stem: '#5a7a2e',
+    carrot: '#f08a3a',
+    potato: '#b8685a',
+    corn: '#f0d040',
+    violet: '#8a5ab8',
+  };
+  // 옥수숫대 묶음 (왼쪽 뒤)
+  for (const x of [3, 5, 7, 9]) {
+    p.rect(x, 2, 1, 18, C.stalk);
+    p.set(x - 1, 5 + (x % 3), C.leaf);
+    p.set(x + 1, 8 + (x % 2), C.leaf);
+  }
+  p.rect(2, 12, 9, 2, '#a83e34');
+  // 볏짚 더미 (왼쪽 앞)
+  p.rect(1, 18, 14, 11, C.hay);
+  p.rect(1, 18, 14, 2, C.hayLight);
+  p.rect(1, 27, 14, 2, C.hayDark);
+  for (const x of [3, 7, 11]) p.rect(x, 20, 1, 7, C.hayDark);
+  p.rect(1, 22, 14, 1, '#a07838');
+  // 수확 바구니 (가운데): 둥근 몸통 + 손잡이 + 담긴 작물
+  p.rect(16, 15, 16, 13, C.wicker);
+  p.rect(15, 16, 18, 11, C.wicker);
+  for (let y = 16; y < 27; y += 3) p.rect(15, y, 18, 1, C.wickerDark);
+  for (let x = 17; x < 32; x += 4) p.rect(x, 15, 1, 13, C.wickerLight);
+  p.rect(16, 27, 16, 1, C.wickerDark);
+  // 손잡이
+  p.rect(17, 4, 1, 11, C.wickerDark);
+  p.rect(30, 4, 1, 11, C.wickerDark);
+  p.rect(18, 3, 12, 1, C.wickerDark);
+  // 담긴 작물 (호박·당근·고구마·옥수수·보랏빛 옥수수)
+  p.circle(21, 13, 3, C.pumpkin);
+  p.set(21, 10, C.stem);
+  p.rect(25, 10, 2, 5, C.carrot);
+  p.set(25, 9, C.leaf);
+  p.set(26, 9, C.leaf);
+  p.circle(29, 13, 2.2, C.potato);
+  p.rect(18, 11, 2, 4, C.corn);
+  p.rect(27, 9, 1, 5, C.violet);
+  p.rect(16, 14, 16, 1, C.wickerLight);
+  // 호박 셋 (오른쪽)
+  const pumpkin = (cx, cy, r) => {
+    p.circle(cx, cy, r, C.pumpkin);
+    p.rect(cx - 1, cy - r, 1, r * 2, C.pumpkinDark);
+    p.rect(cx + Math.round(r / 2), cy - r + 1, 1, r * 2 - 2, C.pumpkinDark);
+    p.set(cx - Math.round(r / 2), cy - Math.round(r / 2), C.pumpkinLight);
+    p.rect(cx, cy - r - 2, 1, 2, C.stem);
+  };
+  pumpkin(39, 23, 5);
+  pumpkin(45, 26, 3);
+  pumpkin(36, 28, 3);
+  p.outline(0, 0, W, H, '#1b2430');
+  return p;
+}

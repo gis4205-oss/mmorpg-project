@@ -91,6 +91,7 @@ import {
   skyEvent,
   RESIDENT_MAPS,
   birthdayNotice,
+  harvestNotice,
   type EventMessage,
   crittersOn,
   type WardrobeMessage,
@@ -207,6 +208,7 @@ import {
   sendMailbox,
 } from './features/mail.ts';
 import { handleOutfitBuy, wardrobeOf } from './features/outfit.ts';
+import { handleHarvest } from './features/harvest.ts';
 import { handleRequestTurnIn, sendRequests } from './features/requests.ts';
 import {
   gainXp,
@@ -413,6 +415,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         // 오늘 생일인 주민 (residents.ts)
         const bday = birthdayNotice(this.state.day);
         if (bday) notice(this, client, bday, 'town');
+        // 가을 수확제 중 (harvest.ts)
+        const fest = harvestNotice(this.state.day, true);
+        if (fest) notice(this, client, fest, 'town');
         if (wantsMorningNotice(clock.time().hour, sim.breakfastDay >= clock.today()))
           notice(
             this,
@@ -492,6 +497,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           handleDecorTurn(this, client, msg),
         );
       }
+      // 가을 수확제: 상태 요청·바구니에 내기 (내기는 마을에서만)
+      this.onLive(MESSAGE.harvest, (client, msg: unknown) => void handleHarvest(this, client, msg));
       this.onLive(MESSAGE.residents, (client) => {
         const sim = this.sims.get(client.sessionId);
         if (sim) sendResidents(this, sim);
@@ -982,6 +989,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           // 06:00: 오늘 생일인 주민 (residents.ts)
           const bday = birthdayNotice(today);
           if (bday) notice(this, sim.client, bday, 'town');
+          const fest = harvestNotice(today, false);
+          if (fest) notice(this, sim.client, fest, 'town');
           void sendBirthdayThanks(this, sim, id);
           // 계절 첫날: 이번 계절 작물·시든 작물 안내 (seasonChange.ts)
           if (isSeasonStart(today))

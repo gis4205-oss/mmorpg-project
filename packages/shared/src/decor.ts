@@ -29,6 +29,8 @@ export const DECOR_KINDS = [
   'chestnut_tree',
   // 겨울 눈 오는 날 눈덩이로 만드는 눈사람 (밖에만, 겨울이 지나면 녹은 모습)
   'snowman',
+  // 가을 수확제 기념품 (harvest.ts, 밖에만)
+  'harvest_scarecrow',
   // 집 안 가구 (잡화점)
   'bed',
   'table',
@@ -72,6 +74,7 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   bench: true,
   scarecrow: true,
   snowman: true,
+  harvest_scarecrow: true,
   flower_bed: true,
   young_tree: true,
   signpost: true,
@@ -154,6 +157,7 @@ const OUTDOOR_ONLY: readonly DecorKind[] = [
   'peach_tree',
   'chestnut_tree',
   'snowman',
+  'harvest_scarecrow',
 ];
 
 /** 이 꾸미기를 이 맵에 놓을 수 있는지 */

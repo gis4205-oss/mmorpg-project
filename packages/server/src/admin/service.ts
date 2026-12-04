@@ -43,6 +43,7 @@ import {
   emptyBond,
   requestDay,
   TOWN_PROJECTS,
+  harvestProjectYear,
   CLASSIC_ISLAND,
   ISLAND_MOODS,
   islandCodes,
@@ -328,7 +329,7 @@ export class AdminService {
       `${t.name}의 마을 의뢰 기여`,
       ...[...mine].map(
         ([id, n]) =>
-          `· ${TOWN_PROJECTS.find((p) => p.id === id)?.name ?? id}: ${n.toLocaleString()}개`,
+          `· ${TOWN_PROJECTS.find((p) => p.id === id)?.name ?? harvestName(id)}: ${n.toLocaleString()}개`,
       ),
     ]);
   }
@@ -1393,6 +1394,12 @@ export function islandTrees(eco: Economy | null, today: number) {
 }
 
 /** 캐릭터 상세의 나머지 (운영자 웹): 화로·주민·출하함·꾸미기·오늘 부탁·도감·마을 의뢰 기여·숙련도 */
+/** 수확제 기여 (의뢰 id `harvest-<해>`)는 "가을 수확제 N년" */
+function harvestName(id: string) {
+  const y = harvestProjectYear(id);
+  return y === null ? id : `가을 수확제 ${y + 1}년`;
+}
+
 export function characterMore(
   eco: Economy,
   characterId: string,

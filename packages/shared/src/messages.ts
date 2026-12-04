@@ -257,7 +257,23 @@ export const MESSAGE = {
   treeShaken: 'treeShaken',
   /** S→C: 눈 오는 날 맨손으로 땅을 봐서 눈덩이를 하나 얻음 (SnowGatheredMessage) — 눈 가루 효과·"+1 눈덩이" */
   snowGathered: 'snowGathered',
+  /** 양방향: C→S 가을 수확제 상태 요청(내용 없음) 또는 바구니에 내기 (HarvestOfferMessage), S→C HarvestMessage (harvest.ts) */
+  harvest: 'harvest',
 } as const;
+
+/** C→S: 들고 있는 가을 작물을 수확 바구니에 (한 번에 HARVEST_BATCH개까지) */
+export interface HarvestOfferMessage {
+  slot: number;
+}
+
+/** S→C: 가을 수확제 바구니 (mine은 나에게만 보낼 때, 모두에게 보낼 때는 0) */
+export interface HarvestMessage {
+  active: boolean;
+  total: number;
+  goal: number;
+  mine: number;
+  daysLeft: number;
+}
 
 /** S→C: 눈덩이를 뭉친 칸 */
 export interface SnowGatheredMessage {

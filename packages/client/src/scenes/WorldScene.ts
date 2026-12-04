@@ -57,6 +57,7 @@ import {
   type NoticeMessage,
   type SessionInfo,
   type Vec,
+  type HarvestOfferMessage,
 } from '@mmo/shared';
 import { ensureOutfit, idle, lookCode, walkKey } from '../art/outfitSprites.ts';
 import { joinMap, type MapConnection, type NetStatus } from '../network.ts';
@@ -83,6 +84,7 @@ import { helpPanel } from '../ui/help.ts';
 import { gameZoom } from '../world/zoom.ts';
 import { FestivalDecor } from '../world/festivalDecor.ts';
 import type { PartyView } from '../world/partyView.ts';
+import type { HarvestView } from '../world/harvestView.ts';
 import { WinterView } from '../world/winterView.ts';
 import { SpawnView } from '../world/spawnView.ts';
 import type { LightSource } from '../world/ambience.ts';
@@ -243,6 +245,8 @@ export class WorldScene extends Phaser.Scene {
   festivalDecor: FestivalDecor | null = null;
   /** 주민 생일 잔치 장식 (마을) */
   party: PartyView | null = null;
+  /** 가을 수확제 바구니 (마을) */
+  harvestView: HarvestView | null = null;
   winterView: WinterView | null = null;
   /** 내 섬의 황금 워프 (golden.ts): 칸·그림, 밟았다고 보낸 시각 */
   goldenWarp: {
@@ -469,6 +473,11 @@ export class WorldScene extends Phaser.Scene {
       const spawn = this.spawnView.target(me.x, me.y);
       // 주민 옆이면 말 걸기 (무엇을 들고 있든)
       if (spawn?.kind === 'resident') return this.hitSpawn(spawn.id, spawn.kind);
+      // 가을 수확제: 가을 작물을 들고 광장 바구니 가까이 → 바구니에 내기 (서버가 판정)
+      if (this.harvestView?.offerReady)
+        return this.room?.send(MESSAGE.harvest, {
+          slot: this.inv.selected,
+        } satisfies HarvestOfferMessage);
       // 동물 옆이면 들고 있는 것을 먹이로. 좋아하지 않는 음식이면 그냥 먹음
       const likes = spawn?.kind === 'critter' ? critterById(spawn.item)?.likes : undefined;
       if (spawn && likes && !(held?.kind === 'food' && !likes.includes(held.id)))

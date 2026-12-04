@@ -28,6 +28,7 @@ import type { SessionRegistry } from '../sessions.ts';
 import type { SocialHub } from '../social.ts';
 import type { EventBoard } from '../events.ts';
 import type { FestivalBoard } from '../festival.ts';
+import type { HarvestBoard } from '../harvest.ts';
 import type { TownBoard } from '../townBoard.ts';
 import type { FarmEvents } from '../farms.ts';
 import type { ScheduleBoard } from '../schedule.ts';
@@ -48,6 +49,7 @@ export interface ServerContext {
   events: EventBoard;
   /** 마을 축제 */
   festival: FestivalBoard;
+  harvest: HarvestBoard;
   /** 예약 공지·점검 */
   schedule: ScheduleBoard;
   farms: FarmEvents;
