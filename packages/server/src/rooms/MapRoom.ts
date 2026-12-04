@@ -78,7 +78,11 @@ import {
   furnitureStock,
   outdoorDecorStock,
   merchantStock,
-  stepMove,
+  stepSlide,
+  iceMask,
+  thawRescue,
+  withIce,
+  tileCenter,
   tileKey,
   useToolOn,
   walkSpeedFor,
@@ -794,7 +798,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 운영자가 소환·구출한 사람은 정해 둔 위치에 (막힌 칸이면 평소대로)
       const moved = ctx.admin.takePendingMove(claims.sub, mapId, this.owner);
       const pos =
-        moved && !boxBlocked(this.grid, moved.x, moved.y)
+        moved && !boxBlocked(this.moveGrid(), moved.x, moved.y)
           ? { x: moved.x, y: moved.y }
           : startPosition(this.info, fresh, moved ? undefined : from, this.grid);
       const account = await ctx.store.findAccount(claims.sub);
@@ -955,6 +959,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     tick(now = Date.now()) {
       this.checkDay();
       const dt = TICK_MS / 1000;
+      const ice = this.ice();
       for (const [id, sim] of this.sims) {
         const player = this.state.players.get(id);
         if (!player) continue;
@@ -963,8 +968,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         let stepped = false;
         while (sim.queue.length > 0 && sim.processed < budget) {
           const msg = sim.queue.shift()!;
-          const r = stepMove(
+          const r = stepSlide(
             this.grid,
+            ice,
+            player,
             player,
             decodeInput(msg.input),
             dt,
@@ -972,6 +979,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           );
           player.x = r.x;
           player.y = r.y;
+          player.vx = r.vx;
+          player.vy = r.vy;
           if (r.facing) player.facing = r.facing;
           player.moving = r.moving;
           player.seq = msg.seq;
@@ -981,6 +990,30 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (stepped) sim.idleTicks = 0;
         else if (++sim.idleTicks >= IDLE_TICKS) player.moving = false;
       }
+    }
+
+    /** 오늘 언 물 칸 (눈 오는 날 연못·습지, shared ice.ts). 얼지 않았으면 null */
+    ice(): Uint8Array | null {
+      return isFrozenWater(mapId, this.state.weather as Weather) ? iceMask(this.mapData) : null;
+    }
+
+    /** 걸을 때 쓰는 충돌: 언 날은 얼음 칸도 지나감 (운영자가 옮겨 줄 자리 확인용) */
+    moveGrid(): CollisionGrid {
+      const ice = this.ice();
+      return ice ? withIce(this.grid, ice) : this.grid;
+    }
+
+    /** 얼음이 녹았으면(날씨가 바뀜) 물 위에 서 있던 사람을 가장 가까운 땅으로 */
+    thaw() {
+      if (this.ice()) return;
+      this.state.players.forEach((p) => {
+        p.vx = 0;
+        p.vy = 0;
+        const to = thawRescue(this.grid, p, tileCenter(this.info.spawn));
+        if (!to) return;
+        p.x = to.x;
+        p.y = to.y;
+      });
     }
 
     /** 06:00에 날짜가 바뀌면: 기력 회복, 농장 성장 계산. force면 날씨·물 표시도 다시 */
@@ -995,6 +1028,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         this.state.weather as Weather,
         clock.weather(this.state.day - 1),
       );
+      this.thaw();
       if (newDay) {
         for (const [id, sim] of this.sims) {
           // 다른 곳에서 새로 접속하는 중인 접속은 건너뜀 (새 접속이 정산함 — 출하 골드를 두 번 받지 않게)

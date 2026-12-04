@@ -158,9 +158,13 @@ export function adminApply(room: RoomCore, client: Client, op: LiveOp): LiveResu
       return { ok: true, before: { count: before }, after: { count: before - op.quantity } };
     }
     case 'place': {
-      if (boxBlocked(room.grid, op.x, op.y)) return { ok: false, reason: '그 자리는 막혀 있어요.' };
+      // 눈 오는 날 언 연못 위도 설 수 있음 (shared ice.ts)
+      if (boxBlocked(room.moveGrid(), op.x, op.y))
+        return { ok: false, reason: '그 자리는 막혀 있어요.' };
       player.x = op.x;
       player.y = op.y;
+      player.vx = 0;
+      player.vy = 0;
       sim.queue.length = 0;
       notice(room, client, '운영자가 위치를 옮겼어요.', 'info');
       return { ok: true };

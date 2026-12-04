@@ -13,6 +13,9 @@ export const Player = schema(
     y: t.float32(),
     facing: t.string(),
     moving: t.boolean(),
+    /** 얼음 위 미끄러지는 속도 (px/s, shared ice.ts). 땅 위에서는 0. 클라이언트가 예측 보정을 이 속도에서 다시 계산 */
+    vx: t.float32(),
+    vy: t.float32(),
     /** 서버가 마지막으로 처리한 이동 입력 번호 (클라이언트 예측 보정용) */
     seq: t.number(),
     energy: t.uint8(),

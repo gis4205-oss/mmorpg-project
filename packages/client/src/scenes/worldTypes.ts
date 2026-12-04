@@ -27,6 +27,9 @@ export interface PlayerState {
   y: number;
   facing: string;
   moving: boolean;
+  /** 얼음 위 미끄러지는 속도 (shared ice.ts) */
+  vx?: number;
+  vy?: number;
   seq: number;
   energy: number;
   energyMax: number;

@@ -2,7 +2,7 @@
 // 맵 파일은 그대로 두고 바닥·장식 레이어를 보고 자동으로 계산 (mapDressing.ts와 같은 방식) → 어느 맵이든 같은 규칙.
 // 그림은 edges.png의 눈·얼음 칸 (scripts/lib/mapArt.mjs의 buildEdgeSheet)
 import type Phaser from 'phaser';
-import { mapLayer, type TiledMap } from '@mmo/shared';
+import { iceMask, mapLayer, type TiledMap } from '@mmo/shared';
 import { EDGE, TILE } from './mapDressing.ts';
 
 /** 눈이 쌓이는 땅 (밭흙·물은 빼고. 밭흙은 작물이 덮고, 물은 얼음) */
@@ -20,7 +20,7 @@ export interface SnowCover {
   top: { x: number; y: number; frame: number }[];
   /** 바닥 바로 위 (땅의 눈) */
   ground: { x: number; y: number; frame: number }[];
-  /** 얼음으로 덮는 물 칸 */
+  /** 얼음으로 덮는 물 칸 (iceMask와 같음) */
   ice: { x: number; y: number }[];
 }
 
@@ -32,6 +32,8 @@ export function snowCover(map: TiledMap): SnowCover {
   const ground = mapLayer(map, 'ground').data ?? [];
   const decor = mapLayer(map, 'decor').data ?? [];
   const out: SnowCover = { top: [], ground: [], ice: [] };
+  // 얼음은 걸을 수 있는 언 물과 같은 칸 (shared ice.ts — 섬을 둘러싼 바다는 얼지 않음)
+  const frozen = iceMask(map);
   const snowGround = [EDGE.snowGroundA, EDGE.snowGroundB, EDGE.snowGroundC];
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
@@ -41,7 +43,9 @@ export function snowCover(map: TiledMap): SnowCover {
       if (d === TILE.ROOF) out.top.push({ x, y, frame: EDGE.snowRoof });
       else if (d === TILE.ROOF_EAVE) out.top.push({ x, y, frame: EDGE.snowEave });
       else if (d === TILE.TREE_TOP) out.top.push({ x, y, frame: EDGE.snowTree });
-      if (g === TILE.WATER) out.ice.push({ x, y });
+      if (g === TILE.WATER) {
+        if (frozen[i]) out.ice.push({ x, y });
+      }
       // 장식이 없는 땅에만 (건물·나무 밑은 안 보임). 칸마다 정해진 무늬 셋 중 하나
       else if (SNOWY_GROUND.has(g) && d === 0)
         out.ground.push({ x, y, frame: snowGround[hash(x, y) % snowGround.length]! });

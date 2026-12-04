@@ -70,27 +70,50 @@ export function stepMove(
   speed = WALK_SPEED,
 ): StepResult {
   const { vx, vy, facing } = velocityFromInput(input, speed);
+  const { x, y } = moveBox(grid, pos, vx, vy, dtSec);
+  return { x, y, facing, moving: facing !== null };
+}
+
+/**
+ * 속도 (vx, vy)로 한 틱 움직이기 (stepMove·얼음 미끄럼 ice.ts가 같이 씀).
+ * hitX·hitY = 그 축으로 가다가 막혔는지 (얼음에서 부딪히면 그 축 속도를 0으로)
+ */
+export function moveBox(
+  grid: CollisionGrid,
+  pos: Vec,
+  vx: number,
+  vy: number,
+  dtSec: number,
+): Vec & { hitX: boolean; hitY: boolean } {
   const { halfW, halfH } = PLAYER_BOX;
   let { x, y } = pos;
+  let hitX = false;
+  let hitY = false;
 
   if (vx !== 0) {
     const nx = x + vx * dtSec;
     if (!boxBlocked(grid, nx, y)) x = nx;
-    else if (vx > 0) x = Math.ceil((nx + halfW) / TILE_SIZE - 1) * TILE_SIZE - halfW;
-    else x = Math.floor((nx - halfW) / TILE_SIZE + 1) * TILE_SIZE + halfW;
+    else {
+      hitX = true;
+      if (vx > 0) x = Math.ceil((nx + halfW) / TILE_SIZE - 1) * TILE_SIZE - halfW;
+      else x = Math.floor((nx - halfW) / TILE_SIZE + 1) * TILE_SIZE + halfW;
+    }
   }
   if (vy !== 0) {
     const ny = y + vy * dtSec;
     if (!boxBlocked(grid, x, ny)) y = ny;
-    else if (vy > 0) y = Math.ceil((ny + halfH) / TILE_SIZE - 1) * TILE_SIZE - halfH;
-    else y = Math.floor((ny - halfH) / TILE_SIZE + 1) * TILE_SIZE + halfH;
+    else {
+      hitY = true;
+      if (vy > 0) y = Math.ceil((ny + halfH) / TILE_SIZE - 1) * TILE_SIZE - halfH;
+      else y = Math.floor((ny - halfH) / TILE_SIZE + 1) * TILE_SIZE + halfH;
+    }
   }
   // 경계에 붙이는 계산이 원래 위치보다 뒤로 가면 제자리 (이미 붙어 있던 경우)
   if (vx > 0 && x < pos.x) x = pos.x;
   if (vx < 0 && x > pos.x) x = pos.x;
   if (vy > 0 && y < pos.y) y = pos.y;
   if (vy < 0 && y > pos.y) y = pos.y;
-  return { x, y, facing, moving: facing !== null };
+  return { x, y, hitX, hitY };
 }
 
 /** 타일 중심 = 그 칸에 서 있을 때의 발 위치 */
