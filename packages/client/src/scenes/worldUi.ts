@@ -55,6 +55,7 @@ import { FEET_DY } from './worldTypes.ts';
 import { openIslandMove } from '../ui/islandMove.ts';
 import type { WorldScene } from './WorldScene.ts';
 import { FishingFx } from '../world/fishingFx.ts';
+import { LighthouseView } from '../world/lighthouseView.ts';
 
 /** 인벤토리·상점 창(HTML)과 잡화점 주인·출하함 */
 export function createUi(scene: WorldScene) {
@@ -395,16 +396,11 @@ export function createUi(scene: WorldScene) {
       .setOrigin(0)
       .setBlendMode(Phaser.BlendModes.ADD)
       .setDepth(99990);
-  // 등대 불빛 (의뢰 4 달성 후 밤에)
+  // 등대 (등대언덕): 탑 그림 + 밤 불빛 (의뢰 4 "등대 복구" 뒤엔 도는 빛줄기)
+  scene.lighthouse?.destroy();
   scene.lighthouse = null;
   const lh = scene.info.points.lighthouse;
-  if (lh) {
-    const c = tileCenter(lh);
-    scene.lighthouse = scene.add
-      .circle(c.x, c.y, 10, 0xfff3a0, 0.85)
-      .setDepth(100000)
-      .setVisible(false);
-  }
+  if (lh) scene.lighthouse = new LighthouseView(scene, { x: lh.tileX, y: lh.tileY });
   // 농장 확장 땅: 흙 그림 (단계가 오르면 보임)
   scene.expansion = [];
   if (scene.mapId === 'farm') {

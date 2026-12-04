@@ -89,7 +89,7 @@ import {
   type FestivalMessage,
   type Weather,
   skyEvent,
-  RESIDENTS,
+  RESIDENT_MAPS,
   type EventMessage,
   crittersOn,
   type WardrobeMessage,
@@ -237,6 +237,7 @@ import {
 import {
   handleSpawnHit,
   spawnCritter,
+  syncResidents,
   spawnGiant,
   spawnRare,
   updateSpawns,
@@ -342,11 +343,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         GIANTS[mapId] ||
         DIG_SPOTS[mapId] ||
         crittersOn(mapId).length ||
-        mapId === 'town'
+        RESIDENT_MAPS.includes(mapId)
       ) {
         for (const c of crittersOn(mapId))
           for (let i = 0; i < c.count; i++) spawnCritter(this, c.id);
-        if (mapId === 'town') for (const r of RESIDENTS) spawnCritter(this, r.id, 'resident');
+        if (RESIDENT_MAPS.includes(mapId)) syncResidents(this);
         for (let i = 0; i < (RARE_SPAWNS[mapId]?.count ?? 0); i++) spawnRare(this, 'rare');
         for (let i = 0; i < (DIG_SPOTS[mapId]?.count ?? 0); i++) spawnRare(this, 'dig');
         spawnGiant(this);

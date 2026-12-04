@@ -1,6 +1,6 @@
 // 주민 하루 일과 (docs/GAME_DATA.md 19장): 시간대마다 정해진 자리로 걸어가서 그 근처를 돌아다님.
 // 비·눈이 오는 낮에는 처마 밑으로 (어부 물결은 비 오는 날이 낚시하기 좋다며 연못에 그대로).
-// 자리는 마을(town) 타일 좌표. 실제로는 등장 칸(spawnSpots) 중 가장 가까운 칸으로 맞추고,
+// 자리는 마을(town) 타일 좌표 (map이 있으면 그 맵 — 등대지기는 저녁·밤에 등대언덕 등대로). 실제로는 등장 칸(spawnSpots) 중 가장 가까운 칸으로 맞추고,
 // 걸어가는 길은 플레이어가 걸을 수 있는 칸(walkableTiles) 위로
 import type { MapId } from './constants.ts';
 import type { Weather } from './weather.ts';
@@ -21,7 +21,12 @@ export interface TilePos {
   y: number;
 }
 
-type Schedule = Record<ResidentPeriod, TilePos> & { wet: TilePos };
+/** 일과 자리: map이 없으면 마을 */
+export interface ResidentSpot extends TilePos {
+  map?: MapId;
+}
+
+type Schedule = Record<ResidentPeriod, ResidentSpot> & { wet: ResidentSpot };
 
 /** 주민마다 시간대별 자리 (wet = 비·눈 오는 아침·낮·저녁) */
 export const RESIDENT_SCHEDULES: Record<string, Schedule> = {
@@ -58,28 +63,44 @@ export const RESIDENT_SCHEDULES: Record<string, Schedule> = {
     wet: { x: 24, y: 14 },
   },
   // 등대지기: 아침엔 바다로 가는 남쪽 길(물때 보기), 낮엔 마을 가운데 길(재료 구하기),
-  // 저녁엔 동쪽 언덕 길목(바다 쪽 하늘 보기), 밤엔 남쪽 끝 집
+  // 저녁·밤엔 등대언덕 등대 문 앞 (불 켜고 지키기 — 비가 와도 등대로)
   neoul: {
     morning: { x: 30, y: 36 },
     day: { x: 31, y: 30 },
-    evening: { x: 50, y: 19 },
-    night: { x: 34, y: 35 },
+    evening: { x: 20, y: 7, map: 'hill' },
+    night: { x: 20, y: 7, map: 'hill' },
     wet: { x: 23, y: 13 },
   },
 };
 
-/** 지금 가야 할 자리 (일과가 없는 주민은 undefined → 처음 자리 근처를 돌아다님) */
+/** 지금 가야 할 자리 (일과가 없는 주민은 undefined → 처음 자리 근처를 돌아다님).
+ *  비·눈 오는 아침·낮·저녁엔 처마 밑, 단 마을 밖(등대 등)에 있을 시간이면 그대로 */
 export function residentAnchor(
   residentId: string,
   hour: number,
   weather: Weather,
-): TilePos | undefined {
+): ResidentSpot | undefined {
   const s = RESIDENT_SCHEDULES[residentId];
   if (!s) return undefined;
   const period = residentPeriod(hour);
-  if (period !== 'night' && (weather === 'rain' || weather === 'snow')) return s.wet;
-  return s[period];
+  const spot = s[period];
+  if (period !== 'night' && !spot.map && (weather === 'rain' || weather === 'snow')) return s.wet;
+  return spot;
 }
+
+/** 지금 이 주민이 있는 맵 (일과가 없으면 마을) */
+export const residentMap = (residentId: string, hour: number, weather: Weather): MapId =>
+  residentAnchor(residentId, hour, weather)?.map ?? 'town';
+
+/** 주민이 나올 수 있는 맵 (마을 + 일과에 나오는 맵) */
+export const RESIDENT_MAPS: readonly MapId[] = [
+  ...new Set<MapId>([
+    'town',
+    ...Object.values(RESIDENT_SCHEDULES).flatMap((s) =>
+      Object.values(s).flatMap((p: ResidentSpot) => (p.map ? [p.map] : [])),
+    ),
+  ]),
+];
 
 const key = (x: number, y: number) => `${x},${y}`;
 const STEPS = [

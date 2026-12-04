@@ -47,6 +47,8 @@ export const T = {
   DOORMAT: 37,
   /** 집 안 방명록 받침대 (decor 레이어, 지나갈 수 없음) */
   GUESTBOOK: 38,
+  /** 보이지 않는 막힌 칸 (그림 없음): 등대 탑처럼 따로 세운 그림 아래 (decor 레이어) */
+  HIDDEN_BLOCK: 39,
 
   // 집 고치기 (shared houseStyle.ts). 맵에는 없고, 집 안 화면에서 벽지·바닥 칸을 바꿔 그림
   WALL_MINT: 41,
@@ -91,6 +93,7 @@ export const BLOCKING_DECOR = new Set([
   T.IN_WINDOW,
   T.IN_TOP,
   T.GUESTBOOK,
+  T.HIDDEN_BLOCK,
 ]);
 
 /** ground 레이어에 있으면 지나갈 수 없는 타일 */

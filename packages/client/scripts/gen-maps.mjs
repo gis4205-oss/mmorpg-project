@@ -515,10 +515,12 @@ function hill() {
   m.fillGround(20, 19, 20, 2, T.PATH);
   m.clearDecor(39, 19, 1, 2);
   m.d(37, 18, T.SIGN); // "→ 바람골 동굴"
-  // 등대 (북쪽 끝, 의뢰 4 "등대 복구")
-  m.building(17, 2, 6, 3, [1, 4]);
+  // 등대 (북쪽 끝, 의뢰 4 "등대 복구"): 탑 그림(lighthouse.png 48×96)은 화면이 세움
+  // 탑이 서는 3칸 폭 전체(맨 위 가장자리까지)를 보이지 않는 막힌 칸으로 (탑 뒤로 걸어 들어가지 않게)
+  for (let x = 19; x <= 21; x++) for (let y = 0; y <= 5; y++) m.d(x, y, T.HIDDEN_BLOCK);
   m.d(16, 6, T.SIGN);
-  m.point('lighthouse', 20, 2); // 등대 불빛 자리 (의뢰 4)
+  m.point('lighthouse', 20, 5); // 등대 문 칸 (탑 그림의 아래 가운데, 불빛은 그림 위쪽 등실)
+  m.point('lighthouse_door', 20, 6); // 문 앞 (등대지기 너울의 저녁·밤 자리)
   for (const [x, y] of [
     [30, 10],
     [8, 32],

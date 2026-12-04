@@ -4,6 +4,8 @@ import { Client, type Room } from '@colyseus/sdk';
 import {
   MESSAGE,
   RESIDENTS,
+  residentMap,
+  type Weather,
   RESIDENT_SCHEDULES,
   RESIDENT_CHATS,
   CHAT_BEST_POINTS,
@@ -26,7 +28,7 @@ import {
 } from '@mmo/shared';
 import type { MapState } from '../src/rooms/MapRoom.ts';
 import type { RoomCore } from '../src/rooms/MapRoom.ts';
-import { wanderCritters } from '../src/rooms/features/spawns.ts';
+import { syncResidents, wanderCritters } from '../src/rooms/features/spawns.ts';
 import { WorldClock } from '../src/worldClock.ts';
 import { bootTestServer } from './helpers.ts';
 
@@ -104,7 +106,14 @@ describe('주민과 친해지기', () => {
         sp.y = town.spawn.tileY - 1;
       }
     });
-    expect(kinds.sort()).toEqual(RESIDENTS.map((r) => r.id).sort());
+    // 등대지기는 저녁·밤엔 등대언덕에 있음 (지금 게임 시각에 마을에 있을 주민만)
+    const clockNow = (server as unknown as { worldClock: { time(): { hour: number } } }).worldClock;
+    const weather = (server.state as unknown as { weather: Weather }).weather;
+    expect(kinds.sort()).toEqual(
+      RESIDENTS.filter((r) => residentMap(r.id, clockNow.time().hour, weather) === 'town')
+        .map((r) => r.id)
+        .sort(),
+    );
 
     room.send(MESSAGE.spawnHit, { id: solipId, slot: 0 });
     await vi.waitFor(() => expect(s.talk[0]?.text).toContain(solip.name));
@@ -196,7 +205,7 @@ describe('주민과 친해지기', () => {
     });
   });
 
-  it('작은 선물: 하트 3 이상이면 주민마다 4일에 한 번, 그날 처음 말을 걸 때 계절 물건', async () => {
+  it('작은 선물: 하트 3 이상이면 주민마다 5일에 한 번, 그날 처음 말을 걸 때 계절 물건', async () => {
     const u = await t.makeUser('rs-treat');
     const day = requestDay(Date.now());
     const season = clock.time().season;
@@ -222,7 +231,11 @@ describe('주민과 친해지기', () => {
     );
     const sdk = new Client(`http://localhost:${PORT}`);
     sdk.auth.token = u.token;
+    // 등대지기도 마을에 있는 낮으로
+    clock.setTime(12, 0);
+    clock.setWeather('sunny');
     const room: Room = await sdk.joinOrCreate('town', {});
+    syncResidents(t.colyseus.getRoomById(room.roomId) as unknown as RoomCore);
     let slots: Inventory = [];
     room.onMessage('*', () => {});
     room.onMessage(MESSAGE.inventoryUpdate, (m: InventoryUpdateMessage) => {
@@ -296,5 +309,41 @@ describe('주민과 친해지기', () => {
     for (let i = 0; i < 10; i++) wanderCritters(server);
     expect(bori()).toEqual(here);
     await room.leave();
+  });
+
+  it('등대지기: 저녁이 되면 마을에서 사라지고 등대언덕 등대 앞에 나타남, 아침엔 다시 마을', async () => {
+    const u = await t.makeUser('rs-keeper');
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const town: Room = await sdk.joinOrCreate('town', {});
+    const hill: Room = await sdk.joinOrCreate('hill', {});
+    town.onMessage('*', () => {});
+    hill.onMessage('*', () => {});
+    const rooms = [town, hill].map((r) => t.colyseus.getRoomById(r.roomId) as unknown as RoomCore);
+    const has = (room: RoomCore) => {
+      let found = false;
+      room.state.spawns.forEach((s) => {
+        if (s.kind === 'resident' && s.item === 'neoul') found = true;
+      });
+      return found;
+    };
+    clock.setWeather('sunny');
+    clock.setTime(12, 0);
+    rooms.forEach(syncResidents);
+    expect(rooms.map(has)).toEqual([true, false]);
+    clock.setTime(19, 0);
+    rooms.forEach(syncResidents);
+    expect(rooms.map(has)).toEqual([false, true]);
+    // 다른 주민은 마을 그대로, 등대언덕엔 등대지기만
+    let others = 0;
+    rooms[1]!.state.spawns.forEach((s) => {
+      if (s.kind === 'resident' && s.item !== 'neoul') others++;
+    });
+    expect(others).toBe(0);
+    clock.setTime(8, 0);
+    rooms.forEach(syncResidents);
+    expect(rooms.map(has)).toEqual([true, false]);
+    await town.leave();
+    await hill.leave();
   });
 });

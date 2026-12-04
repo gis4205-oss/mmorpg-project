@@ -6,6 +6,8 @@ import {
   distanceField,
   nearestSpot,
   residentAnchor,
+  residentMap,
+  RESIDENT_MAPS,
   residentPeriod,
   spawnSpots,
   stepToward,
@@ -39,16 +41,28 @@ describe('주민 하루 일과', () => {
     expect(residentAnchor('nobody', 12, 'sunny')).toBeUndefined();
   });
 
-  it('모든 자리가 등장 칸 바로 옆(2칸 안)이고 걸어서 닿음', () => {
+  it('모든 자리가 (그 맵의) 등장 칸 바로 옆(2칸 안)이고 걸어서 닿음', () => {
     for (const [id, sc] of Object.entries(RESIDENT_SCHEDULES))
       for (const [period, at] of Object.entries(sc)) {
-        const spot = nearestSpot(spots, at)!;
+        const map = at.map ?? 'town';
+        const spot = nearestSpot(map === 'town' ? spots : spawnSpots(map), at)!;
         expect(
           Math.abs(spot.x - at.x) + Math.abs(spot.y - at.y),
           `${id} ${period}`,
         ).toBeLessThanOrEqual(2);
-        expect(walkable.has(`${spot.x},${spot.y}`), `${id} ${period} 닿음`).toBe(true);
+        const reach = map === 'town' ? walkable : walkableTiles(map);
+        expect(reach.has(`${spot.x},${spot.y}`), `${id} ${period} 닿음`).toBe(true);
       }
+  });
+
+  it('등대지기: 아침·낮엔 마을, 저녁·밤엔 등대언덕 (비가 와도 등대로)', () => {
+    expect(residentMap('neoul', 8, 'sunny')).toBe('town');
+    expect(residentMap('neoul', 13, 'rain')).toBe('town');
+    expect(residentAnchor('neoul', 13, 'rain')).toEqual(RESIDENT_SCHEDULES.neoul!.wet);
+    expect(residentMap('neoul', 18, 'rain')).toBe('hill');
+    expect(residentMap('neoul', 2, 'sunny')).toBe('hill');
+    expect(residentMap('bori', 18, 'sunny')).toBe('town');
+    expect(RESIDENT_MAPS).toEqual(['town', 'hill']);
   });
 
   it('모든 맵의 등장 칸(반짝이는 자리·땅 파기·큰 나무·동물)은 처음 위치에서 걸어서 닿음', () => {
