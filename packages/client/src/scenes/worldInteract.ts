@@ -20,6 +20,7 @@ import {
   type NoticeMessage,
   marketGrid,
   fishById,
+  isTank,
 } from '@mmo/shared';
 import { flyPlane } from '../ui/plane.ts';
 import { audio } from '../audio/engine.ts';
@@ -89,7 +90,7 @@ export function tankTarget(scene: WorldScene) {
   if (!fishById(scene.inv.selectedItem()?.itemId ?? '')) return undefined;
   const front = scene.facingTile();
   const d = scene.decorView.furnitureAt(front.x, front.y);
-  return d?.kind === 'fish_tank' ? d : undefined;
+  return d && isTank(d.kind) ? d : undefined;
 }
 
 /** 바라보는 가구 돌리기·탁본 물고기 바꾸기 (서버가 판정). 할 것이 없으면 false */

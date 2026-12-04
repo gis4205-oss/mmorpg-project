@@ -54,10 +54,13 @@ import {
   treeDaysLeft,
   treeFruitToday,
   treeGrown,
+  addTankFish,
   decorFish,
   decorFishText,
   encodeDecorFish,
   fishById,
+  tankCapacity,
+  tankFishes,
   josa,
   nextPrintFish,
   SNOWBALL_ENERGY,
@@ -240,22 +243,25 @@ export function pickUpDecor(
   if (guest) return notice(room, client, '친구 농장의 꾸미기는 거둘 수 없어요.', 'error');
   if (d.kind === 'chest' && !chestEmpty(d.items))
     return notice(room, client, '상자를 비운 뒤에 거둘 수 있어요.', 'error');
-  // 어항 안 물고기도 같이 가방으로 (둘 다 들어갈 자리가 있어야)
-  const inTank = d.kind === 'fish_tank' ? decorFish(d.kind, d.label) : undefined;
-  const first = addItem(sim.eco.inventory, d.kind, 1);
-  if (!first.ok) return notice(room, client, '가방이 가득 찼어요.', 'error');
-  const r = inTank ? addItem(first.inventory, inTank.id, 1) : first;
-  if (!r.ok) return notice(room, client, '가방이 가득 찼어요.', 'error');
-  const changed = [...new Set([...first.changed, ...r.changed])];
+  // 어항 안 물고기도 같이 가방으로 (모두 들어갈 자리가 있어야)
+  const inTank = tankFishes(d.kind, d.label);
+  let inv = sim.eco.inventory;
+  const changed = new Set<number>();
+  for (const id of [d.kind, ...inTank]) {
+    const r = addItem(inv, id, 1);
+    if (!r.ok) return notice(room, client, '가방이 가득 찼어요.', 'error');
+    inv = r.inventory;
+    r.changed.forEach((i) => changed.add(i));
+  }
   room.decor.delete(decorKey(d));
-  sim.eco.inventory = r.inventory;
-  sendUpdate(room, sim, { slots: changed });
+  sim.eco.inventory = inv;
+  sendUpdate(room, sim, { slots: [...changed] });
   decorChanged(room, sim);
-  const fishName = inTank ? ` · +1 ${itemById(inTank.id)?.name ?? inTank.id}` : '';
+  const fishName = inTank.map((id) => ` · +1 ${itemById(id)?.name ?? id}`).join('');
   notice(room, client, `+1 ${itemById(d.kind)?.name ?? d.kind}${fishName}`, 'harvest');
 }
 
-/** 어항에 물고기 넣기 (주인만, 물고기를 들고 Space). 있던 물고기는 놓아줌 — 한 마리만 */
+/** 어항에 물고기 넣기 (주인만, 물고기를 들고 Space). 가득 차 있으면 가장 먼저 넣은 물고기를 놓아줌 (작은 어항 1, 큰 어항 BIG_TANK_MAX) */
 export function putFishInTank(
   room: RoomCore,
   client: Client,
@@ -267,16 +273,21 @@ export function putFishInTank(
   if (guest) return notice(room, client, '친구 집 어항에는 넣을 수 없어요.', 'error');
   const held = sim.eco.inventory[slot];
   if (!held || !fishById(held.itemId)) return;
-  const before = decorFish(d.kind, d.label);
+  const next = addTankFish(d.kind, d.label, held.itemId);
   sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
-  d.label = encodeDecorFish({ id: held.itemId });
+  d.label = next.label;
   sendUpdate(room, sim, { slots: [slot] });
   decorChanged(room, sim);
   const name = itemById(held.itemId)?.name ?? held.itemId;
-  const freed = before
-    ? ` (${itemById(before.id)?.name ?? before.id}${josa(itemById(before.id)?.name ?? before.id, '은')} 놓아줬어요)`
-    : '';
-  notice(room, client, `어항에 ${name}${josa(name, '을')} 넣었어요${freed}`, 'info');
+  const cap = tankCapacity(d.kind);
+  const freedName = next.freed ? (itemById(next.freed)?.name ?? next.freed) : '';
+  const freed = freedName
+    ? ` (${cap > 1 ? '먼저 넣은 ' : ''}${freedName}${josa(freedName, '은')} 놓아줬어요)`
+    : cap > 1
+      ? ` (${next.count}/${cap})`
+      : '';
+  const tank = itemById(d.kind)?.name ?? '어항';
+  notice(room, client, `${tank}에 ${name}${josa(name, '을')} 넣었어요${freed}`, 'info');
 }
 
 /** 내 집 가구 돌리기: 앞모습 → 옆으로 → (좌우가 다르면) 반대쪽 옆 → 앞모습 */

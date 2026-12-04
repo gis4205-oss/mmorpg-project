@@ -353,6 +353,8 @@ const FURNITURE_DEFS: {
   { id: 'wreath', name: '꽃 화환', frame: 110, buy: 200 },
   // 작업대 벽걸이 (값은 재료값보다 낮게 — 만들어 팔아 골드를 벌지 못하게)
   { id: 'fish_print', name: '물고기 탁본', frame: 111, sell: 40 },
+  // 어항 넓히기: 재료(어항 400 + 수정 360 + 철 주괴 300)보다 낮게
+  { id: 'big_tank', name: '큰 어항', frame: 148, sell: 900 },
 ];
 const FURNITURE_ITEMS: ItemDef[] = FURNITURE_DEFS.map((d) => ({
   id: d.id,

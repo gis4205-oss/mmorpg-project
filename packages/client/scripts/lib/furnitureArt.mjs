@@ -262,6 +262,66 @@ function fishTank(p) {
   p.rect(1, 23, 30, 1, SHADOW);
 }
 
+/** 큰 어항 3×1 (48×32): 넓은 유리, 돌 아치·물풀, 아래는 문 둘 달린 장. 물고기는 게임에서 헤엄침 (decorView tankFish) */
+function bigTank(p) {
+  // 뚜껑·불빛
+  p.rect(0, 0, 48, 2, '#4a4252');
+  p.rect(2, 1, 44, 1, '#fff3c0');
+  // 유리와 물
+  p.rect(0, 2, 48, 20, '#a8dcea');
+  p.rect(0, 2, 1, 20, '#d8f0f6');
+  p.rect(47, 2, 1, 20, '#d8f0f6');
+  p.rect(1, 4, 46, 14, '#4f9ccc');
+  p.rect(1, 4, 46, 1, '#8fd0e8');
+  p.rect(1, 10, 46, 8, '#4890c0');
+  // 모래·자갈
+  p.rect(1, 17, 46, 5, '#eedca4');
+  p.rect(1, 17, 46, 1, '#f6e8bc');
+  for (const [x, c] of [
+    [5, '#c8a878'],
+    [13, '#d8b4a0'],
+    [22, '#c8a878'],
+    [33, '#b8c8d8'],
+    [41, '#d8b4a0'],
+  ])
+    p.rect(x, 19, 2, 1, c);
+  // 돌 아치 (가운데 오른쪽)
+  p.rect(28, 12, 3, 6, '#8a8c96');
+  p.rect(36, 12, 3, 6, '#8a8c96');
+  p.rect(28, 10, 11, 3, '#9a9ca6');
+  p.rect(29, 10, 9, 1, '#b4b6c0');
+  p.rect(31, 13, 5, 4, '#3a6e98');
+  // 물풀 (왼쪽 무리, 오른쪽 끝)
+  for (const [x, top, c] of [
+    [3, 8, '#4f8f4d'],
+    [5, 6, '#6aa84f'],
+    [7, 9, '#4f8f4d'],
+    [43, 7, '#6aa84f'],
+    [45, 10, '#4f8f4d'],
+  ])
+    p.rect(x, top, 1, 17 - top, c);
+  p.rect(4, 11, 1, 1, '#6aa84f');
+  p.rect(6, 9, 1, 1, '#8cc46a');
+  p.rect(44, 10, 1, 1, '#8cc46a');
+  // 물방울
+  p.set(20, 7, '#fbf6ea');
+  p.set(21, 5, '#fbf6ea');
+  p.set(40, 8, '#fbf6ea');
+  // 유리 반짝임
+  p.rect(2, 5, 1, 4, '#d8f0f6');
+  // 장 (문 둘, 손잡이)
+  p.rect(0, 22, 48, 9, WOOD_D);
+  p.rect(1, 22, 46, 8, WOOD);
+  p.rect(1, 22, 46, 1, WOOD_L);
+  p.rect(3, 24, 19, 5, WOOD_D);
+  p.rect(4, 24, 17, 4, WOOD_L);
+  p.rect(26, 24, 19, 5, WOOD_D);
+  p.rect(27, 24, 17, 4, WOOD_L);
+  p.rect(20, 26, 1, 1, INK);
+  p.rect(27, 26, 1, 1, INK);
+  p.rect(1, 31, 46, 1, SHADOW);
+}
+
 // ── 계절 가구 (잡화점) ──────────────────────────────────
 
 /** 봄: 벚꽃 꽃병, 1칸 위로 8px */
@@ -672,6 +732,7 @@ export const BIG_FURNITURE = {
   wall_clock: { w: 16, h: 16, foot: [1, 1], draw: wallClock, wall: true },
   wreath: { w: 16, h: 16, foot: [1, 1], draw: wreath, wall: true },
   fish_print: { w: 16, h: 16, foot: [1, 1], draw: fishPrint, wall: true },
+  big_tank: { w: 48, h: 32, foot: [3, 1], draw: bigTank },
 };
 
 /**

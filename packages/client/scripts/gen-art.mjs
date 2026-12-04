@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { Pixels, rng } from './lib/pixels.mjs';
 import { T, TILESET } from './lib/tiles.mjs';
 import { C } from './lib/palette.mjs';
-import { FURNITURE, LOOK_COUNT, canTurn, outfitFromLook } from '@mmo/shared';
+import { FURNITURE, LOOK_COUNT, canTurn, itemById, outfitFromLook } from '@mmo/shared';
 import { drawOutfit } from '../src/art/character.ts';
 import { buildProduceSheet } from './lib/produce.mjs';
 import {
@@ -2333,8 +2333,10 @@ SIDE_ORDER.forEach((kind, i) => {
   furniture.blit(p, (FURN_ORDER.length + i) * 48 + (48 - def.w) / 2, 48 - def.h);
 });
 writeFileSync(join(OUT, 'furniture.png'), furniture.toPng());
-// 늘어난 가구(9번째부터)의 가방 아이콘 = 큰 그림을 16 × 16 안에 맞춰 줄임. items.png 96번부터
-FURN_ORDER.slice(8).forEach((kind, i) => {
+// 늘어난 가구(9번째부터)의 가방 아이콘 = 큰 그림을 16 × 16 안에 맞춰 줄임. 칸은 shared items.ts의 아이콘 칸 (96번부터, 큰 어항 148)
+FURN_ORDER.slice(8).forEach((kind) => {
+  const at = itemById(kind)?.icon.frame;
+  if (at === undefined) throw new Error(`가구 아이콘 칸 없음: ${kind}`);
   const def = BIG_FURNITURE[kind];
   const big = new Pixels(def.w, def.h);
   def.draw(big);
@@ -2351,7 +2353,7 @@ FURN_ORDER.slice(8).forEach((kind, i) => {
         ((y + 16 - h) * 16 + x + Math.floor((16 - w) / 2)) * 4,
       );
     }
-  items.blit(icon, ((96 + i) % 8) * S, Math.floor((96 + i) / 8) * S);
+  items.blit(icon, (at % 8) * S, Math.floor(at / 8) * S);
 });
 writeFileSync(join(OUT, 'items.png'), items.toPng());
 console.log(
