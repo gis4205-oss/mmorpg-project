@@ -115,14 +115,14 @@ export function queueEconomySave(
   const farm = takeFarm(room, sim);
   const contributions = sim.pendingContributions;
   sim.pendingContributions = [];
-  // 앞서 실패한 기력·아침 기록은 이번 저장에 다시 (먹은 음식만 빠지고 기력은 옛 값으로 남지 않게)
-  const player = sim.vitalsDirty ? room.state.players.get(sim.client.sessionId) : undefined;
+  // 기력·아침 기록은 늘 가방과 같은 때의 값으로 같이 (앞선 먹기 저장이 실패해도 뒤 저장에 먹은 음식만 빠지고
+  // 기력은 옛 값으로 남지 않게)
+  const player = room.state.players.get(sim.client.sessionId);
   const vitals =
     extra.vitals ??
     (player
       ? { energy: player.energy, energyDay: sim.energyDay, breakfastDay: sim.breakfastDay }
       : undefined);
-  if (vitals) sim.vitalsDirty = false;
   sim.ecoDirty = false;
   sim.decorDirty = false;
   sim.saveChain = sim.saveChain
@@ -135,7 +135,6 @@ export function queueEconomySave(
     )
     .catch((err: unknown) => {
       sim.ecoDirty = true;
-      if (vitals) sim.vitalsDirty = true;
       if (withDecor) sim.decorDirty = true;
       if (farm) room.farmDirty = true;
       sim.pendingContributions = [...contributions, ...sim.pendingContributions];
@@ -172,13 +171,14 @@ export function returnLogs(room: RoomCore, sim: Sim, logs: GoldLogEntry[]) {
  * 이 사람의 다음 요청들을 p가 끝난 뒤로 미룸 (MapRoom.onLive가 sim.hold를 봄). p가 실패해도 풀림.
  * 미룬 요청은 받은 순서대로 처리
  */
-export function holdFor(sim: Sim, run: Promise<unknown> | (() => void)) {
+export function holdFor(sim: Sim, run: Promise<unknown> | (() => unknown)) {
   const prev = sim.hold ?? Promise.resolve();
   const next: Promise<void> =
     typeof run === 'function'
-      ? prev.then(() => {
+      ? prev.then(async () => {
+          // 미룬 요청이 끝날 때까지(비동기 처리 포함) 다음 요청은 기다림 — 받기 둘이 다시 겹치지 않게
           try {
-            run();
+            await run();
           } catch (err) {
             console.error('[hold] 미룬 요청 처리 실패', err);
           }

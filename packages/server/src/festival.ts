@@ -98,6 +98,8 @@ export class FestivalBoard {
       const cur = this.festival;
       if (cur && !cur.settled && festivalEnd(cur) > this.now())
         throw new FestivalError('이미 진행 중이거나 예정된 축제가 있어요. 먼저 끝내 주세요.');
+      // 끝났는데 아직 정산하지 못한 축제는 먼저 정산 (새 축제가 출품 목록을 비우면 상금이 빠짐). 실패하면 개최도 안 함
+      if (cur && !cur.settled) await this.settle(cur);
       const made: Festival = { ...f, id: randomUUID().slice(0, 8) };
       await this.save(made, []);
       this.festival = made;
@@ -118,6 +120,12 @@ export class FestivalBoard {
       const next = { ...cur, endedAt: now };
       await this.save(next, this.entries);
       this.festival = next;
+      // 같은 차례에서 바로 정산 (그 사이 새 개최가 끼어들지 않게). 실패하면 다음 확인(check) 때 다시
+      try {
+        await this.settle(next);
+      } catch (err) {
+        console.error('[festival] 정산 실패 (다음 확인 때 다시)', err);
+      }
       return next;
     });
     if (ended) await this.check();

@@ -119,8 +119,8 @@ export function handleTradeConfirm(room: RoomCore, client: Client) {
   // 둘 다 살아 있는 접속이어야 (한쪽이 다른 곳에서 새로 접속하는 중이면 교환하지 않음 → 복제 방지)
   if (!a || !b || !isLive(room.ctx, a, trade.a) || !isLive(room.ctx, b, trade.b))
     return closeTrade(room, client.sessionId, '상대가 자리를 떠나서 거래가 취소됐어요.');
-  // 한쪽이 우편을 주고받는 저장을 기다리는 중이면(sim.hold) 그 확정되지 않은 골드·물건이 거래 저장에 실리지 않게 다시 확인
-  if (a.hold || b.hold) {
+  // 한쪽이 우편을 주고받는 저장을 기다리는 중이면(mailPending) 그 확정되지 않은 골드·물건이 거래 저장에 실리지 않게 다시 확인
+  if (a.mailPending || b.mailPending) {
     trade.confirmed[trade.a] = false;
     trade.confirmed[trade.b] = false;
     for (const s of [a, b])
@@ -241,8 +241,8 @@ export function handleGift(room: RoomCore, client: Client, msg: unknown) {
     return notice(room, client, '선물할 사람이 없어요.', 'error');
   if (room.ctx.social.blocks(to.characterId, sim.characterId))
     return notice(room, client, '그 사람에게는 선물할 수 없어요.', 'error');
-  // 받는 사람이 우편 저장을 기다리는 중(sim.hold)이면 나중에 (확정되지 않은 것이 선물 저장에 실리지 않게)
-  if (to.hold)
+  // 받는 사람이 우편 저장을 기다리는 중(mailPending)이면 나중에 (확정되지 않은 것이 선물 저장에 실리지 않게)
+  if (to.mailPending)
     return notice(room, client, '상대가 우편을 정리하는 중이에요. 잠시 뒤에 주세요.', 'error');
   if (!closeEnough(room, client.sessionId, m.target))
     return notice(room, client, `${TRADE_RANGE}칸 안으로 다가가서 주세요.`, 'error');

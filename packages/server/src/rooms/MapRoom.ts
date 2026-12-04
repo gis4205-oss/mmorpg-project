@@ -688,14 +688,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onLive(MESSAGE.bagTicket, (client, msg: unknown) => handleBagTicket(this, client, msg));
       this.onLive(MESSAGE.bagQuest, (client, msg: unknown) => handleBagQuest(this, client, msg));
       this.onLive(MESSAGE.mailOpen, (client) => void handleMailOpen(this, client));
-      this.onLive(
-        MESSAGE.mailSend,
-        (client, msg: unknown) => void handleMailSend(this, client, msg),
-      );
-      this.onLive(
-        MESSAGE.mailClaim,
-        (client, msg: unknown) => void handleMailClaim(this, client, msg),
-      );
+      // 우편 보내기·받기는 끝날 때(저장 확정)까지를 돌려줌: 그 뒤에 미룬 요청이 차례로 (onLive·sim.hold)
+      this.onLive(MESSAGE.mailSend, (client, msg: unknown) => handleMailSend(this, client, msg));
+      this.onLive(MESSAGE.mailClaim, (client, msg: unknown) => handleMailClaim(this, client, msg));
       this.onLive(
         MESSAGE.mailDelete,
         (client, msg: unknown) => void handleMailDelete(this, client, msg),
@@ -723,7 +718,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
      * 메시지 받기. 같은 계정이 다른 곳에서 새로 접속하면(sessions.claim) 이전 접속은 저장 뒤 끊기는데,
      * 그 사이에 이전 접속이 보낸 요청은 처리하지 않음 (새 접속이 덮어써서 거래·선물이 복제되는 것을 막음)
      */
-    onLive(type: string, fn: (client: Client, msg: unknown) => void) {
+    onLive(type: string, fn: (client: Client, msg: unknown) => unknown) {
       this.onMessage(type, (client: Client, msg: unknown) => {
         const sim = this.sims.get(client.sessionId);
         if (sim && !ctx.sessions.isActive(sim.accountId, client.sessionId)) return;
@@ -734,7 +729,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           holdFor(sim, () => {
             if (this.sims.get(client.sessionId) !== sim) return;
             if (!ctx.sessions.isActive(sim.accountId, client.sessionId)) return;
-            fn(client, msg);
+            return fn(client, msg);
           });
           return;
         }
@@ -981,6 +976,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
      */
     async flushLeftovers(sim: Sim) {
       for (let i = 0; i < LEAVE_SAVE_TRIES; i++) {
+        // 다른 쪽(나가기·접속 인계)이 이미 줄 세운 저장이 끝난 뒤에 남은 것을 봄
+        // (그 저장이 실패하면 다시 실을 것이 생기는데, 진행 중일 때 보면 "남은 것 없음"으로 끝나서 새 접속이 옛 가방을 읽음)
+        await sim.saveChain;
         const left =
           sim.ecoDirty ||
           sim.decorDirty ||
@@ -1755,7 +1753,13 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         ids.push(id);
       }
       if (ids.length === 0) return;
-      await Promise.all(ids.map((id) => this.sims.get(id)?.saveChain));
+      // 앞선 경제 저장이 모두 끝난 뒤 값을 읽음. 기다리는 동안 새로 줄 선 저장(먹기 등)이 있으면 그것까지
+      // (늦게 끝난 먹기 저장이 위치 저장의 더 새 기력을 덮지 않게). 읽고 보내는 것은 같은 차례에
+      for (let i = 0; i < 5; i++) {
+        const chains = ids.map((id) => this.sims.get(id)?.saveChain);
+        await Promise.all(chains);
+        if (ids.every((id, k) => this.sims.get(id)?.saveChain === chains[k])) break;
+      }
       // 값은 기다린 뒤에 읽음: 기다리는 동안 먹기·맵 이동이 저장한 새 기력·위치를 옛 값으로 덮지 않게.
       // 그 사이 다른 곳에서 새로 접속했으면(맵 이동 포함) 이 접속의 위치는 저장하지 않음
       const updates: PositionUpdate[] = [];

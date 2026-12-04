@@ -80,8 +80,35 @@ export async function handleMailOpen(room: RoomCore, client: Client) {
   });
 }
 
+/**
+ * 우편 보내기·받기: 시작부터 저장이 확정될 때까지 그 사람의 다른 요청은 뒤로 미룸 (sim.hold).
+ * 확정되지 않은 골드·물건이 다른 저장(다른 편지·먹기 …)에 실리거나 써 버리면 실패했을 때 온전히 되돌릴 수 없음.
+ * 그동안 남이 이 사람에게 선물·거래를 확정하지 못하게 mailPending도 셈
+ */
+function mailWork(sim: Sim, run: Promise<unknown>) {
+  sim.mailPending = (sim.mailPending ?? 0) + 1;
+  const done = run.finally(() => {
+    sim.mailPending = (sim.mailPending ?? 1) - 1;
+  });
+  holdFor(sim, done);
+  return done.then(
+    () => {},
+    () => {},
+  );
+}
+
 /** 이름으로 편지 보내기: 우표 10G + 넣은 골드, 물건 한 묶음까지 */
-export async function handleMailSend(room: RoomCore, client: Client, msg: unknown) {
+export function handleMailSend(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  if (!sim) return;
+  // 저장(sim.saveChain)이 끝날 때까지가 한 일
+  return mailWork(
+    sim,
+    sendNow(room, client, msg).then(() => sim.saveChain),
+  );
+}
+
+async function sendNow(room: RoomCore, client: Client, msg: unknown) {
   const sim = room.sims.get(client.sessionId);
   const m = (msg ?? {}) as Partial<MailSendMessage>;
   if (!sim || !isReq(m.req) || typeof m.to !== 'string') return;
@@ -188,8 +215,6 @@ export async function handleMailSend(room: RoomCore, client: Client, msg: unknow
       notice(room, client, '편지를 보내지 못했어요. 잠시 뒤에 다시 해 주세요.', 'error');
     },
   );
-  // 저장이 끝날 때까지 이 사람의 다른 요청은 뒤로 (실패하면 첨부한 물건을 돌려줄 칸이 남아 있게)
-  holdFor(sim, sim.saveChain);
   void saved.then(
     async () => {
       notice(room, client, `${recipient.name}님에게 편지를 보냈어요. (-${cost}G)`, 'social');
@@ -220,11 +245,11 @@ export async function handleMailClaim(room: RoomCore, client: Client, msg: unkno
   const id = m.id!;
   if (room.seen(sim, m.req) || !atMailbox(room, client) || room.ctx.mailClaims.has(id)) return;
   room.ctx.mailClaims.add(id);
-  // 편지를 읽는 것부터 저장이 확정될 때까지 이 사람의 다른 요청(다른 편지 받기 포함)은 뒤로 미룸 (sim.hold):
-  // 받은 골드·물건을 확정 전에 써 버리거나 다른 저장에 실어 보내면, 실패했을 때 온전히 되돌릴 수 없음
-  const run = claimNow(room, client, sim, id).finally(() => room.ctx.mailClaims.delete(id));
-  holdFor(sim, run);
-  await run;
+  // 편지를 읽는 것부터 저장이 확정될 때까지 (mailWork)
+  await mailWork(
+    sim,
+    claimNow(room, client, sim, id).finally(() => room.ctx.mailClaims.delete(id)),
+  );
 }
 
 async function claimNow(room: RoomCore, client: Client, sim: Sim, id: number) {

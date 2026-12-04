@@ -132,8 +132,8 @@ export interface Sim {
    * (MapRoom.onLive). 받은 골드·물건을 저장이 확정되기 전에 써 버리지 못하게
    */
   hold?: Promise<void> | null;
-  /** 기력·아침 기록 저장이 실패함 → 다음 경제 저장에 다시 실음 */
-  vitalsDirty?: boolean;
+  /** 확정을 기다리는 우편 보내기·받기 수 (그동안 남이 이 사람에게 선물·거래를 확정하지 않음) */
+  mailPending?: number;
   /** 섬 주인이 내보냄: 마지막 위치를 마을 시작 자리로 저장 (다시 접속하면 마을에서) */
   evicted?: boolean;
   /** 저장에 실패한 골드 기록 → 다음 경제 저장에 다시 실음 (GoldLog 합계 = 골드가 깨지지 않게) */

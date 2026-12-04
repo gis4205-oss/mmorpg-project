@@ -79,7 +79,10 @@ export class TownBoard {
         this.load()
           .then(() => {
             // 그사이 열린 맵 룸은 해금이 꺼진 채로 만들어졌으니 지금 켬 (장터 카운터·꽃밭 기력)
-            for (const unlock of this.unlocks()) for (const fn of this.unlockListeners) fn(unlock);
+            // (운영자 바로 달성을 저장하는 중인 것은 빼고 — 확정된 것만)
+            for (const d of this.defs)
+              if (this.completed.has(d.id) && !this.forcing.has(d.id))
+                for (const fn of this.unlockListeners) fn(d.unlock);
             this.broadcast();
           })
           .catch((err: unknown) => {
@@ -188,6 +191,8 @@ export class TownBoard {
 
   /** 운영자 /의뢰완료: 바로 달성 + 기록 + 모두에게 알림 */
   async forceComplete(id: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+    if (!this.loaded)
+      return { ok: false, reason: '게시판을 아직 불러오지 못했어요. 잠시 뒤에 다시 해 주세요.' };
     const def = this.defOf(id);
     if (!def) return { ok: false, reason: '없는 의뢰예요.' };
     if (this.completed.has(id))

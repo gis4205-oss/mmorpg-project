@@ -990,9 +990,12 @@ export class MemoryStore implements Store {
     this.stamps.add(key);
     this.weekVisits.add(visit);
     const stamps = await this.countStamps(visitorId);
+    const sent: number[] = [];
     try {
-      if (first) for (const m of mails?.(stamps) ?? []) await this.sendSystemMail(m);
+      if (first) for (const m of mails?.(stamps) ?? []) sent.push(await this.sendSystemMail(m));
     } catch (err) {
+      // 앞서 넣은 편지까지 모두 되돌림 (다시 하면 보상이 두 번 가지 않게)
+      this.mail = this.mail.filter((x) => !sent.includes(x.id));
       if (first) this.stamps.delete(key);
       if (newVisit) this.weekVisits.delete(visit);
       throw err;

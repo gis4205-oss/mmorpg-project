@@ -363,4 +363,44 @@ describe('우편함', () => {
     expect((await t.store.getMail(big.id, b.character.id))?.claimedAt).toBeFalsy();
     await sb.room.leave();
   });
+  it('받기 요청 세 개가 겹쳐 가운데 것만 실패해도, 셋째 저장에 그 골드가 실리지 않음', async () => {
+    const b = await user([], 0);
+    for (const gold of [1, 100, 7])
+      await t.store.sendSystemMail({
+        toCharacterId: b.character.id,
+        fromCharacterId: b.character.id,
+        fromName: '운영',
+        text: '용돈',
+        quantity: 0,
+        gold,
+      });
+    const sb = await join(b);
+    sb.room.send(MESSAGE.mailOpen);
+    await vi.waitFor(() => expect(sb.letters).toHaveLength(3));
+    const ids = [1, 100, 7].map((g) => sb.letters!.find((l) => l.gold === g)!.id);
+    const real = t.store.getMail.bind(t.store);
+    const get = vi.spyOn(t.store, 'getMail').mockImplementation(async (...args) => {
+      await wait(100);
+      return real(...args);
+    });
+    const realClaim = t.store.claimMail.bind(t.store);
+    const claim = vi.spyOn(t.store, 'claimMail').mockImplementation(async (id, ...rest) => {
+      if (id === ids[1]) {
+        await wait(200);
+        throw new Error('가운데 저장 실패');
+      }
+      return realClaim(id, ...rest);
+    });
+    for (const id of ids) sb.room.send(MESSAGE.mailClaim, { req: `m${++req}`, id });
+    await vi.waitFor(
+      async () => expect((await t.store.getMail(ids[2]!, b.character.id))?.claimedAt).toBeTruthy(),
+      { timeout: 5000 },
+    );
+    await wait(300);
+    get.mockRestore();
+    claim.mockRestore();
+    expect((await t.store.loadEconomy(b.character.id)).gold).toBe(8);
+    expect(sb.gold).toBe(8);
+    await sb.room.leave();
+  });
 });
