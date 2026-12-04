@@ -29,6 +29,7 @@ import { WORLD_FONT } from '../world/worldText.ts';
 import { gameZoom } from '../world/zoom.ts';
 import { HudMinimap } from './hudMinimap.ts';
 import { isTouchDevice } from '../ui/touch.ts';
+import { installPhoto } from '../ui/photo.ts';
 
 /** 도트 폰트(보통 굵기 Galmuri14)는 15px 배수에서 선명함 */
 const FONT = `${PIXEL_FONT}, system-ui, sans-serif`;
@@ -105,6 +106,8 @@ export class HudScene extends Phaser.Scene {
 
     // 지도 (N): 시간대 어둠보다 위, HUD 글·알림보다 아래
     this.minimap = new HudMinimap(this);
+    // 사진 (P): 이 장면의 글·지도는 빼고 찍음 (ui/photo.ts)
+    installPhoto(this.game);
 
     this.layout();
     this.scale.on(Phaser.Scale.Events.RESIZE, this.layout, this);
