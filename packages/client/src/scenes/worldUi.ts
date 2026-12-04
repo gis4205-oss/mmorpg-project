@@ -54,6 +54,7 @@ import { textSize } from '../ui/textSize.ts';
 import { FEET_DY } from './worldTypes.ts';
 import { openIslandMove } from '../ui/islandMove.ts';
 import type { WorldScene } from './WorldScene.ts';
+import { FishingFx } from '../world/fishingFx.ts';
 
 /** 인벤토리·상점 창(HTML)과 잡화점 주인·출하함 */
 export function createUi(scene: WorldScene) {
@@ -103,6 +104,7 @@ export function createUi(scene: WorldScene) {
   );
   scene.collection = new CollectionPanel(() => scene.gameTime().day);
   scene.fishingUi = new FishingUI();
+  scene.fishingFx = new FishingFx(scene);
   scene.craft = new CraftPanel(
     scene.inv,
     () => scene.skills.xp,
@@ -222,6 +224,7 @@ export function createUi(scene: WorldScene) {
     scene.festivalDecor?.destroy();
     scene.winterView?.destroy();
     scene.fishingUi.destroy();
+    scene.fishingFx.destroy();
     scene.craft.destroy();
     scene.chest.destroy();
     scene.feedback.destroy();
