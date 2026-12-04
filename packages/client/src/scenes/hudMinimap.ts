@@ -21,6 +21,7 @@ import { topPanel } from '../ui/panelStack.ts';
 import { isTouchDevice } from '../ui/touch.ts';
 import type { Insets } from '../ui/safeArea.ts';
 import { WORLD_FONT } from '../world/worldText.ts';
+import { people } from '../ui/people.ts';
 
 const TEX = 'minimap';
 /** 표시를 다시 그리는 간격 (ms) */
@@ -49,6 +50,7 @@ const C = {
   shop: 0xffd84a,
   spot: 0xffe9b0,
   exit: 0x8fe3b0,
+  friend: 0xffa45c,
 };
 
 export interface MinimapLayout {
@@ -66,6 +68,8 @@ export class HudMinimap {
   private img: Phaser.GameObjects.Image;
   private marks: Phaser.GameObjects.Graphics;
   private names: Phaser.GameObjects.Text[] = [];
+  /** 크게 모드에서 친구 하트 옆 이름 (친구 이름 → 글) */
+  private friendNames = new Map<string, Phaser.GameObjects.Text>();
   private tex: Phaser.Textures.CanvasTexture | null = null;
   private builtFor: { map: TiledMap; grid: CollisionGrid; mode: MinimapMode; t: number } | null =
     null;
@@ -163,6 +167,7 @@ export class HudMinimap {
     this.img.setVisible(true).setAlpha(alpha);
     this.marks.setVisible(true).setAlpha(Math.min(1, alpha + 0.2));
     for (const n of this.names) n.setAlpha(Math.min(1, alpha + 0.2));
+    for (const n of this.friendNames.values()) n.setAlpha(Math.min(1, alpha + 0.2));
     if ((this.acc += delta) < MARK_MS) return;
     this.acc = 0;
     this.drawMarks(world, mode);
@@ -295,14 +300,31 @@ export class HudMinimap {
       g.fillStyle(C.resident, 1).fillTriangle(x, y - d, x + d, y, x - d, y);
       g.fillTriangle(x, y + d, x + d, y, x - d, y);
     }
-    // 다른 사람 (하늘색 점)
+    // 다른 사람 (하늘색 네모), 친구 (주황 하트, 크게 모드는 이름도), 차단한 사람은 빼고
     const o = Math.max(2, Math.round(t * 0.8));
+    const h = Math.max(3, Math.round(t * 0.9));
+    const shown = new Set<string>();
     for (const rem of world.remotes.values()) {
-      if (!rem.sprite.visible) continue;
+      const name = rem.sprite.getData('name') as string;
+      if (!rem.sprite.visible || people.blocked.has(name)) continue;
       const [x, y] = this.at(rem.sprite.x, rem.sprite.y + FEET_DY);
-      g.fillStyle(C.ink, 1).fillRect(x - o / 2 - 1, y - o / 2 - 1, o + 2, o + 2);
-      g.fillStyle(C.other, 1).fillRect(x - o / 2, y - o / 2, o, o);
+      if (!people.friends.has(name)) {
+        g.fillStyle(C.ink, 1).fillRect(x - o / 2 - 1, y - o / 2 - 1, o + 2, o + 2);
+        g.fillStyle(C.other, 1).fillRect(x - o / 2, y - o / 2, o, o);
+        continue;
+      }
+      heart(g, x, y, h + 1, C.ink);
+      heart(g, x, y, h, C.friend);
+      if (mode === 'overlay') {
+        shown.add(name);
+        this.friendLabel(name).setPosition(x + h + 3, y);
+      }
     }
+    for (const [name, label] of this.friendNames)
+      if (!shown.has(name)) {
+        label.destroy();
+        this.friendNames.delete(name);
+      }
     // 나 (크림색 화살표, 보는 쪽으로). 맨 위에
     const [mx, my] = this.at(world.curr.x, world.curr.y);
     const m = Math.max(4, Math.round(t * (mode === 'overlay' ? 1.3 : 1.8)));
@@ -352,6 +374,28 @@ export class HudMinimap {
   private clearNames() {
     for (const n of this.names) n.destroy();
     this.names = [];
+    for (const n of this.friendNames.values()) n.destroy();
+    this.friendNames.clear();
+  }
+
+  /** 친구 이름 글 (없으면 만듦) */
+  private friendLabel(name: string) {
+    let label = this.friendNames.get(name);
+    if (!label) {
+      label = this.hud.add
+        .text(0, 0, name, {
+          fontFamily: WORLD_FONT,
+          fontSize: '13px',
+          fontStyle: 'bold',
+          color: '#ffc89a',
+          stroke: '#1b2430',
+          strokeThickness: 3,
+        })
+        .setOrigin(0, 0.5)
+        .setDepth(-0.3);
+      this.friendNames.set(name, label);
+    }
+    return label;
   }
 }
 
@@ -377,4 +421,13 @@ function arrow(
     default:
       return [x + m, y, x - m * 0.8, y - m, x - m * 0.8, y + m];
   }
+}
+
+/** 하트 (친구): 위에 동그라미 둘 + 아래 세모. h = 가로 반지름 */
+function heart(g: Phaser.GameObjects.Graphics, x: number, y: number, h: number, color: number) {
+  const r = h / 2;
+  g.fillStyle(color, 1)
+    .fillCircle(x - r, y - r * 0.4, r)
+    .fillCircle(x + r, y - r * 0.4, r)
+    .fillTriangle(x - h, y - r * 0.1, x + h, y - r * 0.1, x, y + h);
 }

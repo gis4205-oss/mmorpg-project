@@ -1,4 +1,4 @@
-// 차단·신고 (shared/src/social.ts): 차단하면 귓속말·전체 채팅·편지를 받지 않음, 풀면 다시. 신고는 DB에, 같은 사람은 10분에 한 번
+// 차단·신고 (shared/src/social.ts): 차단하면 귓속말·전체 채팅·편지·이모트를 받지 않음, 풀면 다시. 신고는 DB에, 같은 사람은 10분에 한 번
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
@@ -9,6 +9,7 @@ import {
   tileCenter,
   type BlocksMessage,
   type ChatMessage,
+  type EmoteMessage,
   type NoticeMessage,
 } from '@mmo/shared';
 import { bootTestServer } from './helpers.ts';
@@ -57,16 +58,18 @@ describe('차단·신고', () => {
       notices: [] as string[],
       chats: [] as ChatMessage[],
       blocks: null as BlocksMessage | null,
+      emotes: [] as EmoteMessage[],
     };
     room.onMessage('*', () => {});
     room.onMessage(MESSAGE.notice, (m: NoticeMessage) => s.notices.push(m.text));
     room.onMessage(MESSAGE.chat, (m: ChatMessage) => s.chats.push(m));
     room.onMessage(MESSAGE.blocks, (m: BlocksMessage) => (s.blocks = m));
+    room.onMessage(MESSAGE.emote, (m: EmoteMessage) => s.emotes.push(m));
     await wait(400);
     return s;
   }
 
-  it('차단하면 귓속말·전체 채팅·편지를 받지 않고, 풀면 다시 받음', async () => {
+  it('차단하면 귓속말·전체 채팅·편지·이모트를 받지 않고, 풀면 다시 받음', async () => {
     const ua = await user('bk1');
     const ub = await user('bk2');
     const a = await join(ua.token);
@@ -87,6 +90,11 @@ describe('차단·신고', () => {
     await wait();
     expect(a.chats.some((c) => c.text === '모두 안녕')).toBe(false);
     expect(b.chats.some((c) => c.text === '모두 안녕')).toBe(true);
+    // 이모트(머리 위 그림)도 차단한 사람에게는 안 감, 보낸 사람 자신은 봄
+    b.room.send(MESSAGE.emote, { id: 'wave' });
+    await wait();
+    expect(a.emotes).toEqual([]);
+    expect(b.emotes.map((e) => e.id)).toEqual(['wave']);
     // 편지도 안 됨
     b.room.send(MESSAGE.mailSend, {
       req: `m${++req}`,
@@ -109,6 +117,9 @@ describe('차단·신고', () => {
     b.room.send(MESSAGE.chat, { channel: 'whisper', to: ua.character.name, text: '다시 안녕' });
     await wait();
     expect(a.chats.some((c) => c.text === '다시 안녕')).toBe(true);
+    b.room.send(MESSAGE.emote, { id: 'heart' });
+    await wait();
+    expect(a.emotes.map((e) => e.id)).toEqual(['heart']);
 
     // 다시 들어와도 차단은 그대로 (DB)
     a.room.send(MESSAGE.block, { name: ub.character.name });
@@ -121,7 +132,7 @@ describe('차단·신고', () => {
     expect(again.chats.some((c) => c.text === '또 안녕')).toBe(false);
     await again.room.leave();
     await b.room.leave();
-  });
+  }, 15_000);
 
   it('신고: 사유와 함께 저장, 같은 사람은 10분에 한 번, 빈 사유는 안 됨', async () => {
     const ua = await user('rp1');

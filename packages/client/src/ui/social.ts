@@ -128,7 +128,9 @@ export class SocialUI {
       this.exchange.close();
       this.chat.system(m.reason);
     });
-    if (this.friends.open) room.send(MESSAGE.friends);
+    // 지도 친구 표시·차단한 사람 흐리게 (ui/people.ts): 친구 창을 열지 않아도 목록을 받아 둠
+    room.send(MESSAGE.friends);
+    room.send(MESSAGE.blocks);
     // 받은 초대장 수 (친구 창 "초대장 (n)")
     room.send(MESSAGE.invites);
   }
@@ -182,7 +184,7 @@ export class SocialUI {
     item('차단', () => {
       if (
         window.confirm(
-          `${name}님을 차단할까요? 귓속말·채팅·편지·방명록·거래·선물을 받지 않아요. (친구 창에서 풀 수 있어요)`,
+          `${name}님을 차단할까요? 귓속말·채팅·이모트·편지·방명록·거래·선물을 받지 않고, 화면에서도 흐리게 보여요. (친구 창에서 풀 수 있어요)`,
         )
       )
         this.send(MESSAGE.block, { name } satisfies BlockMessage);

@@ -36,7 +36,7 @@ export const MESSAGE = {
   sell: 'sell',
   /** 클라이언트 → 서버: 출하함에 넣기 (ShipMessage) */
   ship: 'ship',
-  /** C→S: 이 사람 차단 (BlockMessage) — 귓속말·채팅·편지·방명록·거래·선물을 받지 않음 */
+  /** C→S: 이 사람 차단 (BlockMessage) — 귓속말·채팅·이모트·편지·방명록·거래·선물을 받지 않음 */
   block: 'block',
   /** C→S: 차단 풀기 (BlockMessage) */
   unblock: 'unblock',
