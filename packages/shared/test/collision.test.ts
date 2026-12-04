@@ -5,6 +5,8 @@ import {
   arrivalTile,
   boxBlocked,
   mapInfo,
+  marketGrid,
+  tileBlocked,
   portalAt,
   stepMove,
   tileCenter,
@@ -93,5 +95,24 @@ describe('바닥 타일', () => {
     expect(groundAt('farm', 20, 20)).toBe(TILE_GID.SOIL);
     expect(groundAt('farm', 33, 22)).toBe(TILE_GID.WATER);
     expect(groundAt('farm', 999, 0)).toBe(0);
+  });
+});
+
+describe('장터 노점 충돌 (marketGrid)', () => {
+  const info = mapInfo('town');
+  const p = info.points.market!;
+
+  it('장터가 열리기 전에는 지도 그대로 (빈 자리는 지나감)', () => {
+    expect(marketGrid(info, false)).toBe(info.grid);
+    expect(tileBlocked(info.grid, p.tileX, p.tileY)).toBe(false);
+  });
+
+  it('열리면 카운터 줄 3칸만 막히고 앞(상인 자리)·지붕 줄은 그대로', () => {
+    const g = marketGrid(info, true);
+    for (const dx of [-1, 0, 1]) expect(tileBlocked(g, p.tileX + dx, p.tileY)).toBe(true);
+    expect(tileBlocked(g, p.tileX, p.tileY + 1)).toBe(false);
+    expect(tileBlocked(g, p.tileX, p.tileY - 1)).toBe(false);
+    // 원래 지도는 바꾸지 않음
+    expect(tileBlocked(info.grid, p.tileX, p.tileY)).toBe(false);
   });
 });

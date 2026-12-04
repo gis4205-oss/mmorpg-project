@@ -146,6 +146,22 @@ export function mapInfoOf(id: MapId, map: TiledMap): MapInfo {
   };
 }
 
+/**
+ * 장터가 열린 마을의 충돌: 노점(props.png 48×32, 아래 끝 = market 칸 아래 끝)의 카운터 줄 3칸을 막음.
+ * 지붕 줄은 캐릭터가 뒤로 지나갈 수 있게 둠. 서버(판정)와 클라이언트(예측)가 같이 씀
+ */
+export function marketGrid(info: MapInfo, open: boolean): CollisionGrid {
+  const p = info.points.market;
+  if (!open || !p) return info.grid;
+  const base = info.grid;
+  const blocked = base.blocked.slice();
+  for (const dx of [-1, 0, 1]) {
+    const x = p.tileX + dx;
+    if (x >= 0 && x < base.width) blocked[p.tileY * base.width + x] = 1;
+  }
+  return { width: base.width, height: base.height, blocked };
+}
+
 /** 지도 데이터의 바닥·장식 타일 (맵 밖이면 0) */
 export function groundOf(map: TiledMap, tx: number, ty: number): number {
   if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return 0;

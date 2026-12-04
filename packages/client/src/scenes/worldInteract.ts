@@ -18,6 +18,7 @@ import {
   tileCenter,
   type ProjectsMessage,
   type NoticeMessage,
+  marketGrid,
 } from '@mmo/shared';
 import { flyPlane } from '../ui/plane.ts';
 import { audio } from '../audio/engine.ts';
@@ -267,5 +268,7 @@ export function onMailbox(scene: WorldScene, unread: number) {
 /** 게시판 내용 (기여가 생기면 서버가 모두에게 보냄) */
 export function onProjects(scene: WorldScene, m: ProjectsMessage) {
   scene.unlocks = m.unlocks;
+  // 장터 노점 카운터는 막힘 (서버와 같은 marketGrid)
+  if (scene.mapId === 'town') scene.grid = marketGrid(scene.info, m.unlocks.includes('market'));
   scene.board.set(m);
 }

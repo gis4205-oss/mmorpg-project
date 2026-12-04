@@ -317,6 +317,26 @@ export class DecorView {
     }
   }
 
+  /**
+   * 상자 이름표가 사람 머리 위 이름과 겹치면 흐리게 (겹치는 동안만, 매 프레임 부름).
+   * 이름표는 원점 (0.5, 1)이라 x ± 폭/2, y - 높이 ~ y
+   */
+  fadeTags(names: readonly Phaser.GameObjects.Text[]) {
+    for (const it of this.items.values()) {
+      const t = it.tag;
+      if (!t) continue;
+      const hit = names.some(
+        (n) =>
+          n.visible &&
+          Math.abs(n.x - t.x) * 2 < n.width + t.width &&
+          n.y - n.height < t.y &&
+          t.y - t.height < n.y,
+      );
+      const a = hit ? 0.2 : 1;
+      if (t.alpha !== a) t.setAlpha(a);
+    }
+  }
+
   private labelText(x: number, y: number, text: string) {
     const zoom = this.scene.cameras.main.zoom;
     return this.scene.add
