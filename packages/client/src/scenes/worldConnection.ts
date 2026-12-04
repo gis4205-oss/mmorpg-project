@@ -305,6 +305,8 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
     audio.play(m.caught ? 'catch' : 'miss');
     if (m.caught) rumble(0.4, 0.8, 250);
     scene.fishingUi.result(m.caught, m.itemId);
+    if (m.caught) scene.fishingFx.caught(m.itemId, { x: scene.sprite.x, y: scene.sprite.y });
+    else scene.fishingFx.escaped();
   });
   room.onMessage(MESSAGE.gatherHit, (m: GatherHitMessage) => scene.onGatherHit(m));
   room.onMessage(MESSAGE.skills, (m: SkillsMessage) => {

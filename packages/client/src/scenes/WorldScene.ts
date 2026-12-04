@@ -150,6 +150,7 @@ import {
   houseTarget as houseTargetImpl,
   houseAction as houseActionImpl,
 } from './worldOverlays.ts';
+import { FishingFx } from '../world/fishingFx.ts';
 export type { MeStatus, WorldData, WorldStatus } from './worldTypes.ts';
 
 /** 휴대폰 세로에서 캐릭터를 화면 가운데보다 이만큼(화면 px) 위에 둠 (아래 조작 버튼 높이의 절반쯤) */
@@ -180,6 +181,10 @@ export class WorldScene extends Phaser.Scene {
   board!: BoardPanel;
   skills!: SkillsPanel;
   fishingUi!: FishingUI;
+  /** 물에 뜬 찌·입질·잡기 효과 (world/fishingFx.ts) */
+  fishingFx!: FishingFx;
+  /** 마지막으로 낚싯대를 던진 물 칸 (찌 자리) */
+  castTile: { x: number; y: number } | null = null;
   craft!: CraftPanel;
   /** 보관 상자 창, 꾸미기 그림, 맵 충돌 + 꾸미기 (농장) */
   chest!: ChestPanel;
@@ -418,6 +423,7 @@ export class WorldScene extends Phaser.Scene {
       if (this.fishing?.phase === 'wait') {
         this.fishing = null;
         this.fishingUi.close();
+        this.fishingFx.end();
       }
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => setEscFallback(null));
@@ -448,6 +454,7 @@ export class WorldScene extends Phaser.Scene {
         if (this.fishing.phase === 'wait') {
           this.fishing = null;
           this.fishingUi.close();
+          this.fishingFx.end();
         }
         return;
       }
@@ -595,6 +602,15 @@ export class WorldScene extends Phaser.Scene {
     this.updateBubbles();
     this.updateTarget();
     this.updateSpots();
+    // 찌·낚싯줄: 낚싯대 끝은 보는 쪽 손 위
+    const hand: Record<Facing, readonly [number, number]> = {
+      up: [3, -16],
+      down: [-4, -8],
+      left: [-8, -12],
+      right: [8, -12],
+    };
+    const [hx, hy] = hand[this.facing];
+    this.fishingFx.update(delta, { x: x + hx, y: y + hy });
   }
 
   fixedTick() {

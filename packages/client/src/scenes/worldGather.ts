@@ -46,6 +46,7 @@ export function cast(scene: WorldScene) {
   const now = performance.now();
   if (!scene.toolReady()) return;
   scene.lastToolAt = now;
+  scene.castTile = front;
   scene.room.send(MESSAGE.fishCast, { slot: scene.inv.selected, x: front.x, y: front.y });
 }
 
@@ -59,6 +60,8 @@ export function onFishStart(scene: WorldScene, m: FishStartMessage) {
     holding: false,
   };
   scene.fishingUi.waiting(m.bait);
+  const at = scene.castTile ?? scene.facingTile();
+  scene.fishingFx.cast(at.x, at.y, m.biteMs, m.seed);
   audio.play('cast');
 }
 
@@ -72,6 +75,7 @@ export function fishTick(scene: WorldScene) {
     f.game = createCatch(f.start);
     audio.play('bite');
     rumble(0.6, 0.3, 180);
+    scene.fishingFx.bite({ x: scene.sprite.x, y: scene.sprite.y - 17 });
   }
   const g = f.game!;
   const holding =
@@ -85,6 +89,10 @@ export function fishTick(scene: WorldScene) {
   }
   g.step(holding);
   scene.fishingUi.draw(g.state, f.start.bar);
+  // 물고기가 잡기 칸 밖이면 찌가 더 세게 흔들림
+  scene.fishingFx.fight(
+    g.state.fish >= g.state.barPos && g.state.fish <= g.state.barPos + f.start.bar,
+  );
   if (g.state.done) {
     f.phase = 'sent';
     scene.fishingUi.judging();
