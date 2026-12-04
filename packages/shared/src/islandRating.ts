@@ -19,6 +19,8 @@ export const DECOR_POINTS: Partial<Record<DecorKind, number>> = {
   apple_tree: 6,
   peach_tree: 6,
   chestnut_tree: 6,
+  // 눈사람은 눈만 있으면 거저 만들어서 별점에 넣지 않음 (별 골드 보상)
+  snowman: 0,
 };
 export const DECOR_POINT_DEFAULT = 3;
 /** 점수가 있는 꾸미기 종류마다 덤 */

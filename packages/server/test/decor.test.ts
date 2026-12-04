@@ -17,7 +17,7 @@ import {
   type InventoryUpdateMessage,
   type NoticeMessage,
 } from '@mmo/shared';
-import type { MapState } from '../src/rooms/MapRoom.ts';
+import type { MapState, RoomCore } from '../src/rooms/MapRoom.ts';
 import { WorldClock } from '../src/worldClock.ts';
 import { bootTestServer } from './helpers.ts';
 
@@ -40,10 +40,11 @@ const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
 describe('꾸미기·보관 상자', () => {
   let t: Booted;
   let n = 0;
+  const clock = new WorldClock(Date.now() - 60 * 5000);
 
   beforeAll(async () => {
     t = await bootTestServer(PORT, {
-      clock: new WorldClock(Date.now() - 60 * 5000),
+      clock,
       saveIntervalMs: 60_000,
     });
   });
@@ -276,5 +277,57 @@ describe('꾸미기·보관 상자', () => {
     expect(state(g).decor.get('17,12')?.label ?? '').toBe('');
     await room.leave();
     await o.room.leave();
+  });
+
+  it('눈사람: 눈 오는 날 맨손으로 눈덩이, 겨울에만 세움, E로 꾸밈 바꾸기', async () => {
+    while (clock.time().season === 'winter') clock.nextSeason();
+    clock.setWeather('sunny');
+    // 경작지 (20,18) 위 풀밭
+    const u = await user(
+      [
+        ['snowman', 1],
+        ['hoe', 1],
+      ],
+      { map: 'farm', ...tileCenter({ tileX: 21, tileY: 16 }) },
+    );
+    const s = await join(u);
+    const server = t.colyseus.getRoomById(s.room.roomId) as unknown as RoomCore;
+    server.checkDay(true);
+    const empty = () => s.slots.findIndex((x, i) => i < 10 && !x);
+    const hand = async (x: number, y: number) => {
+      s.room.send(MESSAGE.useTool, { slot: empty(), x, y });
+      await wait();
+    };
+    // 겨울이 아니면 못 세움
+    await tool(s, 'snowman', 22, 16);
+    expect(lastNotice(s)).toContain('겨울에만');
+    expect(state(s).decor.has('22,16')).toBe(false);
+    // 눈이 안 오면 맨손으로는 아무것도
+    await hand(21, 17);
+    expect(slotOf(s, 'snowball')).toBe(-1);
+    // 눈 오는 날: 빈 땅에서 눈덩이 하나, 기력 1
+    clock.setWeather('snow');
+    server.checkDay(true);
+    const energy = me(s).energy;
+    await hand(21, 17);
+    await vi.waitFor(() => expect(countItem(s.slots, 'snowball')).toBe(1));
+    expect(me(s).energy).toBe(energy - 1);
+    // 갈아 둔 땅은 눈덩이가 아니라 원래 도구 처리
+    await tool(s, 'hoe', 20, 18);
+    await hand(20, 18);
+    expect(countItem(s.slots, 'snowball')).toBe(1);
+    // 겨울: 세우고, 맨손으로 눈사람을 봐도 눈덩이가 아님, E로 꾸밈 (모자 → 목도리)
+    while (clock.time().season !== 'winter') clock.nextSeason();
+    clock.setWeather('snow');
+    server.checkDay(true);
+    await tool(s, 'snowman', 22, 16);
+    expect(state(s).decor.get('22,16')?.kind).toBe('snowman');
+    await hand(22, 16);
+    expect(countItem(s.slots, 'snowball')).toBe(1);
+    await wait(300);
+    s.room.send(MESSAGE.decorTurn, { x: 22, y: 16 });
+    await vi.waitFor(() => expect(state(s).decor.get('22,16')?.rot).toBe(1));
+    expect(lastNotice(s)).toContain('목도리');
+    await s.room.leave();
   });
 });

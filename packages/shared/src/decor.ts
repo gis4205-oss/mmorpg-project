@@ -27,6 +27,8 @@ export const DECOR_KINDS = [
   'apple_tree',
   'peach_tree',
   'chestnut_tree',
+  // 겨울 눈 오는 날 눈덩이로 만드는 눈사람 (밖에만, 겨울이 지나면 녹은 모습)
+  'snowman',
   // 집 안 가구 (잡화점)
   'bed',
   'table',
@@ -69,6 +71,7 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   lantern: true,
   bench: true,
   scarecrow: true,
+  snowman: true,
   flower_bed: true,
   young_tree: true,
   signpost: true,
@@ -150,6 +153,7 @@ const OUTDOOR_ONLY: readonly DecorKind[] = [
   'apple_tree',
   'peach_tree',
   'chestnut_tree',
+  'snowman',
 ];
 
 /** 이 꾸미기를 이 맵에 놓을 수 있는지 */
@@ -198,6 +202,8 @@ export const DECOR_TURNS: Partial<Record<DecorKind, 2 | 3>> = {
   hammock: 2,
   maple_rug: 2,
   fireplace: 3,
+  // 눈사람: 돌리면 꾸밈이 바뀜 (0 모자, 1 목도리, 2 양동이)
+  snowman: 3,
 };
 export const canTurn = (kind: DecorKind) => DECOR_TURNS[kind] !== undefined;
 /** 한 번 돌린 다음 방향 */
@@ -329,6 +335,14 @@ export function nextPrintFish(
 
 /** 농장에 놓을 수 있는 꾸미기 수 (DB·화면 부담 상한) */
 export const DECOR_MAX = 400;
+
+/** 눈덩이 하나에 드는 기력 (눈 오는 날 섬에서 맨손으로 땅을 보고 쓰기) */
+export const SNOWBALL_ENERGY = 1;
+/** 눈사람 꾸밈 이름 (rot 0~2) */
+export const SNOWMAN_STYLES = ['모자', '목도리', '양동이'] as const;
+/** decor.png 프레임: 30~32 겨울 눈사람 (꾸밈마다), 33 겨울이 지나 녹은 눈사람 */
+export const snowmanFrame = (rot: number | undefined, season: string): number =>
+  season === 'winter' ? 30 + Math.min(2, Math.max(0, rot ?? 0)) : 33;
 
 /** 농장에 놓인 꾸미기 하나. 상자면 items (길이 CHEST_SIZE) */
 export interface DecorRecord {
@@ -485,6 +499,8 @@ export interface PlaceContext {
   count: number;
   /** 열매나무를 놓을 때만: 지금 섬에 있는 열매나무 수 (FRUIT_TREE_MAX) */
   trees?: number;
+  /** 눈사람인데 겨울이 아님 */
+  notWinter?: boolean;
 }
 
 /** 놓을 수 없는 이유 (놓을 수 있으면 null) */
@@ -493,6 +509,7 @@ export function placeProblem(c: PlaceContext): string | null {
   if (c.wrongMap === 'farm') return '이건 집 밖(농장)에 놓을 수 있어요.';
   if (c.notWall) return '벽(벽지)을 바라보고 걸어 주세요.';
   if (c.count >= DECOR_MAX) return `꾸미기는 ${DECOR_MAX}개까지 놓을 수 있어요.`;
+  if (c.notWinter) return '눈사람은 겨울에만 세울 수 있어요.';
   if (c.trees !== undefined && c.trees >= FRUIT_TREE_MAX)
     return `열매나무(어린 나무·묘목)는 섬에 ${FRUIT_TREE_MAX}그루까지 심을 수 있어요.`;
   if (c.mapBlocked || c.water) return '여기에는 놓을 수 없어요.';

@@ -249,6 +249,16 @@ const CRAFT_ITEMS: ItemDef[] = [
     icon: { sheet: 'items', frame: 125 },
   },
   {
+    // 눈 오는 날 섬에서 맨손으로 빈 땅에 서서 쓰면 하나 (기력 1). 눈사람 재료.
+    // 기력만 있으면 끝없이 나오니 팔 수 없음 (부캐 골드 막기)
+    id: 'snowball',
+    name: '눈덩이',
+    kind: 'craft',
+    sellPrice: 0,
+    stack: STACK_MAX,
+    icon: { sheet: 'items', frame: 145 },
+  },
+  {
     id: 'bait',
     name: '미끼',
     kind: 'craft',
@@ -287,6 +297,8 @@ const DECOR_ITEMS: ItemDef[] = (
     ['apple_tree', '사과나무 묘목', 200, 136, 800],
     ['peach_tree', '복숭아나무 묘목', 225, 137, 900],
     ['chestnut_tree', '밤나무 묘목', 175, 138, 700],
+    // 겨울 눈사람 (작업대: 눈덩이 3 + 나뭇가지 2, 겨울에만 세움). 팔 수 없음
+    ['snowman', '눈사람', 0, 146],
   ] as const
 ).map(([id, name, sellPrice, frame, buy]: readonly [string, string, number, number, number?]) => ({
   id,

@@ -225,7 +225,13 @@ export function updateSpots(scene: WorldScene) {
     ? `${talk} 물고기 바꾸기`
     : [
         tank ? `${scene.touch ? '사용' : promptLabel('use')} 넣기` : '',
-        turn ? `${talk} 돌리기` : bedInFront ? `${talk} 자기` : chestInFront ? `${talk} 열기` : '',
+        turn
+          ? `${talk} ${turn.kind === 'snowman' ? '꾸미기' : '돌리기'}`
+          : bedInFront
+            ? `${talk} 자기`
+            : chestInFront
+              ? `${talk} 열기`
+              : '',
         scene.touch ? '' : `${promptLabel('push')} 밀기`,
       ]
         .filter(Boolean)

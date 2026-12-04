@@ -14,8 +14,8 @@ export function pop(scene: Phaser.Scene, img: Phaser.GameObjects.Image) {
   scene.tweens.add({ targets: img, scale: 1, duration: 220, ease: 'Back.Out' });
 }
 
-/** 물방울 몇 개가 튀었다 사라지기 (물주기) */
-export function splash(scene: Phaser.Scene, cx: number, cy: number) {
+/** 물방울 몇 개가 튀었다 사라지기 (물주기, 흰색이면 눈 가루) */
+export function splash(scene: Phaser.Scene, cx: number, cy: number, color = 0x9fdcff) {
   if (motion.reduced) return;
   for (const [dx, dy] of [
     [-4, -2],
@@ -24,7 +24,7 @@ export function splash(scene: Phaser.Scene, cx: number, cy: number) {
     [-2, 4],
   ] as const) {
     const drop = scene.add
-      .rectangle(cx + dx, cy + dy, 2, 2, 0x9fdcff)
+      .rectangle(cx + dx, cy + dy, 2, 2, color)
       .setDepth(cy + 50)
       .setAlpha(0.95);
     scene.tweens.add({

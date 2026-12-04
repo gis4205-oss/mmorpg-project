@@ -255,7 +255,15 @@ export const MESSAGE = {
   prettyIslands: 'prettyIslands',
   /** S→C: 맵 모두에게 열매나무를 흔든 모습 (TreeShakenMessage) — 나무가 흔들리고 열매가 떨어짐 */
   treeShaken: 'treeShaken',
+  /** S→C: 눈 오는 날 맨손으로 땅을 봐서 눈덩이를 하나 얻음 (SnowGatheredMessage) — 눈 가루 효과·"+1 눈덩이" */
+  snowGathered: 'snowGathered',
 } as const;
+
+/** S→C: 눈덩이를 뭉친 칸 */
+export interface SnowGatheredMessage {
+  x: number;
+  y: number;
+}
 
 /** S→C: 열매나무 흔들기 효과. itemId가 없으면 잎만 흔들림 (오늘 이미 땄거나 쉬는 계절) */
 export interface TreeShakenMessage {
