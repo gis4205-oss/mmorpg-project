@@ -962,6 +962,29 @@
       }
     },
     {
+      "id": "fish_print",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "wood",
+            "quantity": 4
+          },
+          {
+            "tag": "fish:common",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "fish_print",
+        "quantity": 1
+      }
+    },
+    {
       "id": "roasted_chestnut",
       "station": "cook",
       "skill": "cooking",

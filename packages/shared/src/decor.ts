@@ -7,6 +7,7 @@ import { addItem, itemById, type Inventory } from './items.ts';
 import { arrivalTile, mapInfo, tileBlocked, type CollisionGrid } from './world/collision.ts';
 import { tileKey } from './farm.ts';
 import { cleanChat, filterBadWords } from './social.ts';
+import { FISH, fishById, sizeLabel } from './fishing.ts';
 
 export const DECOR_KINDS = [
   'fence',
@@ -53,6 +54,8 @@ export const DECOR_KINDS = [
   'painting',
   'wall_clock',
   'wreath',
+  // 작업대에서 만드는 벽걸이: 도감 크기 기록을 거는 액자
+  'fish_print',
 ] as const;
 export type DecorKind = (typeof DECOR_KINDS)[number];
 export const isDecorKind = (v: unknown): v is DecorKind => DECOR_KINDS.includes(v as DecorKind);
@@ -97,6 +100,7 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   painting: false,
   wall_clock: false,
   wreath: false,
+  fish_print: false,
 };
 
 /** 꾸미기를 놓는 맵 */
@@ -128,9 +132,10 @@ export const FURNITURE: readonly DecorKind[] = [
   'painting',
   'wall_clock',
   'wreath',
+  'fish_print',
 ];
 /** 벽에 거는 것: 집 안 벽(벽지 칸)에만, 벽을 바라보고 걸음 */
-export const WALL_DECOR: readonly DecorKind[] = ['painting', 'wall_clock', 'wreath'];
+export const WALL_DECOR: readonly DecorKind[] = ['painting', 'wall_clock', 'wreath', 'fish_print'];
 export const isWallDecor = (kind: DecorKind) => WALL_DECOR.includes(kind);
 /** 밖에만 놓는 꾸미기 (나머지 화분·상자·등불·벤치는 어디든) */
 const OUTDOOR_ONLY: readonly DecorKind[] = [
@@ -276,6 +281,52 @@ export function cleanChestLabel(text: unknown): string {
   if (typeof text !== 'string') return '';
   return filterBadWords(cleanChat(text.slice(0, CHEST_LABEL_MAX * 2))).slice(0, CHEST_LABEL_MAX);
 }
+// ── 물고기 탁본·어항 (GAME_DATA.md 21장): label 칸에 물고기를 적음 ──
+// 탁본 "crucian:23.4" = 주인 도감의 크기 기록을 그 순간 그대로 (E로 다음 물고기), 어항 "crucian" = 물고기를 들고 Space로 넣음
+export const FISH_DECOR: readonly DecorKind[] = ['fish_print', 'fish_tank'];
+export const isFishDecor = (kind: string) => FISH_DECOR.includes(kind as DecorKind);
+export interface DecorFish {
+  id: string;
+  /** 탁본만: 걸 때의 크기 기록 (cm) */
+  cm?: number;
+}
+/** label → 물고기 (모르는 물고기·잘못된 값이면 undefined) */
+export function decorFish(kind: string, label: string | undefined): DecorFish | undefined {
+  if (!label || !isFishDecor(kind)) return undefined;
+  const [id, raw] = label.split(':');
+  if (!id || !fishById(id)) return undefined;
+  if (kind === 'fish_tank') return { id };
+  const cm = Number(raw);
+  return Number.isFinite(cm) && cm > 0 && cm < 1000
+    ? { id, cm: Math.round(cm * 10) / 10 }
+    : undefined;
+}
+export const encodeDecorFish = (f: DecorFish) => (f.cm ? `${f.id}:${f.cm}` : f.id);
+/** DB에서 읽은 label 정리 (상자는 이름표, 탁본·어항은 물고기, 나머지는 없음) */
+export function cleanDecorLabel(kind: string, label: unknown): string {
+  if (kind === 'chest') return cleanChestLabel(label);
+  if (typeof label !== 'string') return '';
+  const f = decorFish(kind, label);
+  return f ? encodeDecorFish(f) : '';
+}
+/** 이름표 글: "붕어 23.4cm" (어항은 이름만) */
+export function decorFishText(f: DecorFish): string {
+  const name = fishName(f.id);
+  return f.cm ? `${name} ${sizeLabel(f.cm)}` : name;
+}
+const fishName = (id: string) => itemById(id)?.name ?? id;
+/** 탁본 E: 크기 기록이 있는 물고기 중 지금 다음 것 (도감 순서, 끝이면 처음). 기록이 없으면 undefined */
+export function nextPrintFish(
+  sizes: Record<string, number> | undefined,
+  current: DecorFish | undefined,
+): DecorFish | undefined {
+  const have = FISH.filter((f) => (sizes?.[f.id] ?? 0) > 0);
+  if (!have.length) return undefined;
+  const at = have.findIndex((f) => f.id === current?.id);
+  const next = have[(at + 1) % have.length]!;
+  return { id: next.id, cm: sizes![next.id]! };
+}
+
 /** 농장에 놓을 수 있는 꾸미기 수 (DB·화면 부담 상한) */
 export const DECOR_MAX = 400;
 
@@ -289,7 +340,7 @@ export interface DecorRecord {
   /** 돌린 방향 (DECOR_TURNS, 없으면 0) */
   rot?: number;
   items?: Inventory;
-  /** 상자 이름표 (없으면 빈 글) */
+  /** 상자 이름표 (없으면 빈 글). 탁본·어항은 걸어 둔 물고기 (decorFish — DB label 칸을 같이 씀) */
   label?: string;
   /** 어린 나무를 심은 게임 날짜 (자라는 나무, TREE_GROW_DAYS) */
   planted?: number;

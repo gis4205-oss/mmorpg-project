@@ -19,6 +19,7 @@ import {
   type ProjectsMessage,
   type NoticeMessage,
   marketGrid,
+  fishById,
 } from '@mmo/shared';
 import { flyPlane } from '../ui/plane.ts';
 import { audio } from '../audio/engine.ts';
@@ -75,11 +76,30 @@ export function pushFurniture(scene: WorldScene) {
   } satisfies DecorPushMessage);
 }
 
-/** 바라보는 가구 돌리기 (서버가 자리를 보고 돌려 줌). 돌릴 가구가 없으면 false */
+/** 내 집에서 바라보는 벽의 물고기 탁본 (E로 다음 물고기) */
+export function printTarget(scene: WorldScene) {
+  if (scene.mapId !== 'house' || scene.owner) return undefined;
+  const front = scene.facingTile();
+  return scene.decorView.ofKind('fish_print').find((d) => d.x === front.x && d.y === front.y);
+}
+
+/** 내 집에서 물고기를 들고 바라보는 어항 (Space로 넣기) */
+export function tankTarget(scene: WorldScene) {
+  if (scene.mapId !== 'house' || scene.owner) return undefined;
+  if (!fishById(scene.inv.selectedItem()?.itemId ?? '')) return undefined;
+  const front = scene.facingTile();
+  const d = scene.decorView.furnitureAt(front.x, front.y);
+  return d?.kind === 'fish_tank' ? d : undefined;
+}
+
+/** 바라보는 가구 돌리기·탁본 물고기 바꾸기 (서버가 판정). 할 것이 없으면 false */
 export function turnFurniture(scene: WorldScene): boolean {
+  if (!scene.room) return false;
   const t = scene.turnTarget();
-  if (!t || !scene.room) return false;
-  scene.room.send(MESSAGE.decorTurn, { x: t.front.x, y: t.front.y } satisfies DecorTurnMessage);
+  const print = t ? undefined : printTarget(scene);
+  const at = t ? t.front : print;
+  if (!at) return false;
+  scene.room.send(MESSAGE.decorTurn, { x: at.x, y: at.y } satisfies DecorTurnMessage);
   return true;
 }
 
@@ -189,26 +209,34 @@ export function updateSpots(scene: WorldScene) {
   // 바라보는 내 가구·꾸미기: "E 돌리기 · Q 밀기" (침대 "E 자기", 상자 "E 열기", 휴대폰은 밀기 버튼)
   const furn = scene.ready && !busy ? scene.furnitureTarget() : undefined;
   const turn = furn && canTurn(furn.kind) ? furn : undefined;
-  const chest = scene.ready && !turn ? scene.nearChest() : undefined;
-  const bed = scene.ready && !chest && !turn ? scene.nearBed() : undefined;
+  // 벽의 물고기 탁본 "E 물고기 바꾸기" (E가 탁본에 먼저 감 → 상자·침대 안내는 숨김), 물고기를 들고 어항 "Space 넣기"
+  const print = scene.ready && !busy && !furn ? printTarget(scene) : undefined;
+  const tank = furn && tankTarget(scene) ? furn : undefined;
+  const chest = scene.ready && !turn && !print ? scene.nearChest() : undefined;
+  const bed = scene.ready && !chest && !turn && !print ? scene.nearBed() : undefined;
   const bedInFront = !!bed && furn?.kind === 'bed';
   const chestInFront =
     !!chest && furn?.kind === 'chest' && furn.x === chest.x && furn.y === chest.y;
-  for (const p of scene.spots) p.hint.setVisible(p === near && !busy && !chest && !bed && !furn);
+  for (const p of scene.spots)
+    p.hint.setVisible(p === near && !busy && !chest && !bed && !furn && !print);
   scene.chestHint.setVisible(!!chest && !busy && !chestInFront);
   scene.bedHint.setVisible(!!bed && !busy && !bedInFront);
-  const label = [
-    turn ? `${talk} 돌리기` : bedInFront ? `${talk} 자기` : chestInFront ? `${talk} 열기` : '',
-    scene.touch ? '' : `${promptLabel('push')} 밀기`,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  scene.turnHint.setVisible(!!furn && label !== '');
+  const label = print
+    ? `${talk} 물고기 바꾸기`
+    : [
+        tank ? `${scene.touch ? '사용' : promptLabel('use')} 넣기` : '',
+        turn ? `${talk} 돌리기` : bedInFront ? `${talk} 자기` : chestInFront ? `${talk} 열기` : '',
+        scene.touch ? '' : `${promptLabel('push')} 밀기`,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+  const hintAt = furn ?? print;
+  scene.turnHint.setVisible(!!hintAt && label !== '');
   scene.touch?.setPush(!!furn);
-  if (furn) {
-    const [w] = decorFoot(furn.kind, furn.rot);
+  if (hintAt) {
+    const [w] = decorFoot(hintAt.kind, hintAt.rot);
     if (scene.turnHint.text !== label) scene.turnHint.setText(label);
-    scene.turnHint.setPosition((furn.x + w / 2) * TILE_SIZE, furn.y * TILE_SIZE - 10);
+    scene.turnHint.setPosition((hintAt.x + w / 2) * TILE_SIZE, hintAt.y * TILE_SIZE - 10);
   }
   if (bed) scene.bedHint.setPosition((bed.x + 1) * TILE_SIZE, bed.y * TILE_SIZE - 10);
   // 손이 닿는 땅 파기 자리·반짝이는 자리·동물·큰 나무: "Space 다람쥐"

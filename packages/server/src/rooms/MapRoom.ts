@@ -113,6 +113,7 @@ import {
   type Tool,
   type WelcomeMessage,
   marketGrid,
+  fishById,
 } from '@mmo/shared';
 import type { TokenClaims } from '../auth/token.ts';
 import { AUTO_SNAPSHOT_MS } from '../snapshot.ts';
@@ -155,6 +156,7 @@ import {
   handleDecorPush,
   handleDecorTurn,
   pickUpDecor,
+  putFishInTank,
   shakeTree,
   placeDecor,
   syncAllTiles,
@@ -1099,6 +1101,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 어린 나무: 다 자랐으면 흔들어 열매 (낫이 아닌 무엇을 들고 있어도)
       if (decorHere && isFruitTree(decorHere.kind))
         return shakeTree(this, client, sim, decorHere, guest);
+      // 어항: 물고기를 들고 Space로 넣기 (주인만)
+      if (decorHere?.kind === 'fish_tank' && item && fishById(item.id))
+        return putFishInTank(this, client, sim, decorHere, msg.slot, guest);
       // 집 안에서는 가구 놓기·거두기만
       if (mapId === 'house')
         return notice(

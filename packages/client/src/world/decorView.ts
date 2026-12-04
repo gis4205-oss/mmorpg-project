@@ -28,6 +28,9 @@ import {
   type CollisionGrid,
   type DecorKind,
   type DecorRecord,
+  cleanDecorLabel,
+  decorFish,
+  decorFishText,
 } from '@mmo/shared';
 import { WORLD_FONT, WORLD_STROKE, worldTextSize, textResolution } from './worldText.ts';
 
@@ -84,6 +87,8 @@ export class DecorView {
       shaken?: number;
       /** 바람 부는 날 나무 밑에 떨어진 열매 그림 */
       fallen?: Phaser.GameObjects.Image[];
+      /** 어항 안에서 헤엄치는 물고기와 왔다 갔다 하는 트윈 (움직임 줄이기면 멈춤) */
+      fish?: { img: Phaser.GameObjects.Image; tween: Phaser.Tweens.Tween; home: number };
     }
   >();
   /** 오늘 날씨 (바람 부는 날 떨어진 열매) */
@@ -236,12 +241,15 @@ export class DecorView {
     private scene: Phaser.Scene,
     /** 꾸미기가 바뀌면 (충돌 다시 계산) */
     private onChange: () => void,
-  ) {}
+  ) {
+    const off = motion.onChange(() => this.applyMotion());
+    scene.events.once('shutdown', off);
+  }
 
   set(d: DecorState, effect = true) {
     if (!isDecorKind(d.kind)) return;
     const rot = cleanRot(d.kind, d.rot);
-    const label = d.kind === 'chest' ? (d.label ?? '') : '';
+    const label = cleanDecorLabel(d.kind, d.label ?? '');
     const rec: DecorRecord = {
       x: d.x,
       y: d.y,
@@ -256,6 +264,7 @@ export class DecorView {
     const old = this.items.get(key);
     old?.img.destroy();
     old?.tag?.destroy();
+    this.dropFish(old?.fish);
     const [fw, fh] = decorFoot(d.kind, rot);
     const bottom = (d.y + fh) * TILE_SIZE;
     const furniture = FURNITURE.includes(d.kind) ? furnitureFrame(d.kind, rot) : null;
@@ -281,10 +290,25 @@ export class DecorView {
           );
     // 돌길·러그는 바닥(작물 아래), 나머지는 아래쪽 끝 기준으로 캐릭터와 앞뒤로 겹침
     img.setDepth(DECOR_FLAT.includes(d.kind) ? 0.25 : bottom - 1);
-    // 상자 이름표: 상자 위에 작은 글씨
-    const tag = label ? this.labelText(d.x, d.y, label) : undefined;
+    // 상자 이름표·탁본 "붕어 23.4cm": 위에 작은 글씨. 어항은 물고기가 헤엄침
+    const fish = decorFish(d.kind, label);
+    const tagText =
+      d.kind === 'chest' ? label : d.kind === 'fish_print' && fish ? decorFishText(fish) : '';
+    // 나란히 건 탁본은 이름표가 겹치지 않게 한 칸 걸러 위로 올림
+    const tag = tagText
+      ? this.labelText(d.x, d.y, tagText, d.kind === 'fish_print' && d.x % 2 ? 9 : 0)
+      : undefined;
+    const swimmer =
+      d.kind === 'fish_tank' && fish ? this.tankFish(fish.id, d.x, bottom, rot) : undefined;
     old?.fallen?.forEach((f) => f.destroy());
-    this.items.set(key, { rec, img, tag, grown, shaken: d.shaken ?? old?.shaken ?? -1 });
+    this.items.set(key, {
+      rec,
+      img,
+      tag,
+      grown,
+      shaken: d.shaken ?? old?.shaken ?? -1,
+      ...(swimmer ? { fish: swimmer } : {}),
+    });
     this.refreshFallen(key);
     this.redraw(d.x, d.y);
     if (this.live && effect) {
@@ -299,7 +323,7 @@ export class DecorView {
     if (!isDecorKind(d.kind)) return;
     const prev = this.items.get(decorKey({ x: d.x, y: d.y, kind: d.kind }))?.rec;
     const turned = (prev?.rot ?? 0) !== cleanRot(d.kind, d.rot);
-    const relabeled = (prev?.label ?? '') !== (d.kind === 'chest' ? (d.label ?? '') : '');
+    const relabeled = (prev?.label ?? '') !== cleanDecorLabel(d.kind, d.label ?? '');
     const replanted = isFruitTree(d.kind) && (prev?.planted ?? -1) !== (d.planted ?? -1);
     // 흔든 날만 바뀜: 그림은 그대로, 떨어진 열매만 다시
     const key = decorKey({ x: d.x, y: d.y, kind: d.kind });
@@ -337,10 +361,60 @@ export class DecorView {
     }
   }
 
-  private labelText(x: number, y: number, text: string) {
+  /** 어항 물고기 지우기 (반복 트윈도 같이 끝냄 — 그림만 지우면 트윈이 남음) */
+  private dropFish(f: { img: Phaser.GameObjects.Image; tween: Phaser.Tweens.Tween } | undefined) {
+    if (!f) return;
+    f.tween.remove();
+    f.img.destroy();
+  }
+
+  /** 움직임 줄이기를 켜고 끄면 헤엄치던 물고기도 바로 멈추거나 다시 헤엄침 */
+  private applyMotion() {
+    for (const it of this.items.values()) {
+      const f = it.fish;
+      if (!f) continue;
+      if (motion.reduced) {
+        f.tween.pause();
+        f.img.setX(f.home).setFlipX(false);
+      } else f.tween.resume();
+    }
+  }
+
+  /** 어항 속 물고기: 가방 아이콘을 반 크기로, 유리 안에서 천천히 왔다 갔다 (움직임 줄이기면 가만히) */
+  private tankFish(itemId: string, x: number, bottom: number, rot: number) {
+    const icon = itemById(itemId)?.icon;
+    const key = icon?.sheet === 'items' ? 'itemsheet' : icon?.sheet === 'crops' ? 'crops' : null;
+    if (!icon || !key) return undefined;
+    // 앞모습(32×24): 유리 가운데. 옆모습(16×40): 좁은 유리 가운데
+    const side = rot > 0;
+    const cx = side ? (x + 0.5) * TILE_SIZE : (x + 1) * TILE_SIZE;
+    const cy = side ? bottom - 27 : bottom - 15;
+    const img = this.scene.add
+      .image(cx, cy, key, icon.frame)
+      .setScale(0.5)
+      .setDepth(bottom - 0.5);
+    const reach = side ? 2 : 7;
+    const tween = this.scene.tweens.add({
+      targets: img,
+      x: { from: cx - reach, to: cx + reach },
+      duration: side ? 1800 : 3200,
+      ease: 'Sine.InOut',
+      yoyo: true,
+      repeat: -1,
+      onYoyo: () => img.setFlipX(true),
+      onRepeat: () => img.setFlipX(false),
+    });
+    if (motion.reduced) {
+      tween.pause();
+      img.setX(cx);
+    }
+    return { img, tween, home: cx };
+  }
+
+  private labelText(x: number, y: number, text: string, lift = 0) {
     const zoom = this.scene.cameras.main.zoom;
     return this.scene.add
-      .text((x + 0.5) * TILE_SIZE, y * TILE_SIZE - 1, text, {
+      .text((x + 0.5) * TILE_SIZE, y * TILE_SIZE - 1 - lift, text, {
         fontFamily: WORLD_FONT,
         fontSize: worldTextSize('small'),
         color: '#fff6c8',
@@ -368,6 +442,7 @@ export class DecorView {
     if (!it) return;
     it.img.destroy();
     it.tag?.destroy();
+    this.dropFish(it.fish);
     it.fallen?.forEach((f) => f.destroy());
     this.items.delete(key);
     this.redraw(d.x, d.y);

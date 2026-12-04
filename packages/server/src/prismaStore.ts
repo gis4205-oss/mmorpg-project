@@ -10,7 +10,7 @@ import {
   cleanChest,
   emptyInventory,
   cleanRot,
-  cleanChestLabel,
+  cleanDecorLabel,
   decorMapOf,
   isDecorKind,
   DECOR_KINDS,
@@ -331,7 +331,7 @@ export class PrismaStore implements Store {
                   ...(map === 'house' ? { map: 'house' as const } : {}),
                   ...(cleanRot(kind, rot) ? { rot: cleanRot(kind, rot) } : {}),
                   ...(kind === 'chest' ? { items: cleanChest(items) } : {}),
-                  ...(kind === 'chest' && label ? { label: cleanChestLabel(label) } : {}),
+                  ...(cleanDecorLabel(kind, label) ? { label: cleanDecorLabel(kind, label) } : {}),
                   ...(isFruitTree(kind) && planted >= 0 ? { planted } : {}),
                 },
               ]

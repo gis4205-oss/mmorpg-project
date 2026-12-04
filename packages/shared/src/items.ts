@@ -337,6 +337,8 @@ const FURNITURE_DEFS: {
   { id: 'painting', name: '들판 그림', frame: 108, buy: 300 },
   { id: 'wall_clock', name: '벽시계', frame: 109, buy: 250 },
   { id: 'wreath', name: '꽃 화환', frame: 110, buy: 200 },
+  // 작업대 벽걸이 (값은 재료값보다 낮게 — 만들어 팔아 골드를 벌지 못하게)
+  { id: 'fish_print', name: '물고기 탁본', frame: 111, sell: 40 },
 ];
 const FURNITURE_ITEMS: ItemDef[] = FURNITURE_DEFS.map((d) => ({
   id: d.id,
