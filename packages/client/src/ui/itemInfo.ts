@@ -3,6 +3,7 @@
 import { GRADE_LABEL, gradeOf, itemById, itemKindLabel, itemSources, itemUses } from '@mmo/shared';
 import { itemIcon } from './inventory.ts';
 import { isTouchDevice } from './touch.ts';
+import { fitInSafeArea, safeInsets } from './safeArea.ts';
 
 /** 설명 카드 내용 (inv-info 모양) */
 export function itemInfoNodes(itemId: string, quantity = 1, hint?: string): HTMLElement[] {
@@ -73,15 +74,22 @@ function showTip(anchor: HTMLElement, itemId: string, quantity: number) {
   const t = tipEl();
   t.replaceChildren(...nodes);
   t.hidden = false;
-  // 칸 위쪽에 (화면 밖으로 나가지 않게)
+  // 칸 위쪽에, 모자라면 아래에 (화면 밖·노치·홈 막대 자리로 나가지 않게)
   const r = anchor.getBoundingClientRect();
   const w = t.offsetWidth;
   const h = t.offsetHeight;
-  const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8));
-  const top =
-    r.top - h - 6 >= 8 ? r.top - h - 6 : Math.max(8, Math.min(innerHeight - h - 8, r.bottom + 6));
-  t.style.left = `${left}px`;
-  t.style.top = `${top}px`;
+  const safe = safeInsets();
+  const above = r.top - h - 6 >= 8 + safe.top;
+  const pos = fitInSafeArea(
+    r.left + r.width / 2 - w / 2,
+    above ? r.top - h - 6 : r.bottom + 6,
+    w,
+    h,
+    { width: window.innerWidth, height: window.innerHeight },
+    safe,
+  );
+  t.style.left = `${pos.left}px`;
+  t.style.top = `${pos.top}px`;
 }
 
 /**

@@ -15,7 +15,7 @@ export interface GuestbookActions {
 }
 
 export class GuestbookPanel {
-  private root: HTMLElement;
+  readonly root: HTMLElement;
   open = false;
   private book: GuestbookMessage | null = null;
   /** 쓰던 한마디 (창을 닫았다 열어도 남음) */
@@ -23,6 +23,9 @@ export class GuestbookPanel {
   /** 주인이 답글을 쓰고 있는 줄 (손님 캐릭터 id)과 쓰던 답글 */
   private replying: string | null = null;
   private replyDraft = '';
+
+  /** 창 목록(panelStack) 등록 풀기 — destroy에서 */
+  private offPanel: () => void = () => {};
 
   constructor(
     /** 내 캐릭터 이름 (내가 남긴 줄 찾기) */
@@ -33,7 +36,7 @@ export class GuestbookPanel {
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel board-panel mail-panel guestbook-panel';
-    registerPanel(this.root, () => this.close());
+    this.offPanel = registerPanel(this.root, () => this.close());
     this.root.hidden = true;
     this.root.addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement).closest('input, textarea')) e.stopPropagation();
@@ -53,6 +56,7 @@ export class GuestbookPanel {
   }
 
   destroy() {
+    this.offPanel();
     this.root.remove();
   }
 

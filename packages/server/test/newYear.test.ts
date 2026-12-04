@@ -110,4 +110,45 @@ describe('새해 첫날 인사', () => {
       errors.mockRestore();
     }
   });
+
+  it('저장이 실패한 채 기간이 지나고 맵을 옮겨도 그 해 편지를 이어서 보냄', async () => {
+    const year = Math.floor(clock.today() / DAYS_PER_YEAR) + 1;
+    clock.addDays(year * DAYS_PER_YEAR + NEW_YEAR_DAYS - 1 - clock.today());
+    const u = await t.makeUser('ny3');
+    const real = t.store.claimServerState.bind(t.store);
+    let failed = 0;
+    // 첫 접속에서는 계속 실패 (다시 시도도 모두)
+    t.store.claimServerState = (async (...args: Parameters<typeof real>) => {
+      if (String(args[0]).startsWith('newyear:') && failed < 100) {
+        failed++;
+        throw new Error('테스트: 저장 실패');
+      }
+      return real(...args);
+    }) as typeof real;
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const join = async () => {
+      const sdk = new Client(`http://localhost:${PORT}`);
+      sdk.auth.token = u.token;
+      const room: Room = await sdk.joinOrCreate('town', {});
+      room.onMessage('*', () => {});
+      room.send(MESSAGE.hello, {});
+      return room;
+    };
+    try {
+      const a = await join();
+      await vi.waitFor(() => expect(failed).toBeGreaterThan(0));
+      await a.leave();
+      // 봄 4일 (기간 밖), DB가 돌아옴 → 다시 들어오면 그 해 편지
+      clock.addDays(1);
+      failed = 100;
+      const b = await join();
+      await vi.waitFor(async () =>
+        expect(await t.store.listMail(u.character.id)).toHaveLength(NEW_YEAR_LETTERS.length),
+      );
+      await b.leave();
+    } finally {
+      t.store.claimServerState = real;
+      errors.mockRestore();
+    }
+  });
 });

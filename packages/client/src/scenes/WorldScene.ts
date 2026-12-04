@@ -64,9 +64,14 @@ import {
   type SnowThrowMessage,
   SNOWBALL_COOLDOWN_MS,
   SNOWBALL_INDOOR_MAPS,
+  foodEnergy,
+  isBreakfastTime,
+  isDish,
+  josa,
+  type ItemDef,
 } from '@mmo/shared';
 import { ensureOutfit, idle, lookCode, walkKey } from '../art/outfitSprites.ts';
-import { joinMap, type MapConnection, type NetStatus } from '../network.ts';
+import { joinMap, muteRoom, type MapConnection, type NetStatus } from '../network.ts';
 import { showIslandTipOnce } from '../ui/islandTip.ts';
 import { logout } from '../ui/auth.ts';
 import { FarmView } from '../world/farmView.ts';
@@ -94,9 +99,16 @@ import type { FestView, StarlightView } from '../world/festView.ts';
 import { WinterView } from '../world/winterView.ts';
 import { SpawnView } from '../world/spawnView.ts';
 import type { LightSource } from '../world/ambience.ts';
-import { setEscFallback } from '../ui/panelStack.ts';
+import { setEscFallback, topPanel, typingInField, worldInputBlocked } from '../ui/panelStack.ts';
 import { ResidentChatPanel } from '../ui/residentChat.ts';
-import { WORLD_FONT, WORLD_STROKE, worldTextSize, textResolution } from '../world/worldText.ts';
+import {
+  WORLD_FONT,
+  WORLD_STROKE,
+  worldTextSize,
+  textResolution,
+  setWorldTextZoom,
+  resizeWorldTexts,
+} from '../world/worldText.ts';
 import {
   CAMERA_DEADZONE,
   FEET_DY,
@@ -110,6 +122,8 @@ import {
 } from './worldTypes.ts';
 import { attach as attachImpl } from './worldConnection.ts';
 import { createUi as createUiImpl } from './worldUi.ts';
+import { eatWaste, useOnResident } from './worldUse.ts';
+import { boxOf, liftOverlaps } from '../world/declutter.ts';
 import { keyBinds } from '../ui/keyBinds.ts';
 import { onGamepadFirstSeen, pollGamepad, promptLabel, type PadMove } from '../ui/gamepad.ts';
 import {
@@ -183,6 +197,7 @@ export class WorldScene extends Phaser.Scene {
   /** 내가 입은 옷 코드 */
   skin = '';
   energy = 150;
+  energyMax = 150;
   session!: SessionInfo;
   // 농장
   farmView!: FarmView;
@@ -221,6 +236,8 @@ export class WorldScene extends Phaser.Scene {
     game: ReturnType<typeof createCatch> | null;
     toggles: number[];
     holding: boolean;
+    /** 결과를 보낸 시각 (판정이 오지 않으면 FISH_RESULT_TIMEOUT_MS 뒤 그만) */
+    sentAt?: number;
   } | null = null;
   /** 농장 확장 땅 (흙 그림), 등대 불빛 */
   expansion: Phaser.GameObjects.Image[][] = [];
@@ -346,6 +363,11 @@ export class WorldScene extends Phaser.Scene {
     this.vel = { vx: 0, vy: 0 };
     this.ice = null;
     this.pending = [];
+    // 이전 맵의 낚시·예약된 도구 입력은 버림 (운영자가 다른 맵으로 옮겼을 때 낚시 상태가 남아
+    // 새 맵에서 걷기·사용이 멈추던 것: 새 룸에는 그 낚싯대가 없어 결과가 오지 않음)
+    this.fishing = null;
+    this.castTile = null;
+    this.queuedAct = null;
     this.room = null;
     this.remotes = new Map();
     this.bubbles = new Map();
@@ -445,17 +467,15 @@ export class WorldScene extends Phaser.Scene {
     kb.on('keydown-B', () => this.collection.toggle());
     // Esc: 열린 창이 있으면 맨 위 창 하나만 닫고(ui/panelStack.ts), 없으면 입질 기다리는 낚시를 그만둠
     setEscFallback(() => {
-      if (this.fishing?.phase === 'wait') {
-        this.fishing = null;
-        this.fishingUi.close();
-        this.fishingFx.end();
-      }
+      if (this.fishing?.phase === 'wait') this.stopFishing();
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => setEscFallback(null));
     // 말 걸기·돌리기·밀기·사용은 바꿀 수 있는 키 (ui/keyBinds.ts)
+    // 창이 열려 있거나 글을 쓰는 중에는 월드 행동을 하지 않음 (ui/panelStack.ts worldInputBlocked)
     const offKeys = [
-      keyBinds.onPress('talk', () => this.interact()),
+      keyBinds.onPress('talk', () => this.talk()),
       keyBinds.onPress('turn', () => {
+        if (worldInputBlocked()) return;
         // 바라보는 가구가 돌릴 수 없는 것이면 말없이 지나가던 것 → 알려 줌
         if (!this.turnFurniture() && this.furnitureTarget())
           this.game.events.emit('notice', {
@@ -463,7 +483,9 @@ export class WorldScene extends Phaser.Scene {
             kind: 'info',
           } satisfies NoticeMessage);
       }),
-      keyBinds.onPress('push', () => this.pushFurniture()),
+      keyBinds.onPress('push', () => {
+        if (!worldInputBlocked()) this.pushFurniture();
+      }),
     ];
     this.events.once('shutdown', () => offKeys.forEach((off) => off()));
     onGamepadFirstSeen(() =>
@@ -476,19 +498,19 @@ export class WorldScene extends Phaser.Scene {
     const act = () => {
       // 입질을 기다리는 중에 한 번 더 누르면 그만 (휴대폰에는 ESC가 없음)
       if (this.fishing) {
-        if (this.fishing.phase === 'wait') {
-          this.fishing = null;
-          this.fishingUi.close();
-          this.fishingFx.end();
-        }
+        if (this.fishing.phase === 'wait') this.stopFishing();
         return;
       }
       const held = itemById(this.inv.selectedItem()?.itemId);
       if (held?.rod) return this.cast();
       const me = this.myTile();
       const spawn = this.spawnView.target(me.x, me.y);
-      // 주민 옆이면 말 걸기 (무엇을 들고 있든)
-      if (spawn?.kind === 'resident') return this.hitSpawn(spawn.id, spawn.kind);
+      // 주민 옆이면 말 걸기. 음식을 들었으면 먹기 (말은 E로) — 단 생일인 주민이 좋아하는 음식이면 선물
+      if (
+        spawn?.kind === 'resident' &&
+        useOnResident(held, spawn.item, this.gameTime().absoluteDay) === 'talk'
+      )
+        return this.hitSpawn(spawn.id, spawn.kind);
       // 가을 수확제: 가을 작물을 들고 광장 바구니 가까이 → 바구니에 내기 (서버가 판정)
       // 겨울 별빛 축제: 겨울 장식을 들고 광장 별빛 트리 가까이 → 트리에 걸기
       if (this.starlightView?.offerReady)
@@ -505,7 +527,7 @@ export class WorldScene extends Phaser.Scene {
       const likes = spawn?.kind === 'critter' ? critterById(spawn.item)?.likes : undefined;
       if (spawn && likes && !(held?.kind === 'food' && !likes.includes(held.id)))
         return this.hitSpawn(spawn.id, spawn.kind);
-      if (held?.kind === 'food') return this.room?.send(MESSAGE.eat, { slot: this.inv.selected });
+      if (held?.kind === 'food') return this.eat(held);
       if (held?.kind === 'ticket')
         return this.room?.send(MESSAGE.bagTicket, { slot: this.inv.selected });
       // 반짝이는 희귀 채집물·큰 나무가 먼저
@@ -516,12 +538,18 @@ export class WorldScene extends Phaser.Scene {
       this.useTool(t.x, t.y);
     };
     this.retryAct = act;
-    offKeys.push(keyBinds.onPress('use', act));
+    // 키보드·패드·터치·클릭으로 누른 사용 (창이 열려 있으면 창만 — 뒤에서 밭을 갈지 않게)
+    const use = () => {
+      if (!worldInputBlocked()) act();
+    };
+    offKeys.push(keyBinds.onPress('use', use));
     this.touch = isTouchDevice()
       ? new TouchControls({
-          use: act,
-          interact: () => this.interact(),
-          push: () => this.pushFurniture(),
+          use,
+          interact: () => this.talk(),
+          push: () => {
+            if (!worldInputBlocked()) this.pushFurniture();
+          },
           bag: () => this.inv.toggleBag(),
           skills: () => this.skills.toggle(),
           friends: () => this.social.toggleFriends(),
@@ -550,7 +578,7 @@ export class WorldScene extends Phaser.Scene {
           return;
         }
         // 휴대폰: 화면을 잘못 눌러 밭을 갈거나 물을 주지 않게 (도구는 사용 버튼으로)
-        if (pointer.leftButtonDown() && !this.touch) act();
+        if (pointer.leftButtonDown() && !this.touch) use();
       },
     );
 
@@ -563,8 +591,12 @@ export class WorldScene extends Phaser.Scene {
     this.scale.on(Phaser.Scale.Events.RESIZE, this.applyZoom, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off(Phaser.Scale.Events.RESIZE, this.applyZoom, this);
-      if (this.room) this.social.detach(this.room);
-      void this.room?.leave();
+      if (this.room) {
+        this.social.detach(this.room);
+        // 떠나는 룸의 메시지·상태 받기를 모두 끊음 (leave가 끝나기 전에 온 것이 새 맵에 적용되지 않게)
+        muteRoom(this.room);
+        void this.room.leave();
+      }
       this.room = null;
     });
     cam.fadeIn(150);
@@ -634,6 +666,8 @@ export class WorldScene extends Phaser.Scene {
     this.animate(this.sprite, this.skin, this.facing, this.moving);
 
     this.renderRemotes(performance.now() - INTERP_DELAY_MS);
+    // 가까이 선 사람끼리 머리 위 이름이 겹치면 뒤(위쪽)에 선 사람 이름을 조금 올림
+    this.declutterLabels();
     // 상자 이름표가 머리 위 이름을 가리지 않게
     this.decorView.fadeTags([this.label, ...[...this.remotes.values()].map((r) => r.label)]);
     this.updateBubbles();
@@ -791,6 +825,34 @@ export class WorldScene extends Phaser.Scene {
     return interactImpl(this);
   }
 
+  /** 상점·게시판·작업대·상자·우편함·방명록 (E로 열고 E로 닫는 창) */
+  spotPanelOpen() {
+    return (
+      !!this.trade.mode ||
+      this.board.open ||
+      !!this.craft.station ||
+      !!this.chest.at ||
+      this.mail.open ||
+      !!this.guestbook?.open
+    );
+  }
+
+  /** 말 걸기 키(E·패드 X·터치 E): E로 연 창은 닫고, 다른 창(가방·설정 …)이 열려 있으면 아무것도 안 함 */
+  talk() {
+    if (typingInField()) return;
+    const top = topPanel();
+    // 맨 위 창이 E로 연 창(상점·게시판·작업대·상자·우편함·방명록)일 때만 E로 닫음 — 설정·가방이 위에 있으면 그대로
+    if (top && !this.spotPanelOpen()) return;
+    if (
+      top &&
+      ![this.trade, this.board, this.craft, this.chest, this.mail, this.guestbook].some(
+        (p) => p?.root === top,
+      )
+    )
+      return;
+    this.interact();
+  }
+
   /** "E" 안내 표시, 멀어지면 창 닫기, 해금·주말에 따라 장터·상인 보이기 */
   updateSpots() {
     return updateSpotsImpl(this);
@@ -808,6 +870,7 @@ export class WorldScene extends Phaser.Scene {
 
   updateMe(p: PlayerState) {
     this.energy = p.energy;
+    this.energyMax = p.energyMax || 150;
     this.inv.setMe(p.energy, p.water, p.energyMax || 150);
     const prev = this.registry.get('me') as MeStatus | undefined;
     if (prev?.energy !== p.energy || prev?.water !== p.water) {
@@ -926,6 +989,14 @@ export class WorldScene extends Phaser.Scene {
     return fishTickImpl(this);
   }
 
+  /** 낚시 그만두기: 상태·게이지·찌 모두 (lost = 판정을 받지 못해서) */
+  stopFishing(lost = false) {
+    this.fishing = null;
+    if (lost) this.fishingUi.lost();
+    else this.fishingUi.close();
+    this.fishingFx.end();
+  }
+
   // ── 채집 ───────────────────────────────────────────────
 
   /** 채집 지점 그림 (플레이어마다 따로: 내가 오늘 채집했으면 그루터기·숨김) */
@@ -966,6 +1037,33 @@ export class WorldScene extends Phaser.Scene {
   /** 도끼·곡괭이로 한 번 침: 살짝 흔들기 */
   onGatherHit(m: GatherHitMessage) {
     return onGatherHitImpl(this, m);
+  }
+
+  /**
+   * 들고 있는 음식 먹기. 다시 구하기 어려운 음식(귀속: 새해 떡국 등)인데 기력이 거의 차 있어
+   * 반도 못 채우면 한 번 묻고 먹음 (145/150에 떡국을 먹고 +5만 남던 것)
+   */
+  eat(held: ItemDef) {
+    if (!this.room) return;
+    const slot = this.inv.selected;
+    const t = this.gameTime();
+    const waste = eatWaste({
+      bound: !!held.bound,
+      energy: this.energy,
+      energyMax: this.energyMax,
+      food: foodEnergy(held, this.skills?.xp?.cooking ?? 0),
+    });
+    if (waste) {
+      const morning = isBreakfastTime(t.hour) && isDish(held.id);
+      const ok = window.confirm(
+        `${held.name}${josa(held.name, '은')} 다시 구하기 어려운 음식이에요. 지금은 기력이 거의 차 있어서 +${waste.gain}만 차요 (원래 +${waste.food}).` +
+          (morning ? ' (오늘 첫 아침이면 아침 덤으로 더 차요.)' : '') +
+          ' 그래도 먹을까요?',
+      );
+      // 묻는 사이 툴바를 바꿨으면 먹지 않음
+      if (!ok || this.inv.selected !== slot || this.inv.selectedItem()?.itemId !== held.id) return;
+    }
+    this.room.send(MESSAGE.eat, { slot });
   }
 
   /** 눈싸움: 들고 있는 눈덩이를 바라보는 쪽으로 (맞았는지는 서버가 snowball로 알려 줌) */
@@ -1115,6 +1213,22 @@ export class WorldScene extends Phaser.Scene {
     return updateBubblesImpl(this);
   }
 
+  /** 머리 위 이름 겹침 풀기: 나 → 앞(아래)에 선 사람 순으로 자리를 차지하고, 겹치면 위로 (주민 이름표·말풍선은 그대로) */
+  declutterLabels() {
+    const labels = [
+      this.label,
+      ...[...this.remotes.values()]
+        .map((r) => r.label)
+        .filter((l) => l.visible)
+        .sort((a, b) => b.y - a.y),
+    ].filter((l) => l.visible);
+    if (!labels.length) return;
+    const lift = liftOverlaps(this.spawnView.textBoxes(), labels.map(boxOf));
+    labels.forEach((l, i) => {
+      if (lift[i]) l.setY(l.y + lift[i]);
+    });
+  }
+
   travel(next: WorldData) {
     if (this.leaving) return;
     this.leaving = true;
@@ -1149,6 +1263,9 @@ export class WorldScene extends Phaser.Scene {
     const res = textResolution(cam.zoom);
     for (const o of this.children.list)
       if (o instanceof Phaser.GameObjects.Text && o.style.resolution !== res) o.setResolution(res);
+    // 1배 화면(작은 PC 창)에서는 월드 글자를 키워 화면에 11px 아래로 보이지 않게 (worldText.ts)
+    setWorldTextZoom(base);
+    resizeWorldTexts(this.children.list);
     // 화면보다 작은 맵(집 안)은 가운데에: 경계를 화면 크기만큼 넓힘
     const W = this.info.widthPx;
     const H = this.info.heightPx;

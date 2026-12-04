@@ -161,7 +161,7 @@ export const keyBinds = {
    */
   set(action: BindAction, code: string): string | null {
     const why = reservedBy(code);
-    if (why) return `${keyLabel(code)}는 ${why} 키예요.`;
+    if (why) return `${keyLabel(code)} 키는 ${why} 키예요.`;
     const other = (Object.keys(binds) as BindAction[]).find(
       (a) => a !== action && binds[a] === code,
     );

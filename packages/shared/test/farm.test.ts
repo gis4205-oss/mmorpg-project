@@ -137,6 +137,16 @@ describe('도구', () => {
     });
   });
 
+  it('기력이 0이어도 연못에서 물뿌리개는 채움', () => {
+    expect(useToolOn(ctx({ tool: 'water', waterSource: true, water: 0, energy: 0 }))).toMatchObject(
+      {
+        ok: true,
+        waterAfter: 40,
+      },
+    );
+    expect(useToolOn(ctx({ tool: 'hoe', energy: 0 })).ok).toBe(false);
+  });
+
   it('다 자란 작물은 아무 도구로나 수확, 기력 0이어도 됨', () => {
     const ripe = waterAndSleep(planted('spinach'), 3);
     const r = useToolOn(ctx({ tool: 'hoe', tile: ripe, energy: 0, today: 3 }));

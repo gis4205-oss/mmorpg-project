@@ -224,10 +224,14 @@ export interface EconomySave {
   farm?: FarmSave;
   /** 저장에 실패해서 다시 싣는 마을 의뢰 기여 (기여량·달성·감사 편지) */
   contributions?: ContributionSave[];
+  /** 섬 이사: 새 섬 (골드·밭 비우기와 한 트랜잭션) */
+  island?: string;
+  /** 기력·아침 기록도 같이 (든든한 아침: 먹은 음식과 찬 기력이 함께) */
+  vitals?: { energy: number; energyDay: number; breakfastDay: number };
 }
 
 /** 경제 저장에 같이 실을 것 */
-export type EconomyExtra = Pick<EconomySave, 'farm' | 'contributions'>;
+export type EconomyExtra = Pick<EconomySave, 'farm' | 'contributions' | 'island' | 'vitals'>;
 
 export interface FarmSave {
   ownerId: string;
@@ -378,11 +382,15 @@ export interface Store {
   saveEconomies(saves: EconomySave[]): Promise<void>;
   /** 이름으로 캐릭터 찾기 (대소문자 구분 없음) */
   findCharacterByName(name: string): Promise<CharacterRecord | null>;
-  /** 손님이 섬에 들어옴: 처음이면 도장(first), 이번 주 방문 기록. stamps = 손님의 도장 수 */
+  /**
+   * 손님이 섬에 들어옴: 처음이면 도장(first), 이번 주 방문 기록. stamps = 손님의 도장 수.
+   * mails: 처음 찍힌 도장이면 그 도장 수로 만든 편지(도장 보상·방문 기념품)를 도장과 같은 트랜잭션으로
+   */
   recordIslandVisit(
     visitorId: string,
     ownerId: string,
     week: string,
+    mails?: (stamps: number) => MailNew[],
   ): Promise<{ first: boolean; stamps: number }>;
   /** 손님의 도장 수 */
   countStamps(visitorId: string): Promise<number>;
@@ -393,8 +401,13 @@ export interface Store {
   ): Promise<{ characterId: string; name: string; stars: number; visitors: number }[]>;
   /** 지난주 정산 기록 (없으면 undefined, 1등이 없었으면 ownerId null) */
   findWeeklyIsland(week: string): Promise<{ ownerId: string | null; visitors: number } | undefined>;
-  /** 정산 기록 남기기 (이미 있으면 false → 두 번 주지 않음) */
-  saveWeeklyIsland(week: string, ownerId: string | null, visitors: number): Promise<boolean>;
+  /** 정산 기록 남기기 (이미 있으면 false → 두 번 주지 않음). 처음 남길 때만 상금 편지를 같은 트랜잭션으로 */
+  saveWeeklyIsland(
+    week: string,
+    ownerId: string | null,
+    visitors: number,
+    prize?: MailNew,
+  ): Promise<boolean>;
   /** 섬 이사: 내 농장 섬 시드를 바꿈 */
   setCharacterIsland(characterId: string, island: string): Promise<void>;
   /** characterId가 friendId를 친구로 추가 (이미 있으면 그대로) */
@@ -613,6 +626,9 @@ export class MemoryStore implements Store {
   ) {
     if (extra.farm) await this.saveFarm(extra.farm.ownerId, extra.farm.tiles);
     for (const c of extra.contributions ?? []) await this.applyContribution(c);
+    const ch = this.characters.get(characterId);
+    if (ch && extra.island) ch.island = extra.island;
+    if (ch && extra.vitals) Object.assign(ch, extra.vitals);
     const next = structuredClone(economy);
     if (!withDecor) next.decor = structuredClone(this.economies.get(characterId)?.decor ?? []);
     this.economies.set(characterId, next);
@@ -960,12 +976,31 @@ export class MemoryStore implements Store {
   private weekVisits = new Set<string>();
   private weekly = new Map<string, { ownerId: string | null; visitors: number }>();
 
-  async recordIslandVisit(visitorId: string, ownerId: string, week: string) {
+  async recordIslandVisit(
+    visitorId: string,
+    ownerId: string,
+    week: string,
+    mails?: (stamps: number) => MailNew[],
+  ) {
+    // PrismaStore처럼 하나의 트랜잭션: 편지가 실패하면 도장·방문도 지움
     const key = `${visitorId}>${ownerId}`;
+    const visit = `${week}|${ownerId}|${visitorId}`;
     const first = !this.stamps.has(key);
+    const newVisit = !this.weekVisits.has(visit);
     this.stamps.add(key);
-    this.weekVisits.add(`${week}|${ownerId}|${visitorId}`);
-    return { first, stamps: await this.countStamps(visitorId) };
+    this.weekVisits.add(visit);
+    const stamps = await this.countStamps(visitorId);
+    const sent: number[] = [];
+    try {
+      if (first) for (const m of mails?.(stamps) ?? []) sent.push(await this.sendSystemMail(m));
+    } catch (err) {
+      // 앞서 넣은 편지까지 모두 되돌림 (다시 하면 보상이 두 번 가지 않게)
+      this.mail = this.mail.filter((x) => !sent.includes(x.id));
+      if (first) this.stamps.delete(key);
+      if (newVisit) this.weekVisits.delete(visit);
+      throw err;
+    }
+    return { first, stamps };
   }
 
   async countStamps(visitorId: string) {
@@ -996,9 +1031,16 @@ export class MemoryStore implements Store {
     return this.weekly.get(week);
   }
 
-  async saveWeeklyIsland(week: string, ownerId: string | null, visitors: number) {
+  async saveWeeklyIsland(week: string, ownerId: string | null, visitors: number, prize?: MailNew) {
     if (this.weekly.has(week)) return false;
     this.weekly.set(week, { ownerId, visitors });
+    // 상금 편지가 실패하면 정산 기록도 지움 (PrismaStore 트랜잭션과 같게)
+    try {
+      if (prize) await this.sendSystemMail(prize);
+    } catch (err) {
+      this.weekly.delete(week);
+      throw err;
+    }
     return true;
   }
 

@@ -14,7 +14,9 @@ export function openIslandMove(pick: (seed: string) => void) {
   panel.className = 'auth-panel auth-panel-wide';
   const title = document.createElement('h1');
   title.textContent = '섬 이사';
+  let offPanel = () => {};
   const close = () => {
+    offPanel();
     root.remove();
     open = null;
   };
@@ -29,12 +31,14 @@ export function openIslandMove(pick: (seed: string) => void) {
       return null;
     },
   });
-  // 창이 떠 있는 동안 게임 키가 먹지 않게
-  root.addEventListener('keydown', (e) => e.stopPropagation());
+  // 창이 떠 있는 동안 게임 키가 먹지 않게. Esc는 다른 창처럼 맨 위 창 닫기로 (panelStack)
+  root.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') e.stopPropagation();
+  });
   panel.append(title, picker.root);
   root.append(panel);
   document.body.append(root);
-  registerPanel(root, close);
+  offPanel = registerPanel(root, close);
   open = root;
   picker.focus();
 }

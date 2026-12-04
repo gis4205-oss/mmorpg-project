@@ -6,6 +6,7 @@ import recipeData from '../data/recipes.json' with { type: 'json' };
 import type { Tool } from './farm.ts';
 import type { Season } from './gameClock.ts';
 import type { GatherTool } from './gathering.ts';
+import { josa } from './josa.ts';
 import { PREMIUM_FARMING_LEVEL, PREMIUM_GROW_DAYS, levelOf } from './skills.ts';
 
 /** 처음 가방 칸 수 (확장하면 늘어남: bag.ts BAG_MAX까지) */
@@ -56,13 +57,26 @@ export interface ItemDef {
   icon: { sheet: 'ui' | 'crops' | 'items' | 'produce'; frame: number };
 }
 
+/** 기본 농기구 값: 처음에 받고, 잃었을 때 잡화점에서 다시 삼 (팔 수는 없음) */
+export const BASIC_TOOL_PRICE = 100;
+
+/** 기본 농기구 (처음에 받음, 잡화점에서 다시 살 수 있음) */
 const TOOL_ITEMS: ItemDef[] = [
-  { id: 'hoe', name: '괭이', kind: 'tool', tool: 'hoe', stack: 1, icon: { sheet: 'ui', frame: 0 } },
+  {
+    id: 'hoe',
+    name: '괭이',
+    kind: 'tool',
+    tool: 'hoe',
+    buyPrice: BASIC_TOOL_PRICE,
+    stack: 1,
+    icon: { sheet: 'ui', frame: 0 },
+  },
   {
     id: 'watering_can',
     name: '물뿌리개',
     kind: 'tool',
     tool: 'water',
+    buyPrice: BASIC_TOOL_PRICE,
     stack: 1,
     icon: { sheet: 'ui', frame: 1 },
   },
@@ -71,6 +85,7 @@ const TOOL_ITEMS: ItemDef[] = [
     name: '낫',
     kind: 'tool',
     tool: 'sickle',
+    buyPrice: BASIC_TOOL_PRICE,
     stack: 1,
     icon: { sheet: 'ui', frame: 3 },
   },
@@ -510,7 +525,7 @@ export const isPremiumSeed = (item: ItemDef) =>
   item.kind === 'seed' && (cropById(item.crop)?.growDays ?? 0) >= PREMIUM_GROW_DAYS;
 
 /**
- * 잡화점에서 지금 파는 것: 이번 계절 씨앗 (고급 씨앗은 농사 Lv2부터) + 도끼·곡괭이.
+ * 잡화점에서 지금 파는 것: 이번 계절 씨앗 (고급 씨앗은 농사 Lv2부터) + 도끼·곡괭이·낚싯대 + 비료 + 기본 농기구(잃었을 때).
  * farmingXp를 넘기지 않으면 고급 씨앗은 빠짐
  */
 export const shopStock = (season: Season, farmingXp = 0): ItemDef[] => [
@@ -519,6 +534,7 @@ export const shopStock = (season: Season, farmingXp = 0): ItemDef[] => [
   ),
   ...GATHER_TOOL_ITEMS,
   itemById('fertilizer')!,
+  ...TOOL_ITEMS,
 ];
 
 /** 이번 계절 씨앗 중 아직 잠긴 고급 씨앗 (상점에 "농사 Lv2" 안내) */
@@ -608,6 +624,22 @@ export function addItem(
 }
 
 /** index 칸에서 quantity개 빼기. 모자라면 실패 */
+/**
+ * 가방 칸을 버릴 수 없는 이유 (버릴 수 있으면 null). 귀속 물건, 그리고 가방에 하나뿐인 농기구
+ * (괭이·물뿌리개·낫 — 구리·철로 바꾼 것 포함, 같은 종류가 하나 더 있으면 버릴 수 있음)
+ */
+export function discardProblem(inv: Inventory, slot: number): string | null {
+  const item = itemById(inv[slot]?.itemId);
+  if (!item) return null;
+  if (item.bound) return `${item.name}${josa(item.name, '은')} 버릴 수 없어요.`;
+  if (item.tool) {
+    const spare = inv.some((s, i) => i !== slot && itemById(s?.itemId)?.tool === item.tool);
+    if (!spare)
+      return `밭일에 꼭 필요한 ${item.name}${josa(item.name, '은')} 버릴 수 없어요. (같은 도구가 하나 더 있으면 버릴 수 있어요)`;
+  }
+  return null;
+}
+
 export function removeAt(
   inv: Inventory,
   index: number,

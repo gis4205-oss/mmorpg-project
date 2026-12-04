@@ -513,9 +513,9 @@ export const birthdayGiftOk = (
 ) =>
   isBirthday(def, absoluteDay) && !!itemId && def.likes.includes(itemId) && b?.bday !== absoluteDay;
 
-/** 06:00·접속할 때 알림: 오늘 생일인 주민 (없으면 null) */
-export function birthdayNotice(absoluteDay: number): string | null {
-  const today = birthdaysOn(absoluteDay);
+/** 06:00·접속할 때 알림: 오늘 생일인 주민 (없으면 null). 오늘 이미 생일 선물을 준 주민은 빼고 */
+export function birthdayNotice(absoluteDay: number, bonds?: ResidentBonds): string | null {
+  const today = birthdaysOn(absoluteDay).filter((r) => bonds?.[r.id]?.bday !== absoluteDay);
   if (!today.length) return null;
   return today
     .map(
@@ -562,7 +562,8 @@ export function cleanResidentBonds(raw: unknown): ResidentBonds {
     out[id] = {
       points,
       talkDay: int(o.talkDay, -1),
-      gifted: Math.max(0, Math.min(residentHearts(points), int(o.gifted, 0))),
+      // 받은 하트 선물 수는 지금 하트와 따로 둠 (운영자가 친밀도를 낮춰도 같은 선물을 다시 받지 않게)
+      gifted: Math.max(0, Math.min(residentHearts(MAX_POINTS), int(o.gifted, 0))),
       ...(chats.length ? { chats } : {}),
       ...(typeof o.bday === 'number' && Number.isInteger(o.bday) ? { bday: o.bday } : {}),
       ...(typeof o.thanked === 'number' && Number.isInteger(o.thanked)

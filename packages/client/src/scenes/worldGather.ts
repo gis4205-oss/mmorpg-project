@@ -27,10 +27,11 @@ import {
   type GatherPoint,
   type NoticeMessage,
   type UseToolMessage,
-  sliding,
+  slidingOnIce,
 } from '@mmo/shared';
 import { audio } from '../audio/engine.ts';
-import { ACT_BUFFER_MS } from './worldTypes.ts';
+import { ACT_BUFFER_MS, FISH_RESULT_TIMEOUT_MS } from './worldTypes.ts';
+import { bufferedActOk, type HeldSlot } from './worldUse.ts';
 import type { WorldScene } from './WorldScene.ts';
 
 /** 낚싯대를 바라보는 물 칸에 던짐. 물고기·시드는 서버가 정함 */
@@ -45,7 +46,8 @@ export function cast(scene: WorldScene) {
     return;
   }
   // 얼음 위에서 미끄러지는 중이면 (shared ice.ts) 멈춘 뒤에
-  if (sliding(scene.vel)) {
+  // 발 위치(curr, 서버와 같은 기준)로: 그림은 발보다 조금 위에 그려져서 얼음 가장자리에서 어긋남
+  if (slidingOnIce(scene.grid, scene.ice, scene.curr, scene.vel)) {
     scene.game.events.emit('notice', {
       text: '미끄러지는 중에는 낚싯대를 던질 수 없어요. 멈춘 뒤에 던지세요.',
       kind: 'error',
@@ -77,7 +79,12 @@ export function onFishStart(scene: WorldScene, m: FishStartMessage) {
 /** 서버와 같은 50ms 틱으로 미니게임 진행. 누르고 뗀 틱만 기록해서 끝나면 보냄 */
 export function fishTick(scene: WorldScene) {
   const f = scene.fishing;
-  if (!f || f.phase === 'sent') return;
+  if (!f) return;
+  if (f.phase === 'sent') {
+    // 판정이 오지 않으면 (연결이 끊기는 등) 걷기·사용이 막힌 채 남지 않게 그만
+    if (performance.now() - (f.sentAt ?? 0) > FISH_RESULT_TIMEOUT_MS) scene.stopFishing(true);
+    return;
+  }
   if (f.phase === 'wait') {
     if (performance.now() < f.biteAt) return;
     f.phase = 'play';
@@ -104,6 +111,7 @@ export function fishTick(scene: WorldScene) {
   );
   if (g.state.done) {
     f.phase = 'sent';
+    f.sentAt = performance.now();
     scene.fishingUi.judging();
     scene.room?.send(MESSAGE.fishResult, {
       castId: f.start.castId,
@@ -164,13 +172,21 @@ export function toolReady(scene: WorldScene): boolean {
   if (wait <= 0) return true;
   if (wait <= ACT_BUFFER_MS) {
     scene.queuedAct?.remove();
+    // 누른 때 든 칸·물건을 기억: 그사이 툴바를 바꿨으면 버림 (괭이로 누른 것이 음식 먹기·눈덩이 던지기로 되던 것)
+    const queued = heldNow(scene);
     scene.queuedAct = scene.time.delayedCall(wait + 5, () => {
       scene.queuedAct = null;
-      if (!scene.leaving && !scene.fishing) scene.retryAct();
+      if (bufferedActOk(queued, heldNow(scene), scene.leaving || !!scene.fishing)) scene.retryAct();
     });
   }
   return false;
 }
+
+/** 지금 든 툴바 칸과 물건 */
+const heldNow = (scene: WorldScene): HeldSlot => ({
+  slot: scene.inv.selected,
+  itemId: scene.inv.selectedItem()?.itemId ?? null,
+});
 
 /** 희귀 채집물 줍기 / 큰 나무 치기 (판정은 서버) */
 export function hitSpawn(scene: WorldScene, id: string, kind: string) {

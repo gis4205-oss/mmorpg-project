@@ -40,6 +40,7 @@ import {
   type FishStartMessage,
   type Station,
   josa,
+  slidingOnIce,
 } from '@mmo/shared';
 import { type Cast, FISH_CLOCK_SLACK_MS, FISH_TIMEOUT_MS, isQty, isReq } from '../roomTypes.ts';
 import { queueEconomySave, sendCollection } from './collection.ts';
@@ -70,7 +71,7 @@ export function handleFishCast(room: RoomCore, client: Client, msg: unknown) {
   const rod = itemById(sim.eco.inventory[m.slot]?.itemId);
   if (!rod?.rod) return notice(room, client, '툴바에서 낚싯대를 고르세요.', 'error');
   // 얼음 위에서 미끄러지는 중 (shared ice.ts): 멈춘 뒤에
-  if (player.vx || player.vy)
+  if (slidingOnIce(room.grid, room.ice(), player, player))
     return notice(
       room,
       client,

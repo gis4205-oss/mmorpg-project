@@ -31,6 +31,9 @@ export type ContributeResult =
   | { ok: true; project: TownProjectDef; plan: ContributionPlan; completed: boolean }
   | { ok: false; reason: string };
 
+/** 마을 의뢰 처음 불러오기가 실패했을 때 다시 해 보는 간격 (번째 × 이 값, 최대 1분) */
+export const TOWN_RELOAD_MS = 5000;
+
 export class TownBoard {
   readonly ready: Promise<void>;
   /** DB에서 다 불러왔는지 (그 전에는 기여를 받지 않음) */
@@ -40,6 +43,8 @@ export class TownBoard {
   /** 의뢰 id → 캐릭터 id → { 이름, 목표별 기여 } */
   private players = new Map<string, Map<string, { name: string; goals: number[] }>>();
   private completed = new Set<string>();
+  /** 운영자가 바로 달성시키고 저장을 기다리는 의뢰 */
+  private forcing = new Set<string>();
   private unlockListeners = new Set<(unlock: string) => void>();
   private readonly store: Store;
   private readonly social: SocialHub;
@@ -61,8 +66,33 @@ export class TownBoard {
     this.today = opts.today;
     this.scale = opts.scale ?? 1;
     this.ready = this.load().catch((err: unknown) => {
-      console.error('[town] 마을 의뢰를 불러오지 못함', err);
+      console.error('[town] 마을 의뢰를 불러오지 못함 — 조금 뒤 다시', err);
+      this.retryLoad();
     });
+  }
+
+  /** 처음 불러오기가 실패하면 DB가 돌아올 때까지 조금씩 다시 (안 그러면 서버를 켤 때까지 기여가 계속 막힘) */
+  private retryLoad(attempt = 1) {
+    const timer = setTimeout(
+      () => {
+        if (this.loaded) return;
+        this.load()
+          .then(() => {
+            // 그사이 열린 맵 룸은 해금이 꺼진 채로 만들어졌으니 지금 켬 (장터 카운터·꽃밭 기력)
+            // (운영자 바로 달성을 저장하는 중인 것은 빼고 — 확정된 것만)
+            for (const d of this.defs)
+              if (this.completed.has(d.id) && !this.forcing.has(d.id))
+                for (const fn of this.unlockListeners) fn(d.unlock);
+            this.broadcast();
+          })
+          .catch((err: unknown) => {
+            console.error(`[town] 마을 의뢰 다시 불러오기 실패 (${attempt})`, err);
+            this.retryLoad(attempt + 1);
+          });
+      },
+      Math.min(60_000, TOWN_RELOAD_MS * attempt),
+    );
+    timer.unref?.();
   }
 
   private async load() {
@@ -138,7 +168,8 @@ export class TownBoard {
     itemId: string,
     quantity: number,
   ): ContributeResult {
-    if (!this.loaded)
+    // 운영자 바로 달성을 저장하는 중에는 다음 의뢰를 받지 않음 (저장이 실패해 앞 의뢰로 돌아가면 엉뚱한 의뢰에 기여가 남음)
+    if (!this.loaded || this.forcing.size)
       return { ok: false, reason: '게시판을 준비하는 중이에요. 잠시 뒤에 다시 해 주세요.' };
     const project = this.active();
     if (!project)
@@ -160,12 +191,23 @@ export class TownBoard {
 
   /** 운영자 /의뢰완료: 바로 달성 + 기록 + 모두에게 알림 */
   async forceComplete(id: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+    if (!this.loaded)
+      return { ok: false, reason: '게시판을 아직 불러오지 못했어요. 잠시 뒤에 다시 해 주세요.' };
     const def = this.defOf(id);
     if (!def) return { ok: false, reason: '없는 의뢰예요.' };
     if (this.completed.has(id))
       return { ok: false, reason: `"${def.name}"${josa(def.name, '은')} 이미 달성했어요.` };
-    await this.store.completeTownProject(id, this.thanksMails(def));
+    // 기다리기 전에 먼저 달성으로 (저장하는 사이 마지막 기여가 들어와 감사 편지가 두 번 가지 않게)
     this.completed.add(id);
+    this.forcing.add(id);
+    try {
+      await this.store.completeTownProject(id, this.thanksMails(def));
+    } catch (err) {
+      this.completed.delete(id);
+      throw err;
+    } finally {
+      this.forcing.delete(id);
+    }
     this.announce(def);
     this.broadcast();
     return { ok: true };

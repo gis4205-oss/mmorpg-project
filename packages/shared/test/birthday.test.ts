@@ -66,6 +66,13 @@ describe('주민 생일', () => {
     const d = dayOf(0, solip.birthday.day);
     expect(birthdayNotice(d)).toContain(solip.name);
     expect(birthdayNotice(d + 1)).toBeNull();
+    // 오늘 이미 선물했으면 그 주민은 알림에서 빠짐 (접속할 때마다 다시 뜨지 않게)
+    expect(
+      birthdayNotice(d, { [solip.id]: { points: 0, talkDay: 0, gifted: 0, bday: d } }),
+    ).toBeNull();
+    expect(
+      birthdayNotice(d, { [solip.id]: { points: 0, talkDay: 0, gifted: 0, bday: d - 112 } }),
+    ).toContain(solip.name);
     const ctx = { helpedToday: true, festivalActive: false, sameField: false, birthday: true };
     expect(residentLineFor(solip, undefined, 0, 'spring', 'sunny', ctx)).toBe(solip.birthdayLine);
   });
@@ -108,5 +115,13 @@ describe('주민 생일', () => {
     expect(
       residentLineFor(mulgyeol, undefined, 0, 'spring', 'sunny', { ...ctx, helpedToday: true }),
     ).not.toContain(solip.name);
+  });
+});
+
+describe('하트 선물 기록', () => {
+  it('친밀도가 낮아져도 받은 하트 선물 수는 그대로 (같은 선물을 다시 받지 않음)', () => {
+    expect(cleanResidentBonds({ solip: { points: 0, talkDay: 1, gifted: 3 } }).solip?.gifted).toBe(
+      3,
+    );
   });
 });

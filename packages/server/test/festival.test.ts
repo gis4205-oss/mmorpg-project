@@ -174,13 +174,13 @@ describe('마을 축제', () => {
     c.room.send(MESSAGE.festivalEnter, { req: 'z1', slot: slotOf(c, 'corn') });
     await vi.waitFor(() => expect(c.fest?.count).toBe(1));
 
-    // 편지와 함께 저장하는 정산만 한 번 실패
+    // 편지와 함께 저장하는 정산이 실패 (끝내기 안에서 한 번, 끝낸 뒤 바로 다시 확인할 때 한 번)
     const orig = t.store.setServerState.bind(t.store);
     let failed = 0;
     const spy = vi
       .spyOn(t.store, 'setServerState')
       .mockImplementation(async (key, value, mails) => {
-        if (mails?.length && failed === 0) {
+        if (mails?.length && failed < 2) {
           failed++;
           throw new Error('DB 잠깐 끊김');
         }
@@ -188,7 +188,7 @@ describe('마을 축제', () => {
       });
     try {
       expect((await action({ action: 'festivalEnd' })).ok).toBe(true);
-      expect(failed).toBe(1);
+      expect(failed).toBe(2);
       expect(await t.store.listMail(c.u.character.id)).toHaveLength(0);
       // 다음 확인(30초 주기와 같은 것) → 정산 + 편지 한 통
       await t.festival.check();

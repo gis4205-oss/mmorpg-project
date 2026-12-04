@@ -31,13 +31,16 @@ import './board.css';
 import { registerPanel } from './panelStack.ts';
 
 export class BoardPanel {
-  private root: HTMLElement;
+  readonly root: HTMLElement;
   private data: ProjectsMessage | null = null;
   private requests: RequestsMessage | null = null;
   private festival: FestivalMessage | null = null;
   private pretty: PrettyIslandsMessage | null = null;
   private tab: BoardTab = 'requests';
   open = false;
+
+  /** 창 목록(panelStack) 등록 풀기 — destroy에서 */
+  private offPanel: () => void = () => {};
 
   constructor(
     private inv: InventoryUI,
@@ -52,7 +55,7 @@ export class BoardPanel {
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel board-panel';
-    registerPanel(this.root, () => this.close());
+    this.offPanel = registerPanel(this.root, () => this.close());
     this.root.hidden = true;
     document.body.append(this.root);
   }
@@ -75,6 +78,7 @@ export class BoardPanel {
   }
 
   destroy() {
+    this.offPanel();
     this.root.remove();
   }
 

@@ -16,10 +16,9 @@ import {
   josa,
 } from '@mmo/shared';
 import { isLive, type Sim } from '../roomTypes.ts';
-import type { GoldLogEntry } from '../../store.ts';
-import { queueEconomySave } from './collection.ts';
+import { STAMP_MAIL_FROM } from '../../economyReport.ts';
 import { notice } from './guestbook.ts';
-import { sendUpdate } from './safety.ts';
+import { sendMailbox } from './mail.ts';
 import type { RoomCore } from '../MapRoom.ts';
 
 const WEEK_MS = 7 * 24 * 60 * 60_000;
@@ -38,16 +37,18 @@ export async function settlePrettyWeek(room: RoomCore, now = Date.now()) {
         last,
         top?.characterId ?? null,
         top?.visitors ?? 0,
+        top
+          ? {
+              toCharacterId: top.characterId,
+              fromCharacterId: 'system',
+              fromName: '마을 게시판',
+              text: `지난주 예쁜 섬 1등이에요! 구경 온 사람 ${top.visitors}명. 축하 선물을 보내요.`,
+              quantity: 0,
+              gold: PRETTY_PRIZE,
+            }
+          : undefined,
       );
       if (saved && top) {
-        await store.sendSystemMail({
-          toCharacterId: top.characterId,
-          fromCharacterId: 'system',
-          fromName: '마을 게시판',
-          text: `지난주 예쁜 섬 1등이에요! 구경 온 사람 ${top.visitors}명. 축하 선물을 보내요.`,
-          quantity: 0,
-          gold: PRETTY_PRIZE,
-        });
         social.notice(
           top.characterId,
           `✦ 지난주 예쁜 섬 1등! 우편함에 ${PRETTY_PRIZE.toLocaleString('ko-KR')}G 선물이 왔어요.`,
@@ -69,36 +70,51 @@ export async function recordIslandVisit(room: RoomCore, sim: Sim) {
   try {
     // 섬 주인도 갓 만든 캐릭터면 세지 않음 (부캐 섬을 돌며 도장 골드를 쌓지 못하게)
     if ((await ownerXp(room)) < VISIT_MIN_XP) return;
+    const ownerId = room.ownerCharacterId;
+    // 방문 기념품은 주인 우편함이 가득 차지 않았을 때만
+    const giftRoom = (await room.ctx.store.countMail(ownerId)).total < MAIL_INBOX_MAX;
+    // 처음 놀러 온 섬: 여행 수첩 도장, 10·25·50곳이면 골드 편지, 주인에게 방문 기념품 —
+    // 도장과 같은 트랜잭션으로 (도장만 남고 보상이 빠지면 다시는 못 받음)
     const r = await room.ctx.store.recordIslandVisit(
       sim.characterId,
-      room.ownerCharacterId,
+      ownerId,
       weekKey(),
+      (stamps) => [
+        ...stampRewards(stamps - 1, stamps).map((w) => ({
+          toCharacterId: sim.characterId,
+          fromCharacterId: 'system',
+          fromName: STAMP_MAIL_FROM,
+          text: `섬 ${w.stamps}곳에 도장을 찍었어요! 여행 기념으로 골드를 보내요.`,
+          quantity: 0,
+          gold: w.gold,
+        })),
+        ...(giftRoom
+          ? [
+              {
+                toCharacterId: ownerId,
+                fromCharacterId: 'system',
+                fromName: sim.name,
+                text: `${sim.name}님이 처음 놀러 와서 방문 기념품을 두고 갔어요.`,
+                itemId: VISIT_GIFT.itemId,
+                quantity: VISIT_GIFT.quantity,
+                gold: 0,
+              },
+            ]
+          : []),
+      ],
     );
-    if (!r.first || !isLive(room.ctx, sim, sim.client.sessionId)) return;
-    // 처음 놀러 온 섬: 여행 수첩 도장, 10·25·50곳이면 골드
-    const rewards = stampRewards(r.stamps - 1, r.stamps);
-    const logs: GoldLogEntry[] = [];
-    for (const w of rewards) {
-      sim.eco.gold += w.gold;
-      logs.push({
-        reason: 'island',
-        delta: w.gold,
-        balance: sim.eco.gold,
-        detail: `stamps:${w.stamps}`,
-      });
+    if (!r.first) return;
+    const gold = stampRewards(r.stamps - 1, r.stamps).reduce((a, w) => a + w.gold, 0);
+    if (isLive(room.ctx, sim, sim.client.sessionId)) {
+      notice(
+        room,
+        sim.client,
+        `✦ 섬 여행 수첩에 ${room.state.ownerName}의 섬 도장! (${r.stamps}곳째)${gold ? ` 보상 ${gold.toLocaleString('ko-KR')}G는 우편함으로` : ''}`,
+        'town',
+      );
+      if (gold) void sendMailbox(room, sim);
     }
-    if (logs.length) {
-      void queueEconomySave(room, sim, logs);
-      sendUpdate(room, sim, { gold: true });
-    }
-    const gold = rewards.reduce((a, w) => a + w.gold, 0);
-    notice(
-      room,
-      sim.client,
-      `✦ 섬 여행 수첩에 ${room.state.ownerName}의 섬 도장! (${r.stamps}곳째)${gold ? ` 보상 ${gold.toLocaleString('ko-KR')}G` : ''}`,
-      'town',
-    );
-    await leaveVisitGift(room, sim, room.ownerCharacterId);
+    if (giftRoom) await announceVisitGift(room, sim, ownerId);
   } catch (err) {
     console.error('[pretty] 방문 기록 실패', err);
   }
@@ -114,21 +130,11 @@ async function ownerXp(room: RoomCore): Promise<number> {
 }
 
 /** 처음 놀러 온 섬: 섬 주인 우편함에 방문 기념품 (들꽃 한 송이, 우편함이 가득 차면 그만) */
-async function leaveVisitGift(room: RoomCore, sim: Sim, ownerId: string) {
+async function announceVisitGift(room: RoomCore, sim: Sim, ownerId: string) {
   const { store, social } = room.ctx;
-  const inbox = await store.countMail(ownerId);
-  if (inbox.total >= MAIL_INBOX_MAX) return;
-  await store.sendSystemMail({
-    toCharacterId: ownerId,
-    fromCharacterId: 'system',
-    fromName: sim.name,
-    text: `${sim.name}님이 처음 놀러 와서 방문 기념품을 두고 갔어요.`,
-    itemId: VISIT_GIFT.itemId,
-    quantity: VISIT_GIFT.quantity,
-    gold: 0,
-  });
   const name = itemById(VISIT_GIFT.itemId)?.name ?? VISIT_GIFT.itemId;
-  notice(room, sim.client, `섬 주인에게 방문 기념품(${name})을 두고 왔어요.`, 'social');
+  if (isLive(room.ctx, sim, sim.client.sessionId))
+    notice(room, sim.client, `섬 주인에게 방문 기념품(${name})을 두고 왔어요.`, 'social');
   const on = social.online(ownerId);
   if (on) {
     on.send(MESSAGE.notice, {

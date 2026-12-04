@@ -12,6 +12,7 @@ import {
   type MapId,
 } from '@mmo/shared';
 import { WORLD_FONT, WORLD_STROKE, worldTextSize, textResolution } from './worldText.ts';
+import { boxOf, type Box } from './declutter.ts';
 
 /** 서버 상태 (MapRoom의 Spawn) */
 export interface SpawnState {
@@ -33,6 +34,9 @@ export interface SpawnTarget {
   /** 안내를 띄울 곳 (px) */
   x: number;
   y: number;
+  /** 서 있는 칸 */
+  tileX: number;
+  tileY: number;
 }
 
 interface Shown {
@@ -64,6 +68,14 @@ export class SpawnView {
     map: MapId,
   ) {
     this.giantDef = GIANTS[map];
+  }
+
+  /** 주민 이름표·말풍선 자리 (사람 이름·말풍선이 이것을 피해서 올라감, world/declutter.ts) */
+  textBoxes(): Box[] {
+    const out: Box[] = [];
+    for (const it of this.shown.values())
+      for (const t of [it.label, it.bubble]) if (t?.visible && t.active) out.push(boxOf(t));
+    return out;
   }
 
   /** 주민들이 지금 서 있는 곳 (화면 px, 지도 표시용) */
@@ -338,12 +350,20 @@ export class SpawnView {
    * (tx, ty)에 서 있을 때 손이 닿는 함께 채집물: 희귀(아직 안 주운 것) → 큰 것 순.
    * 큰 것은 그림이 커서 옆 칸에서도 칠 수 있음
    */
-  target(tx: number, ty: number): SpawnTarget | null {
+  target(
+    tx: number,
+    ty: number,
+    only?: string,
+    front?: { x: number; y: number },
+  ): SpawnTarget | null {
     let best: (SpawnTarget & { d: number }) | null = null;
     for (const [id, it] of this.shown) {
+      if (only && it.state.kind !== only) continue;
       if (it.state.kind !== 'giant' && this.picked.has(id)) continue;
-      const d = Math.max(Math.abs(it.state.x - tx), Math.abs(it.state.y - ty));
-      if (d > 1) continue;
+      const near = Math.max(Math.abs(it.state.x - tx), Math.abs(it.state.y - ty));
+      if (near > 1) continue;
+      // 거리가 같으면 바라보는 칸에 있는 것이 먼저 (주민 둘이 나란히 있을 때)
+      const d = front && it.state.x === front.x && it.state.y === front.y ? near - 0.5 : near;
       const name =
         it.state.kind === 'rare'
           ? '반짝이는 자리'
@@ -365,6 +385,8 @@ export class SpawnView {
           y:
             it.img.y -
             (it.state.kind === 'giant' ? GIANT_H : it.state.kind === 'resident' ? 27 : 14),
+          tileX: it.state.x,
+          tileY: it.state.y,
           d,
         };
     }

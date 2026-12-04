@@ -9,7 +9,6 @@ import {
   formatGameTime,
   isMapId,
   toGameTime,
-  type NoticeMessage,
   type Weather,
   multText,
   remainText,
@@ -32,6 +31,7 @@ import { gameZoom } from '../world/zoom.ts';
 import { HudMinimap } from './hudMinimap.ts';
 import { isTouchDevice } from '../ui/touch.ts';
 import { installPhoto } from '../ui/photo.ts';
+import { MAX_TOASTS, stackToasts, toastPlan, type HudNotice } from '../ui/noticeStack.ts';
 
 /** 도트 폰트(보통 굵기 Galmuri14)는 15px 배수에서 선명함 */
 const FONT = `${PIXEL_FONT}, system-ui, sans-serif`;
@@ -76,6 +76,12 @@ export class HudScene extends Phaser.Scene {
   private zoom = 1;
   /** 아이폰 노치·홈 막대 자리 (layout 때 다시 읽음) */
   private safe: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+  /** 마지막으로 그린 정보 글·색·날씨 칸 (같으면 다시 그리지 않음 — setColor는 같은 색이어도 글자 그림을 새로 만듦) */
+  private shownLines = '';
+  private shownColor = '';
+  private shownIcon: number | null = null;
+  /** 채팅창 크기가 바뀌면(줄이 늘면) 알림을 그 위로 다시 쌓음 */
+  private chatWatch: ResizeObserver | null = null;
 
   constructor() {
     super('hud');
@@ -99,9 +105,13 @@ export class HudScene extends Phaser.Scene {
     const kb = this.input.keyboard!;
     kb.on('keydown-F3', () => this.fps.setVisible(!this.fps.visible));
 
-    const onNotice = (n: NoticeMessage) => this.toast(n);
+    const onNotice = (n: HudNotice) => this.toast(n);
     this.game.events.on('notice', onNotice);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off('notice', onNotice));
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.game.events.off('notice', onNotice);
+      this.chatWatch?.disconnect();
+      this.chatWatch = null;
+    });
     // 글자 크게를 바꾸면 바로
     const offSize = textSize.onChange(() => this.layout());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, offSize);
@@ -219,14 +229,28 @@ export class HudScene extends Phaser.Scene {
             .join(' · ')}`,
         );
       }
-    this.lines.setText(parts).setColor(status.color);
+    // 매 프레임 부르지만 글·색이 바뀔 때만 다시 그림 (Phaser 3.90 setColor는 같은 색이어도 텍스처를 새로 올림)
+    const text = parts.join('\n');
+    if (text !== this.shownLines) {
+      this.shownLines = text;
+      this.lines.setText(text);
+    }
+    if (status.color !== this.shownColor) {
+      this.shownColor = status.color;
+      this.lines.setColor(status.color);
+    }
     this.layoutMinimap();
     // 모르는 날씨면 이전 아이콘이 남지 않게 숨김
     const icon = world && Object.hasOwn(UI, world.weather) ? UI[world.weather as Weather] : null;
-    this.weatherIcon.setVisible(icon !== null);
+    if (this.weatherIcon.visible !== (icon !== null)) this.weatherIcon.setVisible(icon !== null);
     if (icon !== null) {
-      this.weatherIcon.setFrame(icon);
-      this.weatherIcon.setPosition(this.lines.x + this.lines.width + 4 * this.zoom, this.lines.y);
+      if (icon !== this.shownIcon) {
+        this.shownIcon = icon;
+        this.weatherIcon.setFrame(icon);
+      }
+      const ix = this.lines.x + this.lines.width + 4 * this.zoom;
+      if (this.weatherIcon.x !== ix || this.weatherIcon.y !== this.lines.y)
+        this.weatherIcon.setPosition(ix, this.lines.y);
     }
     this.sampleFps();
     if (this.fps.visible) {
@@ -247,7 +271,10 @@ export class HudScene extends Phaser.Scene {
     if (this.fpsHistory.length > 10) this.fpsHistory.shift();
   }
 
-  private toast(n: NoticeMessage) {
+  private toast(n: HudNotice) {
+    const plan = toastPlan(n);
+    // 같은 글이 떠 있으면 그것을 지우고 새로 (같은 알림이 두 줄로 쌓이지 않게)
+    for (const t of this.toasts.filter((t) => t.text === plan.text)) this.dropToast(t);
     const color =
       n.kind === 'error'
         ? COLOR.error
@@ -260,7 +287,7 @@ export class HudScene extends Phaser.Scene {
               : COLOR.text;
     const z = this.zoom;
     const text = this.add
-      .text(0, 0, n.text, {
+      .text(0, 0, plan.text, {
         fontFamily: this.fontFamily(),
         color,
         fontSize: `${this.fontSize()}px`,
@@ -275,20 +302,24 @@ export class HudScene extends Phaser.Scene {
       .setBackgroundColor('#1b2430cc')
       .setPadding(6 * z, 3 * z, 6 * z, 3 * z);
     this.toasts.push(text);
-    if (this.toasts.length > 3) this.toasts.shift()?.destroy();
+    // 한꺼번에 여러 개 오면 새것만 (06시 알림 셋이 쌓여 화면을 덮던 것)
+    while (this.toasts.length > MAX_TOASTS) this.dropToast(this.toasts[0]!);
     this.layoutToasts();
     this.tweens.add({
       targets: text,
       alpha: 0,
-      // 긴 안내는 읽을 시간만큼 더 (한 글자 60ms)
-      delay: Math.max(n.kind === 'town' ? 6000 : 2200, n.text.length * 60),
+      delay: plan.ms,
       duration: 400,
-      onComplete: () => {
-        this.toasts = this.toasts.filter((t) => t !== text);
-        text.destroy();
-        this.layoutToasts();
-      },
+      onComplete: () => this.dropToast(text),
     });
+  }
+
+  private dropToast(t: Phaser.GameObjects.Text) {
+    if (!this.toasts.includes(t)) return;
+    this.toasts = this.toasts.filter((x) => x !== t);
+    this.tweens.killTweensOf(t);
+    t.destroy();
+    this.layoutToasts();
   }
 
   /** 알림 한 줄 최대 폭: 화면 폭에서 양옆 여백, 너무 길지 않게 글자 40자쯤 */
@@ -358,18 +389,48 @@ export class HudScene extends Phaser.Scene {
   private layoutToasts() {
     const { width, height } = this.scale;
     const size = this.fontSize();
-    // 휴대폰은 아래쪽에 툴바·채팅·조작 버튼이 있어서 화면 가운데쯤에
-    // PC: 아래 채팅 칸 바로 위 (좁은 창에서는 채팅·툴바가 높아서 130px 위로는 가려짐)
-    const chatTop = document.querySelector('.chat-root')?.getBoundingClientRect().top;
-    let y = isTouchDevice()
-      ? Math.round(height * 0.45)
-      : Math.min(height - 130 - this.safe.bottom, chatTop ? Math.round(chatTop) - 8 : height);
-    for (let i = this.toasts.length - 1; i >= 0; i--) {
-      const t = this.toasts[i]!;
-      t.setFontSize(size)
-        .setWordWrapWidth(this.toastWidth(), true)
-        .setPosition(width / 2, y);
-      y -= t.height + 2 * this.zoom;
+    const chat = document.querySelector<HTMLElement>('.chat-root');
+    // 채팅 줄이 늘어 채팅창이 커지면 알림을 다시 그 위로 (첫눈 안내가 채팅 줄을 덮던 것)
+    if (chat && !this.chatWatch && typeof ResizeObserver !== 'undefined') {
+      this.chatWatch = new ResizeObserver(() => this.layoutToasts());
+      this.chatWatch.observe(chat);
     }
+    const r = chat?.getBoundingClientRect();
+    // 접혀 있으면(휴대폰 가로) 크기가 0이라 쓰지 않음
+    const chatTop = r && r.height > 0 ? Math.round(r.top) - 8 : height;
+    const touch = isTouchDevice();
+    const portrait = touch && height > 520;
+    // 휴대폰은 아래쪽에 툴바·채팅·조작 버튼이 있어서 화면 가운데쯤에, 채팅창보다 위
+    // PC: 아래 채팅 칸 바로 위 (좁은 창에서는 채팅·툴바가 높아서 130px 위로는 가려짐)
+    // 휴대폰 세로에서 작은 지도가 조이스틱 위에 있으면 그 위까지 (넓은 알림이 지도를 가리던 것)
+    const mapTop = portrait ? this.minimap.lowTop(height) : null;
+    const bottom = touch
+      ? Math.min(Math.round(height * 0.45), chatTop, mapTop === null ? height : mapTop - 8)
+      : Math.min(height - 130 - this.safe.bottom, chatTop);
+    for (const t of this.toasts) t.setFontSize(size).setWordWrapWidth(this.toastWidth(), true);
+    const { ys, keep } = stackToasts(
+      this.toasts.map((t) => t.height),
+      {
+        bottom,
+        // 휴대폰 세로: 오른쪽 위 단추 줄(의견·로그아웃·소리·도움말·전체 화면, 약 230px) 아래에서만
+        // (위로 쌓인 알림의 오른쪽 끝이 단추에 가려 잘리던 것). 가로: 위쪽 단추 줄 아래
+        minTop: Math.round((portrait ? 240 : touch ? 44 : 8) + this.safe.top),
+        // 휴대폰 세로: 조작 버튼(아래 약 410px) 위까지
+        maxBottom: portrait
+          ? mapTop === null
+            ? Math.max(bottom, height - 414 - this.safe.bottom)
+            : bottom
+          : height - 8,
+        gap: 2 * this.zoom,
+      },
+    );
+    // 자리가 모자라 넘친 오래된 알림은 뺌
+    const extra = this.toasts.length - keep;
+    for (const t of this.toasts.slice(0, extra)) {
+      this.tweens.killTweensOf(t);
+      t.destroy();
+    }
+    this.toasts = this.toasts.slice(extra);
+    this.toasts.forEach((t, i) => t.setPosition(width / 2, ys[i + extra]!));
   }
 }

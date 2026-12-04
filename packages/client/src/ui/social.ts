@@ -29,6 +29,8 @@ import { ChatUI } from './chat.ts';
 import { ExchangeUI } from './exchange.ts';
 import { FriendsUI } from './friends.ts';
 import { newReqId } from '../reqId.ts';
+import { registerPanel } from './panelStack.ts';
+import { fitInSafeArea } from './safeArea.ts';
 import './social.css';
 
 /** 지금 맵 화면(WorldScene)이 소셜 화면에 빌려 주는 것 */
@@ -56,6 +58,8 @@ export class SocialUI {
   private exchange: ExchangeUI;
   private host: SocialHost | null = null;
   private menu: HTMLElement | null = null;
+  /** 플레이어 메뉴의 창 목록 등록 풀기 */
+  private offMenu: () => void = () => {};
 
   /** 친구 창 열기/닫기 (F키, 터치 버튼) */
   toggleFriends() {
@@ -97,7 +101,6 @@ export class SocialUI {
       mine: () => this.host?.mine() ?? { slots: [], gold: 0 },
     });
     window.addEventListener('pointerdown', this.onOutside, true);
-    window.addEventListener('keydown', this.onEsc);
   }
 
   /** 맵에 들어감: 이 룸의 소셜 메시지를 받기 시작 */
@@ -217,26 +220,27 @@ export class SocialUI {
       menu.append(hint);
     }
     document.body.append(menu);
-    // 화면 밖으로 나가지 않게
-    const w = menu.offsetWidth;
-    const h = menu.offsetHeight;
-    menu.style.left = `${Math.max(8, Math.min(x, innerWidth - w - 8))}px`;
-    menu.style.top = `${Math.max(8, Math.min(y, innerHeight - h - 8))}px`;
+    // 화면 밖·노치(안전 영역)로 나가지 않게
+    // 글자 크게(CSS zoom 1.15)면 보이는 크기와 left·top이 함께 커짐 → 보이는 크기로 자리를 잡고 배율로 나눔
+    const z = Number(getComputedStyle(menu).zoom) || 1;
+    const box = menu.getBoundingClientRect();
+    const pos = fitInSafeArea(x, y, box.width, box.height);
+    menu.style.left = `${pos.left / z}px`;
+    menu.style.top = `${pos.top / z}px`;
     this.menu = menu;
+    // 다른 창과 같은 순서로 Esc·패드 B (Esc 한 번에 메뉴와 아래 창이 함께 닫히던 것)
+    this.offMenu = registerPanel(menu, () => this.closeMenu());
   }
 
   private closeMenu() {
+    this.offMenu();
+    this.offMenu = () => {};
     this.menu?.remove();
     this.menu = null;
   }
 
   private onOutside = (e: PointerEvent) => {
     if (this.menu && !this.menu.contains(e.target as Node)) this.closeMenu();
-  };
-
-  private onEsc = (e: KeyboardEvent) => {
-    if (e.key !== 'Escape') return;
-    this.closeMenu();
   };
 
   private send(type: string, message?: unknown) {

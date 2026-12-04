@@ -125,6 +125,16 @@ export async function sendBirthdayThanks(room: RoomCore, sim: Sim, sessionId: st
   thanking.add(sim);
   const { store } = room.ctx;
   try {
+    // 생일 선물(가방에서 빠진 것)이 먼저 저장된 뒤에 감사 편지 — 선물 저장이 실패했는데 편지만 가면
+    // 선물은 가방에 돌아오고 감사 요리까지 받음. 저장되지 않은 게 남았으면 저장해 보고, 안 되면 다음에
+    if (
+      !sim.eco.residents ||
+      !RESIDENTS.some((d) => thankDue(sim.eco.residents?.[d.id], room.worldClock.today()))
+    )
+      return;
+    if (sim.ecoDirty) void queueEconomySave(room, sim, []);
+    await sim.saveChain;
+    if (sim.ecoDirty || !isLive(room.ctx, sim, sessionId)) return;
     const today = room.worldClock.today();
     // 이번에 처리한 생일 (다른 접속이 먼저 보냈어도 우편함 깃발은 이 접속에 다시)
     let handled = 0;
@@ -611,6 +621,8 @@ export function gainXp(room: RoomCore, sim: Sim, skill: Skill, amount: number, m
 const greeting = new WeakSet<Sim>();
 /** 새해 편지 저장이 실패하면 다시 시도하는 횟수·간격 (테스트에서 간격을 줄임) */
 export const NEW_YEAR_RETRY = { tries: 5, ms: 30_000 };
+/** 새해 편지 저장이 실패한 캐릭터 → 그 해 (맵을 옮기거나 기간이 지나도 이어서 보냄, 서버 메모리) */
+const owedNewYear = new Map<string, number>();
 
 /**
  * 새해 첫날 인사 (shared newYear.ts): 봄 1~3일(2년차부터) 처음 들어오거나 06시가 되면 다섯 주민의 새해 편지를 한 번에.
@@ -623,9 +635,12 @@ export async function sendNewYear(
   /** 다시 시도할 때: 처음 확인한 해 (기간이 지나도 그 해 편지는 보냄) */
   retry?: { year: number; left: number },
 ) {
-  const year = retry?.year ?? newYearOf(room.worldClock.today());
+  // 기간(봄 1~3일)에 저장이 실패한 채 기간이 지나도, 그 해 편지를 다음 접속(맵 이동 포함)에서 이어서
+  const year =
+    retry?.year ?? newYearOf(room.worldClock.today()) ?? owedNewYear.get(sim.characterId) ?? null;
   if (year === null || greeting.has(sim)) return;
   greeting.add(sim);
+  owedNewYear.set(sim.characterId, year);
   const { store } = room.ctx;
   try {
     if (!isLive(room.ctx, sim, sessionId)) return;
@@ -642,6 +657,8 @@ export async function sendNewYear(
         gold: 0,
       })),
     );
+    // 받았든(fresh) 이미 받은 해든 더 줄 것이 없음
+    if (owedNewYear.get(sim.characterId) === year) owedNewYear.delete(sim.characterId);
     if (!fresh || !isLive(room.ctx, sim, sessionId)) return;
     notice(room, sim.client, newYearNotice(year + 1), 'town');
     const { unread } = await store.countMail(sim.characterId);

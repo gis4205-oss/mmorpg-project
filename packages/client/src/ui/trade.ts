@@ -87,12 +87,15 @@ export interface TradeActions {
 
 export class TradePanel {
   mode: TradeMode | null = null;
-  private root: HTMLElement;
+  readonly root: HTMLElement;
   private season: Season = 'spring';
   /** 떠돌이 상인 목록용 (이번 주 한정 꾸미기) */
   private time: GameTime | null = null;
   /** 고른 분류 (창을 새로 열면 전체) */
   private tab: string = 'all';
+
+  /** 창 목록(panelStack) 등록 풀기 — destroy에서 */
+  private offPanel: () => void = () => {};
 
   constructor(
     private inv: InventoryUI,
@@ -106,7 +109,7 @@ export class TradePanel {
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel';
-    registerPanel(this.root, () => this.close());
+    this.offPanel = registerPanel(this.root, () => this.close());
     this.root.hidden = true;
     document.body.append(this.root);
   }
@@ -127,6 +130,7 @@ export class TradePanel {
   }
 
   destroy() {
+    this.offPanel();
     this.root.remove();
   }
 

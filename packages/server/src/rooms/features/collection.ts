@@ -9,7 +9,7 @@ import {
   emptyCollection,
   foundCount,
 } from '@mmo/shared';
-import type { EconomySave, FarmSave, GoldLogEntry } from '../../store.ts';
+import type { EconomyExtra, EconomySave, FarmSave, GoldLogEntry } from '../../store.ts';
 import { type Sim } from '../roomTypes.ts';
 import { notice } from './guestbook.ts';
 import { sendUpdate } from './safety.ts';
@@ -97,7 +97,13 @@ export function noteFound(room: RoomCore, sim: Sim, itemIds: Iterable<string>, q
 }
 
 /** 지금 상태를 찍어서 저장 큐에 넣음. 같은 플레이어의 저장은 들어온 순서대로 실행 */
-export function queueEconomySave(room: RoomCore, sim: Sim, newLogs: GoldLogEntry[]): Promise<void> {
+export function queueEconomySave(
+  room: RoomCore,
+  sim: Sim,
+  newLogs: GoldLogEntry[],
+  /** 기력·아침 기록도 같은 트랜잭션으로 (음식 먹기) */
+  extra: Pick<EconomyExtra, 'vitals'> = {},
+): Promise<void> {
   // 밀려난 접속: 새 접속이 이미 경제를 읽었으니 저장하지 않음 (늦게 끝난 요청이 복제를 만들지 않게)
   if (sim.dead) {
     console.warn(`[save] 밀려난 접속의 저장을 건너뜀 ${sim.characterId}`);
@@ -109,6 +115,14 @@ export function queueEconomySave(room: RoomCore, sim: Sim, newLogs: GoldLogEntry
   const farm = takeFarm(room, sim);
   const contributions = sim.pendingContributions;
   sim.pendingContributions = [];
+  // 기력·아침 기록은 늘 가방과 같은 때의 값으로 같이 (앞선 먹기 저장이 실패해도 뒤 저장에 먹은 음식만 빠지고
+  // 기력은 옛 값으로 남지 않게)
+  const player = room.state.players.get(sim.client.sessionId);
+  const vitals =
+    extra.vitals ??
+    (player
+      ? { energy: player.energy, energyDay: sim.energyDay, breakfastDay: sim.breakfastDay }
+      : undefined);
   sim.ecoDirty = false;
   sim.decorDirty = false;
   sim.saveChain = sim.saveChain
@@ -116,6 +130,7 @@ export function queueEconomySave(room: RoomCore, sim: Sim, newLogs: GoldLogEntry
       room.ctx.store.saveEconomy(sim.characterId, snapshot, logs, withDecor, {
         farm,
         contributions: contributions.length ? contributions : undefined,
+        ...(vitals ? { vitals } : {}),
       }),
     )
     .catch((err: unknown) => {
@@ -152,6 +167,50 @@ export function returnLogs(room: RoomCore, sim: Sim, logs: GoldLogEntry[]) {
   if (logs.length) sim.pendingLogs = [...logs, ...sim.pendingLogs];
 }
 
+/**
+ * 이 사람의 다음 요청들을 p가 끝난 뒤로 미룸 (MapRoom.onLive가 sim.hold를 봄). p가 실패해도 풀림.
+ * 미룬 요청은 받은 순서대로 처리
+ */
+export function holdFor(sim: Sim, run: Promise<unknown> | (() => unknown)) {
+  const prev = sim.hold ?? Promise.resolve();
+  const next: Promise<void> =
+    typeof run === 'function'
+      ? prev.then(async () => {
+          // 미룬 요청이 끝날 때까지(비동기 처리 포함) 다음 요청은 기다림 — 받기 둘이 다시 겹치지 않게
+          try {
+            await run();
+          } catch (err) {
+            console.error('[hold] 미룬 요청 처리 실패', err);
+          }
+        })
+      : prev.then(
+          () => run.then(noop, noop),
+          () => run.then(noop, noop),
+        );
+  sim.hold = next;
+  void next.then(() => {
+    if (sim.hold === next) sim.hold = null;
+  });
+}
+const noop = () => {};
+
+/** 거래·선물 저장을 다시 해 보는 횟수·간격: 실패한 뒤 각자 따로 저장되면, 그 사이 서버가 꺼질 때 한쪽만 남음 */
+export const JOINT_RETRY = { tries: 3, ms: 1000 };
+
+/** 두 사람 저장을 한 트랜잭션으로, 잠깐 실패하면 같은 내용을 같이 다시 (그 사이 다른 저장은 이 뒤에 줄 섬) */
+async function saveJointly(room: RoomCore, saves: EconomySave[]) {
+  for (let i = 1; ; i++) {
+    try {
+      await room.ctx.store.saveEconomies(saves);
+      return;
+    } catch (err) {
+      if (i >= JOINT_RETRY.tries) throw err;
+      console.warn(`[save] 거래·선물 저장 실패, 다시 (${i}/${JOINT_RETRY.tries})`, err);
+      await new Promise((r) => setTimeout(r, JOINT_RETRY.ms));
+    }
+  }
+}
+
 /** 두 사람(거래·선물)을 한 트랜잭션으로. 두 사람의 이전 저장이 끝난 뒤에 실행 */
 export function queueEconomies(room: RoomCore, entries: [Sim, GoldLogEntry[]][]): Promise<void> {
   if (entries.some(([sim]) => sim.dead)) {
@@ -161,16 +220,25 @@ export function queueEconomies(room: RoomCore, entries: [Sim, GoldLogEntry[]][])
   const saves: EconomySave[] = entries.map(([sim, newLogs]) => {
     const logs = takeLogs(room, sim, newLogs);
     const withDecor = sim.decorDirty;
+    // 농장 주인이면 바뀐 밭도 같이 (수확한 작물을 바로 선물: 밭에서 없어진 것과 받은 사람 가방이 함께)
+    const farm = takeFarm(room, sim);
     sim.ecoDirty = false;
     sim.decorDirty = false;
-    return { characterId: sim.characterId, economy: structuredClone(sim.eco), logs, withDecor };
+    return {
+      characterId: sim.characterId,
+      economy: structuredClone(sim.eco),
+      logs,
+      withDecor,
+      ...(farm ? { farm } : {}),
+    };
   });
   const chain = Promise.all(entries.map(([sim]) => sim.saveChain))
-    .then(() => room.ctx.store.saveEconomies(saves))
+    .then(() => saveJointly(room, saves))
     .catch((err: unknown) => {
       entries.forEach(([sim], i) => {
         sim.ecoDirty = true;
         if (saves[i]!.withDecor) sim.decorDirty = true;
+        if (saves[i]!.farm) room.farmDirty = true;
         returnLogs(room, sim, saves[i]!.logs);
       });
       console.error('[save] 거래·선물 저장 실패', err);

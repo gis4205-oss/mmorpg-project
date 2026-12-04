@@ -1,5 +1,5 @@
 // 계절 축제 (docs/GAME_DATA.md 29장): 해마다 한 계절의 22~28일, 마을 광장 한 자리에 모두 함께 물건을 모음.
-// 마을이 목표(goal)를 채우고 내가 min개 넘게 냈으면 끝날 때 기념품을 편지로. 가을 수확제(harvest.ts)·겨울 별빛 축제(starlight.ts)
+// 마을이 목표(goal)를 채우고 내가 min개 이상 냈으면 끝날 때 기념품을 편지로. 가을 수확제(harvest.ts)·겨울 별빛 축제(starlight.ts)
 // 서버가 판정하고 클라이언트는 같은 함수로 기간·자리를 그림
 import { DAYS_PER_SEASON, DAYS_PER_YEAR, SEASONS, type Season } from './gameClock.ts';
 
@@ -7,8 +7,6 @@ export interface SeasonFest {
   /** 메시지 이름·기여 의뢰 id 앞부분 (`<id>-<해>`)·정산 키 (`<id>-settled:<해>`) */
   id: 'harvest' | 'starlight';
   name: string;
-  /** 알림 앞 그림 글자 */
-  emoji: string;
   season: Season;
   /** 계절의 몇째 날부터 (1~28, 끝은 계절 마지막 날) */
   firstDay: number;

@@ -74,4 +74,6 @@ export const CLOSE_CODE = {
   banned: 4103,
   /** 점검 시작 (예약한 점검 시각이 됨) */
   maintenance: 4104,
+  /** 섬 주인이 내보냈는데 마을로 옮겨 가지 않음 (다시 접속하면 마을에서) */
+  visitorKicked: 4105,
 } as const;

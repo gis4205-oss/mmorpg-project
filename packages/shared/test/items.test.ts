@@ -5,6 +5,8 @@ import {
   INVENTORY_SIZE,
   START_ITEMS,
   addItem,
+  BASIC_TOOL_PRICE,
+  discardProblem,
   emptyInventory,
   itemById,
   moveSlot,
@@ -28,7 +30,7 @@ describe('아이템', () => {
     expect(itemById('hoe')!.sellPrice).toBeUndefined();
   });
 
-  it('잡화점: 이번 계절 씨앗 + 도끼·곡괭이·낚싯대 + 비료, 고급 씨앗(딸기)은 농사 Lv2부터', () => {
+  it('잡화점: 이번 계절 씨앗 + 도끼·곡괭이·낚싯대 + 비료 + 기본 농기구, 고급 씨앗(딸기)은 농사 Lv2부터', () => {
     expect(shopStock('spring').map((i) => i.id)).toEqual([
       'spinach_seed',
       'potato_seed',
@@ -36,6 +38,9 @@ describe('아이템', () => {
       'pickaxe',
       'fishing_rod',
       'fertilizer',
+      'hoe',
+      'watering_can',
+      'sickle',
     ]);
     expect(shopStock('spring', 100).map((i) => i.id)).toEqual([
       'spinach_seed',
@@ -45,6 +50,9 @@ describe('아이템', () => {
       'pickaxe',
       'fishing_rod',
       'fertilizer',
+      'hoe',
+      'watering_can',
+      'sickle',
     ]);
     expect(lockedSeeds('spring', 0).map((i) => i.id)).toEqual(['strawberry_seed']);
     expect(lockedSeeds('spring', 100)).toEqual([]);
@@ -140,5 +148,29 @@ describe('인벤토리', () => {
     const merged = moveSlot(split, 1, 0);
     expect(merged[0]!.quantity).toBe(99);
     expect(merged[1]).toEqual({ itemId: 'spinach', quantity: 5 });
+  });
+});
+
+describe('버리기 (discardProblem)', () => {
+  it('하나뿐인 농기구와 귀속 물건은 못 버림, 같은 종류가 하나 더 있으면 버릴 수 있음', () => {
+    let inv = emptyInventory();
+    inv = addItem(inv, 'hoe', 1).inventory;
+    inv = addItem(inv, 'copper_watering_can', 1).inventory;
+    inv = addItem(inv, 'tteokguk', 1).inventory;
+    inv = addItem(inv, 'axe', 1).inventory;
+    expect(discardProblem(inv, 0)).toContain('괭이는 버릴 수 없어요');
+    expect(discardProblem(inv, 1)).toContain('구리 물뿌리개는');
+    expect(discardProblem(inv, 2)).toContain('떡국은 버릴 수 없어요');
+    expect(discardProblem(inv, 3)).toBeNull();
+    expect(discardProblem(inv, 10)).toBeNull();
+    inv = addItem(inv, 'watering_can', 1).inventory;
+    expect(discardProblem(inv, 1)).toBeNull();
+  });
+
+  it('기본 농기구는 잡화점에서 다시 살 수 있고 팔 수는 없음', () => {
+    for (const id of ['hoe', 'watering_can', 'sickle']) {
+      expect(itemById(id)!.buyPrice).toBe(BASIC_TOOL_PRICE);
+      expect(itemById(id)!.sellPrice).toBeUndefined();
+    }
   });
 });

@@ -17,10 +17,10 @@ import {
   isSlotIndex,
   itemById,
   removeAt,
+  discardProblem,
   type InventoryMessage,
   type InventoryUpdateMessage,
   type SellMessage,
-  josa,
 } from '@mmo/shared';
 import { type Sim, isQty, isReq } from '../roomTypes.ts';
 import { noteFound, queueEconomySave, takeGains } from './collection.ts';
@@ -66,7 +66,13 @@ export async function handleReport(room: RoomCore, client: Client, msg: unknown)
   if (!sim || typeof m.name !== 'string') return;
   const reason = cleanReportReason(m.reason);
   if (!reason) return notice(room, client, '신고 사유를 적어 주세요.', 'error');
-  const target = await room.ctx.store.findCharacterByName(m.name.trim().slice(0, NAME_MAX_LENGTH));
+  let target: Awaited<ReturnType<typeof room.ctx.store.findCharacterByName>>;
+  try {
+    target = await room.ctx.store.findCharacterByName(m.name.trim().slice(0, NAME_MAX_LENGTH));
+  } catch (err) {
+    console.error('[report] 대상 찾기 실패', err);
+    return notice(room, client, '신고를 보내지 못했어요. 잠시 뒤 다시 해 주세요.', 'error');
+  }
   if (!target || target.id === sim.characterId) return;
   if (!room.ctx.social.reportGate(sim.characterId, target.id, Date.now(), REPORT_GAP_MS))
     return notice(room, client, '이미 신고했어요. 운영자가 확인할게요.', 'info');
@@ -74,6 +80,7 @@ export async function handleReport(room: RoomCore, client: Client, msg: unknown)
     await room.ctx.store.saveReport({ reporterId: sim.characterId, targetId: target.id, reason });
   } catch (err) {
     console.error('[report] 저장 실패', err);
+    room.ctx.social.reportFailed(sim.characterId, target.id);
     return notice(room, client, '신고를 보내지 못했어요. 잠시 뒤 다시 해 주세요.', 'error');
   }
   console.log(`[report] ${sim.name} → ${target.name}: ${reason}`);
@@ -104,7 +111,7 @@ export function handleUnship(room: RoomCore, client: Client, msg: unknown) {
   );
 }
 
-/** 가방 칸 버리기 (귀속 물건은 안 됨). 되돌릴 수 없어서 화면에서 한 번 더 물어봄 */
+/** 가방 칸 버리기 (귀속 물건·하나뿐인 농기구는 안 됨 — shared discardProblem). 되돌릴 수 없어서 화면에서 한 번 더 물어봄 */
 export function handleDiscard(room: RoomCore, client: Client, msg: unknown) {
   const sim = room.sims.get(client.sessionId);
   const m = (msg ?? {}) as Partial<DiscardMessage>;
@@ -112,8 +119,8 @@ export function handleDiscard(room: RoomCore, client: Client, msg: unknown) {
   if (room.seen(sim, m.req)) return;
   const item = itemById(sim.eco.inventory[m.slot]?.itemId);
   if (!item) return;
-  if (item.bound)
-    return notice(room, client, `${item.name}${josa(item.name, '은')} 버릴 수 없어요.`, 'error');
+  const why = discardProblem(sim.eco.inventory, m.slot);
+  if (why) return notice(room, client, why, 'error');
   const removed = removeAt(sim.eco.inventory, m.slot, m.quantity);
   if (!removed.ok) return notice(room, client, '개수가 모자라요.', 'error');
   sim.eco.inventory = removed.inventory;

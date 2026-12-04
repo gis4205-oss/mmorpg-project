@@ -10,8 +10,9 @@ import {
   islandMoveProblem,
   type IslandMoveMessage,
 } from '@mmo/shared';
-import { isLive, isReq } from '../roomTypes.ts';
-import { queueEconomySave } from './collection.ts';
+import type { GoldLogEntry } from '../../store.ts';
+import { type Sim, isLive, isReq } from '../roomTypes.ts';
+import { returnLogs, takeLogs } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { sendUpdate } from './safety.ts';
 import type { RoomCore } from '../MapRoom.ts';
@@ -44,17 +45,14 @@ export async function handleIslandMove(room: RoomCore, client: Client, msg: unkn
       sprinklers: tiles.filter((t) => t.sprinkler).length,
     });
     if (problem) return notice(room, client, problem, 'error');
-    // 골드 먼저 (한 트랜잭션으로 기록과 함께), 그다음 섬·밭
-    sim.eco.gold -= ISLAND_MOVE_PRICE;
-    await queueEconomySave(room, sim, [
-      { reason: 'island', delta: -ISLAND_MOVE_PRICE, balance: sim.eco.gold, detail: m.seed },
-    ]);
-    await store.setCharacterIsland(character.id, m.seed);
-    await store.saveFarm(sim.accountId, []);
-    sendUpdate(room, sim, { gold: true });
+    // 골드·기록·섬 바꾸기·밭 비우기를 한 트랜잭션으로 (하나만 실패해서 돈만 빠지거나 옛 밭이 남지 않게)
+    const ok = await saveIslandMove(room, sim, m.seed);
+    if (!ok) return notice(room, client, '이사하지 못했어요. 잠시 뒤에 다시 해 주세요.', 'error');
+    // 저장이 됐으면 접속이 바뀌었어도 열린 옛 농장 룸은 닫고(옛 밭을 다시 저장하지 않게) 공개 목록도 새 섬으로
     farms.setIsland(sim.accountId, m.seed);
-    // 오늘 공개 중이면 섬 구경 목록의 섬도 새 섬으로
     room.ctx.openIslands.update(sim.accountId, { island: m.seed });
+    if (!isLive(room.ctx, sim, client.sessionId)) return;
+    sendUpdate(room, sim, { gold: true });
     client.send(MESSAGE.islandMoved, { island: m.seed });
     notice(
       room,
@@ -68,6 +66,47 @@ export async function handleIslandMove(room: RoomCore, client: Client, msg: unkn
   } finally {
     moving.delete(sim.accountId);
   }
+}
+
+/**
+ * 이사 저장: 앞선 저장이 끝난 뒤, 지금 경제(골드를 뺀 것)와 새 섬·빈 밭을 한 트랜잭션으로.
+ * 실패하면 골드를 돌려줌 (이사 기록은 버리고, 같이 실었던 다른 골드 기록은 다음 저장에 다시)
+ */
+async function saveIslandMove(room: RoomCore, sim: Sim, seed: string): Promise<boolean> {
+  sim.eco.gold -= ISLAND_MOVE_PRICE;
+  const moveLog: GoldLogEntry = {
+    reason: 'island',
+    delta: -ISLAND_MOVE_PRICE,
+    balance: sim.eco.gold,
+    detail: seed,
+  };
+  const earlier = takeLogs(room, sim, []);
+  const economy = structuredClone(sim.eco);
+  const withDecor = sim.decorDirty;
+  sim.ecoDirty = false;
+  sim.decorDirty = false;
+  let ok = false;
+  sim.saveChain = sim.saveChain
+    .then(() =>
+      room.ctx.store.saveEconomy(sim.characterId, economy, [...earlier, moveLog], withDecor, {
+        island: seed,
+        farm: { ownerId: sim.accountId, tiles: [] },
+      }),
+    )
+    .then(
+      () => {
+        ok = true;
+      },
+      (err: unknown) => {
+        console.error(`[island] 이사 저장 실패 ${sim.characterId}`, err);
+        sim.eco.gold += ISLAND_MOVE_PRICE;
+        sim.ecoDirty = true;
+        if (withDecor) sim.decorDirty = true;
+        returnLogs(room, sim, earlier);
+      },
+    );
+  await sim.saveChain;
+  return ok;
 }
 
 /** 열려 있는 내 농장 룸: 주인이 이사하면 손님을 마을로 (룸은 비면 닫히고, 다음에 새 섬으로 열림) */

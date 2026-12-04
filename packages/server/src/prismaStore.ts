@@ -364,6 +364,14 @@ export class PrismaStore implements Store {
         ...(s.withDecor ? this.decorOps(s.characterId, s.economy.decor) : []),
         ...(s.farm ? this.farmOps(s.farm) : []),
         ...(s.contributions ?? []).flatMap((c) => this.contributionOps(c)),
+        ...(s.island || s.vitals
+          ? [
+              this.db.character.update({
+                where: { id: s.characterId },
+                data: { ...(s.island ? { island: s.island } : {}), ...(s.vitals ?? {}) },
+              }),
+            ]
+          : []),
       ]),
     );
   }
@@ -576,16 +584,32 @@ export class PrismaStore implements Store {
     await this.db.houseGuest.deleteMany({ where: { ownerId, guestId } });
   }
 
-  async recordIslandVisit(visitorId: string, ownerId: string, week: string) {
-    const created = await this.db.islandStamp.createMany({
-      data: [{ visitorId, ownerId }],
-      skipDuplicates: true,
+  async recordIslandVisit(
+    visitorId: string,
+    ownerId: string,
+    week: string,
+    mails?: (stamps: number) => MailNew[],
+  ) {
+    // 도장·이번 주 방문·도장 보상 편지를 한 트랜잭션으로 (도장만 남고 보상이 빠지면 다시는 못 받으니까)
+    return this.db.$transaction(async (tx) => {
+      // 같은 사람의 도장 트랜잭션은 차례로 (둘이 겹치면 서로의 새 도장을 못 보고 세어서 이정표 보상이 두 번 가거나 빠짐).
+      // NO KEY UPDATE: 도장 행의 외래 키 검사(KEY SHARE)와는 부딪치지 않음 — 서로의 섬을 동시에 방문해도 교착 없음
+      await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${visitorId} FOR NO KEY UPDATE`;
+      const created = await tx.islandStamp.createMany({
+        data: [{ visitorId, ownerId }],
+        skipDuplicates: true,
+      });
+      await tx.islandWeekVisit.createMany({
+        data: [{ week, ownerId, visitorId }],
+        skipDuplicates: true,
+      });
+      const stamps = await tx.islandStamp.count({ where: { visitorId } });
+      const first = created.count > 0;
+      const out = first ? (mails?.(stamps) ?? []) : [];
+      if (out.length)
+        await tx.mail.createMany({ data: out.map((m) => ({ ...m, itemId: m.itemId ?? null })) });
+      return { first, stamps };
     });
-    await this.db.islandWeekVisit.createMany({
-      data: [{ week, ownerId, visitorId }],
-      skipDuplicates: true,
-    });
-    return { first: created.count > 0, stamps: await this.countStamps(visitorId) };
   }
 
   countStamps(visitorId: string) {
@@ -627,12 +651,17 @@ export class PrismaStore implements Store {
     return row ? { ownerId: row.ownerId, visitors: row.visitors } : undefined;
   }
 
-  async saveWeeklyIsland(week: string, ownerId: string | null, visitors: number) {
-    const r = await this.db.weeklyIsland.createMany({
-      data: [{ week, ownerId, visitors }],
-      skipDuplicates: true,
+  async saveWeeklyIsland(week: string, ownerId: string | null, visitors: number, prize?: MailNew) {
+    // 기록과 상금 편지를 한 트랜잭션으로 (기록만 남고 편지가 빠지면 다시는 주지 않으니까)
+    return this.db.$transaction(async (tx) => {
+      const r = await tx.weeklyIsland.createMany({
+        data: [{ week, ownerId, visitors }],
+        skipDuplicates: true,
+      });
+      if (r.count > 0 && prize)
+        await tx.mail.create({ data: { ...prize, itemId: prize.itemId ?? null } });
+      return r.count > 0;
     });
-    return r.count > 0;
   }
 
   async setCharacterIsland(characterId: string, island: string) {

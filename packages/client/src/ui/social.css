@@ -263,6 +263,9 @@
   flex-direction: column;
   gap: 3px;
   min-width: 150px;
+  /* 가로 휴대폰에서도 노치·홈 막대 안쪽에 (넘치면 안에서 스크롤) */
+  max-height: calc(100dvh - 16px - var(--sa-t) - var(--sa-b));
+  overflow-y: auto;
   padding: 6px;
   background: var(--paper);
   border: 3px solid var(--ink);

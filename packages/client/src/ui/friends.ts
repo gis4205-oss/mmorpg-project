@@ -55,10 +55,13 @@ export class FriendsUI {
   /** 내가 차단한 사람 */
   private blocked: { characterId: string; name: string }[] = [];
 
+  /** 창 목록(panelStack) 등록 풀기 — destroy에서 */
+  private offPanel: () => void = () => {};
+
   constructor(private actions: FriendActions) {
     this.root = document.createElement('div');
     this.root.className = 'friends-panel';
-    registerPanel(this.root, () => this.close());
+    this.offPanel = registerPanel(this.root, () => this.close());
     this.root.hidden = true;
     document.body.append(this.root);
   }
@@ -87,6 +90,7 @@ export class FriendsUI {
   }
 
   destroy() {
+    this.offPanel();
     this.root.remove();
   }
 
@@ -104,14 +108,6 @@ export class FriendsUI {
   setInvites(m: InvitesMessage) {
     this.inviteList = m;
     if (this.open) this.render();
-  }
-
-  /** 초대장 창으로 열기 (초대장 알림에서) */
-  showInvites() {
-    this.view = 'invites';
-    if (!this.open) this.toggle();
-    else this.render();
-    this.actions.invites();
   }
 
   setVisits(visits: GuestVisit[]) {

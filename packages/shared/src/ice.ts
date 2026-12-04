@@ -143,6 +143,13 @@ export function stepSlide(
 export const sliding = (v: Velocity) => v.vx !== 0 || v.vy !== 0;
 
 /**
+ * 얼음 위에서 미끄러지는 중 (낚싯대 못 던짐). 언 날 땅 위에서는 걷는 속도가 vx·vy에 남지만(얼음에 들어설 때 관성)
+ * 그건 미끄럼이 아님 — 발밑이 얼음일 때만
+ */
+export const slidingOnIce = (grid: CollisionGrid, ice: Uint8Array | null, pos: Vec, v: Velocity) =>
+  onIce(grid, ice, pos) && sliding(v);
+
+/**
  * 얼음이 녹았을 때(날씨가 바뀜) 물 위에 서 있으면, 맵 시작 자리(home)에서 걸어갈 수 있는 땅 중 가장 가까운 칸 가운데로.
  * 막히지 않았으면 null (그대로). 걸어갈 수 있는 땅이 하나도 없으면 home
  */

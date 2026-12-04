@@ -17,14 +17,6 @@ export const TIRED_SPEED_FACTOR = 0.7;
 
 export const TOOLS = ['hoe', 'water', 'seed', 'sickle'] as const;
 export type Tool = (typeof TOOLS)[number];
-export const isTool = (v: unknown): v is Tool => TOOLS.includes(v as Tool);
-
-export const TOOL_LABEL: Record<Tool, string> = {
-  hoe: '괭이',
-  water: '물뿌리개',
-  seed: '씨앗',
-  sickle: '낫',
-};
 export const ENERGY_COST: Record<Tool, number> = { hoe: 2, water: 1, seed: 0, sickle: 0 };
 
 /** 비료 뿌린 칸: 수확 때 2개 나올 확률에 더함 (숙련도 확률과 합) */
@@ -205,7 +197,10 @@ export function useToolOn(ctx: ToolContext): ToolResult {
       return { ok: true, ...base, tile: null, message: '스프링클러를 거뒀어요.' };
     return fail('스프링클러가 있어요. 낫으로 거둘 수 있어요.');
   }
-  if (cost > 0 && ctx.energy < cost) return fail('기력이 없어요. 내일 아침이면 회복돼요.');
+  // 물뿌리개 채우기는 기력이 들지 않음 → 기력이 0이어도 됨
+  const refill = tool === 'water' && ctx.waterSource;
+  if (cost > 0 && ctx.energy < cost && !refill)
+    return fail('기력이 없어요. 내일 아침이면 회복돼요.');
 
   switch (tool) {
     case 'hoe':
