@@ -1,6 +1,10 @@
 // MapRoom 기능: 낚시·요리·제작·업그레이드·확장 ─────────────────── (MapRoom.ts에서 나눔)
 import { type Client } from 'colyseus';
 import {
+  emptyCollection,
+  fishSize,
+  recordSize,
+  sizeLabel,
   CAST_ENERGY,
   CATCH_MAX_TICKS,
   CATCH_TICK_MS,
@@ -38,7 +42,7 @@ import {
   josa,
 } from '@mmo/shared';
 import { type Cast, FISH_CLOCK_SLACK_MS, FISH_TIMEOUT_MS, isQty, isReq } from '../roomTypes.ts';
-import { queueEconomySave } from './collection.ts';
+import { queueEconomySave, sendCollection } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { gainXp, grantLuck } from './residents.ts';
 import { sendUpdate } from './safety.ts';
@@ -150,9 +154,26 @@ export function handleFishResult(room: RoomCore, client: Client, msg: unknown) {
   const lucky = grantLuck(room, sim, 'normal', 'fishing');
   void queueEconomySave(room, sim, []);
   sendUpdate(room, sim, { slots: [...added.changed, ...lucky] });
-  client.send(MESSAGE.fishEnd, { caught: true, itemId: fish.id } satisfies FishEndMessage);
+  // 크기: 기록만 (판매가는 그대로). 그 물고기의 가장 큰 기록을 넘으면 "새 기록!"
+  const size = fishSize(fish.id, room.ctx.rand());
+  const c = (sim.eco.collection ??= emptyCollection());
+  const first = !c.sizes?.[fish.id];
+  const record = recordSize(c, fish.id, size) && !first;
+  sim.ecoDirty = true;
+  client.send(MESSAGE.fishEnd, {
+    caught: true,
+    itemId: fish.id,
+    size,
+    ...(record ? { record: true } : {}),
+  } satisfies FishEndMessage);
+  sendCollection(room, sim);
   const label = fish.grade === 'rare' ? ' (희귀!)' : fish.grade === 'fine' ? ' (고급)' : '';
-  notice(room, client, `+1 ${fish.name}${label}`, 'harvest');
+  notice(
+    room,
+    client,
+    `+1 ${fish.name} ${sizeLabel(size)}${label}${record ? ' — 새 기록!' : ''}`,
+    'harvest',
+  );
 }
 
 /** 화덕(농장)·작업대(광장)에서 요리·제작 */

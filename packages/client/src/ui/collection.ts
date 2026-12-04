@@ -24,6 +24,8 @@ import {
   collectionTab,
   gradeOf,
   itemSources,
+  fishById,
+  sizeLabel,
   type CollectionMessage,
   type CollectionTab,
 } from '@mmo/shared';
@@ -194,6 +196,19 @@ export class CollectionPanel {
           `처음 얻은 날 ${at.toLocaleDateString('ko-KR')}${item.sellPrice ? ` · 판매가 ${item.sellPrice.toLocaleString('ko-KR')}G` : ''}`,
         ),
       );
+      // 물고기: 가장 큰 기록 (그 범위 중)
+      const best = this.state?.sizes?.[item.id];
+      const f = fishById(item.id);
+      if (f)
+        info.append(
+          el(
+            'div',
+            'collection-meta',
+            best
+              ? `가장 큰 기록 ${sizeLabel(best)} (${f.size[0]}~${f.size[1]}cm)`
+              : `크기 ${f.size[0]}~${f.size[1]}cm — 다음에 잡으면 기록돼요`,
+          ),
+        );
     }
     const sources = itemSources(item.id);
     info.append(el('div', 'trade-section', has ? '얻는 곳' : '힌트: 얻는 곳'));

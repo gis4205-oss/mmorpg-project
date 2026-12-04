@@ -24,10 +24,27 @@ export interface FishDef {
   night?: boolean;
   /** 이 해금 뒤에만 (lighthouse) */
   unlock?: string;
+  /** 잡을 때 크기 [최소, 최대] cm */
+  size: [number, number];
 }
 
 export const FISH: readonly FishDef[] = data.fish as FishDef[];
 export const fishById = (id: string) => FISH.find((f) => f.id === id);
+
+/**
+ * 잡은 물고기 크기 (cm, 소수 첫째 자리). r = 0~1 난수: 큰 것일수록 드묾 (r^1.8).
+ * 크기는 기록만 (판매가·요리는 그대로)
+ */
+export function fishSize(fishId: string, r: number): number {
+  const f = fishById(fishId);
+  if (!f) return 0;
+  const [lo, hi] = f.size;
+  const k = Math.min(1, Math.max(0, r)) ** 1.8;
+  return Math.round((lo + (hi - lo) * k) * 10) / 10;
+}
+
+/** "23.4cm" */
+export const sizeLabel = (cm: number) => `${cm.toFixed(1)}cm`;
 
 /** 낚싯대 던지기 기력 */
 export const CAST_ENERGY = 3;

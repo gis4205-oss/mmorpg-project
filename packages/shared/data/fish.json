@@ -1,19 +1,21 @@
 {
-  "$comment": "물고기 16종 (docs/GAME_DATA.md 5장). spots: pond(연못), sea(바다), dock(선착장 끝), marsh(물안개 습지), cave(바람골 동굴 호수). frame = items.png 칸 (없으면 16번부터 순서대로). 확률: 일반 70 / 고급 25 / 희귀 5 + 낚시 숙련도",
+  "$comment": "물고기 16종 (docs/GAME_DATA.md 5장). spots: pond(연못), sea(바다), dock(선착장 끝), marsh(물안개 습지), cave(바람골 동굴 호수). frame = items.png 칸 (없으면 16번부터 순서대로). 확률: 일반 70 / 고급 25 / 희귀 5 + 낚시 숙련도. size = 잡을 때 크기 [최소, 최대] cm (큰 것일수록 드묾)",
   "fish": [
     {
       "id": "crucian",
       "name": "붕어",
       "grade": "common",
       "spots": ["pond"],
-      "sellPrice": 30
+      "sellPrice": 30,
+      "size": [10, 30]
     },
     {
       "id": "carp",
       "name": "잉어",
       "grade": "fine",
       "spots": ["pond"],
-      "sellPrice": 90
+      "sellPrice": 90,
+      "size": [30, 80]
     },
     {
       "id": "golden_carp",
@@ -21,6 +23,7 @@
       "grade": "rare",
       "spots": ["pond"],
       "sellPrice": 250,
+      "size": [40, 90],
       "rain": true
     },
     {
@@ -28,21 +31,24 @@
       "name": "전갱이",
       "grade": "common",
       "spots": ["sea", "dock"],
-      "sellPrice": 35
+      "sellPrice": 35,
+      "size": [15, 40]
     },
     {
       "id": "mackerel",
       "name": "고등어",
       "grade": "common",
       "spots": ["sea", "dock"],
-      "sellPrice": 45
+      "sellPrice": 45,
+      "size": [25, 50]
     },
     {
       "id": "sea_bream",
       "name": "도미",
       "grade": "fine",
       "spots": ["sea", "dock"],
-      "sellPrice": 110
+      "sellPrice": 110,
+      "size": [30, 70]
     },
     {
       "id": "flounder",
@@ -50,6 +56,7 @@
       "grade": "fine",
       "spots": ["sea", "dock"],
       "sellPrice": 120,
+      "size": [30, 80],
       "seasons": ["autumn", "winter"]
     },
     {
@@ -58,6 +65,7 @@
       "grade": "rare",
       "spots": ["dock"],
       "sellPrice": 300,
+      "size": [60, 150],
       "night": true,
       "unlock": "lighthouse"
     },
@@ -67,6 +75,7 @@
       "grade": "common",
       "spots": ["marsh"],
       "sellPrice": 40,
+      "size": [30, 90],
       "frame": 53
     },
     {
@@ -75,6 +84,7 @@
       "grade": "common",
       "spots": ["marsh"],
       "sellPrice": 30,
+      "size": [8, 20],
       "frame": 54
     },
     {
@@ -83,6 +93,7 @@
       "grade": "fine",
       "spots": ["marsh"],
       "sellPrice": 100,
+      "size": [40, 90],
       "frame": 55
     },
     {
@@ -91,6 +102,7 @@
       "grade": "rare",
       "spots": ["marsh"],
       "sellPrice": 260,
+      "size": [40, 100],
       "night": true,
       "frame": 56
     },
@@ -100,6 +112,7 @@
       "grade": "common",
       "spots": ["cave"],
       "sellPrice": 45,
+      "size": [8, 20],
       "frame": 57
     },
     {
@@ -108,6 +121,7 @@
       "grade": "fine",
       "spots": ["cave"],
       "sellPrice": 130,
+      "size": [5, 15],
       "frame": 58
     },
     {
@@ -116,6 +130,7 @@
       "grade": "rare",
       "spots": ["cave"],
       "sellPrice": 300,
+      "size": [10, 30],
       "frame": 59
     },
     {
@@ -124,6 +139,7 @@
       "grade": "common",
       "spots": ["pond"],
       "sellPrice": 35,
+      "size": [8, 15],
       "seasons": ["winter"],
       "frame": 45
     }

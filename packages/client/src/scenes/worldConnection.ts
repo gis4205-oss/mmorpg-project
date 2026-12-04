@@ -41,6 +41,7 @@ import {
   type InventoryMessage,
   type InventoryUpdateMessage,
   type NoticeMessage,
+  sizeLabel,
 } from '@mmo/shared';
 import { ensureOutfit, lookCode } from '../art/outfitSprites.ts';
 import { type MapConnection } from '../network.ts';
@@ -309,8 +310,19 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
     scene.fishing = null;
     audio.play(m.caught ? 'catch' : 'miss');
     if (m.caught) rumble(0.4, 0.8, 250);
-    scene.fishingUi.result(m.caught, m.itemId);
+    scene.fishingUi.result(m.caught, m.itemId, m.size, m.record);
     if (m.caught) scene.fishingFx.caught(m.itemId, { x: scene.sprite.x, y: scene.sprite.y });
+    // 크기 기록을 넘으면 머리 위에 "새 기록!" (잡은 물고기가 날아온 뒤)
+    if (m.caught && m.record && m.size)
+      scene.time.delayedCall(450, () =>
+        floatText(
+          scene,
+          scene.sprite.x,
+          scene.sprite.y - 8,
+          `새 기록! ${sizeLabel(m.size!)}`,
+          '#ffd84a',
+        ),
+      );
     else scene.fishingFx.escaped();
   });
   room.onMessage(MESSAGE.gatherHit, (m: GatherHitMessage) => scene.onGatherHit(m));

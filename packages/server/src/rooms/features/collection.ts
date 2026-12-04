@@ -22,6 +22,7 @@ export function sendCollection(room: RoomCore, sim: Sim, added?: string[]) {
     found: { ...c.found },
     rewarded: c.rewarded,
     ...(added?.length ? { added } : {}),
+    ...(c.sizes ? { sizes: { ...c.sizes } } : {}),
   } satisfies CollectionMessage);
 }
 

@@ -5,6 +5,8 @@ import {
   MESSAGE,
   addItem,
   countItem,
+  fishById,
+  sizeLabel,
   createCatch,
   emptyInventory,
   emptyBag,
@@ -161,7 +163,14 @@ describe('낚시·요리·제작·업그레이드·확장', () => {
       await wait(start.biteMs + played.ticks * CATCH_TICK_MS);
       s.room.send(MESSAGE.fishResult, { castId: start.castId, toggles: played.toggles });
       await vi.waitFor(() => expect(s.ends).toHaveLength(1), { timeout: 3000 });
-      expect(s.ends[0]).toEqual({ caught: true, itemId: 'crucian' });
+      // 크기는 붕어 범위 안, 첫 마리는 "새 기록"으로 치지 않음 (그래도 도감에 기록은 남음)
+      const end = s.ends[0]!;
+      expect(end).toMatchObject({ caught: true, itemId: 'crucian' });
+      expect(end.record).toBeUndefined();
+      const [lo, hi] = fishById('crucian')!.size;
+      expect(end.size).toBeGreaterThanOrEqual(lo);
+      expect(end.size).toBeLessThanOrEqual(hi);
+      expect(s.notices.some((n) => n.text.includes(sizeLabel(end.size!)))).toBe(true);
       expect(countItem(s.slots, 'crucian')).toBe(1);
       expect(s.skills?.fishing).toBe(10);
       await s.room.leave();
