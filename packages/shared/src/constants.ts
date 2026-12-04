@@ -45,7 +45,6 @@ export const MAP_NAMES: Record<MapId, string> = {
 };
 
 /** 주인이 있는 맵 (룸이 주인마다 따로): 농장과 집 안 */
-export const OWNED_MAPS: readonly MapId[] = ['farm', 'house'];
 export const isOwnedMap = (v: unknown): v is 'farm' | 'house' => v === 'farm' || v === 'house';
 /** 나 혼자만 들어가는 맵 (룸이 사람마다 따로, 친구도 못 옴): 황금섬 (golden.ts) */
 export const isPrivateMap = (v: unknown): v is 'golden' => v === 'golden';

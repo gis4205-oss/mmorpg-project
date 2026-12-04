@@ -210,13 +210,6 @@ export function arrivalTile(to: MapId, from?: MapId): TilePoint {
 /** 타일셋 번호 중 게임 규칙에 쓰는 것 (packages/client/scripts/lib/tiles.mjs와 같아야 함) */
 export const TILE_GID = { WATER: 6, SOIL: 8, IN_WALL: 34 } as const;
 
-/** 장식(decor) 레이어 타일 번호 (벽·나무 등). 맵 밖이면 0 */
-export function decorLayerAt(id: MapId, tx: number, ty: number): number {
-  const map = MAP_DATA[id];
-  if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return 0;
-  return mapLayer(map, 'decor').data?.[ty * map.width + tx] ?? 0;
-}
-
 /** 바닥(ground) 레이어 타일 번호. 맵 밖이면 0 */
 export function groundAt(id: MapId, tx: number, ty: number): number {
   const map = MAP_DATA[id];

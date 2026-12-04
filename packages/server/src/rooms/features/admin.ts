@@ -165,6 +165,9 @@ export function adminApply(room: RoomCore, client: Client, op: LiveOp): LiveResu
       player.y = op.y;
       player.vx = 0;
       player.vy = 0;
+      // 버린 이동 입력은 처리한 것으로 (클라이언트가 새 자리 위에 다시 걷지 않게)
+      const last = sim.queue.at(-1);
+      if (last) player.seq = last.seq;
       sim.queue.length = 0;
       notice(room, client, '운영자가 위치를 옮겼어요.', 'info');
       return { ok: true };

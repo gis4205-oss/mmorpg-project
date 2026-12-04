@@ -1,5 +1,5 @@
 // 겨울 별빛 축제 (docs/GAME_DATA.md 29장): 해마다 겨울 22~28일, 마을 광장 분수 위 별빛 트리에 겨울 장식(솔방울·동백꽃)을 걺.
-// 트리가 다 차면(STARLIGHT_GOAL) 꼭대기 별이 켜지고 밤마다 반짝임, 5개 넘게 건 사람은 끝날 때 작은 별빛 트리(섬 꾸미기)를 편지로.
+// 트리가 다 차면(STARLIGHT_GOAL) 꼭대기 별이 켜지고 밤마다 반짝임, 5개 이상 건 사람은 끝날 때 작은 별빛 트리(섬 꾸미기)를 편지로.
 // 틀은 가을 수확제와 같음 (seasonFest.ts)
 import { festDaysLeft, festStart, festYear, isFestDay, type SeasonFest } from './seasonFest.ts';
 
@@ -9,7 +9,6 @@ export const STARLIGHT_ORNAMENTS: readonly string[] = ['pinecone', 'camellia'];
 export const STARLIGHT_FEST: SeasonFest = {
   id: 'starlight',
   name: '겨울 별빛 축제',
-  emoji: '⭐',
   season: 'winter',
   firstDay: 22,
   goal: 60,
@@ -42,5 +41,5 @@ export function starlightNotice(absoluteDay: number, login: boolean): string | n
   const first = absoluteDay === festStart(f, festYear(absoluteDay));
   if (!first && !login) return null;
   const left = festDaysLeft(f, absoluteDay);
-  return `⭐ 겨울 별빛 축제${first ? '가 시작됐어요' : ' 중이에요'}! 광장 분수 위 별빛 트리에 ${f.takes}을 걸어 주세요 (${left}일 남음). 트리 ${f.goal}개를 채우면 별이 켜지고, ${f.min}개 넘게 건 사람에게 기념품.`;
+  return `⭐ 겨울 별빛 축제${first ? '가 시작됐어요' : ' 중이에요'}! 광장 분수 위 별빛 트리에 ${f.takes}을 걸어 주세요 (${left}일 남음). 트리 ${f.goal}개를 채우면 별이 켜지고, ${f.min}개 이상 건 사람에게 기념품.`;
 }

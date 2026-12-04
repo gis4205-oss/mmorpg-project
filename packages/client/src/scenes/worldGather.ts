@@ -27,7 +27,7 @@ import {
   type GatherPoint,
   type NoticeMessage,
   type UseToolMessage,
-  sliding,
+  slidingOnIce,
 } from '@mmo/shared';
 import { audio } from '../audio/engine.ts';
 import { ACT_BUFFER_MS } from './worldTypes.ts';
@@ -45,7 +45,7 @@ export function cast(scene: WorldScene) {
     return;
   }
   // 얼음 위에서 미끄러지는 중이면 (shared ice.ts) 멈춘 뒤에
-  if (sliding(scene.vel)) {
+  if (slidingOnIce(scene.grid, scene.ice, scene.sprite, scene.vel)) {
     scene.game.events.emit('notice', {
       text: '미끄러지는 중에는 낚싯대를 던질 수 없어요. 멈춘 뒤에 던지세요.',
       kind: 'error',

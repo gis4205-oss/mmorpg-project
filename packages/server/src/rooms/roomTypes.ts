@@ -90,6 +90,8 @@ export const MAX_QUEUE = 20;
  */
 export const BUDGET_SLACK_TICKS = 5;
 export const BUDGET_RATE = 1.02;
+/** 한 틱에 처리하는 이동 입력 최대 수: 네트워크에 밀렸던 입력이 한꺼번에 오면 몇 틱에 나눠 (다른 사람 화면에서 순간이동처럼 튀지 않게) */
+export const MAX_STEPS_PER_TICK = 4;
 /** 이 틱 수 동안 입력이 없으면 멈춘 것으로 표시 */
 export const IDLE_TICKS = 3;
 export const SAVE_INTERVAL_MS = 30_000;

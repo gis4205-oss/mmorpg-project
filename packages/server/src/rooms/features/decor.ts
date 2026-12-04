@@ -255,7 +255,8 @@ export function pickUpDecor(
   }
   room.decor.delete(decorKey(d));
   sim.eco.inventory = inv;
-  sendUpdate(room, sim, { slots: [...changed] });
+  // 거둔 꾸미기·어항 물고기는 원래 가진 것이 돌아온 것 (상자에서 꺼낸 것처럼 도감에 새로 기록하지 않음)
+  sendUpdate(room, sim, { slots: [...changed], collect: false });
   decorChanged(room, sim);
   const fishName = inTank.map((id) => ` · +1 ${itemById(id)?.name ?? id}`).join('');
   notice(room, client, `+1 ${itemById(d.kind)?.name ?? d.kind}${fishName}`, 'harvest');

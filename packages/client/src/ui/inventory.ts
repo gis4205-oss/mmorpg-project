@@ -16,6 +16,7 @@ import {
   GRADE_LABEL,
   ICON_SHEETS,
   gradeOf,
+  discardProblem,
 } from '@mmo/shared';
 import './inventory.css';
 import { audio } from '../audio/engine.ts';
@@ -268,7 +269,7 @@ export class InventoryUI {
     const tools: HTMLElement[] = [sort];
     const slot = this.picked !== null ? this.slots[this.picked] : null;
     const def = itemById(slot?.itemId);
-    if (slot && def && !def.bound) {
+    if (slot && def && !discardProblem(this.slots, this.picked!)) {
       const at = this.picked!;
       const drop = Object.assign(document.createElement('button'), {
         type: 'button',

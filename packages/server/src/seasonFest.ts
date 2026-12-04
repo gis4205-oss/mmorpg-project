@@ -37,7 +37,7 @@ interface FestTexts {
 const TEXTS: Record<SeasonFest['id'], (f: SeasonFest) => FestTexts> = {
   harvest: (f) => ({
     full: (total) =>
-      `🎃 수확 바구니가 가득 찼어요! (${total}/${f.goal}) 가을 작물을 ${f.min}개 넘게 낸 사람은 수확제가 끝나면 기념품을 받아요.`,
+      `🎃 수확 바구니가 가득 찼어요! (${total}/${f.goal}) 가을 작물을 ${f.min}개 이상 낸 사람은 수확제가 끝나면 기념품을 받아요.`,
     ended: (total, reached) =>
       reached
         ? `🎃 가을 수확제가 끝났어요! 바구니 ${total}개 — 함께한 사람들에게 편지를 보냈어요.`
@@ -51,17 +51,17 @@ const TEXTS: Record<SeasonFest['id'], (f: SeasonFest) => FestTexts> = {
   }),
   starlight: (f) => ({
     full: (total) =>
-      `⭐ 별빛 트리가 다 찼어요! (${total}/${f.goal}) 꼭대기 별이 켜졌어요. 밤에 광장에 와 보세요. 겨울 장식을 ${f.min}개 넘게 건 사람은 축제가 끝나면 기념품을 받아요.`,
+      `⭐ 별빛 트리가 다 찼어요! (${total}/${f.goal}) 꼭대기 별이 켜졌어요. 밤에 광장에 와 보세요. 겨울 장식을 ${f.min}개 이상 건 사람은 축제가 끝나면 기념품을 받아요.`,
     ended: (total, reached) =>
       reached
         ? `⭐ 겨울 별빛 축제가 끝났어요! 트리 장식 ${total}개 — 함께한 사람들에게 편지를 보냈어요.`
         : `⭐ 겨울 별빛 축제가 끝났어요. 트리 장식은 ${total}/${f.goal}개. 함께한 사람들에게 편지를 보냈어요.`,
     thanks: (n, total, reward, reached) =>
       reward
-        ? `올해 별빛 축제에 겨울 장식 ${n}개를 걸어 줘서 고마워요. 별빛 트리가 환하게 켜졌어요 (${total}개)! 기념으로 ${reward}${josa(reward, '을')} 보내요.`
+        ? `지난겨울 별빛 축제에 겨울 장식 ${n}개를 걸어 줘서 고마워요. 별빛 트리가 환하게 켜졌어요 (${total}개)! 기념으로 ${reward}${josa(reward, '을')} 보내요.`
         : reached
-          ? `올해 별빛 축제에 겨울 장식 ${n}개를 걸어 줘서 고마워요. 별빛 트리가 환하게 켜졌어요 (${total}개). 기념품은 ${f.min}개부터예요. 내년에도 함께해요!`
-          : `올해 별빛 축제에 겨울 장식 ${n}개를 걸어 줘서 고마워요. 트리는 ${total}/${f.goal}개까지 찼어요. 내년에는 꼭 별을 켜 봐요!`,
+          ? `지난겨울 별빛 축제에 겨울 장식 ${n}개를 걸어 줘서 고마워요. 별빛 트리가 환하게 켜졌어요 (${total}개). 기념품은 ${f.min}개부터예요. 다음 겨울에도 함께해요!`
+          : `지난겨울 별빛 축제에 겨울 장식 ${n}개를 걸어 줘서 고마워요. 트리는 ${total}/${f.goal}개까지 찼어요. 다음 겨울에는 꼭 별을 켜 봐요!`,
   }),
 };
 

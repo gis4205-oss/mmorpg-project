@@ -12,6 +12,7 @@ import {
   isFrozenWater,
   mapLayer,
   onIce,
+  slidingOnIce,
   stepMove,
   stepSlide,
   thawRescue,
@@ -187,6 +188,18 @@ describe('얼음 미끄럼', () => {
     } as unknown as Parameters<typeof iceMask>[0];
     const ice = iceMask(map);
     expect([...ice.keys()].filter((i) => ice[i])).toEqual([8, 14, 15]);
+  });
+
+  it('언 날 땅 위에서 걷는 것은 미끄럼이 아님 (낚싯대를 던질 수 있음)', () => {
+    const { grid, ice } = rink();
+    const land = tileCenter({ tileX: 1, tileY: 2 });
+    const walk = stepSlide(grid, ice, land, { vx: 0, vy: 0 }, RIGHT, DT);
+    expect(walk.vx).toBeGreaterThan(0);
+    expect(slidingOnIce(grid, ice, walk, walk)).toBe(false);
+    const onRink = tileCenter({ tileX: 5, tileY: 2 });
+    expect(slidingOnIce(grid, ice, onRink, { vx: 10, vy: 0 })).toBe(true);
+    expect(slidingOnIce(grid, ice, onRink, { vx: 0, vy: 0 })).toBe(false);
+    expect(slidingOnIce(grid, null, onRink, { vx: 10, vy: 0 })).toBe(false);
   });
 
   it('얼음 날의 위치·속도는 보내는 값(float32) 그대로', () => {

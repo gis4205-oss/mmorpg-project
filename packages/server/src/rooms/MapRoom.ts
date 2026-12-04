@@ -129,6 +129,7 @@ import { FarmTile, MapState, Player } from './schema.ts';
 import {
   BUDGET_RATE,
   BUDGET_SLACK_TICKS,
+  MAX_STEPS_PER_TICK,
   ECO_FLUSH_MS,
   IDLE_TICKS,
   MAX_QUEUE,
@@ -399,7 +400,16 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 장터: 노점 카운터는 지나갈 수 없음 (클라이언트도 같은 marketGrid)
       if (mapId === 'town') this.grid = marketGrid(this.info, ctx.board.isUnlocked('market'));
       this.stopUnlock = ctx.board.onUnlock((unlock) => {
-        if (unlock === 'market' && mapId === 'town') this.grid = marketGrid(this.info, true);
+        if (unlock === 'market' && mapId === 'town') {
+          this.grid = marketGrid(this.info, true);
+          // 카운터가 들어선 자리에 서 있던 사람은 가장 가까운 빈 칸으로 (갇히지 않게)
+          this.state.players.forEach((p) => {
+            const to = thawRescue(this.moveGrid(), p, tileCenter(this.info.spawn));
+            if (!to) return;
+            p.x = to.x;
+            p.y = to.y;
+          });
+        }
         if (unlock !== 'flowers') return;
         const max = this.energyMax();
         this.state.players.forEach((p) => {
@@ -423,7 +433,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (!sim?.freshLogin) return;
         sim.freshLogin = false;
         // 오늘 생일인 주민 (residents.ts)
-        const bday = birthdayNotice(this.state.day);
+        const bday = birthdayNotice(this.state.day, sim.eco.residents);
         if (bday) notice(this, client, bday, 'town');
         // 계절 축제 중 (가을 수확제 harvest.ts · 겨울 별빛 축제 starlight.ts)
         const fest = harvestNotice(this.state.day, true) ?? starlightNotice(this.state.day, true);
@@ -968,8 +978,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (!player) continue;
         const budget =
           Math.floor(((now - sim.joinedAt) / TICK_MS) * BUDGET_RATE) + BUDGET_SLACK_TICKS;
-        let stepped = false;
-        while (sim.queue.length > 0 && sim.processed < budget) {
+        let stepped = 0;
+        while (sim.queue.length > 0 && sim.processed < budget && stepped < MAX_STEPS_PER_TICK) {
           const msg = sim.queue.shift()!;
           const r = stepSlide(
             this.grid,
@@ -988,7 +998,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           player.moving = r.moving;
           player.seq = msg.seq;
           sim.processed++;
-          stepped = true;
+          stepped++;
         }
         if (stepped) sim.idleTicks = 0;
         else if (++sim.idleTicks >= IDLE_TICKS) player.moving = false;
@@ -1042,7 +1052,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
             sim.energyDay = today;
           }
           // 06:00: 오늘 생일인 주민 (residents.ts)
-          const bday = birthdayNotice(today);
+          const bday = birthdayNotice(today, sim.eco.residents);
           if (bday) notice(this, sim.client, bday, 'town');
           const fest = harvestNotice(today, false) ?? starlightNotice(today, false);
           if (fest) notice(this, sim.client, fest, 'town');

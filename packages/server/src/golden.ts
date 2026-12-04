@@ -26,7 +26,9 @@ export class GoldenBoard {
   /** 저장할 모양 (오늘 기록만) */
   toJSON(now = Date.now()) {
     const day = kstDay(now);
-    return [...this.days].filter(([, d]) => d.day === day || (d.visitUntil ?? 0) > now);
+    return [...this.days].filter(
+      ([, d]) => d.day === day || (d.visitUntil ?? 0) > now || (d.warp?.until ?? 0) > now,
+    );
   }
 
   /** 저장해 둔 것 불러오기 (모양이 이상한 줄은 버림) */
@@ -43,7 +45,7 @@ export class GoldenBoard {
           : null;
       const visitUntil =
         typeof d.visitUntil === 'number' && d.visitUntil > now ? d.visitUntil : null;
-      if (d.day !== day && !visitUntil) continue;
+      if (d.day !== day && !visitUntil && !warp) continue;
       this.days.set(row[0], { day: d.day, rolled: d.rolled === true, warp, visitUntil });
     }
   }
@@ -61,8 +63,9 @@ export class GoldenBoard {
     const day = kstDay(now);
     let d = this.days.get(accountId);
     if (!d || d.day !== day) {
-      // 날이 바뀌어도 머무는 중인 황금섬은 그대로
-      d = { day, rolled: false, warp: null, visitUntil: d?.visitUntil ?? null };
+      // 날이 바뀌어도 머무는 중인 황금섬과 아직 시간이 남은 워프는 그대로 (자정 직전에 열린 워프도 1시간)
+      const warp = d?.warp && d.warp.until > now ? d.warp : null;
+      d = { day, rolled: false, warp, visitUntil: d?.visitUntil ?? null };
       this.days.set(accountId, d);
     }
     return d;

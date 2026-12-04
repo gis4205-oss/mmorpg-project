@@ -70,6 +70,11 @@ export class SocialHub {
     return true;
   }
 
+  /** 신고 저장이 실패했을 때: 10분 제한을 풀어 바로 다시 보낼 수 있게 */
+  reportFailed(reporterId: string, targetId: string) {
+    this.lastReport.delete(`${reporterId}→${targetId}`);
+  }
+
   /** 전체 채팅: 보낸 사람을 차단한 사람에게는 보내지 않음 */
   broadcastFrom(senderId: string, type: string, message: unknown) {
     for (const p of this.byAccount.values())

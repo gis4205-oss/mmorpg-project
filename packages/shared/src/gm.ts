@@ -534,4 +534,3 @@ export const REVERTIBLE: readonly AdminActionKind[] = [
 /** 운영자 계정 역할 */
 export const ROLES = ['player', 'gm'] as const;
 export type Role = (typeof ROLES)[number];
-export const isRole = (v: unknown): v is Role => ROLES.includes(v as Role);

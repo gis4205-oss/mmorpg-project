@@ -64,9 +64,6 @@ export const goalAvailable = (goal: ProjectGoal) =>
     ? !!itemById(goal.itemId)
     : goal.kind === 'crop' || goal.kind === 'fish' || goal.kind === 'food';
 
-/** 진행 상황: 의뢰 id → 목표별 모인 양 */
-export type ProjectProgress = Record<string, number[]>;
-
 export function projectDone(def: TownProjectDef, progress: number[] | undefined): boolean {
   return def.goals.every((g, i) => (progress?.[i] ?? 0) >= g.amount);
 }

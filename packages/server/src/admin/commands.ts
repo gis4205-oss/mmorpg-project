@@ -97,9 +97,6 @@ const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const makeCode = () =>
   Array.from({ length: 4 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join('');
 
-/** 테스트용: 기다리는 확인 지우기 */
-export const clearPendingConfirms = () => pending.clear();
-
 /** 채팅 명령 하나 실행. 권한·사용법 확인 포함 */
 export async function runGmCommand(
   service: AdminService,
@@ -126,7 +123,7 @@ export async function runGmCommand(
     pending.set(c.actor.accountId, { code, req, reason, until: Date.now() + CONFIRM_TTL_MS });
     return reply(true, [
       `확인이 필요해요: ${what}`,
-      `${CONFIRM_TTL_MS / 1000}초 안에 /확인 ${code} 를 입력하면 실행해요. (다른 명령을 쓰면 취소)`,
+      `${CONFIRM_TTL_MS / 1000}초 안에 "/확인 ${code}"을 입력하면 실행해요. (다른 명령을 쓰면 취소)`,
     ]);
   };
 
