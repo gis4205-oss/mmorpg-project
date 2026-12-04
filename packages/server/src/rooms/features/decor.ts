@@ -54,6 +54,12 @@ import {
   treeDaysLeft,
   treeFruitToday,
   treeGrown,
+  decorFish,
+  decorFishText,
+  encodeDecorFish,
+  fishById,
+  josa,
+  nextPrintFish,
 } from '@mmo/shared';
 import { Decor } from '../schema.ts';
 import { type Sim } from '../roomTypes.ts';
@@ -229,13 +235,43 @@ export function pickUpDecor(
   if (guest) return notice(room, client, '친구 농장의 꾸미기는 거둘 수 없어요.', 'error');
   if (d.kind === 'chest' && !chestEmpty(d.items))
     return notice(room, client, '상자를 비운 뒤에 거둘 수 있어요.', 'error');
-  const r = addItem(sim.eco.inventory, d.kind, 1);
+  // 어항 안 물고기도 같이 가방으로 (둘 다 들어갈 자리가 있어야)
+  const inTank = d.kind === 'fish_tank' ? decorFish(d.kind, d.label) : undefined;
+  const first = addItem(sim.eco.inventory, d.kind, 1);
+  if (!first.ok) return notice(room, client, '가방이 가득 찼어요.', 'error');
+  const r = inTank ? addItem(first.inventory, inTank.id, 1) : first;
   if (!r.ok) return notice(room, client, '가방이 가득 찼어요.', 'error');
+  const changed = [...new Set([...first.changed, ...r.changed])];
   room.decor.delete(decorKey(d));
   sim.eco.inventory = r.inventory;
-  sendUpdate(room, sim, { slots: r.changed });
+  sendUpdate(room, sim, { slots: changed });
   decorChanged(room, sim);
-  notice(room, client, `+1 ${itemById(d.kind)?.name ?? d.kind}`, 'harvest');
+  const fishName = inTank ? ` · +1 ${itemById(inTank.id)?.name ?? inTank.id}` : '';
+  notice(room, client, `+1 ${itemById(d.kind)?.name ?? d.kind}${fishName}`, 'harvest');
+}
+
+/** 어항에 물고기 넣기 (주인만, 물고기를 들고 Space). 있던 물고기는 놓아줌 — 한 마리만 */
+export function putFishInTank(
+  room: RoomCore,
+  client: Client,
+  sim: Sim,
+  d: DecorRecord,
+  slot: number,
+  guest: boolean,
+) {
+  if (guest) return notice(room, client, '친구 집 어항에는 넣을 수 없어요.', 'error');
+  const held = sim.eco.inventory[slot];
+  if (!held || !fishById(held.itemId)) return;
+  const before = decorFish(d.kind, d.label);
+  sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
+  d.label = encodeDecorFish({ id: held.itemId });
+  sendUpdate(room, sim, { slots: [slot] });
+  decorChanged(room, sim);
+  const name = itemById(held.itemId)?.name ?? held.itemId;
+  const freed = before
+    ? ` (${itemById(before.id)?.name ?? before.id}${josa(itemById(before.id)?.name ?? before.id, '은')} 놓아줬어요)`
+    : '';
+  notice(room, client, `어항에 ${name}${josa(name, '을')} 넣었어요${freed}`, 'info');
 }
 
 /** 내 집 가구 돌리기: 앞모습 → 옆으로 → (좌우가 다르면) 반대쪽 옆 → 앞모습 */
@@ -252,11 +288,22 @@ export function handleDecorTurn(room: RoomCore, client: Client, msg: unknown) {
   sim.lastToolAt = now;
   const d = objectAt(room, m!.x!, m!.y!) ?? underAt(room, m!.x!, m!.y!);
   if (!d) return;
-  if (!canTurn(d.kind)) return notice(room, client, '이 가구는 돌릴 수 없어요.', 'error');
+  if (!canTurn(d.kind) && d.kind !== 'fish_print')
+    return notice(room, client, '이 가구는 돌릴 수 없어요.', 'error');
   const px = Math.floor(player.x / TILE_SIZE);
   const py = Math.floor(player.y / TILE_SIZE);
   if (decorDistance(px, py, d) > TOOL_RANGE)
     return notice(room, client, '너무 멀어요. 2칸 안으로 다가가세요.', 'error');
+  // 물고기 탁본: E로 크기 기록이 있는 다음 물고기 (그 순간의 기록을 그대로 걸어 둠)
+  if (d.kind === 'fish_print') {
+    const next = nextPrintFish(sim.eco.collection?.sizes, decorFish(d.kind, d.label));
+    if (!next)
+      return notice(room, client, '아직 크기 기록이 없어요. 물고기를 잡으면 기록돼요.', 'error');
+    d.label = encodeDecorFish(next);
+    room.broadcastAct(client, player);
+    decorChanged(room, sim);
+    return notice(room, client, `탁본: ${decorFishText(next)}`, 'info');
+  }
   const rot = nextRot(d.kind, d.rot);
   const problem = moveProblem(room, d, { ...d, rot });
   if (problem) return notice(room, client, `돌릴 자리가 없어요. ${problem}`, 'error');

@@ -250,12 +250,7 @@ function fishTank(p) {
   p.rect(1, 3, 30, 1, '#8fd0e8');
   p.rect(1, 13, 30, 3, '#eedca4');
   for (const x of [4, 6, 25]) p.rect(x, 7, 1, 6, '#4f8f4d');
-  p.rect(12, 7, 4, 2, '#ffd24a');
-  p.set(11, 8, '#ffd24a');
-  p.set(15, 7, INK);
-  p.rect(20, 10, 4, 2, '#cf6b5c');
-  p.set(24, 11, '#cf6b5c');
-  p.set(20, 10, INK);
+  // 물고기는 그리지 않음: 넣은 물고기만 게임에서 헤엄침 (decorView tankFish)
   p.set(18, 5, '#fbf6ea');
   p.set(19, 3, '#fbf6ea');
   // 받침
@@ -466,6 +461,26 @@ function wreath(p) {
   p.rect(7, 12, 2, 4, '#cf6b5c');
 }
 
+/** 물고기 탁본: 나무 틀 + 한지 + 먹으로 찍은 물고기 (어떤 물고기인지는 게임에서 이름표로) */
+function fishPrint(p) {
+  p.rect(0, 1, 16, 13, WOOD_D);
+  p.rect(1, 2, 14, 11, '#f4ead2');
+  p.rect(1, 2, 14, 1, '#fbf6ea');
+  // 먹 물고기: 몸통·꼬리·지느러미, 눈은 한지 색
+  p.rect(4, 6, 6, 3, '#3a3440');
+  p.rect(3, 7, 1, 1, '#3a3440');
+  p.rect(10, 7, 1, 1, '#3a3440');
+  p.rect(11, 5, 1, 5, '#3a3440');
+  p.rect(12, 4, 1, 2, '#3a3440');
+  p.rect(12, 9, 1, 2, '#3a3440');
+  p.rect(6, 5, 3, 1, '#4a4452');
+  p.rect(6, 9, 2, 1, '#4a4452');
+  p.set(5, 7, '#f4ead2');
+  // 붉은 낙관
+  p.rect(12, 11, 2, 1, '#cf4b3c');
+  p.rect(0, 14, 16, 1, '#00000022');
+}
+
 // ── 옆모습 (가구 돌리기, shared DECOR_TURNS) ──────────────────
 // 오른쪽을 보는 그림. 왼쪽을 볼 때는 게임에서 좌우로 뒤집음. 가로·세로 칸이 바뀜 (2×1 → 1×2)
 
@@ -580,12 +595,7 @@ function sideFishTank(p) {
   p.rect(1, 28, 14, 4, '#eedca4');
   for (const y of [18, 21]) p.rect(3, y, 1, 7, '#4f8f4d');
   p.rect(12, 16, 1, 12, '#4f8f4d');
-  p.rect(5, 8, 4, 2, '#ffd24a');
-  p.set(4, 9, '#ffd24a');
-  p.set(8, 8, INK);
-  p.rect(7, 20, 4, 2, '#cf6b5c');
-  p.set(11, 21, '#cf6b5c');
-  p.set(7, 20, INK);
+  // 물고기는 그리지 않음 (넣은 물고기만)
   p.set(10, 5, '#fbf6ea');
   p.set(11, 3, '#fbf6ea');
   p.rect(0, 32, 16, 6, WOOD_D);
@@ -661,6 +671,7 @@ export const BIG_FURNITURE = {
   painting: { w: 16, h: 16, foot: [1, 1], draw: painting, wall: true },
   wall_clock: { w: 16, h: 16, foot: [1, 1], draw: wallClock, wall: true },
   wreath: { w: 16, h: 16, foot: [1, 1], draw: wreath, wall: true },
+  fish_print: { w: 16, h: 16, foot: [1, 1], draw: fishPrint, wall: true },
 };
 
 /**

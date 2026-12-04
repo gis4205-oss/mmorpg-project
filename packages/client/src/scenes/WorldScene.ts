@@ -109,6 +109,7 @@ import {
   turnTarget as turnTargetImpl,
   pushFurniture as pushFurnitureImpl,
   turnFurniture as turnFurnitureImpl,
+  tankTarget as tankTargetImpl,
   nearBed as nearBedImpl,
   sleepFade as sleepFadeImpl,
   nearChest as nearChestImpl,
@@ -811,6 +812,8 @@ export class WorldScene extends Phaser.Scene {
       // 열매나무는 지나갈 수 없는 칸이라 그 위에 설 수 없음 → 바라보는 나무를 흔듦 (낫·꾸미기가 아니면)
       const tree = this.decorView.at(front.x, front.y);
       if (tree && isFruitTree(tree) && held?.kind !== 'decor') return front;
+      // 물고기를 들고 바라보는 어항: 어항 칸으로 (지나갈 수 없어 앞 칸에 있음)
+      if (this.tankTarget()) return front;
     }
     const water =
       (held?.tool === 'water' || !!held?.rod) &&
@@ -1095,5 +1098,9 @@ export class WorldScene extends Phaser.Scene {
   /** 가구를 들었거나 낫으로 가구를 바라봄 (손님이면 서버가 안 된다고 알려 줌) */
   houseAction(): boolean {
     return houseActionImpl(this);
+  }
+
+  tankTarget() {
+    return tankTargetImpl(this);
   }
 }

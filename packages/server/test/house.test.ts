@@ -337,4 +337,79 @@ describe('집 안 꾸미기', () => {
     expect(countItem(s.slots, 'painting')).toBe(2);
     await s.room.leave();
   });
+
+  it('물고기 탁본: E로 크기 기록이 있는 물고기를 차례로 걸고, 어항은 물고기를 들고 넣음·거두면 같이 돌아옴', async () => {
+    const u = await t.makeUser('hs7', { map: 'house', ...tileCenter({ tileX: 6, tileY: 3 }) });
+    let inv = emptyInventory();
+    for (const [id, q] of [
+      ['sickle', 1],
+      ['fish_print', 1],
+      ['fish_tank', 1],
+      ['crucian', 2],
+      ['carp', 1],
+    ] as const)
+      inv = addItem(inv, id, q).inventory;
+    const eco = {
+      gold: 0,
+      inventoryReady: true,
+      inventory: inv,
+      shipping: [],
+      skills: emptySkills(),
+      gathered: {},
+      farmLevel: 0,
+      decor: [],
+      bag: emptyBag(),
+    };
+    await t.store.saveEconomy(u.character.id, eco, []);
+    let s = await join(u.token, 'house', u.account.id);
+    const turn = async (x: number, y: number) => {
+      s.room.send(MESSAGE.decorTurn, { x, y });
+      await wait();
+    };
+    // 기록이 없으면 못 검
+    await tool(s, 'fish_print', 6, 2);
+    expect(state(s).decor.get('6,2')?.kind).toBe('fish_print');
+    await turn(6, 2);
+    expect(s.notices.at(-1)).toContain('크기 기록이 없어요');
+    await s.room.leave();
+    await wait(300);
+    // 기록을 넣고 다시: 붕어 → 잉어 → 붕어 (도감 순서)
+    const saved = await t.store.loadEconomy(u.character.id);
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        ...saved,
+        collection: { found: {}, rewarded: 0, filled: true, sizes: { crucian: 21.5, carp: 55 } },
+      },
+      [],
+    );
+    s = await join(u.token, 'house', u.account.id);
+    await turn(6, 2);
+    expect(state(s).decor.get('6,2')?.label).toBe('crucian:21.5');
+    expect(s.notices.at(-1)).toContain('붕어 21.5cm');
+    await turn(6, 2);
+    expect(state(s).decor.get('6,2')?.label).toBe('carp:55');
+    await turn(6, 2);
+    expect(state(s).decor.get('6,2')?.label).toBe('crucian:21.5');
+    // 어항 (6,4)~(7,4): 붕어를 들고 넣음 → 잉어로 바꾸면 붕어는 놓아줌
+    await tool(s, 'fish_tank', 6, 4);
+    expect(state(s).decor.get('6,4')?.kind).toBe('fish_tank');
+    await tool(s, 'crucian', 6, 4);
+    expect(state(s).decor.get('6,4')?.label).toBe('crucian');
+    expect(countItem(s.slots, 'crucian')).toBe(1);
+    await tool(s, 'carp', 7, 4);
+    expect(state(s).decor.get('6,4')?.label).toBe('carp');
+    expect(countItem(s.slots, 'carp')).toBe(0);
+    expect(s.notices.at(-1)).toContain('놓아줬어요');
+    // 낫으로 거두면 어항과 잉어가 같이 가방으로
+    await tool(s, 'sickle', 6, 4);
+    expect(state(s).decor.has('6,4')).toBe(false);
+    expect(countItem(s.slots, 'fish_tank')).toBe(1);
+    expect(countItem(s.slots, 'carp')).toBe(1);
+    await s.room.leave();
+    await wait(300);
+    // 탁본 물고기는 저장됨 (DB label 칸)
+    const after = await t.store.loadEconomy(u.character.id);
+    expect(after.decor.find((d) => d.kind === 'fish_print')?.label).toBe('crucian:21.5');
+  });
 });

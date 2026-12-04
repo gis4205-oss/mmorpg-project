@@ -1,4 +1,5 @@
 // WorldScene 나눔: 말풍선·이모트·황금 워프·집 벽지 (WorldScene.ts에서 옮김)
+import { tankTarget } from './worldInteract.ts';
 import {
   MAP_DATA,
   MESSAGE,
@@ -142,6 +143,9 @@ export function houseAction(scene: WorldScene): boolean {
   const held = itemById(scene.inv.selectedItem()?.itemId);
   const front = scene.facingTile();
   return (
-    held?.kind === 'decor' || (held?.tool === 'sickle' && !!scene.decorView.at(front.x, front.y))
+    held?.kind === 'decor' ||
+    (held?.tool === 'sickle' && !!scene.decorView.at(front.x, front.y)) ||
+    // 물고기를 들고 내 어항 앞: 넣기
+    !!tankTarget(scene)
   );
 }
