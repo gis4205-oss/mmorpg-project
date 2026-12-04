@@ -130,6 +130,8 @@ import {
   BUDGET_RATE,
   BUDGET_SLACK_TICKS,
   MAX_STEPS_PER_TICK,
+  LEAVE_SAVE_TRIES,
+  LEAVE_SAVE_GAP_MS,
   ECO_FLUSH_MS,
   IDLE_TICKS,
   MAX_QUEUE,
@@ -149,6 +151,7 @@ import {
 import { adminApply, handleFeedback, handleGm, handleSleep } from './features/admin.ts';
 import { grantTickets, handleBagQuest, handleBagTicket } from './features/bag.ts';
 import {
+  holdFor,
   noteFound,
   ownedItemIds,
   ownsDirtyFarm,
@@ -725,6 +728,15 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (sim && !ctx.sessions.isActive(sim.accountId, client.sessionId)) return;
         // 주인이 없는 섬: 방문객은 구경만
         if (this.owner && blockedForLookOnly(this, client, type)) return;
+        // 저장이 끝나야 확정되는 일(편지 받기)이 진행 중이면 그 뒤에 차례로
+        if (sim?.hold) {
+          holdFor(sim, () => {
+            if (this.sims.get(client.sessionId) !== sim) return;
+            if (!ctx.sessions.isActive(sim.accountId, client.sessionId)) return;
+            fn(client, msg);
+          });
+          return;
+        }
         fn(client, msg);
       });
     }
@@ -791,7 +803,13 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 같은 계정의 이전 접속(다른 창, 또는 맵 이동 전 룸)이 있으면 그 위치를 먼저 저장하고 끊음
       await ctx.sessions.claim(claims.sub, {
         sessionId: client.sessionId,
-        save: () => this.savePlayers([client.sessionId], { force: true }),
+        save: async () => {
+          await this.savePlayers([client.sessionId], { force: true });
+          // 앞선 저장이 실패해 다시 실을 것(가방·상자·기여)이 남았으면 끊기 전에 다시 저장
+          // (안 그러면 새 접속이 DB의 옛 가방과 방에 남은 새 상자를 함께 읽어 물건이 복제·소실됨)
+          const old = this.sims.get(client.sessionId);
+          if (old) await this.flushLeftovers(old);
+        },
         kick: () => {
           // 마지막 저장이 끝났으니 이 뒤로는 이 접속의 경제를 저장하지 않음 (isLive)
           const old = this.sims.get(client.sessionId);
@@ -945,18 +963,30 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         await sim.saveChain;
         // 기다리는 동안 앞선 저장(축제·마을 의뢰 기여 등)이 실패해 다시 실을 것이 남았으면 한 번 더
         // (안 그러면 가방에서 빠진 물건의 기여가 접속과 함께 사라짐)
-        if (
-          (sim.ecoDirty || sim.pendingContributions.length > 0) &&
-          !sim.dead &&
-          ctx.sessions.isActive(sim.accountId, client.sessionId)
-        ) {
-          void queueEconomySave(this, sim, []);
-          await sim.saveChain;
-        }
+        if (ctx.sessions.isActive(sim.accountId, client.sessionId)) await this.flushLeftovers(sim);
         ctx.sessions.release(sim.accountId, client.sessionId);
       }
       this.state.players.delete(client.sessionId);
       this.sims.delete(client.sessionId);
+    }
+
+    /**
+     * 나가거나 다른 곳으로 넘어가기 전: 실패해서 다시 실을 경제·꾸미기·밭·기여가 남았으면 몇 번 더 저장
+     * (잠깐 DB가 안 될 때 마지막 저장이 빠지지 않게). 밀려난 접속은 저장하지 않음
+     */
+    async flushLeftovers(sim: Sim) {
+      for (let i = 0; i < LEAVE_SAVE_TRIES; i++) {
+        const left =
+          sim.ecoDirty ||
+          sim.decorDirty ||
+          sim.pendingContributions.length > 0 ||
+          sim.pendingLogs.length > 0 ||
+          ownsDirtyFarm(this, sim);
+        if (!left || sim.dead) return;
+        if (i > 0) await new Promise((r) => setTimeout(r, LEAVE_SAVE_GAP_MS));
+        void queueEconomySave(this, sim, []);
+        await sim.saveChain;
+      }
     }
 
     override async onDispose() {
@@ -1697,13 +1727,24 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
      * DB 오류는 기록만 하고 게임은 계속 (다음 주기에 다시 저장).
      */
     async savePlayers(sessionIds: string[], { force = false } = {}) {
-      const updates: PositionUpdate[] = [];
+      const ids: string[] = [];
       for (const id of sessionIds) {
+        const sim = this.sims.get(id);
+        if (!sim || !this.state.players.get(id)) continue;
+        if (!force && !ctx.sessions.isActive(sim.accountId, id)) continue;
+        if (sim.ecoDirty || ownsDirtyFarm(this, sim)) void queueEconomySave(this, sim, []);
+        ids.push(id);
+      }
+      if (ids.length === 0) return;
+      await Promise.all(ids.map((id) => this.sims.get(id)?.saveChain));
+      // 값은 기다린 뒤에 읽음: 기다리는 동안 먹기·맵 이동이 저장한 새 기력·위치를 옛 값으로 덮지 않게.
+      // 그 사이 다른 곳에서 새로 접속했으면(맵 이동 포함) 이 접속의 위치는 저장하지 않음
+      const updates: PositionUpdate[] = [];
+      for (const id of ids) {
         const sim = this.sims.get(id);
         const p = this.state.players.get(id);
         if (!sim || !p) continue;
         if (!force && !ctx.sessions.isActive(sim.accountId, id)) continue;
-        if (sim.ecoDirty || ownsDirtyFarm(this, sim)) void queueEconomySave(this, sim, []);
         updates.push({
           characterId: sim.characterId,
           currentMap: mapId,
@@ -1717,7 +1758,6 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         });
       }
       if (updates.length === 0) return;
-      await Promise.all(sessionIds.map((id) => this.sims.get(id)?.saveChain));
       try {
         await ctx.store.savePositions(updates);
       } catch (err) {

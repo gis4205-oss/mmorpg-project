@@ -1,6 +1,6 @@
 // 든든한 아침 (shared/src/breakfast.ts): 아침에 그날 처음 먹는 요리는 가득해도 먹고 +덤, 최대치를 넘어 참.
 // 하루에 한 번이고, 나갔다 들어와도 다시 못 받음
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
   BREAKFAST_BONUS,
@@ -158,6 +158,14 @@ describe('든든한 아침', () => {
     expect(me(s).energy).toBe(cap);
     expect(countItem(s.slots, 'baked_potato')).toBe(2);
     expect(s.notices.at(-1)).toContain('든든한 아침');
+    // 먹은 음식과 찬 기력·아침 기록이 같은 저장에 (나가기 전에도 DB에 함께 있음)
+    await vi.waitFor(async () => {
+      expect(countItem((await t.store.loadEconomy(u.character.id)).inventory, 'baked_potato')).toBe(
+        2,
+      );
+      expect(t.store.characters.get(u.character.id)).toMatchObject({ energy: cap });
+      expect(t.store.characters.get(u.character.id)!.breakfastDay).toBeGreaterThanOrEqual(0);
+    });
     // 두 번째 요리: 이미 가득 (보통 먹기)
     await eat(s, 'baked_potato');
     expect(s.notices.at(-1)).toContain('배불러요');

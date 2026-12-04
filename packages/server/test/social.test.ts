@@ -460,4 +460,24 @@ describe('소셜: 채팅·친구·농장 방문·거래·선물', () => {
     await a.room.leave();
     await b.room.leave();
   });
+
+  it('선물 저장이 잠깐 실패하면 두 사람을 같이 다시 저장 (한쪽만 따로 저장되지 않음)', async () => {
+    const a = await join(await user(TOWN(20, 15), [['potato', 5]]), 'town');
+    const b = await join(await user(TOWN(21, 15)), 'town');
+    const joint = vi.spyOn(t.store, 'saveEconomies').mockRejectedValueOnce(new Error('잠깐 실패'));
+    const slot = a.slots.findIndex((x) => x?.itemId === 'potato');
+    a.room.send(MESSAGE.gift, { req: 'gift-retry', target: b.room.sessionId, slot, quantity: 2 });
+    await vi.waitFor(() => expect(joint).toHaveBeenCalledTimes(2), { timeout: 4000 });
+    await vi.waitFor(async () =>
+      expect(countItem((await savedEconomy(b.user)).inventory, 'potato')).toBe(2),
+    );
+    expect(countItem((await savedEconomy(a.user)).inventory, 'potato')).toBe(3);
+    // 다시 저장할 때도 두 사람이 한 번에 (한쪽만 따로 저장하지 않음)
+    expect(joint.mock.calls[1]![0].map((x) => x.characterId).sort()).toEqual(
+      [a.user.character.id, b.user.character.id].sort(),
+    );
+    joint.mockRestore();
+    await a.room.leave();
+    await b.room.leave();
+  });
 });

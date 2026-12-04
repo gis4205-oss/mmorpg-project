@@ -94,6 +94,13 @@ export function collectSmelting(room: RoomCore, sim: Sim, today: number, live: b
   notice(room, sim.client, `화로에서 ${smeltText(r.got)}를 꺼냈어요.`, 'harvest');
 }
 
+/** 경제 저장에 같이 실을 기력·아침 기록 */
+const vitalsOf = (sim: Sim, player: { energy: number }) => ({
+  energy: player.energy,
+  energyDay: sim.energyDay,
+  breakfastDay: sim.breakfastDay,
+});
+
 /** 음식 먹기: 기력 회복 (요리 Lv5부터 +10%) */
 export function handleEat(room: RoomCore, client: Client, msg: unknown) {
   const sim = room.sims.get(client.sessionId);
@@ -126,7 +133,8 @@ export function handleEat(room: RoomCore, client: Client, msg: unknown) {
       weatherMatch,
     );
     sim.breakfastDay = today;
-    sim.ecoDirty = true;
+    // 먹은 음식과 찬 기력·아침 기록을 한 트랜잭션으로 (하루 한 번이라 바로 — 나갔다 들어와도 다시 못 받음)
+    void queueEconomySave(room, sim, [], { vitals: vitalsOf(sim, player) });
     sendUpdate(room, sim, { slots: [slot] });
     client.send(MESSAGE.breakfast, {
       energy: player.energy,
@@ -140,8 +148,6 @@ export function handleEat(room: RoomCore, client: Client, msg: unknown) {
         : `든든한 아침! ${item.name}${josa(item.name, '을')} 먹고 기력 +${player.energy - before} (아침 덤 +${BREAKFAST_BONUS} 포함)`,
       'harvest',
     );
-    // 하루 한 번이라 바로 저장 (나갔다 들어와도 다시 못 받음)
-    void room.saveAll();
     return;
   }
   if (player.energy >= player.energyMax)
@@ -152,7 +158,7 @@ export function handleEat(room: RoomCore, client: Client, msg: unknown) {
     player.energyMax,
     player.energy + foodEnergy(item, sim.eco.skills.cooking),
   );
-  sim.ecoDirty = true;
+  void queueEconomySave(room, sim, [], { vitals: vitalsOf(sim, player) });
   sendUpdate(room, sim, { slots: [slot] });
   notice(
     room,

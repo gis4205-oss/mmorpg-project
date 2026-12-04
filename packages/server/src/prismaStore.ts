@@ -364,6 +364,14 @@ export class PrismaStore implements Store {
         ...(s.withDecor ? this.decorOps(s.characterId, s.economy.decor) : []),
         ...(s.farm ? this.farmOps(s.farm) : []),
         ...(s.contributions ?? []).flatMap((c) => this.contributionOps(c)),
+        ...(s.island || s.vitals
+          ? [
+              this.db.character.update({
+                where: { id: s.characterId },
+                data: { ...(s.island ? { island: s.island } : {}), ...(s.vitals ?? {}) },
+              }),
+            ]
+          : []),
       ]),
     );
   }

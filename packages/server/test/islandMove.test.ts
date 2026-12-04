@@ -83,6 +83,31 @@ describe('섬 이사', () => {
     expect(logs.some((l) => l.reason === 'island' && l.delta === -ISLAND_MOVE_PRICE)).toBe(true);
   });
 
+  it('이사 저장이 실패하면 골드도 섬도 밭도 그대로 (한 트랜잭션)', async () => {
+    const u = await t.makeUser(`move${++n}`, AT_SHOP);
+    await rich(u, ISLAND_MOVE_PRICE + 100);
+    const tilled = [
+      { x: 15, y: 19, crop: null, growth: 0, wateredDay: -1, withered: false, day: 0 },
+    ];
+    await t.store.saveFarm(u.account.id, tilled);
+    const s = await join(u, 'town');
+    const save = vi
+      .spyOn(t.store, 'saveEconomy')
+      .mockRejectedValueOnce(new Error('이사 저장 실패'));
+    s.move(SEED);
+    await vi.waitFor(() => expect(s.notices.at(-1)).toContain('이사하지 못했어요'));
+    save.mockRestore();
+    expect(s.island()).toBeNull();
+    expect(t.store.characters.get(u.character.id)!.island ?? 'classic').toBe('classic');
+    expect(await t.store.loadFarm(u.account.id)).toEqual(tilled);
+    await s.room.leave();
+    await vi.waitFor(async () =>
+      expect((await t.store.loadEconomy(u.character.id)).gold).toBe(ISLAND_MOVE_PRICE + 100),
+    );
+    const logs = t.store.logs.get(u.character.id) ?? [];
+    expect(logs.some((l) => l.reason === 'island')).toBe(false);
+  });
+
   it('골드가 모자라거나, 꾸미기·작물이 남아 있으면 안 됨', async () => {
     const poor = await t.makeUser(`move${++n}`, AT_SHOP);
     await rich(poor, 100);

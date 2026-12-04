@@ -224,10 +224,14 @@ export interface EconomySave {
   farm?: FarmSave;
   /** 저장에 실패해서 다시 싣는 마을 의뢰 기여 (기여량·달성·감사 편지) */
   contributions?: ContributionSave[];
+  /** 섬 이사: 새 섬 (골드·밭 비우기와 한 트랜잭션) */
+  island?: string;
+  /** 기력·아침 기록도 같이 (든든한 아침: 먹은 음식과 찬 기력이 함께) */
+  vitals?: { energy: number; energyDay: number; breakfastDay: number };
 }
 
 /** 경제 저장에 같이 실을 것 */
-export type EconomyExtra = Pick<EconomySave, 'farm' | 'contributions'>;
+export type EconomyExtra = Pick<EconomySave, 'farm' | 'contributions' | 'island' | 'vitals'>;
 
 export interface FarmSave {
   ownerId: string;
@@ -613,6 +617,9 @@ export class MemoryStore implements Store {
   ) {
     if (extra.farm) await this.saveFarm(extra.farm.ownerId, extra.farm.tiles);
     for (const c of extra.contributions ?? []) await this.applyContribution(c);
+    const ch = this.characters.get(characterId);
+    if (ch && extra.island) ch.island = extra.island;
+    if (ch && extra.vitals) Object.assign(ch, extra.vitals);
     const next = structuredClone(economy);
     if (!withDecor) next.decor = structuredClone(this.economies.get(characterId)?.decor ?? []);
     this.economies.set(characterId, next);

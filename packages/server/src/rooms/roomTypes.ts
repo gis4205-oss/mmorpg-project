@@ -92,6 +92,9 @@ export const BUDGET_SLACK_TICKS = 5;
 export const BUDGET_RATE = 1.02;
 /** 한 틱에 처리하는 이동 입력 최대 수: 네트워크에 밀렸던 입력이 한꺼번에 오면 몇 틱에 나눠 (다른 사람 화면에서 순간이동처럼 튀지 않게) */
 export const MAX_STEPS_PER_TICK = 4;
+/** 나가기·접속 인계 전에 남은 저장을 다시 해 보는 횟수와 간격 */
+export const LEAVE_SAVE_TRIES = 3;
+export const LEAVE_SAVE_GAP_MS = 300;
 /** 이 틱 수 동안 입력이 없으면 멈춘 것으로 표시 */
 export const IDLE_TICKS = 3;
 export const SAVE_INTERVAL_MS = 30_000;
@@ -124,6 +127,11 @@ export interface Sim {
   decorDirty: boolean;
   /** 이 플레이어의 저장을 차례대로 (늦게 끝난 저장이 새 값을 덮어쓰지 않게) */
   saveChain: Promise<void>;
+  /**
+   * 편지 받기처럼 저장이 끝나야 확정되는 일이 진행 중이면, 그동안 온 이 사람의 요청은 끝난 뒤에 차례로 처리
+   * (MapRoom.onLive). 받은 골드·물건을 저장이 확정되기 전에 써 버리지 못하게
+   */
+  hold?: Promise<void> | null;
   /** 저장에 실패한 골드 기록 → 다음 경제 저장에 다시 실음 (GoldLog 합계 = 골드가 깨지지 않게) */
   pendingLogs: GoldLogEntry[];
   /** 저장에 실패한 마을 의뢰 기여 → 다음 경제 저장에 다시 실음 (기여량·달성이 사라지지 않게) */
