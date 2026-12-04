@@ -66,6 +66,14 @@ export class SpawnView {
     this.giantDef = GIANTS[map];
   }
 
+  /** 주민들이 지금 서 있는 곳 (화면 px, 지도 표시용) */
+  residents(): { x: number; y: number }[] {
+    const out: { x: number; y: number }[] = [];
+    for (const it of this.shown.values())
+      if (it.state.kind === 'resident') out.push({ x: it.img.x, y: it.img.y });
+    return out;
+  }
+
   add(id: string, s: SpawnState) {
     this.remove(id);
     const cx = s.x * TILE_SIZE + TILE_SIZE / 2;

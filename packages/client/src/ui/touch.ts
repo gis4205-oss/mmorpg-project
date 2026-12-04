@@ -2,6 +2,7 @@
 // 키보드와 같은 동작을 부름 (WorldScene이 키 입력과 함께 읽음). 터치 기기에서만 보임
 import type { MoveInput } from '@mmo/shared';
 import './touch.css';
+import { minimapPrefs } from './minimapPrefs.ts';
 
 export interface TouchActions {
   /** 스페이스와 같음: 고른 도구·씨앗·음식 쓰기, 낚싯대 던지기 */
@@ -121,6 +122,8 @@ export class TouchControls {
       this.tap('옷장', () => this.pick(this.actions.wardrobe)),
       this.tap('도감', () => this.pick(this.actions.collection)),
       this.tap('도움말', () => this.pick(this.actions.help)),
+      // 지도: 작게 → 크게 → 끔 (scenes/hudMinimap.ts)
+      this.tap('지도', () => this.pick(() => minimapPrefs.cycle())),
     );
     const moreBtn = this.tap('⋯', () => (this.more.hidden = !this.more.hidden));
     moreBtn.setAttribute('aria-label', '더보기');
