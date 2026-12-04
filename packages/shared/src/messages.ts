@@ -496,7 +496,7 @@ export interface ResidentTalkMessage {
   /** spawn id (말풍선 위치) */
   id: string;
   text: string;
-  /** 하트 2·4 고르기 대화: 질문은 text, 대답 중 하나를 골라 residentChoice로 */
+  /** 하트 1~5 고르기 대화: 질문은 text, 대답 중 하나를 골라 residentChoice로 */
   chat?: { residentId: string; heart: number; options: string[] };
 }
 

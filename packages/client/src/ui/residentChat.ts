@@ -1,4 +1,4 @@
-// 주민 고르기 대화 (하트 2·4): 질문과 대답 단추. 고르면 서버로 보내고 닫힘. Esc로 닫으면 다음에 말을 걸 때 다시
+// 주민 고르기 대화 (하트 1~5): 질문과 대답 단추. 고르면 서버로 보내고 닫힘. Esc로 닫으면 다음에 말을 걸 때 다시
 import './residentChat.css';
 import { registerPanel } from './panelStack.ts';
 
