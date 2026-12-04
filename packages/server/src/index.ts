@@ -26,7 +26,7 @@ if (!dbOk) {
   store = new MemoryStore();
 }
 
-const { server, sessions, clock, events, festival, harvest, schedule, islandState } =
+const { server, sessions, clock, events, festival, harvest, starlight, schedule, islandState } =
   createGameServer({
     worldEpochMs: config.worldEpochMs,
     dbStatus: () => (dbOk ? 'ok' : 'unavailable'),
@@ -43,6 +43,8 @@ events.start();
 festival.start();
 // 가을 수확제: 끝났는지 30초마다 확인 (끝나면 기념품 편지)
 harvest.start();
+// 겨울 별빛 축제: 끝났는지 30초마다 확인 (끝나면 기념품 편지)
+starlight.start();
 // 예약 공지·점검 카운트다운: 1초마다
 schedule.start();
 if (config.townProjectScale !== 1)

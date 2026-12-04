@@ -49,5 +49,7 @@ export * from './seasonChange.ts';
 export * from './houseVisit.ts';
 export * from './smelting.ts';
 export * from './residentTalk.ts';
+export * from './seasonFest.ts';
 export * from './harvest.ts';
+export * from './starlight.ts';
 export * from './snowball.ts';

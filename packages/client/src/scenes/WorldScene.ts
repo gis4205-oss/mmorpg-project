@@ -87,7 +87,7 @@ import { helpPanel } from '../ui/help.ts';
 import { gameZoom } from '../world/zoom.ts';
 import { FestivalDecor } from '../world/festivalDecor.ts';
 import type { PartyView } from '../world/partyView.ts';
-import type { HarvestView } from '../world/harvestView.ts';
+import type { FestView, StarlightView } from '../world/festView.ts';
 import { WinterView } from '../world/winterView.ts';
 import { SpawnView } from '../world/spawnView.ts';
 import type { LightSource } from '../world/ambience.ts';
@@ -249,7 +249,9 @@ export class WorldScene extends Phaser.Scene {
   /** 주민 생일 잔치 장식 (마을) */
   party: PartyView | null = null;
   /** 가을 수확제 바구니 (마을) */
-  harvestView: HarvestView | null = null;
+  /** 계절 축제 (마을): 가을 수확제 바구니·겨울 별빛 트리 */
+  harvestView: FestView | null = null;
+  starlightView: StarlightView | null = null;
   winterView: WinterView | null = null;
   /** 내 섬의 황금 워프 (golden.ts): 칸·그림, 밟았다고 보낸 시각 */
   goldenWarp: {
@@ -479,6 +481,11 @@ export class WorldScene extends Phaser.Scene {
       // 주민 옆이면 말 걸기 (무엇을 들고 있든)
       if (spawn?.kind === 'resident') return this.hitSpawn(spawn.id, spawn.kind);
       // 가을 수확제: 가을 작물을 들고 광장 바구니 가까이 → 바구니에 내기 (서버가 판정)
+      // 겨울 별빛 축제: 겨울 장식을 들고 광장 별빛 트리 가까이 → 트리에 걸기
+      if (this.starlightView?.offerReady)
+        return this.room?.send(MESSAGE.starlight, {
+          slot: this.inv.selected,
+        } satisfies HarvestOfferMessage);
       if (this.harvestView?.offerReady)
         return this.room?.send(MESSAGE.harvest, {
           slot: this.inv.selected,
@@ -794,6 +801,7 @@ export class WorldScene extends Phaser.Scene {
         });
     if (this.lighthouse)
       lights.push(...this.lighthouse.lights(this.unlocks.includes('lighthouse')));
+    if (this.starlightView) lights.push(...this.starlightView.lights());
     return lights;
   }
 

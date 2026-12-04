@@ -92,6 +92,7 @@ import {
   RESIDENT_MAPS,
   birthdayNotice,
   harvestNotice,
+  starlightNotice,
   type EventMessage,
   crittersOn,
   type WardrobeMessage,
@@ -209,7 +210,7 @@ import {
   sendMailbox,
 } from './features/mail.ts';
 import { handleOutfitBuy, wardrobeOf } from './features/outfit.ts';
-import { handleHarvest } from './features/harvest.ts';
+import { handleHarvest, handleStarlight } from './features/harvest.ts';
 import { handleSnowball } from './features/snowball.ts';
 import { handleRequestTurnIn, sendRequests } from './features/requests.ts';
 import {
@@ -417,8 +418,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         // 오늘 생일인 주민 (residents.ts)
         const bday = birthdayNotice(this.state.day);
         if (bday) notice(this, client, bday, 'town');
-        // 가을 수확제 중 (harvest.ts)
-        const fest = harvestNotice(this.state.day, true);
+        // 계절 축제 중 (가을 수확제 harvest.ts · 겨울 별빛 축제 starlight.ts)
+        const fest = harvestNotice(this.state.day, true) ?? starlightNotice(this.state.day, true);
         if (fest) notice(this, client, fest, 'town');
         if (wantsMorningNotice(clock.time().hour, sim.breakfastDay >= clock.today()))
           notice(
@@ -501,6 +502,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       }
       // 가을 수확제: 상태 요청·바구니에 내기 (내기는 마을에서만)
       this.onLive(MESSAGE.harvest, (client, msg: unknown) => void handleHarvest(this, client, msg));
+      this.onLive(
+        MESSAGE.starlight,
+        (client, msg: unknown) => void handleStarlight(this, client, msg),
+      );
       this.onLive(MESSAGE.snowball, (client, msg: unknown) => handleSnowball(this, client, msg));
       this.onLive(MESSAGE.residents, (client) => {
         const sim = this.sims.get(client.sessionId);
@@ -921,6 +926,16 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (sim) {
         await this.savePlayers([client.sessionId]);
         await sim.saveChain;
+        // 기다리는 동안 앞선 저장(축제·마을 의뢰 기여 등)이 실패해 다시 실을 것이 남았으면 한 번 더
+        // (안 그러면 가방에서 빠진 물건의 기여가 접속과 함께 사라짐)
+        if (
+          (sim.ecoDirty || sim.pendingContributions.length > 0) &&
+          !sim.dead &&
+          ctx.sessions.isActive(sim.accountId, client.sessionId)
+        ) {
+          void queueEconomySave(this, sim, []);
+          await sim.saveChain;
+        }
         ctx.sessions.release(sim.accountId, client.sessionId);
       }
       this.state.players.delete(client.sessionId);
@@ -992,7 +1007,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           // 06:00: 오늘 생일인 주민 (residents.ts)
           const bday = birthdayNotice(today);
           if (bday) notice(this, sim.client, bday, 'town');
-          const fest = harvestNotice(today, false);
+          const fest = harvestNotice(today, false) ?? starlightNotice(today, false);
           if (fest) notice(this, sim.client, fest, 'town');
           void sendBirthdayThanks(this, sim, id);
           // 계절 첫날: 이번 계절 작물·시든 작물 안내 (seasonChange.ts)

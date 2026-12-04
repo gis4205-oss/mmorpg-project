@@ -301,6 +301,8 @@ const DECOR_ITEMS: ItemDef[] = (
     ['snowman', '눈사람', 0, 146],
     // 가을 수확제 기념품 (harvest.ts, 편지로 받음). 팔 수 없음
     ['harvest_scarecrow', '호박 허수아비', 0, 147],
+    // 겨울 별빛 축제 기념품 (starlight.ts, 편지로 받음). 팔 수 없음
+    ['star_tree', '작은 별빛 트리', 0, 149],
   ] as const
 ).map(([id, name, sellPrice, frame, buy]: readonly [string, string, number, number, number?]) => ({
   id,

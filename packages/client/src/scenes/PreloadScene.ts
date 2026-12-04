@@ -35,6 +35,10 @@ export class PreloadScene extends Phaser.Scene {
     this.load.image('party_mat', 'assets/party_mat.png');
     this.load.image('party_bunting', 'assets/party_bunting.png');
     this.load.image('harvest_deco', 'assets/harvest_deco.png');
+    this.load.spritesheet('starlight_tree', 'assets/starlight_tree.png', {
+      frameWidth: 48,
+      frameHeight: 64,
+    });
     // 함께 채집: 큰 나무·큰 바위·큰 수정 (32×48)
     this.load.spritesheet('giants', 'assets/giants.png', { frameWidth: 32, frameHeight: 48 });
     this.load.spritesheet('critters', 'assets/critters.png', { frameWidth: 16, frameHeight: 16 });

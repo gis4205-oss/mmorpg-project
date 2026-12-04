@@ -591,3 +591,143 @@ export function buildHarvestDeco() {
   p.outline(0, 0, W, H, '#1b2430');
   return p;
 }
+
+/**
+ * 겨울 별빛 축제 별빛 트리 (starlight_tree.png 48×64 × 4칸, 마을 광장 분수 위 3×4칸).
+ * 칸 = 모인 단계 (shared starlightStage): 0 눈 덮인 빈 전나무, 1 솔방울, 2 + 동백꽃, 3 + 꼬마전구 줄·꼭대기 금빛 별.
+ * 별 가운데 (24, 5), 밤 반짝임 자리는 client festView TWINKLES와 맞춤
+ */
+export function buildStarlightTree() {
+  const W = 48;
+  const H = 64;
+  const sheet = new Pixels(W * 4, H);
+  const G = {
+    fir: '#2f6a46',
+    firDark: '#24533a',
+    firLight: '#3f8456',
+    trunk: C.trunk,
+    box: C.wood,
+    boxDark: C.woodDark,
+    boxLight: C.woodLight,
+    cone: '#8a5a2e',
+    coneLight: '#b8844a',
+    camellia: '#d9445a',
+    camelliaLight: '#f27a8a',
+    gold: '#f2c14e',
+    goldLight: '#fff2a8',
+    goldDark: '#c08a2a',
+    wire: '#5a4a3a',
+  };
+  /** 가운데 24, y에서 가지 반폭 (층마다 아래가 넓게 퍼짐) */
+  const TIERS = [
+    [7, 20, 1, 9],
+    [16, 33, 4, 14],
+    [27, 46, 7, 19],
+    [39, 55, 10, 22],
+  ];
+  const half = (y) => {
+    for (const [t, b, w0, w1] of [...TIERS].reverse())
+      if (y >= t && y <= b) return Math.round(w0 + ((w1 - w0) * (y - t)) / (b - t));
+    return -1;
+  };
+  for (let stage = 0; stage < 4; stage++) {
+    const p = new Pixels(W, H);
+    // 나무 상자 화분 + 눈 더미
+    p.rect(16, 56, 16, 7, G.box);
+    p.rect(16, 56, 16, 1, G.boxLight);
+    p.rect(16, 62, 16, 1, G.boxDark);
+    for (const x of [20, 27]) p.rect(x, 57, 1, 5, G.boxDark);
+    p.rect(22, 53, 4, 4, G.trunk);
+    // 층층이 전나무
+    for (let y = 7; y <= 55; y++) {
+      const w = half(y);
+      if (w < 0) continue;
+      p.rect(24 - w, y, w * 2 + 1, 1, G.fir);
+      // 오른쪽은 그늘, 왼쪽 가장자리 밝게
+      p.rect(24 + Math.ceil(w / 2), y, Math.floor(w / 2) + 1, 1, G.firDark);
+      p.set(24 - w + 1, y, G.firLight);
+    }
+    // 층 끝 들쭉날쭉 + 위에 쌓인 눈
+    for (const [t, b, , w1] of TIERS) {
+      // 가지 끝 들쭉날쭉 (아래층에 가려지지 않는 바깥쪽만)
+      for (let x = 24 - w1; x <= 24 + w1; x += 3)
+        if (half(b + 1) < Math.abs(x - 24)) p.set(x, b + 1, G.firDark);
+      for (let y = t; y <= t + 2; y++) {
+        const w = half(y);
+        p.rect(24 - w, y, w * 2 + 1, 1, C.snow);
+      }
+      const w = half(b - 3);
+      p.rect(24 - w, b - 3, 3, 1, C.snow);
+      p.rect(24 + w - 4, b - 2, 4, 1, C.snowShade);
+    }
+    p.rect(24, 5, 1, 2, G.firDark);
+    p.rect(14, 54, 20, 2, C.snow);
+    p.rect(15, 55, 18, 1, C.snowShade);
+    // 1: 솔방울
+    if (stage >= 1)
+      for (const [x, y] of [
+        [21, 22],
+        [28, 29],
+        [17, 37],
+        [30, 43],
+        [14, 50],
+        [24, 48],
+      ]) {
+        p.rect(x, y, 2, 3, G.cone);
+        p.set(x, y, G.coneLight);
+      }
+    // 2: 동백꽃 (빨간 꽃잎 + 노란 가운데)
+    if (stage >= 2)
+      for (const [x, y] of [
+        [26, 18],
+        [19, 30],
+        [27, 38],
+        [20, 44],
+        [33, 50],
+        [10, 46],
+      ]) {
+        p.rect(x - 1, y, 3, 1, G.camellia);
+        p.rect(x, y - 1, 1, 3, G.camellia);
+        p.set(x - 1, y - 1, G.camelliaLight);
+        p.set(x, y, C.yellow);
+      }
+    // 3: 꼬마전구 줄 + 금빛 별 (밤에는 festView가 같은 자리를 반짝임)
+    if (stage >= 3) {
+      for (const [x0, y0, x1, y1] of [
+        [16, 21, 31, 26],
+        [12, 32, 35, 39],
+        [9, 44, 38, 50],
+      ])
+        for (let i = 0; i <= 20; i++) {
+          const x = Math.round(x0 + ((x1 - x0) * i) / 20);
+          const y = Math.round(y0 + ((y1 - y0) * i) / 20 + Math.sin((i / 20) * Math.PI) * 2);
+          if (half(y) >= Math.abs(x - 24)) p.set(x, y, G.wire);
+        }
+      for (const [dx, dy, c] of [
+        [-4, 14, '#ff8a7a'],
+        [5, 19, C.yellow],
+        [-8, 27, '#9fdcff'],
+        [2, 31, '#ff8a7a'],
+        [9, 36, C.yellow],
+        [-11, 41, '#9fdcff'],
+        [-2, 45, C.yellow],
+        [11, 47, '#ff8a7a'],
+      ])
+        p.set(24 + dx, 5 + dy, c);
+      // 별: 다섯 갈래 대신 작게 읽히는 십자 + 대각 (가운데 24, 5)
+      p.rect(22, 3, 5, 5, G.gold);
+      p.rect(24, 0, 1, 11, G.gold);
+      p.rect(19, 5, 11, 1, G.gold);
+      p.set(24, 5, G.goldLight);
+      p.set(23, 4, G.goldLight);
+      p.set(25, 7, G.goldDark);
+      p.set(26, 6, G.goldDark);
+    } else {
+      // 아직 별이 없을 때: 꼭대기 눈 한 점
+      p.rect(23, 4, 3, 2, C.snow);
+    }
+    p.outline(0, 0, W, H, '#1b2430');
+    sheet.blit(p, stage * W, 0);
+  }
+  return sheet;
+}

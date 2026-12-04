@@ -18,6 +18,7 @@ import {
   buildPartyBunting,
   buildPartyMat,
   buildHarvestDeco,
+  buildStarlightTree,
 } from './lib/mapArt.mjs';
 import { buildGiants, drawRareIcons } from './lib/spawnArt.mjs';
 import { buildCritters } from './lib/critterArt.mjs';
@@ -2003,6 +2004,8 @@ writeFileSync(join(OUT, 'party_mat.png'), buildPartyMat().toPng());
 writeFileSync(join(OUT, 'party_bunting.png'), buildPartyBunting().toPng());
 // 가을 수확제 (마을 광장): 볏짚·바구니·호박
 writeFileSync(join(OUT, 'harvest_deco.png'), buildHarvestDeco().toPng());
+// 겨울 별빛 축제 (마을 광장 분수 위): 별빛 트리 4단계
+writeFileSync(join(OUT, 'starlight_tree.png'), buildStarlightTree().toPng());
 // 함께 채집: 큰 나무·바위·수정 (희귀 채집물 아이콘은 items.png 63~68)
 writeFileSync(join(OUT, 'giants.png'), buildGiants().toPng());
 writeFileSync(join(OUT, 'critters.png'), buildCritters().toPng());
@@ -2303,6 +2306,41 @@ const harvestScarecrowArt = (p) => {
 };
 decorAt(34, harvestScarecrowArt);
 itemIconAt(147, harvestScarecrowArt);
+// 작은 별빛 트리 (decor.png 35, 아이콘 items.png 149): 겨울 별빛 축제 기념품 — 화분에 심은 작은 전나무 + 금빛 별
+const starTreeArt = (p) => {
+  p.rect(5, 13, 6, 3, C.wood);
+  p.rect(5, 13, 6, 1, C.woodLight);
+  p.rect(7, 11, 2, 2, C.trunk);
+  for (const [y, w] of [
+    [3, 1],
+    [4, 2],
+    [5, 2],
+    [6, 3],
+    [7, 3],
+    [8, 4],
+    [9, 5],
+    [10, 6],
+    [11, 6],
+  ]) {
+    p.rect(8 - w, y, w * 2, 1, '#2f6a46');
+    p.rect(8, y, w, 1, '#24533a');
+  }
+  p.rect(5, 6, 3, 1, C.snow);
+  p.rect(4, 9, 3, 1, C.snow);
+  for (const [x, y, c] of [
+    [6, 7, '#d9445a'],
+    [9, 8, C.yellow],
+    [5, 10, '#9fdcff'],
+    [10, 10, '#d9445a'],
+  ])
+    p.set(x, y, c);
+  // 금빛 별
+  p.rect(7, 0, 2, 4, '#f2c14e');
+  p.rect(6, 1, 4, 2, '#f2c14e');
+  p.set(7, 1, '#fff2a8');
+};
+decorAt(35, starTreeArt);
+itemIconAt(149, starTreeArt);
 
 writeFileSync(join(OUT, 'decor.png'), decor.toPng());
 // 집 안 가구 (여러 칸): 48 × 48 칸에 아래 가운데 맞춰 그림. 순서 = shared FURNITURE

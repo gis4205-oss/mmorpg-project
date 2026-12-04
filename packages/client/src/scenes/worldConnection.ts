@@ -181,6 +181,7 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
   });
   room.onMessage(MESSAGE.mailbox, (m: MailboxMessage) => scene.onMailbox(m.unread));
   room.onMessage(MESSAGE.harvest, (m: HarvestMessage) => scene.harvestView?.set(m));
+  room.onMessage(MESSAGE.starlight, (m: HarvestMessage) => scene.starlightView?.set(m));
   // 입장 직후 서버가 보낸 수는 핸들러를 등록하기 전이면 놓침 → 다시 요청
   room.send(MESSAGE.mailbox);
   const onWorld = () => {
@@ -196,8 +197,9 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
     scene.winterView?.show(state.weather === 'snow');
     // 오늘 생일인 주민이 있으면 광장 생일 잔치 (residents.ts)
     scene.party?.show(birthdaysOn(state.day).length > 0);
-    // 가을 수확제: 날짜가 바뀌면 다시 물어봄 (시작·끝)
+    // 계절 축제: 날짜가 바뀌면 다시 물어봄 (시작·끝)
     if (scene.harvestView) room.send(MESSAGE.harvest);
+    if (scene.starlightView) room.send(MESSAGE.starlight);
     // 눈 오는 날 섬에 오면 하루 한 번: 눈덩이 뭉치는 법 (눈사람 재료)
     if (
       state.weather === 'snow' &&
