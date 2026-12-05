@@ -89,6 +89,7 @@ import { CraftPanel } from '../ui/craft.ts';
 import { ChestPanel } from '../ui/chest.ts';
 import { DecorView } from '../world/decorView.ts';
 import { drawDressing, mapLights } from '../world/mapDressing.ts';
+import { UNPAINTED_MAPS, drawGroundPaint } from '../world/groundPaint.ts';
 import { WardrobePanel } from '../ui/wardrobe.ts';
 import { CollectionPanel } from '../ui/collection.ts';
 import { BakedLayer } from '../world/bakedLayer.ts';
@@ -407,8 +408,19 @@ export class WorldScene extends Phaser.Scene {
       if (!layerNames.includes(name)) throw new Error(`${data.map} 맵에 ${name} 레이어가 없음`);
     }
     const groundLayer = map.createLayer('ground', tiles)?.setDepth(-3);
+    // 바깥 맵은 풀밭·길·물을 픽셀마다 칠한 그림 한 장으로 (바닥 바로 위 — world/groundPaint.ts)
+    const painted = !UNPAINTED_MAPS.includes(data.map);
+    if (painted)
+      drawGroundPaint(this, this.mapData, TILE_SIZE, (paint) => {
+        // 땅의 눈도 칠한 경계를 따름
+        this.winterView?.usePaintedGround(paint.kinds);
+        // 바닥 칸을 빈틈없이 칠했으면 아래 바닥 그림은 보이지 않으니 굽지 않음 (휴대폰 메모리)
+        if (!paint.covers) return;
+        const i = this.bakedLayers.findIndex((b) => b.layer === groundLayer);
+        if (i >= 0) this.bakedLayers.splice(i, 1)[0]!.destroy();
+      });
     // 풀 가장자리·물가·그림자·물 반짝임 (바닥 위, 장식 아래)
-    const sparkles = drawDressing(this, this.mapData, TILE_SIZE);
+    const sparkles = drawDressing(this, this.mapData, TILE_SIZE, painted);
     // 눈 오는 날: 지붕·나무·땅의 눈과 얼어붙은 연못 (집 안·동굴은 없음)
     this.winterView =
       data.map === 'house' || data.map === 'cave'

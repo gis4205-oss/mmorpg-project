@@ -69,6 +69,22 @@ export const C = {
 };
 
 /**
+ * 땅 칠하기 (client src/world/groundPaint.ts — 바닥을 칸 그림 대신 픽셀마다 칠함, ART_STYLE 6장).
+ * 땅은 넓어서 3단계로는 무늬가 밋밋해 5단계: 가운데 셋은 C와 같은 색, 양끝에 한 단계씩 (어두운 → 밝은).
+ * groundPaint.ts의 GROUND_RGB와 같아야 함 (test/groundPaint.test.ts가 확인)
+ */
+export const GROUND = {
+  grass: ['#4f8346', C.grassDark, C.grass, C.grassLight, '#acd690'],
+  path: ['#b08d5f', C.pathDark, C.path, C.pathLight, '#f1e0bf'],
+  stone: ['#8c8373', C.stoneDark, C.stone, C.stoneLight, '#efeae0'],
+  sand: ['#c9b07a', C.sandDark, C.sand, '#f6e9c2'],
+  /** 깊은 물 → 얕은 물 → 물거품 */
+  water: ['#336f9c', '#3f85b3', C.waterDark, C.water, C.waterLight, '#c6ecf5', '#eef9fc'],
+  /** 풀밭 꽃: 흰·노랑(꽃술)·분홍·연보라·빨강 */
+  flower: [C.white, C.yellow, C.pink, '#b9a6e8', C.red],
+};
+
+/**
  * 게임 화면 위 HTML(UI) 색. src/ui/theme.css의 CSS 변수와 같아야 함 (test/theme.test.ts가 확인)
  * 종이 창(paper) + 잉크 테두리(ink)가 기본, 강조는 accent
  */

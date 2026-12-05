@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { MAP_DATA, type TiledMap } from '@mmo/shared';
 import { EDGE, TILE } from '../src/world/mapDressing.ts';
 import { SNOW_PX, snowAmount, snowCover, snowGroundPixels } from '../src/world/winterView.ts';
+import { KIND } from '../src/world/groundPaint.ts';
 
 /** g 풀, p 길, z 광장, w 물, s 모래, o 밭흙 / 장식: R 지붕, E 처마, T 나무 꼭대기, W 벽 */
 function tinyMap(ground: string[], decor: string[] = []): TiledMap {
@@ -127,5 +128,26 @@ describe('눈 덮개', () => {
       if (path) expect(pathSnow / path, id).toBeLessThan(0.1);
       expect(snowGroundPixels(map, 16)).toEqual(px);
     }
+  });
+
+  it('땅 칠하기 픽셀이 있으면 칸 대신 그것을 따름 (칠한 길에는 눈송이만, 물에는 없음)', () => {
+    const map = tinyMap(['gg', 'gg']);
+    const W = 32;
+    const kinds = new Uint8Array(W * W);
+    // 왼쪽 절반은 길, 오른쪽 절반은 물로 칠했다고 침
+    for (let i = 0; i < W * W; i++) kinds[i] = i % W < 16 ? KIND.path : KIND.water;
+    const px = snowGroundPixels(map, 16, kinds);
+    let left = 0;
+    let right = 0;
+    for (let i = 0; i < W * W; i++)
+      if (px[i]) {
+        if (i % W < 16) left++;
+        else right++;
+      }
+    expect(right).toBe(0);
+    expect(left / (16 * W)).toBeLessThan(0.1);
+    // 풀로 칠한 픽셀은 칸 규칙(풀밭)과 똑같음
+    const grass = new Uint8Array(W * W).fill(KIND.grass);
+    expect(snowGroundPixels(map, 16, grass)).toEqual(snowGroundPixels(map, 16));
   });
 });

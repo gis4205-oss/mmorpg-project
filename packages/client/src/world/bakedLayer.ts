@@ -8,7 +8,7 @@ export class BakedLayer {
 
   constructor(
     private scene: Phaser.Scene,
-    private layer: Phaser.Tilemaps.TilemapLayer,
+    readonly layer: Phaser.Tilemaps.TilemapLayer,
   ) {
     this.rt = scene.add
       .renderTexture(0, 0, Math.ceil(layer.width), Math.ceil(layer.height))
