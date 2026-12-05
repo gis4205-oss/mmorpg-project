@@ -220,10 +220,27 @@ describe('함께 채집', () => {
     await hit(a, id, 0);
     expect(last(a)).toContain('♥ 1/10');
     expect(countItem(a.slots, 'wild_berry')).toBe(2);
-    // 같은 날 또 → 배불러요
+    // 같은 날 또 → 막힘
     await hit(a, id, 0);
-    expect(last(a)).toContain('오늘 배불러요');
+    expect(last(a)).toContain('다람쥐끼리 하트를 같이 써서 하루 한 번');
     expect(countItem(a.slots, 'wild_berry')).toBe(2);
+    // 다른 다람쥐에게 처음 줘도 → 하트를 같이 써서 막힘 (먹이 그대로)
+    const state = (t.colyseus.getRoomById(a.room.roomId) as unknown as { state: MapState }).state;
+    const first = state.spawns.get(id)!;
+    let other = '';
+    state.spawns.forEach((sp, sid) => {
+      if (!other && sid !== id && sp.kind === 'critter' && sp.item === 'squirrel') other = sid;
+    });
+    expect(other).not.toBe('');
+    const second = state.spawns.get(other)!;
+    second.x = first.x;
+    second.y = first.y;
+    first.x += 4;
+    await hit(a, other, 0);
+    expect(last(a)).toContain('오늘은 벌써 다람쥐 한 마리에게 먹이를 줬어요');
+    expect(countItem(a.slots, 'wild_berry')).toBe(2);
+    second.x += 4;
+    first.x -= 4;
     // 어제 먹이를 준 하트 2 → 오늘 3이 되면서 선물 (솔방울 5)
     sim.eco.critters!.squirrel = { hearts: 2, fedDay: -5 };
     await hit(a, id, 0);

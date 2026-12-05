@@ -43,6 +43,7 @@ import {
   requestDay,
   FEED_XP,
   critterById,
+  fedTodayText,
   feed,
   pendingChat,
   residentLineFor,
@@ -350,8 +351,7 @@ export function feedCritter(room: RoomCore, sim: Sim, slot: number, id: string, 
   const held = sim.eco.inventory[slot];
   const r = feed(def, bonds[def.id], held?.itemId ?? '', room.worldClock.today(), room.ctx.rand);
   if (!r.ok) {
-    if (r.reason === 'fed_today')
-      return notice(room, sim.client, `${def.name}는 오늘 배불러요. 내일 또 와요.`, 'info');
+    if (r.reason === 'fed_today') return notice(room, sim.client, fedTodayText(def), 'info');
     const what = held ? itemById(held.itemId)?.name : null;
     return notice(
       room,

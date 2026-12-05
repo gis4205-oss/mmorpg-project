@@ -6,6 +6,7 @@ import {
   cleanBonds,
   critterById,
   feed,
+  fedTodayText,
   heartsText,
   itemById,
   mapInfo,
@@ -91,5 +92,12 @@ describe('친해지기', () => {
       cleanBonds({ squirrel: { hearts: 99, fedDay: 3 }, nope: { hearts: 1 }, frog: 'x' }),
     ).toEqual({ squirrel: { hearts: MAX_HEARTS, fedDay: 3 } });
     expect(heartsText(3)).toBe('♥♥♥♡♡♡♡♡♡♡');
+  });
+
+  it('오늘 이미 먹은 동물 안내: 두 마리 사는 동물은 하트를 같이 쓴다고', () => {
+    expect(fedTodayText(squirrel)).toBe(
+      '오늘은 벌써 다람쥐 한 마리에게 먹이를 줬어요 (다람쥐끼리 하트를 같이 써서 하루 한 번). 내일 또 와요.',
+    );
+    expect(fedTodayText(critterById('bat')!)).toBe('박쥐는 오늘 배불러요. 내일 또 와요.');
   });
 });

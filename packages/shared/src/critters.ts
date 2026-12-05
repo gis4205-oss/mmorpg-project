@@ -1,6 +1,7 @@
 // 친해지기 (docs/GAME_DATA.md 16장): 맵마다 작은 동물이 돌아다님. 좋아하는 먹이를 주면 하트가 오름
 // (동물마다 하루 한 번). 하트 3·6·10에 선물, 10(단짝)부터는 먹이를 줄 때 가끔 선물. 동물을 해치지 않음
 import type { MapId } from './constants.ts';
+import { josa } from './josa.ts';
 
 export interface CritterGift {
   itemId: string;
@@ -213,6 +214,16 @@ export function feed(
     gained: true,
     gift: at >= 0 ? def.gifts[at]! : null,
   };
+}
+
+/**
+ * 오늘 이미 먹이를 받은 동물에게 또 줄 때 안내. 하트는 동물 종류마다 하나라서
+ * 두 마리 사는 동물은 다른 마리에게 처음 주는 것이어도 막힘 → 같이 쓴다는 것을 알려 줌
+ */
+export function fedTodayText(def: CritterDef): string {
+  if (def.count > 1)
+    return `오늘은 벌써 ${def.name} 한 마리에게 먹이를 줬어요 (${def.name}끼리 하트를 같이 써서 하루 한 번). 내일 또 와요.`;
+  return `${def.name}${josa(def.name, '은')} 오늘 배불러요. 내일 또 와요.`;
 }
 
 /** 하트 표시 "♥♥♥♡♡…" */
