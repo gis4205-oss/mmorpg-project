@@ -1,0 +1,117 @@
+/* 맵 이름 띠 (ui/mapBanner.ts): 종이 리본, 양끝에 계절 색 매듭. 누를 수 없음 (아래 게임을 가리지 않게) */
+.map-banner {
+  position: fixed;
+  left: 50%;
+  top: calc(18% + var(--sa-t));
+  transform: translateX(-50%);
+  z-index: 5;
+  pointer-events: none;
+  min-width: 180px;
+  padding: 8px 34px 7px;
+  text-align: center;
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  box-shadow: var(--bevel), var(--drop);
+  --knot: var(--good);
+  animation: map-banner-in 2.6s ease-out forwards;
+}
+
+/* 리본 매듭 (양끝의 계절 색 네모 + 잉크 선) */
+.map-banner::before,
+.map-banner::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  background: var(--knot);
+  border: 2px solid var(--ink);
+  box-shadow: inset 2px 2px 0 #fff6;
+}
+
+.map-banner::before {
+  left: 8px;
+}
+
+.map-banner::after {
+  right: 8px;
+}
+
+.map-banner.season-spring {
+  --knot: #f4b6c8;
+}
+.map-banner.season-summer {
+  --knot: var(--good);
+}
+.map-banner.season-autumn {
+  --knot: #e69c44;
+}
+.map-banner.season-winter {
+  --knot: #a8d4f0;
+}
+
+.map-banner-title {
+  font-family: var(--pixel-font);
+  font-size: 24px;
+  font-weight: bold;
+  line-height: 1.2;
+  letter-spacing: 1px;
+}
+
+.map-banner-sub {
+  font-family: var(--pixel-font);
+  font-size: 15px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+@keyframes map-banner-in {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -10px);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -6px);
+  }
+}
+
+/* 움직임 줄이기: 제자리에서 나타났다 사라짐 */
+body.reduce-motion .map-banner {
+  animation-name: map-banner-fade;
+}
+
+@keyframes map-banner-fade {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  10%,
+  85% {
+    opacity: 1;
+  }
+}
+
+/* 휴대폰 가로처럼 낮은 화면: 조금 작게, 위쪽 단추 줄(채팅·의견 단추)을 가리지 않게 화면 가운데보다 조금 위 */
+@media (max-height: 420px) {
+  .map-banner {
+    top: calc(30% + var(--sa-t));
+    padding: 5px 30px 4px;
+  }
+  .map-banner-title {
+    font-size: 15px;
+  }
+  .map-banner-sub {
+    font-size: 12px;
+  }
+}

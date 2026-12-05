@@ -529,3 +529,71 @@ body.reduce-motion .inv-slot.gain {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* 골드가 바뀌면 (inventory.ts flashGold): 골드 글자가 톡 튀고 바뀐 양이 위로 떠올랐다 사라짐 */
+.inv-gold.bump {
+  display: inline-block;
+  animation: inv-gold-bump 0.35s ease-out;
+}
+
+@keyframes inv-gold-bump {
+  40% {
+    transform: translateY(-3px) scale(1.12);
+  }
+}
+
+.inv-gold-delta {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  font-family: var(--pixel-font);
+  font-size: 15px;
+  /* 굵은 도트 글씨는 G와 6이 비슷해 보여서 금화 숫자는 보통 굵기 (ART_STYLE 3장) */
+  font-weight: 400;
+  white-space: nowrap;
+  text-shadow:
+    1px 1px 0 #000,
+    -1px 0 0 #000;
+  animation: inv-gold-rise 1.2s ease-out forwards;
+}
+
+.inv-gold-delta.up {
+  color: var(--gold);
+}
+
+.inv-gold-delta.down {
+  color: #ffb4a8;
+}
+
+@keyframes inv-gold-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+
+body.reduce-motion .inv-gold.bump {
+  animation: none;
+}
+
+body.reduce-motion .inv-gold-delta {
+  animation-name: inv-gold-fade;
+}
+
+@keyframes inv-gold-fade {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  15%,
+  70% {
+    opacity: 1;
+  }
+}
