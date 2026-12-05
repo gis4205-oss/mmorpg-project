@@ -241,6 +241,25 @@ export function friendAddOk(accountId: string, now = Date.now()): boolean {
 }
 
 /**
+ * 채팅 도배 방지는 계정마다 하나 (맵을 옮겨 새 룸에 들어가도 이어짐 — 옮길 때마다 새로 만들면
+ * 포털을 오가며 제한을 풀 수 있음). 오래 안 쓴 것은 정리
+ */
+const chatLimiters = new Map<string, { lim: ChatLimiter; at: number }>();
+const CHAT_LIMITER_IDLE_MS = 60_000;
+export function chatLimiterFor(accountId: string, now = Date.now()): ChatLimiter {
+  let e = chatLimiters.get(accountId);
+  if (!e) {
+    e = { lim: new ChatLimiter(), at: now };
+    chatLimiters.set(accountId, e);
+  }
+  e.at = now;
+  if (chatLimiters.size > 2000)
+    for (const [id, v] of chatLimiters)
+      if (now - Math.max(v.at, v.lim.lastSent) > CHAT_LIMITER_IDLE_MS) chatLimiters.delete(id);
+  return e.lim;
+}
+
+/**
  * 맵을 떠나는 자리에서 갈 수 있는 곳: 가까운 포털의 목적지 (+ 섬 비행장 옆이면 마을).
  * 다음 룸은 이 목록에 있을 때만 "포털을 타고 왔다(from)"는 말을 믿고 포털 도착 칸에 세움
  */

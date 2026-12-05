@@ -17,7 +17,6 @@ import {
   type CollisionGrid,
   type DecorKind,
   type DecorRecord,
-  ChatLimiter,
   GATHER_ENERGY,
   EMOTE_COOLDOWN_MS,
   ENERGY_MAX,
@@ -151,6 +150,7 @@ import {
   startPosition,
   exitTargets,
   friendAddOk,
+  chatLimiterFor,
 } from './roomTypes.ts';
 import { adminApply, handleFeedback, handleGm, handleSleep } from './features/admin.ts';
 import { grantTickets, handleBagQuest, handleBagTicket } from './features/bag.ts';
@@ -857,11 +857,23 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const moved = ctx.admin.takePendingMove(claims.sub, mapId, this.owner);
       // 어디서 왔는지: 마을·숲 같은 함께 쓰는 맵은 방금 떠난 맵의 이 맵 포털(·섬 비행장) 옆이었을 때만 믿음
       // (아무 맵이나 골라 순간 이동하지 못하게). 섬·집은 onAuth가 갈 수 있는지 이미 봤고 도착은 섬 문
-      // (친구 창·초대장 비행은 어디서 떠나든 from 'town' → 비행장 도착)
+      // (친구 창·초대장 비행은 어디서 떠나든 from 'town' → 비행장 도착). 섬·집도 'town'이 아닌 from(집 문 등)은
+      // 방금 그 맵의 이 맵 포털 옆에서 떠났을 때만 믿고, 아니면 비행장 도착 (울타리 안 집 문 앞에 바로 내리지 않게)
       const asked = isMapId(options.from) ? options.from : undefined;
       const shared = !isOwnedMap(mapId) && !isPrivateMap(mapId);
-      const from =
-        asked && (!shared || ctx.sessions.cameFrom(claims.sub, asked, mapId)) ? asked : undefined;
+      const portalOk =
+        !!asked &&
+        ctx.sessions.cameFrom(claims.sub, asked, mapId, Date.now(), this.owner ?? undefined);
+      const from: MapId | undefined = shared
+        ? portalOk
+          ? asked
+          : undefined
+        : asked && (asked === 'town' || portalOk)
+          ? asked
+          : // 남의 섬·집: from이 없거나 못 믿으면 비행장 (저장된 위치는 다른 섬에서 적은 것일 수 있음)
+            asked || (this.owner != null && this.owner !== claims.sub)
+            ? 'town'
+            : undefined;
       // 포털로 오지 않았으면: 마지막에 있던 맵(다시 접속)·마을(어디서든 돌아갈 곳)·운영자 이동만
       if (shared && !from && !moved && fresh.currentMap !== mapId && mapId !== 'town') {
         ctx.sessions.release(claims.sub, client.sessionId);
@@ -910,7 +922,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         seenReqs: new Set(),
         freshLogin: !from,
         name: fresh.name,
-        chat: new ChatLimiter(),
+        chat: chatLimiterFor(claims.sub),
         lastEmoteAt: 0,
         mutedUntil: account?.mutedUntil?.getTime() ?? 0,
         hits: new Map(),
@@ -1038,6 +1050,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       }
       ctx.sessions.noteExit(sim.accountId, {
         map: mapId,
+        ...(this.owner != null ? { owner: this.owner } : {}),
         near: [
           ...new Set([
             ...exitTargets(this.info, p, airport),
