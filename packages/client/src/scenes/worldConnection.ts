@@ -31,6 +31,7 @@ import {
   type HouseStyleMessage,
   type WardrobeMessage,
   type CollectionMessage,
+  type StargazeMessage,
   type CrittersMessage,
   type RequestsMessage,
   type ResidentsMessage,
@@ -416,6 +417,7 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
   });
   room.send(MESSAGE.gathered);
   on(MESSAGE.collection, (m: CollectionMessage) => scene.collection.set(m));
+  on(MESSAGE.stargaze, (m: StargazeMessage) => scene.stargazeUi.show(m));
   // 운영자 이벤트: HUD에 남은 시간 (맵을 옮겨도 registry에 남음)
   on(MESSAGE.event, (m: EventMessage) => scene.registry.set('event', m));
   room.send(MESSAGE.event);

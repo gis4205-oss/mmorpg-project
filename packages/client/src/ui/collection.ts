@@ -28,7 +28,10 @@ import {
   sizeLabel,
   type CollectionMessage,
   type CollectionTab,
+  CONSTELLATIONS,
+  STAR_REWARD,
 } from '@mmo/shared';
+import { drawSky } from './stargaze.ts';
 import { itemIcon } from './inventory.ts';
 import { tabBar } from './tabs.ts';
 import { isTouchDevice, keyHint } from './touch.ts';
@@ -36,7 +39,7 @@ import { outfitPreview } from './wardrobe.ts';
 import './collection.css';
 import { registerPanel } from './panelStack.ts';
 
-type Tab = 'all' | CollectionTab | 'critters' | 'residents';
+type Tab = 'all' | CollectionTab | 'critters' | 'residents' | 'stars';
 
 export class CollectionPanel {
   private root: HTMLElement;
@@ -137,6 +140,7 @@ export class CollectionPanel {
           ...COLLECTION_TABS,
           { id: 'critters' as Tab, label: '동물 친구' },
           { id: 'residents' as Tab, label: '주민' },
+          { id: 'stars' as Tab, label: '별자리' },
         ],
         this.tab,
         (id) => {
@@ -147,6 +151,7 @@ export class CollectionPanel {
     );
     if (this.tab === 'critters') return this.renderCritters();
     if (this.tab === 'residents') return this.renderResidents();
+    if (this.tab === 'stars') return this.renderStars();
 
     const list = COLLECTIBLES.filter((i) => this.tab === 'all' || collectionTab(i) === this.tab);
     const inTab = list.filter((i) => i.id in found).length;
@@ -225,6 +230,40 @@ export class CollectionPanel {
   }
 
   /** 주민: 친밀도 하트(5), 다음 하트까지, 오늘 말을 걸었는지, 다음 선물 */
+  /** 별자리 (stars.ts): 본 것은 밤하늘 그림·이야기·처음 본 날, 못 본 것은 흐린 하늘 */
+  private renderStars() {
+    const r = this.root;
+    const seen = this.state?.stars ?? {};
+    const n = Object.keys(seen).length;
+    r.append(
+      el(
+        'div',
+        'collection-next',
+        `겨울 맑은 밤(20시~6시) 등대언덕 등대 옆에서 ${isTouchDevice() ? '사용 버튼' : 'Space'}으로 별을 봐요. 별자리는 밤마다 바뀌어요. ${n}/${CONSTELLATIONS.length}${n >= CONSTELLATIONS.length ? ' — 다 봤어요!' : ` · 다 보면 ${itemById(STAR_REWARD)?.name ?? ''}`}`,
+      ),
+    );
+    const grid = el('div', 'star-grid');
+    for (const con of CONSTELLATIONS) {
+      const at = seen[con.id];
+      const card = el('div', 'star-card');
+      const canvas = document.createElement('canvas');
+      canvas.className = 'stargaze-sky';
+      drawSky(canvas, at !== undefined ? con : undefined, con.id);
+      card.append(canvas, el('div', 'collection-name', at !== undefined ? con.name : '???'));
+      card.append(
+        el(
+          'div',
+          'collection-meta',
+          at !== undefined
+            ? `${con.story} (${new Date(at).toLocaleDateString('ko-KR')})`
+            : '아직 못 본 별자리',
+        ),
+      );
+      grid.append(card);
+    }
+    r.append(grid);
+  }
+
   private renderResidents() {
     const r = this.root;
     const m = this.residents;

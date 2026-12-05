@@ -2501,6 +2501,40 @@ const birdhouseArt = (p) => {
 decorAt(41, birdhouseArt);
 itemIconAt(156, birdhouseArt);
 
+// 작은 망원경 (shared stars.ts STAR_REWARD, 별자리 여섯 개를 다 보면): decor.png 42, 아이콘 items.png 157
+// 나무 세 발 받침 위에 오른쪽 위를 향한 놋쇠 통, 끝에 푸른 렌즈
+const telescopeArt = (p) => {
+  // 세 발
+  for (let i = 0; i < 6; i++) {
+    p.set(7 - Math.floor(i / 2), 10 + i, WOOD_D);
+    p.set(8 + Math.floor(i / 2), 10 + i, WOOD_D);
+  }
+  p.rect(7, 10, 2, 6, WOOD);
+  p.rect(6, 9, 4, 2, WOOD_D);
+  // 통 (왼쪽 아래 → 오른쪽 위로 비스듬히)
+  for (let i = 0; i < 8; i++) {
+    const x = 3 + i;
+    const y = 9 - i;
+    p.rect(x, y, 2, 2, i < 3 ? '#a8742a' : '#d8a040');
+    p.set(x, y, '#f2c870');
+  }
+  // 띠 둘
+  p.set(6, 6, '#7a4a18');
+  p.set(9, 3, '#7a4a18');
+  // 앞 렌즈 (오른쪽 위)
+  p.rect(11, 1, 3, 2, '#d8a040');
+  p.set(13, 0, '#8fd0e8');
+  p.set(14, 1, '#8fd0e8');
+  // 눈 대는 쪽
+  p.rect(2, 9, 2, 2, '#5a3a18');
+  // 반짝이는 작은 별
+  p.set(2, 2, '#fff2a8');
+  p.set(1, 3, '#f2c870');
+  p.set(3, 3, '#f2c870');
+};
+decorAt(42, telescopeArt);
+itemIconAt(157, telescopeArt);
+
 // 새해 떡국 (items.png 150, shared newYear.ts): 남색 사기 그릇에 뽀얀 국물, 흰 떡·노란 지단·파·김
 itemIconAt(150, (p) => {
   p.rect(2, 8, 12, 5, '#3e5a8c');

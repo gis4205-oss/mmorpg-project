@@ -265,6 +265,8 @@ export const MESSAGE = {
   blossom: 'blossom',
   /** 양방향: 여름 바닷가 축제 모래성 (springSummerFest.ts — 수확제와 같은 모양) */
   seaside: 'seaside',
+  /** 양방향: C→S 별 보기 (내용 없음, 겨울 맑은 밤 등대언덕 등대 옆), S→C 오늘 밤의 별자리 (StargazeMessage) — stars.ts */
+  stargaze: 'stargaze',
   /** 양방향: C→S 들고 있는 눈덩이 던지기 (SnowThrowMessage), S→C 근처 모두에게 날아간 눈덩이 (SnowThrownMessage) — snowball.ts */
   snowball: 'snowball',
 } as const;
@@ -598,6 +600,16 @@ export interface CollectionMessage {
   added?: string[];
   /** 물고기 id → 가장 큰 기록 (cm) */
   sizes?: Record<string, number>;
+  /** 별자리 id → 처음 본 시각 (ms) */
+  stars?: Record<string, number>;
+}
+
+/** 별 보기 결과 (S→C, MESSAGE.stargaze — C→S는 내용 없음): 오늘 밤의 별자리, 처음 봤는지 */
+export interface StargazeMessage {
+  id: string;
+  isNew: boolean;
+  /** 본 별자리 수 */
+  count: number;
 }
 
 /** 점검 예정 (없으면 at null). 화면 위에 카운트다운 */

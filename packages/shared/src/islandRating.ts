@@ -30,6 +30,8 @@ export const DECOR_POINTS: Partial<Record<DecorKind, number>> = {
   stone_lantern: 7,
   sunflower_pot: 7,
   birdhouse: 7,
+  // 별자리 보기 보상
+  telescope: 6,
 };
 export const DECOR_POINT_DEFAULT = 3;
 /** 점수가 있는 꾸미기 종류마다 덤 */

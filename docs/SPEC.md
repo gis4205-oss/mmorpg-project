@@ -523,11 +523,12 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 | C↔S  | `starlight`     | C→S 겨울 별빛 축제 상태 요청(내용 없음) 또는 트리에 걸기 (HarvestOfferMessage), S→C HarvestMessage (starlight.ts — 수확제와 같은 모양) |
 | C↔S  | `blossom`       | 봄 꽃 축제 꽃수레 (springSummerFest.ts — 수확제와 같은 모양)                                                                           |
 | C↔S  | `seaside`       | 여름 바닷가 축제 모래성 (springSummerFest.ts — 수확제와 같은 모양)                                                                     |
+| C↔S  | `stargaze`      | C→S 별 보기 (내용 없음, 겨울 맑은 밤 등대언덕 등대 옆), S→C 오늘 밤의 별자리 (StargazeMessage) — stars.ts                              |
 | C↔S  | `snowball`      | C→S 들고 있는 눈덩이 던지기 (SnowThrowMessage), S→C 근처 모두에게 날아간 눈덩이 (SnowThrownMessage) — snowball.ts                      |
 
 <!-- 메시지 표 끝 -->
 
-프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 85, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
+프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 86, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
 
 ---
 

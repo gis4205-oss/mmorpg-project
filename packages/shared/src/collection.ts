@@ -2,6 +2,7 @@
 // 모은 수가 정해진 수에 닿으면 골드 보상 (서버가 한 번씩만 줌)
 import { ITEMS, type ItemDef, type ItemKind } from './items.ts';
 import { fishById } from './fishing.ts';
+import { CONSTELLATIONS, constellationById } from './stars.ts';
 
 export type CollectionTab = 'fish' | 'forage' | 'crop' | 'food';
 
@@ -52,6 +53,10 @@ export interface Collection {
   filled: boolean;
   /** 물고기 id → 가장 큰 기록 (cm, fishing.ts fishSize) */
   sizes?: Record<string, number>;
+  /** 별자리 id → 처음 본 시각 (ms, stars.ts) */
+  stars?: Record<string, number>;
+  /** 별자리를 다 보고 망원경을 받았는지 */
+  starsRewarded?: boolean;
 }
 
 export const emptyCollection = (): Collection => ({ found: {}, rewarded: 0, filled: false });
@@ -72,8 +77,28 @@ export function cleanCollection(raw: unknown): Collection {
     for (const [id, cm] of Object.entries(sizes as Record<string, unknown>))
       if (fishById(id) && typeof cm === 'number' && cm > 0 && cm < 1000)
         (out.sizes ??= {})[id] = cm;
+  const stars = (raw as { stars?: unknown }).stars;
+  if (stars && typeof stars === 'object')
+    for (const [id, at] of Object.entries(stars as Record<string, unknown>))
+      if (constellationById(id) && typeof at === 'number' && Number.isFinite(at))
+        (out.stars ??= {})[id] = at;
+  if ((raw as { starsRewarded?: unknown }).starsRewarded === true) out.starsRewarded = true;
   return out;
 }
+
+/** 별자리를 처음 보면 기록하고 true (c를 바꿈) */
+export function recordStar(c: Collection, id: string, now: number): boolean {
+  if (!constellationById(id) || c.stars?.[id] !== undefined) return false;
+  (c.stars ??= {})[id] = now;
+  return true;
+}
+
+/** 본 별자리 수 */
+export const starCount = (c: Pick<Collection, 'stars'>) => Object.keys(c.stars ?? {}).length;
+
+/** 별자리를 다 봤고 아직 망원경을 안 받았는지 */
+export const starRewardDue = (c: Collection) =>
+  !c.starsRewarded && starCount(c) >= CONSTELLATIONS.length;
 
 /** 물고기 크기 기록: 가장 큰 것보다 크면 바꾸고 true (처음 잡은 것도 true, c를 바꿈) */
 export function recordSize(c: Collection, fishId: string, cm: number): boolean {

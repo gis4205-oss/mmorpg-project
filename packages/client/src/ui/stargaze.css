@@ -1,0 +1,53 @@
+/* 별 보기 창·도감 별자리 (trade-panel 모양을 같이 씀) */
+.stargaze-panel {
+  width: min(400px, calc(100% - 32px));
+}
+
+.stargaze-panel .trade-head span {
+  margin-left: auto;
+}
+
+/* 128×96 그림을 픽셀이 보이게 늘림 */
+.stargaze-sky {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  aspect-ratio: 4 / 3;
+  image-rendering: pixelated;
+  border: 2px solid var(--ink);
+}
+
+.stargaze-story {
+  font-size: 14px;
+  margin: 8px 0 4px;
+}
+
+.stargaze-tip {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0;
+}
+
+/* 도감 "별자리" 탭 */
+.star-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 6px;
+}
+
+.star-card {
+  /* 그림(128px)이 칸보다 넓어 옆 칸을 밀지 않게 */
+  min-width: 0;
+  border: 2px solid var(--ink);
+  background: var(--paper-lo);
+  padding: 4px;
+}
+
+.star-card .stargaze-sky {
+  border-width: 1px;
+}
+
+.star-card .collection-name {
+  margin-top: 4px;
+}

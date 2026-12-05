@@ -91,6 +91,8 @@ import { DecorView } from '../world/decorView.ts';
 import { drawDressing, mapLights } from '../world/mapDressing.ts';
 import { WardrobePanel } from '../ui/wardrobe.ts';
 import { CollectionPanel } from '../ui/collection.ts';
+import type { StargazeUI } from '../ui/stargaze.ts';
+import type { StargazeView } from '../world/stargazeView.ts';
 import { helpPanel } from '../ui/help.ts';
 import { gameZoom } from '../world/zoom.ts';
 import { FestivalDecor } from '../world/festivalDecor.ts';
@@ -242,6 +244,9 @@ export class WorldScene extends Phaser.Scene {
   /** 농장 확장 땅 (흙 그림), 등대 불빛 */
   expansion: Phaser.GameObjects.Image[][] = [];
   lighthouse: LighthouseView | null = null;
+  /** 등대언덕 별 보기 안내 (겨울 맑은 밤) */
+  stargazeView: StargazeView | null = null;
+  stargazeUi!: StargazeUI;
   /** 함께 채집물 (희귀·큰 나무) */
   spawnView!: SpawnView;
   /** 옷장 (서버가 보낸 것) */
@@ -519,6 +524,8 @@ export class WorldScene extends Phaser.Scene {
         return this.room?.send(MESSAGE.harvest, {
           slot: this.inv.selected,
         } satisfies HarvestOfferMessage);
+      // 별 보기: 겨울 맑은 밤 등대 옆 (등대지기 너울이 서 있어도 — 너울은 E로 말 걸기)
+      if (this.stargazeView?.ready) return this.room?.send(MESSAGE.stargaze, {});
       // 봄 꽃 축제·여름 바닷가 축제: 같은 자리 꽃수레·모래성
       if (this.blossomView?.offerReady)
         return this.room?.send(MESSAGE.blossom, {

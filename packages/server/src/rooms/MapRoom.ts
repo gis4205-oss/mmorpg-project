@@ -229,6 +229,7 @@ import {
   handleStarlight,
 } from './features/harvest.ts';
 import { handleSnowball } from './features/snowball.ts';
+import { handleStargaze } from './features/stargaze.ts';
 import { handleRequestTurnIn, sendRequests } from './features/requests.ts';
 import {
   gainXp,
@@ -536,6 +537,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         (client, msg: unknown) => void handleStarlight(this, client, msg),
       );
       this.onLive(MESSAGE.blossom, (client, msg: unknown) => void handleBlossom(this, client, msg));
+      this.onLive(MESSAGE.stargaze, (client) => handleStargaze(this, client));
       this.onLive(MESSAGE.seaside, (client, msg: unknown) => void handleSeaside(this, client, msg));
       this.onLive(MESSAGE.snowball, (client, msg: unknown) => handleSnowball(this, client, msg));
       this.onLive(MESSAGE.residents, (client) => {
