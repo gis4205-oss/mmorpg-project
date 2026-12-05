@@ -183,6 +183,9 @@ describe('MapRoom', () => {
 
   it('town에서 포털로 farm에 오면 서버가 정한 도착 칸에 서고, farm이 저장됨', async () => {
     const u = await user();
+    // 방금 마을을 떠나야 from을 믿음 (섬·집도 sessions.leftFrom)
+    const town = await join('town', u.token);
+    await town.leave();
     const room = await join('farm', u.token, { owner: u.account.id, from: 'town' });
     expect({ x: me(room).x, y: me(room).y }).toEqual(tileCenter({ tileX: 37, tileY: 15 }));
     await vi.waitFor(async () => {

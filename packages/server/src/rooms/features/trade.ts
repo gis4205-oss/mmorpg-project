@@ -53,6 +53,12 @@ export function handleTradeRequest(room: RoomCore, client: Client, msg: unknown)
     return notice(room, client, `${other.name}님은 다른 사람과 거래 중이에요.`, 'error');
   if (!closeEnough(room, client.sessionId, target))
     return notice(room, client, `${TRADE_RANGE}칸 안으로 다가가서 신청하세요.`, 'error');
+  // 답을 기다리는 신청이 있으면 상대 화면에 또 띄우지 않음 (신청 창 도배 막기)
+  if ((room.invites.get(`${client.sessionId}>${target}`) ?? 0) > Date.now())
+    return notice(room, client, `${other.name}님의 답을 기다리는 중이에요.`, 'error');
+  // 받는 사람 화면에는 마지막 신청만 뜨므로, 그 사람에게 온 다른 신청은 없앰 (답할 수 없는 신청이 남아 재신청을 막지 않게)
+  for (const key of [...room.invites.keys()])
+    if (key.endsWith(`>${target}`)) room.invites.delete(key);
   room.invites.set(`${client.sessionId}>${target}`, Date.now() + TRADE_INVITE_MS);
   other.client.send(MESSAGE.tradeInvite, { from: client.sessionId, name: sim.name });
   notice(room, client, `${other.name}님에게 거래를 신청했어요.`, 'social');
@@ -117,7 +123,15 @@ export function handleTradeConfirm(room: RoomCore, client: Client) {
   const a = room.sims.get(trade.a);
   const b = room.sims.get(trade.b);
   // 둘 다 살아 있는 접속이어야 (한쪽이 다른 곳에서 새로 접속하는 중이면 교환하지 않음 → 복제 방지)
-  if (!a || !b || !isLive(room.ctx, a, trade.a) || !isLive(room.ctx, b, trade.b))
+  // 섬 주인이 내보낸 손님(evicted)도 거래하지 않음 (끊기기 전 유예 동안)
+  if (
+    !a ||
+    !b ||
+    !isLive(room.ctx, a, trade.a) ||
+    !isLive(room.ctx, b, trade.b) ||
+    a.evicted ||
+    b.evicted
+  )
     return closeTrade(room, client.sessionId, '상대가 자리를 떠나서 거래가 취소됐어요.');
   // 한쪽이 우편을 주고받는 저장을 기다리는 중이면(mailPending) 그 확정되지 않은 골드·물건이 거래 저장에 실리지 않게 다시 확인
   if (a.mailPending || b.mailPending) {

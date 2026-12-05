@@ -138,16 +138,39 @@ describe('섬 초대장', () => {
       const visit = await join(guest, 'farm', { owner: owner.account.id });
       let code = 0;
       visit.room.onLeave((c: number) => (code = c));
+      const heard: string[] = [];
+      home.room.onMessage(MESSAGE.chat, (m: { text: string }) => heard.push(m.text));
       home.room.send(MESSAGE.visitorKick, { sessionId: visit.room.sessionId });
+      // 내보낸 뒤 끊길 때까지는 걷기만 — 채팅은 안 감
+      await vi.waitFor(() => expect(t.colyseus.getRoomById(home.room.roomId)).toBeTruthy());
+      visit.room.send(MESSAGE.chat, { channel: 'near', text: '안 나갈래요' });
       // 손님 화면이 마을로 옮겨 가지 않음 (그대로 둠)
       await vi.waitFor(() => expect(code).toBe(CLOSE_CODE.visitorKicked), { timeout: 3000 });
       await vi.waitFor(() =>
         expect(t.store.characters.get(guest.character.id)?.currentMap).toBe('town'),
       );
+      expect(heard).toEqual([]);
       await home.room.leave();
     } finally {
       KICK_GRACE.ms = grace;
     }
+  });
+
+  it('같은 사람에게 초대장을 다시 보내면 기한만 늘고 상대에게 또 알리지 않음', async () => {
+    const owner = await t.makeUser(`inv${++n}`);
+    const guest = await t.makeUser(`inv${++n}`);
+    const o = await join(owner, 'town');
+    const g = await join(guest, 'town');
+    o.room.send(MESSAGE.inviteSend, { name: guest.character.name });
+    await vi.waitFor(() => expect(g.invites()?.received).toHaveLength(1));
+    o.room.send(MESSAGE.inviteSend, { name: guest.character.name });
+    await vi.waitFor(() =>
+      expect(o.notices.filter((x) => x.includes('초대장을 보냈어요'))).toHaveLength(2),
+    );
+    await new Promise((r) => setTimeout(r, 300));
+    expect(g.notices.filter((x) => x.includes('섬 초대장을 보냈어요'))).toHaveLength(1);
+    await o.room.leave();
+    await g.room.leave();
   });
 
   it('차단한 사이에는 초대장을 못 보냄, 보낸 초대장은 취소할 수 있음', async () => {

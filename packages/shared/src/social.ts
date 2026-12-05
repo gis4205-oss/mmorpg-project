@@ -172,7 +172,9 @@ export function validOffer(v: unknown): v is TradeOffer {
   for (const it of items as unknown[]) {
     const { itemId, quantity } = (it ?? {}) as Partial<OfferItem>;
     if (typeof itemId !== 'string' || !itemById(itemId) || seen.has(itemId)) return false;
-    if (itemById(itemId)!.bound) return false;
+    // 귀속 물건·도구는 못 줌 (선물·편지와 같음 — 레벨로 막힌 구리·철 도구를 넘기지 못하게)
+    const def = itemById(itemId)!;
+    if (def.bound || def.kind === 'tool') return false;
     if (!Number.isSafeInteger(quantity) || quantity! < 1) return false;
     seen.add(itemId);
   }

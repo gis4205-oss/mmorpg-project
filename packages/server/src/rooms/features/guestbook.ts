@@ -41,6 +41,12 @@ export async function broadcastGuestbook(room: RoomCore) {
   if (m) room.broadcast(MESSAGE.guestbook, m);
 }
 
+/** ♥ 누르기: 30초에 6번까지 (누를 때마다 DB 저장·방 전체에 방명록을 보내서 — 켰다 껐다 도배 막기, 실수로 거두기는 됨) */
+export const GUEST_LIKE_WINDOW_MS = 30_000;
+export const GUEST_LIKE_MAX = 6;
+/** 계정 → 최근 누른 시각들 (맵을 옮겨 새 접속이 되어도 이어짐) */
+const likeTimes = new Map<string, number[]>();
+
 /** 손님이 ♥를 누르거나 한마디를 남김 (한 손님에 한 줄) */
 export async function handleGuest(
   room: RoomCore,
@@ -62,6 +68,16 @@ export async function handleGuest(
   let change: { liked?: boolean; note?: string; reply?: string };
   if (what === 'like') {
     if (typeof m.liked !== 'boolean') return;
+    const now = Date.now();
+    const recent = (likeTimes.get(sim.accountId) ?? []).filter(
+      (at) => now - at < GUEST_LIKE_WINDOW_MS,
+    );
+    if (recent.length >= GUEST_LIKE_MAX)
+      return notice(room, client, '잠시 뒤에 다시 눌러 주세요.', 'error');
+    likeTimes.set(sim.accountId, [...recent, now]);
+    if (likeTimes.size > 2000)
+      for (const [id, times] of likeTimes)
+        if (times.every((at) => now - at >= GUEST_LIKE_WINDOW_MS)) likeTimes.delete(id);
     change = { liked: m.liked };
   } else {
     if (typeof m.text !== 'string') return;
