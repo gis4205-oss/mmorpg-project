@@ -261,6 +261,10 @@ export const MESSAGE = {
   harvest: 'harvest',
   /** 양방향: C→S 겨울 별빛 축제 상태 요청(내용 없음) 또는 트리에 걸기 (HarvestOfferMessage), S→C HarvestMessage (starlight.ts — 수확제와 같은 모양) */
   starlight: 'starlight',
+  /** 양방향: 봄 꽃 축제 꽃수레 (springSummerFest.ts — 수확제와 같은 모양) */
+  blossom: 'blossom',
+  /** 양방향: 여름 바닷가 축제 모래성 (springSummerFest.ts — 수확제와 같은 모양) */
+  seaside: 'seaside',
   /** 양방향: C→S 들고 있는 눈덩이 던지기 (SnowThrowMessage), S→C 근처 모두에게 날아간 눈덩이 (SnowThrownMessage) — snowball.ts */
   snowball: 'snowball',
 } as const;

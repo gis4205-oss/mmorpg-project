@@ -39,6 +39,15 @@ export class PreloadScene extends Phaser.Scene {
       frameWidth: 48,
       frameHeight: 64,
     });
+    // 봄 꽃 축제 꽃수레·여름 바닷가 축제 모래성 (48×32 × 4단계)
+    this.load.spritesheet('blossom_cart', 'assets/blossom_cart.png', {
+      frameWidth: 48,
+      frameHeight: 32,
+    });
+    this.load.spritesheet('sandcastle', 'assets/sandcastle.png', {
+      frameWidth: 48,
+      frameHeight: 32,
+    });
     // 함께 채집: 큰 나무·큰 바위·큰 수정 (32×48)
     this.load.spritesheet('giants', 'assets/giants.png', { frameWidth: 32, frameHeight: 48 });
     this.load.spritesheet('critters', 'assets/critters.png', { frameWidth: 16, frameHeight: 16 });

@@ -520,11 +520,13 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 | S→C  | `snowGathered`  | 눈 오는 날 맨손으로 땅을 봐서 눈덩이를 하나 얻음 (SnowGatheredMessage) — 눈 가루 효과·"+1 눈덩이"                                      |
 | C↔S  | `harvest`       | C→S 가을 수확제 상태 요청(내용 없음) 또는 바구니에 내기 (HarvestOfferMessage), S→C HarvestMessage (harvest.ts)                         |
 | C↔S  | `starlight`     | C→S 겨울 별빛 축제 상태 요청(내용 없음) 또는 트리에 걸기 (HarvestOfferMessage), S→C HarvestMessage (starlight.ts — 수확제와 같은 모양) |
+| C↔S  | `blossom`       | 봄 꽃 축제 꽃수레 (springSummerFest.ts — 수확제와 같은 모양)                                                                           |
+| C↔S  | `seaside`       | 여름 바닷가 축제 모래성 (springSummerFest.ts — 수확제와 같은 모양)                                                                     |
 | C↔S  | `snowball`      | C→S 들고 있는 눈덩이 던지기 (SnowThrowMessage), S→C 근처 모두에게 날아간 눈덩이 (SnowThrownMessage) — snowball.ts                      |
 
 <!-- 메시지 표 끝 -->
 
-프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 82, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
+프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 83, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
 
 ---
 

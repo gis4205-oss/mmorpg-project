@@ -26,17 +26,28 @@ if (!dbOk) {
   store = new MemoryStore();
 }
 
-const { server, sessions, clock, events, festival, harvest, starlight, schedule, islandState } =
-  createGameServer({
-    worldEpochMs: config.worldEpochMs,
-    dbStatus: () => (dbOk ? 'ok' : 'unavailable'),
-    store: store!,
-    jwtSecret: config.jwtSecret,
-    trustCloudflare: config.trustCloudflare,
-    devCommands: config.devCommands,
-    projectScale: config.townProjectScale,
-    version: config.version,
-  });
+const {
+  server,
+  sessions,
+  clock,
+  events,
+  festival,
+  harvest,
+  starlight,
+  blossom,
+  seaside,
+  schedule,
+  islandState,
+} = createGameServer({
+  worldEpochMs: config.worldEpochMs,
+  dbStatus: () => (dbOk ? 'ok' : 'unavailable'),
+  store: store!,
+  jwtSecret: config.jwtSecret,
+  trustCloudflare: config.trustCloudflare,
+  devCommands: config.devCommands,
+  projectScale: config.townProjectScale,
+  version: config.version,
+});
 // 운영자 이벤트: 시작·끝을 30초마다 확인해서 접속한 모두에게 알림
 events.start();
 // 마을 축제: 시작·끝을 30초마다 확인 (끝나면 상금 편지)
@@ -45,6 +56,9 @@ festival.start();
 harvest.start();
 // 겨울 별빛 축제: 끝났는지 30초마다 확인 (끝나면 기념품 편지)
 starlight.start();
+// 봄 꽃 축제·여름 바닷가 축제: 같은 방식
+blossom.start();
+seaside.start();
 // 예약 공지·점검 카운트다운: 1초마다
 schedule.start();
 if (config.townProjectScale !== 1)

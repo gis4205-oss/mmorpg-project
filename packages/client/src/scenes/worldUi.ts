@@ -32,6 +32,8 @@ import {
   type SellMessage,
   type IslandMoveMessage,
   HARVEST_FEST,
+  BLOSSOM_FEST,
+  SEASIDE_FEST,
 } from '@mmo/shared';
 import { idleFrame } from './PreloadScene.ts';
 import { InventoryUI } from '../ui/inventory.ts';
@@ -230,6 +232,8 @@ export function createUi(scene: WorldScene) {
     scene.party?.destroy();
     scene.harvestView?.destroy();
     scene.starlightView?.destroy();
+    scene.blossomView?.destroy();
+    scene.seasideView?.destroy();
     scene.winterView?.destroy();
     scene.fishingUi.destroy();
     scene.fishingFx.destroy();
@@ -288,6 +292,8 @@ export function createUi(scene: WorldScene) {
   const label = (t: string, c: string) => scene.nameLabel(t, c);
   scene.harvestView = scene.mapId === 'town' ? new FestView(scene, HARVEST_FEST, label) : null;
   scene.starlightView = scene.mapId === 'town' ? new StarlightView(scene, label) : null;
+  scene.blossomView = scene.mapId === 'town' ? new FestView(scene, BLOSSOM_FEST, label) : null;
+  scene.seasideView = scene.mapId === 'town' ? new FestView(scene, SEASIDE_FEST, label) : null;
   if (scene.mapId === 'town') {
     for (const [x, y] of [
       [23, 14],

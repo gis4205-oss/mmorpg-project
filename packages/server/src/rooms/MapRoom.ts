@@ -97,8 +97,7 @@ import {
   skyEvent,
   RESIDENT_MAPS,
   birthdayNotice,
-  harvestNotice,
-  starlightNotice,
+  seasonFestNotice,
   type EventMessage,
   crittersOn,
   type WardrobeMessage,
@@ -221,7 +220,12 @@ import {
   sendMailbox,
 } from './features/mail.ts';
 import { handleOutfitBuy, wardrobeOf } from './features/outfit.ts';
-import { handleHarvest, handleStarlight } from './features/harvest.ts';
+import {
+  handleBlossom,
+  handleHarvest,
+  handleSeaside,
+  handleStarlight,
+} from './features/harvest.ts';
 import { handleSnowball } from './features/snowball.ts';
 import { handleRequestTurnIn, sendRequests } from './features/requests.ts';
 import {
@@ -441,8 +445,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         // 오늘 생일인 주민 (residents.ts)
         const bday = birthdayNotice(this.state.day, sim.eco.residents);
         if (bday) notice(this, client, bday, 'town');
-        // 계절 축제 중 (가을 수확제 harvest.ts · 겨울 별빛 축제 starlight.ts)
-        const fest = harvestNotice(this.state.day, true) ?? starlightNotice(this.state.day, true);
+        // 계절 축제 중 (봄 꽃·여름 바닷가 springSummerFest.ts · 가을 수확제 · 겨울 별빛 축제)
+        const fest = seasonFestNotice(this.state.day, true);
         if (fest) notice(this, client, fest, 'town');
         if (wantsMorningNotice(clock.time().hour, sim.breakfastDay >= clock.today()))
           notice(
@@ -529,6 +533,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         MESSAGE.starlight,
         (client, msg: unknown) => void handleStarlight(this, client, msg),
       );
+      this.onLive(MESSAGE.blossom, (client, msg: unknown) => void handleBlossom(this, client, msg));
+      this.onLive(MESSAGE.seaside, (client, msg: unknown) => void handleSeaside(this, client, msg));
       this.onLive(MESSAGE.snowball, (client, msg: unknown) => handleSnowball(this, client, msg));
       this.onLive(MESSAGE.residents, (client) => {
         const sim = this.sims.get(client.sessionId);
@@ -1143,7 +1149,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           // 06:00: 오늘 생일인 주민 (residents.ts)
           const bday = birthdayNotice(today, sim.eco.residents);
           if (bday) notice(this, sim.client, bday, 'town');
-          const fest = harvestNotice(today, false) ?? starlightNotice(today, false);
+          const fest = seasonFestNotice(today, false);
           if (fest) notice(this, sim.client, fest, 'town');
           void sendBirthdayThanks(this, sim, id);
           void sendNewYear(this, sim, id);

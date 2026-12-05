@@ -23,6 +23,8 @@ export const DECOR_POINTS: Partial<Record<DecorKind, number>> = {
   snowman: 0,
   harvest_scarecrow: 6,
   star_tree: 6,
+  flower_arch: 6,
+  shell_chime: 6,
 };
 export const DECOR_POINT_DEFAULT = 3;
 /** 점수가 있는 꾸미기 종류마다 덤 */

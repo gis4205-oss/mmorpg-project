@@ -320,6 +320,9 @@ const DECOR_ITEMS: ItemDef[] = (
     ['harvest_scarecrow', '호박 허수아비', 0, 147],
     // 겨울 별빛 축제 기념품 (starlight.ts, 편지로 받음). 팔 수 없음
     ['star_tree', '작은 별빛 트리', 0, 149],
+    // 봄 꽃 축제·여름 바닷가 축제 기념품 (springSummerFest.ts, 편지로 받음). 팔 수 없음
+    ['flower_arch', '작은 꽃 아치', 0, 151],
+    ['shell_chime', '조개 풍경', 0, 152],
   ] as const
 ).map(([id, name, sellPrice, frame, buy]: readonly [string, string, number, number, number?]) => ({
   id,
@@ -549,7 +552,7 @@ export const ICON_SHEETS: Record<
   ui: { file: 'ui.png', cols: 9, rows: 1 },
   // 0줄 = 흙·덩굴, 그 아래로 작물마다 한 줄
   crops: { file: 'crops.png', cols: 4, rows: CROPS.length + 1 },
-  items: { file: 'items.png', cols: 8, rows: 19 },
+  items: { file: 'items.png', cols: 8, rows: 20 },
   // 수확한 작물 (crops.json 순서)
   produce: { file: 'produce.png', cols: 8, rows: Math.ceil(CROPS.length / 8) },
 };

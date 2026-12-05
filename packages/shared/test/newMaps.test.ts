@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   GATHER_KINDS,
   ITEMS,
+  ICON_SHEETS,
   MAP_DATA,
   fishAvailable,
   itemById,
@@ -11,13 +12,14 @@ import {
 } from '../src/index.ts';
 
 describe('새 맵 (습지·동굴)', () => {
-  it('아이템 아이콘 칸이 겹치지 않음 (items.png 8×19 안)', () => {
+  it('아이템 아이콘 칸이 겹치지 않음 (items.png 칸 수 안 — ICON_SHEETS)', () => {
     const used = new Map<string, string>();
     for (const item of ITEMS) {
       const key = `${item.icon.sheet}:${item.icon.frame}`;
       expect(used.get(key), `${item.id}와 ${used.get(key)}`).toBeUndefined();
       used.set(key, item.id);
-      if (item.icon.sheet === 'items') expect(item.icon.frame).toBeLessThan(152);
+      if (item.icon.sheet === 'items')
+        expect(item.icon.frame).toBeLessThan(ICON_SHEETS.items.cols * ICON_SHEETS.items.rows);
     }
   });
 

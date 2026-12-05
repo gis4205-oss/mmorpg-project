@@ -30,7 +30,7 @@ import type { SessionRegistry } from '../sessions.ts';
 import type { SocialHub } from '../social.ts';
 import type { EventBoard } from '../events.ts';
 import type { FestivalBoard } from '../festival.ts';
-import type { HarvestBoard, StarlightBoard } from '../harvest.ts';
+import type { BlossomBoard, HarvestBoard, SeasideBoard, StarlightBoard } from '../harvest.ts';
 import type { TownBoard } from '../townBoard.ts';
 import type { FarmEvents } from '../farms.ts';
 import type { ScheduleBoard } from '../schedule.ts';
@@ -51,9 +51,11 @@ export interface ServerContext {
   events: EventBoard;
   /** 마을 축제 */
   festival: FestivalBoard;
-  /** 계절 축제: 가을 수확제·겨울 별빛 축제 (seasonFest.ts) */
+  /** 계절 축제: 가을 수확제·겨울 별빛 축제·봄 꽃 축제·여름 바닷가 축제 (seasonFest.ts) */
   harvest: HarvestBoard;
   starlight: StarlightBoard;
+  blossom: BlossomBoard;
+  seaside: SeasideBoard;
   /** 예약 공지·점검 */
   schedule: ScheduleBoard;
   farms: FarmEvents;

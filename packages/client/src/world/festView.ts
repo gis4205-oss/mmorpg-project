@@ -1,10 +1,14 @@
 // 계절 축제 (shared seasonFest.ts): 마을 광장의 축제 그림과 진행 이름표 ("수확 바구니 23/60").
 // 낼 수 있는 것을 들고 가까이 오면 "Space 내기". 그림만 — 칸은 막지 않음.
-// 가을 수확제 = 볏짚·바구니·호박 (harvest_deco), 겨울 별빛 축제 = 별빛 트리 (starlight_tree, 모인 만큼 장식·다 차면 밤에 별빛)
+// 가을 수확제 = 볏짚·바구니·호박 (harvest_deco), 겨울 별빛 축제 = 별빛 트리 (starlight_tree, 모인 만큼 장식·다 차면 밤에 별빛),
+// 봄 꽃 축제 = 꽃수레 (blossom_cart), 여름 바닷가 축제 = 모래성 (sandcastle) — 둘 다 모인 만큼 4단계, 수확 바구니 자리
 import type Phaser from 'phaser';
 import {
+  BLOSSOM_FEST,
+  SEASIDE_FEST,
   STARLIGHT_FEST,
   TILE_SIZE,
+  festStage,
   nearFest,
   starlightStage,
   type HarvestMessage,
@@ -39,6 +43,30 @@ const LOOKS: Record<SeasonFest['id'], FestLook> = {
     verb: '걸기',
     stack: true,
   },
+  blossom: {
+    texture: 'blossom_cart',
+    wide: 3,
+    tall: 2,
+    frame: (total) => festStage(BLOSSOM_FEST, total),
+    fullWord: ' 활짝!',
+    verb: '꽂기',
+  },
+  seaside: {
+    texture: 'sandcastle',
+    wide: 3,
+    tall: 2,
+    frame: (total) => festStage(SEASIDE_FEST, total),
+    fullWord: ' 완성!',
+    verb: '붙이기',
+  },
+};
+
+/** 이름표 글자색 */
+const LABEL_COLOR: Record<SeasonFest['id'], string> = {
+  harvest: '#ffd27a',
+  starlight: '#cfe8ff',
+  blossom: '#ffc6dc',
+  seaside: '#bfeee8',
 };
 
 export class FestView {
@@ -60,7 +88,7 @@ export class FestView {
     this.look = LOOKS[fest.id];
     this.left = (fest.spot.x - Math.floor(this.look.wide / 2)) * TILE_SIZE;
     this.top = (fest.spot.y - this.look.tall + 1) * TILE_SIZE;
-    this.label = makeLabel('', fest.id === 'harvest' ? '#ffd27a' : '#cfe8ff')
+    this.label = makeLabel('', LABEL_COLOR[fest.id])
       // 두 줄로 쌓는 이름표는 한 줄만큼 더 위로 (왼쪽 게시판 이름표 높이를 비켜 감)
       .setPosition(
         this.left + (this.look.wide * TILE_SIZE) / 2,

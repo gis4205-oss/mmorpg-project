@@ -9,7 +9,13 @@ import {
   emptyCollection,
   foundCount,
 } from '@mmo/shared';
-import type { EconomyExtra, EconomySave, FarmSave, GoldLogEntry } from '../../store.ts';
+import type {
+  ContributionSave,
+  EconomyExtra,
+  EconomySave,
+  FarmSave,
+  GoldLogEntry,
+} from '../../store.ts';
 import { type Sim } from '../roomTypes.ts';
 import { notice } from './guestbook.ts';
 import { sendUpdate } from './safety.ts';
@@ -113,8 +119,8 @@ export function queueEconomySave(
   const withDecor = sim.decorDirty;
   const logs = takeLogs(room, sim, newLogs);
   const farm = takeFarm(room, sim);
-  const contributions = sim.pendingContributions;
-  sim.pendingContributions = [];
+  // 기여는 저장이 실제로 시작될 때 가져감: 앞선 축제·의뢰 저장이 실패해 돌려놓은 기여도 이 저장(가방에서 이미 빠진 스냅샷)에 같이
+  let contributions: ContributionSave[] = [];
   // 기력·아침 기록은 늘 가방과 같은 때의 값으로 같이 (앞선 먹기 저장이 실패해도 뒤 저장에 먹은 음식만 빠지고
   // 기력은 옛 값으로 남지 않게)
   const player = room.state.players.get(sim.client.sessionId);
@@ -126,13 +132,14 @@ export function queueEconomySave(
   sim.ecoDirty = false;
   sim.decorDirty = false;
   sim.saveChain = sim.saveChain
-    .then(() =>
-      room.ctx.store.saveEconomy(sim.characterId, snapshot, logs, withDecor, {
+    .then(() => {
+      contributions = sim.pendingContributions.splice(0);
+      return room.ctx.store.saveEconomy(sim.characterId, snapshot, logs, withDecor, {
         farm,
         contributions: contributions.length ? contributions : undefined,
         ...(vitals ? { vitals } : {}),
-      }),
-    )
+      });
+    })
     .catch((err: unknown) => {
       sim.ecoDirty = true;
       if (withDecor) sim.decorDirty = true;

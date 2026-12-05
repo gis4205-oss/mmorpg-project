@@ -272,6 +272,9 @@ export class WorldScene extends Phaser.Scene {
   /** 계절 축제 (마을): 가을 수확제 바구니·겨울 별빛 트리 */
   harvestView: FestView | null = null;
   starlightView: StarlightView | null = null;
+  /** 봄 꽃 축제 꽃수레·여름 바닷가 축제 모래성 (수확 바구니 자리, 계절이 달라 하나만 보임) */
+  blossomView: FestView | null = null;
+  seasideView: FestView | null = null;
   winterView: WinterView | null = null;
   /** 내 섬의 황금 워프 (golden.ts): 칸·그림, 밟았다고 보낸 시각 */
   goldenWarp: {
@@ -505,12 +508,7 @@ export class WorldScene extends Phaser.Scene {
       if (held?.rod) return this.cast();
       const me = this.myTile();
       const spawn = this.spawnView.target(me.x, me.y);
-      // 주민 옆이면 말 걸기. 음식을 들었으면 먹기 (말은 E로) — 단 생일인 주민이 좋아하는 음식이면 선물
-      if (
-        spawn?.kind === 'resident' &&
-        useOnResident(held, spawn.item, this.gameTime().absoluteDay) === 'talk'
-      )
-        return this.hitSpawn(spawn.id, spawn.kind);
+      // 계절 축제가 주민보다 먼저: 축제 자리 옆에 주민이 서 있어도 "Space 내기" 안내대로 (주민은 E로 말 걸기)
       // 가을 수확제: 가을 작물을 들고 광장 바구니 가까이 → 바구니에 내기 (서버가 판정)
       // 겨울 별빛 축제: 겨울 장식을 들고 광장 별빛 트리 가까이 → 트리에 걸기
       if (this.starlightView?.offerReady)
@@ -521,6 +519,21 @@ export class WorldScene extends Phaser.Scene {
         return this.room?.send(MESSAGE.harvest, {
           slot: this.inv.selected,
         } satisfies HarvestOfferMessage);
+      // 봄 꽃 축제·여름 바닷가 축제: 같은 자리 꽃수레·모래성
+      if (this.blossomView?.offerReady)
+        return this.room?.send(MESSAGE.blossom, {
+          slot: this.inv.selected,
+        } satisfies HarvestOfferMessage);
+      if (this.seasideView?.offerReady)
+        return this.room?.send(MESSAGE.seaside, {
+          slot: this.inv.selected,
+        } satisfies HarvestOfferMessage);
+      // 주민 옆이면 말 걸기. 음식을 들었으면 먹기 (말은 E로) — 단 생일인 주민이 좋아하는 음식이면 선물
+      if (
+        spawn?.kind === 'resident' &&
+        useOnResident(held, spawn.item, this.gameTime().absoluteDay) === 'talk'
+      )
+        return this.hitSpawn(spawn.id, spawn.kind);
       // 눈싸움: 눈덩이를 들고 → 바라보는 쪽으로 던짐 (집 안은 서버가 안내)
       if (held?.id === 'snowball') return this.throwSnowball();
       // 동물 옆이면 들고 있는 것을 먹이로. 좋아하지 않는 음식이면 그냥 먹음

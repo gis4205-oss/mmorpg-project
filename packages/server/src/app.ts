@@ -10,7 +10,7 @@ import { SocialHub } from './social.ts';
 import { EventBoard } from './events.ts';
 import { ScheduleBoard } from './schedule.ts';
 import { FestivalBoard } from './festival.ts';
-import { HarvestBoard, StarlightBoard } from './harvest.ts';
+import { BlossomBoard, HarvestBoard, SeasideBoard, StarlightBoard } from './harvest.ts';
 import { TownBoard } from './townBoard.ts';
 import { FarmEvents } from './farms.ts';
 import type { Store } from './store.ts';
@@ -85,6 +85,8 @@ export function createGameServer(options: AppOptions) {
   const festival = new FestivalBoard(options.store, social);
   const harvest = new HarvestBoard(options.store, social, () => clock.today());
   const starlight = new StarlightBoard(options.store, social, () => clock.today());
+  const blossom = new BlossomBoard(options.store, social, () => clock.today());
+  const seaside = new SeasideBoard(options.store, social, () => clock.today());
   const adminHub = new AdminHub();
   const schedule = new ScheduleBoard(options.store, social, adminHub);
   const golden = new GoldenBoard();
@@ -116,6 +118,8 @@ export function createGameServer(options: AppOptions) {
     festival,
     harvest,
     starlight,
+    blossom,
+    seaside,
     schedule,
     farms: new FarmEvents(),
     rand: options.rand ?? Math.random,
@@ -182,6 +186,8 @@ export function createGameServer(options: AppOptions) {
     festival,
     harvest,
     starlight,
+    blossom,
+    seaside,
     schedule,
     adminHub,
     adminService,

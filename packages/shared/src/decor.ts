@@ -33,6 +33,9 @@ export const DECOR_KINDS = [
   'harvest_scarecrow',
   // 겨울 별빛 축제 기념품 (starlight.ts, 밖에만)
   'star_tree',
+  // 봄 꽃 축제·여름 바닷가 축제 기념품 (springSummerFest.ts, 밖에만)
+  'flower_arch',
+  'shell_chime',
   // 집 안 가구 (잡화점)
   'bed',
   'table',
@@ -80,6 +83,8 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   snowman: true,
   harvest_scarecrow: true,
   star_tree: true,
+  flower_arch: true,
+  shell_chime: true,
   flower_bed: true,
   young_tree: true,
   signpost: true,
@@ -166,6 +171,8 @@ const OUTDOOR_ONLY: readonly DecorKind[] = [
   'snowman',
   'harvest_scarecrow',
   'star_tree',
+  'flower_arch',
+  'shell_chime',
 ];
 
 /** 이 꾸미기를 이 맵에 놓을 수 있는지 */

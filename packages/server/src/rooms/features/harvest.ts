@@ -1,4 +1,4 @@
-// MapRoom 기능: 계절 축제 — 가을 수확제 바구니·겨울 별빛 트리 (shared/src/seasonFest.ts, 보관은 ../../seasonFest.ts)
+// MapRoom 기능: 계절 축제 — 가을 수확제 바구니·겨울 별빛 트리·봄 꽃수레·여름 모래성 (shared/src/seasonFest.ts, 보관은 ../../seasonFest.ts)
 import { type Client } from 'colyseus';
 import {
   MESSAGE,
@@ -26,6 +26,22 @@ export const handleHarvest = (room: RoomCore, client: Client, msg: unknown) =>
 /** 겨울 별빛 축제 (MESSAGE.starlight) */
 export const handleStarlight = (room: RoomCore, client: Client, msg: unknown) =>
   handleFest(room, room.ctx.starlight, client, msg);
+
+/** 봄 꽃 축제 (MESSAGE.blossom) */
+export const handleBlossom = (room: RoomCore, client: Client, msg: unknown) =>
+  handleFest(room, room.ctx.blossom, client, msg);
+
+/** 여름 바닷가 축제 (MESSAGE.seaside) */
+export const handleSeaside = (room: RoomCore, client: Client, msg: unknown) =>
+  handleFest(room, room.ctx.seaside, client, msg);
+
+/** 낸 뒤 알림 말: 한 말·모인 곳 짧은 이름 */
+const DID: Record<SeasonFestBoard['fest']['id'], [did: string, short: string]> = {
+  harvest: ['냈어요', '바구니'],
+  starlight: ['걸었어요', '트리'],
+  blossom: ['꽂았어요', '꽃수레'],
+  seaside: ['붙였어요', '모래성'],
+};
 
 /** 상태 요청(내용 없음) 또는 들고 있는 것 내기 (마을 광장 축제 자리 근처, 한 번에 batch개까지) */
 async function handleFest(room: RoomCore, board: SeasonFestBoard, client: Client, msg: unknown) {
@@ -85,11 +101,11 @@ async function handleFest(room: RoomCore, board: SeasonFestBoard, client: Client
     });
   sendUpdate(room, sim, { slots: [m.slot] });
   const name = itemById(itemId)?.name ?? itemId;
-  const did = f.id === 'harvest' ? '냈어요' : '걸었어요';
+  const [did, short] = DID[f.id];
   notice(
     room,
     client,
-    `${f.place}에 ${name} ${count}개를 ${did}. 내가 낸 수 ${r.mine} · ${f.id === 'harvest' ? '바구니' : '트리'} ${r.total}/${f.goal}`,
+    `${f.place}에 ${name} ${count}개를 ${did}. 내가 낸 수 ${r.mine} · ${short} ${r.total}/${f.goal}`,
     'harvest',
   );
   client.send(MESSAGE[f.id], board.message(sim.characterId));
