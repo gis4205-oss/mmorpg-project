@@ -4,6 +4,7 @@ import {
   isOwnedMap,
   isPrivateMap,
   FREEZING_MAPS,
+  type Weather,
   isDecorKind,
   isFruitTree,
   isUnderlay,
@@ -103,6 +104,7 @@ import type { PartyView } from '../world/partyView.ts';
 import type { FestView, StarlightView } from '../world/festView.ts';
 import { WinterView } from '../world/winterView.ts';
 import { TreeView, treeLook } from '../world/treeView.ts';
+import { MapLife } from '../world/mapLife.ts';
 import { SpawnView } from '../world/spawnView.ts';
 import type { LightSource } from '../world/ambience.ts';
 import { setEscFallback, topPanel, typingInField, worldInputBlocked } from '../ui/panelStack.ts';
@@ -291,6 +293,8 @@ export class WorldScene extends Phaser.Scene {
   winterView: WinterView | null = null;
   /** 큰 나무 그림 (world/treeView.ts — 캐릭터와 앞뒤를 맞춤, 잎 뒤면 반투명) */
   treeView: TreeView | null = null;
+  /** 굴뚝 연기·나비·키 큰 풀·물결·분수 물방울 (world/mapLife.ts — 바깥 맵만) */
+  mapLife: MapLife | null = null;
   /** 내 섬의 황금 워프 (golden.ts): 칸·그림, 밟았다고 보낸 시각 */
   goldenWarp: {
     x: number;
@@ -436,6 +440,7 @@ export class WorldScene extends Phaser.Scene {
     this.spawnView = new SpawnView(this, data.map);
     const decorLayer = map.createLayer('decor', tiles);
     if (decorLayer) this.treeView.clearTiles(decorLayer);
+    this.mapLife = painted ? new MapLife(this, this.mapData, TILE_SIZE) : null;
     this.houseLayers =
       data.map === 'house' && groundLayer && decorLayer ? [groundLayer, decorLayer] : [];
     // 바닥·장식 타일은 그림 한 장으로 (매 프레임 타일마다 다시 그리지 않게 — world/bakedLayer.ts)
@@ -471,7 +476,11 @@ export class WorldScene extends Phaser.Scene {
 
     // 농장: 칸 그리기, 도구가 닿을 칸 테두리 (서 있는 칸)
     this.farmView = new FarmView(this);
-    this.decorView = new DecorView(this, () => (this.grid = this.decorView.grid(this.info.grid)));
+    this.decorView = new DecorView(this, () => {
+      this.grid = this.decorView.grid(this.info.grid);
+      // 꾸미기를 놓은 칸의 키 큰 풀은 숨김 (world/mapLife.ts)
+      this.mapLife?.setCovered((x, y) => this.decorView.at(x, y) !== undefined);
+    });
     this.createUi();
     this.target = this.add
       .rectangle(0, 0, TILE_SIZE, TILE_SIZE)
@@ -722,10 +731,18 @@ export class WorldScene extends Phaser.Scene {
     const y = this.prev.y + (this.curr.y - this.prev.y) * alpha;
     this.place(this.sprite, this.label, x, y);
     this.animate(this.sprite, this.skin, this.facing, this.moving);
-    if (this.treeView) {
-      const weather = (this.room?.state as { weather?: string } | undefined)?.weather;
-      this.treeView.setLook(treeLook(this.gameTime().season, weather === 'snow'));
-      this.treeView.update(x, y, delta, this.cameras.main.worldView);
+    if (this.treeView || this.mapLife) {
+      const weather = (this.room?.state as { weather?: Weather } | undefined)?.weather;
+      const t = this.gameTime();
+      const view = this.cameras.main.worldView;
+      this.treeView?.setLook(treeLook(t.season, weather === 'snow'));
+      this.treeView?.update(x, y, delta, view);
+      this.mapLife?.update(this.time.now, view, {
+        season: t.season,
+        hour: t.hour,
+        weather,
+        frozen: weather === 'snow' && FREEZING_MAPS.includes(this.mapId),
+      });
     }
 
     this.renderRemotes(performance.now() - INTERP_DELAY_MS);

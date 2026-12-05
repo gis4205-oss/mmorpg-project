@@ -6,8 +6,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Pixels, rng } from './lib/pixels.mjs';
 import { T, TILESET } from './lib/tiles.mjs';
-import { C, TREE } from './lib/palette.mjs';
+import { C, GROUND, TREE } from './lib/palette.mjs';
 import { buildTrees } from './lib/treeArt.mjs';
+import { buildLife } from './lib/lifeArt.mjs';
 import { FURNITURE, LOOK_COUNT, canTurn, itemById, outfitFromLook } from '@mmo/shared';
 import { drawOutfit } from '../src/art/character.ts';
 import { buildProduceSheet } from './lib/produce.mjs';
@@ -226,20 +227,65 @@ tile(T.FENCE, (p) => {
   }
 });
 
-// ── 분수 (2×2 타일) ────────────────────────────────────
+// ── 분수 (2×2 타일) ──────────────────────────────────── (빽빽한 도트 3: 돌 테두리·물 깊이·물결 고리)
 {
   const f = new Pixels(32, 32);
-  f.circle(16, 17, 15, C.stoneDark);
-  f.circle(16, 16, 14, C.stone);
-  f.circle(16, 16, 11, C.waterDark);
-  f.circle(16, 15.5, 10, C.water);
-  f.rect(8, 11, 4, 1, C.waterLight);
-  f.rect(19, 21, 5, 1, C.waterLight);
-  f.circle(16, 16, 3.5, C.stoneDark);
-  f.circle(16, 15, 3, C.stone);
-  f.rect(15, 8, 2, 7, C.waterLight);
-  f.set(14, 9, C.white);
-  f.set(17, 10, C.white);
+  // 바깥 돌 테두리: 돌 조각마다 빛·그늘, 아래쪽은 그늘
+  for (let y = 0; y < 32; y++)
+    for (let x = 0; x < 32; x++) {
+      const dx = x + 0.5 - 16;
+      const dy = y + 0.5 - 16.5;
+      const d = Math.hypot(dx, dy);
+      if (d > 15) continue;
+      if (d > 11.5) {
+        const a = Math.atan2(dy, dx);
+        const seg = Math.floor(((a + Math.PI) / (Math.PI * 2)) * 14);
+        const edge = Math.abs(((a + Math.PI) / (Math.PI * 2)) * 14 - seg - 0.5) > 0.42;
+        let c = seg % 2 ? C.stone : C.stoneLight;
+        if (dy > 4) c = seg % 2 ? C.stoneDark : C.stone;
+        if (d > 14.2 || edge) c = C.stoneDark;
+        if (d < 12.3) c = dy < 0 ? C.stoneDark : C.stoneLight;
+        f.set(x, y, c);
+      } else {
+        // 물: 가장자리는 얕고(밝게) 가운데로 갈수록 깊게, 위쪽 안벽 그늘
+        let c = d > 9.5 ? C.water : d > 6 ? C.waterDark : GROUND.water[1];
+        if (dy < -8.5) c = GROUND.water[1];
+        f.set(x, y, c);
+      }
+    }
+  // 물결 고리 (가운데 받침을 둘러싼 두 줄 — 군데군데 끊김)
+  for (const [r, c] of [
+    [6.5, C.waterLight],
+    [9.5, GROUND.water[5]],
+  ])
+    for (let i = 0; i < 64; i++) {
+      const a = (i / 64) * Math.PI * 2;
+      if (Math.sin(a * 3 + r) > 0.35) continue;
+      f.set(
+        Math.round(16 + Math.cos(a) * r - 0.5),
+        Math.round(16.5 + Math.sin(a) * r * 0.9 - 0.5),
+        c,
+      );
+    }
+  // 가운데 받침 + 위 그릇 + 물줄기
+  f.circle(16, 17, 4, C.stoneDark);
+  f.circle(16, 16.5, 3.5, C.stone);
+  f.rect(14, 15, 2, 1, C.stoneLight);
+  f.rect(15, 9, 2, 7, C.stone);
+  f.rect(15, 9, 1, 7, C.stoneLight);
+  f.rect(13, 8, 6, 2, C.stoneDark);
+  f.rect(13, 8, 6, 1, C.stoneLight);
+  f.rect(15, 3, 2, 5, C.waterLight);
+  f.set(15, 3, C.white);
+  for (const [x, y] of [
+    [13, 5],
+    [18, 5],
+    [12, 7],
+    [19, 7],
+  ])
+    f.set(x, y, C.waterLight);
+  f.set(14, 4, C.white);
+  f.set(17, 4, C.white);
   const parts = [
     [T.FOUNTAIN_TL, 0, 0],
     [T.FOUNTAIN_TR, 16, 0],
@@ -250,28 +296,95 @@ tile(T.FENCE, (p) => {
 }
 
 // ── 소품 ───────────────────────────────────────────────
+/** 소품 그림 뒤 그늘 (외곽선 뒤에 — 그늘은 외곽선을 두르지 않음) */
+const propShadow = (p, x, y, w) => {
+  for (let i = 0; i < w; i++)
+    for (let j = 0; j < 2; j++) if (!p.alpha(x + i, y + j)) p.set(x + i, y + j, C.shadow);
+};
 tile(T.BENCH, (p) => {
-  p.rect(1, 13, 14, 2, C.shadow);
-  p.rect(1, 4, 14, 3, C.wood);
-  p.rect(1, 6, 14, 1, C.woodDark);
-  p.rect(1, 8, 14, 3, C.woodLight);
-  p.rect(1, 10, 14, 1, C.woodDark);
-  p.rect(2, 11, 2, 3, C.woodDark);
-  p.rect(12, 11, 2, 3, C.woodDark);
+  // 등받이 널 두 장(위) + 앉는 널(아래) + 가는 쇠 다리·팔걸이 (왼쪽 위에서 빛)
+  const I = ['#4a4a55', '#6a6a78'];
+  p.rect(2, 2, 12, 2, C.woodLight);
+  p.rect(2, 3, 12, 1, C.wood);
+  p.rect(2, 5, 12, 2, C.woodLight);
+  p.rect(2, 6, 12, 1, C.wood);
+  for (const x of [3, 12]) p.rect(x, 7, 1, 2, I[0]);
+  p.rect(1, 9, 14, 2, C.woodLight);
+  p.rect(1, 10, 14, 1, C.wood);
+  p.rect(1, 11, 14, 1, C.woodDark);
+  for (const x of [5, 10]) p.set(x, 9, C.wood);
+  for (const x of [2, 13]) {
+    p.rect(x, 12, 1, 2, I[0]);
+    p.set(x, 12, I[1]);
+  }
+  p.rect(0, 8, 2, 1, I[0]);
+  p.rect(14, 8, 2, 1, I[0]);
+  p.outline(0, 0, S, S, C.ink);
+  propShadow(p, 1, 14, 14);
 });
 tile(T.BUSH, (p) => {
-  p.rect(2, 13, 12, 2, C.shadow);
-  p.circle(8, 9, 7, C.leafDark);
-  p.circle(8, 8.5, 6, C.leaf);
-  p.circle(6, 6.5, 2.5, C.leafLight);
-  p.set(11, 9, C.pink);
-  p.set(5, 11, C.pink);
+  // 둥근 덩어리 셋이 겹친 덤불: 덩어리마다 왼쪽 위 빛, 아래 그늘, 작은 꽃
+  const blobs = [
+    [5, 9, 4.5],
+    [11, 9, 4.5],
+    [8, 6.5, 5],
+  ];
+  for (let y = 0; y < S; y++)
+    for (let x = 0; x < S; x++) {
+      let best = null;
+      let bv = -1;
+      for (const b of blobs) {
+        const v = b[2] - Math.hypot(x + 0.5 - b[0], y + 0.5 - b[1]);
+        if (v > bv) {
+          bv = v;
+          best = b;
+        }
+      }
+      if (bv < 0 || y > 13) continue;
+      const lam = -((x + 0.5 - best[0]) * 0.6 + (y + 0.5 - best[1]) * 0.8) / best[2];
+      let s = 2 + Math.round(lam * 1.6);
+      if (y > 11) s--;
+      p.set(x, y, TREE.leaf[Math.max(1, Math.min(5, s))]);
+    }
+  for (const [x, y] of [
+    [6, 5],
+    [10, 8],
+    [4, 10],
+  ]) {
+    p.set(x, y, TREE.leaf[1]);
+    p.set(x + 1, y - 1, TREE.leaf[4]);
+  }
+  p.set(11, 6, C.pink);
+  p.set(5, 8, C.pink);
+  p.set(9, 11, C.white);
+  p.outline(0, 0, S, S, TREE.ink);
+  propShadow(p, 2, 14, 12);
 });
 tile(T.ROCK, (p) => {
-  p.rect(2, 13, 12, 2, C.shadow);
-  p.circle(8, 10, 6, '#8d8a85');
-  p.circle(7.5, 9.5, 5, '#a9a6a0');
-  p.rect(5, 7, 3, 1, '#c8c5bf');
+  // 둥근 돌: 빛 쪽 면·그늘 면·금 하나·이끼 조금
+  const R = ['#5f5c58', '#7a7670', '#8d8a85', '#a9a6a0', '#c8c5bf'];
+  for (let y = 3; y < 14; y++)
+    for (let x = 1; x < 15; x++) {
+      const nx = (x + 0.5 - 8) / 6.5;
+      const ny = (y + 0.5 - 9) / (y < 9 ? 5.5 : 4.6);
+      if (nx * nx + ny * ny > 1) continue;
+      const lam = -(nx * 0.6 + ny * 0.8);
+      let s = 2 + Math.round(lam * 1.7);
+      if ((x * 7 + y * 3) % 11 === 0) s--;
+      p.set(x, y, R[Math.max(0, Math.min(4, s))]);
+    }
+  p.set(9, 8, R[0]);
+  p.set(10, 9, R[0]);
+  p.set(10, 10, R[1]);
+  for (const [x, y] of [
+    [5, 4],
+    [6, 4],
+    [4, 5],
+  ])
+    p.set(x, y, C.leafLight);
+  p.set(5, 5, C.leaf);
+  p.outline(0, 0, S, S, '#3e3b38');
+  propShadow(p, 2, 14, 12);
 });
 tile(T.BOARD, (p) => {
   p.rect(2, 7, 2, 9, C.woodDark);
@@ -312,20 +425,44 @@ tile(T.CHEST, (p) => {
   p.rect(7, 7, 2, 3, C.yellow);
 });
 tile(T.FLOWER_POT, (p) => {
-  p.rect(4, 13, 8, 2, C.shadow);
-  p.rect(4, 9, 8, 5, '#c07a4f');
-  p.rect(4, 9, 8, 1, '#a0613c');
+  // 테라코타 화분 (테두리·몸통 둥근 그늘) + 잎 덩어리 + 꽃
+  p.rect(4, 9, 8, 2, '#d98a62');
+  p.rect(4, 10, 8, 1, '#a0613c');
+  p.rect(5, 11, 6, 3, '#c07a4f');
+  p.rect(5, 11, 1, 3, '#d98a62');
+  p.rect(10, 11, 1, 3, '#9c5a3c');
   p.circle(8, 6, 4, C.leaf);
-  p.set(6, 5, C.pink);
-  p.set(9, 4, C.yellow);
-  p.set(10, 7, C.pink);
+  p.circle(7, 5, 2.2, C.leafLight);
+  p.rect(5, 8, 6, 1, C.leafDark);
+  for (const [x, y, c] of [
+    [6, 4, C.pink],
+    [9, 3, C.yellow],
+    [10, 6, C.pink],
+    [5, 7, C.white],
+  ]) {
+    p.set(x, y, c);
+    p.set(x + 1, y, C.white);
+  }
+  p.outline(0, 0, S, S, C.ink);
+  propShadow(p, 4, 14, 8);
 });
 tile(T.LAMP, (p) => {
-  p.rect(5, 14, 6, 2, C.shadow);
-  p.rect(7, 4, 2, 11, '#4a4a55');
-  p.rect(5, 14, 6, 1, '#4a4a55');
-  p.rect(5, 0, 6, 5, '#4a4a55');
-  p.rect(6, 1, 4, 3, C.yellow);
+  // 쇠 가로등: 받침·기둥(빛 쪽 한 줄)·등 머리(유리 네 칸에 불빛)·지붕
+  const I = ['#34343e', '#4a4a55', '#6a6a78'];
+  p.rect(5, 13, 6, 2, I[1]);
+  p.rect(5, 13, 6, 1, I[2]);
+  p.rect(7, 5, 2, 8, I[1]);
+  p.rect(7, 5, 1, 8, I[2]);
+  p.rect(6, 7, 4, 1, I[0]);
+  p.rect(5, 1, 6, 1, I[0]);
+  p.rect(4, 0, 8, 1, I[1]);
+  p.rect(5, 2, 6, 3, I[0]);
+  p.rect(6, 2, 4, 2, C.yellow);
+  p.set(6, 2, C.white);
+  p.rect(8, 2, 1, 2, '#e8c45a');
+  p.rect(5, 4, 6, 1, I[1]);
+  p.outline(0, 0, S, S, C.ink);
+  propShadow(p, 5, 15, 6);
 });
 // 충돌 표시용 (Tiled에서만 보임, 게임에서는 숨김)
 tile(T.COLLIDE, (p) => {
@@ -2074,6 +2211,8 @@ writeFileSync(join(OUT, 'sandcastle.png'), buildSandcastle().toPng());
 writeFileSync(join(OUT, 'giants.png'), buildGiants().toPng());
 // 큰 나무 (맵의 나무 밑동 칸마다 세움): 모양 4 × 봄·여름·가을·눈 → scripts/lib/treeArt.mjs
 writeFileSync(join(OUT, 'trees.png'), buildTrees().toPng());
+// 움직이는 맵 장식: 굴뚝·나비·연기·키 큰 풀·물결·물방울 → scripts/lib/lifeArt.mjs
+writeFileSync(join(OUT, 'life.png'), buildLife().toPng());
 writeFileSync(join(OUT, 'critters.png'), buildCritters().toPng());
 writeFileSync(join(OUT, 'ui.png'), ui.toPng());
 writeFileSync(join(OUT, 'emotes.png'), emotes.toPng());
