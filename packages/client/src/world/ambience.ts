@@ -241,9 +241,17 @@ export class Ambience {
   private fireflies = false;
   private warm = false;
   private zoom = 1;
-  /** 무지개·안개 (sky.ts). 날씨 파티클(-3) 위, 시간대 색(-2) 아래: 새벽·밤 색이 위에 덮임 */
-  private skyG: Phaser.GameObjects.Graphics;
-  private skyDrawn = false;
+  /**
+   * 무지개·안개 (sky.ts). 날씨 파티클(-3) 위, 시간대 색(-2) 아래: 새벽·밤 색이 위에 덮임.
+   * 매 프레임 Graphics로 다시 그리면 휴대폰에서 쓰레기가 많이 생겨(안개 띠 타원을 프레임마다 나눔) 그림은 한 번
+   * 만들어 두고 위치·투명도만 바꿈: 무지개·안개 띠는 화면 크기마다 텍스처 하나(늘이면 도트 계단이 생겨서),
+   * 안개는 덮개 네모 + 띠 그림 FOG_BANDS개
+   */
+  private rainbow: Phaser.GameObjects.Image;
+  /** 이 HUD가 만든 하늘 텍스처 키 (크기가 바뀌거나 장면이 끝나면 지움) */
+  private skyKeys: { rainbow: string; fog: string } = { rainbow: '', fog: '' };
+  private fogVeil: Phaser.GameObjects.Rectangle;
+  private fogBands: Phaser.GameObjects.Image[] = [];
 
   constructor(private scene: Phaser.Scene) {
     // HUD 글자(depth 0)보다 아래: 파티클(-3) → 시간대 색(-2) → 반딧불(-1.5) → 불빛(-1)
@@ -252,7 +260,67 @@ export class Ambience {
       .setOrigin(0)
       .setAlpha(0)
       .setDepth(-2);
-    this.skyG = scene.add.graphics().setDepth(-2.5);
+    this.rainbow = scene.add.image(0, 0, '__DEFAULT').setOrigin(0).setDepth(-2.5).setVisible(false);
+    this.fogVeil = scene.add
+      .rectangle(0, 0, 10, 10, FOG_COLOR, 1)
+      .setOrigin(0)
+      .setDepth(-2.5)
+      .setVisible(false);
+    for (let i = 0; i < FOG_BANDS; i++)
+      this.fogBands.push(scene.add.image(0, 0, '__DEFAULT').setDepth(-2.5).setVisible(false));
+    // 'shutdown' = Phaser.Scenes.Events.SHUTDOWN (이 파일은 Phaser를 타입으로만 읽음)
+    scene.events.once('shutdown', () => {
+      for (const key of Object.values(this.skyKeys))
+        if (key && scene.textures.exists(key)) scene.textures.remove(key);
+      this.skyKeys = { rainbow: '', fog: '' };
+    });
+  }
+
+  /**
+   * 하늘 텍스처 하나 (같은 키면 그대로): 이전 키를 지우고, 같은 키가 남아 있어도 지운 뒤 새로 그림
+   * (generateTexture는 있는 캔버스를 지우지 않고 덧그려서 띠가 진해짐)
+   */
+  private skyTexture(
+    slot: 'rainbow' | 'fog',
+    key: string,
+    width: number,
+    height: number,
+    draw: (g: Phaser.GameObjects.Graphics) => void,
+  ): string {
+    const textures = this.scene.textures;
+    if (this.skyKeys[slot] === key && textures.exists(key)) return key;
+    const old = this.skyKeys[slot];
+    if (old && textures.exists(old)) textures.remove(old);
+    if (textures.exists(key)) textures.remove(key);
+    this.skyKeys[slot] = key;
+    const g = this.scene.make.graphics({}, false);
+    draw(g);
+    g.generateTexture(key, Math.max(1, Math.round(width)), Math.max(1, Math.round(height)));
+    g.destroy();
+    return key;
+  }
+
+  /** 무지개 텍스처 (화면 크기·확대 배율마다 한 번): 띠 진하기 0.32 그대로, 세기는 그림 투명도로 */
+  private rainbowTexture(width: number, height: number, z: number): string {
+    return this.skyTexture(
+      'rainbow',
+      `sky_rainbow_${Math.round(width)}x${Math.round(height)}@${z}`,
+      width,
+      height,
+      (g) => {
+        // 화면 위쪽에 크게 걸린 반원. 띠마다 도트 2칸 굵기, 옅게
+        const r = Math.max(width, height) * 0.55;
+        const cx = width * 0.62;
+        const cy = height * 0.78;
+        const band = 2 * z;
+        RAINBOW.forEach((color, i) => {
+          g.lineStyle(band, color, 0.32);
+          g.beginPath();
+          g.arc(cx, cy, r - i * band, Math.PI, Math.PI * 2);
+          g.strokePath();
+        });
+      },
+    );
   }
 
   /**
@@ -260,42 +328,40 @@ export class Ambience {
    * 안개 띠는 천천히 흐름 (움직임 줄이기면 멈춤)
    */
   setSky(event: string, strength: number) {
-    const g = this.skyG;
-    if (strength <= 0 || (event !== 'rainbow' && event !== 'fog')) {
-      if (this.skyDrawn) g.clear();
-      this.skyDrawn = false;
-      return;
+    const on = strength > 0;
+    const rainbow = on && event === 'rainbow';
+    const fog = on && event === 'fog';
+    if (this.rainbow.visible !== rainbow) this.rainbow.setVisible(rainbow);
+    if (this.fogVeil.visible !== fog) {
+      this.fogVeil.setVisible(fog);
+      for (const b of this.fogBands) b.setVisible(fog);
     }
-    this.skyDrawn = true;
-    g.clear();
+    if (!rainbow && !fog) return;
     const { width, height } = this.scene.scale;
     const z = this.zoom;
-    if (event === 'rainbow') {
-      // 화면 위쪽에 크게 걸린 반원. 띠마다 도트 2칸 굵기, 옅게
-      const r = Math.max(width, height) * 0.55;
-      const cx = width * 0.62;
-      const cy = height * 0.78;
-      const band = 2 * z;
-      RAINBOW.forEach((color, i) => {
-        g.lineStyle(band, color, 0.32 * strength);
-        g.beginPath();
-        g.arc(cx, cy, r - i * band, Math.PI, Math.PI * 2);
-        g.strokePath();
-      });
+    if (rainbow) {
+      const key = this.rainbowTexture(width, height, z);
+      if (this.rainbow.texture.key !== key) this.rainbow.setTexture(key);
+      this.rainbow.setAlpha(strength);
       return;
     }
     // 안개: 화면 전체를 옅게 + 옆으로 흐르는 띠
-    g.fillStyle(FOG_COLOR, 0.26 * strength).fillRect(0, 0, width, height);
+    this.fogVeil.setSize(width, height).setAlpha(0.26 * strength);
     const drift = motion.reduced ? 0 : this.scene.time.now * 0.006 * z;
-    const bw = width * 0.9;
-    const bh = 34 * z;
-    for (let i = 0; i < FOG_BANDS; i++) {
+    const bw = Math.max(2, Math.round(width * 0.9));
+    const bh = Math.max(2, Math.round(34 * z));
+    // 띠 그림은 화면 크기대로 한 번 (늘이면 타원 가장자리에 큰 계단이 생김)
+    const band = this.skyTexture('fog', `sky_fog_band_${bw}x${bh}`, bw, bh, (g) =>
+      g.fillStyle(FOG_COLOR, 1).fillEllipse(bw / 2, bh / 2, bw, bh),
+    );
+    this.fogBands.forEach((b, i) => {
+      if (b.texture.key !== band) b.setTexture(band);
       const y = ((i + 0.5) / FOG_BANDS) * height;
       const speed = i % 2 ? 1 : -0.7;
       const x =
         ((((drift * speed + i * 137 * z) % (width + bw)) + width + bw) % (width + bw)) - bw / 2;
-      g.fillStyle(FOG_COLOR, 0.16 * strength).fillEllipse(x, y, bw, bh);
-    }
+      b.setPosition(x, y).setAlpha(0.16 * strength);
+    });
   }
 
   /** 화면 크기·확대 배율이 바뀌면 */

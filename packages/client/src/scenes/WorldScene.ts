@@ -91,6 +91,7 @@ import { DecorView } from '../world/decorView.ts';
 import { drawDressing, mapLights } from '../world/mapDressing.ts';
 import { WardrobePanel } from '../ui/wardrobe.ts';
 import { CollectionPanel } from '../ui/collection.ts';
+import { BakedLayer } from '../world/bakedLayer.ts';
 import type { StargazeUI } from '../ui/stargaze.ts';
 import type { StargazeView } from '../world/stargazeView.ts';
 import { helpPanel } from '../ui/help.ts';
@@ -255,6 +256,8 @@ export class WorldScene extends Phaser.Scene {
   houseStyle: HouseStyleMessage | null = null;
   /** 집 안: 벽지·바닥을 바꿔 그릴 바닥·장식 레이어 */
   houseLayers: Phaser.Tilemaps.TilemapLayer[] = [];
+  /** 그림 한 장으로 구운 바닥·장식 레이어 (타일을 바꾸면 redraw) */
+  bakedLayers: BakedLayer[] = [];
   wardrobePanel!: WardrobePanel;
   collection!: CollectionPanel;
   /** 밤에 켜지는 맵 장식 (가로등·창문) */
@@ -414,6 +417,10 @@ export class WorldScene extends Phaser.Scene {
     const decorLayer = map.createLayer('decor', tiles);
     this.houseLayers =
       data.map === 'house' && groundLayer && decorLayer ? [groundLayer, decorLayer] : [];
+    // 바닥·장식 타일은 그림 한 장으로 (매 프레임 타일마다 다시 그리지 않게 — world/bakedLayer.ts)
+    this.bakedLayers = [groundLayer, decorLayer]
+      .filter((l): l is Phaser.Tilemaps.TilemapLayer => !!l)
+      .map((l) => new BakedLayer(this, l));
     // collision 레이어는 그리지 않음. 충돌 계산은 @mmo/shared의 stepMove·stepSlide가 함
 
     this.session = this.registry.get('session') as SessionInfo;

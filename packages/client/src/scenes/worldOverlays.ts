@@ -152,6 +152,8 @@ export function paintHouse(scene: WorldScene) {
         layer?.putTileAt(swap.get(gid) ?? gid, k % map.width, Math.floor(k / map.width));
     });
   });
+  // 구운 그림도 다시
+  for (const b of scene.bakedLayers) b.redraw();
 }
 
 export function houseTarget(scene: WorldScene): boolean {
