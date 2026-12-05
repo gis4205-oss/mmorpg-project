@@ -49,6 +49,7 @@ export class PreloadScene extends Phaser.Scene {
       frameHeight: 32,
     });
     // 함께 채집: 큰 나무·큰 바위·큰 수정 (32×48)
+    this.load.spritesheet('life', 'assets/life.png', { frameWidth: 16, frameHeight: 16 });
     this.load.spritesheet('trees', 'assets/trees.png', { frameWidth: 48, frameHeight: 64 });
     this.load.spritesheet('giants', 'assets/giants.png', { frameWidth: 32, frameHeight: 48 });
     this.load.spritesheet('critters', 'assets/critters.png', { frameWidth: 16, frameHeight: 16 });
