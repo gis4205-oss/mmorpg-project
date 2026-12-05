@@ -84,8 +84,14 @@ export function mapLights(map: TiledMap, tileSize: number): LightSource[] {
   return out;
 }
 
-/** 맵의 바닥·장식 레이어를 보고 꾸밈 조각을 계산 (그리지 않음, 테스트용으로 따로) */
-export function dressMap(map: TiledMap): Dressing {
+/** 땅 칠하기(groundPaint.ts)가 풀 가장자리·물가를 직접 칠하는 바닥 (이 칸에는 조각을 붙이지 않음) */
+const PAINTED_EDGE = new Set<number>([TILE.PATH, TILE.PLAZA, TILE.SAND]);
+
+/**
+ * 맵의 바닥·장식 레이어를 보고 꾸밈 조각을 계산 (그리지 않음, 테스트용으로 따로).
+ * painted면 땅 칠하기가 칠하는 길·광장·모래의 풀 가장자리와 물가는 빼고 (밭흙의 풀 가장자리·그림자는 그대로)
+ */
+export function dressMap(map: TiledMap, painted = false): Dressing {
   const { width: w, height: h } = map;
   const ground = mapLayer(map, 'ground').data ?? [];
   const decor = mapLayer(map, 'decor').data ?? [];
@@ -98,7 +104,7 @@ export function dressMap(map: TiledMap): Dressing {
     for (let x = 0; x < w; x++) {
       const g = at(ground, x, y);
       const d = at(decor, x, y);
-      if (LOW.has(g)) {
+      if (LOW.has(g) && !(painted && PAINTED_EDGE.has(g))) {
         DIRS.forEach(([dx, dy], i) => {
           if (GRASS.has(at(ground, x + dx, y + dy))) pieces.push({ x, y, frame: EDGE.grass + i });
         });
@@ -107,7 +113,7 @@ export function dressMap(map: TiledMap): Dressing {
         DIRS.forEach(([dx, dy], i) => {
           const n = at(ground, x + dx, y + dy);
           if (n !== 0 && n !== TILE.WATER) {
-            pieces.push({ x, y, frame: EDGE.shore + i });
+            if (!painted) pieces.push({ x, y, frame: EDGE.shore + i });
             shore = true;
           }
         });
@@ -129,8 +135,9 @@ export function drawDressing(
   scene: Phaser.Scene,
   map: TiledMap,
   tileSize: number,
+  painted = false,
 ): Phaser.GameObjects.Image[] {
-  const { pieces, sparkles } = dressMap(map);
+  const { pieces, sparkles } = dressMap(map, painted);
   const rt = scene.add
     .renderTexture(0, 0, map.width * tileSize, map.height * tileSize)
     .setOrigin(0)

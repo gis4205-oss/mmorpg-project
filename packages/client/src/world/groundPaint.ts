@@ -1,0 +1,488 @@
+// 땅 칠하기: 바깥 맵의 풀밭·길·광장·모래·물을 칸 그림(16×16 되풀이) 대신 픽셀마다 칠함 (docs/ART_STYLE.md 6장).
+// 맵 파일은 그대로 두고 바닥·장식 레이어를 보고 자동으로 계산 → 어느 맵이든 같은 규칙 (mapDressing.ts와 같은 방식).
+// - 풀밭: 몇 칸 크기의 밝고 어두운 덩어리(5단계), 풀잎 자국·꽃무리·풀포기
+// - 풀·길·모래 경계는 구불구불 (최대 3px). 물·광장은 칸 경계 그대로 — 걸을 수 있는 곳(충돌)·얼음 칸과 맞게
+// - 길 가장자리는 풀이 살짝 덮고 그 아래 그늘, 길에는 돌멩이, 광장은 엇갈린 돌, 물은 깊이에 따라 색과 물가 거품
+// 바닥 레이어(-3) 바로 위(-2.9)에 그림 한 장으로. 칠하지 않는 칸(밭흙·집 안 바닥 등)은 투명이라 타일이 그대로 보임
+import type Phaser from 'phaser';
+import { mapLayer, type TiledMap } from '@mmo/shared';
+import { TILE } from './mapDressing.ts';
+import { hash, noiseRow, rand01 } from './noise.ts';
+
+type RGB = readonly [number, number, number];
+
+/** 땅 색 5단계 (scripts/lib/palette.mjs의 GROUND와 같음, test/groundPaint.test.ts가 확인) */
+export const GROUND_HEX = {
+  grass: ['#4f8346', '#6a9c58', '#7fb069', '#93c47d', '#acd690'],
+  path: ['#b08d5f', '#c6a676', '#d9bd8f', '#e6cfa6', '#f1e0bf'],
+  stone: ['#8c8373', '#aea594', '#cfc7b8', '#e2dccf', '#efeae0'],
+  sand: ['#c9b07a', '#dcc68b', '#eedca4', '#f6e9c2'],
+  water: ['#336f9c', '#3f85b3', '#4a93bb', '#5aaad0', '#8fd0e8', '#c6ecf5', '#eef9fc'],
+  flower: ['#fbf6ea', '#ffe38a', '#f4b6c8', '#b9a6e8', '#d95b4b'],
+} as const;
+
+const toRgb = (h: string): RGB => [
+  parseInt(h.slice(1, 3), 16),
+  parseInt(h.slice(3, 5), 16),
+  parseInt(h.slice(5, 7), 16),
+];
+const pal = (list: readonly string[]) => list.map(toRgb);
+const P = {
+  grass: pal(GROUND_HEX.grass),
+  path: pal(GROUND_HEX.path),
+  stone: pal(GROUND_HEX.stone),
+  sand: pal(GROUND_HEX.sand),
+  water: pal(GROUND_HEX.water),
+  flower: pal(GROUND_HEX.flower),
+};
+
+/** 픽셀마다 칠한 땅 종류 (0 = 칠하지 않음 → 타일이 보임) */
+export const KIND = { none: 0, grass: 1, path: 2, plaza: 3, water: 4, sand: 5 } as const;
+
+/** 칠하지 않는 맵 (집 안·동굴은 타일 그대로 — 동굴 바닥은 광장 칸을 쓰지만 돌바닥이 아님) */
+export const UNPAINTED_MAPS: readonly string[] = ['house', 'cave'];
+
+function kindOf(gid: number): number {
+  switch (gid) {
+    case TILE.GRASS:
+    case TILE.GRASS_FLOWERS:
+    case TILE.GRASS_TUFT:
+      return KIND.grass;
+    case TILE.PATH:
+      return KIND.path;
+    case TILE.PLAZA:
+      return KIND.plaza;
+    case TILE.WATER:
+      return KIND.water;
+    case TILE.SAND:
+      return KIND.sand;
+    default:
+      return KIND.none;
+  }
+}
+
+/** 경계가 흔들리는 최대 거리(px) */
+export const WOBBLE_PX = 3;
+/** 물가 모서리를 둥글리는 반지름(px) */
+export const ROUND_PX = 5;
+const CORNERS = [
+  [-1, -1],
+  [1, -1],
+  [-1, 1],
+  [1, 1],
+] as const;
+/** 물가에서 이만큼(px) 떨어지면 가장 깊은 색 */
+const DEEP_PX = 10;
+
+export interface GroundPaint {
+  width: number;
+  height: number;
+  /** 한 픽셀에 RGBA 4바이트. 칠하지 않은 곳은 투명 */
+  rgba: Uint8ClampedArray;
+  /** 픽셀마다 KIND */
+  kinds: Uint8Array;
+  /** 바닥 칸을 빈틈없이 칠했는지 (그러면 아래 타일 그림은 보이지 않음 — 굽지 않아도 됨) */
+  covers: boolean;
+}
+
+/** 맵을 보고 땅을 픽셀로 칠함 (그리지 않음, 테스트용으로 따로). 맵마다 늘 같은 그림 */
+export function paintGround(map: TiledMap, tileSize: number): GroundPaint {
+  const { width: mw, height: mh } = map;
+  const ground = mapLayer(map, 'ground').data ?? [];
+  const decor = mapLayer(map, 'decor').data ?? [];
+  const W = mw * tileSize;
+  const H = mh * tileSize;
+  // 칸마다 땅 종류, 픽셀 x → 칸 x (나눗셈을 픽셀마다 하지 않게)
+  const tk = new Uint8Array(mw * mh);
+  for (let i = 0; i < mw * mh; i++) tk[i] = kindOf(ground[i] ?? 0);
+  const colOf = new Int32Array(W);
+  for (let x = 0; x < W; x++) colOf[x] = Math.floor(x / tileSize);
+  const tileKind = (px: number, py: number) =>
+    px < 0 || py < 0 || px >= W || py >= H
+      ? KIND.none
+      : tk[Math.floor(py / tileSize) * mw + colOf[px]!]!;
+  /** 칸 안에서 흔들리는 땅인지 (Set보다 빠르게) */
+  const wobbly = (kind: number) => kind === KIND.grass || kind === KIND.path || kind === KIND.sand;
+
+  // 1) 픽셀마다 땅 종류 (풀·길·모래끼리는 경계를 잡음으로 흔듦)
+  const K = new Uint8Array(W * H);
+  /** 한 줄 잡음 (seed마다 한 줄씩 재사용) */
+  const rows = new Map<number, Float32Array>();
+  const noise = (y: number, cell: number, seed: number) => {
+    let r = rows.get(seed);
+    if (!r) rows.set(seed, (r = new Float32Array(W)));
+    noiseRow(r, y, cell, seed);
+    return r;
+  };
+  for (let y = 0; y < H; y++) {
+    const nx = noise(y, 6, 21);
+    const ny = noise(y, 6, 22);
+    const rowBase = Math.floor(y / tileSize) * mw;
+    for (let x = 0; x < W; x++) {
+      let k: number = tk[rowBase + colOf[x]!]!;
+      if (wobbly(k)) {
+        const ox = Math.round((nx[x]! - 0.5) * 2 * WOBBLE_PX);
+        const oy = Math.round((ny[x]! - 0.5) * 2 * WOBBLE_PX);
+        const k2 = tileKind(x + ox, y + oy);
+        if (wobbly(k2)) k = k2;
+      }
+      K[y * W + x] = k;
+    }
+  }
+  // 물가 모서리 둥글게: 물 칸의 튀어나온 모서리는 땅으로, 땅 칸이 물로 튀어나온 모서리는 물로
+  // (칸 계단이 덜 보이게. 걷는 곳과는 모서리 몇 픽셀만 다름 — 맵 밖 쪽 모서리는 그대로)
+  const tileAt = (tx: number, ty: number) =>
+    tx < 0 || ty < 0 || tx >= mw || ty >= mh ? -1 : tk[ty * mw + tx]!;
+  const R = ROUND_PX;
+  for (let ty = 0; ty < mh; ty++)
+    for (let tx = 0; tx < mw; tx++) {
+      const own = tk[ty * mw + tx]!;
+      if (own === KIND.none) continue;
+      const isWater = own === KIND.water;
+      for (const [cx, cy] of CORNERS) {
+        const nh = tileAt(tx + cx, ty);
+        const nv = tileAt(tx, ty + cy);
+        if (nh < 0 || nv < 0 || nh === KIND.none || nv === KIND.none) continue;
+        if ((nh === KIND.water) === isWater || (nv === KIND.water) === isWater) continue;
+        const other = isWater ? nh : KIND.water;
+        for (let j = 0; j < R; j++)
+          for (let i = 0; i < R; i++) {
+            if ((R - i - 0.5) ** 2 + (R - j - 0.5) ** 2 <= R * R) continue;
+            const x = cx < 0 ? tx * tileSize + i : (tx + 1) * tileSize - 1 - i;
+            const y = cy < 0 ? ty * tileSize + j : (ty + 1) * tileSize - 1 - j;
+            K[y * W + x] = other;
+          }
+      }
+    }
+  const k = (x: number, y: number) =>
+    x < 0 || y < 0 || x >= W || y >= H ? KIND.none : K[y * W + x]!;
+
+  // 2) 물 깊이: 물이 아닌 땅까지 거리 (맵 밖은 바다가 이어진다고 봄). 두 번 훑는 거리 변환
+  const depth = new Float32Array(W * H);
+  const BIG = 1e6;
+  for (let i = 0; i < W * H; i++) depth[i] = K[i] === KIND.water ? BIG : 0;
+  const relax = (x: number, y: number, dx: number, dy: number, cost: number) => {
+    const nx = x + dx;
+    const ny = y + dy;
+    if (nx < 0 || ny < 0 || nx >= W || ny >= H) return;
+    const i = y * W + x;
+    const v = depth[ny * W + nx]! + cost;
+    if (v < depth[i]!) depth[i] = v;
+  };
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      if (K[y * W + x] !== KIND.water) continue;
+      relax(x, y, -1, 0, 1);
+      relax(x, y, 0, -1, 1);
+      relax(x, y, -1, -1, 1.414);
+      relax(x, y, 1, -1, 1.414);
+    }
+  for (let y = H - 1; y >= 0; y--)
+    for (let x = W - 1; x >= 0; x--) {
+      if (K[y * W + x] !== KIND.water) continue;
+      relax(x, y, 1, 0, 1);
+      relax(x, y, 0, 1, 1);
+      relax(x, y, 1, 1, 1.414);
+      relax(x, y, -1, 1, 1.414);
+    }
+  const nearWater = (x: number, y: number) => {
+    for (let r = 1; r <= 2; r++)
+      if (
+        k(x + r, y) === KIND.water ||
+        k(x - r, y) === KIND.water ||
+        k(x, y + r) === KIND.water ||
+        k(x, y - r) === KIND.water
+      )
+        return true;
+    return false;
+  };
+
+  const rgba = new Uint8ClampedArray(W * H * 4);
+  const set = (x: number, y: number, c: RGB) => {
+    if (x < 0 || y < 0 || x >= W || y >= H || K[y * W + x] === KIND.none) return;
+    const o = (y * W + x) * 4;
+    rgba[o] = c[0];
+    rgba[o + 1] = c[1];
+    rgba[o + 2] = c[2];
+    rgba[o + 3] = 255;
+  };
+  /** 그늘: 색을 어둡게 (푸른 기를 조금 남김) */
+  const dark = (x: number, y: number, f: number) => {
+    if (x < 0 || y < 0 || x >= W || y >= H || K[y * W + x] === KIND.none) return;
+    const o = (y * W + x) * 4;
+    rgba[o] = rgba[o]! * f;
+    rgba[o + 1] = rgba[o + 1]! * f;
+    rgba[o + 2] = rgba[o + 2]! * Math.min(1, f * 1.04);
+  };
+  /** 그 픽셀이 이 땅 종류일 때만 칠함 (풀잎·꽃·풀포기·돌멩이가 옆 땅이나 물에 번지지 않게) */
+  const setOn = (x: number, y: number, kind: number, c: RGB) => {
+    if (k(x, y) === kind) set(x, y, c);
+  };
+  const darkOn = (x: number, y: number, kind: number, f: number) => {
+    if (k(x, y) === kind) dark(x, y, f);
+  };
+  const shade = (list: RGB[], i: number) => list[Math.max(0, Math.min(list.length - 1, i))]!;
+
+  // 3) 바탕색 (잡음은 한 줄씩)
+  const empty = new Float32Array(W);
+  for (let y = 0; y < H; y++) {
+    // 이 줄에 있는 땅 종류의 잡음만 계산
+    let has = 0;
+    for (let x = 0; x < W; x++) has |= 1 << K[y * W + x]!;
+    const on = (kind: number) => (has & (1 << kind)) !== 0;
+    const g1 = on(KIND.grass) ? noise(y, 14, 1) : empty;
+    const g2 = on(KIND.grass) ? noise(y, 44, 2) : empty;
+    const pathN = on(KIND.path) ? noise(y, 7, 4) : empty;
+    const stoneN = on(KIND.plaza) ? noise(y, 3, 10) : empty;
+    const sand1 = on(KIND.sand) ? noise(y, 8, 11) : empty;
+    const sand2 = on(KIND.sand) ? noise(y, 20, 12) : empty;
+    const deep = on(KIND.water) ? noise(y, 24, 30) : empty;
+    const wave = on(KIND.water) ? noise(y, 16, 31) : empty;
+    for (let x = 0; x < W; x++) {
+      const t = K[y * W + x];
+      if (t === KIND.grass) {
+        // 몇 칸 크기의 밝고 어두운 덩어리. 덩어리 경계는 한 줄 바둑무늬로 섞음
+        const v = g1[x]! * 0.5 + g2[x]! * 0.5 + (rand01(x, y, 3) - 0.5) * 0.04;
+        let i = v < 0.3 ? 1 : v < 0.6 ? 2 : v < 0.8 ? 3 : 4;
+        if ((Math.abs(v - 0.6) < 0.015 || Math.abs(v - 0.3) < 0.015) && (x + y) % 2 === 0)
+          i += v < 0.45 ? -1 : 1;
+        set(x, y, shade(P.grass, Math.max(1, i)));
+      } else if (t === KIND.path) {
+        const v = pathN[x]! * 0.7 + rand01(x, y, 5) * 0.3;
+        set(x, y, P.path[v < 0.35 ? 1 : v < 0.68 ? 2 : 3]!);
+      } else if (t === KIND.plaza) {
+        // 엇갈린 돌 (8×5). 줄눈에 가끔 풀
+        const row = Math.floor(y / 5);
+        const off = row % 2 ? 4 : 0;
+        const bx = Math.floor((x + off) / 8);
+        const ly = y % 5;
+        const lx = (x + off) % 8;
+        if (ly === 0 || lx === 0) {
+          set(x, y, rand01(bx, row, 7) < 0.06 && rand01(x, y, 8) < 0.5 ? P.grass[1]! : P.stone[1]!);
+        } else {
+          let s = rand01(bx, row, 9) < 0.25 ? 3 : 2;
+          if (ly === 1) s++;
+          if (ly === 4) s = 1;
+          if (stoneN[x]! < 0.12) s--;
+          set(x, y, shade(P.stone, s));
+        }
+      } else if (t === KIND.sand) {
+        // 물결 자국, 물가는 젖은 모래
+        const sv = sand1[x]!;
+        // 짙은 얼룩은 드물게, 둘레는 바둑무늬로 섞음
+        let s = sv < 0.22 || (sv < 0.27 && (x + y) % 2 === 0) ? 1 : 2;
+        if (Math.sin(x * 0.35 + y * 1.25 + sand2[x]! * 7) > 0.93 && (x + y) % 2 === 0) s = 1;
+        if (rand01(x, y, 13) < 0.01) s = 3;
+        if (nearWater(x, y)) s = 0;
+        set(x, y, P.sand[s]!);
+      } else if (t === KIND.water) {
+        const d = depth[y * W + x]!;
+        let s = d < 2.5 ? 4 : d < 5 ? 3 : 2;
+        // 깊은 곳은 더 짙은 물결 그늘
+        const dv = deep[x]!;
+        if (d >= DEEP_PX && (dv < 0.26 || (dv < 0.32 && (x + y) % 2 === 0))) s = 1;
+        // 멈춘 물결 줄 (밝은 선). 잡음으로 휘고 군데군데만 — 고르게 깔리면 빗금 무늬처럼 보여서
+        const wv = wave[x]!;
+        const w = Math.sin(x * 0.3 + y * 0.85 + wv * 6) + Math.sin(x * 0.13 - y * 0.5) * 0.8;
+        if (w > 1.5 && wv > 0.45) s = Math.min(5, s + 2);
+        else if (w > 1.25 && wv > 0.35 && (x + y) % 2) s = Math.min(5, s + 1);
+        // 물가 거품 (끊긴 흰 선)
+        if (d < 1.5) s = Math.sin(x * 0.6 + y * 0.6) > 0.15 ? 6 : 5;
+        set(x, y, P.water[s]!);
+      }
+    }
+  }
+
+  // 4) 풀 가장자리: 길·광장·모래 위로 풀이 살짝 덮고, 그 아래 그늘. 풀 쪽 윗가장자리는 빛
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const t = K[y * W + x];
+      if (t === KIND.grass) {
+        const up = k(x, y - 1);
+        if ((up === KIND.path || up === KIND.plaza || up === KIND.sand) && rand01(x, y, 31) < 0.5)
+          set(x, y, P.grass[3]!);
+        continue;
+      }
+      if (t !== KIND.path && t !== KIND.plaza && t !== KIND.sand) continue;
+      if (k(x, y - 1) === KIND.grass) {
+        if (rand01(x, y, 14) < 0.55) set(x, y, P.grass[rand01(x, y, 15) < 0.5 ? 1 : 2]!);
+        else dark(x, y, 0.8);
+      } else if (k(x, y - 2) === KIND.grass) dark(x, y, 0.86);
+      else if ((k(x - 1, y) === KIND.grass || k(x + 1, y) === KIND.grass) && rand01(x, y, 16) < 0.3)
+        set(x, y, P.grass[1]!);
+    }
+
+  // 5) 풀잎 자국·돌멩이 (5px마다 한 번 굴려 봄)
+  for (let cy = 0; cy < H; cy += 5)
+    for (let cx = 0; cx < W; cx += 5) {
+      const x = cx + Math.floor(rand01(cx, cy, 17) * 5);
+      const y = cy + Math.floor(rand01(cx, cy, 18) * 5);
+      const t = k(x, y);
+      if (t === KIND.grass && rand01(cx, cy, 19) < 0.3 && k(x, y + 1) === KIND.grass) {
+        setOn(x, y, KIND.grass, P.grass[0]!);
+        setOn(x, y - 1, KIND.grass, P.grass[1]!);
+        if (k(x + 1, y - 2) === KIND.grass) setOn(x + 1, y - 2, KIND.grass, P.grass[4]!);
+      }
+      if (t === KIND.path && rand01(cx, cy, 20) < 0.2 && k(x + 1, y + 1) === KIND.path) {
+        setOn(x, y, KIND.path, P.path[4]!);
+        setOn(x + 1, y, KIND.path, P.path[1]!);
+        setOn(x, y + 1, KIND.path, P.path[1]!);
+        setOn(x + 1, y + 1, KIND.path, P.path[0]!);
+      }
+    }
+
+  // 6) 꽃무리 (꽃 칸은 다섯, 풀 칸 몇 곳은 셋)와 풀포기 (풀포기 칸과 풀 칸 몇 곳). 장식이 놓인 칸은 건너뜀
+  const flowerAt = (x: number, y: number, c: RGB) => {
+    setOn(x, y, KIND.grass, P.flower[1]!);
+    setOn(x + 1, y, KIND.grass, c);
+    setOn(x - 1, y, KIND.grass, c);
+    setOn(x, y + 1, KIND.grass, c);
+    setOn(x, y - 1, KIND.grass, c);
+    setOn(x, y + 2, KIND.grass, P.grass[0]!);
+  };
+  const tuftAt = (x: number, y: number) => {
+    // 가운데가 높은 풀포기 다섯 줄기 (빛은 왼쪽 위)
+    const cols: [RGB, number][] = [
+      [P.grass[0]!, 4],
+      [P.grass[1]!, 6],
+      [P.grass[3]!, 7],
+      [P.grass[1]!, 5],
+      [P.grass[0]!, 4],
+    ];
+    cols.forEach(([c, h], i) => {
+      for (let j = 0; j < h; j++) setOn(x - 2 + i, y - j, KIND.grass, c);
+    });
+    setOn(x, y - 6, KIND.grass, P.grass[4]!);
+    // 발밑 그늘
+    darkOn(x - 2, y + 1, KIND.grass, 0.85);
+    darkOn(x - 1, y + 1, KIND.grass, 0.85);
+    darkOn(x, y + 1, KIND.grass, 0.85);
+    darkOn(x + 1, y + 1, KIND.grass, 0.85);
+  };
+  const grassOnly = (x: number, y: number, r: number) => {
+    for (let dy = -r; dy <= r; dy++)
+      for (let dx = -r; dx <= r; dx++) if (k(x + dx, y + dy) !== KIND.grass) return false;
+    return true;
+  };
+  for (let ty = 0; ty < mh; ty++)
+    for (let tx = 0; tx < mw; tx++) {
+      const gid = ground[ty * mw + tx] ?? 0;
+      if (kindOf(gid) !== KIND.grass || (decor[ty * mw + tx] ?? 0) !== 0) continue;
+      const X = tx * tileSize;
+      const Y = ty * tileSize;
+      const n = gid === TILE.GRASS_FLOWERS ? 5 : rand01(tx, ty, 21) < 0.06 ? 3 : 0;
+      const col = P.flower[[0, 2, 3, 0][hash(tx, ty) % 4]!]!;
+      for (let i = 0; i < n; i++) {
+        const x = X + 3 + Math.floor(rand01(tx * 3 + i, ty, 22) * (tileSize - 6));
+        const y = Y + 3 + Math.floor(rand01(tx, ty * 3 + i, 23) * (tileSize - 6));
+        if (grassOnly(x, y, 1) && k(x, y + 3) === KIND.grass) flowerAt(x, y, col);
+      }
+      if (gid === TILE.GRASS_TUFT || rand01(tx, ty, 24) < 0.18) {
+        const x = X + 3 + Math.floor(rand01(tx, ty, 25) * (tileSize - 6));
+        const y = Y + 7 + Math.floor(rand01(tx, ty, 26) * (tileSize - 8));
+        if (grassOnly(x, y, 3) && k(x, y - 7) === KIND.grass) tuftAt(x, y);
+      }
+    }
+
+  const covers = ground.every((gid) => !gid || kindOf(gid) !== KIND.none);
+  return { width: W, height: H, rgba, kinds: K, covers };
+}
+
+/** 맵마다 칠해 둔 땅 (같은 맵에 다시 들어오면 다시 계산하지 않음) */
+const paintCache = new Map<TiledMap, GroundPaint>();
+const PAINT_CACHE_MAX = 4;
+function remember(map: TiledMap, paint: GroundPaint) {
+  paintCache.delete(map);
+  paintCache.set(map, paint);
+  while (paintCache.size > PAINT_CACHE_MAX) paintCache.delete(paintCache.keys().next().value!);
+}
+
+/** 땅 칠하기 워커 (한 번 만들어 계속 씀). 워커를 못 쓰면 null → 메인에서 계산 */
+let worker: Worker | null | undefined;
+let jobSeq = 0;
+const jobs = new Map<number, (paint: GroundPaint | null) => void>();
+function paintWorker(): Worker | null {
+  if (worker !== undefined) return worker;
+  try {
+    worker = new Worker(new URL('./groundPaint.worker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = (e: MessageEvent<{ id: number; paint: GroundPaint | null }>) => {
+      jobs.get(e.data.id)?.(e.data.paint);
+      jobs.delete(e.data.id);
+    };
+    worker.onerror = () => {
+      // 워커가 죽으면 기다리던 것은 메인에서 계산하고, 다음부터는 워커를 쓰지 않음
+      worker?.terminate();
+      worker = null;
+      for (const done of jobs.values()) done(null);
+      jobs.clear();
+    };
+  } catch {
+    worker = null;
+  }
+  return worker;
+}
+
+/**
+ * 맵의 칠한 땅 (기억한 것이 있으면 바로). 처음 칠하는 맵은 워커에서 계산해 맵에 들어갈 때 멈추지 않게
+ * (휴대폰에서 수백 ms). 워커가 없거나 실패하면 메인에서 계산
+ */
+export function requestGroundPaint(map: TiledMap, tileSize: number): Promise<GroundPaint> {
+  const hit = paintCache.get(map);
+  if (hit && hit.width === map.width * tileSize && hit.height === map.height * tileSize) {
+    remember(map, hit);
+    return Promise.resolve(hit);
+  }
+  const local = () => {
+    const paint = paintGround(map, tileSize);
+    remember(map, paint);
+    return paint;
+  };
+  const w = paintWorker();
+  if (!w) return Promise.resolve().then(local);
+  return new Promise((resolve) => {
+    const id = ++jobSeq;
+    jobs.set(id, (paint) => {
+      if (!paint) return resolve(local());
+      remember(map, paint);
+      resolve(paint);
+    });
+    w.postMessage({ id, map, tileSize });
+  });
+}
+
+/** 지금까지 만든 땅 텍스처 수 (키가 겹치지 않게) */
+let keySeq = 0;
+
+/**
+ * 칠한 땅을 캔버스 텍스처 하나로 한 번 그려 바닥 레이어 바로 위(-2.9)에 놓음 (준비되면 살짝 나타남).
+ * 그동안은 타일 그대로 보임. onReady는 그림을 놓은 뒤 한 번 (장면이 이미 끝났으면 부르지 않음). 장면이 끝나면 지움
+ */
+export function drawGroundPaint(
+  scene: Phaser.Scene,
+  map: TiledMap,
+  tileSize: number,
+  onReady?: (paint: GroundPaint) => void,
+) {
+  let alive = true;
+  let image: Phaser.GameObjects.Image | null = null;
+  let key = '';
+  scene.events.once('shutdown', () => {
+    alive = false;
+    image?.destroy();
+    if (key && scene.textures.exists(key)) scene.textures.remove(key);
+  });
+  void requestGroundPaint(map, tileSize).then((paint) => {
+    if (!alive) return;
+    key = `ground_paint_${++keySeq}`;
+    const tex = scene.textures.createCanvas(key, paint.width, paint.height);
+    if (!tex) return;
+    const ctx = tex.getContext();
+    const img = ctx.createImageData(paint.width, paint.height);
+    img.data.set(paint.rgba);
+    ctx.putImageData(img, 0, 0);
+    tex.refresh();
+    image = scene.add.image(0, 0, key).setOrigin(0).setDepth(-2.9).setAlpha(0);
+    scene.tweens.add({ targets: image, alpha: 1, duration: 250 });
+    onReady?.(paint);
+  });
+}

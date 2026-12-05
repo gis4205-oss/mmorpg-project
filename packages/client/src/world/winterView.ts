@@ -6,6 +6,8 @@
 import type Phaser from 'phaser';
 import { iceMask, mapLayer, type TiledMap } from '@mmo/shared';
 import { EDGE, TILE } from './mapDressing.ts';
+import { rand01, valueNoise } from './noise.ts';
+import { KIND } from './groundPaint.ts';
 
 /** 눈이 쌓이는 땅 (밭흙·물은 빼고. 밭흙은 작물이 덮고, 물은 얼음) */
 const SNOWY_GROUND = new Set<number>([TILE.GRASS, TILE.GRASS_FLOWERS, TILE.GRASS_TUFT, TILE.SAND]);
@@ -32,23 +34,6 @@ export interface SnowCover {
   top: { x: number; y: number; frame: number }[];
   /** 얼음으로 덮는 물 칸 (iceMask와 같음) */
   ice: { x: number; y: number }[];
-}
-
-const hash = (x: number, y: number) => ((x * 73856093) ^ (y * 19349663)) >>> 0;
-/** 0~1 (정수 좌표·seed마다 늘 같음) */
-const rand01 = (x: number, y: number, seed: number) =>
-  (hash(x * 7 + seed * 101, y * 13 + seed * 57) % 10007) / 10007;
-
-/** cell 간격 격자점마다 정한 값 사이를 부드럽게 이은 값 0~1 */
-function valueNoise(x: number, y: number, cell: number, seed: number): number {
-  const gx = Math.floor(x / cell);
-  const gy = Math.floor(y / cell);
-  const ease = (t: number) => t * t * (3 - 2 * t);
-  const sx = ease(x / cell - gx);
-  const sy = ease(y / cell - gy);
-  const top = rand01(gx, gy, seed) * (1 - sx) + rand01(gx + 1, gy, seed) * sx;
-  const bottom = rand01(gx, gy + 1, seed) * (1 - sx) + rand01(gx + 1, gy + 1, seed) * sx;
-  return top * (1 - sy) + bottom * sy;
 }
 
 /**
@@ -85,69 +70,79 @@ export function snowCover(map: TiledMap): SnowCover {
 
 /**
  * 땅의 눈 픽셀 (맵 크기 × tileSize, 한 줄씩 SNOW_PX 값). 장식 밑도 계산함 (표지판·가로등처럼 비치는
- * 장식 둘레만 초록 네모로 남지 않게 — 벽·지붕은 어차피 위에 그려짐)
+ * 장식 둘레만 초록 네모로 남지 않게 — 벽·지붕은 어차피 위에 그려짐).
+ * kinds(땅 칠하기 groundPaint.ts의 픽셀 종류)가 있으면 칸 대신 칠한 픽셀을 따름 — 구불구불한 길 가장자리·둥근 물가와 맞게
  */
-export function snowGroundPixels(map: TiledMap, tileSize: number): Uint8Array {
+export function snowGroundPixels(map: TiledMap, tileSize: number, kinds?: Uint8Array): Uint8Array {
   const { width: w, height: h } = map;
   const ground = mapLayer(map, 'ground').data ?? [];
   const W = w * tileSize;
   const H = h * tileSize;
   const out = new Uint8Array(W * H);
-  // 눈 양은 풀밭 칸 픽셀만 한 번씩 미리 (아래쪽 가장자리 판정에 바로 아래 픽셀도 쓰므로 — 휴대폰에서 두 번 계산하지 않게)
-  const amount = new Float32Array(W * H).fill(-1);
-  for (let ty = 0; ty < h; ty++)
-    for (let tx = 0; tx < w; tx++) {
-      if (!SNOWY_GROUND.has(ground[ty * w + tx] ?? 0)) continue;
-      for (let py = ty * tileSize; py < (ty + 1) * tileSize; py++)
-        for (let px = tx * tileSize; px < (tx + 1) * tileSize; px++)
-          amount[py * W + px] = snowAmount(px, py);
+  // 픽셀마다 0 눈 없음 · 1 눈이 쌓이는 땅 · 2 사람이 다니는 바닥(눈송이만)
+  const cls = new Uint8Array(W * H);
+  const usePaint = !!kinds && kinds.length === W * H;
+  for (let py = 0; py < H; py++)
+    for (let px = 0; px < W; px++) {
+      const i = py * W + px;
+      if (usePaint) {
+        const k = kinds[i];
+        cls[i] =
+          k === KIND.grass || k === KIND.sand ? 1 : k === KIND.path || k === KIND.plaza ? 2 : 0;
+      } else {
+        const g = ground[Math.floor(py / tileSize) * w + Math.floor(px / tileSize)] ?? 0;
+        cls[i] = SNOWY_GROUND.has(g) ? 1 : TRODDEN.has(g) ? 2 : 0;
+      }
     }
+  // 눈 양은 눈이 쌓이는 픽셀만 한 번씩 미리 (아래쪽 가장자리 판정에 바로 아래 픽셀도 쓰므로 — 휴대폰에서 두 번 계산하지 않게)
+  const amount = new Float32Array(W * H).fill(-1);
+  for (let i = 0; i < W * H; i++)
+    if (cls[i] === 1) amount[i] = snowAmount(i % W, Math.floor(i / W));
   const amountAt = (px: number, py: number) => {
     const a = py < H ? amount[py * W + px]! : -1;
     return a >= 0 ? a : snowAmount(px, py);
   };
-  for (let ty = 0; ty < h; ty++)
-    for (let tx = 0; tx < w; tx++) {
-      const g = ground[ty * w + tx] ?? 0;
-      const snowy = SNOWY_GROUND.has(g);
-      if (!snowy && !TRODDEN.has(g)) continue;
-      for (let oy = 0; oy < tileSize; oy++)
-        for (let ox = 0; ox < tileSize; ox++) {
-          const px = tx * tileSize + ox;
-          const py = ty * tileSize + oy;
-          let v: number = SNOW_PX.none;
-          if (!snowy) {
-            // 길·광장: 흩어진 눈송이
-            if (rand01(px, py, 9) < FLAKE_RATE) v = SNOW_PX.snow;
-          } else {
-            const a = amount[py * W + px]!;
-            if (a > SNOW_EDGE) {
-              const r = rand01(px, py, 11);
-              v = r < 0.012 ? SNOW_PX.light : r < 0.03 ? SNOW_PX.shade : SNOW_PX.snow;
-              // 더미 아래쪽 가장자리는 그늘 (바로 아래가 눈이 아님)
-              if (amountAt(px, py + 1) <= SNOW_EDGE) v = SNOW_PX.shade;
-            } else if (a > SNOW_EDGE - SNOW_RIM && (px + py) % 2 === 0) v = SNOW_PX.shade;
-            else if (rand01(px, py, 13) < FLAKE_RATE) v = SNOW_PX.snow;
-          }
-          out[py * W + px] = v;
-        }
+  for (let py = 0; py < H; py++)
+    for (let px = 0; px < W; px++) {
+      const c = cls[py * W + px];
+      if (!c) continue;
+      let v: number = SNOW_PX.none;
+      if (c === 2) {
+        // 길·광장: 흩어진 눈송이
+        if (rand01(px, py, 9) < FLAKE_RATE) v = SNOW_PX.snow;
+      } else {
+        const a = amount[py * W + px]!;
+        if (a > SNOW_EDGE) {
+          const r = rand01(px, py, 11);
+          v = r < 0.012 ? SNOW_PX.light : r < 0.03 ? SNOW_PX.shade : SNOW_PX.snow;
+          // 더미 아래쪽 가장자리는 그늘 (바로 아래가 눈이 아님)
+          if (amountAt(px, py + 1) <= SNOW_EDGE) v = SNOW_PX.shade;
+        } else if (a > SNOW_EDGE - SNOW_RIM && (px + py) % 2 === 0) v = SNOW_PX.shade;
+        else if (rand01(px, py, 13) < FLAKE_RATE) v = SNOW_PX.snow;
+      }
+      out[py * W + px] = v;
     }
   return out;
 }
 
 /** 맵마다 계산해 둔 땅의 눈 픽셀 (같은 맵에 다시 들어오면 다시 계산하지 않음 — 휴대폰에서 수십 ms) */
-const pixelCache = new Map<TiledMap, Uint8Array>();
+const pixelCache = new Map<TiledMap, { kinds: Uint8Array | undefined; px: Uint8Array }>();
 const PIXEL_CACHE_MAX = 6;
-function cachedGroundPixels(map: TiledMap, tileSize: number): Uint8Array {
+function cachedGroundPixels(map: TiledMap, tileSize: number, kinds?: Uint8Array): Uint8Array {
   const hit = pixelCache.get(map);
-  if (hit && hit.length === map.width * map.height * tileSize * tileSize) {
+  if (
+    hit &&
+    hit.kinds === kinds &&
+    hit.px.length === map.width * map.height * tileSize * tileSize
+  ) {
     // 최근에 쓴 것을 뒤로 (오래 안 쓴 것부터 버림)
     pixelCache.delete(map);
     pixelCache.set(map, hit);
-    return hit;
+    return hit.px;
   }
-  const px = snowGroundPixels(map, tileSize);
-  pixelCache.set(map, px);
+  const px = snowGroundPixels(map, tileSize, kinds);
+  pixelCache.delete(map);
+  pixelCache.set(map, { kinds, px });
   while (pixelCache.size > PIXEL_CACHE_MAX) pixelCache.delete(pixelCache.keys().next().value!);
   return px;
 }
@@ -165,6 +160,8 @@ export class WinterView {
   private groundImg: Phaser.GameObjects.Image | null = null;
   private groundKey = '';
   private on = false;
+  /** 땅 칠하기의 픽셀 종류 (칠한 맵이면 준비된 뒤 받음 — 땅의 눈을 칠한 경계에 맞춤) */
+  private paintKinds: Uint8Array | undefined;
 
   constructor(
     private scene: Phaser.Scene,
@@ -175,6 +172,11 @@ export class WinterView {
     /** 반짝이는 물 (얼면 숨김) */
     private sparkles: Phaser.GameObjects.Image[],
   ) {}
+
+  /** 땅 칠하기가 준비되면 (이미 눈을 그렸으면 다음에 다시 그릴 때부터) */
+  usePaintedGround(kinds: Uint8Array) {
+    this.paintKinds = kinds;
+  }
 
   /** 눈이 오면 true. 처음 켤 때 한 번 그림 */
   show(snowing: boolean) {
@@ -200,7 +202,7 @@ export class WinterView {
     if (tex) {
       const ctx = tex.getContext();
       const img = ctx.createImageData(W, H);
-      const px = cachedGroundPixels(this.map, size);
+      const px = cachedGroundPixels(this.map, size, this.paintKinds);
       for (let i = 0; i < px.length; i++) {
         const rgb = SNOW_RGB[px[i]!];
         if (!rgb) continue;
