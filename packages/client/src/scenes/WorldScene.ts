@@ -91,6 +91,10 @@ import { DecorView } from '../world/decorView.ts';
 import { drawDressing, mapLights } from '../world/mapDressing.ts';
 import { WardrobePanel } from '../ui/wardrobe.ts';
 import { CollectionPanel } from '../ui/collection.ts';
+import { BakedLayer } from '../world/bakedLayer.ts';
+import { firstStepsFor, type FirstSteps } from '../ui/firstSteps.ts';
+import type { StargazeUI } from '../ui/stargaze.ts';
+import type { StargazeView } from '../world/stargazeView.ts';
 import { helpPanel } from '../ui/help.ts';
 import { gameZoom } from '../world/zoom.ts';
 import { FestivalDecor } from '../world/festivalDecor.ts';
@@ -242,6 +246,9 @@ export class WorldScene extends Phaser.Scene {
   /** 농장 확장 땅 (흙 그림), 등대 불빛 */
   expansion: Phaser.GameObjects.Image[][] = [];
   lighthouse: LighthouseView | null = null;
+  /** 등대언덕 별 보기 안내 (겨울 맑은 밤) */
+  stargazeView: StargazeView | null = null;
+  stargazeUi!: StargazeUI;
   /** 함께 채집물 (희귀·큰 나무) */
   spawnView!: SpawnView;
   /** 옷장 (서버가 보낸 것) */
@@ -250,6 +257,10 @@ export class WorldScene extends Phaser.Scene {
   houseStyle: HouseStyleMessage | null = null;
   /** 집 안: 벽지·바닥을 바꿔 그릴 바닥·장식 레이어 */
   houseLayers: Phaser.Tilemaps.TilemapLayer[] = [];
+  /** 그림 한 장으로 구운 바닥·장식 레이어 (타일을 바꾸면 redraw) */
+  bakedLayers: BakedLayer[] = [];
+  /** 처음 온 사람 안내 (ui/firstSteps.ts, 게임에 하나) */
+  firstSteps: FirstSteps | null = null;
   wardrobePanel!: WardrobePanel;
   collection!: CollectionPanel;
   /** 밤에 켜지는 맵 장식 (가로등·창문) */
@@ -409,9 +420,14 @@ export class WorldScene extends Phaser.Scene {
     const decorLayer = map.createLayer('decor', tiles);
     this.houseLayers =
       data.map === 'house' && groundLayer && decorLayer ? [groundLayer, decorLayer] : [];
+    // 바닥·장식 타일은 그림 한 장으로 (매 프레임 타일마다 다시 그리지 않게 — world/bakedLayer.ts)
+    this.bakedLayers = [groundLayer, decorLayer]
+      .filter((l): l is Phaser.Tilemaps.TilemapLayer => !!l)
+      .map((l) => new BakedLayer(this, l));
     // collision 레이어는 그리지 않음. 충돌 계산은 @mmo/shared의 stepMove·stepSlide가 함
 
     this.session = this.registry.get('session') as SessionInfo;
+    this.firstSteps = firstStepsFor(this.game, this.session?.accountId);
     this.look = this.session.character?.look ?? 0;
     this.skin = ensureOutfit(this, lookCode(this.look));
     // 임시 시작 위치. 로그인 직후에는 서버가 저장된 위치를 알려 주면 그리로 옮김
@@ -519,6 +535,8 @@ export class WorldScene extends Phaser.Scene {
         return this.room?.send(MESSAGE.harvest, {
           slot: this.inv.selected,
         } satisfies HarvestOfferMessage);
+      // 별 보기: 겨울 맑은 밤 등대 옆 (등대지기 너울이 서 있어도 — 너울은 E로 말 걸기)
+      if (this.stargazeView?.ready) return this.room?.send(MESSAGE.stargaze, {});
       // 봄 꽃 축제·여름 바닷가 축제: 같은 자리 꽃수레·모래성
       if (this.blossomView?.offerReady)
         return this.room?.send(MESSAGE.blossom, {

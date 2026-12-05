@@ -82,6 +82,11 @@ export class ChatLimiter {
     this.sameMax = sameMax;
   }
 
+  /** 마지막으로 보낸 시각 (없으면 0) — 서버가 오래 안 쓴 것을 정리할 때 */
+  get lastSent(): number {
+    return this.sent.at(-1) ?? 0;
+  }
+
   /** 보내도 되면 null, 아니면 이유 */
   check(text: string, now: number): string | null {
     this.sent = this.sent.filter((t) => now - t < this.windowMs);

@@ -21,6 +21,7 @@ import {
   marketGrid,
   fishById,
   isTank,
+  type Weather,
 } from '@mmo/shared';
 import { flyPlane } from '../ui/plane.ts';
 import { audio } from '../audio/engine.ts';
@@ -318,6 +319,12 @@ export function updateSpots(scene: WorldScene) {
   scene.blossomView?.update(scene.myTile(), heldId, useKey);
   scene.seasideView?.update(scene.myTile(), heldId, useKey);
   const t = scene.gameTime();
+  scene.stargazeView?.update(
+    scene.myTile(),
+    t,
+    (scene.room?.state as { weather?: Weather } | undefined)?.weather,
+    useKey,
+  );
   scene.starlightView?.tick(scene.time.now, lightLevel(t.hour, t.minute));
   scene.lighthouse?.update(
     scene.time.now,

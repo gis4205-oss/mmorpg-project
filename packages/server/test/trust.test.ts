@@ -10,6 +10,7 @@ import {
   validOffer,
   mapInfo,
   tileCenter,
+  arrivalTile,
   type NoticeMessage,
 } from '@mmo/shared';
 import type { MapState } from '../src/rooms/MapRoom.ts';
@@ -123,5 +124,62 @@ describe('서버 확인 (클라이언트 값)', () => {
       expect(A.notices.filter((n) => n.includes('거래를 신청했어요'))).toHaveLength(2),
     );
     for (const r of [A, B, C]) await r.room.leave();
+  });
+
+  it('채팅 도배 제한은 맵을 옮겨도 이어짐', async () => {
+    const u = await t.makeUser('tr-chatlim');
+    const A = await join(u.token);
+    for (let i = 0; i < 5; i++) A.room.send(MESSAGE.chat, { channel: 'near', text: `안녕 ${i}` });
+    await wait(200);
+    await A.room.leave();
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const farm: Room = await sdk.joinOrCreate('farm', { owner: u.account.id, from: 'town' });
+    const notices: string[] = [];
+    farm.onMessage('*', () => {});
+    farm.onMessage(MESSAGE.notice, (m: NoticeMessage) => notices.push(m.text));
+    farm.send(MESSAGE.chat, { channel: 'near', text: '또 안녕' });
+    await vi.waitFor(() => expect(notices.join()).toContain('채팅이 너무 빨라요'));
+    await farm.leave();
+  });
+
+  it('섬: 집에서 나오지 않았는데 from "house"라고 하면 집 문 앞이 아니라 비행장 도착', async () => {
+    const u = await t.makeUser('tr-fromhouse');
+    const door = tileCenter(arrivalTile('farm', 'house'));
+    const airport = tileCenter(arrivalTile('farm', 'town'));
+    expect(door).not.toEqual(airport);
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const farm: Room = await sdk.joinOrCreate('farm', { owner: u.account.id, from: 'house' });
+    farm.onMessage('*', () => {});
+    await wait(200);
+    const core = t.colyseus.getRoomById(farm.roomId) as unknown as {
+      state: MapState;
+    };
+    const me = core.state.players.get(farm.sessionId)!;
+    expect({ x: me.x, y: me.y }).toEqual(airport);
+    await farm.leave();
+  });
+
+  it('남의 섬: from 없이 들어오면 저장된 위치(다른 섬에서 적은 것)가 아니라 비행장', async () => {
+    const door = tileCenter(arrivalTile('farm', 'house'));
+    const airport = tileCenter(arrivalTile('farm', 'town'));
+    const owner = await t.makeUser('tr-own1');
+    const guest = await t.makeUser('tr-gst1', { map: 'farm', ...door });
+    await t.store.addFriend(owner.character.id, guest.character.id);
+    const oSdk = new Client(`http://localhost:${PORT}`);
+    oSdk.auth.token = owner.token;
+    const o: Room = await oSdk.joinOrCreate('farm', { owner: owner.account.id, from: 'town' });
+    o.onMessage('*', () => {});
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = guest.token;
+    const g: Room = await sdk.joinOrCreate('farm', { owner: owner.account.id });
+    g.onMessage('*', () => {});
+    await wait(200);
+    const core = t.colyseus.getRoomById(g.roomId) as unknown as { state: MapState };
+    const me = core.state.players.get(g.sessionId)!;
+    expect({ x: me.x, y: me.y }).toEqual(airport);
+    await g.leave();
+    await o.leave();
   });
 });

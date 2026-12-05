@@ -34,6 +34,7 @@ import {
   HARVEST_FEST,
   BLOSSOM_FEST,
   SEASIDE_FEST,
+  STARGAZE_MAP,
 } from '@mmo/shared';
 import { idleFrame } from './PreloadScene.ts';
 import { InventoryUI } from '../ui/inventory.ts';
@@ -49,6 +50,8 @@ import { CraftPanel } from '../ui/craft.ts';
 import { ChestPanel } from '../ui/chest.ts';
 import { WardrobePanel } from '../ui/wardrobe.ts';
 import { CollectionPanel } from '../ui/collection.ts';
+import { StargazeUI } from '../ui/stargaze.ts';
+import { StargazeView } from '../world/stargazeView.ts';
 import { FestivalDecor } from '../world/festivalDecor.ts';
 import { PartyView } from '../world/partyView.ts';
 import { FestView, StarlightView } from '../world/festView.ts';
@@ -114,6 +117,7 @@ export function createUi(scene: WorldScene) {
   );
   // 게임 날짜는 월드 시작부터 센 날(absoluteDay) — 생일·먹이 준 날이 서버와 같은 기준
   scene.collection = new CollectionPanel(() => scene.gameTime().absoluteDay);
+  scene.stargazeUi = new StargazeUI();
   scene.fishingUi = new FishingUI();
   scene.fishingFx = new FishingFx(scene);
   scene.craft = new CraftPanel(
@@ -232,6 +236,8 @@ export function createUi(scene: WorldScene) {
     scene.skills.destroy();
     scene.wardrobePanel.destroy();
     scene.collection.destroy();
+    scene.stargazeUi.destroy();
+    scene.stargazeView?.destroy();
     scene.festivalDecor?.destroy();
     scene.party?.destroy();
     scene.harvestView?.destroy();
@@ -422,6 +428,11 @@ export function createUi(scene: WorldScene) {
   scene.lighthouse = null;
   const lh = scene.info.points.lighthouse;
   if (lh) scene.lighthouse = new LighthouseView(scene, { x: lh.tileX, y: lh.tileY });
+  // 별 보기 안내: 등대언덕 등대 옆 (shared stars.ts)
+  scene.stargazeView =
+    lh && scene.mapId === STARGAZE_MAP
+      ? new StargazeView(lh, (t, c) => scene.nameLabel(t, c))
+      : null;
   // 농장 확장 땅: 흙 그림 (단계가 오르면 보임)
   scene.expansion = [];
   if (scene.mapId === 'farm') {

@@ -22,6 +22,7 @@ export async function bootTestServer(port: number, overrides: Partial<AppOptions
     schedule,
     golden,
     adminService,
+    adminHub,
   } = createGameServer({
     worldEpochMs: Date.now(),
     dbStatus: () => 'unavailable',
@@ -77,6 +78,13 @@ export async function bootTestServer(port: number, overrides: Partial<AppOptions
     golden,
     adminService,
     makeUser,
+    /**
+     * 남의 섬·집에 들어갈 때 설 자리를 정해 둠 (서버는 손님의 저장 위치를 믿지 않고 비행장에 세우니,
+     * 운영자 이동처럼 다음 입장 한 번만). 친구 확인도 건너뛰니 들어갈 수 있는 사람에게만
+     */
+    visitAt(u: { account: { id: string } }, map: 'farm' | 'house', owner: string, pos: Vec) {
+      adminHub.pendingMoves.set(u.account.id, { map, owner, x: pos.x, y: pos.y, at: Date.now() });
+    },
     url: `http://localhost:${port}`,
   };
 }

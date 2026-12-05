@@ -249,6 +249,7 @@ describe('꾸미기·보관 상자', () => {
 
     const sdk = new Client(`http://localhost:${PORT}`);
     sdk.auth.token = guest.token;
+    t.visitAt(guest, 'farm', owner.account.id, AT_LAWN);
     const room = await sdk.joinOrCreate('farm', { owner: owner.account.id });
     const g: Session = { room, slots: [], notices: [], chests: [] };
     for (const type of [MESSAGE.clock, MESSAGE.skills, MESSAGE.gathered, MESSAGE.inventory])

@@ -176,6 +176,7 @@ describe('집 안 꾸미기', () => {
     );
     // 주인이 접속해 있을 때 (없으면 구경만 — invites.test.ts)
     const o = await join(owner.token, 'house', owner.account.id);
+    t.visitAt(guest, 'house', owner.account.id, tileCenter({ tileX: 5, tileY: 6 }));
     const g = await join(guest.token, 'house', owner.account.id);
     await tool(g, 'chair', 6, 6);
     expect(g.notices.at(-1)).toContain('내 집에만');

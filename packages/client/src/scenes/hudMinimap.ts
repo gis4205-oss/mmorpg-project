@@ -28,6 +28,8 @@ const TEX = 'minimap';
 const TOUCH_STICK_TOP = 270 + 112;
 /** 표시를 다시 그리는 간격 (ms) */
 const MARK_MS = 100;
+/** 표시 그림 둘레 여유 (지도 가장자리의 내 화살표·하트가 잘리지 않게) */
+const MARK_PAD = 20;
 /** 지도가 필요 없는 곳 (집 안은 화면에 다 보임) */
 const NO_MAP = ['house'];
 
@@ -68,7 +70,14 @@ export interface MinimapLayout {
 
 export class HudMinimap {
   private img: Phaser.GameObjects.Image;
+  /**
+   * 표시(출구·가게·주민·사람·나)는 Graphics로 그린 뒤 RenderTexture에 구워 보여 줌: Graphics를 그대로 화면에 두면
+   * 매 프레임 동그라미·세모를 다시 나눠 그려 쓰레기가 많이 생김(마을에서 초당 2MB쯤). 표시는 MARK_MS마다만 바뀜
+   */
   private marks: Phaser.GameObjects.Graphics;
+  private markTex: Phaser.GameObjects.RenderTexture;
+  /** 표시 투명도: 구울 때 도형마다 줌 (예전처럼 검은 테두리와 색 도형이 따로 비침) */
+  private markAlpha = 1;
   private names: Phaser.GameObjects.Text[] = [];
   /** 크게 모드에서 친구 하트 옆 이름 (친구 이름 → 글) */
   private friendNames = new Map<string, Phaser.GameObjects.Text>();
@@ -86,7 +95,12 @@ export class HudMinimap {
 
   constructor(private hud: Phaser.Scene) {
     this.img = hud.add.image(0, 0, '__DEFAULT').setOrigin(0, 0).setDepth(-0.5).setVisible(false);
-    this.marks = hud.add.graphics().setDepth(-0.4).setVisible(false);
+    this.marks = hud.make.graphics({}, false);
+    this.markTex = hud.add
+      .renderTexture(0, 0, 1, 1)
+      .setOrigin(0, 0)
+      .setDepth(-0.4)
+      .setVisible(false);
     this.offPrefs = minimapPrefs.onChange((announce) => {
       this.builtFor = null;
       this.acc = MARK_MS;
@@ -109,6 +123,7 @@ export class HudMinimap {
     this.clearNames();
     this.img.destroy();
     this.marks.destroy();
+    this.markTex.destroy();
     if (this.hud.textures.exists(TEX)) this.hud.textures.remove(TEX);
     this.tex = null;
   }
@@ -153,7 +168,10 @@ export class HudMinimap {
     if (!show) {
       if (this.img.visible) {
         this.img.setVisible(false);
-        this.marks.setVisible(false).clear();
+        this.marks.clear();
+        this.markTex.setVisible(false);
+        // 다시 보일 때 첫 프레임에 지금 자리로 다시 굽게 (숨기기 전 표시가 남지 않게)
+        this.acc = MARK_MS;
         this.clearNames();
       }
       return;
@@ -167,7 +185,8 @@ export class HudMinimap {
     // 작게는 칸 색이 진하게 보이게 조금 더 불투명
     const alpha = mode === 'corner' ? Math.min(1, a + 0.25) : a;
     this.img.setVisible(true).setAlpha(alpha);
-    this.marks.setVisible(true).setAlpha(Math.min(1, alpha + 0.2));
+    this.markTex.setVisible(true);
+    this.markAlpha = Math.min(1, alpha + 0.2);
     for (const n of this.names) n.setAlpha(Math.min(1, alpha + 0.2));
     for (const n of this.friendNames.values()) n.setAlpha(Math.min(1, alpha + 0.2));
     if ((this.acc += delta) < MARK_MS) return;
@@ -345,6 +364,32 @@ export class HudMinimap {
     const out = arrow(mx, my, m + 2, world.facing);
     g.fillStyle(C.ink, 1).fillTriangle(...out);
     g.fillStyle(C.me, 1).fillTriangle(...tri);
+    this.bakeMarks();
+  }
+
+  /** 지도 그림(+둘레 여유) 크기의 RenderTexture에 표시를 구움 */
+  private bakeMarks() {
+    const x = this.img.x - MARK_PAD;
+    const y = this.img.y - MARK_PAD;
+    // Phaser는 RenderTexture 크기를 짝수로 올림 → 같은 값으로 비교해야 매번 새로 만들지 않음
+    const even = (n: number) => Math.max(2, Math.ceil(n / 2) * 2);
+    const w = even(this.img.width + MARK_PAD * 2);
+    const h = even(this.img.height + MARK_PAD * 2);
+    let rt = this.markTex;
+    if (rt.width !== w || rt.height !== h) {
+      // resize()한 RenderTexture는 Phaser 3.90에서 그린 것이 보이지 않음 (재 봄) → 크기가 바뀌면 새로 만듦
+      const { visible } = rt;
+      rt.destroy();
+      rt = this.markTex = this.hud.add
+        .renderTexture(0, 0, w, h)
+        .setOrigin(0, 0)
+        .setDepth(-0.4)
+        .setVisible(visible);
+    }
+    rt.setPosition(x, y);
+    rt.clear();
+    this.marks.setAlpha(this.markAlpha);
+    rt.draw(this.marks, -x, -y);
   }
 
   /** 크게 모드: 출구마다 갈 곳 이름 (작게는 칸이 작아서 이름 없음) */

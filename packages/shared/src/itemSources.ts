@@ -14,6 +14,7 @@ import { SEASON_NAMES, type Season } from './gameClock.ts';
 import { smeltRecipeById } from './smelting.ts';
 import { FRUIT_TREES } from './decor.ts';
 import { WEEKLY_DECOR, WEEKLY_DECOR_PRICE } from './weeklyDecor.ts';
+import { CONSTELLATIONS, STAR_REWARD } from './stars.ts';
 
 /** 확률을 "1/1,000 (0.1%)"처럼 */
 export function oddsText(p: number): string {
@@ -184,6 +185,8 @@ export function itemSources(itemId: string): string[] {
     out.push(
       '여름 바닷가 축제 기념품 (여름 22~28일, 마을 모래성이 다 차고 조개·소라·해초 5개 이상 붙이면)',
     );
+  if (itemId === STAR_REWARD)
+    out.push(`겨울 맑은 밤 등대언덕에서 별자리 ${CONSTELLATIONS.length}개를 다 보면`);
   if (WEEKLY_DECOR.includes(itemId))
     out.push(
       `잡화점 이번 주 꾸미기 (${WEEKLY_DECOR_PRICE}G, 주마다 바뀌어 ${WEEKLY_DECOR.length}주마다 다시 옴)`,

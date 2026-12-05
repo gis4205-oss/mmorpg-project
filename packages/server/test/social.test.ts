@@ -236,8 +236,7 @@ describe('소셜: 채팅·친구·농장 방문·거래·선물', () => {
     await expect(join(strangerU, 'farm', ownerU.account.id)).rejects.toThrow();
 
     // 손님: 물주기는 되고, 수확·괭이는 안 됨
-    t.store.characters.get(guestU.character.id)!.currentMap = 'farm';
-    Object.assign(t.store.characters.get(guestU.character.id)!, tileCenter(FIELD));
+    t.visitAt(guestU, 'farm', ownerU.account.id, tileCenter(FIELD));
     const guest = await join(guestU, 'farm', ownerU.account.id);
     expect(st(guest).ownerName).toBe(ownerU.character.name);
     await send(guest, MESSAGE.useTool, { slot: 0, x: 20, y: 19 }, 300);
@@ -263,6 +262,7 @@ describe('소셜: 채팅·친구·농장 방문·거래·선물', () => {
     const guestU = await user({ map: 'farm', ...tileCenter(FIELD) }, [['watering_can', 1]]);
     await t.store.addFriend(ownerU.character.id, guestU.character.id);
     const owner = await join(ownerU, 'farm');
+    t.visitAt(guestU, 'farm', ownerU.account.id, tileCenter(FIELD));
     const guest = await join(guestU, 'farm', ownerU.account.id);
     await send(guest, MESSAGE.useTool, { slot: 0, x: 20, y: 19 }, 300);
     expect(owner.acts).toEqual([{ session: guest.room.sessionId }]);
@@ -284,6 +284,7 @@ describe('소셜: 채팅·친구·농장 방문·거래·선물', () => {
     const owner = await join(ownerU, 'town');
     await send(owner, MESSAGE.friendAdd, { name: guestU.character.name });
     // 주인이 접속해 있을 때 (없으면 구경만 — invites.test.ts)
+    t.visitAt(guestU, 'farm', ownerU.account.id, tileCenter(FIELD));
     const guest = await join(guestU, 'farm', ownerU.account.id);
     await send(guest, MESSAGE.useTool, { slot: 0, x: 20, y: 19 }, 300);
     expect(lastNotice(guest)).toContain('물주기만');

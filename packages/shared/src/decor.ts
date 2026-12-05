@@ -41,6 +41,8 @@ export const DECOR_KINDS = [
   'stone_lantern',
   'sunflower_pot',
   'birdhouse',
+  // 별자리 보기 보상 (stars.ts, 집 안·밖 어디든)
+  'telescope',
   // 집 안 가구 (잡화점)
   'bed',
   'table',
@@ -94,6 +96,7 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   stone_lantern: true,
   sunflower_pot: true,
   birdhouse: true,
+  telescope: true,
   flower_bed: true,
   young_tree: true,
   signpost: true,

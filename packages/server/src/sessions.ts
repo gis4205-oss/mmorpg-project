@@ -19,6 +19,8 @@ export interface MapExit {
   map: MapId;
   /** 떠날 때 서버 위치에서 닿을 만한 포털(·비행장)의 목적지 */
   near: MapId[];
+  /** 떠난 맵의 주인 (섬·집 — 다른 주인의 섬 집 문 앞에 내리지 않게) */
+  owner?: string;
   at: number;
 }
 
@@ -67,10 +69,19 @@ export class SessionRegistry {
       for (const [id, e] of this.exits) if (exit.at - e.at > EXIT_TTL_MS) this.exits.delete(id);
   }
 
-  /** 방금 from 맵의 to로 가는 포털(·비행장) 옆에서 떠났는지 */
-  cameFrom(accountId: string, from: MapId, to: MapId, now = Date.now()): boolean {
+  /**
+   * 방금 from 맵의 to로 가는 포털(·비행장) 옆에서 떠났는지.
+   * owner: 들어가는 맵이 섬·집이면 그 주인 — 떠난 맵도 같은 주인이어야 함 (내 집에서 나와 친구 섬 집 문 앞에 내리지 않게)
+   */
+  cameFrom(accountId: string, from: MapId, to: MapId, now = Date.now(), owner?: string): boolean {
     const e = this.exits.get(accountId);
-    return !!e && e.map === from && now - e.at <= EXIT_TTL_MS && e.near.includes(to);
+    return (
+      !!e &&
+      e.map === from &&
+      now - e.at <= EXIT_TTL_MS &&
+      e.near.includes(to) &&
+      (owner === undefined || e.owner === owner)
+    );
   }
 
   isActive(accountId: string, sessionId: string): boolean {

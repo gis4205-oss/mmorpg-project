@@ -1,0 +1,133 @@
+// 별 보기 창 (shared stars.ts): 서버가 알려 준 오늘 밤의 별자리를 밤하늘 그림으로. 도감 "별자리" 탭도 같은 그림
+import {
+  CONSTELLATIONS,
+  constellationById,
+  type Constellation,
+  type StargazeMessage,
+} from '@mmo/shared';
+import { registerPanel } from './panelStack.ts';
+import { keyHint } from './touch.ts';
+import './stargaze.css';
+
+/** 밤하늘 그림 크기 (픽셀아트로 크게 늘려 보임) */
+const W = 128;
+const H = 96;
+
+/** 같은 별자리는 늘 같은 배경 별 (id로 씨앗) */
+function seeded(id: string) {
+  let h = 2166136261;
+  for (const ch of id) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return () => {
+    h = Math.imul(h ^ (h >>> 15), 2246822507);
+    h = Math.imul(h ^ (h >>> 13), 3266489909);
+    h ^= h >>> 16;
+    return (h >>> 0) / 4294967296;
+  };
+}
+
+/** 별자리 칸 → 그림 픽셀 */
+const toPx = ([x, y]: readonly [number, number]) => [
+  Math.round(12 + (x / 100) * (W - 24)),
+  Math.round(10 + (y / 100) * (H - 20)),
+];
+
+/**
+ * 밤하늘에 별자리를 그림. con이 없으면(아직 못 본 것) 배경 별만 흐리게.
+ * 선은 점선, 별은 2×2 밝은 점 + 둘레 빛
+ */
+export function drawSky(canvas: HTMLCanvasElement, con: Constellation | undefined, seed: string) {
+  canvas.width = W;
+  canvas.height = H;
+  const g = canvas.getContext('2d');
+  if (!g) return;
+  const sky = g.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#0b1230');
+  sky.addColorStop(1, con ? '#22305a' : '#161c30');
+  g.fillStyle = sky;
+  g.fillRect(0, 0, W, H);
+  const rnd = seeded(seed);
+  for (let i = 0; i < 46; i++) {
+    g.fillStyle = rnd() < 0.3 ? '#c8d4f0' : '#6a7aa8';
+    g.fillRect(Math.floor(rnd() * W), Math.floor(rnd() * H), 1, 1);
+  }
+  if (!con) return;
+  // 선 (점선: 두 칸에 한 번)
+  g.fillStyle = '#5a72b0';
+  for (const [a, b] of con.lines) {
+    const [x0, y0] = toPx(con.stars[a]!);
+    const [x1, y1] = toPx(con.stars[b]!);
+    const n = Math.max(Math.abs(x1! - x0!), Math.abs(y1! - y0!));
+    for (let i = 0; i <= n; i += 2) {
+      const t = n ? i / n : 0;
+      g.fillRect(Math.round(x0! + (x1! - x0!) * t), Math.round(y0! + (y1! - y0!) * t), 1, 1);
+    }
+  }
+  for (const s of con.stars) {
+    const [x, y] = toPx(s);
+    g.fillStyle = '#8ea4e0';
+    g.fillRect(x! - 2, y!, 1, 1);
+    g.fillRect(x! + 1, y!, 1, 1);
+    g.fillRect(x! - 1, y! - 2, 1, 1);
+    g.fillRect(x! - 1, y! + 1, 1, 1);
+    g.fillStyle = '#fff2c8';
+    g.fillRect(x! - 1, y! - 1, 2, 2);
+  }
+}
+
+export class StargazeUI {
+  private root: HTMLElement;
+  private offPanel: () => void = () => {};
+
+  constructor() {
+    this.root = document.createElement('div');
+    this.root.className = 'trade-panel stargaze-panel';
+    this.root.hidden = true;
+    this.offPanel = registerPanel(this.root, () => this.close());
+    document.body.append(this.root);
+  }
+
+  get open() {
+    return !this.root.hidden;
+  }
+
+  show(m: StargazeMessage) {
+    const con = constellationById(m.id);
+    if (!con) return;
+    const r = this.root;
+    r.replaceChildren();
+    const head = document.createElement('div');
+    head.className = 'trade-head';
+    const title = document.createElement('strong');
+    title.textContent = m.isNew ? `새 별자리: ${con.name}` : con.name;
+    const count = document.createElement('span');
+    count.textContent = `별자리 ${m.count}/${CONSTELLATIONS.length}`;
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.textContent = keyHint('닫기', 'E');
+    x.addEventListener('click', () => this.close());
+    head.append(title, count, x);
+    const canvas = document.createElement('canvas');
+    canvas.className = 'stargaze-sky';
+    drawSky(canvas, con, con.id);
+    const story = document.createElement('p');
+    story.className = 'stargaze-story';
+    story.textContent = con.story;
+    const tip = document.createElement('p');
+    tip.className = 'stargaze-tip';
+    tip.textContent =
+      m.count >= CONSTELLATIONS.length
+        ? '별자리를 모두 봤어요. 도감(B) "별자리"에서 다시 볼 수 있어요.'
+        : '별자리는 밤마다 바뀌어요. 다른 맑은 겨울밤에 또 와요. (도감 B → 별자리)';
+    r.append(head, canvas, story, tip);
+    r.hidden = false;
+  }
+
+  close() {
+    this.root.hidden = true;
+  }
+
+  destroy() {
+    this.offPanel();
+    this.root.remove();
+  }
+}

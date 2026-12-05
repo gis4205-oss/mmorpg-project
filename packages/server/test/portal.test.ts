@@ -144,4 +144,13 @@ describe('포털 이동 서버 확인', () => {
     expect(s.cameFrom('a', 'town', 'beach', 1000 + EXIT_TTL_MS + 1)).toBe(false);
     expect(s.cameFrom('b', 'town', 'beach', 2000)).toBe(false);
   });
+
+  it('섬·집으로 들어갈 때는 떠난 맵도 같은 주인이어야 함', () => {
+    const s = new SessionRegistry();
+    s.noteExit('a', { map: 'house', near: ['farm'], owner: 'me', at: 1000 });
+    expect(s.cameFrom('a', 'house', 'farm', 2000, 'me')).toBe(true);
+    expect(s.cameFrom('a', 'house', 'farm', 2000, 'friend')).toBe(false);
+    s.noteExit('a', { map: 'farm', near: ['town'], owner: 'me', at: 1000 });
+    expect(s.cameFrom('a', 'farm', 'town', 2000)).toBe(true);
+  });
 });
