@@ -24,6 +24,7 @@ import {
 import type { RoomCore } from '../MapRoom.ts';
 import type { InviteRecord } from '../../store.ts';
 import { notice } from './guestbook.ts';
+import { closeTrade } from './trade.ts';
 
 /** 주인이 없으면 방문객이 못 하는 일 (섬에 손대는 일). 걷기·채팅·이모트·방명록·내 가방 일은 그대로 */
 export const LOOK_ONLY_BLOCKED: ReadonlySet<string> = new Set([
@@ -131,10 +132,12 @@ export async function handleInviteSend(room: RoomCore, client: Client, msg: unkn
       `${target.name}님에게 섬 초대장을 보냈어요. 24시간 동안 쓸 수 있어요.`,
       'social',
     );
-    social.notice(
-      target.id,
-      `${sim.name}님이 섬 초대장을 보냈어요. 친구 창(F) → 초대장에서 두 번 눌러 비행기를 타요.`,
-    );
+    // 다시 보낸 것은 기한만 늘림 — 상대에게 또 알리지 않음 (알림 도배 막기)
+    if (!again)
+      social.notice(
+        target.id,
+        `${sim.name}님이 섬 초대장을 보냈어요. 친구 창(F) → 초대장에서 두 번 눌러 비행기를 타요.`,
+      );
     await Promise.all([pushInvites(room, sim.characterId), pushInvites(room, target.id)]);
   } catch (err) {
     console.error('[invite] 보내기 실패', err);
@@ -203,6 +206,7 @@ export async function handleVisitorKick(room: RoomCore, client: Client, msg: unk
   room.ctx.visits.kick(guest.accountId, room.owner);
   // 지금부터 이 접속의 마지막 위치는 마을 시작 자리로 저장 (마을로 가기 전에 창을 닫아도 다시 섬에서 시작하지 않게)
   guest.evicted = true;
+  closeTrade(room, target, '섬에서 나가게 되어 거래가 취소됐어요.');
   try {
     await room.ctx.store.deleteInvitation(sim.characterId, guest.characterId);
   } catch (err) {

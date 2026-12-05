@@ -19,6 +19,8 @@ import {
   buildPartyMat,
   buildHarvestDeco,
   buildStarlightTree,
+  buildBlossomCart,
+  buildSandcastle,
 } from './lib/mapArt.mjs';
 import { buildGiants, drawRareIcons } from './lib/spawnArt.mjs';
 import { buildCritters } from './lib/critterArt.mjs';
@@ -861,9 +863,9 @@ const props = new Pixels(48, 32);
   p.outline(0, 0, 48, 32, '#1b2430');
 }
 
-// ── 아이콘: items.png (16×16, 8열 × 16줄) ──
+// ── 아이콘: items.png (16×16, 8열 × 20줄) ──
 // 순서 = packages/shared/src/items.ts의 FORAGE 순서, 13 도끼, 14 곡괭이
-const items = new Pixels(S * 8, S * 19);
+const items = new Pixels(S * 8, S * 20);
 const itemIconAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -1391,9 +1393,9 @@ node(22, (p) => {
 });
 
 // ── 꾸미기·보관 상자 ──
-// 그림: decor.png (16×16, 8열 × 3줄) 0~15 울타리 (이어진 방향: 위 1, 오른쪽 2, 아래 4, 왼쪽 8),
+// 그림: decor.png (16×16, 8열 × 6줄) 0~15 울타리 (이어진 방향: 위 1, 오른쪽 2, 아래 4, 왼쪽 8),
 // 16 돌길, 17 화분, 18 보관 상자. 아이콘: items.png 37 울타리, 38 돌길, 39 화분, 40 상자
-const decor = new Pixels(S * 8, S * 5);
+const decor = new Pixels(S * 8, S * 6);
 const decorAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -2006,6 +2008,9 @@ writeFileSync(join(OUT, 'party_bunting.png'), buildPartyBunting().toPng());
 writeFileSync(join(OUT, 'harvest_deco.png'), buildHarvestDeco().toPng());
 // 겨울 별빛 축제 (마을 광장 분수 위): 별빛 트리 4단계
 writeFileSync(join(OUT, 'starlight_tree.png'), buildStarlightTree().toPng());
+// 봄 꽃 축제 꽃수레·여름 바닷가 축제 모래성 (수확 바구니 자리): 4단계
+writeFileSync(join(OUT, 'blossom_cart.png'), buildBlossomCart().toPng());
+writeFileSync(join(OUT, 'sandcastle.png'), buildSandcastle().toPng());
 // 함께 채집: 큰 나무·바위·수정 (희귀 채집물 아이콘은 items.png 63~68)
 writeFileSync(join(OUT, 'giants.png'), buildGiants().toPng());
 writeFileSync(join(OUT, 'critters.png'), buildCritters().toPng());
@@ -2341,6 +2346,160 @@ const starTreeArt = (p) => {
 };
 decorAt(35, starTreeArt);
 itemIconAt(149, starTreeArt);
+
+// 작은 꽃 아치 (decor.png 36, 아이콘 items.png 151): 봄 꽃 축제 기념품 — 하얀 나무 아치에 분홍·노랑 꽃 덩굴
+const flowerArchArt = (p) => {
+  // 기둥 둘 + 둥근 지붕
+  p.rect(2, 6, 2, 10, '#f2ead8');
+  p.rect(12, 6, 2, 10, '#f2ead8');
+  p.rect(3, 6, 1, 10, '#d4c8b0');
+  p.rect(13, 6, 1, 10, '#d4c8b0');
+  for (let x = 2; x <= 13; x++) {
+    const y = Math.round(5 - Math.sin(((x - 2) / 11) * Math.PI) * 4);
+    p.rect(x, y, 1, 2, '#f2ead8');
+  }
+  // 덩굴 잎
+  for (const [x, y] of [
+    [2, 9],
+    [4, 4],
+    [7, 1],
+    [10, 2],
+    [12, 5],
+    [13, 11],
+    [1, 13],
+  ])
+    p.rect(x, y, 2, 1, '#4f8f4d');
+  // 꽃
+  for (const [x, y, c] of [
+    [3, 7, '#f4a6c0'],
+    [5, 3, '#ffd75a'],
+    [8, 1, '#f4a6c0'],
+    [11, 3, '#fbf6ea'],
+    [13, 8, '#f4a6c0'],
+    [2, 12, '#ffd75a'],
+    [14, 14, '#b89ae0'],
+  ]) {
+    p.set(x, y, c);
+    p.set(x + 1, y, c);
+  }
+  // 발밑 풀
+  p.rect(1, 15, 4, 1, '#6aae5c');
+  p.rect(11, 15, 4, 1, '#6aae5c');
+};
+decorAt(36, flowerArchArt);
+itemIconAt(151, flowerArchArt);
+// 조개 풍경 (decor.png 37, 아이콘 items.png 152): 여름 바닷가 축제 기념품 — 나무 기둥에 매단 조개·소라 줄
+const shellChimeArt = (p) => {
+  // 기둥과 위 가로대
+  p.rect(2, 2, 2, 14, WOOD_D);
+  p.rect(2, 2, 12, 2, WOOD);
+  p.rect(2, 3, 12, 1, WOOD_D);
+  p.rect(1, 15, 4, 1, WOOD_D);
+  // 줄 셋에 조개 (가운데는 소라)
+  for (const [x, len, c] of [
+    [6, 5, '#f2d0b8'],
+    [9, 8, '#f0a878'],
+    [12, 6, '#f2d0b8'],
+  ]) {
+    p.rect(x, 4, 1, len, '#d8cfc0');
+    p.rect(x - 1, 4 + len, 3, 2, c);
+    p.set(x, 5 + len, '#c89a80');
+  }
+  p.set(9, 14, '#fbe0c8');
+  // 바닷빛 유리 구슬
+  p.set(6, 7, '#8fd0e8');
+  p.set(12, 8, '#8fd0e8');
+};
+decorAt(37, shellChimeArt);
+itemIconAt(152, shellChimeArt);
+
+// 이번 주 꾸미기 (shared weeklyDecor.ts, 잡화점 주마다 하나): decor.png 38~41, 아이콘 items.png 153~156
+// 풍향계: 나무 기둥 위 쇠 화살과 수탉 모양 바람개비
+const weathervaneArt = (p) => {
+  p.rect(7, 5, 2, 10, WOOD_D);
+  p.rect(5, 14, 6, 2, STONE_D);
+  p.rect(5, 14, 6, 1, STONE);
+  // 동서남북 막대
+  p.rect(3, 7, 10, 1, '#5a5f6a');
+  p.set(2, 7, '#3e434d');
+  p.set(13, 7, '#3e434d');
+  // 화살 (위)
+  p.rect(2, 3, 11, 1, '#3e434d');
+  p.rect(12, 2, 1, 3, '#3e434d');
+  p.rect(2, 2, 2, 3, '#c0392b');
+  // 꼭대기 수탉
+  p.rect(6, 0, 4, 3, '#d8a040');
+  p.set(9, 0, '#c0392b');
+  p.set(5, 1, '#d8a040');
+  p.set(8, 1, '#2b2233');
+};
+decorAt(38, weathervaneArt);
+itemIconAt(153, weathervaneArt);
+// 돌 등롱: 받침·기둥·불 창·지붕이 층층인 돌 등
+const stoneLanternArt = (p) => {
+  p.rect(4, 13, 8, 3, STONE_D);
+  p.rect(4, 13, 8, 1, STONE);
+  p.rect(6, 9, 4, 4, STONE);
+  p.rect(9, 9, 1, 4, STONE_D);
+  p.rect(4, 6, 8, 3, STONE);
+  p.rect(6, 7, 4, 2, '#ffd36a');
+  p.set(7, 7, '#fff2a8');
+  p.rect(11, 6, 1, 3, STONE_D);
+  // 지붕
+  p.rect(2, 4, 12, 2, STONE_D);
+  p.rect(3, 3, 10, 1, STONE);
+  p.rect(6, 1, 4, 2, STONE);
+  p.set(7, 0, STONE_D);
+  p.set(8, 0, STONE_D);
+  // 이끼
+  p.set(4, 12, '#6aae5c');
+  p.set(11, 15, '#6aae5c');
+};
+decorAt(39, stoneLanternArt);
+itemIconAt(154, stoneLanternArt);
+// 해바라기 화분: 큰 질그릇 화분에 키 큰 해바라기 둘
+const sunflowerPotArt = (p) => {
+  p.rect(4, 11, 8, 5, '#c0643a');
+  p.rect(3, 11, 10, 1, '#d8804e');
+  p.rect(5, 15, 6, 1, '#8a4428');
+  p.rect(10, 12, 1, 3, '#8a4428');
+  // 줄기·잎
+  p.rect(6, 5, 1, 6, '#4f8f4d');
+  p.rect(10, 3, 1, 8, '#4f8f4d');
+  p.rect(7, 8, 2, 1, '#6aae5c');
+  p.rect(11, 7, 2, 1, '#6aae5c');
+  // 꽃 둘 (노란 꽃잎 + 갈색 가운데)
+  const sun = (cx, cy) => {
+    p.rect(cx - 2, cy - 1, 5, 3, '#f2c14e');
+    p.rect(cx - 1, cy - 2, 3, 5, '#f2c14e');
+    p.rect(cx - 1, cy - 1, 3, 3, '#7a4a28');
+    p.set(cx, cy, '#5a3418');
+  };
+  sun(5, 4);
+  sun(11, 2);
+};
+decorAt(40, sunflowerPotArt);
+itemIconAt(155, sunflowerPotArt);
+// 새집: 기둥 위 빨간 지붕 나무 새집, 둥근 구멍과 횃대
+const birdhouseArt = (p) => {
+  p.rect(7, 10, 2, 6, WOOD_D);
+  p.rect(5, 15, 6, 1, WOOD_D);
+  p.rect(4, 5, 8, 6, WOOD);
+  p.rect(4, 10, 8, 1, WOOD_D);
+  p.rect(11, 5, 1, 6, WOOD_D);
+  // 지붕
+  for (let i = 0; i < 4; i++) p.rect(3 + i, 4 - i, 10 - i * 2, 1, '#c0392b');
+  p.rect(2, 4, 12, 1, '#a83228');
+  // 구멍·횃대
+  p.rect(7, 6, 2, 2, '#2b2233');
+  p.rect(6, 9, 4, 1, WOOD_D);
+  // 작은 새
+  p.rect(12, 7, 2, 2, '#5aa0d8');
+  p.set(14, 7, '#f2c14e');
+  p.set(12, 7, '#2b2233');
+};
+decorAt(41, birdhouseArt);
+itemIconAt(156, birdhouseArt);
 
 // 새해 떡국 (items.png 150, shared newYear.ts): 남색 사기 그릇에 뽀얀 국물, 흰 떡·노란 지단·파·김
 itemIconAt(150, (p) => {

@@ -52,6 +52,8 @@ export * from './residentTalk.ts';
 export * from './seasonFest.ts';
 export * from './harvest.ts';
 export * from './starlight.ts';
+export * from './springSummerFest.ts';
+export * from './weeklyDecor.ts';
 export * from './snowball.ts';
 export * from './ice.ts';
 export * from './newYear.ts';

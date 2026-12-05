@@ -210,7 +210,8 @@
 
 - **서버 권한(Server-authoritative)**: 이동·수확·거래 결과는 서버가 판정. 클라이언트는 "이 칸에 물을 주고 싶다"는 요청만 보냄.
 - **맵 = 룸**: 맵마다 Colyseus 룸 1개. 맵 이동 = 룸 나가기 + 들어가기.
-  - 들어갈 때 `from`(어느 맵에서 왔는지)은 함께 쓰는 맵(마을·숲·바닷가 등)이면 서버가 확인: 이전 룸이 떠날 때 서버 위치에서 5칸 안에 있던 포털(·섬 비행장)의 목적지를 적어 두고(`SessionRegistry.noteExit`, 60초), 이 맵이 그 목록에 있을 때만 포털 도착 칸에 세움. 아니면 `from`을 무시하고, 마지막에 있던 맵·마을·운영자 이동이 아니면 403 → 클라이언트는 마을로. 섬·집·황금섬은 `onAuth`가 출입을 봄.
+  - 들어갈 때 `from`(어느 맵에서 왔는지)은 함께 쓰는 맵(마을·숲·바닷가 등)이면 서버가 확인: 이전 룸이 떠날 때 서버 위치에서 5칸 안에 있던 포털(·섬 비행장)의 목적지를 적어 두고(`SessionRegistry.noteExit`, 60초), 이 맵이 그 목록에 있을 때만 포털 도착 칸에 세움. 아니면 `from`을 무시하고, 마지막에 있던 맵·마을·운영자 이동이 아니면 403 → 클라이언트는 마을로. 섬·집·황금섬은 `onAuth`가 출입을 봄 (DB를 기다리는 동안 내보내졌으면 `onJoin`이 다시 막음).
+  - 섬 주인이 내보낸 손님(`sim.evicted`)은 마을로 가거나 끊길 때까지 `move`·`hello`만 받음 (`onLive`, 미룬 요청도), 하던 거래는 닫힘.
 - **틱 레이트**: 서버 20Hz, 클라이언트는 위치 보간(interpolation)으로 부드럽게 표시.
 - **이동 예측**: 내 캐릭터는 클라이언트에서 먼저 움직이고(client-side prediction), 서버 결과와 다르면 보정.
 - **저장 시점**: 중요한 행동(거래, 구매)은 즉시 DB 저장. 위치·농장 상태는 주기적(30초) + 로그아웃 시 저장.
@@ -520,11 +521,13 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 | S→C  | `snowGathered`  | 눈 오는 날 맨손으로 땅을 봐서 눈덩이를 하나 얻음 (SnowGatheredMessage) — 눈 가루 효과·"+1 눈덩이"                                      |
 | C↔S  | `harvest`       | C→S 가을 수확제 상태 요청(내용 없음) 또는 바구니에 내기 (HarvestOfferMessage), S→C HarvestMessage (harvest.ts)                         |
 | C↔S  | `starlight`     | C→S 겨울 별빛 축제 상태 요청(내용 없음) 또는 트리에 걸기 (HarvestOfferMessage), S→C HarvestMessage (starlight.ts — 수확제와 같은 모양) |
+| C↔S  | `blossom`       | 봄 꽃 축제 꽃수레 (springSummerFest.ts — 수확제와 같은 모양)                                                                           |
+| C↔S  | `seaside`       | 여름 바닷가 축제 모래성 (springSummerFest.ts — 수확제와 같은 모양)                                                                     |
 | C↔S  | `snowball`      | C→S 들고 있는 눈덩이 던지기 (SnowThrowMessage), S→C 근처 모두에게 날아간 눈덩이 (SnowThrownMessage) — snowball.ts                      |
 
 <!-- 메시지 표 끝 -->
 
-프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 82, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
+프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 85, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
 
 ---
 

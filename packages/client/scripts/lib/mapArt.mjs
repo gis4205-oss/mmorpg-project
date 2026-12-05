@@ -731,3 +731,215 @@ export function buildStarlightTree() {
   }
   return sheet;
 }
+
+/**
+ * 봄 꽃 축제 꽃수레 (blossom_cart.png 48×32 × 4칸, 마을 광장 분수 왼쪽 3×2칸 — 수확 바구니 자리).
+ * 칸 = 모인 단계 (shared festStage): 0 흙만 담긴 빈 수레, 1 새싹·꽃 몇 송이, 2 꽃·딸기 가득, 3 넘치는 꽃 + 리본 줄
+ */
+export function buildBlossomCart() {
+  const W = 48;
+  const H = 32;
+  const sheet = new Pixels(W * 4, H);
+  const K = {
+    box: C.wood,
+    boxDark: C.woodDark,
+    boxLight: C.woodLight,
+    wheel: '#6a4428',
+    hub: '#c8925a',
+    soil: '#7a5236',
+    sprout: '#6aae5c',
+    leaf: '#4f8f4d',
+    pink: '#f4a6c0',
+    pinkDark: '#d9789a',
+    white: '#fbf6ea',
+    yellow: '#ffd75a',
+    lilac: '#b89ae0',
+    berry: '#e0485a',
+    ribbon: '#e86a8a',
+  };
+  // 꽃 한 송이: 가운데 노랑 + 꽃잎 네 장
+  const flower = (p, x, y, petal) => {
+    p.set(x - 1, y, petal);
+    p.set(x + 1, y, petal);
+    p.set(x, y - 1, petal);
+    p.set(x, y + 1, petal);
+    p.set(x, y, K.yellow);
+  };
+  for (let stage = 0; stage < 4; stage++) {
+    const p = new Pixels(W, H);
+    // 손잡이 (오른쪽으로 비스듬히)
+    for (let i = 0; i < 8; i++) p.set(39 + i, 17 - Math.floor(i / 2), K.boxDark);
+    p.rect(45, 12, 2, 2, K.boxDark);
+    // 수레 상자
+    p.rect(6, 14, 34, 11, K.box);
+    p.rect(6, 14, 34, 1, K.boxLight);
+    p.rect(6, 24, 34, 1, K.boxDark);
+    for (const x of [14, 23, 32]) p.rect(x, 15, 1, 9, K.boxDark);
+    p.rect(6, 19, 34, 1, K.boxDark);
+    // 흙
+    p.rect(7, 12, 32, 2, K.soil);
+    // 바퀴 둘
+    for (const cx of [13, 33]) {
+      p.circle(cx, 26, 4.6, K.wheel);
+      p.circle(cx, 26, 2.6, K.box);
+      p.rect(cx - 4, 26, 9, 1, K.wheel);
+      p.rect(cx, 22, 1, 9, K.wheel);
+      p.set(cx, 26, K.hub);
+    }
+    if (stage === 0)
+      for (const x of [10, 18, 27, 35]) {
+        p.set(x, 11, K.sprout);
+        p.set(x + 1, 10, K.sprout);
+      }
+    // 1: 잎과 꽃 몇 송이
+    if (stage >= 1) {
+      for (let x = 8; x < 39; x += 3) p.rect(x, 9 + (x % 2), 2, 3, K.leaf);
+      for (const [x, y, c] of [
+        [11, 8, K.pink],
+        [22, 9, K.white],
+        [33, 8, K.pink],
+      ])
+        flower(p, x, y, c);
+    }
+    // 2: 꽃 가득 + 딸기
+    if (stage >= 2) {
+      for (let x = 8; x < 39; x += 2) p.rect(x, 6 + ((x * 7) % 3), 2, 4, K.sprout);
+      for (const [x, y, c] of [
+        [9, 5, K.lilac],
+        [15, 6, K.pink],
+        [18, 4, K.white],
+        [26, 5, K.lilac],
+        [29, 7, K.pink],
+        [37, 5, K.white],
+      ])
+        flower(p, x, y, c);
+      for (const [x, y] of [
+        [13, 10],
+        [25, 10],
+        [36, 10],
+      ]) {
+        p.rect(x, y, 2, 2, K.berry);
+        p.set(x, y - 1, K.leaf);
+      }
+    }
+    // 3: 넘치는 꽃 + 수레 앞 리본 줄
+    if (stage >= 3) {
+      for (const [x, y, c] of [
+        [12, 2, K.pink],
+        [21, 1, K.pinkDark],
+        [24, 3, K.pink],
+        [32, 2, K.lilac],
+        [5, 11, K.pink],
+        [41, 10, K.white],
+      ])
+        flower(p, x, y, c);
+      for (let x = 7; x < 40; x++)
+        p.set(x, 16 + Math.round(Math.sin((x - 7) / 3.3) * 1.5), K.ribbon);
+      p.rect(22, 15, 3, 3, K.ribbon);
+      p.set(23, 16, K.pinkDark);
+    }
+    p.outline(0, 0, W, H, '#1b2430');
+    sheet.blit(p, stage * W, 0);
+  }
+  return sheet;
+}
+
+/**
+ * 여름 바닷가 축제 모래성 (sandcastle.png 48×32 × 4칸, 마을 광장 분수 왼쪽 3×2칸 — 수확 바구니 자리).
+ * 칸 = 모인 단계 (shared festStage): 0 모래 더미 + 양동이·삽, 1 성벽, 2 + 탑 둘·조개, 3 + 가운데 큰 탑·해초 깃발·소라
+ */
+export function buildSandcastle() {
+  const W = 48;
+  const H = 32;
+  const sheet = new Pixels(W * 4, H);
+  const S = {
+    sand: C.sand,
+    sandDark: C.sandDark,
+    sandLight: '#f8ecc4',
+    wet: '#c8ad72',
+    bucket: '#4aa0d8',
+    bucketDark: '#2e78b0',
+    shovel: '#e8584a',
+    clam: '#f2d0b8',
+    clamDark: '#c89a80',
+    conch: '#f0a878',
+    conchLight: '#fbe0c8',
+    weed: '#3a8a5a',
+    weedLight: '#5ab07a',
+  };
+  /** 탑: 가운데 cx, 위 top, 폭 w (아래는 y 25까지) + 톱니 꼭대기 */
+  const tower = (p, cx, top, w) => {
+    const x = cx - Math.floor(w / 2);
+    p.rect(x, top, w, 25 - top, S.sand);
+    p.rect(x, top, 1, 25 - top, S.sandLight);
+    p.rect(x + w - 1, top, 1, 25 - top, S.sandDark);
+    for (let i = 0; i < w; i += 2) p.rect(x + i, top - 2, 1, 2, S.sand);
+    p.rect(cx - 1, top + 3, 2, 3, S.wet);
+  };
+  const clam = (p, x, y) => {
+    p.rect(x, y, 3, 2, S.clam);
+    p.set(x + 1, y + 1, S.clamDark);
+  };
+  for (let stage = 0; stage < 4; stage++) {
+    const p = new Pixels(W, H);
+    // 모래 바닥 (넓적한 둔덕)
+    p.rect(2, 25, 44, 5, S.sand);
+    p.rect(4, 24, 40, 1, S.sand);
+    p.rect(2, 29, 44, 1, S.sandDark);
+    for (const [x, y] of [
+      [6, 27],
+      [19, 28],
+      [33, 27],
+      [41, 28],
+    ])
+      p.set(x, y, S.sandDark);
+    if (stage === 0) {
+      // 모래 더미
+      p.circle(20, 23, 6, S.sand);
+      p.rect(15, 18, 6, 1, S.sandLight);
+    }
+    // 1: 성벽 (가로로 낮은 벽 + 톱니)
+    if (stage >= 1) {
+      p.rect(6, 19, 26, 6, S.sand);
+      p.rect(6, 19, 26, 1, S.sandLight);
+      for (let x = 6; x < 32; x += 3) p.rect(x, 17, 2, 2, S.sand);
+      p.rect(17, 21, 4, 4, S.wet);
+      p.rect(18, 20, 2, 1, S.wet);
+    }
+    // 2: 양 끝 탑 + 조개
+    if (stage >= 2) {
+      tower(p, 7, 12, 6);
+      tower(p, 30, 12, 6);
+      clam(p, 11, 22);
+      clam(p, 23, 22);
+      clam(p, 5, 26);
+    }
+    // 3: 가운데 큰 탑 + 해초 깃발 + 소라
+    if (stage >= 3) {
+      tower(p, 19, 6, 8);
+      p.rect(19, 0, 1, 5, S.weed);
+      p.rect(20, 0, 4, 1, S.weedLight);
+      p.rect(20, 1, 3, 1, S.weed);
+      p.rect(20, 2, 2, 1, S.weedLight);
+      for (const cx of [7, 30]) {
+        p.rect(cx, 7, 1, 4, S.weed);
+        p.set(cx + 1, 7, S.weedLight);
+      }
+      p.circle(26, 27, 2, S.conch);
+      p.set(25, 26, S.conchLight);
+      p.set(28, 27, S.conch);
+      clam(p, 14, 15);
+      clam(p, 34, 26);
+    }
+    // 양동이·삽 (모든 단계, 오른쪽 앞 — 성 위에 그림)
+    p.rect(37, 21, 7, 7, S.bucket);
+    p.rect(37, 21, 7, 1, S.bucketDark);
+    p.rect(36, 20, 9, 1, S.bucketDark);
+    p.rect(38, 23, 1, 4, '#8ac8f0');
+    for (let i = 0; i < 6; i++) p.set(31 + i, 18 + i, S.shovel);
+    p.rect(30, 16, 3, 3, S.shovel);
+    p.outline(0, 0, W, H, '#1b2430');
+    sheet.blit(p, stage * W, 0);
+  }
+  return sheet;
+}

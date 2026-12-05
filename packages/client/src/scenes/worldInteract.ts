@@ -315,6 +315,8 @@ export function updateSpots(scene: WorldScene) {
   const heldId = scene.inv.selectedItem()?.itemId;
   scene.harvestView?.update(scene.myTile(), heldId, useKey);
   scene.starlightView?.update(scene.myTile(), heldId, useKey);
+  scene.blossomView?.update(scene.myTile(), heldId, useKey);
+  scene.seasideView?.update(scene.myTile(), heldId, useKey);
   const t = scene.gameTime();
   scene.starlightView?.tick(scene.time.now, lightLevel(t.hour, t.minute));
   scene.lighthouse?.update(

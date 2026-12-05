@@ -26,6 +26,9 @@ import {
   shopStock,
   furnitureStock,
   outdoorDecorStock,
+  weeklyDecorStock,
+  weeklyDecorDaysLeft,
+  weeklyDecorNextChange,
   furnitureSeason,
   SEASON_NAMES,
   type Season,
@@ -106,6 +109,8 @@ export class TradePanel {
     private wardrobe: () => readonly string[] = () => [],
     /** 집 고치기 상태 (아직 못 받았으면 null) */
     private house: () => HouseStyleMessage | null = () => null,
+    /** 서버 시각 (이번 주 꾸미기는 기기 시계가 아니라 서버 시각으로 — 서버가 그 시각으로 팖) */
+    private serverNow: () => number = () => Date.now(),
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel';
@@ -127,10 +132,19 @@ export class TradePanel {
   close() {
     this.mode = null;
     this.root.hidden = true;
+    this.clearWeekTimer();
+  }
+
+  /** 열어 둔 잡화점이 주가 바뀌는 순간 이번 주 꾸미기를 다시 그리게 */
+  private weekTimer: ReturnType<typeof setTimeout> | null = null;
+  private clearWeekTimer() {
+    if (this.weekTimer) clearTimeout(this.weekTimer);
+    this.weekTimer = null;
   }
 
   destroy() {
     this.offPanel();
+    this.clearWeekTimer();
     this.root.remove();
   }
 
@@ -355,6 +369,13 @@ export class TradePanel {
         r.append(empty('작업대에서 협탁·화분 선반·무쇠 난로·어항을 만들 수 있어요.'));
         r.append(section('섬 꾸미기 (내 농장 밖에 놓기 · 섬 별점이 올라요)'));
         for (const item of outdoorDecorStock())
+          r.append(this.buyRow(item, item.buyPrice ?? 0, `${item.buyPrice ?? 0}G`, false));
+        const now = this.serverNow();
+        r.append(section(`이번 주 꾸미기 (${weeklyDecorDaysLeft(now)}일 뒤 바뀌어요)`));
+        this.clearWeekTimer();
+        // 다음 주로 넘어가는 순간 다시 그림 (setTimeout 한도 약 24.8일보다 짧음 — 한 주는 7일)
+        this.weekTimer = setTimeout(() => this.refresh(), weeklyDecorNextChange(now) - now + 500);
+        for (const item of weeklyDecorStock(now))
           r.append(this.buyRow(item, item.buyPrice ?? 0, `${item.buyPrice ?? 0}G`, false));
       }
       if (show('house')) this.renderHouse(r);

@@ -1,5 +1,5 @@
 // 집 구경 방명록 (shared/src/houseVisit.ts): 친구 집에 ♥·한마디, 주인은 보고 지우기, 낯선 사람은 못 들어감
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
   MESSAGE,
@@ -68,6 +68,14 @@ describe('집 방명록', () => {
     await wait();
     expect(o.book?.likes).toBe(0);
     expect(o.book?.entries[0]?.note).toBe('난로가 참 아늑해요!');
+    // ♥ 켰다 껐다는 30초에 6번까지 (4번 더 → 7번째는 막힘, 상태는 거둔 그대로)
+    for (const liked of [true, false, true, false]) {
+      g.room.send(MESSAGE.guestLike, { liked });
+      await wait();
+    }
+    g.room.send(MESSAGE.guestLike, { liked: true });
+    await vi.waitFor(() => expect(g.notices.at(-1)).toContain('잠시 뒤에'));
+    await vi.waitFor(() => expect(o.book?.likes).toBe(0));
 
     // 주인은 남기지 못하고, 지울 수 있음
     o.room.send(MESSAGE.guestLike, { liked: true });

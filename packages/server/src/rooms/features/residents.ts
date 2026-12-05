@@ -185,12 +185,16 @@ export function handleResidentChoice(room: RoomCore, client: Client, msg: unknow
   if (typeof m.choice !== 'number' || !Number.isInteger(m.choice)) return;
   const def = residentById(m.residentId);
   if (!def) return;
+  // 이 룸에서 가까이 가서 말을 걸어 연 대화에만 (어디서나 대답만 보내 친밀도를 올리지 못하게)
+  const open = sim.openChat;
+  if (!open || open.residentId !== def.id || open.heart !== m.heart) return;
   const bonds = (sim.eco.residents ??= {});
   const pending = pendingChat(def.id, bonds[def.id]);
   // 지금 열린 대화(가장 낮은 하트)만, 한 번만
   if (!pending || pending.heart !== m.heart) return;
   const option = pending.chat.options[m.choice];
   if (!option) return;
+  sim.openChat = null;
   const bond = bonds[def.id]!;
   bonds[def.id] = { ...bond, chats: [...(bond.chats ?? []), pending.heart] };
   addResidentPoints(room, sim, def.id, option.points);
@@ -241,6 +245,7 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn,
   // 하트 1~5 고르기 대화가 남았으면 그것부터 (한 번씩), 아니면 그날의 말
   const pending = pendingChat(def.id, bonds[def.id]);
   if (pending) {
+    sim.openChat = { residentId: def.id, heart: pending.heart };
     sim.client.send(MESSAGE.residentTalk, {
       id,
       text: `${def.name}: ${pending.chat.question}`,

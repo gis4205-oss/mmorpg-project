@@ -79,6 +79,7 @@ import {
   shopStock,
   furnitureStock,
   outdoorDecorStock,
+  weeklyDecorStock,
   merchantStock,
   stepSlide,
   iceMask,
@@ -97,8 +98,7 @@ import {
   skyEvent,
   RESIDENT_MAPS,
   birthdayNotice,
-  harvestNotice,
-  starlightNotice,
+  seasonFestNotice,
   type EventMessage,
   crittersOn,
   type WardrobeMessage,
@@ -150,6 +150,7 @@ import {
   isUseToolMessage,
   startPosition,
   exitTargets,
+  friendAddOk,
 } from './roomTypes.ts';
 import { adminApply, handleFeedback, handleGm, handleSleep } from './features/admin.ts';
 import { grantTickets, handleBagQuest, handleBagTicket } from './features/bag.ts';
@@ -221,7 +222,12 @@ import {
   sendMailbox,
 } from './features/mail.ts';
 import { handleOutfitBuy, wardrobeOf } from './features/outfit.ts';
-import { handleHarvest, handleStarlight } from './features/harvest.ts';
+import {
+  handleBlossom,
+  handleHarvest,
+  handleSeaside,
+  handleStarlight,
+} from './features/harvest.ts';
 import { handleSnowball } from './features/snowball.ts';
 import { handleRequestTurnIn, sendRequests } from './features/requests.ts';
 import {
@@ -441,8 +447,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         // 오늘 생일인 주민 (residents.ts)
         const bday = birthdayNotice(this.state.day, sim.eco.residents);
         if (bday) notice(this, client, bday, 'town');
-        // 계절 축제 중 (가을 수확제 harvest.ts · 겨울 별빛 축제 starlight.ts)
-        const fest = harvestNotice(this.state.day, true) ?? starlightNotice(this.state.day, true);
+        // 계절 축제 중 (봄 꽃·여름 바닷가 springSummerFest.ts · 가을 수확제 · 겨울 별빛 축제)
+        const fest = seasonFestNotice(this.state.day, true);
         if (fest) notice(this, client, fest, 'town');
         if (wantsMorningNotice(clock.time().hour, sim.breakfastDay >= clock.today()))
           notice(
@@ -529,6 +535,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         MESSAGE.starlight,
         (client, msg: unknown) => void handleStarlight(this, client, msg),
       );
+      this.onLive(MESSAGE.blossom, (client, msg: unknown) => void handleBlossom(this, client, msg));
+      this.onLive(MESSAGE.seaside, (client, msg: unknown) => void handleSeaside(this, client, msg));
       this.onLive(MESSAGE.snowball, (client, msg: unknown) => handleSnowball(this, client, msg));
       this.onLive(MESSAGE.residents, (client) => {
         const sim = this.sims.get(client.sessionId);
@@ -724,6 +732,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onMessage(type, (client: Client, msg: unknown) => {
         const sim = this.sims.get(client.sessionId);
         if (sim && !ctx.sessions.isActive(sim.accountId, client.sessionId)) return;
+        // 섬 주인이 내보낸 손님: 마을로 옮겨 가거나 끊길 때까지 걷기만 (KICK_GRACE 동안 물 주기·채팅 등 막음)
+        if (sim?.evicted && type !== MESSAGE.move && type !== MESSAGE.hello) return;
         // 주인이 없는 섬: 방문객은 구경만
         if (this.owner && blockedForLookOnly(this, client, type)) return;
         // 저장이 끝나야 확정되는 일(편지 받기)이 진행 중이면 그 뒤에 차례로
@@ -731,6 +741,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           holdFor(sim, () => {
             if (this.sims.get(client.sessionId) !== sim) return;
             if (!ctx.sessions.isActive(sim.accountId, client.sessionId)) return;
+            if (sim.evicted && type !== MESSAGE.move && type !== MESSAGE.hello) return;
             return fn(client, msg);
           });
           return;
@@ -830,12 +841,23 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // DB를 기다리는 동안 또 다른 접속이 이 접속을 밀어냈으면 여기서 멈춤 (아직 sim이 없어 dead를 못 붙임 → 낡은 경제를 등록·저장하지 않게)
       if (!ctx.sessions.isActive(claims.sub, client.sessionId))
         throw new ServerError(409, '다른 곳에서 다시 접속했어요.');
+      // 기다리는 동안 섬 주인이 나를 내보냈으면 (onAuth 뒤에 내보내기가 겹침) 들어오지 않음
+      if (
+        this.owner &&
+        this.owner !== claims.sub &&
+        ctx.visits.kicked(claims.sub, this.owner) &&
+        !ctx.admin.hasPendingFarm(claims.sub, this.owner, mapId)
+      ) {
+        ctx.sessions.release(claims.sub, client.sessionId);
+        throw new ServerError(403, '오늘은 이 섬에 다시 갈 수 없어요.');
+      }
 
       const today = clock.today();
       // 운영자가 소환·구출한 사람은 정해 둔 위치에 (막힌 칸이면 평소대로)
       const moved = ctx.admin.takePendingMove(claims.sub, mapId, this.owner);
       // 어디서 왔는지: 마을·숲 같은 함께 쓰는 맵은 방금 떠난 맵의 이 맵 포털(·섬 비행장) 옆이었을 때만 믿음
       // (아무 맵이나 골라 순간 이동하지 못하게). 섬·집은 onAuth가 갈 수 있는지 이미 봤고 도착은 섬 문
+      // (친구 창·초대장 비행은 어디서 떠나든 from 'town' → 비행장 도착)
       const asked = isMapId(options.from) ? options.from : undefined;
       const shared = !isOwnedMap(mapId) && !isPrivateMap(mapId);
       const from =
@@ -1143,7 +1165,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           // 06:00: 오늘 생일인 주민 (residents.ts)
           const bday = birthdayNotice(today, sim.eco.residents);
           if (bday) notice(this, sim.client, bday, 'town');
-          const fest = harvestNotice(today, false) ?? starlightNotice(today, false);
+          const fest = seasonFestNotice(today, false);
           if (fest) notice(this, sim.client, fest, 'town');
           void sendBirthdayThanks(this, sim, id);
           void sendNewYear(this, sim, id);
@@ -1506,6 +1528,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
             ...shopStock(clock.time().season, sim.eco.skills.farming),
             ...furnitureStock(clock.time().season),
             ...outdoorDecorStock(),
+            ...weeklyDecorStock(clock.now()),
           ].find((i) => i.id === m.itemId);
       const item = offer?.item ?? shopItem;
       const unit = offer?.price ?? shopItem?.buyPrice;
@@ -1639,17 +1662,29 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (!sim || typeof name !== 'string') return;
       const trimmed = name.trim().slice(0, NAME_MAX_LENGTH);
       if (!trimmed) return;
+      // 2초에 한 번 (이름 찾기·저장이 매번 DB라서)
+      const now = Date.now();
+      if (!friendAddOk(sim.accountId, now))
+        return notice(this, client, '잠시 뒤에 다시 해 주세요.', 'error');
       try {
         const target = await ctx.store.findCharacterByName(trimmed);
         if (!target) return notice(this, client, `'${trimmed}' 이름의 캐릭터가 없어요.`, 'error');
         if (target.id === sim.characterId)
           return notice(this, client, '나 자신은 추가할 수 없어요.', 'error');
+        if (
+          (await ctx.social.blocksAsync(target.id, sim.characterId)) ||
+          (await ctx.social.blocksAsync(sim.characterId, target.id))
+        )
+          return notice(this, client, '차단한 사이에는 친구로 추가할 수 없어요.', 'error');
+        // 이미 친구면 다시 알리지 않음 (같은 사람에게 알림 도배 막기)
+        const already = (await ctx.store.friendedBy(target.id)).includes(sim.characterId);
         await ctx.store.addFriend(sim.characterId, target.id);
         notice(this, client, `${target.name}님을 친구로 추가했어요.`, 'social');
-        ctx.social.notice(
-          target.id,
-          `${sim.name}님이 나를 친구로 추가했어요. 이제 ${sim.name}님의 농장에 놀러 갈 수 있어요.`,
-        );
+        if (!already)
+          ctx.social.notice(
+            target.id,
+            `${sim.name}님이 나를 친구로 추가했어요. 이제 ${sim.name}님의 농장에 놀러 갈 수 있어요.`,
+          );
         await Promise.all([
           ctx.social.pushFriends(sim.characterId),
           ctx.social.pushFriends(target.id),

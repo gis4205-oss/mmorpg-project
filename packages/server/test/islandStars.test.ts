@@ -12,6 +12,9 @@ import {
   starRewards,
   tileCenter,
   type NoticeMessage,
+  WEEKLY_DECOR,
+  WEEKLY_DECOR_PRICE,
+  weeklyDecorId,
 } from '@mmo/shared';
 import type { MapState, RoomCore } from '../src/rooms/MapRoom.ts';
 import { bootTestServer } from './helpers.ts';
@@ -139,6 +142,41 @@ describe('섬 별점 (룸)', () => {
       ][0]!;
       expect(sim.eco.gold).toBe(500);
       expect(sim.eco.inventory.some((s) => s?.itemId === 'well')).toBe(true);
+    });
+    await room.leave();
+  });
+
+  it('이번 주 꾸미기는 이번 주 것만 1000G에, 다른 주 것은 안 팖', async () => {
+    const u = await t.makeUser('wkdecor1', {
+      map: 'town',
+      ...tileCenter({ tileX: 17, tileY: 12 }),
+    });
+    const eco = await t.store.loadEconomy(u.character.id);
+    eco.inventoryReady = true;
+    eco.gold = 2500;
+    await t.store.saveEconomy(u.character.id, eco, [
+      { reason: 'admin', delta: 2500, balance: 2500 },
+    ]);
+    const sdk = new Client(t.url);
+    sdk.auth.token = u.token;
+    const room = await sdk.joinOrCreate('town', {});
+    room.onMessage('*', () => {});
+    room.send(MESSAGE.hello, {});
+    room.send(MESSAGE.inventory);
+    await new Promise((r) => setTimeout(r, 300));
+    const sim = () =>
+      [...(t.colyseus.getRoomById(room.roomId) as unknown as RoomCore).sims.values()][0]!;
+    const now = weeklyDecorId(
+      (t.colyseus.getRoomById(room.roomId) as unknown as RoomCore).ctx.clock.now(),
+    );
+    const other = WEEKLY_DECOR.find((id) => id !== now)!;
+    room.send(MESSAGE.buy, { req: 'w1', itemId: other, quantity: 1 });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(sim().eco.gold).toBe(2500);
+    room.send(MESSAGE.buy, { req: 'w2', itemId: now, quantity: 1 });
+    await vi.waitFor(() => {
+      expect(sim().eco.gold).toBe(2500 - WEEKLY_DECOR_PRICE);
+      expect(sim().eco.inventory.some((s) => s?.itemId === now)).toBe(true);
     });
     await room.leave();
   });

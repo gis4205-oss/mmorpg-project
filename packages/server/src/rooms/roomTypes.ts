@@ -30,7 +30,7 @@ import type { SessionRegistry } from '../sessions.ts';
 import type { SocialHub } from '../social.ts';
 import type { EventBoard } from '../events.ts';
 import type { FestivalBoard } from '../festival.ts';
-import type { HarvestBoard, StarlightBoard } from '../harvest.ts';
+import type { BlossomBoard, HarvestBoard, SeasideBoard, StarlightBoard } from '../harvest.ts';
 import type { TownBoard } from '../townBoard.ts';
 import type { FarmEvents } from '../farms.ts';
 import type { ScheduleBoard } from '../schedule.ts';
@@ -51,9 +51,11 @@ export interface ServerContext {
   events: EventBoard;
   /** 마을 축제 */
   festival: FestivalBoard;
-  /** 계절 축제: 가을 수확제·겨울 별빛 축제 (seasonFest.ts) */
+  /** 계절 축제: 가을 수확제·겨울 별빛 축제·봄 꽃 축제·여름 바닷가 축제 (seasonFest.ts) */
   harvest: HarvestBoard;
   starlight: StarlightBoard;
+  blossom: BlossomBoard;
+  seaside: SeasideBoard;
   /** 예약 공지·점검 */
   schedule: ScheduleBoard;
   farms: FarmEvents;
@@ -136,8 +138,10 @@ export interface Sim {
   hold?: Promise<void> | null;
   /** 확정을 기다리는 우편 보내기·받기 수 (그동안 남이 이 사람에게 선물·거래를 확정하지 않음) */
   mailPending?: number;
-  /** 섬 주인이 내보냄: 마지막 위치를 마을 시작 자리로 저장 (다시 접속하면 마을에서) */
+  /** 섬 주인이 내보냄: 마지막 위치를 마을 시작 자리로 저장 (다시 접속하면 마을에서). 그동안 이동만 받음 */
   evicted?: boolean;
+  /** 가까이서 말을 걸어 연 고르기 대화 (대답은 이것에만, 한 번) */
+  openChat?: { residentId: string; heart: number } | null;
   /** 저장에 실패한 골드 기록 → 다음 경제 저장에 다시 실음 (GoldLog 합계 = 골드가 깨지지 않게) */
   pendingLogs: GoldLogEntry[];
   /** 저장에 실패한 마을 의뢰 기여 → 다음 경제 저장에 다시 실음 (기여량·달성이 사라지지 않게) */
@@ -223,6 +227,18 @@ export function startPosition(
 
 /** 떠날 때 이만큼 안의 포털은 "탔다"고 봄 (서버 위치는 클라이언트 예측보다 몇 걸음 늦을 수 있음) */
 export const EXIT_REACH_PX = 5 * TILE_SIZE;
+
+/** 친구 추가 간격 (이름 찾기·저장이 매번 DB라서) — 계정마다 (맵을 옮겨 새 접속이 되어도 이어짐) */
+export const FRIEND_ADD_GAP_MS = 2000;
+const lastFriendAdd = new Map<string, number>();
+export function friendAddOk(accountId: string, now = Date.now()): boolean {
+  if (now - (lastFriendAdd.get(accountId) ?? 0) < FRIEND_ADD_GAP_MS) return false;
+  lastFriendAdd.set(accountId, now);
+  if (lastFriendAdd.size > 2000)
+    for (const [id, at] of lastFriendAdd)
+      if (now - at >= FRIEND_ADD_GAP_MS) lastFriendAdd.delete(id);
+  return true;
+}
 
 /**
  * 맵을 떠나는 자리에서 갈 수 있는 곳: 가까운 포털의 목적지 (+ 섬 비행장 옆이면 마을).
