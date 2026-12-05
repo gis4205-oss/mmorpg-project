@@ -71,6 +71,11 @@ export interface ItemGain {
   slots: number[];
 }
 
+/** 골드 바뀐 양 글: +1,200G · −50G (빼기는 긴 줄표) */
+export function goldDeltaText(delta: number): string {
+  return `${delta > 0 ? '+' : '−'}${Math.abs(delta).toLocaleString()}G`;
+}
+
 /** 바뀐 칸만 보고 아이템마다 늘어난 수 (옮기기·정리는 합이 같아서 빠짐) */
 export function itemGains(
   before: readonly (Slot | null)[],
@@ -170,6 +175,27 @@ export class InventoryUI {
     this.root.remove();
   }
 
+  /** 골드가 바뀌면 골드 글자 위로 "+120G"(늘면 금색)·"−50G"(줄면 흐린 빨강)가 떠올랐다 사라지고 골드 글자가 톡 튐 */
+  private flashGold(delta: number) {
+    const goldEl = this.status.querySelector<HTMLElement>('.inv-gold');
+    if (!goldEl || this.root.hidden) return;
+    goldEl.classList.add('bump');
+    const el = document.createElement('span');
+    el.className = `inv-gold-delta ${delta > 0 ? 'up' : 'down'}`;
+    el.textContent = goldDeltaText(delta);
+    // 묶음(.inv-root, transform이 있어 기준 상자)에서 골드 글자 위치
+    const r = goldEl.getBoundingClientRect();
+    const base = this.root.getBoundingClientRect();
+    el.style.left = `${Math.round(r.left - base.left)}px`;
+    // 골드 글자 한 줄 위 (움직임 줄이기로 떠오르지 않아도 골드와 겹치지 않게)
+    el.style.top = `${Math.round(r.top - base.top) - 20}px`;
+    this.root.append(el);
+    // 여러 번 바뀌면 겹쳐 떠오름. 애니메이션이 끝나면(또는 못 돌면 1.5초 뒤) 지움
+    const drop = () => el.remove();
+    el.addEventListener('animationend', drop, { once: true });
+    setTimeout(drop, 1500);
+  }
+
   setVisible(v: boolean) {
     this.root.hidden = !v;
   }
@@ -185,9 +211,13 @@ export class InventoryUI {
   }
 
   applyUpdate(m: InventoryUpdateMessage) {
+    let goldDelta = 0;
     if (m.gold !== undefined) {
       // 골드가 바뀌면 짤랑 (처음 받은 값은 빼고)
-      if (this.goldKnown && m.gold !== this.gold) audio.play('coin');
+      if (this.goldKnown && m.gold !== this.gold) {
+        audio.play('coin');
+        goldDelta = m.gold - this.gold;
+      }
       this.gold = m.gold;
     }
     const before = this.slots;
@@ -197,6 +227,7 @@ export class InventoryUI {
     if (m.farmLevel !== undefined) this.farmLevel = m.farmLevel;
     if (m.bag) this.bag = m.bag;
     this.render();
+    if (goldDelta) this.flashGold(goldDelta);
     const gains = itemGains(
       before,
       this.slots,

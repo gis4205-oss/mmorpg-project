@@ -364,6 +364,11 @@ export class WorldScene extends Phaser.Scene {
 
   create(data: WorldData) {
     this.mapId = data.map;
+    // 맵에 들어올 때마다 하나씩 (HUD가 보고 이름 띠를 띄움 — 같은 맵에 다시 들어와도·섬 이사로 다시 시작해도)
+    this.registry.set(
+      'mapEnterSeq',
+      ((this.registry.get('mapEnterSeq') as number | undefined) ?? 0) + 1,
+    );
     this.lastData = data;
     const generation = ++this.generation;
     // 농장 = 주인의 섬: 넘겨받은 시드 → 내 농장이면 로그인 때 받은 내 섬 → 모르면 classic (룸이 알려 주면 다시 그림)

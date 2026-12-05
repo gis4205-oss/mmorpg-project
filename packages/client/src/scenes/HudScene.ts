@@ -32,6 +32,17 @@ import { HudMinimap } from './hudMinimap.ts';
 import { isTouchDevice } from '../ui/touch.ts';
 import { installPhoto } from '../ui/photo.ts';
 import { MAX_TOASTS, stackToasts, toastPlan, type HudNotice } from '../ui/noticeStack.ts';
+import {
+  BANNER_MS,
+  bannerSub,
+  hideMapBanner,
+  showMapBanner,
+  updateMapBannerTitle,
+} from '../ui/mapBanner.ts';
+import { DIAL_H, DIAL_W, dialState, drawDial } from '../ui/dayDial.ts';
+
+/** 하루 시계 텍스처 이름 번호 */
+let dialSeq = 0;
 
 /** 도트 폰트(보통 굵기 Galmuri14)는 15px 배수에서 선명함 */
 const FONT = `${PIXEL_FONT}, system-ui, sans-serif`;
@@ -68,6 +79,16 @@ export class HudScene extends Phaser.Scene {
   private lines!: Phaser.GameObjects.Text;
   private minimap!: HudMinimap;
   private weatherIcon!: Phaser.GameObjects.Image;
+  /** 하루 시계 (날씨 아이콘 오른쪽, ui/dayDial.ts) — 게임 1분이 바뀔 때만 다시 그림 */
+  private dial!: Phaser.GameObjects.Image;
+  /** 하루 시계를 그리는 붓 (화면에 올리지 않음 — 텍스처로 구워 dial이 보여 줌, 매 프레임 도형을 다시 그리지 않게) */
+  private dialPen!: Phaser.GameObjects.Graphics;
+  private dialTex = '';
+  private shownDial = '';
+  /** 이름 띠를 띄운 입장 번호 (WorldScene이 맵에 들어올 때마다 registry mapEnterSeq를 올림 — ui/mapBanner.ts) */
+  private bannerSeq = 0;
+  private bannerAt = 0;
+  private bannerTitle = '';
   private fps!: Phaser.GameObjects.Text;
   /** 최근 10초의 1초 단위 fps (가장 낮은 값을 같이 보여 줌: 60fps 유지 확인용) */
   private fpsHistory: number[] = [];
@@ -97,6 +118,8 @@ export class HudScene extends Phaser.Scene {
     });
     this.lines.setShadow(1, 1, '#000000', 0, false, true).setBackgroundColor('#1b243099');
     this.weatherIcon = this.add.image(0, 0, 'ui', UI.sunny).setOrigin(0, 0).setVisible(false);
+    this.dialPen = this.make.graphics({}, false);
+    this.dial = this.add.image(0, 0, '__DEFAULT').setOrigin(0, 0).setVisible(false);
     this.fps = this.add
       .text(0, 0, '', { fontFamily: FONT, color: COLOR.ok })
       .setShadow(1, 1, '#000000', 0, false, true);
@@ -111,6 +134,9 @@ export class HudScene extends Phaser.Scene {
       this.game.events.off('notice', onNotice);
       this.chatWatch?.disconnect();
       this.chatWatch = null;
+      hideMapBanner();
+      this.dialPen.destroy();
+      if (this.dialTex && this.textures.exists(this.dialTex)) this.textures.remove(this.dialTex);
     });
     // 글자 크게를 바꾸면 바로
     const offSize = textSize.onChange(() => this.layout());
@@ -148,6 +174,25 @@ export class HudScene extends Phaser.Scene {
         ? ` · ${WEATHER_LABEL[world.weather as Weather] ?? ''}${skyLabel ? ` · ${skyLabel}` : ''}`
         : '';
       parts.push(`${formatGameTime(t)}${weather}`);
+      // 맵에 들어오면 이름 띠. 들어온 뒤 띠가 떠 있는 동안 이름이 바뀌면(섬 주인 이름이 늦게 옴) 제목만 바꿈
+      const title = parts[0] ?? '';
+      const seq = Number(this.registry.get('mapEnterSeq') ?? 0);
+      if (title && seq !== this.bannerSeq) {
+        this.bannerSeq = seq;
+        this.bannerAt = Date.now();
+        this.bannerTitle = title;
+        showMapBanner(title, bannerSub(t.season, t.day, world?.weather), t.season);
+      } else if (title !== this.bannerTitle && Date.now() - this.bannerAt < BANNER_MS) {
+        this.bannerTitle = title;
+        updateMapBannerTitle(title);
+      }
+      // 하루 시계: 분이 바뀔 때·확대가 바뀔 때만 텍스처로 다시 구움
+      const dialKey = `${t.hour}:${t.minute}:${this.zoom}`;
+      if (dialKey !== this.shownDial) {
+        this.shownDial = dialKey;
+        this.bakeDial(t.hour, t.minute);
+      }
+      if (!this.dial.visible) this.dial.setVisible(true);
       const worldScene = this.scene.get('world') as WorldScene | undefined;
       const live = worldScene?.sys.isActive();
       this.ambience.update(
@@ -255,6 +300,17 @@ export class HudScene extends Phaser.Scene {
       if (this.weatherIcon.x !== ix || this.weatherIcon.y !== this.lines.y)
         this.weatherIcon.setPosition(ix, this.lines.y);
     }
+    // 하루 시계는 날씨 아이콘 오른쪽 (아이콘이 없으면 글 바로 오른쪽).
+    // 휴대폰은 글 폭이 좁아서 아이콘 밑에 (글 줄이 더 갈리지 않게)
+    const iconOn = this.weatherIcon.visible;
+    const below = isTouchDevice() && iconOn;
+    const dx = below
+      ? this.weatherIcon.x
+      : iconOn
+        ? this.weatherIcon.x + this.weatherIcon.displayWidth + 3 * this.zoom
+        : this.lines.x + this.lines.width + 4 * this.zoom;
+    const dy = below ? this.weatherIcon.y + 18 * this.zoom : this.lines.y + this.zoom;
+    if (this.dial.x !== dx || this.dial.y !== dy) this.dial.setPosition(dx, dy);
     this.sampleFps();
     if (this.fps.visible) {
       const low = Math.min(...this.fpsHistory);
@@ -264,6 +320,16 @@ export class HudScene extends Phaser.Scene {
       // 정보 상자 바로 아래 (오른쪽 위는 의견·로그아웃 버튼 자리)
       this.fps.setPosition(this.lines.x, this.lines.y + this.lines.height + 4);
     }
+  }
+
+  /** 하루 시계를 새 텍스처로 구워 dial에 붙이고 이전 텍스처는 지움 (같은 키를 덮어쓰면 WebGL에 안 올라가는 일이 있어서) */
+  private bakeDial(hour: number, minute: number) {
+    drawDial(this.dialPen, dialState(hour, minute), this.zoom);
+    const old = this.dialTex;
+    this.dialTex = `hud_dial_${++dialSeq}`;
+    this.dialPen.generateTexture(this.dialTex, DIAL_W * this.zoom, DIAL_H * this.zoom);
+    this.dial.setTexture(this.dialTex);
+    if (old && this.textures.exists(old)) this.textures.remove(old);
   }
 
   private sampleFps() {
@@ -358,10 +424,10 @@ export class HudScene extends Phaser.Scene {
       // 아이폰 노치 자리를 피해서
       .setPosition(pad + this.safe.left, pad + this.safe.top)
       // 휴대폰: 오른쪽 위 의견·로그아웃 버튼(약 110px) 밑으로 글이 들어가지 않게 줄을 바꿈
-      // (큰 글씨에서 "이 맵에 N명" 줄이 버튼 아래로 깔리던 것). 날씨 아이콘 자리도 남김
+      // (큰 글씨에서 "이 맵에 N명" 줄이 버튼 아래로 깔리던 것). 날씨 아이콘·하루 시계(휴대폰은 아이콘 밑) 자리도 남김
       .setWordWrapWidth(
         isTouchDevice()
-          ? Math.max(120, width - this.safe.left - this.safe.right - pad * 3 - 110 - 20 * z)
+          ? Math.max(120, width - this.safe.left - this.safe.right - pad * 3 - 110 - 26 * z)
           : null,
         true,
       );
@@ -385,6 +451,7 @@ export class HudScene extends Phaser.Scene {
       hudRight: Math.max(
         this.lines.x + this.lines.width,
         this.weatherIcon.visible ? this.weatherIcon.x + this.weatherIcon.displayWidth : 0,
+        this.dial.visible ? this.dial.x + DIAL_W * this.zoom : 0,
       ),
     });
   }
