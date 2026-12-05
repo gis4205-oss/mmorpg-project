@@ -62,7 +62,9 @@ export function snowCover(map: TiledMap): SnowCover {
       const d = decor[i] ?? 0;
       if (d === TILE.ROOF) out.top.push({ x, y, frame: EDGE.snowRoof });
       else if (d === TILE.ROOF_EAVE) out.top.push({ x, y, frame: EDGE.snowEave });
-      else if (d === TILE.TREE_TOP) out.top.push({ x, y, frame: EDGE.snowTree });
+      // 큰 나무(밑동 바로 위 잎 칸)는 treeView.ts가 눈 덮인 그림으로 바꿈 — 따로 놓인 잎 칸만
+      else if (d === TILE.TREE_TOP && decor[i + w] !== TILE.TREE_TRUNK)
+        out.top.push({ x, y, frame: EDGE.snowTree });
       if ((ground[i] ?? 0) === TILE.WATER && frozen[i]) out.ice.push({ x, y });
     }
   return out;
@@ -160,6 +162,8 @@ export class WinterView {
   private groundImg: Phaser.GameObjects.Image | null = null;
   private groundKey = '';
   private on = false;
+  /** 눈 덮개를 그렸는지 (지붕 눈 조각이 없는 맵은 top이 없어도 다시 그리지 않게) */
+  private built = false;
   /** 땅 칠하기의 픽셀 종류 (칠한 맵이면 준비된 뒤 받음 — 땅의 눈을 칠한 경계에 맞춤) */
   private paintKinds: Uint8Array | undefined;
 
@@ -182,7 +186,7 @@ export class WinterView {
   show(snowing: boolean) {
     if (snowing === this.on) return;
     this.on = snowing;
-    if (snowing && !this.top) this.build();
+    if (snowing && !this.built) this.build();
     for (const o of [this.groundImg, this.top, this.under]) {
       if (!o) continue;
       this.scene.tweens.killTweensOf(o);
@@ -192,6 +196,7 @@ export class WinterView {
   }
 
   private build() {
+    this.built = true;
     const { top, ice } = snowCover(this.map);
     const size = this.tileSize;
     const W = this.map.width * size;
@@ -228,10 +233,13 @@ export class WinterView {
       for (const p of ice) this.under.batchDrawFrame('edges', EDGE.ice, p.x * size, p.y * size);
       this.under.endDraw();
     }
-    this.top = make(0.1);
-    this.top.beginDraw();
-    for (const p of top) this.top.batchDrawFrame('edges', p.frame, p.x * size, p.y * size);
-    this.top.endDraw();
+    // 지붕·처마·따로 놓인 잎의 눈: 조각이 있을 때만 (숲처럼 큰 나무뿐인 맵은 treeView가 눈 덮인 그림으로)
+    if (top.length) {
+      this.top = make(0.1);
+      this.top.beginDraw();
+      for (const p of top) this.top.batchDrawFrame('edges', p.frame, p.x * size, p.y * size);
+      this.top.endDraw();
+    }
   }
 
   destroy() {
@@ -242,5 +250,6 @@ export class WinterView {
       this.scene.textures.remove(this.groundKey);
     this.top = this.under = this.groundImg = null;
     this.groundKey = '';
+    this.built = false;
   }
 }

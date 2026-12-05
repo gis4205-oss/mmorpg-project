@@ -1,0 +1,92 @@
+// 큰 나무 (src/world/treeView.ts): 자리·모양·계절 그림·잎 뒤 판정, trees.png 크기
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { MAP_DATA, mapLayer } from '@mmo/shared';
+import { TILE } from '../src/world/mapDressing.ts';
+import {
+  BEHIND_ALPHA,
+  TREE_FRAME,
+  TREE_LOOKS,
+  TREE_SHADOW_FRAME,
+  TREE_VARIANTS,
+  behindTree,
+  treeFrame,
+  treeOnScreen,
+  treeLook,
+  treeSpots,
+} from '../src/world/treeView.ts';
+import {
+  TREE_H,
+  TREE_LOOK_ROWS,
+  TREE_VARIANTS as ART_VARIANTS,
+  TREE_W,
+} from '../scripts/lib/treeArt.mjs';
+
+const png = readFileSync(join(__dirname, '../public/assets/trees.png'));
+
+describe('큰 나무', () => {
+  it('그림판 칸 크기·줄 순서가 그림 스크립트와 같고, 그늘 칸까지 그림 안에', () => {
+    expect([TREE_W, TREE_H]).toEqual([TREE_FRAME.w, TREE_FRAME.h]);
+    expect(TREE_LOOK_ROWS).toEqual([...TREE_LOOKS]);
+    expect(ART_VARIANTS).toBe(TREE_VARIANTS);
+    const w = png.readUInt32BE(16);
+    const h = png.readUInt32BE(20);
+    expect(w).toBe(TREE_FRAME.w * TREE_VARIANTS);
+    expect((w / TREE_FRAME.w) * (h / TREE_FRAME.h)).toBeGreaterThan(TREE_SHADOW_FRAME);
+  });
+
+  it('바깥 맵의 나무 밑동마다 자리 하나, 모양은 0~3이고 늘 같음', () => {
+    let total = 0;
+    for (const [name, map] of Object.entries(MAP_DATA)) {
+      const decor = mapLayer(map, 'decor').data ?? [];
+      const spots = treeSpots(map);
+      expect(spots.length, name).toBe(decor.filter((d) => d === TILE.TREE_TRUNK).length);
+      for (const s of spots) {
+        expect(s.variant).toBeGreaterThanOrEqual(0);
+        expect(s.variant).toBeLessThan(TREE_VARIANTS);
+        expect(s.top).toBe(decor[(s.y - 1) * map.width + s.x] === TILE.TREE_TOP);
+      }
+      expect(treeSpots(map)).toEqual(spots);
+      total += spots.length;
+    }
+    expect(total).toBeGreaterThan(0);
+    // 모양이 한 가지로 몰리지 않음
+    const all = Object.values(MAP_DATA).flatMap((m) => treeSpots(m).map((s) => s.variant));
+    for (let v = 0; v < TREE_VARIANTS; v++)
+      expect(all.filter((x) => x === v).length).toBeGreaterThan(0);
+  });
+
+  it('계절·눈에 맞는 그림 줄', () => {
+    expect(treeLook('spring', false)).toBe('spring');
+    expect(treeLook('summer', false)).toBe('summer');
+    expect(treeLook('autumn', false)).toBe('autumn');
+    expect(treeLook('winter', false)).toBe('summer');
+    expect(treeLook('autumn', true)).toBe('snow');
+    expect(treeFrame('snow', 2)).toBe(3 * TREE_VARIANTS + 2);
+  });
+
+  it('잎 뒤 판정: 밑동 위·옆은 뒤, 아래 칸·멀리는 아님', () => {
+    const T = 16;
+    const [tx, ty] = [10, 10];
+    const cx = (tx + 0.5) * T;
+    expect(behindTree(cx, ty * T - 8, tx, ty, T)).toBe(true); // 바로 위 칸
+    expect(behindTree(cx + 16, (ty + 0.5) * T, tx, ty, T)).toBe(true); // 밑동 옆 칸
+    expect(behindTree(cx, (ty + 1.5) * T, tx, ty, T)).toBe(false); // 아래 칸 (앞)
+    expect(behindTree(cx + 40, ty * T, tx, ty, T)).toBe(false); // 옆으로 멀리
+    expect(behindTree(cx, (ty - 4) * T, tx, ty, T)).toBe(false); // 위로 멀리
+    // 발 중심은 잎 폭 밖이어도 캐릭터 그림이 잎 가장자리에 걸치면 뒤 (기본 농장 (37,11) 나무 옆 (578,163))
+    expect(behindTree(578, 163, 37, 11, T)).toBe(true);
+    expect(BEHIND_ALPHA).toBeGreaterThan(0.3);
+  });
+
+  it('화면 밖 나무는 그리지 않음: 그림(48×64)이 조금이라도 걸치면 그림', () => {
+    const view = { x: 100, y: 100, width: 200, height: 100 };
+    expect(treeOnScreen(200, 150, view)).toBe(true);
+    expect(treeOnScreen(80, 150, view)).toBe(true); // 왼쪽으로 반쯤 걸침
+    expect(treeOnScreen(70, 150, view)).toBe(false);
+    expect(treeOnScreen(200, 260, view)).toBe(true); // 아래 끝이 화면 밑, 잎은 화면 안
+    expect(treeOnScreen(200, 270, view)).toBe(false);
+    expect(treeOnScreen(200, 100, view)).toBe(false); // 아래 끝이 화면 위 끝
+  });
+});
