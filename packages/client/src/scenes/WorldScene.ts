@@ -92,6 +92,7 @@ import { drawDressing, mapLights } from '../world/mapDressing.ts';
 import { WardrobePanel } from '../ui/wardrobe.ts';
 import { CollectionPanel } from '../ui/collection.ts';
 import { BakedLayer } from '../world/bakedLayer.ts';
+import { firstStepsFor, type FirstSteps } from '../ui/firstSteps.ts';
 import type { StargazeUI } from '../ui/stargaze.ts';
 import type { StargazeView } from '../world/stargazeView.ts';
 import { helpPanel } from '../ui/help.ts';
@@ -258,6 +259,8 @@ export class WorldScene extends Phaser.Scene {
   houseLayers: Phaser.Tilemaps.TilemapLayer[] = [];
   /** 그림 한 장으로 구운 바닥·장식 레이어 (타일을 바꾸면 redraw) */
   bakedLayers: BakedLayer[] = [];
+  /** 처음 온 사람 안내 (ui/firstSteps.ts, 게임에 하나) */
+  firstSteps: FirstSteps | null = null;
   wardrobePanel!: WardrobePanel;
   collection!: CollectionPanel;
   /** 밤에 켜지는 맵 장식 (가로등·창문) */
@@ -424,6 +427,7 @@ export class WorldScene extends Phaser.Scene {
     // collision 레이어는 그리지 않음. 충돌 계산은 @mmo/shared의 stepMove·stepSlide가 함
 
     this.session = this.registry.get('session') as SessionInfo;
+    this.firstSteps = firstStepsFor(this.game, this.session?.accountId);
     this.look = this.session.character?.look ?? 0;
     this.skin = ensureOutfit(this, lookCode(this.look));
     // 임시 시작 위치. 로그인 직후에는 서버가 저장된 위치를 알려 주면 그리로 옮김

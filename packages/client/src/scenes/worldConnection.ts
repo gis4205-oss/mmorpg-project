@@ -347,7 +347,10 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
     },
     canKick: () => isOwnedMap(scene.mapId) && !scene.owner,
   });
-  on(MESSAGE.inventory, (m: InventoryMessage) => scene.inv.setFull(m));
+  on(MESSAGE.inventory, (m: InventoryMessage) => {
+    scene.inv.setFull(m);
+    scene.firstSteps?.shipping(m.shipping, false);
+  });
   on(MESSAGE.guestbook, (m: GuestbookMessage) => {
     scene.guestbook?.set(m);
     scene.guestbookLabel?.setText(`방명록 ♥${m.likes}`);
@@ -359,7 +362,10 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
     scene.spawnView.say(m.id, m.text);
     if (m.chat) scene.residentChat.open(m.text, m.chat);
   });
-  on(MESSAGE.residents, (m: ResidentsMessage) => scene.collection.setResidents(m));
+  on(MESSAGE.residents, (m: ResidentsMessage) => {
+    scene.collection.setResidents(m);
+    scene.firstSteps?.residents(m.bonds);
+  });
   // 마을 축제: HUD 남은 시간, 광장 장식(마을에서만), 게시판 축제 탭
   on(MESSAGE.festival, (m: FestivalMessage) => {
     // 모두에게 보내는 순위에는 내 출품이 없으니 이전 것을 지킴
@@ -400,6 +406,7 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
   on(MESSAGE.skills, (m: SkillsMessage) => {
     scene.skills.set(m.xp);
     scene.trade.refresh();
+    scene.firstSteps?.skills(m.xp);
   });
   // 섬 이사 끝: 다음에 내 농장에 갈 때 새 섬을 바로 그리게
   on(MESSAGE.islandMoved, (m: { island: string }) => {
@@ -433,7 +440,10 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
   room.send(MESSAGE.collection);
   room.send(MESSAGE.skills);
   room.send(MESSAGE.projects);
-  on(MESSAGE.inventoryUpdate, (m: InventoryUpdateMessage) => scene.inv.applyUpdate(m));
+  on(MESSAGE.inventoryUpdate, (m: InventoryUpdateMessage) => {
+    scene.inv.applyUpdate(m);
+    scene.firstSteps?.shipping(m.shipping);
+  });
   // 핸들러를 등록한 뒤 인벤토리를 요청 (입장 직후 서버가 보낸 것은 놓쳤을 수 있음)
   room.send(MESSAGE.inventory);
   on(MESSAGE.clock, (c: ClockMessage) => {

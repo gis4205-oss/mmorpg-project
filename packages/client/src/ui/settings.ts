@@ -16,6 +16,7 @@ import {
   type MinimapMode,
 } from './minimapPrefs.ts';
 import { textSize } from './textSize.ts';
+import { firstStepsPref } from './firstSteps.ts';
 
 const isField = (el: EventTarget | null) =>
   el instanceof HTMLElement && !!el.closest('input, textarea, select');
@@ -131,6 +132,14 @@ export class SettingsUI {
     });
     bigBox.addEventListener('change', () => textSize.set(bigBox.checked));
     big.append(bigBox, document.createTextNode(' 글자 크게 (창·채팅·이름·화면 위 정보)'));
+    // 처음 온 사람 안내 (ui/firstSteps.ts): 화면 위 "첫 걸음" 줄
+    const first = Object.assign(document.createElement('label'), { className: 'sound-mute' });
+    const firstBox = Object.assign(document.createElement('input'), {
+      type: 'checkbox',
+      checked: !firstStepsPref.hidden,
+    });
+    firstBox.addEventListener('change', () => firstStepsPref.set(!firstBox.checked));
+    first.append(firstBox, document.createTextNode(' 첫 걸음 안내 (처음 온 사람에게 다음 할 일)'));
     // 지도 (N): 모양과 투명도 (scenes/hudMinimap.ts)
     const mapRow = Object.assign(document.createElement('label'), { className: 'sound-row' });
     const mapMode = document.createElement('select');
@@ -199,6 +208,7 @@ export class SettingsUI {
       section('화면'),
       big,
       calm,
+      first,
       mapRow,
       alphaRow,
       keys,

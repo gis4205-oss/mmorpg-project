@@ -193,6 +193,9 @@ export class HudScene extends Phaser.Scene {
       parts.push(
         `✦ 섬 별점 ${starText(isl.stars)} ${isl.points}점${isl.next !== null ? ` · 다음 별까지 ${isl.next - isl.points}점` : ''}`,
       );
+    // 처음 온 사람 안내: "✦ 첫 걸음 2/5 · 다음: …" (ui/firstSteps.ts)
+    const first = this.registry.get('firstStepsLine') as string | null | undefined;
+    if (first) parts.push(first);
     // 황금섬: 머무는 중이면 남은 시간, 내 섬에 워프가 열려 있으면 닫히기까지
     const goldenUntil = Number(this.registry.get('goldenUntil') ?? 0);
     if (goldenUntil > Date.now())
