@@ -20,6 +20,7 @@ import {
   emptyInventory,
   emptySkills,
   mapInfo,
+  tileCenter,
   requestDay,
   treatDue,
   type Inventory,
@@ -314,11 +315,12 @@ describe('주민과 친해지기', () => {
   });
 
   it('등대지기: 저녁이 되면 마을에서 사라지고 등대언덕 등대 앞에 나타남, 아침엔 다시 마을', async () => {
-    const u = await t.makeUser('rs-keeper');
+    // 등대언덕에서 접속 (함께 쓰는 맵은 포털로 오거나 마지막에 있던 맵만) → 마을은 어디서든
+    const u = await t.makeUser('rs-keeper', { ...tileCenter(mapInfo('hill').spawn), map: 'hill' });
     const sdk = new Client(`http://localhost:${PORT}`);
     sdk.auth.token = u.token;
-    const town: Room = await sdk.joinOrCreate('town', {});
     const hill: Room = await sdk.joinOrCreate('hill', {});
+    const town: Room = await sdk.joinOrCreate('town', {});
     town.onMessage('*', () => {});
     hill.onMessage('*', () => {});
     const rooms = [town, hill].map((r) => t.colyseus.getRoomById(r.roomId) as unknown as RoomCore);

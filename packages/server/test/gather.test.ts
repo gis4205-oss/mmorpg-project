@@ -235,6 +235,19 @@ describe('채집·숙련도', () => {
     expect(me(s).energy).toBe(160);
     await s.room.leave();
 
+    // 깊은숲에서 다시 접속 (함께 쓰는 맵은 포털로 오거나 마지막에 있던 맵만)
+    const at = tileCenter(mapInfo('deep_forest').spawn);
+    await t.store.savePositions([
+      {
+        characterId: u.character.id,
+        currentMap: 'deep_forest',
+        ...at,
+        facing: 'down',
+        energy: 150,
+        energyDay: -1,
+        water: 40,
+      },
+    ]);
     const deep = await join(u, 'deep_forest');
     expect(deep.room.name).toBe('deep_forest');
     await deep.room.leave();
