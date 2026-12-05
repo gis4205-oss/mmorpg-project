@@ -323,6 +323,11 @@ const DECOR_ITEMS: ItemDef[] = (
     // 봄 꽃 축제·여름 바닷가 축제 기념품 (springSummerFest.ts, 편지로 받음). 팔 수 없음
     ['flower_arch', '작은 꽃 아치', 0, 151],
     ['shell_chime', '조개 풍경', 0, 152],
+    // 이번 주 꾸미기 (weeklyDecor.ts, 잡화점이 주마다 하나를 WEEKLY_DECOR_PRICE에 팖 — 되팔면 1/4)
+    ['weathervane', '풍향계', 250, 153],
+    ['stone_lantern', '돌 등롱', 250, 154],
+    ['sunflower_pot', '해바라기 화분', 250, 155],
+    ['birdhouse', '새집', 250, 156],
   ] as const
 ).map(([id, name, sellPrice, frame, buy]: readonly [string, string, number, number, number?]) => ({
   id,

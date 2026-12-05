@@ -25,6 +25,11 @@ export const DECOR_POINTS: Partial<Record<DecorKind, number>> = {
   star_tree: 6,
   flower_arch: 6,
   shell_chime: 6,
+  // 이번 주 꾸미기 (1000G)
+  weathervane: 7,
+  stone_lantern: 7,
+  sunflower_pot: 7,
+  birdhouse: 7,
 };
 export const DECOR_POINT_DEFAULT = 3;
 /** 점수가 있는 꾸미기 종류마다 덤 */

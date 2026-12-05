@@ -1393,9 +1393,9 @@ node(22, (p) => {
 });
 
 // ── 꾸미기·보관 상자 ──
-// 그림: decor.png (16×16, 8열 × 3줄) 0~15 울타리 (이어진 방향: 위 1, 오른쪽 2, 아래 4, 왼쪽 8),
+// 그림: decor.png (16×16, 8열 × 6줄) 0~15 울타리 (이어진 방향: 위 1, 오른쪽 2, 아래 4, 왼쪽 8),
 // 16 돌길, 17 화분, 18 보관 상자. 아이콘: items.png 37 울타리, 38 돌길, 39 화분, 40 상자
-const decor = new Pixels(S * 8, S * 5);
+const decor = new Pixels(S * 8, S * 6);
 const decorAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -2412,6 +2412,94 @@ const shellChimeArt = (p) => {
 };
 decorAt(37, shellChimeArt);
 itemIconAt(152, shellChimeArt);
+
+// 이번 주 꾸미기 (shared weeklyDecor.ts, 잡화점 주마다 하나): decor.png 38~41, 아이콘 items.png 153~156
+// 풍향계: 나무 기둥 위 쇠 화살과 수탉 모양 바람개비
+const weathervaneArt = (p) => {
+  p.rect(7, 5, 2, 10, WOOD_D);
+  p.rect(5, 14, 6, 2, STONE_D);
+  p.rect(5, 14, 6, 1, STONE);
+  // 동서남북 막대
+  p.rect(3, 7, 10, 1, '#5a5f6a');
+  p.set(2, 7, '#3e434d');
+  p.set(13, 7, '#3e434d');
+  // 화살 (위)
+  p.rect(2, 3, 11, 1, '#3e434d');
+  p.rect(12, 2, 1, 3, '#3e434d');
+  p.rect(2, 2, 2, 3, '#c0392b');
+  // 꼭대기 수탉
+  p.rect(6, 0, 4, 3, '#d8a040');
+  p.set(9, 0, '#c0392b');
+  p.set(5, 1, '#d8a040');
+  p.set(8, 1, '#2b2233');
+};
+decorAt(38, weathervaneArt);
+itemIconAt(153, weathervaneArt);
+// 돌 등롱: 받침·기둥·불 창·지붕이 층층인 돌 등
+const stoneLanternArt = (p) => {
+  p.rect(4, 13, 8, 3, STONE_D);
+  p.rect(4, 13, 8, 1, STONE);
+  p.rect(6, 9, 4, 4, STONE);
+  p.rect(9, 9, 1, 4, STONE_D);
+  p.rect(4, 6, 8, 3, STONE);
+  p.rect(6, 7, 4, 2, '#ffd36a');
+  p.set(7, 7, '#fff2a8');
+  p.rect(11, 6, 1, 3, STONE_D);
+  // 지붕
+  p.rect(2, 4, 12, 2, STONE_D);
+  p.rect(3, 3, 10, 1, STONE);
+  p.rect(6, 1, 4, 2, STONE);
+  p.set(7, 0, STONE_D);
+  p.set(8, 0, STONE_D);
+  // 이끼
+  p.set(4, 12, '#6aae5c');
+  p.set(11, 15, '#6aae5c');
+};
+decorAt(39, stoneLanternArt);
+itemIconAt(154, stoneLanternArt);
+// 해바라기 화분: 큰 질그릇 화분에 키 큰 해바라기 둘
+const sunflowerPotArt = (p) => {
+  p.rect(4, 11, 8, 5, '#c0643a');
+  p.rect(3, 11, 10, 1, '#d8804e');
+  p.rect(5, 15, 6, 1, '#8a4428');
+  p.rect(10, 12, 1, 3, '#8a4428');
+  // 줄기·잎
+  p.rect(6, 5, 1, 6, '#4f8f4d');
+  p.rect(10, 3, 1, 8, '#4f8f4d');
+  p.rect(7, 8, 2, 1, '#6aae5c');
+  p.rect(11, 7, 2, 1, '#6aae5c');
+  // 꽃 둘 (노란 꽃잎 + 갈색 가운데)
+  const sun = (cx, cy) => {
+    p.rect(cx - 2, cy - 1, 5, 3, '#f2c14e');
+    p.rect(cx - 1, cy - 2, 3, 5, '#f2c14e');
+    p.rect(cx - 1, cy - 1, 3, 3, '#7a4a28');
+    p.set(cx, cy, '#5a3418');
+  };
+  sun(5, 4);
+  sun(11, 2);
+};
+decorAt(40, sunflowerPotArt);
+itemIconAt(155, sunflowerPotArt);
+// 새집: 기둥 위 빨간 지붕 나무 새집, 둥근 구멍과 횃대
+const birdhouseArt = (p) => {
+  p.rect(7, 10, 2, 6, WOOD_D);
+  p.rect(5, 15, 6, 1, WOOD_D);
+  p.rect(4, 5, 8, 6, WOOD);
+  p.rect(4, 10, 8, 1, WOOD_D);
+  p.rect(11, 5, 1, 6, WOOD_D);
+  // 지붕
+  for (let i = 0; i < 4; i++) p.rect(3 + i, 4 - i, 10 - i * 2, 1, '#c0392b');
+  p.rect(2, 4, 12, 1, '#a83228');
+  // 구멍·횃대
+  p.rect(7, 6, 2, 2, '#2b2233');
+  p.rect(6, 9, 4, 1, WOOD_D);
+  // 작은 새
+  p.rect(12, 7, 2, 2, '#5aa0d8');
+  p.set(14, 7, '#f2c14e');
+  p.set(12, 7, '#2b2233');
+};
+decorAt(41, birdhouseArt);
+itemIconAt(156, birdhouseArt);
 
 // 새해 떡국 (items.png 150, shared newYear.ts): 남색 사기 그릇에 뽀얀 국물, 흰 떡·노란 지단·파·김
 itemIconAt(150, (p) => {

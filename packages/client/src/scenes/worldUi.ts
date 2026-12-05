@@ -104,6 +104,10 @@ export function createUi(scene: WorldScene) {
     () => scene.skills?.xp ?? null,
     () => scene.wardrobe?.owned ?? [],
     () => scene.houseStyle,
+    () => {
+      const clock = scene.registry.get('clock') as { clockOffsetMs: number } | undefined;
+      return Date.now() + (clock?.clockOffsetMs ?? 0);
+    },
   );
   scene.wardrobePanel = new WardrobePanel((outfit) =>
     scene.room?.send(MESSAGE.outfitWear, { outfit } satisfies OutfitWearMessage),
