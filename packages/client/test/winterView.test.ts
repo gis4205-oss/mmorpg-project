@@ -19,6 +19,7 @@ function tinyMap(ground: string[], decor: string[] = []): TiledMap {
     R: TILE.ROOF,
     E: TILE.ROOF_EAVE,
     T: TILE.TREE_TOP,
+    K: TILE.TREE_TRUNK,
     W: TILE.WALL,
   };
   const w = ground[0]!.length;
@@ -58,6 +59,11 @@ describe('눈 덮개', () => {
       { x: 1, y: 1, frame: EDGE.snowEave },
     ]);
     expect(c.ice).toEqual([{ x: 2, y: 1 }]);
+  });
+
+  it('큰 나무(밑동 바로 위 잎 칸)는 눈 조각을 붙이지 않음 — treeView가 눈 덮인 그림으로 바꿈', () => {
+    const c = snowCover(tinyMap(['ggg', 'ggg'], ['T.T', 'K..']));
+    expect(c.top).toEqual([{ x: 2, y: 0, frame: EDGE.snowTree }]);
   });
 
   it('땅의 눈 픽셀: 밭흙·물에는 없고, 길에는 눈송이만, 풀밭은 눈 더미', () => {

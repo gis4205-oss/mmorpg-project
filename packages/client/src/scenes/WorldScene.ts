@@ -102,6 +102,7 @@ import { FestivalDecor } from '../world/festivalDecor.ts';
 import type { PartyView } from '../world/partyView.ts';
 import type { FestView, StarlightView } from '../world/festView.ts';
 import { WinterView } from '../world/winterView.ts';
+import { TreeView, treeLook } from '../world/treeView.ts';
 import { SpawnView } from '../world/spawnView.ts';
 import type { LightSource } from '../world/ambience.ts';
 import { setEscFallback, topPanel, typingInField, worldInputBlocked } from '../ui/panelStack.ts';
@@ -288,6 +289,8 @@ export class WorldScene extends Phaser.Scene {
   blossomView: FestView | null = null;
   seasideView: FestView | null = null;
   winterView: WinterView | null = null;
+  /** 큰 나무 그림 (world/treeView.ts — 캐릭터와 앞뒤를 맞춤, 잎 뒤면 반투명) */
+  treeView: TreeView | null = null;
   /** 내 섬의 황금 워프 (golden.ts): 칸·그림, 밟았다고 보낸 시각 */
   goldenWarp: {
     x: number;
@@ -419,8 +422,10 @@ export class WorldScene extends Phaser.Scene {
         const i = this.bakedLayers.findIndex((b) => b.layer === groundLayer);
         if (i >= 0) this.bakedLayers.splice(i, 1)[0]!.destroy();
       });
-    // 풀 가장자리·물가·그림자·물 반짝임 (바닥 위, 장식 아래)
-    const sparkles = drawDressing(this, this.mapData, TILE_SIZE, painted);
+    // 큰 나무: 밑동 칸마다 3칸 폭 그림 (장식 레이어의 나무 칸 대신 — 아래에서 지움)
+    this.treeView = new TreeView(this, this.mapData, TILE_SIZE);
+    // 풀 가장자리·물가·그림자·물 반짝임 (바닥 위, 장식 아래). 큰 나무 그늘도 같이 굽기
+    const sparkles = drawDressing(this, this.mapData, TILE_SIZE, painted, this.treeView.spots);
     // 눈 오는 날: 지붕·나무·땅의 눈과 얼어붙은 연못 (집 안·동굴은 없음)
     this.winterView =
       data.map === 'house' || data.map === 'cave'
@@ -430,6 +435,7 @@ export class WorldScene extends Phaser.Scene {
     // 반짝이는 희귀 채집물·큰 나무 (서버 상태로 그림)
     this.spawnView = new SpawnView(this, data.map);
     const decorLayer = map.createLayer('decor', tiles);
+    if (decorLayer) this.treeView.clearTiles(decorLayer);
     this.houseLayers =
       data.map === 'house' && groundLayer && decorLayer ? [groundLayer, decorLayer] : [];
     // 바닥·장식 타일은 그림 한 장으로 (매 프레임 타일마다 다시 그리지 않게 — world/bakedLayer.ts)
@@ -716,6 +722,11 @@ export class WorldScene extends Phaser.Scene {
     const y = this.prev.y + (this.curr.y - this.prev.y) * alpha;
     this.place(this.sprite, this.label, x, y);
     this.animate(this.sprite, this.skin, this.facing, this.moving);
+    if (this.treeView) {
+      const weather = (this.room?.state as { weather?: string } | undefined)?.weather;
+      this.treeView.setLook(treeLook(this.gameTime().season, weather === 'snow'));
+      this.treeView.update(x, y, delta, this.cameras.main.worldView);
+    }
 
     this.renderRemotes(performance.now() - INTERP_DELAY_MS);
     // 가까이 선 사람끼리 머리 위 이름이 겹치면 뒤(위쪽)에 선 사람 이름을 조금 올림

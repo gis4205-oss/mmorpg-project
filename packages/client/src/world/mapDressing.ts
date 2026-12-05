@@ -3,6 +3,7 @@
 import type Phaser from 'phaser';
 import { mapLayer, type TiledMap } from '@mmo/shared';
 import type { LightSource } from './ambience.ts';
+import { TREE_SHADOW_FRAME } from './treeView.ts';
 
 /** 타일 번호 (client/scripts/lib/tiles.mjs의 T와 같음, test/mapDressing.test.ts가 확인) */
 export const TILE = {
@@ -136,6 +137,8 @@ export function drawDressing(
   map: TiledMap,
   tileSize: number,
   painted = false,
+  /** 큰 나무 밑동 칸 (treeView.ts) — 잎 아래 넓은 그늘을 같이 굽기 */
+  trees: readonly { x: number; y: number }[] = [],
 ): Phaser.GameObjects.Image[] {
   const { pieces, sparkles } = dressMap(map, painted);
   const rt = scene.add
@@ -144,6 +147,9 @@ export function drawDressing(
     .setDepth(-2);
   rt.beginDraw();
   for (const p of pieces) rt.batchDrawFrame('edges', p.frame, p.x * tileSize, p.y * tileSize);
+  // trees.png 그늘 칸 (48×64, 밑동 칸 아래 끝에 맞춤 — treeView.ts TREE_SHADOW_FRAME)
+  for (const t of trees)
+    rt.batchDrawFrame('trees', TREE_SHADOW_FRAME, (t.x - 1) * tileSize, (t.y + 1) * tileSize - 64);
   rt.endDraw();
 
   const images: Phaser.GameObjects.Image[] = [];

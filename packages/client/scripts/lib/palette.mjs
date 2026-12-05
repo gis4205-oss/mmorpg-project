@@ -85,6 +85,28 @@ export const GROUND = {
 };
 
 /**
+ * 큰 나무 (scripts/lib/treeArt.mjs → trees.png). 잎은 6단계(가장 어두움 → 빛), 가운데 셋은 C와 같은 색.
+ * 집 타일(지붕 기와·벽 나무틀·창 화분)도 여기 색을 씀
+ */
+export const TREE = {
+  leaf: ['#29502f', C.leafDark, C.leaf, C.leafLight, '#8cc46c', '#b6dd8e'],
+  autumn: ['#6e3426', '#a24c2e', '#cc7436', '#e69c44', '#f2c25c', '#fae08c'],
+  trunk: ['#4a3022', '#5f3f2b', C.trunk, '#9a6e48'],
+  blossom: [C.pink, '#fde6ee', '#e08aa6'],
+  berry: '#a83a32',
+  ink: '#22361f',
+  autumnInk: '#4a2219',
+  /** 나무 그늘 (바깥 · 안쪽) */
+  shadow: ['#00000024', '#00000038'],
+  /** 기와 지붕 5단계 (가장 어두움 → 빛) */
+  roof: ['#6a2f2c', C.roofShade, C.roofDark, C.roof, '#e48b74'],
+  /** 회벽 나무틀·창틀 */
+  beam: ['#5a3c28', C.woodDark, C.wood],
+  /** 창 커튼 */
+  curtain: '#f4d6dc',
+};
+
+/**
  * 게임 화면 위 HTML(UI) 색. src/ui/theme.css의 CSS 변수와 같아야 함 (test/theme.test.ts가 확인)
  * 종이 창(paper) + 잉크 테두리(ink)가 기본, 강조는 accent
  */

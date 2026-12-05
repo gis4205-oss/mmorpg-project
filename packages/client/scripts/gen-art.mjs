@@ -6,7 +6,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Pixels, rng } from './lib/pixels.mjs';
 import { T, TILESET } from './lib/tiles.mjs';
-import { C } from './lib/palette.mjs';
+import { C, TREE } from './lib/palette.mjs';
+import { buildTrees } from './lib/treeArt.mjs';
 import { FURNITURE, LOOK_COUNT, canTurn, itemById, outfitFromLook } from '@mmo/shared';
 import { drawOutfit } from '../src/art/character.ts';
 import { buildProduceSheet } from './lib/produce.mjs';
@@ -97,46 +98,104 @@ tile(T.SOIL, (p, rand) => {
   for (let n = 0; n < 3; n++) p.set(Math.floor(rand() * S), Math.floor(rand() * S), C.soilPebble);
 });
 
-// ── 건물 ───────────────────────────────────────────────
+// ── 건물 ─────────────────────────────────────────────── (빽빽한 도트 2: 기와·회벽·화분 — 칸끼리 이어지게)
+/** 회벽: 옅은 얼룩 + 아래 나무 걸레받이 */
 const wall = (p) => {
   p.rect(0, 0, S, S, C.wall);
-  for (const y of [4, 9, 14]) p.rect(0, y, S, 1, C.wallDark);
-  p.rect(0, 15, S, 1, C.woodDark);
+  for (const [x, y] of [
+    [2, 3],
+    [9, 1],
+    [13, 6],
+    [5, 9],
+    [11, 11],
+    [1, 12],
+  ])
+    p.set(x, y, C.wallDark);
+  p.rect(0, 13, S, 1, C.wallDark);
+  p.rect(0, 14, S, 1, TREE.beam[2]);
+  p.rect(0, 15, S, 1, TREE.beam[1]);
 };
 tile(T.WALL, wall);
 tile(T.WINDOW, (p) => {
   wall(p);
-  p.rect(3, 3, 10, 8, C.woodDark);
-  p.rect(4, 4, 8, 6, C.glass);
-  p.rect(7, 4, 1, 6, C.woodDark);
-  p.rect(4, 6, 8, 1, C.woodDark);
-  p.rect(5, 5, 1, 1, C.white);
-  p.rect(2, 11, 12, 1, C.wood);
+  // 창틀·유리 (왼쪽 위에서 빛: 유리에 비스듬한 반사)
+  p.rect(2, 1, 12, 11, TREE.beam[0]);
+  p.rect(3, 2, 10, 9, C.glass);
+  p.rect(3, 8, 10, 2, C.waterLight);
+  for (let i = 0; i < 3; i++) p.set(8 + i, 4 - i, C.white);
+  p.set(9, 4, C.white);
+  // 커튼 (양쪽, 가운데 끈)
+  p.rect(3, 2, 2, 9, TREE.curtain);
+  p.rect(11, 2, 2, 9, TREE.curtain);
+  p.set(4, 6, C.pink);
+  p.set(11, 6, C.pink);
+  // 창살
+  p.rect(7, 2, 2, 9, TREE.beam[1]);
+  p.rect(3, 6, 10, 1, TREE.beam[1]);
+  // 창턱 + 꽃 상자
+  p.rect(1, 12, 14, 1, TREE.beam[2]);
+  p.rect(2, 13, 12, 2, C.wood);
+  p.rect(2, 14, 12, 1, C.woodDark);
+  for (const [x, c] of [
+    [3, C.pink],
+    [5, C.yellow],
+    [7, C.red],
+    [9, C.pink],
+    [11, C.yellow],
+    [12, C.white],
+  ]) {
+    p.set(x, 11, c);
+    p.set(x, 12, C.leaf);
+    p.set(x + 1, 12, C.leafDark);
+  }
 });
 tile(T.DOOR, (p) => {
   wall(p);
-  p.rect(3, 2, 10, 14, C.woodDark);
-  p.rect(4, 3, 8, 13, C.wood);
-  p.rect(7, 3, 1, 13, C.woodDark);
-  p.set(10, 9, C.yellow);
-  p.rect(2, 15, 12, 1, C.stoneDark);
+  // 둥근 문틀 + 세로 널빤지 + 작은 창 + 손잡이 + 돌 디딤판
+  p.rect(2, 2, 12, 14, TREE.beam[0]);
+  p.rect(3, 1, 10, 1, TREE.beam[0]);
+  p.rect(3, 3, 10, 12, C.wood);
+  p.rect(4, 2, 8, 1, C.wood);
+  for (const x of [5, 8, 11]) p.rect(x, 3, 1, 12, C.woodDark);
+  p.rect(3, 3, 1, 12, C.woodLight);
+  p.rect(6, 4, 4, 3, C.glass);
+  p.set(6, 4, C.white);
+  p.rect(6, 7, 4, 1, TREE.beam[0]);
+  p.set(10, 10, C.yellow);
+  p.set(10, 11, C.woodDark);
+  p.rect(1, 15, 14, 1, C.stoneLight);
+  p.rect(2, 14, 1, 1, C.stoneDark);
+  p.rect(13, 14, 1, 1, C.stoneDark);
 });
-tile(T.ROOF, (p) => {
-  p.rect(0, 0, S, S, C.roof);
-  for (const y of [3, 7, 11, 15]) p.rect(0, y, S, 1, C.roofDark);
-  for (const [x, y] of [
-    [4, 0],
-    [12, 4],
-    [4, 8],
-    [12, 12],
-  ])
-    p.rect(x, y, 1, 3, C.roofDark);
-});
+/** 기와: 4px 줄, 8px 폭으로 반씩 엇갈림. 줄마다 위는 빛·아래는 그늘, 틈은 진하게 (16px에 딱 맞아 칸끼리 이어짐) */
+const shingles = (p, rows) => {
+  for (let y = 0; y < rows * 4; y++)
+    for (let x = 0; x < S; x++) {
+      const r = Math.floor(y / 4);
+      const ly = y % 4;
+      const lx = (x + (r % 2) * 4) % 8;
+      // 기와 한 장: 위는 빛, 아래 끝은 둥글게 (모서리 두 픽셀이 틈 색)
+      let s = 3;
+      if (ly === 0) s = lx >= 1 && lx <= 5 ? 4 : 3;
+      if (ly === 2) s = lx === 0 || lx === 6 ? 2 : 3;
+      if (ly === 3) s = lx === 0 || lx >= 6 ? 1 : 2;
+      if (lx === 7 && ly < 3) s = 1;
+      // 몇 장은 살짝 어두운 기와 (칸 안에서만 — 같은 칸이 되풀이돼도 고르게 보이게)
+      if ((r * 3 + Math.floor((x + (r % 2) * 4) / 8)) % 5 === 2 && s > 1 && s < 4) s--;
+      p.set(x, y, TREE.roof[s]);
+    }
+};
+tile(T.ROOF, (p) => shingles(p, 4));
 tile(T.ROOF_EAVE, (p) => {
-  p.rect(0, 0, S, 10, C.roof);
-  for (const y of [3, 7]) p.rect(0, y, S, 1, C.roofDark);
-  p.rect(0, 10, S, 3, C.roofShade);
+  shingles(p, 3);
+  // 처마 끝: 기와 끝줄 → 그늘진 처마 밑 → 나무 받침 → 그늘진 벽 윗부분
+  p.rect(0, 9, S, 1, TREE.roof[2]);
+  p.rect(0, 10, S, 1, TREE.roof[1]);
+  p.rect(0, 11, S, 1, TREE.roof[0]);
+  p.rect(0, 12, S, 1, TREE.beam[0]);
   p.rect(0, 13, S, 3, C.wallDark);
+  p.rect(0, 15, S, 1, C.wall);
+  for (const x of [3, 11]) p.rect(x, 12, 2, 3, TREE.beam[1]);
 });
 
 // ── 나무·울타리 ────────────────────────────────────────
@@ -2013,6 +2072,8 @@ writeFileSync(join(OUT, 'blossom_cart.png'), buildBlossomCart().toPng());
 writeFileSync(join(OUT, 'sandcastle.png'), buildSandcastle().toPng());
 // 함께 채집: 큰 나무·바위·수정 (희귀 채집물 아이콘은 items.png 63~68)
 writeFileSync(join(OUT, 'giants.png'), buildGiants().toPng());
+// 큰 나무 (맵의 나무 밑동 칸마다 세움): 모양 4 × 봄·여름·가을·눈 → scripts/lib/treeArt.mjs
+writeFileSync(join(OUT, 'trees.png'), buildTrees().toPng());
 writeFileSync(join(OUT, 'critters.png'), buildCritters().toPng());
 writeFileSync(join(OUT, 'ui.png'), ui.toPng());
 writeFileSync(join(OUT, 'emotes.png'), emotes.toPng());
