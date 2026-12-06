@@ -419,6 +419,8 @@ export class PrismaStore implements Store {
                   ...(e.house.level ? { level: e.house.level } : {}),
                   ...(e.house.fund ? { fund: e.house.fund } : {}),
                   ...(e.house.build ? { build: { ...e.house.build } } : {}),
+                  // 상량한 날 (작은 방 대들보 글씨)
+                  ...(e.house.raised !== undefined ? { raised: e.house.raised } : {}),
                 },
               }
             : {}),

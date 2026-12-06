@@ -99,6 +99,7 @@ import { CollectionPanel } from '../ui/collection.ts';
 import { BakedLayer } from '../world/bakedLayer.ts';
 import { HousePaint } from '../world/housePaint.ts';
 import { HouseExterior } from '../world/houseExterior.ts';
+import { HouseBeam } from '../world/houseBeam.ts';
 import { NightWindows, windowSpots } from '../world/nightWindows.ts';
 import { CaveView } from '../world/caveView.ts';
 import { ShoreLife } from '../world/shoreLife.ts';
@@ -286,6 +287,8 @@ export class WorldScene extends Phaser.Scene {
   houseLevel = 0;
   /** 섬: 집 겉모습 (공사 비계·넓힌 집 장식, world/houseExterior.ts) */
   houseExterior: HouseExterior | null = null;
+  /** 집 안: 작은 방 대들보 (상량, world/houseBeam.ts) */
+  houseBeam: HouseBeam | null = null;
   /** 집 안: 벽지·바닥을 바꿔 그릴 바닥·장식 레이어 */
   houseLayers: Phaser.Tilemaps.TilemapLayer[] = [];
   /** 그림 한 장으로 구운 바닥·장식 레이어 (타일을 바꾸면 redraw) */
@@ -527,6 +530,7 @@ export class WorldScene extends Phaser.Scene {
     // 장면을 다시 열면(맵 이동) 앞 장면의 집 그림은 이미 치워졌으므로 새로
     this.housePaint = null;
     this.houseExterior = data.map === 'farm' ? new HouseExterior(this) : null;
+    this.houseBeam = data.map === 'house' ? new HouseBeam(this) : null;
     this.houseLayers =
       data.map === 'house' && groundLayer && decorLayer ? [groundLayer, decorLayer] : [];
     // 바닥·장식 타일은 그림 한 장으로 (매 프레임 타일마다 다시 그리지 않게 — world/bakedLayer.ts)

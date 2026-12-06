@@ -3,15 +3,16 @@
 import type Phaser from 'phaser';
 import { TILE_SIZE } from '@mmo/shared';
 import type { PixelBuf } from '../art/character.ts';
-import { drawGrowth1, drawScaffold, EXTERIOR_TILE } from '../art/houseGrowArt.ts';
+import { drawGrowth1, drawGrowth2, drawScaffold, EXTERIOR_TILE } from '../art/houseGrowArt.ts';
 
 /** 집 타일·밤 창문(0.06) 바로 위, 집 앞을 걷는 사람(깊이 = 발 y)보다 아래 */
 const DEPTH = 0.07;
 
-const KEYS = { scaffold: 'house-scaffold', grow1: 'house-grow-1' } as const;
+const KEYS = { scaffold: 'house-scaffold', grow1: 'house-grow-1', grow2: 'house-grow-2' } as const;
 
 export class HouseExterior {
   private grow: Phaser.GameObjects.Image | null = null;
+  private grow2: Phaser.GameObjects.Image | null = null;
   private scaffold: Phaser.GameObjects.Image | null = null;
 
   constructor(private scene: Phaser.Scene) {}
@@ -19,6 +20,7 @@ export class HouseExterior {
   /** 주인 집 단계·공사 중 (룸 상태가 바뀔 때마다 불러도 됨) */
   update(level: number, building: boolean) {
     this.grow = this.toggle(this.grow, KEYS.grow1, level >= 1, drawGrowth1);
+    this.grow2 = this.toggle(this.grow2, KEYS.grow2, level >= 2, drawGrowth2);
     this.scaffold = this.toggle(this.scaffold, KEYS.scaffold, building, drawScaffold);
   }
 

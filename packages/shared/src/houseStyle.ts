@@ -39,6 +39,8 @@ export interface HouseStyle {
   fund?: number;
   /** 공사 중: 이 단계가 readyDay(게임 날짜) 06:00에 완성 */
   build?: { level: number; readyDay: number };
+  /** 상량한 날 (작은 방이 완성된 게임 날짜 — 대들보 글씨, houseLevel.ts) */
+  raised?: number;
 }
 
 export const houseStyleById = (id: string): HouseStyleDef | undefined =>
@@ -75,6 +77,7 @@ export function cleanHouseStyle(raw: unknown): HouseStyle {
   const b = r.build as Partial<{ level: unknown; readyDay: unknown }> | undefined;
   if (b && typeof b === 'object' && nat(b.level) > 0 && Number.isSafeInteger(b.readyDay))
     h.build = { level: nat(b.level), readyDay: b.readyDay as number };
+  if (Number.isSafeInteger(r.raised) && (r.raised as number) >= 0) h.raised = r.raised as number;
   return h;
 }
 
