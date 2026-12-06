@@ -599,6 +599,26 @@ function renderEconomy(view) {
               ),
             )
           : el('p', { class: 'muted' }, '기록 없음'),
+        el('h3', {}, '오늘의 귀한 것 (시세로 더 번 골드)'),
+        r.marketBonus
+          ? el(
+              'ul',
+              { class: 'list' },
+              [
+                ['잡화점에 판 것', r.marketBonus.sell],
+                ['출하함 정산 (2026-12-06 9712c79 뒤 정산부터)', r.marketBonus.ship],
+              ].map(([label, x]) => el('li', {}, `${label} (${x.count}번): +${gold(x.gold)}`)),
+              el(
+                'li',
+                {},
+                `합: +${gold(r.marketBonus.sell.gold + r.marketBonus.ship.gold)}${
+                  r.flow.created > 0
+                    ? ` (새로 생긴 골드의 ${Math.round(((r.marketBonus.sell.gold + r.marketBonus.ship.gold) / r.flow.created) * 100)}%)`
+                    : ''
+                }`,
+              ),
+            )
+          : el('p', { class: 'muted' }, '기록 없음'),
         el('h3', {}, '열매나무 흐름'),
         r.fruit
           ? el(

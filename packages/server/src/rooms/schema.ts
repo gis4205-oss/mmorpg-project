@@ -119,6 +119,8 @@ export const MapState = schema(
     houseLevel: t.uint8(),
     /** 주인 집 공사 중 (farm·house, 섬의 집에 비계) */
     houseBuilding: t.boolean(),
+    /** 상량한 게임 날짜 + 1 (0이면 아직 — 작은 방 대들보 글씨, houseLevel.ts houseRaisedDay) */
+    houseRaised: t.int32(),
     /** 꾸미기·보관 상자 (town은 비어 있음). 키 "x,y" */
     decor: t.map(Decor),
     /** 함께 채집물 (채집 맵만). 키 = id */

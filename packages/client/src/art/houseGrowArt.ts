@@ -3,6 +3,7 @@
 // 집 왼쪽 위(타일 6, 2)부터 7×6칸(112×96) 그림 한 장으로 덮음. 맵 타일·충돌은 그대로, 그림만.
 // - 공사 비계: 나무 기둥·발판·가새·사다리 (문 앞은 비움)
 // - 넓은 거실(1단계): 지붕 왼쪽 벽돌 굴뚝(오른쪽엔 원래 굴뚝 — mapLife chimneySpots) · 두 창문 아래 꽃 상자 · 문 위 작은 등
+// - 작은 방(2단계): 지붕 가운데 작은 지붕창 · 문 오른쪽 나무 문패 (1단계 그림 위에 겹쳐 놓음)
 import { PixelBuf } from './character.ts';
 import { hash01 } from './houseArt.ts';
 
@@ -103,6 +104,30 @@ function flowerBox(p: PixelBuf, x0: number, y0: number, seed: number) {
   }
   p.set(x0 + 1, y0 + 3, LEAF.dark);
   p.set(x0 + 14, y0 + 3, LEAF.dark);
+}
+
+/** 작은 방(2단계): 지붕 가운데(9열) 작은 지붕창 · 문(9열) 오른쪽 나무 문패 */
+export function drawGrowth2(): PixelBuf {
+  const p = new PixelBuf(EXTERIOR_W, EXTERIOR_H);
+  // 지붕창: 세모 지붕 + 네모 유리 (지붕 줄 3~4 사이)
+  const wx = px(9) + 2;
+  const wy = py(3) + 4;
+  for (let k = 0; k < 6; k++)
+    for (let x = wx + 5 - k; x <= wx + 6 + k; x++)
+      p.set(x, wy + k, k === 0 ? WOOD.light : k === 5 ? WOOD.deep : WOOD.dark);
+  p.rect(wx + 1, wy + 6, 10, 9, WOOD.deep);
+  p.rect(wx + 2, wy + 7, 8, 7, '#bfe3f2');
+  p.rect(wx + 2, wy + 7, 8, 2, '#e8f6fb');
+  p.rect(wx + 5, wy + 7, 2, 7, WOOD.base);
+  p.rect(wx + 2, wy + 10, 8, 1, WOOD.base);
+  // 문패: 문 오른쪽 벽 (10열, 5~6줄 사이)
+  const nx = px(10) + 3;
+  const ny = py(6) - 2;
+  p.rect(nx, ny, 10, 6, WOOD.deep);
+  p.rect(nx + 1, ny + 1, 8, 4, WOOD.light);
+  p.rect(nx + 2, ny + 2, 6, 1, WOOD.dark);
+  p.rect(nx + 2, ny + 4, 4, 1, WOOD.base);
+  return p;
 }
 
 /** 넓은 거실(1단계): 벽돌 굴뚝 · 꽃 상자 둘 · 문 위 작은 등 */

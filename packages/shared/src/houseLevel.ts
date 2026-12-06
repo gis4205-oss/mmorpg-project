@@ -7,6 +7,8 @@ import { MAP_DATA, type TiledMap } from './world/maps.ts';
 import { canPay, payItems } from './crafting.ts';
 import type { Inventory } from './items.ts';
 import type { HouseStyle } from './houseStyle.ts';
+import { DAYS_PER_SEASON, DAYS_PER_YEAR, SEASONS, SEASON_NAMES } from './gameClock.ts';
+import { DECOR_BLOCKS, decorFoot, isDecorKind } from './decor.ts';
 
 export interface HouseLevelDef {
   level: number;
@@ -31,7 +33,42 @@ export const HOUSE_LEVELS: readonly HouseLevelDef[] = [
     items: [{ itemId: 'wood', quantity: 30 }],
     blurb: '방을 동쪽으로 8칸 넓히고, 창문을 하나 더 내요',
   },
+  {
+    level: 2,
+    name: '작은 방',
+    width: 34,
+    gold: 15_000,
+    items: [
+      { itemId: 'wood', quantity: 120 },
+      { itemId: 'stone', quantity: 80 },
+    ],
+    blurb: '칸막이 너머로 작은 방을 하나 더 들여요. 목수 너울이 대들보에 이름을 새겨 줘요 (상량)',
+  },
 ];
+
+/** 상량(대들보 올리기)을 하는 단계 — 작은 방부터 */
+export const HOUSE_RAISE_LEVEL = 2;
+/** 작은 방과 거실을 나누는 칸막이 열 (gen-maps.mjs house WALL_X). 이보다 오른쪽은 작은 방 */
+export const HOUSE_PARTITION_X = 25;
+/** 칸막이 문틀 행 (gen-maps.mjs DOOR_Y) */
+export const SMALL_ROOM_DOOR_ROWS = [6, 7] as const;
+
+/**
+ * 작은 방 문 앞(칸막이 바로 왼쪽 열)이 이미 놓인 가구로 다 막혔는지. 새로 놓는 가구는 맵 점 small_room_door가
+ * 막지만, 문틀이 생기기 전에 놓은 가구는 그대로라 공사 전에 확인 (막혔으면 옮기고 공사)
+ */
+export function smallRoomDoorBlocked(
+  decor: readonly { x: number; y: number; kind: string; rot?: number; map?: string }[],
+): boolean {
+  const x = HOUSE_PARTITION_X - 1;
+  return SMALL_ROOM_DOOR_ROWS.every((y) =>
+    decor.some((d) => {
+      if (d.map !== 'house' || !isDecorKind(d.kind) || !DECOR_BLOCKS[d.kind]) return false;
+      const [w, h] = decorFoot(d.kind, d.rot ?? 0);
+      return x >= d.x && x < d.x + w && y >= d.y && y < d.y + h;
+    }),
+  );
+}
 
 export const HOUSE_MAX_LEVEL = HOUSE_LEVELS.length - 1;
 
@@ -76,6 +113,9 @@ export function settleHouse(
   const level = houseLevelOf(h, today);
   const style: HouseStyle = { ...h, level };
   delete style.build;
+  // 상량: 작은 방이 완성된 날 (그날로 고정 — 다시 불러도 같음)
+  if (level >= HOUSE_RAISE_LEVEL && style.raised === undefined && b.level >= HOUSE_RAISE_LEVEL)
+    style.raised = b.readyDay;
   return { style, done: level > storedLevel(h) ? level : null };
 }
 
@@ -118,7 +158,12 @@ export type HouseBuildResult =
   | { ok: false; error: string };
 
 /** 공사 시작: 저금통이 다 찼고 재료가 가방에 있으면 재료를 내고 저금통을 비움 → 다음 날 06:00 완성 */
-export function startHouseBuild(h: HouseStyle, inv: Inventory, today: number): HouseBuildResult {
+export function startHouseBuild(
+  h: HouseStyle,
+  inv: Inventory,
+  today: number,
+  decor: Parameters<typeof smallRoomDoorBlocked>[0] = [],
+): HouseBuildResult {
   if (houseBuilding(h, today))
     return { ok: false, error: '이미 공사 중이에요. 내일 아침 06:00에 다 지어져요.' };
   const next = nextHouseLevel(h, today);
@@ -128,6 +173,11 @@ export function startHouseBuild(h: HouseStyle, inv: Inventory, today: number): H
     return {
       ok: false,
       error: `저금통이 아직 덜 찼어요. (${fund.toLocaleString('ko-KR')} / ${next.gold.toLocaleString('ko-KR')}G)`,
+    };
+  if (next.level === HOUSE_RAISE_LEVEL && smallRoomDoorBlocked(decor))
+    return {
+      ok: false,
+      error: `작은 방 문이 날 자리(거실 오른쪽 벽 ${SMALL_ROOM_DOOR_ROWS.length}칸 앞)를 가구가 막고 있어요. 한 칸이라도 비워 주세요.`,
     };
   const short = canPay(inv, 0, { gold: 0, items: next.items });
   if (short) return { ok: false, error: short };
@@ -154,6 +204,52 @@ export function houseGoalText(h: HouseStyle, gold: number, today: number): strin
     return `🏠 ${next.name} 저금통이 다 찼어요! 잡화점 "집 늘리기"에서 공사를 시작해요`;
   const pocket = gold >= left ? ' · 지금 골드로 채울 수 있어요' : '';
   return `🏠 ${next.name}까지 ${left.toLocaleString('ko-KR')}G 더 (저금통 ${fund.toLocaleString('ko-KR')} / ${next.gold.toLocaleString('ko-KR')}G)${pocket}`;
+}
+
+/** 상량한 날 (게임 날짜): 작은 방이 끝났으면 그날 (저장 전 끝난 공사도), 아니면 -1 */
+export function houseRaisedDay(
+  h: Pick<HouseStyle, 'level' | 'build' | 'raised'>,
+  today: number,
+): number {
+  if (houseLevelOf(h, today) < HOUSE_RAISE_LEVEL) return -1;
+  if (h.raised !== undefined) return h.raised;
+  const b = h.build;
+  return b && b.readyDay <= today && b.level >= HOUSE_RAISE_LEVEL ? b.readyDay : -1;
+}
+
+/** 대들보 글씨: "새내기의 집 · 6년차 봄 18일 상량" */
+export function raisedBeamText(ownerName: string, day: number): string {
+  const year = Math.floor(day / DAYS_PER_YEAR) + 1;
+  const ofYear = ((day % DAYS_PER_YEAR) + DAYS_PER_YEAR) % DAYS_PER_YEAR;
+  const season = SEASONS[Math.floor(ofYear / DAYS_PER_SEASON)]!;
+  const date = `${year}년차 ${SEASON_NAMES[season]} ${(ofYear % DAYS_PER_SEASON) + 1}일`;
+  return `${ownerName ? `${ownerName}의 집 · ` : ''}${date} 상량`;
+}
+
+/**
+ * 목수 너울의 집 이야기 (주민 대화 — residentTalk.ts houseTalk). 할 말이 없으면 undefined.
+ * 공사 중·저금통이 다 참은 늘, 모으는 중은 짝수 날만 (같은 말이 매번 나오지 않게)
+ */
+export function carpenterLine(h: HouseStyle | undefined, today: number): string | undefined {
+  if (!h) return undefined;
+  if (houseBuilding(h, today)) {
+    const name = levelDef(h.build!.level).name;
+    return h.build!.level >= HOUSE_RAISE_LEVEL
+      ? `${name} 대들보는 제가 다듬어 뒀어요. 내일 아침 상량할 때 이름을 새겨 줄게요.`
+      : `${name} 공사는 제가 밤새 지켜볼게요. 등대 불 보듯이요. 내일 아침이면 다 돼 있을 거예요.`;
+  }
+  const next = nextHouseLevel(h, today);
+  if (!next) return undefined;
+  const fund = h.fund ?? 0;
+  if (fund >= next.gold)
+    return `저금통이 다 찼다고요? 잡화점에서 공사를 시작하면 연장 챙겨서 바로 갈게요.`;
+  if (fund > 0 && today % 2 === 0) {
+    const mats = next.items
+      .map((i) => (i.itemId === 'wood' ? '나무' : i.itemId === 'stone' ? '돌' : '재료'))
+      .join('·');
+    return `${next.name} 지을 저금통이 차오르고 있네요. ${mats}는 미리 넉넉히 모아 두세요.`;
+  }
+  return undefined;
 }
 
 // ── 단계별 집 안 맵 ─────────────────────────────────────────

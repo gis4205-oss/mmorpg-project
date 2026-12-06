@@ -34,6 +34,25 @@ describe('경제 모니터링', () => {
     expect(r.flow).toMatchObject({ created: 0, removed: 2500 });
   });
 
+  it('시세로 더 번 골드: 판매 "@값 +웃돈", 출하 "=합 +웃돈"만 셈', () => {
+    const r = buildEconomyReport({
+      days: [],
+      items: [
+        { reason: 'sell', detail: 'potato x2 @120 +80', delta: 240 },
+        { reason: 'sell', detail: 'carrot x3', delta: 90 },
+        {
+          reason: 'ship',
+          detail: 'potato x4 =480 +160, stone x10 =20, crucian x2 =90 +30',
+          delta: 590,
+        },
+        { reason: 'buy', detail: 'potato_seed x10', delta: -300 },
+      ],
+      golds: [100],
+      active7d: 1,
+    });
+    expect(r.marketBonus).toEqual({ sell: { gold: 80, count: 1 }, ship: { gold: 190, count: 1 } });
+  });
+
   it('기간 합계의 저금통은 기간 순합: 밤을 넘겨 넣었다 빼도 회수율이 부풀지 않음', () => {
     const r = buildEconomyReport({
       days: [

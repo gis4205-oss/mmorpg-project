@@ -539,6 +539,11 @@ export class DecorView {
     );
   }
 
+  /** 놓인 꾸미기 전부 (집 온기 셈) */
+  records(): DecorRecord[] {
+    return [...this.items.values()].map((i) => i.rec);
+  }
+
   chests(): DecorRecord[] {
     return [...this.items.values()].map((i) => i.rec).filter((r) => r.kind === 'chest');
   }

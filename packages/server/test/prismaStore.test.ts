@@ -436,6 +436,45 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
     expect(after.inventory[29]).toEqual({ itemId: 'wood', quantity: 5 });
   });
 
+  it('집 넓히기·시세: 단계·저금통·공사·상량한 날, 웃돈 기록, 출하 값을 저장하고 다시 읽기', async () => {
+    const acc = await store.createAccount(`h${tag}`, 'x');
+    created.push(acc.id);
+    const ch = await store.createCharacter({
+      accountId: acc.id,
+      name: `H${tag}`,
+      look: 0,
+      currentMap: 'town',
+      x: 0,
+      y: 0,
+      facing: 'down',
+      energy: 150,
+      energyDay: -1,
+      water: 40,
+    });
+    const base = await store.loadEconomy(ch.id);
+    await store.saveEconomy(
+      ch.id,
+      {
+        ...base,
+        house: {
+          owned: [],
+          wall: 'wall_cream',
+          floor: 'floor_wood',
+          level: 2,
+          fund: 300,
+          raised: 41,
+        },
+        market: { day: 20800, bonus: 120 },
+        shipping: [{ itemId: 'potato', quantity: 4, day: 7, value: 480 }],
+      },
+      [],
+    );
+    const after = await store.loadEconomy(ch.id);
+    expect(after.house).toMatchObject({ level: 2, fund: 300, raised: 41 });
+    expect(after.market).toEqual({ day: 20800, bonus: 120 });
+    expect(after.shipping).toEqual([{ itemId: 'potato', quantity: 4, day: 7, value: 480 }]);
+  });
+
   it('플레이테스트 의견: 저장하고 날짜 이후만 읽기', async () => {
     const before = new Date(Date.now() - 1000);
     await store.addFeedback({

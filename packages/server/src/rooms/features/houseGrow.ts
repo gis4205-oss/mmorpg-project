@@ -10,6 +10,8 @@ import {
   houseBuilding,
   houseInfo,
   houseLevelOf,
+  houseRaisedDay,
+  HOUSE_RAISE_LEVEL,
   houseMapFor,
   HOUSE_LEVELS,
   settleHouse,
@@ -42,6 +44,7 @@ export function applyOwnerHouse(room: RoomCore, style: HouseStyle | undefined, t
     syncDecor(room);
   }
   room.state.houseLevel = level;
+  room.state.houseRaised = houseRaisedDay(h, today) + 1;
 }
 
 /** 집 저금통 넣기·꺼내기·공사 시작 (잡화점 주인 앞에서만) */
@@ -58,7 +61,7 @@ export function handleHouseFund(room: RoomCore, client: Client, msg: unknown) {
   const h = sim.eco.house ?? emptyHouseStyle();
 
   if (m.op === 'build') {
-    const res = startHouseBuild(h, sim.eco.inventory, today);
+    const res = startHouseBuild(h, sim.eco.inventory, today, sim.eco.decor);
     if (!res.ok) return notice(room, client, res.error, 'error');
     sim.eco.house = res.style;
     sim.eco.inventory = res.inventory;
@@ -116,7 +119,10 @@ export function settleHouseBuild(
   room.ctx.farms.setStyle(sim.accountId, style);
   if (done === null) return;
   const name = HOUSE_LEVELS[done]?.name ?? '새 집';
-  const text = `집 공사가 끝났어요! ${name}${josa(name, '이')} 생겼어요. 집에 들어가 보세요! 🏠`;
+  const text =
+    done >= HOUSE_RAISE_LEVEL
+      ? `집 공사가 끝났어요! ${name}${josa(name, '이')} 생겼어요. 목수 너울이 대들보에 이름을 새겨 줬어요 (상량). 🏠`
+      : `집 공사가 끝났어요! ${name}${josa(name, '이')} 생겼어요. 집에 들어가 보세요! 🏠`;
   // hello 전이면 화면이 아직 알림을 못 받음 → hello에서 보냄 (MapRoom houseNotice)
   if (!notify || !sim.helloed) {
     if (notify) sim.houseNotice = text;

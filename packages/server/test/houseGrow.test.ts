@@ -256,4 +256,38 @@ describe('집 넓히기', () => {
     expect(s.notices.filter((x) => x.includes('집 공사가 끝났어요'))).toHaveLength(1);
     await s.room.leave();
   });
+  it('작은 방(2단계): 15,000G·나무 120·돌 80 → 다음 날 상량 알림, 집 룸에 상량한 날', async () => {
+    const u = await t.makeUser(`grow${++n}`, AT_SHOP);
+    await setup(u, 15_000, 120);
+    const c = charOf(u);
+    const eco = await t.store.loadEconomy(c.id);
+    eco.inventory = addItem(eco.inventory, 'stone', 80).inventory;
+    eco.house = { owned: [], wall: 'wall_cream', floor: 'floor_wood', level: 1 };
+    await t.store.saveEconomy(c.id, eco, []);
+    const s = await join(u);
+    await fund(s, 'put', 15_000);
+    await fund(s, 'build');
+    expect(last(s)).toContain('공사를 시작했어요');
+    const today = clock.today();
+    await vi.waitFor(async () => {
+      const e = await t.store.loadEconomy(c.id);
+      expect(countItem(e.inventory, 'wood')).toBe(0);
+      expect(countItem(e.inventory, 'stone')).toBe(0);
+      expect(e.house?.build).toEqual({ level: 2, readyDay: today + 1 });
+    });
+    const home = await join(u, 'house');
+    const st = home.room.state as { houseLevel: number; houseRaised: number };
+    await vi.waitFor(() => expect(st.houseLevel).toBe(1));
+    expect(st.houseRaised).toBe(0);
+    clock.addDays(1);
+    await vi.waitFor(() => expect(st.houseLevel).toBe(2));
+    expect(st.houseRaised).toBe(today + 2);
+    // 주인이 집에 들어오면 마을 접속은 넘겨짐 (계정당 접속 하나) → 알림은 집 안에서
+    await vi.waitFor(() => expect(home.notices.some((x) => x.includes('상량'))).toBe(true));
+    await vi.waitFor(async () => {
+      const e = await t.store.loadEconomy(c.id);
+      expect(e.house).toMatchObject({ level: 2, raised: today + 1 });
+    });
+    await home.room.leave();
+  });
 });

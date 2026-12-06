@@ -1,6 +1,7 @@
 // MapRoom 기능: 주민과 친해지기 (shared/src/residents.ts) ────────── (MapRoom.ts에서 나눔)
 import { type Client } from 'colyseus';
 import {
+  carpenterLine,
   SKILL_NAMES,
   MAP_NAMES,
   titleOf,
@@ -113,6 +114,9 @@ export function talkContext(room: RoomCore, sim: Sim, kind: RequestKind, day: nu
     hour: room.worldClock.time().hour,
     sky: skyEvent(day, room.worldClock.weather(day), room.worldClock.weather(day - 1)),
     marketHint: marketEvening(room.worldClock.now()) ? marketHintFor(room, kind) : undefined,
+    // 목수 너울 (등대지기): 내 집 공사·저금통 이야기 (공사 날짜는 게임 날짜 — 위의 day는 부탁 날짜)
+    houseTalk:
+      kind === 'repair' ? carpenterLine(sim.eco.house, room.worldClock.today()) : undefined,
   };
 }
 

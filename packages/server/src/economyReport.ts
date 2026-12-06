@@ -255,6 +255,21 @@ export function buildEconomyReport(raw: EconomyRaw) {
     trees: (raw.fruitTrees ?? []).map((t) => ({ ...t, name: itemById(t.kind)?.name ?? t.kind })),
   };
 
+  // 오늘의 귀한 것 (market.ts): 골드 기록 detail 끝의 "+웃돈" (판매 "potato x2 @120 +80", 출하 "potato x4 =480 +160")
+  const marketBonus = { sell: { gold: 0, count: 0 }, ship: { gold: 0, count: 0 } };
+  for (const r of raw.items) {
+    if (r.reason !== 'sell' && r.reason !== 'ship') continue;
+    // 횟수는 기록(판매 한 번·정산 한 번)마다 한 번
+    let any = false;
+    for (const part of r.detail.split(',')) {
+      const m = /[@=]\d+ \+(\d+)\s*$/.exec(part);
+      if (!m) continue;
+      marketBonus[r.reason].gold += Number(m[1]);
+      any = true;
+    }
+    if (any) marketBonus[r.reason].count++;
+  }
+
   const recovery = created > 0 ? removed / created : 0;
   const top10Share = supply > 0 ? top10 / supply : 0;
   const warnings: string[] = [];
@@ -303,6 +318,8 @@ export function buildEconomyReport(raw: EconomyRaw) {
     },
     island,
     fruit,
+    /** 시세로 기준가보다 더 받은 골드 (생성에 들어 있음) */
+    marketBonus,
     warnings,
   };
 }

@@ -5,6 +5,7 @@
 import { RECIPES } from './crafting.ts';
 import { DAY_START_HOUR, type Season } from './gameClock.ts';
 import { SLEEP_BONUS } from './sleep.ts';
+import { WARMTH_SLEEP_MAX } from './houseWarmth.ts';
 import { WEATHER_LABEL, type Weather } from './weather.ts';
 import { skyNotice, type SkyEvent } from './sky.ts';
 
@@ -14,8 +15,8 @@ export const BREAKFAST_BONUS = 20;
 export const BREAKFAST_END_HOUR = 10;
 /** 날씨에 맞는 아침이면 더 차는 기력 */
 export const WEATHER_BONUS = 10;
-/** 최대치 위로 찰 수 있는 기력 (잠 덤 + 아침 덤 + 날씨 덤) */
-export const OVERFULL_MAX = SLEEP_BONUS + BREAKFAST_BONUS + WEATHER_BONUS;
+/** 최대치 위로 찰 수 있는 기력 (잠 덤 + 집 온기 잠 덤 + 아침 덤 + 날씨 덤) */
+export const OVERFULL_MAX = SLEEP_BONUS + WARMTH_SLEEP_MAX + BREAKFAST_BONUS + WEATHER_BONUS;
 
 /** 따뜻한 요리 (국물·구이): 비·바람 부는 날, 겨울 */
 export const WARM_DISHES: readonly string[] = [
@@ -115,7 +116,7 @@ export const isBreakfast = (c: BreakfastContext) =>
 
 /**
  * 아침을 먹은 뒤 기력: 음식 + 아침 덤(+ 날씨 덤). 최대치 위로는 잠 덤 + 이번 덤까지
- * (날씨에 맞으면 OVERFULL_MAX, 아니면 그보다 날씨 덤만큼 적게). 이미 그보다 많으면 그대로
+ * (집 온기 잠 덤은 아침으로 더 쌓이지 않음 — 침대에서 잔 사람만의 덤). 이미 그보다 많으면 그대로
  */
 export function breakfastEnergy(
   energy: number,

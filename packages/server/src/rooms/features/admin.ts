@@ -13,6 +13,8 @@ import {
   decorDistance,
   INTERACT_RANGE,
   SLEEP_BONUS,
+  houseWarmth,
+  warmthSleepBonus,
   sleepProblem,
   type SleepMessage,
   type SleptMessage,
@@ -245,13 +247,19 @@ export function handleSleep(room: RoomCore, client: Client, msg: unknown) {
     slept: sim.energyDay > today,
   });
   if (problem) return notice(room, client, problem, 'error');
-  player.energy = player.energyMax + SLEEP_BONUS;
+  // 집 온기 (houseWarmth.ts): 등불 3단계부터 잠 덤이 더
+  const warmth = houseWarmth([...room.decor.values()], room.state.houseLevel, {
+    wall: room.state.wall,
+    floor: room.state.floor,
+  });
+  const extra = warmthSleepBonus(warmth.level);
+  player.energy = player.energyMax + SLEEP_BONUS + extra;
   sim.energyDay = today + 1;
   client.send(MESSAGE.sleep, { energy: player.energy } satisfies SleptMessage);
   notice(
     room,
     client,
-    `푹 잤어요! 기력이 가득 차고 +${SLEEP_BONUS} 더 (내일 아침 회복을 미리 받았어요)`,
+    `푹 잤어요! 기력이 가득 차고 +${SLEEP_BONUS + extra} 더${extra ? ` (${warmth.name} 덤 +${extra})` : ''} (내일 아침 회복을 미리 받았어요)`,
     'info',
   );
   // 위치·기력 바로 저장 (나갔다 들어와도 그대로)

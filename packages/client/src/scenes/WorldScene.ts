@@ -73,6 +73,8 @@ import {
   type ItemDef,
   toolPose,
   type ToolPose,
+  houseWarmth,
+  warmthDetail,
 } from '@mmo/shared';
 import { ensureOutfit, idle, lookCode, playIdle, walkKey } from '../art/outfitSprites.ts';
 import { joinMap, muteRoom, type MapConnection, type NetStatus } from '../network.ts';
@@ -99,6 +101,7 @@ import { CollectionPanel } from '../ui/collection.ts';
 import { BakedLayer } from '../world/bakedLayer.ts';
 import { HousePaint } from '../world/housePaint.ts';
 import { HouseExterior } from '../world/houseExterior.ts';
+import { HouseBeam } from '../world/houseBeam.ts';
 import { NightWindows, windowSpots } from '../world/nightWindows.ts';
 import { CaveView } from '../world/caveView.ts';
 import { ShoreLife } from '../world/shoreLife.ts';
@@ -286,6 +289,8 @@ export class WorldScene extends Phaser.Scene {
   houseLevel = 0;
   /** 섬: 집 겉모습 (공사 비계·넓힌 집 장식, world/houseExterior.ts) */
   houseExterior: HouseExterior | null = null;
+  /** 집 안: 작은 방 대들보 (상량, world/houseBeam.ts) */
+  houseBeam: HouseBeam | null = null;
   /** 집 안: 벽지·바닥을 바꿔 그릴 바닥·장식 레이어 */
   houseLayers: Phaser.Tilemaps.TilemapLayer[] = [];
   /** 그림 한 장으로 구운 바닥·장식 레이어 (타일을 바꾸면 redraw) */
@@ -527,6 +532,7 @@ export class WorldScene extends Phaser.Scene {
     // 장면을 다시 열면(맵 이동) 앞 장면의 집 그림은 이미 치워졌으므로 새로
     this.housePaint = null;
     this.houseExterior = data.map === 'farm' ? new HouseExterior(this) : null;
+    this.houseBeam = data.map === 'house' ? new HouseBeam(this) : null;
     this.houseLayers =
       data.map === 'house' && groundLayer && decorLayer ? [groundLayer, decorLayer] : [];
     // 바닥·장식 타일은 그림 한 장으로 (매 프레임 타일마다 다시 그리지 않게 — world/bakedLayer.ts)
@@ -586,6 +592,7 @@ export class WorldScene extends Phaser.Scene {
       this.grid = this.decorView.grid(this.info.grid);
       // 꾸미기를 놓은 칸의 키 큰 풀은 숨김 (world/mapLife.ts)
       this.mapLife?.setCovered((x, y) => this.decorView.at(x, y) !== undefined);
+      this.refreshWarmth();
     });
     this.createUi();
     this.target = this.add
@@ -770,6 +777,9 @@ export class WorldScene extends Phaser.Scene {
     this.registry.set('goldenUntil', 0);
     this.registry.set('goldenWarpUntil', 0);
     this.registry.set('islandStars', null);
+    this.registry.set('houseWarmth', null);
+    // 가구가 하나도 없는 집도 "갓 지은 집" (가구가 오면 onChange에서 다시)
+    this.refreshWarmth();
     // 처음 내 섬에 들어오면 (이 기기에서 한 번) 섬에서 할 수 있는 것 짧게
     if (data.map === 'farm' && !this.owner) showIslandTipOnce(this.game);
     this.setNet({ state: 'connecting', players: 0 });
@@ -1517,7 +1527,19 @@ export class WorldScene extends Phaser.Scene {
   /** 집 안에서 가구를 들었거나, 낫으로 가구를 바라볼 때 (놓을·거둘 칸 표시) */
   /** 집 안 벽지·바닥 칸을 주인이 고른 그림으로 (맵 데이터는 그대로, 화면만) */
   paintHouse() {
+    this.refreshWarmth();
     return paintHouseImpl(this);
+  }
+
+  /** 집 안: 집 온기 (houseWarmth.ts) — HUD 한 줄(등불·이름)과 누르면 자세히. 손님도 그 집의 온기를 봄 */
+  refreshWarmth() {
+    if (this.mapId !== 'house' || !this.decorView) return;
+    const st = this.room?.state as { wall?: string; floor?: string } | undefined;
+    const w = houseWarmth(this.decorView.records(), this.houseLevel, {
+      wall: st?.wall,
+      floor: st?.floor,
+    });
+    this.registry.set('houseWarmth', { level: w.level, name: w.name, detail: warmthDetail(w) });
   }
 
   houseTarget(): boolean {

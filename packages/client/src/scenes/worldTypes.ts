@@ -125,7 +125,8 @@ export interface StateCallbacks {
       | 'islandStars'
       | 'islandPoints'
       | 'houseLevel'
-      | 'houseBuilding',
+      | 'houseBuilding'
+      | 'houseRaised',
     cb: () => void,
     immediate?: boolean,
   ): () => void;

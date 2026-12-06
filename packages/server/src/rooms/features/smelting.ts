@@ -140,12 +140,18 @@ export function handleEat(room: RoomCore, client: Client, msg: unknown) {
       energy: player.energy,
       weatherMatch,
     } satisfies BreakfastMessage);
+    // 집 온기 잠 덤으로 이미 넉넉하면 아침 상한(breakfastEnergy)에 걸려 덤을 다 못 받음 → 받은 만큼만 말함
+    const gained = player.energy - before;
+    const capped = gained < BREAKFAST_BONUS + (weatherMatch ? WEATHER_BONUS : 0);
+    const what = capped
+      ? '기력이 넉넉해서 최대치 위로 꽉 찼어요'
+      : weatherMatch
+        ? `아침 덤 +${BREAKFAST_BONUS}, 날씨 덤 +${WEATHER_BONUS} 포함`
+        : `아침 덤 +${BREAKFAST_BONUS} 포함`;
     notice(
       room,
       client,
-      weatherMatch
-        ? `날씨에 딱 맞는 든든한 아침! ${item.name}${josa(item.name, '을')} 먹고 기력 +${player.energy - before} (아침 덤 +${BREAKFAST_BONUS}, 날씨 덤 +${WEATHER_BONUS} 포함)`
-        : `든든한 아침! ${item.name}${josa(item.name, '을')} 먹고 기력 +${player.energy - before} (아침 덤 +${BREAKFAST_BONUS} 포함)`,
+      `${weatherMatch ? '날씨에 딱 맞는 든든한 아침!' : '든든한 아침!'} ${item.name}${josa(item.name, '을')} 먹고 기력 +${gained} (${what})`,
       'harvest',
     );
     return;

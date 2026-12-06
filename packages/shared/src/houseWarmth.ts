@@ -1,0 +1,190 @@
+// 집 온기 (docs/GAME_DATA.md 21장, 기획 docs/HOUSE_ECONOMY.md 5장): 집 안 가구로 방마다 점수를 매겨
+// 등불 1~5단계와 이름("아늑한 집")만 보여 줌. 자세한 점수는 물어볼 때만 (집 안 등불 표를 누름). 벌칙 없음.
+// 섬 별점(밖 꾸미기, islandRating.ts)과 따로 셈. 보상은 골드가 아니라 침대 잠 덤 기력 (부캐에 가구를 넘겨 받을 것이 없게)
+import type { DecorKind } from './decor.ts';
+import { DEFAULT_HOUSE_STYLE } from './houseStyle.ts';
+import { HOUSE_PARTITION_X, HOUSE_RAISE_LEVEL } from './houseLevel.ts';
+import { josa } from './josa.ts';
+
+/** 가구의 쓰임 (방마다 쓰임이 고를수록 따뜻함) */
+export type WarmthPart = 'rug' | 'light' | 'wall' | 'rest' | 'green' | 'life';
+
+export const WARMTH_PARTS: readonly WarmthPart[] = [
+  'rug',
+  'light',
+  'wall',
+  'rest',
+  'green',
+  'life',
+];
+
+export const WARMTH_PART_NAMES: Readonly<Record<WarmthPart, string>> = {
+  rug: '러그',
+  light: '불빛',
+  wall: '벽걸이',
+  rest: '쉴 자리',
+  green: '꽃·풀',
+  life: '살림',
+};
+
+/** 가구 → 쓰임 (없는 것·보관 상자는 0점) */
+export const WARMTH_PART_OF: Partial<Record<DecorKind, WarmthPart>> = {
+  rug: 'rug',
+  pastel_rug: 'rug',
+  maple_rug: 'rug',
+  floor_lamp: 'light',
+  shell_lamp: 'light',
+  pumpkin_lamp: 'light',
+  lantern: 'light',
+  fireplace: 'light',
+  wood_stove: 'light',
+  painting: 'wall',
+  wall_clock: 'wall',
+  wreath: 'wall',
+  fish_print: 'wall',
+  bed: 'rest',
+  sofa: 'rest',
+  chair: 'rest',
+  hammock: 'rest',
+  bench: 'rest',
+  flower_pot: 'green',
+  cherry_vase: 'green',
+  plant_shelf: 'green',
+  table: 'life',
+  bookshelf: 'life',
+  grandfather_clock: 'life',
+  nightstand: 'life',
+  fish_tank: 'life',
+  big_tank: 'life',
+  snowman_doll: 'life',
+  telescope: 'life',
+};
+
+/** 쓰임마다 가구 하나의 점수 */
+export const WARMTH_PART_POINTS: Readonly<Record<WarmthPart, number>> = {
+  rug: 8,
+  light: 7,
+  wall: 5,
+  rest: 6,
+  green: 5,
+  life: 4,
+};
+/** 같은 종류는 방마다 이만큼까지만 셈 (램프만 잔뜩 놓아서 채우지 않게) */
+export const WARMTH_SAME_MAX = 2;
+/** 방에 있는 쓰임 하나마다 덤 */
+export const WARMTH_VARIETY = 3;
+/** 처음 것이 아닌 벽지·바닥을 쓰면 방마다 덤 (하나에) */
+export const WARMTH_STYLE = 4;
+/** 방 하나의 최고 점수 */
+export const WARMTH_ROOM_MAX = 60;
+/** 등불 n단계가 되는 집 전체 점수 (index = 단계 - 1). 5단계는 방 둘이 있어야 (작은 방, houseLevel.ts) */
+export const WARMTH_LEVELS = [0, 15, 35, 55, 90] as const;
+export const WARMTH_NAMES = [
+  '갓 지은 집',
+  '정든 집',
+  '아늑한 집',
+  '포근한 집',
+  '온기 가득한 집',
+] as const;
+/** 등불 단계마다 침대에서 잘 때 더 차는 기력 (sleep.ts SLEEP_BONUS 위에) */
+export const WARMTH_SLEEP_BONUS = [0, 0, 5, 10, 15] as const;
+export const WARMTH_SLEEP_MAX = WARMTH_SLEEP_BONUS[WARMTH_SLEEP_BONUS.length - 1]!;
+
+export interface WarmthRoom {
+  name: string;
+  points: number;
+  /** 이 방에 아직 없는 쓰임 (물어볼 때 한마디) */
+  missing: WarmthPart[];
+}
+
+export interface HouseWarmth {
+  rooms: WarmthRoom[];
+  total: number;
+  /** 등불 단계 1~5 */
+  level: number;
+  name: string;
+  /** 다음 단계까지 남은 점수 (5단계면 0) */
+  toNext: number;
+}
+
+/** 집 단계의 방 이름 (작은 방이 생기면 둘) */
+export const warmthRoomNames = (houseLevel: number): string[] =>
+  houseLevel >= HOUSE_RAISE_LEVEL ? ['거실', '작은 방'] : ['거실'];
+
+export function houseWarmth(
+  decor: readonly { kind: string; x: number; map?: string }[],
+  houseLevel: number,
+  style: { wall?: string; floor?: string } = {},
+): HouseWarmth {
+  const names = warmthRoomNames(houseLevel);
+  const styleBonus =
+    (style.wall && style.wall !== DEFAULT_HOUSE_STYLE.wall ? WARMTH_STYLE : 0) +
+    (style.floor && style.floor !== DEFAULT_HOUSE_STYLE.floor ? WARMTH_STYLE : 0);
+  const rooms = names.map((name, i) => {
+    const counts = new Map<string, number>();
+    const parts = new Set<WarmthPart>();
+    let points = 0;
+    for (const d of decor) {
+      if (d.map !== undefined && d.map !== 'house') continue;
+      const room = names.length > 1 && d.x > HOUSE_PARTITION_X ? 1 : 0;
+      if (room !== i) continue;
+      const part = WARMTH_PART_OF[d.kind as DecorKind];
+      if (!part) continue;
+      const n = (counts.get(d.kind) ?? 0) + 1;
+      counts.set(d.kind, n);
+      if (n > WARMTH_SAME_MAX) continue;
+      points += WARMTH_PART_POINTS[part];
+      parts.add(part);
+    }
+    // 빈 방은 벽지 덤도 없음 (가구가 하나라도 있어야)
+    if (parts.size) points += parts.size * WARMTH_VARIETY + styleBonus;
+    return {
+      name,
+      points: Math.min(WARMTH_ROOM_MAX, points),
+      missing: WARMTH_PARTS.filter((p) => !parts.has(p)),
+    };
+  });
+  const total = rooms.reduce((s, r) => s + r.points, 0);
+  let level = 1;
+  for (let l = WARMTH_LEVELS.length; l >= 1; l--)
+    if (total >= WARMTH_LEVELS[l - 1]!) {
+      level = l;
+      break;
+    }
+  const next = WARMTH_LEVELS[level];
+  return {
+    rooms,
+    total,
+    level,
+    name: WARMTH_NAMES[level - 1]!,
+    toNext: next === undefined ? 0 : next - total,
+  };
+}
+
+/** 이 등불 단계에서 잠 덤 (sleep.ts SLEEP_BONUS 위에 더) */
+export const warmthSleepBonus = (level: number): number =>
+  WARMTH_SLEEP_BONUS[Math.max(0, Math.min(WARMTH_SLEEP_BONUS.length, Math.floor(level)) - 1)] ?? 0;
+
+/** 물어볼 때 보여 주는 자세한 줄: "거실 42/60 · 작은 방 18/60 — 작은 방엔 아직 러그·불빛이 없어요" */
+export function warmthDetail(w: HouseWarmth): string {
+  const rooms = w.rooms.map((r) => `${r.name} ${r.points}/${WARMTH_ROOM_MAX}`).join(' · ');
+  const room = [...w.rooms].sort((a, b) => a.points - b.points).find((r) => r.missing.length);
+  let tip = '';
+  if (room && room.points < WARMTH_ROOM_MAX) {
+    const what =
+      room.missing
+        .slice(0, 2)
+        .map((p) => WARMTH_PART_NAMES[p])
+        .join('·') + (room.missing.length > 2 ? ' 같은 것' : '');
+    tip = ` — ${room.name}엔 아직 ${what}${josa(what, '이')} 없어요`;
+  }
+  // 방을 다 채워도 닿지 않는 단계 (작은 방이 없을 때 5단계)는 점수 대신 집 넓히기로 안내
+  const reachable = w.total + w.toNext <= w.rooms.length * WARMTH_ROOM_MAX;
+  const next =
+    w.toNext <= 0
+      ? ''
+      : reachable
+        ? ` (다음 등불까지 ${w.toNext}점)`
+        : ' (다음 등불은 작은 방이 생기면)';
+  return `${rooms}${next}${tip}`;
+}

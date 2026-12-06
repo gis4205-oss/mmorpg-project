@@ -272,6 +272,15 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
       },
       true,
     );
+  // 집 안: 작은 방 대들보 (상량한 날·주인 이름)
+  if (scene.mapId === 'house') {
+    const beam = () => {
+      const st = room.state as { houseRaised?: number; ownerName?: string };
+      scene.houseBeam?.update((st.houseRaised ?? 0) - 1, st.ownerName ?? '');
+    };
+    $.listen('houseRaised', beam, true);
+    $.listen('ownerName', beam, true);
+  }
   // 집 안: 주인이 고른 벽지·바닥 (잡화점에서 바꾸면 바로)
   if (scene.houseLayers.length) {
     $.listen('wall', () => scene.paintHouse(), true);

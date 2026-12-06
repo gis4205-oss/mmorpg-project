@@ -31,6 +31,8 @@ export interface TalkContext {
   partyFor?: string;
   /** 저녁(한국 시간 18시~): 내일 귀해질 이 주민 분야 물건 이야기 (market.ts marketHintLine) */
   marketHint?: string;
+  /** 목수 너울: 내 집 공사·저금통 이야기 (houseLevel.ts carpenterLine) */
+  houseTalk?: string;
 }
 
 interface Topics {
@@ -97,6 +99,8 @@ export function residentLineFor(
   if (ctx.partyFor) return t.party(ctx.partyFor);
   // 저녁엔 내일 시세 단서 (보리 작물·물결 물고기·솔잎 채집물)
   if (ctx.marketHint) return ctx.marketHint;
+  // 목수 너울: 내 집 공사 이야기
+  if (ctx.houseTalk) return ctx.houseTalk;
   const extra: string[] = [];
   if (ctx.festivalActive) extra.push(t.festival);
   if (ctx.projectName) extra.push(t.project(ctx.projectName));
