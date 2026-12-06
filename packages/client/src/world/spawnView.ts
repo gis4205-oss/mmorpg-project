@@ -1,7 +1,15 @@
 // 함께 채집물 그리기 (shared/src/spawns.ts): 반짝이는 자리(빛무리)·땅 파기 자리(들썩이는 흙) + 큰 나무·바위·수정과 체력 막대
 import type Phaser from 'phaser';
 import { PIXEL_FONT } from '../ui/theme.ts';
-import { ensureOutfit, idle, walkKey, type Dir } from '../art/outfitSprites.ts';
+import {
+  ensureOutfit,
+  idle,
+  playGesture,
+  playIdle,
+  walkKey,
+  gestureFor,
+  type Dir,
+} from '../art/outfitSprites.ts';
 import {
   GIANTS,
   TILE_SIZE,
@@ -14,6 +22,7 @@ import {
 import { WORLD_FONT, WORLD_STROKE, worldTextSize, textResolution } from './worldText.ts';
 import { boxOf, type Box } from './declutter.ts';
 import { SHADOW_DEPTH, SHADOW_DY, addShadow } from './footFx.ts';
+import { motion } from '../ui/motion.ts';
 
 /** 서버 상태 (MapRoom의 Spawn) */
 export interface SpawnState {
@@ -48,6 +57,14 @@ interface Shown {
   label?: Phaser.GameObjects.Text;
   /** 주민 옷 코드 (걷기 애니메이션) */
   skin?: string;
+  /** 주민이 보는 쪽 */
+  dir?: Dir;
+  /** 주민이 한 칸 걷는 중 */
+  walking?: boolean;
+  /** 걷는 중에 한 말 → 다 걸은 뒤 몸짓 */
+  pending?: { text: string; listener?: Listener };
+  /** 기뻐하며 깡충 (트윈) */
+  hop?: Phaser.Tweens.Tween;
   /** 주민 말풍선 (하나만) */
   bubble?: Phaser.GameObjects.Text;
   /** 주민 발밑 그림자 (world/footFx.ts) */
@@ -55,6 +72,9 @@ interface Shown {
   sparkle?: Phaser.GameObjects.Image;
   bar?: Phaser.GameObjects.Graphics;
 }
+
+/** 말을 듣는 사람(나)의 발 위치 — 몸짓을 시작할 때 읽음 */
+type Listener = () => { x: number; y: number };
 
 /** 큰 그림(giants.png) 한 칸 크기 */
 const GIANT_W = 32;
@@ -77,6 +97,15 @@ export class SpawnView {
     map: MapId,
   ) {
     this.giantDef = GIANTS[map];
+    // 움직임 줄이기를 바꾸면 서 있는 주민에 바로 (걷는 주민은 다 걸은 뒤 playIdle이 따름)
+    const off = motion.onChange(() => {
+      for (const it of this.shown.values()) {
+        if (!it.skin || it.walking) continue;
+        this.stopHop(it);
+        playIdle(it.img as Phaser.GameObjects.Sprite, it.skin, it.dir ?? 'down');
+      }
+    });
+    scene.events.once('shutdown', off);
   }
 
   /** 주민 이름표·말풍선 자리 (사람 이름·말풍선이 이것을 피해서 올라감, world/declutter.ts) */
@@ -157,7 +186,8 @@ export class SpawnView {
       const shadow = addShadow(this.scene, cx, cy + TILE_SIZE / 2 - FOOT_BELOW).setDepth(
         cy + TILE_SIZE / 2 + SHADOW_DEPTH,
       );
-      this.shown.set(id, { state: s, img, label, skin, shadow });
+      playIdle(img, skin, 'down');
+      this.shown.set(id, { state: s, img, label, skin, shadow, dir: 'down' });
     } else if (s.kind === 'critter') {
       // 친해지기 동물: 서 있다가 움직일 때 깡충 (critters.png 줄 = frame, 열 1 = 깡충)
       const row = critterById(s.item)?.frame ?? 0;
@@ -244,6 +274,9 @@ export class SpawnView {
     const dir: Dir = dx > 0 ? 'right' : dx < 0 ? 'left' : dy < 0 ? 'up' : 'down';
     const x = it.state.x * TILE_SIZE + TILE_SIZE / 2;
     const y = it.state.y * TILE_SIZE + TILE_SIZE;
+    it.dir = dir;
+    it.walking = true;
+    it.hop = undefined;
     if (it.skin) spr.anims.play(walkKey(it.skin, dir), true);
     this.scene.tweens.killTweensOf(spr);
     this.scene.tweens.add({
@@ -260,18 +293,20 @@ export class SpawnView {
         it.bubble?.setPosition(spr.x, spr.y - RESIDENT_BUBBLE_DY);
       },
       onComplete: () => {
-        if (!it.skin) return;
-        spr.anims.stop();
-        const stand = idle(it.skin, dir);
-        spr.setTexture(stand.key, stand.frame);
+        it.walking = false;
+        if (it.skin) playIdle(spr, it.skin, dir);
+        const p = it.pending;
+        it.pending = undefined;
+        if (p) this.react(it, p.text, p.listener);
       },
     });
   }
 
   /** 주민이 한 말 (머리 위 말풍선, 몇 초 뒤 사라짐) */
-  say(id: string, text: string) {
+  say(id: string, text: string, listener?: Listener) {
     const it = this.shown.get(id);
     if (!it) return;
+    this.react(it, text, listener);
     it.bubble?.destroy();
     const t = this.scene.add
       .text(it.img.x, it.img.y - RESIDENT_BUBBLE_DY, text, {
@@ -296,6 +331,56 @@ export class SpawnView {
         t.destroy();
       },
     });
+  }
+
+  /**
+   * 말할 때 몸짓: 가까이 있는 사람(나) 쪽으로 돌아서고, 느낌표 말이면 두 팔을 번쩍(+깡충), 아니면 끄덕임.
+   * 걷는 중이면 그대로 (그림만, 판정 없음)
+   */
+  private react(it: Shown, text: string, listener?: Listener) {
+    const spr = it.img as Phaser.GameObjects.Sprite;
+    if (!it.skin) return;
+    if (it.walking) {
+      it.pending = { text, listener };
+      return;
+    }
+    let dir = it.dir ?? 'down';
+    const at = listener?.();
+    if (at) {
+      const dx = at.x - spr.x;
+      const dy = at.y - spr.y;
+      if (Math.hypot(dx, dy) < TILE_SIZE * 3)
+        dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy < 0 ? 'up' : 'down';
+    }
+    it.dir = dir;
+    const g = gestureFor(text);
+    // 앞의 깡충이 남아 있으면 끊고 발 위치로
+    this.stopHop(it);
+    playGesture(spr, it.skin, dir, g);
+    if (g === 'cheer' && !motion.reduced) {
+      // 서 있는 자리(발 위치)에서 깡충
+      const y = it.state.y * TILE_SIZE + TILE_SIZE;
+      it.hop = this.scene.tweens.add({
+        targets: spr,
+        y: y - 3,
+        duration: 140,
+        yoyo: true,
+        repeat: 1,
+        ease: 'Quad.easeOut',
+        onComplete: () => {
+          spr.setY(y);
+          it.hop = undefined;
+        },
+      });
+    }
+  }
+
+  /** 깡충 중이면 멈추고 발 위치로 */
+  private stopHop(it: Shown) {
+    if (!it.hop) return;
+    it.hop.stop();
+    it.hop = undefined;
+    it.img.setY(it.state.y * TILE_SIZE + TILE_SIZE);
   }
 
   /** 먹이를 받은 동물 위에 하트가 떠오름 */
