@@ -116,7 +116,7 @@
 
 .auth-looks {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -203,9 +203,13 @@
   cursor: default;
 }
 
+/* 16×32 그림을 3배까지 (좁은 화면에서는 칸에 맞춰 줄고 1:2 비율은 그대로) */
 .auth-look-canvas {
   width: 100%;
-  aspect-ratio: 1;
+  max-width: 48px;
+  height: auto;
+  aspect-ratio: 1 / 2;
+  margin: 0 auto;
   image-rendering: pixelated;
   display: block;
 }

@@ -15,7 +15,8 @@ export class PreloadScene extends Phaser.Scene {
   }
 
   preload() {
-    this.load.spritesheet('player', 'assets/player.png', { frameWidth: 16, frameHeight: 16 });
+    // 캐릭터 프레임 16×32 (art/character.ts CHAR_W × CHAR_H)
+    this.load.spritesheet('player', 'assets/player.png', { frameWidth: 16, frameHeight: 32 });
     this.load.spritesheet('crops', 'assets/crops.png', { frameWidth: 16, frameHeight: 16 });
     this.load.spritesheet('ui', 'assets/ui.png', { frameWidth: 16, frameHeight: 16 });
     this.load.spritesheet('emotes', 'assets/emotes.png', { frameWidth: 16, frameHeight: 16 });

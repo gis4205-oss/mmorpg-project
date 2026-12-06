@@ -31,7 +31,7 @@ import {
 } from '@mmo/shared';
 import { audio } from '../audio/engine.ts';
 import { nodeTexture } from '../world/nodeArt.ts';
-import { ACT_BUFFER_MS, FISH_RESULT_TIMEOUT_MS } from './worldTypes.ts';
+import { ACT_BUFFER_MS, FISH_RESULT_TIMEOUT_MS, HEAD_DY } from './worldTypes.ts';
 import { bufferedActOk, type HeldSlot } from './worldUse.ts';
 import type { WorldScene } from './WorldScene.ts';
 
@@ -92,7 +92,7 @@ export function fishTick(scene: WorldScene) {
     f.game = createCatch(f.start);
     audio.play('bite');
     rumble(0.6, 0.3, 180);
-    scene.fishingFx.bite({ x: scene.sprite.x, y: scene.sprite.y - 17 });
+    scene.fishingFx.bite({ x: scene.sprite.x, y: scene.sprite.y - HEAD_DY });
   }
   const g = f.game!;
   const holding =

@@ -1,4 +1,4 @@
-// 도트 그림 생성기: tiles.png(16×16 타일 64칸), player.png(외형 프리셋 4방향 걷기) 등
+// 도트 그림 생성기: tiles.png(16×16 타일 64칸), player.png(외형 프리셋 4방향 걷기, 16×32 프레임) 등
 // 실행: pnpm gen:art   — 출력: packages/client/public/assets/
 // 나중에 진짜 에셋으로 바꿀 때는 같은 크기·같은 칸 순서로 PNG만 교체하면 됨.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -18,7 +18,7 @@ import {
   buildScatter,
 } from './lib/propArt.mjs';
 import { FURNITURE, LOOK_COUNT, canTurn, itemById, outfitFromLook } from '@mmo/shared';
-import { drawOutfit } from '../src/art/character.ts';
+import { CHAR_H, CHAR_W, drawOutfit } from '../src/art/character.ts';
 import { buildProduceSheet } from './lib/produce.mjs';
 import {
   buildEdgeSheet,
@@ -682,7 +682,8 @@ tile(T.GUESTBOOK, (p) => {
 
 // ── 플레이어: 외형 프리셋 4종의 옷 조합을 게임과 같은 코드로 그림 → src/art/character.ts ──
 // (NPC·캐릭터 만들기 미리보기용. 플레이어는 게임이 입은 옷대로 바로 그림 → art/outfitSprites.ts)
-const player = new Pixels(S * 4, S * 4 * LOOK_COUNT);
+// 프레임 16×32 (CHAR_W × CHAR_H): 외형마다 64×128
+const player = new Pixels(CHAR_W * 4, CHAR_H * 4 * LOOK_COUNT);
 for (let look = 0; look < LOOK_COUNT; look++) {
   const { walk } = drawOutfit(outfitFromLook(look));
   player.data.set(walk.data, look * walk.data.length);

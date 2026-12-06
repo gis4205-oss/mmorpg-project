@@ -120,6 +120,8 @@ import {
 import {
   CAMERA_DEADZONE,
   FEET_DY,
+  HEAD_DY,
+  NAME_DY,
   FURNITURE_LIGHTS,
   INTERP_DELAY_MS,
   type KeyName,
@@ -1227,7 +1229,7 @@ export class WorldScene extends Phaser.Scene {
     // setDepth는 값이 같아도 화면 전체를 다시 정렬하게 함 → 바뀔 때만 (매 프레임 부름)
     sprite.setPosition(x, y - FEET_DY);
     if (sprite.depth !== y) sprite.setDepth(y);
-    label.setPosition(Math.round(x), Math.round(y - FEET_DY - 9));
+    label.setPosition(Math.round(x), Math.round(y - FEET_DY - NAME_DY));
     if (label.depth !== 100000 + y) label.setDepth(100000 + y);
   }
 
@@ -1278,9 +1280,9 @@ export class WorldScene extends Phaser.Scene {
 
   /** sessionId의 머리 위치 (나 또는 다른 플레이어) */
   headOf(session: string): { x: number; y: number } | null {
-    if (session === this.room?.sessionId) return { x: this.sprite.x, y: this.sprite.y - 17 };
+    if (session === this.room?.sessionId) return { x: this.sprite.x, y: this.sprite.y - HEAD_DY };
     const r = this.remotes.get(session);
-    return r ? { x: r.sprite.x, y: r.sprite.y - 17 } : null;
+    return r ? { x: r.sprite.x, y: r.sprite.y - HEAD_DY } : null;
   }
 
   /** 근처 채팅 말풍선 (5초) */

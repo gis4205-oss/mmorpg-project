@@ -11,17 +11,17 @@ import {
   type OutfitItem,
   type WardrobeMessage,
 } from '@mmo/shared';
-import { drawOutfit } from '../art/character.ts';
+import { CHAR_H, CHAR_W, drawOutfit } from '../art/character.ts';
 import { outfitIcon } from '../art/outfitIcons.ts';
 import './wardrobe.css';
 import { registerPanel } from './panelStack.ts';
 import { keyHint } from './touch.ts';
 
-/** 옷 한 벌 미리보기: 아래·왼쪽·오른쪽·위를 보고 서 있는 모습 (4배) */
+/** 옷 한 벌 미리보기: 아래·왼쪽·오른쪽·위를 보고 서 있는 모습 (가로로 네 칸, 칸마다 16×32) */
 export function outfitPreview(o: Outfit, canvas = document.createElement('canvas')) {
   const { walk } = drawOutfit(o);
-  canvas.width = 64;
-  canvas.height = 16;
+  canvas.width = CHAR_W * 4;
+  canvas.height = CHAR_H;
   const ctx = canvas.getContext('2d');
   if (ctx) {
     const img = new ImageData(new Uint8ClampedArray(walk.data), walk.w, walk.h);
@@ -29,9 +29,10 @@ export function outfitPreview(o: Outfit, canvas = document.createElement('canvas
     tmp.width = walk.w;
     tmp.height = walk.h;
     tmp.getContext('2d')?.putImageData(img, 0, 0);
-    ctx.clearRect(0, 0, 64, 16);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
     // 각 방향 줄의 첫 칸(서 있는 그림)
-    for (let row = 0; row < 4; row++) ctx.drawImage(tmp, 0, row * 16, 16, 16, row * 16, 0, 16, 16);
+    for (let row = 0; row < 4; row++)
+      ctx.drawImage(tmp, 0, row * CHAR_H, CHAR_W, CHAR_H, row * CHAR_W, 0, CHAR_W, CHAR_H);
   }
   return canvas;
 }

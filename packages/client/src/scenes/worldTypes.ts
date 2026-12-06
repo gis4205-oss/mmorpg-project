@@ -56,8 +56,12 @@ export interface WorldStatus {
   sky: string;
 }
 
-/** 스프라이트 중심은 발 위치보다 5.5px 위 (16px 그림의 발밑 상자 중심) */
-export const FEET_DY = 5.5;
+/** 캐릭터 그림(16×32, art/character.ts) 중심은 발 위치보다 13.5px 위 (그림 발밑 = 발 위치 + 2.5px) */
+export const FEET_DY = 13.5;
+/** 이름표 아랫변: 그림 중심에서 이만큼 위 (머리·모자 바로 위) */
+export const NAME_DY = 15;
+/** 머리 위 (말풍선·이모트·낚시 느낌표): 그림 중심에서 이만큼 위 */
+export const HEAD_DY = 23;
 /** 말풍선이 떠 있는 시간 */
 export const CAMERA_DEADZONE = { w: 24, h: 16 };
 /** 도구 쿨다운이 이만큼 남았을 때 누르면 기억했다가 끝나는 순간 실행 */

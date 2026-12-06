@@ -56,6 +56,10 @@ interface Shown {
 /** 큰 그림(giants.png) 한 칸 크기 */
 const GIANT_W = 32;
 const GIANT_H = 48;
+/** 주민(16×32 그림, 발밑 기준)의 이름표·말풍선·안내 높이 */
+const RESIDENT_NAME_DY = 31;
+const RESIDENT_BUBBLE_DY = 41;
+const RESIDENT_HINT_DY = 40;
 
 export class SpawnView {
   private shown = new Map<string, Shown>();
@@ -133,7 +137,7 @@ export class SpawnView {
         .setOrigin(0.5, 1)
         .setDepth(cy + TILE_SIZE / 2);
       const label = this.scene.add
-        .text(cx, cy - 10, def?.name ?? '', {
+        .text(cx, cy + TILE_SIZE / 2 - RESIDENT_NAME_DY, def?.name ?? '', {
           fontFamily: WORLD_FONT,
           fontSize: worldTextSize('name'),
           fontStyle: 'bold',
@@ -240,8 +244,8 @@ export class SpawnView {
       duration: 420,
       onUpdate: () => {
         spr.setDepth(spr.y);
-        it.label?.setPosition(spr.x, spr.y - 18);
-        it.bubble?.setPosition(spr.x, spr.y - 28);
+        it.label?.setPosition(spr.x, spr.y - RESIDENT_NAME_DY);
+        it.bubble?.setPosition(spr.x, spr.y - RESIDENT_BUBBLE_DY);
       },
       onComplete: () => {
         if (!it.skin) return;
@@ -258,7 +262,7 @@ export class SpawnView {
     if (!it) return;
     it.bubble?.destroy();
     const t = this.scene.add
-      .text(it.img.x, it.img.y - 28, text, {
+      .text(it.img.x, it.img.y - RESIDENT_BUBBLE_DY, text, {
         fontFamily: WORLD_FONT,
         fontSize: worldTextSize('small'),
         color: '#2b2233',
@@ -384,7 +388,11 @@ export class SpawnView {
           // 주민은 이름표 위에
           y:
             it.img.y -
-            (it.state.kind === 'giant' ? GIANT_H : it.state.kind === 'resident' ? 27 : 14),
+            (it.state.kind === 'giant'
+              ? GIANT_H
+              : it.state.kind === 'resident'
+                ? RESIDENT_HINT_DY
+                : 14),
           tileX: it.state.x,
           tileY: it.state.y,
           d,
