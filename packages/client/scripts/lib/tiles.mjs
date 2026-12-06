@@ -1,5 +1,5 @@
-// 타일셋 tiles.png의 타일 번호 (Tiled GID, 1부터). 8열 × 7행 = 56칸 (5행은 집 안, 6·7행은 집 고치기 벽지·바닥)
-export const TILESET = { name: 'tiles', columns: 8, rows: 7, size: 16 };
+// 타일셋 tiles.png의 타일 번호 (Tiled GID, 1부터). 8열 × 8행 = 64칸 (5행은 집 안, 6·7행은 집 고치기 벽지·바닥, 8행은 큰 소품 — 게임은 props2.png로 그림)
+export const TILESET = { name: 'tiles', columns: 8, rows: 8, size: 16 };
 
 export const T = {
   GRASS: 1,
@@ -63,6 +63,22 @@ export const T = {
   FLOOR_DARK: 50,
   FLOOR_STONE: 51,
   FLOOR_CARPET: 52,
+
+  // 큰 소품 (decor 레이어, 막힘). 타일 칸은 Tiled에서 보는 작은 그림이고, 게임은 props2.png의 큰 그림을 세움
+  // (client src/world/propView.ts). 2칸 넘는 것은 왼쪽 아래 칸에 이 번호, 나머지 칸은 HIDDEN_BLOCK
+  BARREL: 57,
+  CRATES: 58,
+  STUMP: 59,
+  /** 2×2 */
+  WELL: 60,
+  /** 2×1 */
+  LOG_PILE: 61,
+  /** 2×1 */
+  BOULDER: 62,
+  /** 2×1 꽃밭 상자 */
+  PLANTER: 63,
+  /** 2×1 */
+  HAY: 64,
 };
 
 /** decor 레이어에 놓이면 지나갈 수 없는 타일 */
@@ -94,6 +110,14 @@ export const BLOCKING_DECOR = new Set([
   T.IN_TOP,
   T.GUESTBOOK,
   T.HIDDEN_BLOCK,
+  T.BARREL,
+  T.CRATES,
+  T.STUMP,
+  T.WELL,
+  T.LOG_PILE,
+  T.BOULDER,
+  T.PLANTER,
+  T.HAY,
 ]);
 
 /** ground 레이어에 있으면 지나갈 수 없는 타일 */

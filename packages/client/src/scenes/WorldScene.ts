@@ -22,8 +22,6 @@ import {
   TICK_MS,
   TILE_GID,
   TILE_SIZE,
-  VIEW_HEIGHT,
-  VIEW_WIDTH,
   arrivalTile,
   createCatch,
   isWeekend,
@@ -98,13 +96,15 @@ import { firstStepsFor, type FirstSteps } from '../ui/firstSteps.ts';
 import type { StargazeUI } from '../ui/stargaze.ts';
 import type { StargazeView } from '../world/stargazeView.ts';
 import { helpPanel } from '../ui/help.ts';
-import { gameZoom } from '../world/zoom.ts';
+import { worldZoom } from '../world/zoom.ts';
 import { FestivalDecor } from '../world/festivalDecor.ts';
 import type { PartyView } from '../world/partyView.ts';
 import type { FestView, StarlightView } from '../world/festView.ts';
 import { WinterView } from '../world/winterView.ts';
 import { TreeView, treeLook } from '../world/treeView.ts';
 import { MapLife } from '../world/mapLife.ts';
+import { PropView, UNPROPPED_MAPS } from '../world/propView.ts';
+import { ScatterView } from '../world/scatter.ts';
 import { SpawnView } from '../world/spawnView.ts';
 import type { LightSource } from '../world/ambience.ts';
 import { setEscFallback, topPanel, typingInField, worldInputBlocked } from '../ui/panelStack.ts';
@@ -295,6 +295,10 @@ export class WorldScene extends Phaser.Scene {
   treeView: TreeView | null = null;
   /** 굴뚝 연기·나비·키 큰 풀·물결·분수 물방울 (world/mapLife.ts — 바깥 맵만) */
   mapLife: MapLife | null = null;
+  /** 가로등·안내판·덤불·우물 같은 큰 소품 그림 (world/propView.ts — 집 안 빼고) */
+  propView: PropView | null = null;
+  /** 풀밭의 들꽃·고사리·버섯·낙엽 (world/scatter.ts) */
+  scatterView: ScatterView | null = null;
   /** 내 섬의 황금 워프 (golden.ts): 칸·그림, 밟았다고 보낸 시각 */
   goldenWarp: {
     x: number;
@@ -433,6 +437,11 @@ export class WorldScene extends Phaser.Scene {
       });
     // 큰 나무: 밑동 칸마다 3칸 폭 그림 (장식 레이어의 나무 칸 대신 — 아래에서 지움)
     this.treeView = new TreeView(this, this.mapData, TILE_SIZE);
+    // 큰 소품: 장식 칸 대신 키 큰 그림 (아래에서 칸을 지움). 땅 장식은 빈 풀밭에
+    this.propView = UNPROPPED_MAPS.includes(data.map)
+      ? null
+      : new PropView(this, this.mapData, TILE_SIZE);
+    this.scatterView = new ScatterView(this, this.mapData, data.map, TILE_SIZE);
     // 풀 가장자리·물가·그림자·물 반짝임 (바닥 위, 장식 아래). 큰 나무 그늘도 같이 굽기
     const sparkles = drawDressing(this, this.mapData, TILE_SIZE, painted, this.treeView.spots);
     // 눈 오는 날: 지붕·나무·땅의 눈과 얼어붙은 연못 (집 안·동굴은 없음)
@@ -444,7 +453,10 @@ export class WorldScene extends Phaser.Scene {
     // 반짝이는 희귀 채집물·큰 나무 (서버 상태로 그림)
     this.spawnView = new SpawnView(this, data.map);
     const decorLayer = map.createLayer('decor', tiles);
-    if (decorLayer) this.treeView.clearTiles(decorLayer);
+    if (decorLayer) {
+      this.treeView.clearTiles(decorLayer);
+      this.propView?.clearTiles(decorLayer);
+    }
     this.mapLife = painted ? new MapLife(this, this.mapData, TILE_SIZE) : null;
     this.houseLayers =
       data.map === 'house' && groundLayer && decorLayer ? [groundLayer, decorLayer] : [];
@@ -736,12 +748,16 @@ export class WorldScene extends Phaser.Scene {
     const y = this.prev.y + (this.curr.y - this.prev.y) * alpha;
     this.place(this.sprite, this.label, x, y);
     this.animate(this.sprite, this.skin, this.facing, this.moving);
-    if (this.treeView || this.mapLife) {
+    if (this.treeView || this.mapLife || this.propView || this.scatterView) {
       const weather = (this.room?.state as { weather?: Weather } | undefined)?.weather;
       const t = this.gameTime();
       const view = this.cameras.main.worldView;
       this.treeView?.setLook(treeLook(t.season, weather === 'snow'));
       this.treeView?.update(x, y, delta, view);
+      this.propView?.setSeason(t.season);
+      this.propView?.update(view);
+      this.scatterView?.setSeason(t.season);
+      this.scatterView?.update(view);
       this.mapLife?.update(this.time.now, view, {
         season: t.season,
         hour: t.hour,
@@ -1338,7 +1354,8 @@ export class WorldScene extends Phaser.Scene {
     const cam = this.cameras.main;
     // 집 안은 최대 1.5배 (가구·캐릭터를 크게). 단 집 가로 전체가 화면에 들어오는 만큼까지만
     // (세로로 든 휴대폰은 그대로)
-    const base = gameZoom(width, height, VIEW_WIDTH, VIEW_HEIGHT);
+    // 맵 그림은 HUD보다 크게 (world/zoom.ts WORLD_VIEW — 한 칸 64px 정도)
+    const base = worldZoom(width, height);
     cam.setZoom(
       this.mapId === 'house'
         ? Math.max(base, Math.min(base * 1.5, cam.width / this.info.widthPx))

@@ -11,6 +11,24 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BLOCKING_DECOR, BLOCKING_GROUND, T, TILESET } from './lib/tiles.mjs';
 
+/** 큰 그림(props2.png)으로 서는 장식 번호 → 발 디딘 칸 폭 (client src/world/propView.ts PROP_TILES와 같음) */
+const TALL_PROPS = new Map([
+  [T.LAMP, 1],
+  [T.SIGN, 1],
+  [T.BOARD, 1],
+  [T.MAILBOX, 1],
+  [T.FLOWER_POT, 1],
+  [T.BUSH, 1],
+  [T.BARREL, 1],
+  [T.CRATES, 1],
+  [T.STUMP, 1],
+  [T.WELL, 2],
+  [T.LOG_PILE, 2],
+  [T.BOULDER, 2],
+  [T.PLANTER, 2],
+  [T.HAY, 2],
+]);
+
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '../../shared/maps');
 const S = TILESET.size;
 
@@ -202,11 +220,135 @@ class MapBuilder {
       const y = ay + Math.floor(rand() * ah);
       if (!grounds.includes(this.ground[this.idx(x, y)]) || this.decor[this.idx(x, y)] !== 0)
         continue;
-      if (taken(x, y) || !ok(x, y)) continue;
+      if (taken(x, y) || !ok(x, y) || this.behindProp(x, y)) continue;
       this.gather(kind, x, y);
       placed++;
     }
     if (placed < count) throw new Error(`${kind} ${placed}/${count}개만 놓임`);
+  }
+
+  /** 비워 둘 칸 (주민 일과 자리·축제 자리처럼 게임 코드가 좌표로 쓰는 곳). 큰 소품·나무를 두지 않음 */
+  keepClear(list, margin = 1) {
+    this.clear ??= new Set();
+    for (const [x, y, w = 1, h = 1] of list)
+      for (let j = y - margin; j < y + h + margin; j++)
+        for (let i = x - margin; i < x + w + margin; i++) this.clear.add(`${i},${j}`);
+  }
+
+  /** 큰 소품·나무를 놓아도 되는 칸: 풀밭·모래·광장, 장식 없음, 오브젝트(지점·채집·포털)와 비워 둘 칸에서 떨어짐 */
+  freeForProp(x, y) {
+    if (x < 1 || y < 1 || x >= this.w - 1 || y >= this.h - 1) return false;
+    const i = this.idx(x, y);
+    const g = this.ground[i];
+    if (![T.GRASS, T.GRASS_FLOWERS, T.GRASS_TUFT, T.SAND, T.PLAZA].includes(g)) return false;
+    if (this.decor[i] !== 0 || this.clear?.has(`${x},${y}`)) return false;
+    return !this.objects.some((o) =>
+      o.type === 'portal'
+        ? x >= o.x / S - 2 &&
+          x < (o.x + o.width) / S + 2 &&
+          y >= o.y / S - 2 &&
+          y < (o.y + o.height) / S + 2
+        : // 채집 지점은 그 칸만, 다른 지점(spawn·주인·작업대…)은 둘레 한 칸까지
+          Math.abs(o.x / S - x) <= (o.type === 'gather' ? 0 : 1) &&
+          Math.abs(o.y / S - y) <= (o.type === 'gather' ? 0 : 1),
+    );
+  }
+
+  /** 처음 소품을 놓기 전에 spawn에서 걸어 갈 수 있던 칸 (다 놓은 뒤 막힌 곳이 없는지 checkReach로 확인) */
+  reachable() {
+    const s = this.objects.find((o) => o.name === 'spawn');
+    if (!s) return null;
+    const seen = new Set();
+    const queue = [[s.x / S, s.y / S]];
+    seen.add(`${s.x / S},${s.y / S}`);
+    while (queue.length) {
+      const [x, y] = queue.pop();
+      for (const [dx, dy] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ]) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= this.w || ny >= this.h || seen.has(`${nx},${ny}`)) continue;
+        if (this.blockedAt(nx, ny)) continue;
+        seen.add(`${nx},${ny}`);
+        queue.push([nx, ny]);
+      }
+    }
+    return seen;
+  }
+
+  /**
+   * 큰 소품 (막힘 — 그림은 client src/world/propView.ts). (x, y)는 발 디딘 칸들의 왼쪽 위, w×h칸.
+   * 번호는 왼쪽 아래 칸에, 나머지 칸은 보이지 않는 막힘. 자리가 안 되면 놓지 않고 false
+   */
+  prop(gid, x, y, w = 1, h = 1) {
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) if (!this.freeForProp(x + i, y + j)) return this.skip(gid, x, y);
+    // 그림(32×48)이 발 디딘 칸 위로 두 칸 솟음: 그 뒤에 채집 지점이 있으면 가려서 안 됨
+    if (this.gatherIn(x - 1, y + h - 3, w + 2, 2)) return this.skip(gid, x, y);
+    this.before ??= this.reachable();
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.d(x + i, y + j, T.HIDDEN_BLOCK);
+    this.d(x, y + h - 1, gid);
+    return true;
+  }
+
+  /** 꾸밈 나무 (막힘): 줄기와 바로 위 잎 칸이 둘 다 비어 있을 때만 */
+  extraTree(x, y) {
+    if (!this.freeForProp(x, y) || !this.freeForProp(x, y - 1))
+      return this.skip(T.TREE_TRUNK, x, y);
+    if (this.ground[this.idx(x, y)] === T.PLAZA) return this.skip(T.TREE_TRUNK, x, y);
+    // 잎(48×64)이 줄기 위로 세 칸, 양옆 한 칸씩: 그 뒤 채집 지점을 가리지 않게
+    if (this.gatherIn(x - 1, y - 3, 3, 3)) return this.skip(T.TREE_TRUNK, x, y);
+    this.before ??= this.reachable();
+    this.tree(x, y);
+    return true;
+  }
+
+  /** 이 칸이 이미 놓인 큰 소품 그림(32×48, 발 디딘 칸 위로 두 칸·양옆 반 칸) 뒤인지 — 채집 지점이 가려지지 않게 */
+  behindProp(x, y) {
+    for (let py = y + 1; py <= y + 2; py++)
+      for (let px = x - 2; px <= x + 1; px++) {
+        if (px < 0 || py >= this.h) continue;
+        const w = TALL_PROPS.get(this.decor[this.idx(px, py)]);
+        if (w && x >= px - 1 && x <= px + w) return true;
+      }
+    return false;
+  }
+
+  /** 이 칸 범위(왼쪽 위 x, y, w×h)에 채집 지점이 있는지 */
+  gatherIn(x, y, w, h) {
+    return this.objects.some(
+      (o) =>
+        o.type === 'gather' && o.x / S >= x && o.x / S < x + w && o.y / S >= y && o.y / S < y + h,
+    );
+  }
+
+  /** 채집 지점 하나를 옮김 (이름·종류 그대로) — 큰 그림 뒤에 숨은 자리를 비킬 때 */
+  moveGather(name, tx, ty) {
+    const o = this.objects.find((g) => g.type === 'gather' && g.name === name);
+    if (!o || this.blockedAt(tx, ty))
+      throw new Error(`채집 지점 ${name}을 (${tx}, ${ty})로 못 옮김`);
+    o.x = tx * S;
+    o.y = ty * S;
+  }
+
+  skip(gid, x, y) {
+    (this.skipped ??= []).push(`${gid}@${x},${y}`);
+    return false;
+  }
+
+  /** 소품·나무를 놓은 뒤에도 처음에 갈 수 있던 칸(막히지 않은 칸)은 전부 그대로 갈 수 있는지 */
+  checkReach(id) {
+    if (!this.before) return;
+    const after = this.reachable();
+    for (const k of this.before) {
+      const [x, y] = k.split(',').map(Number);
+      if (!this.blockedAt(x, y) && !after.has(k))
+        throw new Error(`${id}: 소품 때문에 (${k})에 못 감`);
+    }
   }
 
   spawn(tx, ty) {
@@ -346,7 +488,7 @@ function town() {
   // 광장 소품
   m.fountain(29, 18);
   m.d(25, 13, T.BOARD); // 마을 의뢰 게시판
-  m.d(34, 13, T.MAILBOX);
+  m.d(34, 13, T.FLOWER_POT); // 우편함은 (25,16) 하나 (points.mailbox — 깃발 우편함을 게임이 그림)
   m.d(24, 24, T.BENCH);
   m.d(25, 24, T.BENCH);
   m.d(34, 24, T.BENCH);
@@ -399,6 +541,98 @@ function town() {
   m.portal('to_forest', 29, 0, 2, 1, 'forest', 24, 36);
   m.portal('to_beach', 29, 39, 2, 1, 'beach', 29, 3);
   m.portal('to_hill', 59, 19, 1, 2, 'hill', 2, 20);
+
+  // ── 꽉 찬 마을 (큰 소품·나무 — 그림은 client src/world/propView.ts) ──
+  // 주민 일과 자리(shared residentSchedule.ts)·수확제 바구니(harvest.ts HARVEST_SPOT)·별빛 나무(starlight.ts)·
+  // 생일 잔치 돗자리(client partyView.ts PARTY_TILE 3×2)·장터(market ±1칸)는 비워 둠
+  m.keepClear([
+    [6, 21],
+    [34, 17],
+    [25, 17],
+    [9, 26],
+    [18, 13],
+    [44, 26],
+    [54, 30],
+    [41, 24],
+    [54, 35],
+    [47, 26],
+    [19, 13],
+    [43, 21],
+    [27, 14],
+    [21, 12],
+    [19, 12],
+    [40, 22],
+    [33, 17],
+    [28, 19],
+    [30, 13],
+    [24, 14],
+    [30, 36],
+    [31, 30],
+    [23, 13],
+    [27, 19],
+    [29, 16],
+    [32, 18, 3, 2],
+    [41, 22, 3, 2],
+  ]);
+  // 길가 가로등
+  for (const [x, y] of [
+    [6, 18],
+    [15, 21],
+    [46, 18],
+    [54, 21],
+    [28, 8],
+    [31, 8],
+    [28, 33],
+    [31, 33],
+  ])
+    m.prop(T.LAMP, x, y);
+  // 잡화점 앞 나무통·상자, 마을회관 앞 꽃밭 상자
+  m.prop(T.BARREL, 13, 11);
+  m.prop(T.CRATES, 14, 11);
+  m.prop(T.BARREL, 15, 11);
+  m.prop(T.PLANTER, 39, 11, 2, 1);
+  m.prop(T.PLANTER, 44, 11, 2, 1);
+  // 광장 꽃밭 상자 (벤치 위), 서쪽 풀밭의 우물
+  m.prop(T.PLANTER, 23, 21, 2, 1);
+  m.prop(T.PLANTER, 35, 21, 2, 1);
+  // 벤치 양옆·광장 모퉁이 화분
+  for (const [x, y] of [
+    [23, 24],
+    [26, 24],
+    [33, 24],
+    [36, 24],
+    [23, 26],
+    [36, 26],
+  ])
+    m.prop(T.FLOWER_POT, x, y);
+  m.prop(T.WELL, 9, 14, 2, 2);
+  m.prop(T.BUSH, 8, 16);
+  m.prop(T.BUSH, 11, 16);
+  // 서남쪽 작은 숲: 장작더미·그루터기, 동쪽 연못가 큰 바위
+  m.prop(T.LOG_PILE, 9, 31, 2, 1);
+  m.prop(T.STUMP, 12, 28);
+  m.prop(T.STUMP, 6, 30);
+  m.prop(T.BOULDER, 56, 29, 2, 1);
+  m.prop(T.STUMP, 50, 23);
+  for (const [x, y] of [
+    [4, 5],
+    [11, 5],
+    [26, 9],
+    [33, 9],
+    [47, 9],
+    [53, 5],
+    [57, 13],
+    [3, 24],
+    [20, 32],
+    [24, 35],
+    [36, 35],
+    [40, 31],
+    [56, 25],
+    [16, 25],
+    [43, 34],
+    [50, 36],
+  ])
+    m.extraTree(x, y);
   return m;
 }
 
@@ -442,6 +676,36 @@ function forest() {
   m.portal('to_town', 24, 39, 2, 1, 'town', 29, 3);
   m.portal('to_deep_forest', 24, 0, 2, 1, 'deep_forest', 20, 26);
   m.portal('to_marsh', 0, 19, 1, 2, 'marsh', 47, 17);
+
+  // 꽉 찬 숲: 그루터기·장작더미·큰 바위·덤불 (자리가 안 되면 빠짐)
+  for (const [x, y] of [
+    [10, 14],
+    [36, 17],
+    [20, 25],
+    [7, 27],
+    [43, 13],
+    [29, 30],
+  ])
+    m.prop(T.STUMP, x, y);
+  m.prop(T.LOG_PILE, 28, 12, 2, 1);
+  m.prop(T.LOG_PILE, 12, 31, 2, 1);
+  m.prop(T.BOULDER, 42, 24, 2, 1);
+  m.prop(T.BOULDER, 4, 16, 2, 1);
+  for (const [x, y] of [
+    [17, 12],
+    [38, 28],
+    [21, 33],
+    [46, 20],
+  ])
+    m.prop(T.BUSH, x, y);
+  for (const [x, y] of [
+    [11, 22],
+    [37, 15],
+    [27, 27],
+    [3, 34],
+    [46, 36],
+  ])
+    m.extraTree(x, y);
   return m;
 }
 
@@ -470,6 +734,23 @@ function deepForest() {
   m.scatter('tree', 6, 71, [2, 3, 36, 23]);
   m.spawn(20, 26);
   m.portal('to_forest', 20, 29, 2, 1, 'forest', 24, 3);
+
+  for (const [x, y] of [
+    [8, 14],
+    [30, 18],
+    [5, 22],
+    [34, 25],
+  ])
+    m.prop(T.STUMP, x, y);
+  m.prop(T.LOG_PILE, 16, 20, 2, 1);
+  m.prop(T.BOULDER, 32, 10, 2, 1);
+  m.prop(T.BOULDER, 3, 4, 2, 1);
+  for (const [x, y] of [
+    [24, 6],
+    [15, 4],
+    [36, 16],
+  ])
+    m.extraTree(x, y);
   return m;
 }
 
@@ -496,9 +777,23 @@ function beach() {
   m.d(12, 9, T.ROCK);
   m.d(50, 8, T.ROCK);
   m.scatter('shell', 10, 91, [2, 10, 56, 6], [T.SAND]);
+  // 선착장 가로등(39,15) 바로 뒤 조개는 한 칸 옆 위로 (가로등 그림이 가리지 않게)
+  m.moveGather('g10', 41, 13);
   m.scatter('seaweed', 7, 97, [2, 14, 56, 3], [T.SAND]);
   m.spawn(29, 3);
   m.portal('to_town', 29, 0, 2, 1, 'town', 29, 36);
+
+  // 선착장 옆 나무통·상자, 모래밭 큰 바위, 풀밭 장작더미
+  m.prop(T.CRATES, 38, 14);
+  m.prop(T.BARREL, 39, 14);
+  m.prop(T.BARREL, 44, 14);
+  m.prop(T.CRATES, 44, 15);
+  m.prop(T.BOULDER, 7, 12, 2, 1);
+  m.prop(T.BOULDER, 53, 11, 2, 1);
+  m.prop(T.BOULDER, 22, 8, 2, 1);
+  m.prop(T.LOG_PILE, 14, 3, 2, 1);
+  m.prop(T.STUMP, 46, 3);
+  m.prop(T.BARREL, 31, 6);
   return m;
 }
 
@@ -534,6 +829,40 @@ function hill() {
   m.spawn(2, 20);
   m.portal('to_town', 0, 19, 1, 2, 'town', 57, 19);
   m.portal('to_cave', 39, 19, 1, 2, 'cave', 2, 14);
+
+  // 등대지기 너울의 저녁 자리(20, 7)는 비워 둠. 건초 더미·장작더미·큰 바위·그루터기
+  m.keepClear([[20, 7]]);
+  // 서쪽 풀밭: 울타리 두른 건초 마당
+  for (let x = 3; x <= 13; x++) if (x !== 8) m.prop(T.FENCE, x, 33);
+  for (const [x, y] of [
+    [4, 27],
+    [8, 29],
+    [11, 27],
+    [5, 31],
+    [10, 31],
+  ])
+    m.prop(T.HAY, x, y, 2, 1);
+  m.prop(T.BARREL, 13, 29);
+  m.prop(T.CRATES, 13, 30);
+  m.prop(T.LOG_PILE, 23, 8, 2, 1);
+  m.prop(T.BARREL, 17, 8);
+  m.prop(T.CRATES, 23, 10);
+  m.prop(T.BOULDER, 28, 14, 2, 1);
+  m.prop(T.BOULDER, 12, 13, 2, 1);
+  m.prop(T.BOULDER, 33, 25, 2, 1);
+  for (const [x, y] of [
+    [34, 22],
+    [14, 33],
+    [27, 35],
+  ])
+    m.prop(T.STUMP, x, y);
+  for (const [x, y] of [
+    [4, 14],
+    [35, 6],
+    [16, 36],
+    [36, 36],
+  ])
+    m.extraTree(x, y);
   return m;
 }
 
@@ -576,6 +905,24 @@ function marsh() {
   m.scatter('flower', 4, 143, [2, 3, 46, 29]);
   m.spawn(47, 17);
   m.portal('to_forest', 49, 17, 1, 2, 'forest', 2, 19);
+
+  for (const [x, y] of [
+    [7, 20],
+    [40, 21],
+    [26, 14],
+    [45, 31],
+    [18, 5],
+  ])
+    m.prop(T.STUMP, x, y);
+  m.prop(T.LOG_PILE, 24, 21, 2, 1);
+  m.prop(T.BOULDER, 41, 13, 2, 1);
+  m.prop(T.BOULDER, 3, 3, 2, 1);
+  for (const [x, y] of [
+    [16, 15],
+    [28, 4],
+    [46, 23],
+  ])
+    m.extraTree(x, y);
   return m;
 }
 
@@ -741,6 +1088,8 @@ for (const [id, build] of Object.entries({
   golden,
 })) {
   const m = build();
+  m.checkReach(id);
+  if (m.skipped?.length) console.log(`  ${id}: 자리가 안 돼 뺀 소품 ${m.skipped.join(' ')}`);
   writeFileSync(join(OUT, `${id}.json`), JSON.stringify(m.toTiled()));
   console.log(`${id}.json (${m.w}×${m.h}) → ${OUT}`);
 }

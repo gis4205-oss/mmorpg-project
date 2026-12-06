@@ -1,4 +1,4 @@
-// 도트 그림 생성기: tiles.png(16×16 타일 56칸), player.png(외형 프리셋 4방향 걷기) 등
+// 도트 그림 생성기: tiles.png(16×16 타일 64칸), player.png(외형 프리셋 4방향 걷기) 등
 // 실행: pnpm gen:art   — 출력: packages/client/public/assets/
 // 나중에 진짜 에셋으로 바꿀 때는 같은 크기·같은 칸 순서로 PNG만 교체하면 됨.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -9,6 +9,14 @@ import { T, TILESET } from './lib/tiles.mjs';
 import { C, GROUND, TREE } from './lib/palette.mjs';
 import { buildTrees } from './lib/treeArt.mjs';
 import { buildLife } from './lib/lifeArt.mjs';
+import {
+  PROP_COLS,
+  PROP_H,
+  PROP_W,
+  buildNodes2,
+  buildProps,
+  buildScatter,
+} from './lib/propArt.mjs';
 import { FURNITURE, LOOK_COUNT, canTurn, itemById, outfitFromLook } from '@mmo/shared';
 import { drawOutfit } from '../src/art/character.ts';
 import { buildProduceSheet } from './lib/produce.mjs';
@@ -464,6 +472,27 @@ tile(T.LAMP, (p) => {
   p.outline(0, 0, S, S, C.ink);
   propShadow(p, 5, 15, 6);
 });
+// 큰 소품 (8행): 게임은 props2.png의 큰 그림을 세우고(src/world/propView.ts) 이 칸은 Tiled에서 보는 작은 그림.
+// props2.png 칸의 아래 가운데 16×16을 잘라 씀
+const bigProps = buildProps();
+for (const [gid, frame] of [
+  [T.BARREL, 6],
+  [T.CRATES, 7],
+  [T.STUMP, 8],
+  [T.WELL, 9],
+  [T.LOG_PILE, 10],
+  [T.BOULDER, 11],
+  [T.PLANTER, 12],
+  [T.HAY, 14],
+])
+  tile(gid, (p) =>
+    p.blit(bigProps, 0, 0, {
+      sx: (frame % PROP_COLS) * PROP_W + 8,
+      sy: Math.floor(frame / PROP_COLS) * PROP_H + PROP_H - 16,
+      w: S,
+      h: S,
+    }),
+  );
 // 충돌 표시용 (Tiled에서만 보임, 게임에서는 숨김)
 tile(T.COLLIDE, (p) => {
   p.rect(0, 0, S, S, '#ff3b3b55');
@@ -2189,6 +2218,10 @@ itemIconAt(119, (p) => {
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, 'tiles.png'), sheet.toPng());
 writeFileSync(join(OUT, 'player.png'), player.toPng());
+// 큰 소품·땅 장식 → scripts/lib/propArt.mjs (src/world/propView.ts·scatter.ts)
+writeFileSync(join(OUT, 'props2.png'), bigProps.toPng());
+writeFileSync(join(OUT, 'scatter.png'), buildScatter().toPng());
+writeFileSync(join(OUT, 'nodes2.png'), buildNodes2().toPng());
 writeFileSync(join(OUT, 'crops.png'), crops.toPng());
 writeFileSync(join(OUT, 'produce.png'), produce.toPng());
 // 맵 꾸밈: 풀 가장자리·물가·그림자·물 반짝임 → scripts/lib/mapArt.mjs
@@ -2811,5 +2844,5 @@ FURN_ORDER.slice(8).forEach((kind) => {
 });
 writeFileSync(join(OUT, 'items.png'), items.toPng());
 console.log(
-  `tiles.png, player.png, crops.png (${crops.w}×${crops.h}), produce.png, edges.png, fx.png, glow.png, giants.png, critters.png, ui.png, emotes.png, props.png, items.png, nodes.png, decor.png, furniture.png → ${OUT}`,
+  `tiles.png, player.png, props2.png, scatter.png, nodes2.png, crops.png (${crops.w}×${crops.h}), produce.png, edges.png, fx.png, glow.png, giants.png, critters.png, ui.png, emotes.png, props.png, items.png, nodes.png, decor.png, furniture.png → ${OUT}`,
 );
