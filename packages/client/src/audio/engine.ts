@@ -63,6 +63,8 @@ export const SFX_NAMES = [
   'shutter',
   'toss',
   'splat',
+  'step',
+  'stepWood',
 ] as const;
 export type SfxName = (typeof SFX_NAMES)[number];
 
@@ -354,6 +356,13 @@ export class AudioEngine {
       case 'shutter': // 사진 찰칵: 짧은 딸깍 두 번
         this.hiss(b, t, { filter: 'highpass', freq: 2500, dur: 0.03, vol: 0.3 });
         this.hiss(b, t + 0.07, { filter: 'bandpass', freq: 1800, q: 1.5, dur: 0.05, vol: 0.25 });
+        break;
+      case 'step': // 발소리 (바깥): 아주 작게 사박
+        this.hiss(b, t, { filter: 'lowpass', freq: 700, to: 300, dur: 0.07, vol: 0.07 });
+        break;
+      case 'stepWood': // 발소리 (집 안 나무 바닥): 작게 톡
+        this.tone(b, t, { type: 'triangle', freq: 210, to: 150, dur: 0.05, vol: 0.06 });
+        this.hiss(b, t, { filter: 'bandpass', freq: 1200, q: 1.2, dur: 0.03, vol: 0.05 });
         break;
       case 'heart': // 주민과 더 친해짐: 부드러운 두 음 + 울림
         this.tone(b, t, { freq: 880, dur: 0.35, vol: 0.14, attack: 0.03 });

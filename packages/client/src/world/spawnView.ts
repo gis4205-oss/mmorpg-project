@@ -13,6 +13,7 @@ import {
 } from '@mmo/shared';
 import { WORLD_FONT, WORLD_STROKE, worldTextSize, textResolution } from './worldText.ts';
 import { boxOf, type Box } from './declutter.ts';
+import { SHADOW_DEPTH, SHADOW_DY, addShadow } from './footFx.ts';
 
 /** 서버 상태 (MapRoom의 Spawn) */
 export interface SpawnState {
@@ -49,6 +50,8 @@ interface Shown {
   skin?: string;
   /** 주민 말풍선 (하나만) */
   bubble?: Phaser.GameObjects.Text;
+  /** 주민 발밑 그림자 (world/footFx.ts) */
+  shadow?: Phaser.GameObjects.Image;
   sparkle?: Phaser.GameObjects.Image;
   bar?: Phaser.GameObjects.Graphics;
 }
@@ -60,6 +63,8 @@ const GIANT_H = 48;
 const RESIDENT_NAME_DY = 31;
 const RESIDENT_BUBBLE_DY = 41;
 const RESIDENT_HINT_DY = 40;
+/** 그림 아래 끝(발밑)이 발 위치보다 아래인 만큼 (scenes/worldTypes FEET_DY와 같은 기준) */
+const FOOT_BELOW = 2.5;
 
 export class SpawnView {
   private shown = new Map<string, Shown>();
@@ -148,7 +153,11 @@ export class SpawnView {
         })
         .setOrigin(0.5, 1)
         .setDepth(100000);
-      this.shown.set(id, { state: s, img, label, skin });
+      // 발밑 그림자: 그림 아래 끝(발밑)은 발 위치 + 2.5px. 깊이는 주민(그림 아래 끝) 바로 아래
+      const shadow = addShadow(this.scene, cx, cy + TILE_SIZE / 2 - FOOT_BELOW).setDepth(
+        cy + TILE_SIZE / 2 + SHADOW_DEPTH,
+      );
+      this.shown.set(id, { state: s, img, label, skin, shadow });
     } else if (s.kind === 'critter') {
       // 친해지기 동물: 서 있다가 움직일 때 깡충 (critters.png 줄 = frame, 열 1 = 깡충)
       const row = critterById(s.item)?.frame ?? 0;
@@ -244,6 +253,9 @@ export class SpawnView {
       duration: 420,
       onUpdate: () => {
         spr.setDepth(spr.y);
+        it.shadow
+          ?.setPosition(Math.round(spr.x), Math.round(spr.y - FOOT_BELOW) + SHADOW_DY)
+          .setDepth(spr.y + SHADOW_DEPTH);
         it.label?.setPosition(spr.x, spr.y - RESIDENT_NAME_DY);
         it.bubble?.setPosition(spr.x, spr.y - RESIDENT_BUBBLE_DY);
       },
@@ -316,6 +328,7 @@ export class SpawnView {
     this.scene.tweens.killTweensOf([it.img, ...(it.sparkle ? [it.sparkle] : [])]);
     it.img.destroy();
     it.label?.destroy();
+    it.shadow?.destroy();
     it.bubble?.destroy();
     it.sparkle?.destroy();
     it.bar?.destroy();
