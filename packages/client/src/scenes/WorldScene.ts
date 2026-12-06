@@ -13,6 +13,7 @@ import {
   decorFoot,
   decorTiles,
   placeAnchor,
+  collisionGrid,
   tileBlocked,
   MAP_DATA,
   MAP_LAYERS,
@@ -96,6 +97,7 @@ import { CollectionPanel } from '../ui/collection.ts';
 import { BakedLayer } from '../world/bakedLayer.ts';
 import { HousePaint } from '../world/housePaint.ts';
 import { NightWindows, windowSpots } from '../world/nightWindows.ts';
+import { CaveView } from '../world/caveView.ts';
 import { firstStepsFor, type FirstSteps } from '../ui/firstSteps.ts';
 import type { StargazeUI } from '../ui/stargaze.ts';
 import type { StargazeView } from '../world/stargazeView.ts';
@@ -284,6 +286,8 @@ export class WorldScene extends Phaser.Scene {
   housePaint: HousePaint | null = null;
   /** 밤 창문 (바깥은 불 켜진 창, 집 안은 밤하늘 창) */
   nightWindows: NightWindows | null = null;
+  /** 동굴 빽빽한 도트: 바닥·바위 벽 그림, 수정·버섯·물방울 */
+  caveView: CaveView | null = null;
   /** 처음 온 사람 안내 (ui/firstSteps.ts, 게임에 하나) */
   firstSteps: FirstSteps | null = null;
   wardrobePanel!: WardrobePanel;
@@ -464,7 +468,14 @@ export class WorldScene extends Phaser.Scene {
       : new PropView(this, this.mapData, TILE_SIZE);
     this.scatterView = new ScatterView(this, this.mapData, data.map, TILE_SIZE);
     // 풀 가장자리·물가·그림자·물 반짝임 (바닥 위, 장식 아래). 큰 나무 그늘도 같이 굽기
-    const sparkles = drawDressing(this, this.mapData, TILE_SIZE, painted, this.treeView.spots);
+    // 동굴은 물가를 바닥 그림(caveArt)이 칠하므로 물가 조각을 붙이지 않음
+    const sparkles = drawDressing(
+      this,
+      this.mapData,
+      TILE_SIZE,
+      painted || data.map === 'cave',
+      this.treeView.spots,
+    );
     // 눈 오는 날: 지붕·나무·땅의 눈과 얼어붙은 연못 (집 안·동굴은 없음)
     this.winterView =
       data.map === 'house' || data.map === 'cave'
@@ -479,9 +490,15 @@ export class WorldScene extends Phaser.Scene {
       weather: (this.room?.state as { weather?: Weather } | undefined)?.weather,
     }));
     const decorLayer = map.createLayer('decor', tiles);
+    // 동굴: 바닥·바위 벽을 픽셀마다 칠한 그림으로 (바위 칸은 장식 레이어에서 지움, 충돌은 그대로)
+    if (data.map === 'cave') {
+      const grid = collisionGrid(this.mapData);
+      this.caveView = new CaveView(this, this.mapData, (tx, ty) => !tileBlocked(grid, tx, ty));
+    } else this.caveView = null;
     if (decorLayer) {
       this.treeView.clearTiles(decorLayer);
       this.propView?.clearTiles(decorLayer);
+      this.caveView?.clearTiles(decorLayer);
     }
     this.mapLife = painted ? new MapLife(this, this.mapData, TILE_SIZE) : null;
     // 장면을 다시 열면(맵 이동) 앞 장면의 집 그림은 이미 치워졌으므로 새로
@@ -492,6 +509,12 @@ export class WorldScene extends Phaser.Scene {
     this.bakedLayers = [groundLayer, decorLayer]
       .filter((l): l is Phaser.Tilemaps.TilemapLayer => !!l)
       .map((l) => new BakedLayer(this, l));
+    // 동굴은 불투명한 바닥 그림(caveView)이 바닥 레이어를 다 가리므로 굽지 않음 (휴대폰 메모리)
+    if (this.caveView && groundLayer) {
+      const i = this.bakedLayers.findIndex((b) => b.layer === groundLayer);
+      if (i >= 0) this.bakedLayers.splice(i, 1)[0]!.destroy();
+      groundLayer.setVisible(false);
+    }
     // 밤 창문 (동굴은 창문이 없음)
     this.nightWindows = DARK_MAPS.includes(data.map)
       ? null
@@ -795,6 +818,7 @@ export class WorldScene extends Phaser.Scene {
     );
     this.place(this.sprite, this.label, x, y);
     this.animate(this.sprite, this.skin, this.facing, this.moving);
+    this.caveView?.update(this.time.now);
     if (this.nightWindows) {
       const t = this.gameTime();
       this.nightWindows.update(lightLevel(t.hour, t.minute));
@@ -1051,6 +1075,7 @@ export class WorldScene extends Phaser.Scene {
     if (this.lighthouse)
       lights.push(...this.lighthouse.lights(this.unlocks.includes('lighthouse')));
     if (this.starlightView) lights.push(...this.starlightView.lights());
+    if (this.caveView) lights.push(...this.caveView.lights());
     return lights;
   }
 
