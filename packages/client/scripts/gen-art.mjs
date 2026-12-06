@@ -20,6 +20,8 @@ import {
 import { FURNITURE, LOOK_COUNT, canTurn, itemById, outfitFromLook } from '@mmo/shared';
 import { CHAR_H, CHAR_W, drawOutfit } from '../src/art/character.ts';
 import { buildProduceSheet } from './lib/produce.mjs';
+import { drawTallCrop } from './lib/tallCropArt.mjs';
+import { TALL_CROPS } from '../src/world/tallCrops.ts';
 import {
   buildEdgeSheet,
   buildFxSheet,
@@ -866,6 +868,19 @@ CROP_ART.forEach((c, i) => {
 // 새싹·자라는 중·다 자람에 외곽선 (씨앗 칸은 흙무더기라 그대로)
 for (let row = 1; row <= CROP_ART.length; row++)
   for (let col = 1; col < 4; col++) crops.outline(col * S, row * S, S, S, CROP_LINE);
+
+// ── 키 큰 작물: crops_tall.png (16×32, 2열 = 자라는 중·다 자람), 줄 = src/world/tallCrops.ts ──
+const cropsTall = new Pixels(S * 2, S * 2 * TALL_CROPS.length);
+TALL_CROPS.forEach(({ id, shape }, row) => {
+  const c = CROP_ART.find((a) => a.id === id);
+  if (!c) throw new Error(`키 큰 작물 ${id}가 CROP_ART에 없어요`);
+  for (const stage of [2, 3]) {
+    const p = new Pixels(S, S * 2);
+    drawTallCrop(p, shape, stage, c);
+    cropsTall.blit(p, (stage - 2) * S, row * S * 2);
+    cropsTall.outline((stage - 2) * S, row * S * 2, S, S * 2, CROP_LINE);
+  }
+});
 
 // ── 수확물 아이콘: produce.png (16×16, 8열), crops.json 순서 → scripts/lib/produce.mjs ──
 const cropOrder = JSON.parse(
@@ -2224,6 +2239,7 @@ writeFileSync(join(OUT, 'props2.png'), bigProps.toPng());
 writeFileSync(join(OUT, 'scatter.png'), buildScatter().toPng());
 writeFileSync(join(OUT, 'nodes2.png'), buildNodes2().toPng());
 writeFileSync(join(OUT, 'crops.png'), crops.toPng());
+writeFileSync(join(OUT, 'crops_tall.png'), cropsTall.toPng());
 writeFileSync(join(OUT, 'produce.png'), produce.toPng());
 // 맵 꾸밈: 풀 가장자리·물가·그림자·물 반짝임 → scripts/lib/mapArt.mjs
 writeFileSync(join(OUT, 'edges.png'), buildEdgeSheet().toPng());
