@@ -465,6 +465,11 @@ export class WorldScene extends Phaser.Scene {
     this.staticLights = mapLights(this.mapData, TILE_SIZE);
     // 반짝이는 희귀 채집물·큰 나무 (서버 상태로 그림)
     this.spawnView = new SpawnView(this, data.map);
+    // 주민 일과 소품·앉기는 게임 시각과 날씨로
+    this.spawnView.setClock(() => ({
+      hour: this.gameTime().hour,
+      weather: (this.room?.state as { weather?: Weather } | undefined)?.weather,
+    }));
     const decorLayer = map.createLayer('decor', tiles);
     if (decorLayer) {
       this.treeView.clearTiles(decorLayer);

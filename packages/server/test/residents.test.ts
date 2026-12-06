@@ -28,6 +28,7 @@ import {
   type InventoryUpdateMessage,
   type ResidentsMessage,
   type ResidentTalkMessage,
+  residentActivity,
 } from '@mmo/shared';
 import type { MapState } from '../src/rooms/MapRoom.ts';
 import type { RoomCore } from '../src/rooms/MapRoom.ts';
@@ -311,6 +312,40 @@ describe('주민과 친해지기', () => {
     const here = bori();
     for (let i = 0; i < 10; i++) wanderCritters(server);
     expect(bori()).toEqual(here);
+    await room.leave();
+  });
+
+  it('앉기·낚시: 일과 자리 그 칸까지 걸어가서 돌아다니지 않음', async () => {
+    const u = await t.makeUser('rs-sit');
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const room: Room = await sdk.joinOrCreate('town', {});
+    room.onMessage('*', () => {});
+    const server = t.colyseus.getRoomById(room.roomId) as unknown as RoomCore;
+    const ctx = (server as unknown as { ctx: { rand: () => number } }).ctx;
+    const old = ctx.rand;
+    const morak = () => {
+      let at: { x: number; y: number } | undefined;
+      server.state.spawns.forEach((s) => {
+        if (s.kind === 'resident' && s.item === 'morak') at = { x: s.x, y: s.y };
+      });
+      return at!;
+    };
+    try {
+      clock.setWeather('sunny');
+      clock.setTime(18, 0); // 저녁: 광장에서 접이 의자 (sit)
+      expect(residentActivity('morak', 18, 'sunny')).toBe('sit');
+      const target = nearestSpot(spawnSpots('town'), RESIDENT_SCHEDULES.morak!.evening)!;
+      for (let i = 0; i < 300 && (morak().x !== target.x || morak().y !== target.y); i++)
+        wanderCritters(server);
+      expect(morak()).toEqual(target);
+      // 돌아다닐 rand(0)여도 그 칸에 그대로
+      ctx.rand = () => 0;
+      for (let i = 0; i < 20; i++) wanderCritters(server);
+      expect(morak()).toEqual(target);
+    } finally {
+      ctx.rand = old;
+    }
     await room.leave();
   });
 

@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { CLOTH_COLORS, outfitFromLook, type ClothColor } from '@mmo/shared';
 import {
   CHAR_H,
+  EXTRA,
+  EXTRA_COLS,
+  SIT_DROP,
   UMBRELLA_H,
   UMBRELLA_W,
   accentTone,
@@ -10,6 +13,7 @@ import {
   drawUmbrella,
   type PixelBuf,
 } from '../src/art/character.ts';
+import { ACT_BASE, EXTRA_BASE } from '../src/art/outfitSprites.ts';
 import { bodyBob, wearFor } from '../src/world/weatherWear.ts';
 
 /** 두 그림에서 다른 픽셀이 있는 줄 (프레임 안 줄 번호, 0~31) */
@@ -53,10 +57,10 @@ describe('날씨 옷차림', () => {
       for (const sheet of ['walk', 'act', 'extra'] as const) {
         const rows = changedRows(plain[sheet], warm[sheet]);
         expect(rows.size).toBeGreaterThan(0);
-        // 목둘레(15줄)부터 끝 술까지, 테두리·숨쉬기·걸음 1px를 더해 13~21줄 안
+        // 목둘레(15줄)부터 끝 술까지, 테두리·숨쉬기·걸음 1px를 더해 13~21줄 안 (앉기는 SIT_DROP 아래)
         for (const r of rows) {
           expect(r).toBeGreaterThanOrEqual(13);
-          expect(r).toBeLessThanOrEqual(21);
+          expect(r).toBeLessThanOrEqual(sheet === 'extra' ? 21 + SIT_DROP : 21);
         }
         expect(warm[sheet].clipped).toBe(plain[sheet].clipped);
       }
@@ -78,11 +82,12 @@ describe('날씨 옷차림', () => {
   });
 
   it('우산 높이는 걷기·숨쉬기에 맞춰 1px', () => {
-    // 걷기 칸 0~15 (2·4열이 위로), extra 16~31 (숨쉬기 열 0이 아래로), act 32~
+    // 걷기 칸 0~15 (2·4열이 위로), extra (숨쉬기 열이 아래로, 앉기는 SIT_DROP), act
     expect([0, 1, 2, 3].map(bodyBob)).toEqual([0, -1, 0, -1]);
-    expect(bodyBob(16)).toBe(1);
-    expect(bodyBob(17)).toBe(0);
-    expect(bodyBob(20)).toBe(1);
-    expect(bodyBob(40)).toBe(0);
+    expect(bodyBob(EXTRA_BASE)).toBe(1);
+    expect(bodyBob(EXTRA_BASE + 1)).toBe(0);
+    expect(bodyBob(EXTRA_BASE + EXTRA_COLS)).toBe(1);
+    expect(bodyBob(EXTRA_BASE + EXTRA.sit)).toBe(SIT_DROP);
+    expect(bodyBob(ACT_BASE + 2)).toBe(0);
   });
 });

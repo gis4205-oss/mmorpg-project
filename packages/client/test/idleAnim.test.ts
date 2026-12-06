@@ -26,8 +26,8 @@ const rowsOf = (px: number[], from: number, to: number) =>
 describe('가만히 서 있기·몸짓 그림', () => {
   const { walk, extra } = drawOutfit(outfitFromLook(0));
 
-  it('extra 시트: 4열 × 4방향', () => {
-    expect([extra.w, extra.h]).toEqual([CHAR_W * 4, CHAR_H * 4]);
+  it('extra 시트: EXTRA 열 × 4방향', () => {
+    expect([extra.w, extra.h]).toEqual([CHAR_W * Object.keys(EXTRA).length, CHAR_H * 4]);
   });
 
   it('숨쉬기: 윗몸만 1px 내려가고 신발은 그대로', () => {

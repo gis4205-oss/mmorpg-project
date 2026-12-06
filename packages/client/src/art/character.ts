@@ -19,7 +19,7 @@ import {
 /** 캐릭터 프레임 크기 (발밑이 프레임 맨 아랫줄에 닿음) */
 export const CHAR_W = 16;
 export const CHAR_H = 32;
-const INK = '#2b2233';
+export const INK = '#2b2233';
 const BLUSH = '#f4a6a0';
 const WHITE = '#fbf6ea';
 const SHOE = '#3b2a20';
@@ -940,7 +940,49 @@ function cheer(p: P, L: Look, row: number) {
 }
 
 /** 추가 그림 열: 숨쉬기 · 눈 깜빡임 · 끄덕임 · 기뻐하기 */
-export const EXTRA = { breathe: 0, blink: 1, nod: 2, cheer: 3 } as const;
+export const EXTRA = { breathe: 0, blink: 1, nod: 2, cheer: 3, sit: 4 } as const;
+/** extra 시트 열 수 */
+export const EXTRA_COLS = Object.keys(EXTRA).length;
+/** 앉으면 윗몸이 내려가는 줄 수 (접이 의자에 앉기 — 주민 일과) */
+export const SIT_DROP = 4;
+
+/**
+ * 앉기 (접이 의자 위): 서 있는 그림의 허리 위를 SIT_DROP줄 내리고 그 아래에 굽힌 다리.
+ * 정면·뒷면은 무릎이 앞으로 나와 짧게, 옆모습은 허벅지가 앞으로 뻗고 정강이가 내려옴
+ */
+function sitting(p: P, L: Look, row: number) {
+  const up = new PixelBuf(CHAR_W, CHAR_H);
+  standing(up, { ...L, bottom: { ...L.bottom, kind: 'pants' } }, row);
+  for (let y = 0; y <= WAIST_Y; y++)
+    for (let x = 0; x < CHAR_W; x++) {
+      const i = (y * CHAR_W + x) * 4;
+      if (!up.data[i + 3]) continue;
+      p.data.set(up.data.subarray(i, i + 4), ((y + SIT_DROP) * CHAR_W + x) * 4);
+    }
+  const { bottom } = L;
+  const skirt = bottom.kind === 'skirt';
+  const bare = skirt || bottom.kind === 'shorts';
+  const lap = WAIST_Y + SIT_DROP + 1;
+  if (row === 1 || row === 2) {
+    // 옆모습(왼쪽을 봄): 허벅지 앞으로, 정강이 아래로, 발끝은 앞
+    p.rect(3, lap, 7, 2, bottom.base);
+    p.rect(3, lap + 1, 7, 1, bottom.dark);
+    if (skirt) p.rect(3, lap - 1, 8, 1, bottom.base);
+    p.rect(3, lap + 2, 2, CHAR_H - 1 - (lap + 2), bare ? L.skin : bottom.base);
+    p.rect(1, CHAR_H - 1, 4, 1, SHOE);
+    p.set(1, CHAR_H - 1, SHOE_LIGHT);
+    return;
+  }
+  // 정면·뒷면: 무릎(앞으로 나온 허벅지) 한 줄 + 정강이 + 신발
+  p.rect(4, lap, 8, 1, skirt ? bottom.dark : bottom.base);
+  if (!skirt) p.set(11, lap, bottom.dark);
+  for (const x of [4, 9]) {
+    p.rect(x, lap + 1, 3, CHAR_H - 1 - (lap + 1), bare ? L.skin : bottom.base);
+    p.rect(x + 2, lap + 1, 1, CHAR_H - 1 - (lap + 1), bare ? L.skinDark : bottom.dark);
+    p.rect(x, CHAR_H - 1, 3, 1, SHOE);
+  }
+  p.set(4, CHAR_H - 1, SHOE_LIGHT);
+}
 
 /** act 시트 열 수: 도구 모양마다 3단계 */
 export const ACT_COLS = TOOL_POSES.length * 3;
@@ -949,7 +991,7 @@ export const ACT_COLS = TOOL_POSES.length * 3;
  * 옷 한 벌의 그림 (프레임 CHAR_W × CHAR_H).
  * walk: 64×128, 4줄(아래·왼쪽·오른쪽·위) × 열(서기·걸음1·서기·걸음2)
  * act: 336×128, 4줄(같은 방향 순서) × 열(TOOL_POSES 순서마다 3단계: 들어 올림·휘두름·닿음)
- * extra: 64×128, 4줄(같은 방향 순서) × 열(EXTRA: 숨쉬기·깜빡임·끄덕임·기뻐하기)
+ * extra: 80×128, 4줄(같은 방향 순서) × 열(EXTRA: 숨쉬기·깜빡임·끄덕임·기뻐하기·앉기)
  */
 export function drawOutfit(
   o: Outfit,
@@ -986,7 +1028,7 @@ export function drawOutfit(
       }
     }),
   );
-  const extra = new PixelBuf(W * 4, H * 4);
+  const extra = new PixelBuf(W * EXTRA_COLS, H * 4);
   const shut: Look = { ...L, shut: true };
   for (let row = 0; row < 4; row++) {
     const flip = row === 2;
@@ -1003,11 +1045,14 @@ export function drawOutfit(
     const c = new PixelBuf(W, H);
     cheer(c, shut, row);
     extra.blit(c, EXTRA.cheer * W, row * H, flip);
+    const sit = new PixelBuf(W, H);
+    sitting(sit, L, row);
+    extra.blit(sit, EXTRA.sit * W, row * H, flip);
   }
   for (let r = 0; r < 4; r++) {
     for (let c = 0; c < 4; c++) walk.outline(c * W, r * H, W, H, INK);
     for (let c = 0; c < ACT_COLS; c++) act.outline(c * W, r * H, W, H, INK);
-    for (let c = 0; c < 4; c++) extra.outline(c * W, r * H, W, H, INK);
+    for (let c = 0; c < EXTRA_COLS; c++) extra.outline(c * W, r * H, W, H, INK);
   }
   return { walk, act, extra };
 }

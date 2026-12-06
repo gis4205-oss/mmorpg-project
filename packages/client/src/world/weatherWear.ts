@@ -5,13 +5,16 @@ import type Phaser from 'phaser';
 import { decodeOutfit, outfitFromLook, type Weather } from '@mmo/shared';
 import {
   CHAR_H,
+  EXTRA,
+  EXTRA_COLS,
+  SIT_DROP,
   UMBRELLA_H,
   UMBRELLA_LIFT,
   UMBRELLA_W,
   accentTone,
   drawUmbrella,
 } from '../art/character.ts';
-import { setOutfitWear, syncOutfitWear } from '../art/outfitSprites.ts';
+import { ACT_BASE, EXTRA_BASE, setOutfitWear, syncOutfitWear } from '../art/outfitSprites.ts';
 import { INDOOR_MAPS } from './ambience.ts';
 
 export interface WeatherWear {
@@ -66,10 +69,16 @@ function showsUmbrella(st: WearState, sprite: Phaser.GameObjects.Sprite): boolea
   return !(sprite.anims.isPlaying && sprite.anims.currentAnim?.key.startsWith('act:'));
 }
 
-/** 걷기 2·4칸은 몸이 1px 위로, 숨쉬기 칸은 윗몸이 1px 아래로 (art/character.ts drawOutfit) */
+/**
+ * 그 칸에서 윗몸이 움직인 줄 수 (art/character.ts drawOutfit):
+ * 걷기 2·4칸은 1px 위로, 숨쉬기 칸은 1px 아래로, 앉기는 SIT_DROP 아래로
+ */
 export function bodyBob(frame: number): number {
-  if (frame < 16) return frame % 2 === 1 ? -1 : 0;
-  if (frame < 32) return (frame - 16) % 4 === 0 ? 1 : 0;
+  if (frame < EXTRA_BASE) return frame % 2 === 1 ? -1 : 0;
+  if (frame < ACT_BASE) {
+    const col = (frame - EXTRA_BASE) % EXTRA_COLS;
+    return col === EXTRA.breathe ? 1 : col === EXTRA.sit ? SIT_DROP : 0;
+  }
   return 0;
 }
 

@@ -15,6 +15,7 @@ import {
   CHAR_H,
   CHAR_W,
   EXTRA,
+  EXTRA_COLS,
   drawOutfit,
   type PixelBuf,
   type Wear,
@@ -50,9 +51,21 @@ export const idle = (code: string, dir: Dir) => ({
 /** 외형 번호의 기본 옷 코드 (옷 정보가 오기 전) */
 export const lookCode = (look: number) => encodeOutfit(outfitFromLook(look));
 
-/** walk 칸 0~15, extra 칸 16~31, act 칸 32~ (방향마다 ACT_COLS칸) */
-const EXTRA_BASE = 16;
-const ACT_BASE = 32;
+/** walk 칸 0~15, extra 칸 16~ (방향마다 EXTRA_COLS칸), act 칸 그다음 (방향마다 ACT_COLS칸) */
+export const EXTRA_BASE = 16;
+export const ACT_BASE = EXTRA_BASE + EXTRA_COLS * 4;
+
+/** 앉은 그림 (주민 일과 — 접이 의자) */
+export const sitFrame = (code: string, dir: Dir) => ({
+  key: texKey(code),
+  frame: EXTRA_BASE + DIRECTIONS.indexOf(dir) * EXTRA_COLS + EXTRA.sit,
+});
+
+/** 도구 동작 한 칸 (모양·단계) — 낚싯대를 드리운 채 가만히 등 */
+export const actFrame = (code: string, dir: Dir, pose: ToolPose, phase: number) => ({
+  key: texKey(code),
+  frame: ACT_BASE + DIRECTIONS.indexOf(dir) * ACT_COLS + TOOL_POSES.indexOf(pose) * 3 + phase,
+});
 
 /**
  * 가만히 서 있기: 숨쉬기 두 번 뒤 눈 깜빡임 (ms). 사람마다 시작 칸을 달리해 함께 숨쉬지 않게.
@@ -121,7 +134,7 @@ export function ensureOutfit(scene: Phaser.Scene, code: string): string {
   // 한 캔버스에 walk(64×128) · act(336×128) · extra(64×128)를 차례로
   const tex = scene.textures.createCanvas(
     key,
-    CHAR_W * (4 + ACT_COLS + 4),
+    CHAR_W * (4 + ACT_COLS + EXTRA_COLS),
     CHAR_H * DIRECTIONS.length,
   );
   if (!tex) return safe;
@@ -133,11 +146,18 @@ export function ensureOutfit(scene: Phaser.Scene, code: string): string {
   for (let i = 0; i < 16; i++) tex.add(i, 0, (i % 4) * W, Math.floor(i / 4) * H, W, H);
   for (let i = 0; i < ACT_COLS * 4; i++)
     tex.add(ACT_BASE + i, 0, walk.w + (i % ACT_COLS) * W, Math.floor(i / ACT_COLS) * H, W, H);
-  for (let i = 0; i < 16; i++)
-    tex.add(EXTRA_BASE + i, 0, walk.w + act.w + (i % 4) * W, Math.floor(i / 4) * H, W, H);
+  for (let i = 0; i < EXTRA_COLS * 4; i++)
+    tex.add(
+      EXTRA_BASE + i,
+      0,
+      walk.w + act.w + (i % EXTRA_COLS) * W,
+      Math.floor(i / EXTRA_COLS) * H,
+      W,
+      H,
+    );
   DIRECTIONS.forEach((dir, row) => {
     const stand = row * 4;
-    const ex = (col: number) => EXTRA_BASE + row * 4 + col;
+    const ex = (col: number) => EXTRA_BASE + row * EXTRA_COLS + col;
     scene.anims.create({
       key: walkKey(safe, dir),
       frames: [0, 1, 2, 3].map((c) => ({ key, frame: row * 4 + c })),
@@ -196,7 +216,8 @@ export function playIdle(sprite: Phaser.GameObjects.Sprite, code: string, dir: D
   if (motion.reduced) {
     if (sprite.anims.isPlaying) sprite.anims.stop();
     const stand = idle(code, dir);
-    if (sprite.texture.key !== stand.key || sprite.frame.name !== String(stand.frame))
+    // 프레임 이름은 숫자로 등록됨 (같은 칸이면 다시 정하지 않음)
+    if (sprite.texture.key !== stand.key || String(sprite.frame.name) !== String(stand.frame))
       sprite.setTexture(stand.key, stand.frame);
     return;
   }
