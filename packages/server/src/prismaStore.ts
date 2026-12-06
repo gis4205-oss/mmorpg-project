@@ -401,7 +401,17 @@ export class PrismaStore implements Store {
           ...(e.collection ? { collection: { ...e.collection } } : {}),
           ...(e.islandStars !== undefined ? { islandStars: e.islandStars } : {}),
           ...(e.house
-            ? { house: { owned: [...e.house.owned], wall: e.house.wall, floor: e.house.floor } }
+            ? {
+                house: {
+                  owned: [...e.house.owned],
+                  wall: e.house.wall,
+                  floor: e.house.floor,
+                  // 집 넓히기 (houseLevel.ts): 단계·저금통·공사
+                  ...(e.house.level ? { level: e.house.level } : {}),
+                  ...(e.house.fund ? { fund: e.house.fund } : {}),
+                  ...(e.house.build ? { build: { ...e.house.build } } : {}),
+                },
+              }
             : {}),
           ...(e.smelting
             ? {

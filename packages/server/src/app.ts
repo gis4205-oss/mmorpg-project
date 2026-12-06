@@ -94,7 +94,9 @@ export function createGameServer(options: AppOptions) {
   const openIslands = new OpenIslands();
   /** 섬 상태를 서버 상태에 저장·불러오기 (서버가 켜질 때 restore) */
   const islandState = new IslandState(options.store, golden, visits, openIslands);
+  const farms = new FarmEvents();
   const adminService = new AdminService({
+    farms,
     golden,
     store: options.store,
     hub: adminHub,
@@ -121,7 +123,7 @@ export function createGameServer(options: AppOptions) {
     blossom,
     seaside,
     schedule,
-    farms: new FarmEvents(),
+    farms,
     rand: options.rand ?? Math.random,
     saveIntervalMs: options.saveIntervalMs,
     admin: adminHub,

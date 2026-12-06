@@ -79,6 +79,8 @@ export const MESSAGE = {
   outfitWear: 'outfitWear',
   /** 양방향: C→S 집 고치기 상태 요청(내용 없음) 또는 사기·바꾸기(HouseStyleBuyMessage), S→C HouseStyleMessage (houseStyle.ts) */
   houseStyle: 'houseStyle',
+  /** C→S: 잡화점 "집 늘리기" 탭에서 저금통 넣기·꺼내기·공사 시작 (HouseFundMessage, houseLevel.ts). 결과는 S→C houseStyle */
+  houseFund: 'houseFund',
   /** 양방향: C→S 점검 예정 요청(내용 없음), S→C MaintenanceMessage (정하거나 취소하면 모두에게) */
   maintenance: 'maintenance',
   // ── 마을 축제 (festival.ts, docs/GAME_DATA.md 20장) ──
@@ -626,6 +628,19 @@ export interface HouseStyleMessage {
   owned: string[];
   wall: string;
   floor: string;
+  /** 집 단계 (houseLevel.ts, 오늘 기준 — 끝난 공사 포함) */
+  level: number;
+  /** 집 저금통에 모은 골드 */
+  fund: number;
+  /** 공사 중이면 완성되는 단계·게임 날짜 */
+  build?: { level: number; readyDay: number };
+}
+
+/** 집 저금통: put 넣기 · take 꺼내기 (amount G) · build 공사 시작 */
+export interface HouseFundMessage {
+  req: string;
+  op: 'put' | 'take' | 'build';
+  amount?: number;
 }
 
 /** 잡화점에서 벽지·바닥 사기(안 가진 것) 또는 바꾸기(가진 것) */

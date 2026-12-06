@@ -350,6 +350,44 @@ body.reduce-motion .inv-slot.gain {
   padding: 4px 0;
 }
 
+/* 집 늘리기: 판매 창 "다음 집까지" 띠 · 저금통 막대 (houseLevel.ts) */
+.trade-goal {
+  font-size: 14px;
+  padding: 4px 8px;
+  margin: 2px 0 4px;
+  border: 2px dashed var(--ink);
+  background: var(--paper-hi);
+}
+
+.house-fund {
+  position: relative;
+  height: 22px;
+  margin: 6px 0;
+  border: 2px solid var(--ink);
+  background: var(--paper-hi);
+}
+
+.house-fund-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: #e8b04a;
+}
+
+.house-fund span {
+  position: relative;
+  display: block;
+  text-align: center;
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.house-fund-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
 @media (max-width: 520px) {
   .inv-toolbar {
     grid-template-columns: repeat(5, 40px);

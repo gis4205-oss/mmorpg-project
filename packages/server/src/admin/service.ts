@@ -63,6 +63,7 @@ import type { TownBoard } from '../townBoard.ts';
 import type { WorldClock } from '../worldClock.ts';
 import { SNAPSHOT_KIND_LABEL, economyFromJson, itemCount } from '../snapshot.ts';
 import type { ScheduleBoard } from '../schedule.ts';
+import type { FarmEvents } from '../farms.ts';
 import type { AdminHub, LiveInfo, LivePlayer, Location } from './hub.ts';
 
 export interface Actor {
@@ -116,6 +117,8 @@ export interface AdminDeps {
   events: EventBoard;
   festival: FestivalBoard;
   schedule: ScheduleBoard;
+  /** 열린 섬·집 룸에 주인 집 상태 알림 (스냅샷 복원 뒤 — 넓힌 집·공사를 되돌렸을 때) */
+  farms?: FarmEvents;
 }
 
 /** 요청 하나 (웹·명령이 같은 모양으로 부름) */
@@ -1253,6 +1256,8 @@ export class AdminService {
         : [],
       true,
     );
+    // 열려 있는 섬·집 룸(손님만 남은)도 되돌린 집 단계·벽지로
+    this.deps.farms?.setStyle(t.accountId, target.house ?? emptyHouseStyle());
     const id = await this.record(
       actor,
       'restore',

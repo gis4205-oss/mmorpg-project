@@ -155,6 +155,7 @@ export interface GoldLogEntry {
     | 'mail'
     | 'outfit'
     | 'house'
+    | 'houseFund'
     | 'island'
     | 'collection'
     | 'request'

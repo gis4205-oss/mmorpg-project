@@ -39,6 +39,9 @@ import {
   type HouseStyleDef,
   type HouseStyleMessage,
   ISLAND_MOVE_PRICE,
+  HOUSE_LEVELS,
+  houseGoalText,
+  nextHouseLevel,
 } from '@mmo/shared';
 import { itemIcon, type InventoryUI } from './inventory.ts';
 import { attachItemTip } from './itemInfo.ts';
@@ -50,11 +53,13 @@ import { keyHint } from './touch.ts';
 export type TradeMode = 'shop' | 'bin' | 'merchant';
 
 /** 잡화점 분류 */
-type ShopTab = 'all' | 'buy' | 'furniture' | 'house' | 'outfit' | 'upgrade' | 'bag' | 'sell';
+type ShopTab =
+  'all' | 'buy' | 'furniture' | 'grow' | 'house' | 'outfit' | 'upgrade' | 'bag' | 'sell';
 const SHOP_TABS: readonly Tab<ShopTab>[] = [
   { id: 'all', label: '전체' },
   { id: 'buy', label: '씨앗·도구' },
   { id: 'furniture', label: '가구' },
+  { id: 'grow', label: '집 늘리기' },
   { id: 'house', label: '집 고치기' },
   { id: 'outfit', label: '옷' },
   { id: 'upgrade', label: '업그레이드' },
@@ -86,6 +91,8 @@ export interface TradeActions {
   houseStyle(id: string): void;
   /** 섬 이사 창 열기 */
   islandMove(): void;
+  /** 집 저금통: 넣기·꺼내기 (amount G) · 공사 시작 (houseLevel.ts) */
+  houseFund(op: 'put' | 'take' | 'build', amount?: number): void;
 }
 
 export class TradePanel {
@@ -191,6 +198,80 @@ export class TradePanel {
       row('island_move', '섬 이사', `${ISLAND_MOVE_PRICE.toLocaleString()}G`, [
         button('섬 고르기', () => this.actions.islandMove(), this.inv.gold < ISLAND_MOVE_PRICE),
       ]),
+    );
+  }
+
+  /** 집 늘리기: 집 저금통에 모아 다음 단계 공사 (houseLevel.ts, docs/HOUSE_ECONOMY.md 3장) */
+  private renderGrow(r: HTMLElement) {
+    const h = this.house();
+    r.append(
+      section('집 늘리기 (집 저금통에 모아 집을 넓혀요 · 이자·기한 없음, 공사 전엔 언제든 꺼내요)'),
+    );
+    if (!h) return r.append(empty('불러오는 중이에요.'));
+    const today = this.time?.absoluteDay ?? 0;
+    const cur = HOUSE_LEVELS[h.level] ?? HOUSE_LEVELS[0]!;
+    r.append(empty(`지금 집: ${cur.name} (방 가로 ${cur.width - 2}칸)`));
+    if (h.build) {
+      const name = HOUSE_LEVELS[h.build.level]?.name ?? '새 집';
+      r.append(empty(`🔨 ${name} 공사 중이에요. 내일 아침 06:00이면 다 지어져요!`));
+      return;
+    }
+    const next = nextHouseLevel(h, today);
+    if (!next) return r.append(empty('집을 끝까지 넓혔어요. 다음 공사는 곧 열려요!'));
+    const fund = h.fund;
+    const left = Math.max(0, next.gold - fund);
+    const itemsOk = next.items.every((i) => countItem(this.inv.slots, i.itemId) >= i.quantity);
+    r.append(
+      row('wood', `${next.level}단계 · ${next.name}`, costText(next.gold, next.items), [
+        button('공사 시작', () => this.actions.houseFund('build'), left > 0 || !itemsOk),
+      ]),
+    );
+    r.append(empty(next.blurb));
+    // 저금통 막대: 차오르는 만큼 (빼기 숫자 없이 "얼마나 찼나"로)
+    const bar = document.createElement('div');
+    bar.className = 'house-fund';
+    const fill = document.createElement('div');
+    fill.className = 'house-fund-fill';
+    fill.style.width = `${Math.min(100, Math.round((fund / next.gold) * 100))}%`;
+    const label = document.createElement('span');
+    label.textContent = `집 저금통 ${fund.toLocaleString()} / ${next.gold.toLocaleString()}G`;
+    bar.append(fill, label);
+    r.append(bar);
+    const gold = this.inv.gold;
+    const acts = document.createElement('div');
+    acts.className = 'house-fund-actions';
+    acts.append(
+      button('100G 넣기', () => this.actions.houseFund('put', 100), left === 0 || gold <= 0),
+      button('1,000G 넣기', () => this.actions.houseFund('put', 1000), left === 0 || gold <= 0),
+      button(
+        Math.min(left, gold) > 0
+          ? `${Math.min(left, gold).toLocaleString()}G 넣기 (채울 만큼)`
+          : '채울 만큼 넣기',
+        () => this.actions.houseFund('put', Math.min(left, gold)),
+        left === 0 || gold <= 0,
+      ),
+      button('모두 꺼내기', () => this.actions.houseFund('take', fund), fund === 0),
+    );
+    r.append(acts);
+    for (const i of next.items) {
+      const have = countItem(this.inv.slots, i.itemId);
+      r.append(
+        row(
+          i.itemId,
+          `재료: ${itemById(i.itemId)?.name ?? i.itemId} ${i.quantity}개`,
+          have >= i.quantity ? `가방에 ${have}개 ✓` : `가방에 ${have}개`,
+          [],
+        ),
+      );
+    }
+    r.append(
+      empty(
+        left === 0
+          ? itemsOk
+            ? '저금통이 다 찼어요! "공사 시작"을 누르면 내일 아침 06:00에 다 지어져요.'
+            : '저금통이 다 찼어요! 재료를 모으면 공사를 시작할 수 있어요.'
+          : '팔아서 번 골드를 조금씩 넣어 두세요. 다 차면 공사를 시작해요.',
+      ),
     );
   }
 
@@ -378,6 +459,7 @@ export class TradePanel {
         for (const item of weeklyDecorStock(now))
           r.append(this.buyRow(item, item.buyPrice ?? 0, `${item.buyPrice ?? 0}G`, false));
       }
+      if (show('grow')) this.renderGrow(r);
       if (show('house')) this.renderHouse(r);
       if (show('outfit')) this.renderOutfits(r);
       if (show('upgrade')) this.renderUpgrades(r);
@@ -386,6 +468,15 @@ export class TradePanel {
     if (!show('sell')) return;
 
     r.append(section(this.mode === 'shop' ? '팔기 (바로 골드)' : '넣기 (내일 아침 06:00에 골드)'));
+    // 판다 → 집: 다음 집까지 얼마 남았는지 한 줄 (houseLevel.ts houseGoalText)
+    const house = this.house();
+    const goal = house && houseGoalText(house, this.inv.gold, this.time?.absoluteDay ?? 0);
+    if (goal) {
+      const g = document.createElement('div');
+      g.className = 'trade-goal';
+      g.textContent = goal;
+      r.append(g);
+    }
     const sellable = this.inv.slots
       .map((s, i) => ({ s, i, def: itemById(s?.itemId) }))
       .filter((x) => x.s && x.def?.sellPrice);

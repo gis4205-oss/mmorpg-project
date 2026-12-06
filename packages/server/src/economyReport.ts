@@ -118,14 +118,22 @@ const round2 = (v: number) => Math.round(v * 100) / 100;
 /** 원자료 → 대시보드 한 장 (통화량·흐름·회수율·시장·쏠림·경고) */
 export function buildEconomyReport(raw: EconomyRaw) {
   // 날짜별 생성·회수
-  const byDay = new Map<string, EconomyDay & { transferNet: number }>();
+  const byDay = new Map<string, EconomyDay & { transferNet: number; fundNet: number }>();
   const byReason = new Map<string, { reason: string; pos: number; neg: number; count: number }>();
   let startGold = 0;
   for (const r of raw.days) {
     const d =
       byDay.get(r.day) ??
       byDay
-        .set(r.day, { day: r.day, created: 0, removed: 0, net: 0, transferred: 0, transferNet: 0 })
+        .set(r.day, {
+          day: r.day,
+          created: 0,
+          removed: 0,
+          net: 0,
+          transferred: 0,
+          transferNet: 0,
+          fundNet: 0,
+        })
         .get(r.day)!;
     if (r.reason === 'start') {
       // 첫 접속 선물은 경제 흐름이 아니라 새 사람 몫 → 따로 셈 (회수율에서 뺌)
@@ -133,6 +141,9 @@ export function buildEconomyReport(raw: EconomyRaw) {
     } else if (isTransfer(r.reason)) {
       d.transferred += r.pos;
       d.transferNet += r.pos + r.neg;
+    } else if (r.reason === 'houseFund') {
+      // 집 저금통 넣기·꺼내기는 같은 사람 안에서 옮긴 것 → 그날 순합만 (넣은 채 남은·공사에 쓴 골드 = 회수)
+      d.fundNet += r.pos + r.neg;
     } else {
       d.created += r.pos;
       d.removed += -r.neg;
@@ -146,10 +157,11 @@ export function buildEconomyReport(raw: EconomyRaw) {
   }
   const days: EconomyDay[] = [...byDay.values()]
     .sort((a, b) => a.day.localeCompare(b.day))
-    .map(({ transferNet, ...d }) => {
+    .map(({ transferNet, fundNet, ...d }) => {
       // 오간 골드의 순합: +면 시스템 편지(축제 상금·감사 선물 등)로 생긴 골드, −면 우표로 사라진 골드
-      const created = d.created + Math.max(0, transferNet);
-      const removed = d.removed + Math.max(0, -transferNet);
+      // 저금통 순합: −면 저금통에 들어가 통화량 밖으로, +면 꺼내서 다시 돌아옴
+      const created = d.created + Math.max(0, transferNet) + Math.max(0, fundNet);
+      const removed = d.removed + Math.max(0, -transferNet) + Math.max(0, -fundNet);
       return { ...d, created, removed, net: created - removed };
     });
   const created = days.reduce((s, d) => s + d.created, 0);

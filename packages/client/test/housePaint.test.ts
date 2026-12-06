@@ -79,3 +79,17 @@ describe('집 안 벽·바닥 그림', () => {
     }
   });
 });
+
+describe('넓은 거실 (집 넓히기 1단계)', () => {
+  it('벽은 처음 방 오른쪽 벽 자리까지 이어지고, 바닥도 넓어짐', async () => {
+    const { houseMapFor } = await import('@mmo/shared');
+    const map = houseMapFor(1);
+    const { cols, windows } = houseWallLayout(map);
+    expect(cols).toEqual(Array.from({ length: 24 }, (_, i) => i + 1));
+    expect(windows).toEqual([4, 13, 21]);
+    const cells = houseFloorCells(map);
+    expect(cells(17, 6)).toBe(true);
+    expect(cells(24, 10)).toBe(true);
+    expect(cells(25, 6)).toBe(false);
+  });
+});

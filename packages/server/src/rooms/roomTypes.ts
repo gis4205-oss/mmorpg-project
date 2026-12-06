@@ -150,6 +150,8 @@ export interface Sim {
   seenReqs: Set<string>;
   /** 새로 접속함 (다른 맵에서 넘어온 게 아님) → 첫 hello에 아침 알림 */
   freshLogin: boolean;
+  /** 접속하지 않은 동안 끝난 집 공사 알림 (onJoin에서 정산, hello에서 보냄) */
+  houseNotice?: string;
   name: string;
   chat: ChatLimiter;
   lastEmoteAt: number;

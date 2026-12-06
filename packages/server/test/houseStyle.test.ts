@@ -87,11 +87,23 @@ describe('집 고치기', () => {
     const u = await t.makeUser(`home${++n}`, AT_SHOP);
     await rich(u, 10_000);
     const s = await join(u);
-    expect(s.style).toEqual({ owned: [], wall: 'wall_cream', floor: 'floor_wood' });
+    expect(s.style).toEqual({
+      owned: [],
+      wall: 'wall_cream',
+      floor: 'floor_wood',
+      level: 0,
+      fund: 0,
+    });
 
     await send(s, { req: `h${++req}`, id: 'wall_mint' });
     expect(s.gold).toBe(7_000);
-    expect(s.style).toEqual({ owned: ['wall_mint'], wall: 'wall_mint', floor: 'floor_wood' });
+    expect(s.style).toEqual({
+      owned: ['wall_mint'],
+      wall: 'wall_mint',
+      floor: 'floor_wood',
+      level: 0,
+      fund: 0,
+    });
     // 처음 벽지로 되돌렸다가 다시 민트: 골드 그대로
     await send(s, { req: `h${++req}`, id: 'wall_cream' });
     await send(s, { req: `h${++req}`, id: 'wall_mint' });

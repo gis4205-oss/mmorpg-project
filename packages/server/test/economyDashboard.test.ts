@@ -17,6 +17,22 @@ describe('경제 모니터링', () => {
     expect(gini([1, 1, 1, 1000])).toBeGreaterThan(0.7);
   });
 
+  it('집 저금통은 그날 순합만: 넣었다 꺼내면 0, 넣은 채 남은 골드는 회수', () => {
+    const r = buildEconomyReport({
+      days: [
+        { day: '2026-12-08', reason: 'houseFund', pos: 1000, neg: -1000, count: 2 },
+        { day: '2026-12-09', reason: 'houseFund', pos: 500, neg: -3000, count: 3 },
+      ],
+      items: [],
+      golds: [100],
+      active7d: 1,
+    });
+    expect(r.days).toEqual([
+      { day: '2026-12-08', created: 0, removed: 0, net: 0, transferred: 0 },
+      { day: '2026-12-09', created: 0, removed: 2500, net: -2500, transferred: 0 },
+    ]);
+  });
+
   it('생성·회수·회수율, 첫 선물은 따로, 거래·선물은 오간 양만 (편지 우표는 사라진 골드)', () => {
     const r = buildEconomyReport({
       days: [

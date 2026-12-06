@@ -115,6 +115,10 @@ export const MapState = schema(
     /** 집 안 벽지·바닥 (house만, houseStyle.ts의 id. 빈 문자열이면 처음 것) */
     wall: t.string(),
     floor: t.string(),
+    /** 주인 집 단계 (farm·house, houseLevel.ts — 오늘 기준). 집 안은 이 너비로 그림, 섬은 집 겉모습 */
+    houseLevel: t.uint8(),
+    /** 주인 집 공사 중 (farm·house, 섬의 집에 비계) */
+    houseBuilding: t.boolean(),
     /** 꾸미기·보관 상자 (town은 비어 있음). 키 "x,y" */
     decor: t.map(Decor),
     /** 함께 채집물 (채집 맵만). 키 = id */

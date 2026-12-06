@@ -1,0 +1,256 @@
+// 집 넓히기: 집 저금통 넣기·꺼내기·공사 시작, 다음 날 06:00 완성, 섬·집 룸 상태 (shared houseLevel.ts)
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { Client, type Room } from '@colyseus/sdk';
+import {
+  MESSAGE,
+  addItem,
+  countItem,
+  emptyInventory,
+  tileCenter,
+  type HouseStyleMessage,
+  type InventoryMessage,
+  type InventoryUpdateMessage,
+  type NoticeMessage,
+} from '@mmo/shared';
+import { WorldClock } from '../src/worldClock.ts';
+import { bootTestServer } from './helpers.ts';
+
+const PORT = 2658;
+/** 잡화점 주인(18,11) 바로 아래 길 */
+const AT_SHOP = { map: 'town', ...tileCenter({ tileX: 17, tileY: 12 }) };
+const FAR = { map: 'town', ...tileCenter({ tileX: 30, tileY: 20 }) };
+
+interface Session {
+  room: Room;
+  gold: number;
+  style: HouseStyleMessage | null;
+  notices: string[];
+}
+
+describe('집 넓히기', () => {
+  let t: Awaited<ReturnType<typeof bootTestServer>>;
+  const clock = new WorldClock(Date.now() - 60 * 5000);
+  let n = 0;
+  let req = 0;
+
+  beforeAll(async () => {
+    t = await bootTestServer(PORT, { saveIntervalMs: 60_000, clock });
+  });
+  afterAll(async () => {
+    await t.colyseus.shutdown();
+  });
+
+  const charOf = (u: { account: { id: string } }) =>
+    [...t.store.characters.values()].find((x) => x.accountId === u.account.id)!;
+
+  async function setup(u: { account: { id: string } }, gold: number, wood: number) {
+    const c = charOf(u);
+    const eco = await t.store.loadEconomy(c.id);
+    eco.gold = gold;
+    eco.inventoryReady = true;
+    eco.inventory = wood ? addItem(emptyInventory(), 'wood', wood).inventory : emptyInventory();
+    await t.store.saveEconomy(c.id, eco, [{ reason: 'admin', delta: gold, balance: gold }]);
+  }
+
+  async function join(
+    u: Awaited<ReturnType<typeof t.makeUser>>,
+    map: 'town' | 'house' | 'farm' = 'town',
+  ): Promise<Session> {
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const room = await sdk.joinOrCreate(map, map === 'town' ? {} : { owner: u.account.id });
+    const s: Session = { room, gold: -1, style: null, notices: [] };
+    room.onMessage('*', () => {});
+    room.onMessage(MESSAGE.notice, (m: NoticeMessage) => s.notices.push(m.text));
+    room.onMessage(MESSAGE.houseStyle, (m: HouseStyleMessage) => (s.style = m));
+    room.onMessage(MESSAGE.inventoryUpdate, (m: InventoryUpdateMessage) => {
+      if (m.gold !== undefined) s.gold = m.gold;
+    });
+    const ready = new Promise<void>((resolve) =>
+      room.onMessage(MESSAGE.inventory, (m: InventoryMessage) => {
+        s.gold = m.gold;
+        resolve();
+      }),
+    );
+    room.send(MESSAGE.inventory);
+    room.send(MESSAGE.houseStyle);
+    await ready;
+    await vi.waitFor(() => expect(s.style).not.toBeNull());
+    return s;
+  }
+
+  const fund = async (
+    s: Session,
+    op: 'put' | 'take' | 'build',
+    amount?: number,
+    r = `f${++req}`,
+  ) => {
+    s.room.send(MESSAGE.houseFund, { req: r, op, ...(amount !== undefined ? { amount } : {}) });
+    await new Promise((res) => setTimeout(res, 150));
+  };
+  const last = (s: Session) => s.notices.at(-1) ?? '';
+
+  it('넣기·꺼내기는 다음 단계 골드까지, 골드 기록 합계 = 골드', async () => {
+    const u = await t.makeUser(`grow${++n}`, AT_SHOP);
+    await setup(u, 10_000, 0);
+    const s = await join(u);
+    expect(s.style).toMatchObject({ level: 0, fund: 0 });
+
+    await fund(s, 'put', 1000);
+    expect(s.gold).toBe(9000);
+    expect(s.style?.fund).toBe(1000);
+    // 다음 단계(3,000G)까지만
+    await fund(s, 'put', 99_999);
+    expect(s.gold).toBe(7000);
+    expect(s.style?.fund).toBe(3000);
+    await fund(s, 'put', 100);
+    expect(last(s)).toContain('다 찼어요');
+    await fund(s, 'take', 500);
+    expect(s.gold).toBe(7500);
+    expect(s.style?.fund).toBe(2500);
+    // 같은 요청 번호는 한 번만
+    const r = `f${++req}`;
+    await fund(s, 'take', 100, r);
+    await fund(s, 'take', 100, r);
+    expect(s.style?.fund).toBe(2400);
+    // 이상한 값
+    for (const bad of [-100, 0, 1.5, 1e300]) await fund(s, 'take', bad);
+    expect(s.style?.fund).toBe(2400);
+    expect(s.gold).toBe(7600);
+
+    const c = charOf(u);
+    await vi.waitFor(async () => {
+      const eco = await t.store.loadEconomy(c.id);
+      expect(eco.gold).toBe(7600);
+      expect(eco.house?.fund).toBe(2400);
+      const logs = await t.store.goldLogs(c.id);
+      expect(logs.reduce((sum, l) => sum + l.delta, 0)).toBe(eco.gold);
+      expect(logs.filter((l) => l.reason === 'houseFund').reduce((a, l) => a + l.delta, 0)).toBe(
+        -2400,
+      );
+    });
+    await s.room.leave();
+  });
+
+  it('잡화점에서 멀면 못 넣음', async () => {
+    const u = await t.makeUser(`grow${++n}`, FAR);
+    await setup(u, 10_000, 0);
+    const s = await join(u);
+    await fund(s, 'put', 1000);
+    expect(last(s)).toContain('잡화점 주인 가까이');
+    expect(s.gold).toBe(10_000);
+    await s.room.leave();
+  });
+
+  it('공사: 저금통·재료가 다 있어야, 시작하면 공사 중 → 다음 날 06:00 완성 (한 번만)', async () => {
+    const u = await t.makeUser(`grow${++n}`, AT_SHOP);
+    await setup(u, 5000, 20);
+    const s = await join(u);
+    await fund(s, 'build');
+    expect(last(s)).toContain('덜 찼어요');
+    await fund(s, 'put', 3000);
+    await fund(s, 'build');
+    expect(last(s)).toContain('나무 30개');
+
+    // 나무를 채우고 (다시 접속)
+    await s.room.leave();
+    const c = charOf(u);
+    const eco = await t.store.loadEconomy(c.id);
+    eco.inventory = addItem(eco.inventory, 'wood', 15).inventory;
+    await t.store.saveEconomy(c.id, eco, []);
+    const s2 = await join(u);
+    const today = clock.today();
+    await fund(s2, 'build');
+    expect(last(s2)).toContain('공사를 시작했어요');
+    expect(s2.style).toMatchObject({ level: 0, fund: 0, build: { level: 1, readyDay: today + 1 } });
+    // 두 번 시작 못 함, 공사 중엔 넣지 못함
+    await fund(s2, 'build');
+    expect(last(s2)).toContain('공사 중');
+    await fund(s2, 'put', 100);
+    expect(last(s2)).toContain('공사 중');
+    await vi.waitFor(async () => {
+      const e = await t.store.loadEconomy(c.id);
+      expect(countItem(e.inventory, 'wood')).toBe(5);
+      expect(e.house?.fund ?? 0).toBe(0);
+      expect(e.house).toMatchObject({ build: { level: 1, readyDay: today + 1 } });
+      expect(e.gold).toBe(2000);
+    });
+
+    // 다음 날 06:00 → 완성 알림·저장, 열린 방도 바로
+    clock.addDays(1);
+    await vi.waitFor(() =>
+      expect(s2.notices.some((x) => x.includes('집 공사가 끝났어요'))).toBe(true),
+    );
+    expect(s2.notices.filter((x) => x.includes('집 공사가 끝났어요'))).toHaveLength(1);
+    expect(s2.style).toMatchObject({ level: 1, fund: 0 });
+    expect(s2.style?.build).toBeUndefined();
+    await vi.waitFor(async () => {
+      const e = await t.store.loadEconomy(c.id);
+      expect(e.house?.level).toBe(1);
+      expect(e.house?.build).toBeUndefined();
+    });
+    await s2.room.leave();
+
+    // 다시 들어와도 알림·단계는 그대로 (두 번 오르지 않음)
+    const home = await join(u, 'house');
+    const st = home.room.state as { houseLevel: number; houseBuilding: boolean };
+    await vi.waitFor(() => expect(st.houseLevel).toBe(1));
+    expect(st.houseBuilding).toBe(false);
+    expect(home.notices.some((x) => x.includes('집 공사가 끝났어요'))).toBe(false);
+    await home.room.leave();
+  });
+
+  it('집 룸은 주인 단계로, 공사가 끝나면 열려 있는 집도 바로 넓어짐', async () => {
+    const u = await t.makeUser(`grow${++n}`, AT_SHOP);
+    await setup(u, 5000, 30);
+    const c = charOf(u);
+    const eco = await t.store.loadEconomy(c.id);
+    const today = clock.today();
+    eco.house = {
+      owned: [],
+      wall: 'wall_cream',
+      floor: 'floor_wood',
+      build: { level: 1, readyDay: today + 1 },
+    };
+    await t.store.saveEconomy(c.id, eco, []);
+    const home = await join(u, 'house');
+    const st = home.room.state as { houseLevel: number; houseBuilding: boolean };
+    await vi.waitFor(() => expect(st.houseBuilding).toBe(true));
+    expect(st.houseLevel).toBe(0);
+    clock.addDays(1);
+    await vi.waitFor(() => expect(st.houseLevel).toBe(1));
+    expect(st.houseBuilding).toBe(false);
+    await home.room.leave();
+  });
+
+  it('접속하지 않은 동안 끝난 공사: 들어와 화면이 준비되면(hello) 알림 한 번, 저장', async () => {
+    const u = await t.makeUser(`grow${++n}`, AT_SHOP);
+    await setup(u, 100, 0);
+    const c = charOf(u);
+    const eco = await t.store.loadEconomy(c.id);
+    const today = clock.today();
+    eco.house = {
+      owned: [],
+      wall: 'wall_cream',
+      floor: 'floor_wood',
+      build: { level: 1, readyDay: today },
+    };
+    await t.store.saveEconomy(c.id, eco, []);
+    const s = await join(u);
+    expect(s.notices.some((x) => x.includes('집 공사가 끝났어요'))).toBe(false);
+    s.room.send(MESSAGE.hello);
+    await vi.waitFor(() =>
+      expect(s.notices.filter((x) => x.includes('넓은 거실이 생겼어요'))).toHaveLength(1),
+    );
+    await vi.waitFor(async () => {
+      const e = await t.store.loadEconomy(c.id);
+      expect(e.house?.level).toBe(1);
+      expect(e.house?.build).toBeUndefined();
+    });
+    // 맵을 옮겨 다시 hello를 보내도 또 알리지 않음
+    s.room.send(MESSAGE.hello);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(s.notices.filter((x) => x.includes('집 공사가 끝났어요'))).toHaveLength(1);
+    await s.room.leave();
+  });
+});
