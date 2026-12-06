@@ -365,7 +365,7 @@ export class CollectionPanel {
   }
 }
 
-/** 주민 얼굴 그림 (옷장 미리보기와 같은 그림, 아래를 본 모습 2배) */
+/** 주민 얼굴 그림 (옷장 미리보기와 같은 그림, 아래를 본 모습의 머리·어깨 16×16을 2배 — 모자 외곽선이 있는 1줄부터) */
 function residentIcon(outfit: Outfit) {
   const c = outfitPreview(outfit);
   const out = document.createElement('canvas');
@@ -375,7 +375,7 @@ function residentIcon(outfit: Outfit) {
   const ctx = out.getContext('2d');
   if (ctx) {
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(c, 0, 0, 16, 16, 0, 0, 32, 32);
+    ctx.drawImage(c, 0, 1, 16, 16, 0, 0, 32, 32);
   }
   return out;
 }

@@ -102,12 +102,12 @@ function credentialsForm(): Promise<SessionInfo> {
   });
 }
 
-/** 외형 미리보기: player.png에서 해당 외형의 정면 서 있는 그림 */
+/** 외형 미리보기: player.png에서 해당 외형의 정면 서 있는 그림 (16×32 칸) */
 function lookPreview(look: number, sheet: HTMLImageElement): HTMLCanvasElement {
-  const c = el('canvas', { width: 16, height: 16, className: 'auth-look-canvas' });
+  const c = el('canvas', { width: 16, height: 32, className: 'auth-look-canvas' });
   const ctx = c.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
-  const draw = () => ctx.drawImage(sheet, 0, look * 4 * 16, 16, 16, 0, 0, 16, 16);
+  const draw = () => ctx.drawImage(sheet, 0, look * 4 * 32, 16, 32, 0, 0, 16, 32);
   if (sheet.complete) draw();
   else sheet.addEventListener('load', draw, { once: true });
   return c;

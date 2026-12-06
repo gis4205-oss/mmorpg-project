@@ -6,10 +6,12 @@ import { audio } from '../audio/engine.ts';
 import { motion } from '../ui/motion.ts';
 import { floatText, splash } from './effects.ts';
 
-/** 손 높이 (발밑에서 위로 px) */
-const HAND = 8;
-/** 맞는 높이 (가슴쯤) */
-const BODY = 7;
+/** 던지는 손 높이 (발 위치에서 위로 px — 16×32 그림에서 머리 옆으로 든 손) */
+const HAND = 19;
+/** 맞는 높이 (가슴쯤 — 16×32 캐릭터 그림의 발밑에서 위로 px) */
+const BODY = 14;
+/** 그림 맨 위에서 머리끝까지 (art/character.ts: 머리카락은 3줄부터) */
+const HAIR_TOP = 3;
 /** 한 칸 나는 시간 */
 const MS_PER_TILE = 55;
 
@@ -62,7 +64,7 @@ function land(host: SnowballHost, m: SnowThrownMessage) {
   const feetY = target.y + target.displayHeight * (1 - target.originY);
   splash(scene, target.x, feetY - BODY, 0xf4f8ff);
   // 머리 옆 (이름표·위 안내 글과 겹치지 않게)
-  floatText(scene, target.x + 16, feetY + 12, '퍽!', '#e8f4ff');
+  floatText(scene, target.x + 16, feetY - 2, '퍽!', '#e8f4ff');
   // 하얗게 번쩍 (눈이 터짐)
   target.setTintFill(0xffffff);
   scene.time.delayedCall(70, () => target.active && target.clearTint());
@@ -83,7 +85,7 @@ function snowOnHead(scene: Phaser.Scene, target: Phaser.GameObjects.Sprite) {
     dy,
     obj: scene.add.rectangle(0, 0, w, h, color),
   }));
-  const top = () => target.y - target.displayHeight * target.originY + 1;
+  const top = () => target.y - target.displayHeight * target.originY + HAIR_TOP;
   const follow = () => {
     if (!target.active) return stop();
     for (const b of bits)

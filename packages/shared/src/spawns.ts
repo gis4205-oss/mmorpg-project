@@ -189,11 +189,19 @@ export function rollGiantLoot(def: GiantDef, rand: () => number) {
 /** 함께 채집물이 나타날 수 있는 바닥: 풀·모래·돌바닥 (길·밭·물은 아님) */
 const SPAWN_GROUND = new Set([1, 2, 3, 5, 7]);
 
+const NEIGHBORS = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+] as const;
+
 const spotCache = new Map<MapId, { x: number; y: number }[]>();
 
 /**
  * 함께 채집물이 나타날 수 있는 칸: 지나갈 수 있는 풀·모래·돌바닥이고,
- * 포털·처음 위치 근처(2칸)와 일반 채집 지점이 아닌 곳. 위·아래 칸도 비어 있어야 함 (큰 그림이 겹치지 않게)
+ * 포털·처음 위치 근처(2칸)와 일반 채집 지점이 아닌 곳. 위·아래 칸도 비어 있어야 함 (큰 그림이 겹치지 않게).
+ * 이웃 칸이 하나도 없는 외딴 칸은 뺌
  */
 export function spawnSpots(id: MapId): readonly { x: number; y: number }[] {
   const hit = spotCache.get(id);
@@ -238,8 +246,13 @@ export function spawnSpots(id: MapId): readonly { x: number; y: number }[] {
         continue;
       out.push({ x, y });
     }
-  spotCache.set(id, out);
-  return out;
+  // 상하좌우에 설 수 있는 칸이 하나도 없는 외딴 칸은 뺌 (동물은 이 칸들 사이로만 움직임 — 갇혀 서 있지 않게)
+  const keys = new Set(out.map((p) => `${p.x},${p.y}`));
+  const linked = out.filter((p) =>
+    NEIGHBORS.some(([dx, dy]) => keys.has(`${p.x + dx},${p.y + dy}`)),
+  );
+  spotCache.set(id, linked);
+  return linked;
 }
 
 /** 이미 쓰는 칸과 2칸 이상 떨어진 아무 칸 (없으면 null) */

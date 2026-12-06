@@ -30,7 +30,8 @@ import {
   slidingOnIce,
 } from '@mmo/shared';
 import { audio } from '../audio/engine.ts';
-import { ACT_BUFFER_MS, FISH_RESULT_TIMEOUT_MS } from './worldTypes.ts';
+import { nodeTexture } from '../world/nodeArt.ts';
+import { ACT_BUFFER_MS, FISH_RESULT_TIMEOUT_MS, HEAD_DY } from './worldTypes.ts';
 import { bufferedActOk, type HeldSlot } from './worldUse.ts';
 import type { WorldScene } from './WorldScene.ts';
 
@@ -91,7 +92,7 @@ export function fishTick(scene: WorldScene) {
     f.game = createCatch(f.start);
     audio.play('bite');
     rumble(0.6, 0.3, 180);
-    scene.fishingFx.bite({ x: scene.sprite.x, y: scene.sprite.y - 17 });
+    scene.fishingFx.bite({ x: scene.sprite.x, y: scene.sprite.y - HEAD_DY });
   }
   const g = f.game!;
   const holding =
@@ -128,8 +129,10 @@ export function createNodes(scene: WorldScene) {
     const kind = gatherKind(point.kind);
     if (!kind) continue;
     const c = tileCenter(point);
+    // 나무·바위·광맥 같은 것은 큰 그림 (world/nodeArt.ts)
+    const art = nodeTexture(kind.frame);
     const sprite = scene.add
-      .sprite(c.x, c.y + TILE_SIZE / 2, 'nodes', kind.frame)
+      .sprite(c.x, c.y + TILE_SIZE / 2, art.key, art.frame)
       .setOrigin(0.5, 1)
       .setDepth(c.y + 7);
     scene.nodes.set(point.id, { point, sprite });
@@ -144,7 +147,12 @@ export function refreshNodes(scene: WorldScene) {
     const done = scene.gathered.has(id);
     const empty = done || !gatherAvailableIn(kind, season);
     if (empty && kind.emptyFrame === undefined) sprite.setVisible(false);
-    else sprite.setVisible(true).setFrame(empty ? kind.emptyFrame! : gatherFrame(kind, season));
+    else {
+      const art = nodeTexture(empty ? kind.emptyFrame! : gatherFrame(kind, season));
+      sprite.setVisible(true);
+      if (sprite.texture.key !== art.key) sprite.setTexture(art.key, art.frame);
+      else sprite.setFrame(art.frame);
+    }
   }
 }
 

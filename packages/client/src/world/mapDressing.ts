@@ -4,6 +4,7 @@ import type Phaser from 'phaser';
 import { mapLayer, type TiledMap } from '@mmo/shared';
 import type { LightSource } from './ambience.ts';
 import { TREE_SHADOW_FRAME } from './treeView.ts';
+import { LAMP_LIGHT_DY } from './propView.ts';
 
 /** 타일 번호 (client/scripts/lib/tiles.mjs의 T와 같음, test/mapDressing.test.ts가 확인) */
 export const TILE = {
@@ -51,7 +52,8 @@ const GRASS = new Set<number>([TILE.GRASS, TILE.GRASS_FLOWERS, TILE.GRASS_TUFT])
 /** 풀보다 낮아 보이는 바닥 (풀이 가장자리를 살짝 덮음) */
 const LOW = new Set<number>([TILE.PATH, TILE.PLAZA, TILE.SAND, TILE.SOIL]);
 const WALLS = new Set<number>([TILE.WALL, TILE.WINDOW, TILE.DOOR]);
-const ROUND_SHADOW = new Set<number>([TILE.TREE_TRUNK, TILE.BUSH, TILE.ROCK]);
+// 덤불은 큰 소품 그림(propView.ts)에 그늘이 있음
+const ROUND_SHADOW = new Set<number>([TILE.TREE_TRUNK, TILE.ROCK]);
 /** 위·오른쪽·아래·왼쪽 */
 const DIRS = [
   [0, -1],
@@ -79,7 +81,8 @@ export function mapLights(map: TiledMap, tileSize: number): LightSource[] {
   decor.forEach((gid, i) => {
     const x = (i % map.width) * tileSize + tileSize / 2;
     const y = Math.floor(i / map.width) * tileSize + tileSize / 2;
-    if (gid === TILE.LAMP) out.push({ x, y: y - 5, size: 1.3 });
+    // 가로등은 키 큰 그림(propView.ts)의 유리 등 자리
+    if (gid === TILE.LAMP) out.push({ x, y: y + LAMP_LIGHT_DY, size: 1.3 });
     else if (gid === TILE.WINDOW) out.push({ x, y, size: 0.7 });
   });
   return out;

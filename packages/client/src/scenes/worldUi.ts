@@ -59,7 +59,7 @@ import { floatText } from '../world/effects.ts';
 import { ResidentChatPanel } from '../ui/residentChat.ts';
 import { resizeWorldTexts } from '../world/worldText.ts';
 import { textSize } from '../ui/textSize.ts';
-import { FEET_DY } from './worldTypes.ts';
+import { FEET_DY, HEAD_DY, NAME_DY } from './worldTypes.ts';
 import { openIslandMove } from '../ui/islandMove.ts';
 import type { WorldScene } from './WorldScene.ts';
 import { FishingFx } from '../world/fishingFx.ts';
@@ -247,6 +247,8 @@ export function createUi(scene: WorldScene) {
     scene.winterView?.destroy();
     scene.treeView?.destroy();
     scene.mapLife?.destroy();
+    scene.propView?.destroy();
+    scene.scatterView?.destroy();
     scene.fishingUi.destroy();
     scene.fishingFx.destroy();
     scene.craft.destroy();
@@ -263,9 +265,9 @@ export function createUi(scene: WorldScene) {
     scene.add.sprite(c.x, c.y - FEET_DY, 'player', idleFrame(3, 'down')).setDepth(c.y);
     scene
       .nameLabel('잡화점 주인', '#ffe38a')
-      .setPosition(c.x, c.y - FEET_DY - 9)
+      .setPosition(c.x, c.y - FEET_DY - NAME_DY)
       .setDepth(100000);
-    scene.spots.push({ mode: 'shop', ...shop, hint: scene.hint(c.x, c.y - FEET_DY - 17) });
+    scene.spots.push({ mode: 'shop', ...shop, hint: scene.hint(c.x, c.y - FEET_DY - HEAD_DY) });
   }
   // 마을 의뢰 게시판지기
   const keeper = scene.info.points.npc_board;
@@ -274,9 +276,9 @@ export function createUi(scene: WorldScene) {
     scene.add.sprite(c.x, c.y - FEET_DY, 'player', idleFrame(2, 'down')).setDepth(c.y);
     scene
       .nameLabel('게시판지기', '#ffe38a')
-      .setPosition(c.x, c.y - FEET_DY - 9)
+      .setPosition(c.x, c.y - FEET_DY - NAME_DY)
       .setDepth(100000);
-    scene.spots.push({ mode: 'board', ...keeper, hint: scene.hint(c.x, c.y - FEET_DY - 17) });
+    scene.spots.push({ mode: 'board', ...keeper, hint: scene.hint(c.x, c.y - FEET_DY - HEAD_DY) });
   }
   // 장터 노점 (의뢰 1 해금 후)과 떠돌이 상인 (+ 주말)
   scene.unlocks = [];
@@ -334,11 +336,15 @@ export function createUi(scene: WorldScene) {
         .setVisible(false),
       scene
         .nameLabel('떠돌이 상인', '#ffd0a0')
-        .setPosition(c.x, c.y - FEET_DY - 9)
+        .setPosition(c.x, c.y - FEET_DY - NAME_DY)
         .setDepth(100000)
         .setVisible(false),
     );
-    scene.spots.push({ mode: 'merchant', ...trader, hint: scene.hint(c.x, c.y - FEET_DY - 17) });
+    scene.spots.push({
+      mode: 'merchant',
+      ...trader,
+      hint: scene.hint(c.x, c.y - FEET_DY - HEAD_DY),
+    });
   }
   // 화덕(농장)·작업대(광장): 요리·제작
   for (const station of ['stove', 'workbench'] as const) {

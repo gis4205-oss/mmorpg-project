@@ -6,7 +6,7 @@
 .wardrobe-preview {
   display: block;
   width: 256px;
-  height: 64px;
+  height: 128px;
   margin: 6px auto 4px;
   image-rendering: pixelated;
   background: var(--paper-hi);

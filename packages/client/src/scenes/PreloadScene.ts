@@ -15,7 +15,8 @@ export class PreloadScene extends Phaser.Scene {
   }
 
   preload() {
-    this.load.spritesheet('player', 'assets/player.png', { frameWidth: 16, frameHeight: 16 });
+    // 캐릭터 프레임 16×32 (art/character.ts CHAR_W × CHAR_H)
+    this.load.spritesheet('player', 'assets/player.png', { frameWidth: 16, frameHeight: 32 });
     this.load.spritesheet('crops', 'assets/crops.png', { frameWidth: 16, frameHeight: 16 });
     this.load.spritesheet('ui', 'assets/ui.png', { frameWidth: 16, frameHeight: 16 });
     this.load.spritesheet('emotes', 'assets/emotes.png', { frameWidth: 16, frameHeight: 16 });
@@ -50,6 +51,11 @@ export class PreloadScene extends Phaser.Scene {
     });
     // 함께 채집: 큰 나무·큰 바위·큰 수정 (32×48)
     this.load.spritesheet('life', 'assets/life.png', { frameWidth: 16, frameHeight: 16 });
+    // 큰 소품(가로등·우물…)과 땅 장식 (world/propView.ts·scatter.ts)
+    this.load.spritesheet('props2', 'assets/props2.png', { frameWidth: 32, frameHeight: 48 });
+    this.load.spritesheet('scatter', 'assets/scatter.png', { frameWidth: 16, frameHeight: 16 });
+    // 큰 채집 지점 (나무·바위·광맥 — world/nodeArt.ts)
+    this.load.spritesheet('nodes2', 'assets/nodes2.png', { frameWidth: 32, frameHeight: 48 });
     this.load.spritesheet('trees', 'assets/trees.png', { frameWidth: 48, frameHeight: 64 });
     this.load.spritesheet('giants', 'assets/giants.png', { frameWidth: 32, frameHeight: 48 });
     this.load.spritesheet('critters', 'assets/critters.png', { frameWidth: 16, frameHeight: 16 });

@@ -1,8 +1,8 @@
 // 입은 옷대로 캐릭터 스프라이트 시트·애니메이션을 만들어 둠 (옷 조합마다 한 번, 캐시)
-// 텍스처 'outfit:<코드>': walk 16칸(4줄 × 4열) + act 8칸(4줄 × 2열) — art/character.ts의 drawOutfit
+// 텍스처 'outfit:<코드>': walk 16칸(4줄 × 4열) + act 8칸(4줄 × 2열), 칸은 16×32 — art/character.ts의 drawOutfit
 import type Phaser from 'phaser';
 import { decodeOutfit, encodeOutfit, outfitFromLook } from '@mmo/shared';
-import { drawOutfit, type PixelBuf } from './character.ts';
+import { CHAR_H, CHAR_W, drawOutfit, type PixelBuf } from './character.ts';
 
 export const DIRECTIONS = ['down', 'left', 'right', 'up'] as const;
 export type Dir = (typeof DIRECTIONS)[number];
@@ -32,17 +32,19 @@ export function ensureOutfit(scene: Phaser.Scene, code: string): string {
   const key = texKey(safe);
   if (scene.textures.exists(key)) return safe;
   const { walk, act } = drawOutfit(outfit ?? outfitFromLook(0));
-  // 한 캔버스에 walk(64×64) 왼쪽, act(32×64) 오른쪽
-  const tex = scene.textures.createCanvas(key, 96, 64);
+  // 한 캔버스에 walk(64×128) 왼쪽, act(32×128) 오른쪽
+  const tex = scene.textures.createCanvas(key, walk.w + act.w, walk.h);
   if (!tex) return safe;
   const put = (buf: PixelBuf, x: number) =>
     tex.context.putImageData(new ImageData(new Uint8ClampedArray(buf.data), buf.w, buf.h), x, 0);
   put(walk, 0);
-  put(act, 64);
+  put(act, walk.w);
   tex.refresh();
-  for (let i = 0; i < 16; i++) tex.add(i, 0, (i % 4) * 16, Math.floor(i / 4) * 16, 16, 16);
+  const W = CHAR_W;
+  const H = CHAR_H;
+  for (let i = 0; i < 16; i++) tex.add(i, 0, (i % 4) * W, Math.floor(i / 4) * H, W, H);
   for (let i = 0; i < 8; i++)
-    tex.add(ACT_BASE + i, 0, 64 + (i % 2) * 16, Math.floor(i / 2) * 16, 16, 16);
+    tex.add(ACT_BASE + i, 0, walk.w + (i % 2) * W, Math.floor(i / 2) * H, W, H);
   DIRECTIONS.forEach((dir, row) => {
     scene.anims.create({
       key: walkKey(safe, dir),
