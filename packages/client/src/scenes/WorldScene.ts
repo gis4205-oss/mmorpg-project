@@ -94,6 +94,7 @@ import { UNPAINTED_MAPS, drawGroundPaint } from '../world/groundPaint.ts';
 import { WardrobePanel } from '../ui/wardrobe.ts';
 import { CollectionPanel } from '../ui/collection.ts';
 import { BakedLayer } from '../world/bakedLayer.ts';
+import { HousePaint } from '../world/housePaint.ts';
 import { firstStepsFor, type FirstSteps } from '../ui/firstSteps.ts';
 import type { StargazeUI } from '../ui/stargaze.ts';
 import type { StargazeView } from '../world/stargazeView.ts';
@@ -276,6 +277,8 @@ export class WorldScene extends Phaser.Scene {
   houseLayers: Phaser.Tilemaps.TilemapLayer[] = [];
   /** 그림 한 장으로 구운 바닥·장식 레이어 (타일을 바꾸면 redraw) */
   bakedLayers: BakedLayer[] = [];
+  /** 집 안 빽빽한 도트 벽·바닥 (world/housePaint.ts, 집 안에서만) */
+  housePaint: HousePaint | null = null;
   /** 처음 온 사람 안내 (ui/firstSteps.ts, 게임에 하나) */
   firstSteps: FirstSteps | null = null;
   wardrobePanel!: WardrobePanel;
@@ -476,6 +479,8 @@ export class WorldScene extends Phaser.Scene {
       this.propView?.clearTiles(decorLayer);
     }
     this.mapLife = painted ? new MapLife(this, this.mapData, TILE_SIZE) : null;
+    // 장면을 다시 열면(맵 이동) 앞 장면의 집 그림은 이미 치워졌으므로 새로
+    this.housePaint = null;
     this.houseLayers =
       data.map === 'house' && groundLayer && decorLayer ? [groundLayer, decorLayer] : [];
     // 바닥·장식 타일은 그림 한 장으로 (매 프레임 타일마다 다시 그리지 않게 — world/bakedLayer.ts)
