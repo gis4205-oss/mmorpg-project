@@ -242,9 +242,23 @@ export async function settleShipping(room: RoomCore, sim: Sim, today: number) {
     e.value ??
     sellPriceFor(e.itemId, itemById(e.itemId)?.sellPrice ?? 0, sim.eco.skills) * e.quantity;
   const total = due.reduce((sum, e) => sum + valueOf(e), 0);
+  // 귀한 값으로 더 받은 것 (경제 탭 "시세로 더 번 골드" — 넣은 때 값 − 지금 기준가)
+  const bonusOf = (e: (typeof due)[number]) =>
+    e.value === undefined
+      ? 0
+      : Math.max(
+          0,
+          e.value -
+            sellPriceFor(e.itemId, itemById(e.itemId)?.sellPrice ?? 0, sim.eco.skills) * e.quantity,
+        );
   sim.eco.shipping = sim.eco.shipping.filter((e) => e.day >= today);
   sim.eco.gold += total;
-  const detail = due.map((e) => `${e.itemId} x${e.quantity} =${valueOf(e)}`).join(', ');
+  const detail = due
+    .map((e) => {
+      const bonus = bonusOf(e);
+      return `${e.itemId} x${e.quantity} =${valueOf(e)}${bonus > 0 ? ` +${bonus}` : ''}`;
+    })
+    .join(', ');
   const save = queueEconomySave(room, sim, [
     { reason: 'ship', delta: total, balance: sim.eco.gold, detail },
   ]);
