@@ -9,6 +9,7 @@ import {
   suitsWeather,
   morningNotice,
   SLEEP_BONUS,
+  WARMTH_SLEEP_MAX,
   breakfastEnergy,
   isBreakfast,
   isBreakfastTime,
@@ -82,7 +83,7 @@ describe('든든한 아침', () => {
   });
 
   it('음식 + 덤, 최대치 위로 잠 덤과 합쳐 (날씨 덤까지 OVERFULL_MAX)', () => {
-    expect(OVERFULL_MAX).toBe(SLEEP_BONUS + BREAKFAST_BONUS + WEATHER_BONUS);
+    expect(OVERFULL_MAX).toBe(SLEEP_BONUS + WARMTH_SLEEP_MAX + BREAKFAST_BONUS + WEATHER_BONUS);
     expect(breakfastEnergy(150, 150, 30, true)).toBe(200);
     expect(breakfastEnergy(50, 150, 30, true)).toBe(50 + 30 + BREAKFAST_BONUS + WEATHER_BONUS);
     expect(breakfastEnergy(50, 150, 30)).toBe(50 + 30 + BREAKFAST_BONUS);

@@ -18,6 +18,7 @@ import {
   mmss,
   starText,
   type FestivalMessage,
+  type NoticeMessage,
 } from '@mmo/shared';
 import type { NetStatus } from '../network.ts';
 import type { WorldScene, WorldStatus } from './WorldScene.ts';
@@ -30,6 +31,7 @@ import { WORLD_FONT } from '../world/worldText.ts';
 import { gameZoom } from '../world/zoom.ts';
 import { HudMinimap } from './hudMinimap.ts';
 import { isTouchDevice } from '../ui/touch.ts';
+import { warmthLine, type HudWarmth } from '../ui/warmthLine.ts';
 import { installPhoto } from '../ui/photo.ts';
 import { MAX_TOASTS, stackToasts, toastPlan, type HudNotice } from '../ui/noticeStack.ts';
 import {
@@ -99,6 +101,9 @@ export class HudScene extends Phaser.Scene {
   private safe: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
   /** 마지막으로 그린 정보 글·색·날씨 칸 (같으면 다시 그리지 않음 — setColor는 같은 색이어도 글자 그림을 새로 만듦) */
   private shownLines = '';
+  /** 집 온기 줄이 정보 글의 몇째 줄인지 (없으면 -1)와 그 줄만 누르는 영역 */
+  private warmthRow = -1;
+  private warmthHit = new Phaser.Geom.Rectangle(0, 0, 0, 0);
   private shownColor = '';
   private shownIcon: number | null = null;
   /** 채팅창 크기가 바뀌면(줄이 늘면) 알림을 그 위로 다시 쌓음 */
@@ -128,6 +133,15 @@ export class HudScene extends Phaser.Scene {
     const kb = this.input.keyboard!;
     kb.on('keydown-F3', () => this.fps.setVisible(!this.fps.visible));
 
+    // 집 안: 정보 글을 누르면 집 온기 자세히 (방마다 점수·빈 쓰임)
+    this.lines.on('pointerdown', () => {
+      const w = this.registry.get('houseWarmth') as HudWarmth | null | undefined;
+      if (w)
+        this.game.events.emit('notice', {
+          text: `${w.name} — ${w.detail}`,
+          kind: 'info',
+        } satisfies NoticeMessage);
+    });
     const onNotice = (n: HudNotice) => this.toast(n);
     this.game.events.on('notice', onNotice);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -238,6 +252,20 @@ export class HudScene extends Phaser.Scene {
       parts.push(
         `✦ 섬 별점 ${starText(isl.stars)} ${isl.points}점${isl.next !== null ? ` · 다음 별까지 ${isl.next - isl.points}점` : ''}`,
       );
+    // 집 안: 집 온기 "✦ 집 온기 ◆◆◆◇◇ 아늑한 집" — 점수 숫자는 두지 않음 (숙제가 되지 않게), 누르면 자세히
+    const warmth = this.registry.get('houseWarmth') as HudWarmth | null | undefined;
+    // 누를 수 있는 곳은 그 한 줄만 (나머지 정보 글 아래의 월드 클릭은 그대로)
+    this.warmthRow = warmth ? parts.join('\n').split('\n').length - (parts.length ? 0 : 1) : -1;
+    if (warmth) parts.push(warmthLine(warmth.level, warmth.name, isTouchDevice()));
+    if (!!warmth !== (this.lines.input?.enabled ?? false)) {
+      if (warmth)
+        this.lines.setInteractive({
+          hitArea: this.warmthHit,
+          hitAreaCallback: Phaser.Geom.Rectangle.Contains,
+          useHandCursor: true,
+        });
+      else this.lines.disableInteractive();
+    }
     // 처음 온 사람 안내: "✦ 첫 걸음 2/5 · 다음: …" (ui/firstSteps.ts)
     const first = this.registry.get('firstStepsLine') as string | null | undefined;
     if (first) parts.push(first);
@@ -282,6 +310,11 @@ export class HudScene extends Phaser.Scene {
     if (text !== this.shownLines) {
       this.shownLines = text;
       this.lines.setText(text);
+    }
+    if (this.warmthRow >= 0) {
+      // 줄바꿈 없는 글이라 줄 높이 = 글 높이 / 줄 수 (글 안쪽 좌표)
+      const rowH = this.lines.height / text.split('\n').length;
+      this.warmthHit.setTo(0, this.warmthRow * rowH, this.lines.width, rowH);
     }
     if (status.color !== this.shownColor) {
       this.shownColor = status.color;

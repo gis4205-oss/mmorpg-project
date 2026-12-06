@@ -10,6 +10,7 @@ import {
   MORNING_NOTICE,
   OVERFULL_MAX,
   SLEEP_BONUS,
+  WARMTH_SLEEP_MAX,
   REAL_MS_PER_GAME_MINUTE,
   addItem,
   countItem,
@@ -100,7 +101,7 @@ describe('든든한 아침', () => {
     await s.room.leave();
   });
 
-  it('비 오는 날 아침 따뜻한 국물: 날씨 덤까지, 최대치 위로 OVERFULL_MAX', async () => {
+  it('비 오는 날 아침 따뜻한 국물: 날씨 덤까지, 최대치 위로 잠·아침·날씨 덤 (집 온기 잠 덤은 빼고)', async () => {
     const u = await t.makeUser('bf2', { map: 'house', ...tileCenter({ tileX: 5, tileY: 6 }) });
     const inv = addItem(emptyInventory(), 'seaweed_soup', 1).inventory;
     await t.store.saveEconomy(
@@ -123,7 +124,10 @@ describe('든든한 아침', () => {
     (t.colyseus.getRoomById(s.room.roomId)!.state as MapState).weather = 'rain';
     await wait(100);
     await eat(s, 'seaweed_soup');
-    expect(s.breakfast).toEqual({ energy: ENERGY_MAX + OVERFULL_MAX, weatherMatch: true });
+    expect(s.breakfast).toEqual({
+      energy: ENERGY_MAX + OVERFULL_MAX - WARMTH_SLEEP_MAX,
+      weatherMatch: true,
+    });
     expect(s.notices.at(-1)).toContain('날씨에 딱 맞는');
     await s.room.leave();
   });

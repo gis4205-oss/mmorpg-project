@@ -87,6 +87,41 @@ describe('침대에서 자기', () => {
     await again.room.leave();
   });
 
+  it('집 온기 3단계(아늑한 집)면 잠 덤이 +5 더', async () => {
+    const u = await t.makeUser('sl4', { map: 'house', ...tileCenter({ tileX: 5, tileY: 6 }) });
+    // 침대·러그·스탠드·화분·탁자·그림 = 35 + 쓰임 6 × 3 = 53점 → 3단계
+    const decor = [
+      { x: 6, y: 6, kind: 'bed' as const, map: 'house' as const },
+      { x: 2, y: 8, kind: 'rug' as const, map: 'house' as const },
+      { x: 10, y: 4, kind: 'floor_lamp' as const, map: 'house' as const },
+      { x: 12, y: 4, kind: 'flower_pot' as const, map: 'house' as const },
+      { x: 13, y: 6, kind: 'table' as const, map: 'house' as const },
+      { x: 3, y: 2, kind: 'painting' as const, map: 'house' as const },
+    ];
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory: emptyInventory(),
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor,
+        bag: emptyBag(),
+      },
+      [],
+      true,
+    );
+    const s = await join(u.token, u.account.id);
+    s.room.send(MESSAGE.sleep, { x: 6, y: 6 });
+    await wait();
+    expect(s.slept?.energy).toBe(ENERGY_MAX + SLEEP_BONUS + 5);
+    expect(s.notices.at(-1)).toContain('아늑한 집 덤 +5');
+    await s.room.leave();
+  });
+
   it('친구 집 침대에서는 못 잠', async () => {
     const owner = await t.makeUser('sl2', { map: 'house', ...tileCenter({ tileX: 5, tileY: 6 }) });
     const guest = await t.makeUser('sl3', { map: 'house', ...tileCenter({ tileX: 5, tileY: 6 }) });
