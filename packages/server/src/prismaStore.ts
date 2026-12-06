@@ -276,6 +276,8 @@ export class PrismaStore implements Store {
         smelting: true,
         house: true,
         islandStars: true,
+        marketDay: true,
+        marketBonus: true,
         saveVersion: true,
       },
     });
@@ -297,7 +299,12 @@ export class PrismaStore implements Store {
       gold: c?.gold ?? 0,
       inventoryReady: c?.inventoryReady ?? false,
       inventory,
-      shipping: (c?.shipping ?? []).map(({ itemId, quantity, day }) => ({ itemId, quantity, day })),
+      shipping: (c?.shipping ?? []).map(({ itemId, quantity, day, value }) => ({
+        itemId,
+        quantity,
+        day,
+        ...(value != null ? { value } : {}),
+      })),
       skills: {
         farming: c?.farmingXp ?? 0,
         foraging: c?.foragingXp ?? 0,
@@ -318,6 +325,7 @@ export class PrismaStore implements Store {
       smelting: cleanSmelting(c?.smelting),
       house: cleanHouseStyle(c?.house),
       islandStars: c?.islandStars ?? 0,
+      market: { day: c?.marketDay ?? -1, bonus: c?.marketBonus ?? 0 },
       decor: (c?.decor ?? []).flatMap(
         ({ map, x, y, kind: rawKind, rot, items, label, planted }): DecorRecord[] => {
           // 옛 아이템 id는 새 id로. 모르는 것은 화면에 없고 DB에는 그대로 남음 (decorOps)
@@ -400,6 +408,7 @@ export class PrismaStore implements Store {
           ...(e.outfit !== undefined ? { outfit: e.outfit } : {}),
           ...(e.collection ? { collection: { ...e.collection } } : {}),
           ...(e.islandStars !== undefined ? { islandStars: e.islandStars } : {}),
+          ...(e.market ? { marketDay: e.market.day, marketBonus: e.market.bonus } : {}),
           ...(e.house
             ? {
                 house: {

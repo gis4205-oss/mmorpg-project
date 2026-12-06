@@ -1,6 +1,7 @@
 // 마을 게시판 창 (HTML). 게시판지기 앞에서 E.
 // 탭 1) 마을 의뢰: 진행률·내 기여량·기여 순위, 가방에서 맞는 물건을 골라 기여
 // 탭 2) 오늘의 부탁 (shared/src/requests.ts): 주민 3명의 부탁을 들어주고 골드·XP. 판정은 서버
+// 탭 3) 시세 (shared/src/market.ts): 오늘의 귀한 것 셋과 주민 한마디
 import {
   CONTRIBUTE_REWARD_RATE,
   goalAccepts,
@@ -21,12 +22,15 @@ import {
   PRETTY_PRIZE,
   STAMP_REWARDS,
   starText,
+  marketPctText,
+  marketUnit,
+  type MarketMessage,
 } from '@mmo/shared';
 import { itemIcon, type InventoryUI } from './inventory.ts';
 import { tabBar } from './tabs.ts';
 import { isTouchDevice } from './touch.ts';
 
-type BoardTab = 'projects' | 'requests' | 'festival' | 'pretty';
+type BoardTab = 'projects' | 'requests' | 'festival' | 'pretty' | 'market';
 import './board.css';
 import { registerPanel } from './panelStack.ts';
 
@@ -36,6 +40,7 @@ export class BoardPanel {
   private requests: RequestsMessage | null = null;
   private festival: FestivalMessage | null = null;
   private pretty: PrettyIslandsMessage | null = null;
+  private market: MarketMessage | null = null;
   private tab: BoardTab = 'requests';
   open = false;
 
@@ -52,6 +57,8 @@ export class BoardPanel {
     private enterFestival: (slot: number) => void = () => {},
     /** 이번 주 예쁜 섬 요청 */
     private loadPretty: () => void = () => {},
+    /** 오늘 시세 요청 */
+    private loadMarket: () => void = () => {},
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel board-panel';
@@ -89,6 +96,11 @@ export class BoardPanel {
 
   setPretty(data: PrettyIslandsMessage) {
     this.pretty = data;
+    if (this.open) this.render();
+  }
+
+  setMarket(data: MarketMessage) {
+    this.market = data;
     if (this.open) this.render();
   }
 
@@ -140,6 +152,7 @@ export class BoardPanel {
           ...(this.festival?.festival ? [{ id: 'festival' as BoardTab, label: '✿ 축제' }] : []),
           { id: 'requests', label: left ? `오늘의 부탁 (${left})` : '오늘의 부탁' },
           { id: 'projects', label: '마을 의뢰' },
+          { id: 'market', label: '시세' },
           { id: 'pretty', label: '예쁜 섬' },
         ],
         this.tab,
@@ -147,11 +160,13 @@ export class BoardPanel {
           this.tab = id;
           this.render();
           if (id === 'pretty') this.loadPretty();
+          if (id === 'market') this.loadMarket();
         },
       ),
     );
     if (this.tab === 'requests') return this.renderRequests();
     if (this.tab === 'pretty') return this.renderPretty();
+    if (this.tab === 'market') return this.renderMarket();
     if (this.tab === 'festival') return this.renderFestival();
 
     const d = this.data;
@@ -200,6 +215,43 @@ export class BoardPanel {
 
   /** 축제: 주제·남은 시간, 내 출품, 순위 10위, 가방에서 낼 수 있는 것 (점수 = 판매가) */
   /** 이번 주 예쁜 섬: 구경 온 사람이 많은 섬 순위, 지난주 1등, 내 여행 수첩 도장 */
+  /** 시세 탭: 오늘의 귀한 것 셋 (보리·물결·솔잎이 까닭을 말해 줌) */
+  private renderMarket() {
+    const r = this.root;
+    const m = this.market;
+    if (!m) return r.append(note('불러오는 중…'));
+    if (!m.picks.length)
+      return r.append(note('오늘 시세를 아직 못 받았어요. 잠시 뒤 다시 열어 보세요.'));
+    r.append(
+      note(
+        `오늘 아침 6시부터 내일 아침 6시까지 잡화점·출하함에서 더 받아요. 하루에 귀한 값은 ${m.bonusCap.toLocaleString()}G까지 (남은 것 ${m.bonusLeft.toLocaleString()}G) — 넘는 것은 원래 값이에요.`,
+      ),
+    );
+    for (const p of m.picks) {
+      const def = itemById(p.itemId);
+      const card = document.createElement('div');
+      card.className = 'board-market';
+      const top = document.createElement('div');
+      top.className = 'board-market-top';
+      const name = document.createElement('strong');
+      name.textContent = def?.name ?? p.itemId;
+      const pct = document.createElement('span');
+      pct.className = 'trade-rare';
+      pct.textContent = marketPctText(p.mult);
+      const price = document.createElement('span');
+      price.className = 'board-market-price';
+      const base = def?.sellPrice ?? 0;
+      price.textContent = `${base}G → ${marketUnit(base, p.mult)}G`;
+      top.append(itemIcon(p.itemId), name, pct, price);
+      const line = document.createElement('div');
+      line.className = 'board-market-line';
+      line.textContent = `${p.teller}: “${p.line}”`;
+      card.append(top, line);
+      r.append(card);
+    }
+    r.append(note('저녁 6시가 지나면 보리·물결·솔잎이 내일 귀해질 것을 살짝 알려 줘요.'));
+  }
+
   private renderPretty() {
     const r = this.root;
     const p = this.pretty;

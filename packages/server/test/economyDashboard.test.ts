@@ -31,6 +31,22 @@ describe('경제 모니터링', () => {
       { day: '2026-12-08', created: 0, removed: 0, net: 0, transferred: 0 },
       { day: '2026-12-09', created: 0, removed: 2500, net: -2500, transferred: 0 },
     ]);
+    expect(r.flow).toMatchObject({ created: 0, removed: 2500 });
+  });
+
+  it('기간 합계의 저금통은 기간 순합: 밤을 넘겨 넣었다 빼도 회수율이 부풀지 않음', () => {
+    const r = buildEconomyReport({
+      days: [
+        { day: '2026-12-08', reason: 'sell', pos: 1000, neg: 0, count: 1 },
+        { day: '2026-12-08', reason: 'buy', pos: 0, neg: -100, count: 1 },
+        { day: '2026-12-08', reason: 'houseFund', pos: 0, neg: -3000, count: 1 },
+        { day: '2026-12-09', reason: 'houseFund', pos: 3000, neg: 0, count: 1 },
+      ],
+      items: [],
+      golds: [900],
+      active7d: 1,
+    });
+    expect(r.flow).toMatchObject({ created: 1000, removed: 100, recovery: 0.1 });
   });
 
   it('생성·회수·회수율, 첫 선물은 따로, 거래·선물은 오간 양만 (편지 우표는 사라진 골드)', () => {

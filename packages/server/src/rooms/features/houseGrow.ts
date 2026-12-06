@@ -117,7 +117,11 @@ export function settleHouseBuild(
   if (done === null) return;
   const name = HOUSE_LEVELS[done]?.name ?? '새 집';
   const text = `집 공사가 끝났어요! ${name}${josa(name, '이')} 생겼어요. 집에 들어가 보세요! 🏠`;
-  if (!notify) return text;
+  // hello 전이면 화면이 아직 알림을 못 받음 → hello에서 보냄 (MapRoom houseNotice)
+  if (!notify || !sim.helloed) {
+    if (notify) sim.houseNotice = text;
+    return text;
+  }
   notice(room, sim.client, text, 'town');
   sim.client.send(MESSAGE.houseStyle, houseStyleOf(room, sim));
 }

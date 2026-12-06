@@ -55,6 +55,8 @@ describe('집 넓히기', () => {
   async function join(
     u: Awaited<ReturnType<typeof t.makeUser>>,
     map: 'town' | 'house' | 'farm' = 'town',
+    /** 실제 화면처럼 들어오자마자 hello (false면 테스트가 직접) */
+    hello = true,
   ): Promise<Session> {
     const sdk = new Client(`http://localhost:${PORT}`);
     sdk.auth.token = u.token;
@@ -74,6 +76,7 @@ describe('집 넓히기', () => {
     );
     room.send(MESSAGE.inventory);
     room.send(MESSAGE.houseStyle);
+    if (hello) room.send(MESSAGE.hello);
     await ready;
     await vi.waitFor(() => expect(s.style).not.toBeNull());
     return s;
@@ -236,7 +239,7 @@ describe('집 넓히기', () => {
       build: { level: 1, readyDay: today },
     };
     await t.store.saveEconomy(c.id, eco, []);
-    const s = await join(u);
+    const s = await join(u, 'town', false);
     expect(s.notices.some((x) => x.includes('집 공사가 끝났어요'))).toBe(false);
     s.room.send(MESSAGE.hello);
     await vi.waitFor(() =>

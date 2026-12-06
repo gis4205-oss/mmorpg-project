@@ -13,6 +13,7 @@ import { FestivalBoard } from './festival.ts';
 import { BlossomBoard, HarvestBoard, SeasideBoard, StarlightBoard } from './harvest.ts';
 import { TownBoard } from './townBoard.ts';
 import { FarmEvents } from './farms.ts';
+import { MarketBoard } from './marketBoard.ts';
 import type { Store } from './store.ts';
 import { AdminHub } from './admin/hub.ts';
 import { AdminService } from './admin/service.ts';
@@ -39,6 +40,8 @@ export interface AppOptions {
   store: Store;
   jwtSecret: string;
   trustCloudflare?: boolean;
+  /** 오늘의 귀한 것 씨앗을 바로 읽음 (기본 켬 — 테스트는 끄고, 시세 테스트만 직접 load) */
+  loadMarket?: boolean;
   /** 테스트에서 바꿀 수 있게 (IP별 로그인 실패 제한) */
   limiter?: LoginLimiter;
   /** 계정별 로그인 실패 제한, 가입 제한 (테스트에서 바꿀 수 있게) */
@@ -95,6 +98,10 @@ export function createGameServer(options: AppOptions) {
   /** 섬 상태를 서버 상태에 저장·불러오기 (서버가 켜질 때 restore) */
   const islandState = new IslandState(options.store, golden, visits, openIslands);
   const farms = new FarmEvents();
+  /** 오늘의 귀한 것 (씨앗은 서버가 켜질 때 읽음) */
+  const market = new MarketBoard(options.store, clock);
+  if (options.loadMarket !== false)
+    void market.load().catch((err) => console.error('[market] 씨앗을 읽지 못함', err));
   const adminService = new AdminService({
     farms,
     golden,
@@ -124,6 +131,7 @@ export function createGameServer(options: AppOptions) {
     seaside,
     schedule,
     farms,
+    market,
     rand: options.rand ?? Math.random,
     saveIntervalMs: options.saveIntervalMs,
     admin: adminHub,
@@ -195,5 +203,6 @@ export function createGameServer(options: AppOptions) {
     adminService,
     golden,
     islandState,
+    market,
   };
 }

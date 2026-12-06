@@ -155,17 +155,28 @@ export function buildEconomyReport(raw: EconomyRaw) {
     x.neg += r.neg;
     x.count += r.count;
   }
-  const days: EconomyDay[] = [...byDay.values()]
-    .sort((a, b) => a.day.localeCompare(b.day))
-    .map(({ transferNet, fundNet, ...d }) => {
-      // 오간 골드의 순합: +면 시스템 편지(축제 상금·감사 선물 등)로 생긴 골드, −면 우표로 사라진 골드
-      // 저금통 순합: −면 저금통에 들어가 통화량 밖으로, +면 꺼내서 다시 돌아옴
-      const created = d.created + Math.max(0, transferNet) + Math.max(0, fundNet);
-      const removed = d.removed + Math.max(0, -transferNet) + Math.max(0, -fundNet);
-      return { ...d, created, removed, net: created - removed };
-    });
-  const created = days.reduce((s, d) => s + d.created, 0);
-  const removed = days.reduce((s, d) => s + d.removed, 0);
+  const sortedDays = [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day));
+  const days: EconomyDay[] = sortedDays.map(({ transferNet, fundNet, ...d }) => {
+    // 오간 골드의 순합: +면 시스템 편지(축제 상금·감사 선물 등)로 생긴 골드, −면 우표로 사라진 골드
+    // 저금통 순합: −면 저금통에 들어가 통화량 밖으로, +면 꺼내서 다시 돌아옴
+    const created = d.created + Math.max(0, transferNet) + Math.max(0, fundNet);
+    const removed = d.removed + Math.max(0, -transferNet) + Math.max(0, -fundNet);
+    return { ...d, created, removed, net: created - removed };
+  });
+  // 기간 합계: 저금통은 기간 전체의 순합으로 (밤을 넘겨 넣었다 빼면 날마다는 생성·회수가 둘 다 잡히지만 기간으로는 0)
+  const periodFund = sortedDays.reduce((s, d) => s + d.fundNet, 0);
+  const dayFund = (d: { fundNet: number }) => ({
+    pos: Math.max(0, d.fundNet),
+    neg: Math.max(0, -d.fundNet),
+  });
+  const created =
+    days.reduce((s, d) => s + d.created, 0) -
+    sortedDays.reduce((s, d) => s + dayFund(d).pos, 0) +
+    Math.max(0, periodFund);
+  const removed =
+    days.reduce((s, d) => s + d.removed, 0) -
+    sortedDays.reduce((s, d) => s + dayFund(d).neg, 0) +
+    Math.max(0, -periodFund);
 
   // 통화량·쏠림
   const golds = [...raw.golds].sort((a, b) => b - a);

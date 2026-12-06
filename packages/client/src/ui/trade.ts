@@ -1,6 +1,11 @@
 // 잡화점(사기·팔기)·출하함(넣기)·떠돌이 상인(할인 사기) 창 (HTML). 실제 판정은 서버, 여기서는 요청만 보냄
 import {
   josa,
+  marketMult,
+  marketPctText,
+  marketSale,
+  sellPriceFor,
+  type MarketMessage,
   merchantStock,
   weeklyDecor,
   cropById,
@@ -77,8 +82,9 @@ const MERCHANT_TABS: readonly Tab<MerchantTab>[] = [
 
 export interface TradeActions {
   buy(itemId: string, quantity: number, merchant: boolean): void;
-  sell(slot: number, quantity: number): void;
-  ship(slot: number, quantity: number): void;
+  /** expect: 화면이 보여 준 골드 합 (06시가 지났거나 귀한 값을 다 받아 내려갔으면 서버가 팔지 않고 다시 물음) */
+  sell(slot: number, quantity: number, expect: number): void;
+  ship(slot: number, quantity: number, expect: number): void;
   /** 출하함 목록 index번째를 되찾기 */
   unship(index: number): void;
   upgrade(from: string): void;
@@ -400,6 +406,13 @@ export class TradePanel {
     }
   }
 
+  /** 오늘의 귀한 것 (서버 MESSAGE.market) */
+  private market: MarketMessage | null = null;
+  setMarket(m: MarketMessage) {
+    this.market = m;
+    this.refresh();
+  }
+
   /** 인벤토리가 바뀌면 다시 그림 */
   refresh() {
     if (this.mode) this.render();
@@ -480,15 +493,44 @@ export class TradePanel {
     const sellable = this.inv.slots
       .map((s, i) => ({ s, i, def: itemById(s?.itemId) }))
       .filter((x) => x.s && x.def?.sellPrice);
+    // 오늘의 귀한 것 (market.ts): 한 줄 안내 + 그 물건 줄에 초록 "+40%"
+    const market = this.market;
+    const picks = market?.picks ?? [];
+    if (market && picks.length) {
+      const g = document.createElement('div');
+      g.className = 'trade-market';
+      const names = picks
+        .map((p) => `${itemById(p.itemId)?.name ?? p.itemId} ${marketPctText(p.mult)}`)
+        .join(' · ');
+      g.textContent =
+        market.bonusLeft > 0
+          ? `✦ 오늘의 귀한 것: ${names} (오늘 남은 귀한 값 ${market.bonusLeft.toLocaleString()}G)`
+          : `✦ 오늘의 귀한 것: ${names} (오늘 받을 귀한 값을 다 받았어요 — 내일 아침 6시에 다시)`;
+      r.append(g);
+    }
     if (sellable.length === 0) r.append(empty('팔 수 있는 물건이 없어요.'));
+    const xp = this.skills();
     for (const { s, i, def } of sellable) {
       const act = this.mode === 'shop' ? this.actions.sell : this.actions.ship;
-      r.append(
-        row(s!.itemId, `${def!.name} ×${s!.quantity}`, `개당 ${def!.sellPrice}G`, [
-          button('1개', () => act(i, 1)),
-          button(`전부 (${def!.sellPrice! * s!.quantity}G)`, () => act(i, s!.quantity)),
-        ]),
-      );
+      const base = xp ? sellPriceFor(s!.itemId, def!.sellPrice!, xp) : def!.sellPrice!;
+      const mult = marketMult(picks, s!.itemId);
+      const left = market?.bonusLeft ?? 0;
+      const one = marketSale(base, 1, mult, left);
+      const all = marketSale(base, s!.quantity, mult, left);
+      // 개당 값은 실제로 받는 값 (오늘 귀한 값을 다 받았으면 기준가)
+      const el = row(s!.itemId, `${def!.name} ×${s!.quantity}`, `개당 ${one.total}G`, [
+        button('1개', () => act(i, 1, one.total)),
+        button(`전부 (${all.total.toLocaleString()}G)`, () => act(i, s!.quantity, all.total)),
+      ]);
+      if (mult > 1) {
+        const badge = document.createElement('span');
+        badge.className = 'trade-rare';
+        badge.textContent = marketPctText(mult);
+        badge.title = left > 0 ? '오늘의 귀한 것' : '오늘 귀한 값을 다 받아 기준가로 팔려요';
+        if (left <= 0) badge.dataset.spent = '1';
+        el.querySelector('.trade-price')?.append(badge);
+      }
+      r.append(el);
     }
 
     if (this.mode === 'bin') {
@@ -497,18 +539,20 @@ export class TradePanel {
       let total = 0;
       this.inv.shipping.forEach((e, index) => {
         const def = itemById(e.itemId);
-        total += (def?.sellPrice ?? 0) * e.quantity;
+        // 넣은 때 값으로 고정 (귀한 값 포함, 예전 기록은 기준가)
+        const value = e.value ?? (def?.sellPrice ?? 0) * e.quantity;
+        total += value;
         r.append(
           row(
             e.itemId,
             `${def?.name ?? e.itemId} ×${e.quantity}`,
-            `${(def?.sellPrice ?? 0) * e.quantity}G`,
+            `${value.toLocaleString()}G`,
             // 아침 6시 전에는 다시 꺼낼 수 있음
             [button('꺼내기', () => this.actions.unship(index))],
           ),
         );
       });
-      if (total > 0) r.append(empty(`내일 아침 받을 골드: ${total}G`));
+      if (total > 0) r.append(empty(`내일 아침 받을 골드: ${total.toLocaleString()}G`));
     }
   }
 }

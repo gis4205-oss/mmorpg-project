@@ -260,3 +260,27 @@
 .guestbook-reply-form {
   margin: 4px 0 0 10px;
 }
+
+/* 시세 탭: 오늘의 귀한 것 한 장씩 */
+.board-market {
+  margin: 6px 0;
+  padding: 6px 8px;
+  border: 2px solid var(--ink);
+  background: var(--paper-hi);
+}
+
+.board-market-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.board-market-price {
+  margin-left: auto;
+  font-size: 14px;
+}
+
+.board-market-line {
+  font-size: 14px;
+  margin-top: 4px;
+}

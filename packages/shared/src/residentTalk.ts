@@ -29,6 +29,8 @@ export interface TalkContext {
   birthday?: boolean;
   /** 오늘 생일인 다른 주민 이름 (광장 생일 잔치 이야기) */
   partyFor?: string;
+  /** 저녁(한국 시간 18시~): 내일 귀해질 이 주민 분야 물건 이야기 (market.ts marketHintLine) */
+  marketHint?: string;
 }
 
 interface Topics {
@@ -93,6 +95,8 @@ export function residentLineFor(
   if (ctx.helpedToday) return t.helped;
   // 다른 주민 생일이면 그날은 잔치 이야기
   if (ctx.partyFor) return t.party(ctx.partyFor);
+  // 저녁엔 내일 시세 단서 (보리 작물·물결 물고기·솔잎 채집물)
+  if (ctx.marketHint) return ctx.marketHint;
   const extra: string[] = [];
   if (ctx.festivalActive) extra.push(t.festival);
   if (ctx.projectName) extra.push(t.project(ctx.projectName));

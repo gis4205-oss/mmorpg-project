@@ -29,6 +29,7 @@ import {
   type ActMessage,
   type SpawnPickedMessage,
   type HouseStyleMessage,
+  type MarketMessage,
   type WardrobeMessage,
   type CollectionMessage,
   type StargazeMessage,
@@ -439,6 +440,11 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
   // 섬 이사 끝: 다음에 내 농장에 갈 때 새 섬을 바로 그리게
   on(MESSAGE.islandMoved, (m: { island: string }) => {
     if (scene.session.character) scene.session.character.island = m.island;
+  });
+  // 오늘의 귀한 것 (hello·06시·팔 때 서버가 보냄): 팔기 창 값·게시판 시세 탭
+  on(MESSAGE.market, (m: MarketMessage) => {
+    scene.trade.setMarket(m);
+    scene.board.setMarket(m);
   });
   on(MESSAGE.houseStyle, (m: HouseStyleMessage) => {
     scene.houseStyle = m;
