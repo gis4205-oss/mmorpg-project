@@ -69,7 +69,7 @@ import {
   josa,
   type ItemDef,
 } from '@mmo/shared';
-import { ensureOutfit, idle, lookCode, walkKey } from '../art/outfitSprites.ts';
+import { ensureOutfit, idle, lookCode, playIdle, walkKey } from '../art/outfitSprites.ts';
 import { joinMap, muteRoom, type MapConnection, type NetStatus } from '../network.ts';
 import { showIslandTipOnce } from '../ui/islandTip.ts';
 import { logout } from '../ui/auth.ts';
@@ -1251,10 +1251,8 @@ export class WorldScene extends Phaser.Scene {
     }
     // 도구 쓰는 동작이 끝날 때까지는 서 있는 그림으로 덮지 않음
     if (performance.now() < ((sprite.getData('actUntil') as number | undefined) ?? 0)) return;
-    sprite.anims.stop();
-    const stand = idle(skin, facing);
-    if (sprite.texture.key !== stand.key || sprite.frame.name !== String(stand.frame))
-      sprite.setTexture(stand.key, stand.frame);
+    // 가만히 서 있기: 숨쉬기·눈 깜빡임 (art/outfitSprites.ts)
+    playIdle(sprite, skin, facing);
   }
 
   /** 도구를 휘두르는 동작 (나: 보낼 때, 다른 사람: 서버의 act 알림) */

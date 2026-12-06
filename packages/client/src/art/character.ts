@@ -122,6 +122,8 @@ interface Look {
   top: Tone & { kind: TopKind };
   bottom: Tone & { kind: BottomKind };
   hat: (Tone & { kind: Exclude<HatKind, 'none'> }) | null;
+  /** 눈 감음 (깜빡임·끄덕임·기뻐하기) */
+  shut?: boolean;
 }
 
 export function resolveLook(o: Outfit): Look {
@@ -299,7 +301,11 @@ function faceFront(p: P, L: Look) {
   p.rect(5, 14, 6, 1, L.skin); // 턱
   p.rect(11, 7, 1, 7, L.skinDark);
   p.set(10, 14, L.skinDark);
-  for (const x of [6, 9]) p.rect(x, 9, 1, 2, INK);
+  // 감은 눈은 아랫줄 한 칸만
+  for (const x of [6, 9]) {
+    if (L.shut) p.set(x, 10, INK);
+    else p.rect(x, 9, 1, 2, INK);
+  }
   p.set(5, 11, BLUSH);
   p.set(10, 11, BLUSH);
   p.rect(7, 12, 2, 1, L.mouth);
@@ -427,7 +433,8 @@ function headSide(p: P, L: Look) {
   p.rect(4, 6, 6, 8, L.skin);
   p.rect(5, 14, 4, 1, L.skin); // 턱
   p.set(3, 10, L.skin); // 코
-  p.rect(5, 9, 1, 2, INK);
+  if (L.shut) p.set(5, 10, INK);
+  else p.rect(5, 9, 1, 2, INK);
   p.set(6, 11, BLUSH);
   p.set(4, 12, L.mouth);
   p.rect(6, 3, 5, 1, base);
@@ -671,12 +678,84 @@ const ACT = {
   },
 };
 
+// ── 가만히 있을 때·주민 몸짓 ──
+
+/** 0~toY줄을 1px 아래로 (그 아래 줄은 그대로, 위 그림이 덮음) — 숨쉬기·끄덕임 */
+function lowered(src: PixelBuf, toY: number): PixelBuf {
+  const out = new PixelBuf(src.w, src.h);
+  const upper = new PixelBuf(src.w, src.h);
+  for (let y = 0; y < src.h; y++) {
+    const row = src.data.subarray(y * src.w * 4, (y + 1) * src.w * 4);
+    (y > toY ? out : upper).data.set(row, y * src.w * 4);
+  }
+  out.blit(upper, 0, 1);
+  return out;
+}
+
+/** 서 있는 그림 (방향 줄 0 아래·1 왼쪽·3 위, 오른쪽은 왼쪽을 뒤집어 씀) */
+function standing(p: P, L: Look, row: number) {
+  if (row === 0 || row === 3) drawFrontBack(p, L, 0, row === 3);
+  else drawSide(p, L, 0);
+}
+
+/** 기뻐하기: 정면·뒷면은 두 팔을 번쩍, 옆모습은 앞팔을 듦 */
+function cheer(p: P, L: Look, row: number) {
+  // 팔 한 쪽: 어깨에서 위로 비스듬히 뻗음 (아래 → 위 순서), 손은 맨 위 두 칸
+  const raise = (pts: XY, sleeve: string) => {
+    const short = L.top.kind === 'tee';
+    pts.forEach(([x, y], i) => {
+      const hand = i >= pts.length - 2;
+      p.set(x, y, hand || (short && i >= 2) ? L.skin : sleeve);
+    });
+  };
+  if (row === 1 || row === 2) {
+    // 옆모습: 앞팔을 앞쪽 위로 흔듦 (얼굴 앞을 지나지 않게 바깥으로)
+    drawSide(p, L, 0, null);
+    raise(
+      [
+        [6, 16],
+        [5, 15],
+        [4, 14],
+        [3, 13],
+        [2, 12],
+        [2, 11],
+        [1, 10],
+        [1, 9],
+      ],
+      L.top.dark,
+    );
+    return;
+  }
+  // 정면·뒷면: 두 팔을 머리 위로 번쩍 (V)
+  drawFrontBack(p, L, 0, row === 3, [null, null]);
+  const left: XY = [
+    [3, 15],
+    [3, 14],
+    [2, 13],
+    [2, 12],
+    [2, 11],
+    [1, 10],
+    [1, 9],
+    [1, 8],
+    [1, 7],
+  ];
+  raise(left, L.top.base);
+  raise(
+    left.map(([x, y]) => [CHAR_W - 1 - x, y] as const),
+    L.top.dark,
+  );
+}
+
+/** 추가 그림 열: 숨쉬기 · 눈 깜빡임 · 끄덕임 · 기뻐하기 */
+export const EXTRA = { breathe: 0, blink: 1, nod: 2, cheer: 3 } as const;
+
 /**
  * 옷 한 벌의 그림 (프레임 CHAR_W × CHAR_H).
  * walk: 64×128, 4줄(아래·왼쪽·오른쪽·위) × 열(서기·걸음1·서기·걸음2)
  * act: 32×128, 4줄(같은 방향 순서) × 열(들어 올림·내려침)
+ * extra: 64×128, 4줄(같은 방향 순서) × 열(EXTRA: 숨쉬기·깜빡임·끄덕임·기뻐하기)
  */
-export function drawOutfit(o: Outfit): { walk: PixelBuf; act: PixelBuf } {
+export function drawOutfit(o: Outfit): { walk: PixelBuf; act: PixelBuf; extra: PixelBuf } {
   const L = resolveLook(o);
   const W = CHAR_W;
   const H = CHAR_H;
@@ -710,9 +789,28 @@ export function drawOutfit(o: Outfit): { walk: PixelBuf; act: PixelBuf } {
       d.draw(p, L, phase);
       act.blit(p, phase * W, d.row * H, !!d.flip);
     }
+  const extra = new PixelBuf(W * 4, H * 4);
+  const shut: Look = { ...L, shut: true };
+  for (let row = 0; row < 4; row++) {
+    const flip = row === 2;
+    const draw = (look: Look) => {
+      const p = new PixelBuf(W, H);
+      standing(p, look, row);
+      return p;
+    };
+    // 숨쉬기: 윗몸(머리~윗옷 밑단)이 1px 내려감
+    extra.blit(lowered(draw(L), HEM_Y), EXTRA.breathe * W, row * H, flip);
+    extra.blit(draw(shut), EXTRA.blink * W, row * H, flip);
+    // 끄덕임: 머리만 1px 내려가고 눈을 감음
+    extra.blit(lowered(draw(shut), TOP_Y - 1), EXTRA.nod * W, row * H, flip);
+    const c = new PixelBuf(W, H);
+    cheer(c, shut, row);
+    extra.blit(c, EXTRA.cheer * W, row * H, flip);
+  }
   for (let r = 0; r < 4; r++) {
     for (let c = 0; c < 4; c++) walk.outline(c * W, r * H, W, H, INK);
     for (let c = 0; c < 2; c++) act.outline(c * W, r * H, W, H, INK);
+    for (let c = 0; c < 4; c++) extra.outline(c * W, r * H, W, H, INK);
   }
-  return { walk, act };
+  return { walk, act, extra };
 }

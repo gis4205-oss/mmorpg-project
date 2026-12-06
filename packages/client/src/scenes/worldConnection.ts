@@ -359,7 +359,8 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
   on(MESSAGE.prettyIslands, (m: PrettyIslandsMessage) => scene.board.setPretty(m));
   on(MESSAGE.requests, (m: RequestsMessage) => scene.board.setRequests(m));
   on(MESSAGE.residentTalk, (m: ResidentTalkMessage) => {
-    scene.spawnView.say(m.id, m.text);
+    // 말은 나에게만 옴 → 주민이 내 쪽으로 돌아서서 몸짓
+    scene.spawnView.say(m.id, m.text, () => scene.curr);
     if (m.chat) scene.residentChat.open(m.text, m.chat);
   });
   on(MESSAGE.residents, (m: ResidentsMessage) => {

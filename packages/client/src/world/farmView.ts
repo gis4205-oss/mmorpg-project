@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import { CROP_INDEX, TILE_SIZE, cropStage, tileKey } from '@mmo/shared';
 import { floatText, pop, splash } from './effects.ts';
 import { audio } from '../audio/engine.ts';
+import { tallCropFrame } from './tallCrops.ts';
 
 /** 서버가 보내는 농장 칸 (MapRoom.ts의 FarmTile) */
 export interface FarmTileState {
@@ -23,6 +24,8 @@ export const FERTILIZED_TINT = 0xb8907a;
 // crops.png 프레임 번호 (4열): 0줄 = 흙·덩굴, 1줄부터 작물
 const FRAME = { dry: 0, wet: 1, withered: 2 } as const;
 const cropFrame = (crop: string, stage: number) => ((CROP_INDEX[crop] ?? 0) + 1) * 4 + stage;
+/** 땅에 붙은 그림(흙·작은 작물·스프링클러) 깊이: 사람보다 늘 아래 */
+const FLAT_DEPTH = 0.3;
 
 interface TileSprites {
   soil: Phaser.GameObjects.Image;
@@ -51,7 +54,7 @@ export class FarmView {
     if (!s) {
       s = {
         soil: this.scene.add.image(cx, cy, 'crops', FRAME.dry).setDepth(0.2),
-        plant: this.scene.add.image(cx, cy, 'crops', 0).setDepth(0.3),
+        plant: this.scene.add.image(cx, cy, 'crops', 0).setDepth(FLAT_DEPTH),
         look: '',
         watered: false,
       };
@@ -88,15 +91,36 @@ export class FarmView {
     if (t.fertilized) s.soil.setTint(FERTILIZED_TINT);
     else s.soil.clearTint();
     // 스프링클러: items.png 31번
-    if (t.sprinkler) s.plant.setTexture('itemsheet', 31).setVisible(true);
-    else if (s.plant.texture.key !== 'crops') s.plant.setTexture('crops', 0);
-    if (t.sprinkler) return;
-    if (t.withered) s.plant.setFrame(FRAME.withered).setVisible(true);
-    else if (t.crop)
+    if (t.sprinkler) {
+      this.flat(s.plant, cx, cy).setTexture('itemsheet', 31).setVisible(true);
+      return;
+    }
+    const stage = t.crop && !t.withered ? cropStage({ crop: t.crop, growth: t.growth }) : 0;
+    const tall = t.crop && !t.withered ? tallCropFrame(t.crop, stage) : null;
+    if (tall !== null) {
+      // 키 큰 작물: 칸 아래 끝에 서고, 사람처럼 발(칸) 위치로 앞뒤를 가림
+      // 깊이는 칸 가운데 - 0.5 → 같은 칸에 선 사람은 앞, 위 칸 사람은 뒤
       s.plant
-        .setFrame(cropFrame(t.crop, cropStage({ crop: t.crop, growth: t.growth })))
+        .setTexture('cropstall', tall)
+        .setOrigin(0.5, 1)
+        .setPosition(cx, cy + TILE_SIZE / 2)
+        .setDepth(cy - 0.5)
         .setVisible(true);
+      return;
+    }
+    this.flat(s.plant, cx, cy);
+    if (s.plant.texture.key !== 'crops') s.plant.setTexture('crops', 0);
+    if (t.withered) s.plant.setFrame(FRAME.withered).setVisible(true);
+    else if (t.crop) s.plant.setFrame(cropFrame(t.crop, stage)).setVisible(true);
     else s.plant.setVisible(false);
+  }
+
+  /** 땅에 붙은 그림으로 되돌림 (칸 가운데, 사람보다 아래) */
+  private flat(img: Phaser.GameObjects.Image, cx: number, cy: number) {
+    if (img.originY !== 0.5) img.setOrigin(0.5, 0.5);
+    if (img.y !== cy) img.setPosition(cx, cy);
+    if (img.depth !== FLAT_DEPTH) img.setDepth(FLAT_DEPTH);
+    return img;
   }
 
   remove(x: number, y: number) {

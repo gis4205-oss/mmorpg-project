@@ -18,6 +18,11 @@ export class PreloadScene extends Phaser.Scene {
     // 캐릭터 프레임 16×32 (art/character.ts CHAR_W × CHAR_H)
     this.load.spritesheet('player', 'assets/player.png', { frameWidth: 16, frameHeight: 32 });
     this.load.spritesheet('crops', 'assets/crops.png', { frameWidth: 16, frameHeight: 16 });
+    // 키 큰 작물 (옥수수·토마토의 자라는 중·다 자람, world/tallCrops.ts)
+    this.load.spritesheet('cropstall', 'assets/crops_tall.png', {
+      frameWidth: 16,
+      frameHeight: 32,
+    });
     this.load.spritesheet('ui', 'assets/ui.png', { frameWidth: 16, frameHeight: 16 });
     this.load.spritesheet('emotes', 'assets/emotes.png', { frameWidth: 16, frameHeight: 16 });
     this.load.image('props', 'assets/props.png');
