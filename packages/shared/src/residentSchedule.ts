@@ -4,7 +4,8 @@
 // 걸어가는 길은 플레이어가 걸을 수 있는 칸(walkableTiles) 위로
 import type { MapId } from './constants.ts';
 import type { Weather } from './weather.ts';
-import { mapInfo, tileBlocked } from './world/collision.ts';
+import { TILE_GID, groundAt, mapInfo, tileBlocked } from './world/collision.ts';
+import { spawnSpots } from './spawns.ts';
 
 export type ResidentPeriod = 'morning' | 'day' | 'evening' | 'night';
 
@@ -86,6 +87,88 @@ export function residentAnchor(
   const spot = s[period];
   if (period !== 'night' && !spot.map && (weather === 'rain' || weather === 'snow')) return s.wet;
   return spot;
+}
+
+/**
+ * 주민이 일과 자리에서 하는 일 (그림: 손에 든 것·앉기 — 판정 없음).
+ * basket 바구니 · rod 낚싯대 · book 책 · can 물뿌리개(가끔 물 줌) · lantern 등불 · sit 접이 의자에 앉기
+ */
+export const RESIDENT_ACTIVITIES = ['basket', 'rod', 'book', 'can', 'lantern', 'sit'] as const;
+export type ResidentActivity = (typeof RESIDENT_ACTIVITIES)[number];
+
+/** 주민마다 시간대별 하는 일 (없으면 빈손). wet = 비·눈 오는 아침·낮·저녁 (처마 밑) */
+const ACTIVITIES: Record<string, Partial<Record<ResidentPeriod | 'wet', ResidentActivity>>> = {
+  // 약초꾼: 아침엔 숲 가장자리에서 바구니 들고 채집, 낮엔 작업대에서 약초 책
+  solip: { morning: 'basket', day: 'book' },
+  // 어부: 아침·낮엔 연못가에서 낚시 (비 와도 그대로)
+  mulgyeol: { morning: 'rod', day: 'rod', wet: 'rod' },
+  // 빵집: 아침엔 잡화점 앞 화분에 물, 낮엔 장터에 빵 바구니
+  bori: { morning: 'can', day: 'basket' },
+  // 식당 주인: 아침엔 장터에서 장바구니, 저녁엔 광장에서 접이 의자에 앉아 쉬기
+  morak: { morning: 'basket', evening: 'sit' },
+  // 등대지기: 아침엔 물때 책, 저녁·밤엔 등대에서 등불
+  neoul: { morning: 'book', evening: 'lantern', night: 'lantern' },
+};
+
+/** 지금 이 주민이 하는 일 (일과 자리 residentAnchor와 같은 비·눈 규칙) */
+export function residentActivity(
+  residentId: string,
+  hour: number,
+  weather: Weather,
+): ResidentActivity | null {
+  const a = ACTIVITIES[residentId];
+  const s = RESIDENT_SCHEDULES[residentId];
+  if (!a || !s) return null;
+  const period = residentPeriod(hour);
+  const wet = period !== 'night' && !s[period].map && (weather === 'rain' || weather === 'snow');
+  return (wet ? a.wet : a[period]) ?? null;
+}
+
+/** 이 일을 할 때는 일과 자리에 가만히 (돌아다니지 않음): 낚시·앉기 */
+export const residentStays = (a: ResidentActivity | null): boolean => a === 'rod' || a === 'sit';
+
+export type Facing4 = 'up' | 'down' | 'left' | 'right';
+
+/** 가만히 하는 일(낚시·앉기)을 하는 칸과 보는 쪽 */
+export interface RestSpot extends TilePos {
+  face: Facing4;
+}
+
+const restCache = new Map<string, RestSpot | null>();
+
+/**
+ * 지금 일과 자리의 칸(서버 residentTarget과 같음: 등장 칸 중 가장 가까운 칸)과 보는 쪽 —
+ * 물이 3칸 안에 있으면 그쪽(낚시), 아니면 아래. 이 맵에 있을 시간이 아니면 null
+ */
+export function residentRestSpot(
+  residentId: string,
+  hour: number,
+  weather: Weather,
+  mapId: MapId,
+): RestSpot | null {
+  const anchor = residentAnchor(residentId, hour, weather);
+  if (!anchor || (anchor.map ?? 'town') !== mapId) return null;
+  const k = `${mapId}:${anchor.x},${anchor.y}`;
+  const had = restCache.get(k);
+  if (had !== undefined) return had;
+  const spot = nearestSpot(spawnSpots(mapId), anchor);
+  let out: RestSpot | null = null;
+  if (spot) {
+    // 3칸 안에서 가장 가까운 물 칸 쪽 (가로·세로 중 더 먼 축, 같으면 세로)
+    let face: Facing4 = 'down';
+    let best = Infinity;
+    for (let dy = -3; dy <= 3; dy++)
+      for (let dx = -3; dx <= 3; dx++) {
+        const d = dx * dx + dy * dy;
+        if (d === 0 || d >= best) continue;
+        if (groundAt(mapId, spot.x + dx, spot.y + dy) !== TILE_GID.WATER) continue;
+        best = d;
+        face = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
+      }
+    out = { x: spot.x, y: spot.y, face };
+  }
+  restCache.set(k, out);
+  return out;
 }
 
 /** 지금 이 주민이 있는 맵 (일과가 없으면 마을) */

@@ -265,7 +265,8 @@ describe('소셜: 채팅·친구·농장 방문·거래·선물', () => {
     t.visitAt(guestU, 'farm', ownerU.account.id, tileCenter(FIELD));
     const guest = await join(guestU, 'farm', ownerU.account.id);
     await send(guest, MESSAGE.useTool, { slot: 0, x: 20, y: 19 }, 300);
-    expect(owner.acts).toEqual([{ session: guest.room.sessionId }]);
+    // 든 아이템도 같이 (보는 사람 화면의 동작 모양)
+    expect(owner.acts).toEqual([{ session: guest.room.sessionId, pose: 'water' }]);
     expect(guest.acts).toEqual([]);
     // 너무 멀어서 거절된 요청은 알리지 않음
     await wait(TOOL_WAIT);

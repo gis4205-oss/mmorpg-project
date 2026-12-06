@@ -2,10 +2,13 @@
 import type Phaser from 'phaser';
 import { PIXEL_FONT } from '../ui/theme.ts';
 import {
+  actFrame,
+  actKey,
   ensureOutfit,
   idle,
   playGesture,
   playIdle,
+  sitFrame,
   walkKey,
   gestureFor,
   type Dir,
@@ -15,14 +18,21 @@ import {
   TILE_SIZE,
   critterById,
   encodeOutfit,
+  residentActivity,
   residentById,
+  residentRestSpot,
+  residentStays,
   type GiantDef,
   type MapId,
+  type ResidentActivity,
+  type Weather,
 } from '@mmo/shared';
 import { WORLD_FONT, WORLD_STROKE, worldTextSize, textResolution } from './worldText.ts';
 import { boxOf, type Box } from './declutter.ts';
 import { SHADOW_DEPTH, SHADOW_DY, addShadow } from './footFx.ts';
+import { UMBRELLA_NAME_LIFT, attachWear, hasUmbrella } from './weatherWear.ts';
 import { motion } from '../ui/motion.ts';
+import { placeResidentProps } from './residentProps.ts';
 
 /** 서버 상태 (MapRoom의 Spawn) */
 export interface SpawnState {
@@ -71,7 +81,12 @@ interface Shown {
   shadow?: Phaser.GameObjects.Image;
   sparkle?: Phaser.GameObjects.Image;
   bar?: Phaser.GameObjects.Graphics;
+  /** 주민이 다음에 물뿌리개로 물을 줄 시각 (scene.time.now, 하는 일 can) */
+  nextWater?: number;
 }
+
+/** 주민 일과에 쓰는 지금 시각·날씨 (WorldScene이 줌) */
+export type ResidentClock = () => { hour: number; weather: Weather | undefined };
 
 /** 말을 듣는 사람(나)의 발 위치 — 몸짓을 시작할 때 읽음 */
 type Listener = () => { x: number; y: number };
@@ -82,6 +97,11 @@ const GIANT_H = 48;
 /** 주민(16×32 그림, 발밑 기준)의 이름표·말풍선·안내 높이 */
 const RESIDENT_NAME_DY = 31;
 const RESIDENT_BUBBLE_DY = 41;
+/** 우산을 쓴 주민은 이름·말풍선을 덮개 위로 (world/weatherWear.ts) */
+const residentNameDy = (spr: Phaser.GameObjects.Sprite) =>
+  RESIDENT_NAME_DY + (hasUmbrella(spr) ? UMBRELLA_NAME_LIFT : 0);
+const residentBubbleDy = (spr: Phaser.GameObjects.Sprite) =>
+  RESIDENT_BUBBLE_DY + (hasUmbrella(spr) ? UMBRELLA_NAME_LIFT : 0);
 const RESIDENT_HINT_DY = 40;
 /** 그림 아래 끝(발밑)이 발 위치보다 아래인 만큼 (scenes/worldTypes FEET_DY와 같은 기준) */
 const FOOT_BELOW = 2.5;
@@ -94,9 +114,9 @@ export class SpawnView {
 
   constructor(
     private scene: Phaser.Scene,
-    map: MapId,
+    private mapId: MapId,
   ) {
-    this.giantDef = GIANTS[map];
+    this.giantDef = GIANTS[mapId];
     // 움직임 줄이기를 바꾸면 서 있는 주민에 바로 (걷는 주민은 다 걸은 뒤 playIdle이 따름)
     const off = motion.onChange(() => {
       for (const it of this.shown.values()) {
@@ -106,6 +126,88 @@ export class SpawnView {
       }
     });
     scene.events.once('shutdown', off);
+    // 서 있는 주민: 우산을 쓰고 벗을 때 이름·말풍선 높이를 맞춤 (걷는 주민은 walk의 onUpdate가)
+    const lift = () => {
+      const now = this.clock?.();
+      for (const it of this.shown.values()) {
+        if (!it.skin) continue;
+        // 일과 소품·앉기 (shared residentActivity — 그림만)
+        let act = now ? residentActivity(it.state.item, now.hour, now.weather ?? 'sunny') : null;
+        // 낚시·앉기는 일과 자리 그 칸에 도착했을 때만 (가는 길의 걸음 사이에는 서 있기)
+        let face: Dir | undefined;
+        if (now && residentStays(act)) {
+          const spot = residentRestSpot(
+            it.state.item,
+            now.hour,
+            now.weather ?? 'sunny',
+            this.mapId,
+          );
+          if (!spot || spot.x !== it.state.x || spot.y !== it.state.y) act = null;
+          else face = spot.face;
+        }
+        const sprite = it.img as Phaser.GameObjects.Sprite;
+        if (!it.walking) this.rest(it, act, face);
+        placeResidentProps(this.scene, sprite, act, !!it.walking, {
+          x: it.state.x * TILE_SIZE + TILE_SIZE / 2,
+          y: it.state.y * TILE_SIZE + TILE_SIZE,
+        });
+        if (it.walking) continue;
+        // 발 위치 기준 (깡충 뛰어도 이름은 그대로)
+        const spr = it.img as Phaser.GameObjects.Sprite;
+        const foot = it.state.y * TILE_SIZE + TILE_SIZE;
+        const ny = foot - residentNameDy(spr);
+        if (it.label && it.label.y !== ny) it.label.setY(ny);
+        const by = foot - residentBubbleDy(spr);
+        if (it.bubble && it.bubble.y !== by) it.bubble.setY(by);
+      }
+    };
+    scene.events.on('postupdate', lift);
+    scene.events.once('shutdown', () => scene.events.off('postupdate', lift));
+  }
+
+  /** 주민 일과 시각·날씨를 받을 곳 (없으면 소품·앉기 없이 서 있기만) */
+  private clock?: ResidentClock;
+  setClock(clock: ResidentClock) {
+    this.clock = clock;
+  }
+
+  /**
+   * 서 있는 주민의 모양 (매 프레임): 앉기는 의자에 앉은 그림, 낚시는 낚싯대를 드리운 그림,
+   * 물뿌리개는 몇 초마다 물 주기, 나머지는 숨쉬기. 몸짓·물 주기 중이면 끝날 때까지 그대로
+   */
+  private rest(it: Shown, act: ResidentActivity | null, face?: Dir) {
+    const spr = it.img as Phaser.GameObjects.Sprite;
+    const skin = it.skin;
+    if (!skin) return;
+    const playing = spr.anims.isPlaying ? (spr.anims.currentAnim?.key ?? '') : '';
+    if (/^(nod|cheer|act):/.test(playing) || it.hop) return;
+    const still = (f: { key: string; frame: number }) => {
+      if (spr.anims.isPlaying) spr.anims.stop();
+      // 프레임 이름은 숫자로 등록됨 (같은 칸이면 다시 정하지 않음)
+      if (spr.texture.key !== f.key || String(spr.frame.name) !== String(f.frame))
+        spr.setTexture(f.key, f.frame);
+    };
+    if (act === 'sit') {
+      // 의자에 앉으면 앞(아래)을 봄
+      it.dir = 'down';
+      return still(sitFrame(skin, 'down'));
+    }
+    // 낚시는 물 쪽을 봄 (말을 건 뒤에도 다시 물 쪽으로)
+    if (act === 'rod') {
+      it.dir = face ?? it.dir ?? 'down';
+      return still(actFrame(skin, it.dir, 'rod', 2));
+    }
+    const dir = it.dir ?? 'down';
+    if (act === 'can' && !motion.reduced) {
+      const t = this.scene.time.now;
+      it.nextWater ??= t + 1500;
+      if (t >= it.nextWater) {
+        it.nextWater = t + 3500 + Math.random() * 2500;
+        spr.anims.play(actKey(skin, dir, 'water'));
+        return;
+      }
+    }
+    playIdle(spr, skin, dir);
   }
 
   /** 주민 이름표·말풍선 자리 (사람 이름·말풍선이 이것을 피해서 올라감, world/declutter.ts) */
@@ -187,6 +289,7 @@ export class SpawnView {
         cy + TILE_SIZE / 2 + SHADOW_DEPTH,
       );
       playIdle(img, skin, 'down');
+      attachWear(this.scene, img);
       this.shown.set(id, { state: s, img, label, skin, shadow, dir: 'down' });
     } else if (s.kind === 'critter') {
       // 친해지기 동물: 서 있다가 움직일 때 깡충 (critters.png 줄 = frame, 열 1 = 깡충)
@@ -289,8 +392,8 @@ export class SpawnView {
         it.shadow
           ?.setPosition(Math.round(spr.x), Math.round(spr.y - FOOT_BELOW) + SHADOW_DY)
           .setDepth(spr.y + SHADOW_DEPTH);
-        it.label?.setPosition(spr.x, spr.y - RESIDENT_NAME_DY);
-        it.bubble?.setPosition(spr.x, spr.y - RESIDENT_BUBBLE_DY);
+        it.label?.setPosition(spr.x, spr.y - residentNameDy(spr));
+        it.bubble?.setPosition(spr.x, spr.y - residentBubbleDy(spr));
       },
       onComplete: () => {
         it.walking = false;
@@ -309,7 +412,7 @@ export class SpawnView {
     this.react(it, text, listener);
     it.bubble?.destroy();
     const t = this.scene.add
-      .text(it.img.x, it.img.y - RESIDENT_BUBBLE_DY, text, {
+      .text(it.img.x, it.img.y - residentBubbleDy(it.img as Phaser.GameObjects.Sprite), text, {
         fontFamily: WORLD_FONT,
         fontSize: worldTextSize('small'),
         color: '#2b2233',
@@ -489,7 +592,8 @@ export class SpawnView {
             (it.state.kind === 'giant'
               ? GIANT_H
               : it.state.kind === 'resident'
-                ? RESIDENT_HINT_DY
+                ? RESIDENT_HINT_DY +
+                  (hasUmbrella(it.img as Phaser.GameObjects.Sprite) ? UMBRELLA_NAME_LIFT : 0)
                 : 14),
           tileX: it.state.x,
           tileY: it.state.y,

@@ -11,7 +11,7 @@ import {
   type TopKind,
   type BottomKind,
 } from '@mmo/shared';
-import { CHAR_H, CHAR_W, drawOutfit, type PixelBuf } from '../src/art/character.ts';
+import { ACT_COLS, CHAR_H, CHAR_W, drawOutfit, type PixelBuf } from '../src/art/character.ts';
 
 /** (x0, y0) 칸에서 불투명 픽셀이 있는 줄 */
 const rows = (buf: PixelBuf, x0: number, y0: number) => {
@@ -41,12 +41,12 @@ const outfits: Outfit[] = HAIR_STYLES.flatMap((hair, i) =>
 );
 
 describe('캐릭터 그림 16×32', () => {
-  it('시트 크기: walk 4×4칸, act 2×4칸', () => {
+  it('시트 크기: walk 4×4칸, act (도구 모양 × 3단계)×4칸', () => {
     const { walk, act } = drawOutfit(outfitFromLook(0));
     expect([walk.w, walk.h, act.w, act.h]).toEqual([
       CHAR_W * 4,
       CHAR_H * 4,
-      CHAR_W * 2,
+      CHAR_W * ACT_COLS,
       CHAR_H * 4,
     ]);
   });
@@ -63,10 +63,10 @@ describe('캐릭터 그림 16×32', () => {
           // 키 큰 그림: 머리끝부터 발까지 27줄 넘게
           expect(ys.length).toBeGreaterThan(27);
         }
-        for (let c = 0; c < 2; c++) {
+        // 도구 동작: 발은 그대로 맨 아랫줄 (낚싯대 끝은 맨 윗줄까지 닿을 수 있음)
+        for (let c = 0; c < ACT_COLS; c++) {
           const ys = rows(act, c * CHAR_W, r * CHAR_H);
           expect(ys.at(-1)).toBe(CHAR_H - 1);
-          expect(ys[0]).toBeGreaterThan(0);
         }
       }
     }

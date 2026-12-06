@@ -103,6 +103,7 @@ export function handleFishCast(room: RoomCore, client: Client, msg: unknown) {
   );
   if (!fish) return notice(room, client, '여기서는 아무것도 물지 않아요.', 'error');
   player.energy -= CAST_ENERGY;
+  room.broadcastAct(client, player, rod.id);
   // 눈 오는 날 얼어붙은 연못·습지: 얼음낚시
   if (isFrozenWater(room.mapId, room.state.weather as Weather))
     notice(room, client, '얼음 구멍을 뚫고 낚싯줄을 내렸어요.', 'info');

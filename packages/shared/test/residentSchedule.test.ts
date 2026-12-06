@@ -6,6 +6,11 @@ import {
   distanceField,
   nearestSpot,
   residentAnchor,
+  residentRestSpot,
+  groundAt,
+  TILE_GID,
+  residentActivity,
+  residentStays,
   residentMap,
   RESIDENT_MAPS,
   residentPeriod,
@@ -87,5 +92,56 @@ describe('주민 하루 일과', () => {
     // 다음 칸이 모두 막혔으면 그대로
     const stuck = stepToward({ x: target.x + 2, y: target.y }, field, () => true);
     expect(stuck).toEqual({ x: target.x + 2, y: target.y });
+  });
+
+  it('주민이 하는 일: 시간대·비에 따라, 낚시·앉기만 가만히', () => {
+    expect(residentActivity('mulgyeol', 8, 'sunny')).toBe('rod');
+    expect(residentActivity('mulgyeol', 8, 'rain')).toBe('rod'); // 비 와도 낚시
+    expect(residentActivity('mulgyeol', 18, 'sunny')).toBeNull();
+    expect(residentActivity('solip', 8, 'sunny')).toBe('basket');
+    expect(residentActivity('solip', 8, 'rain')).toBeNull(); // 처마 밑에선 빈손
+    expect(residentActivity('morak', 18, 'sunny')).toBe('sit');
+    expect(residentActivity('neoul', 23, 'rain')).toBe('lantern'); // 밤엔 비 와도 등대
+    expect(residentActivity('bori', 7, 'sunny')).toBe('can');
+    expect(residentActivity('nobody', 8, 'sunny')).toBeNull();
+    expect(residentStays('rod')).toBe(true);
+    expect(residentStays('sit')).toBe(true);
+    expect(residentStays('basket')).toBe(false);
+    expect(residentStays(null)).toBe(false);
+    // 하는 일이 있는 주민은 모두 일과가 있음
+    for (const r of RESIDENTS)
+      for (let h = 0; h < 24; h++)
+        if (residentActivity(r.id, h, 'sunny')) expect(RESIDENT_SCHEDULES[r.id]).toBeDefined();
+  });
+});
+
+describe('일과 자리에서 보는 쪽', () => {
+  it('낚시 자리는 물 쪽을 보고, 서버 residentTarget과 같은 칸', () => {
+    for (const h of [8, 12]) {
+      const spot = residentRestSpot('mulgyeol', h, 'sunny', 'town')!;
+      expect(spot).toBeTruthy();
+      const anchor = residentAnchor('mulgyeol', h, 'sunny')!;
+      expect({ x: spot.x, y: spot.y }).toEqual(nearestSpot(spawnSpots('town'), anchor));
+      // 보는 쪽으로 3칸 안에 물이 있음
+      const dirs: Record<string, readonly [number, number]> = {
+        down: [0, 1],
+        up: [0, -1],
+        left: [-1, 0],
+        right: [1, 0],
+      };
+      const [fx, fy] = dirs[spot.face]!;
+      let water = false;
+      for (let dy = -3; dy <= 3; dy++)
+        for (let dx = -3; dx <= 3; dx++)
+          if (
+            dx * fx + dy * fy > 0 &&
+            groundAt('town', spot.x + dx, spot.y + dy) === TILE_GID.WATER
+          )
+            water = true;
+      expect(water).toBe(true);
+    }
+    // 이 맵에 있을 시간이 아니면 없음 (등대지기 저녁은 등대언덕)
+    expect(residentRestSpot('neoul', 19, 'sunny', 'town')).toBeNull();
+    expect(residentRestSpot('neoul', 19, 'sunny', 'hill')).toBeTruthy();
   });
 });

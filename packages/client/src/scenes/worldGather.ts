@@ -59,6 +59,7 @@ export function cast(scene: WorldScene) {
   if (!scene.toolReady()) return;
   scene.lastToolAt = now;
   scene.castTile = front;
+  scene.playAct(scene.sprite, scene.skin, scene.facing, 'rod');
   scene.room.send(MESSAGE.fishCast, { slot: scene.inv.selected, x: front.x, y: front.y });
 }
 
@@ -202,7 +203,7 @@ export function hitSpawn(scene: WorldScene, id: string, kind: string) {
   const now = performance.now();
   if (!scene.toolReady()) return;
   scene.lastToolAt = now;
-  if (kind !== 'resident') scene.playAct(scene.sprite, scene.skin, scene.facing);
+  if (kind !== 'resident') scene.playAct(scene.sprite, scene.skin, scene.facing, scene.heldPose());
   if (kind === 'giant') audio.play(GIANTS[scene.mapId]?.tool === 'axe' ? 'chop' : 'mine');
   else if (kind === 'dig') audio.play('till');
   scene.room.send(MESSAGE.spawnHit, { id, slot: scene.inv.selected } satisfies SpawnHitMessage);
@@ -213,7 +214,7 @@ export function gather(scene: WorldScene, point: GatherPoint) {
   const now = performance.now();
   if (!scene.toolReady()) return;
   scene.lastToolAt = now;
-  scene.playAct(scene.sprite, scene.skin, scene.facing);
+  scene.playAct(scene.sprite, scene.skin, scene.facing, scene.heldPose());
   scene.room.send(MESSAGE.gather, { pointId: point.id, slot: scene.inv.selected });
 }
 
@@ -266,7 +267,7 @@ export function useTool(scene: WorldScene, x: number, y: number) {
     return;
   }
   scene.lastToolAt = now;
-  scene.playAct(scene.sprite, scene.skin, scene.facing);
+  scene.playAct(scene.sprite, scene.skin, scene.facing, scene.heldPose());
   const msg: UseToolMessage = { slot: scene.inv.selected, x, y };
   scene.room.send(MESSAGE.useTool, msg);
 }

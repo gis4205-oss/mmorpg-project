@@ -51,6 +51,8 @@ import {
   iceMask,
   isFrozenWater,
   type Weather,
+  TOOL_POSES,
+  type ToolPose,
 } from '@mmo/shared';
 import { ensureOutfit, lookCode } from '../art/outfitSprites.ts';
 import { type MapConnection } from '../network.ts';
@@ -381,7 +383,9 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
   on(MESSAGE.gathered, (m: GatheredMessage) => scene.onGathered(m));
   on(MESSAGE.act, (m: ActMessage) => {
     const r = scene.remotes.get(m.session);
-    if (r && !r.moving) scene.playAct(r.sprite, r.skin, r.facing);
+    // 모르는 모양(서버가 더 새 버전)은 맨손
+    const pose = TOOL_POSES.includes(m.pose as ToolPose) ? (m.pose as ToolPose) : 'hand';
+    if (r && !r.moving) scene.playAct(r.sprite, r.skin, r.facing, pose);
   });
   on(MESSAGE.fishStart, (m: FishStartMessage) => scene.onFishStart(m));
   on(MESSAGE.fishEnd, (m: FishEndMessage) => {

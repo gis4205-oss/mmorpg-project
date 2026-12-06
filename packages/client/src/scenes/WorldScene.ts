@@ -68,6 +68,8 @@ import {
   isDish,
   josa,
   type ItemDef,
+  toolPose,
+  type ToolPose,
 } from '@mmo/shared';
 import { ensureOutfit, idle, lookCode, playIdle, walkKey } from '../art/outfitSprites.ts';
 import { joinMap, muteRoom, type MapConnection, type NetStatus } from '../network.ts';
@@ -92,6 +94,7 @@ import { UNPAINTED_MAPS, drawGroundPaint } from '../world/groundPaint.ts';
 import { WardrobePanel } from '../ui/wardrobe.ts';
 import { CollectionPanel } from '../ui/collection.ts';
 import { BakedLayer } from '../world/bakedLayer.ts';
+import { HousePaint } from '../world/housePaint.ts';
 import { firstStepsFor, type FirstSteps } from '../ui/firstSteps.ts';
 import type { StargazeUI } from '../ui/stargaze.ts';
 import type { StargazeView } from '../world/stargazeView.ts';
@@ -186,6 +189,14 @@ import {
 } from './worldOverlays.ts';
 import { FishingFx } from '../world/fishingFx.ts';
 import { addShadow, attachSteps, placeShadow } from '../world/footFx.ts';
+import {
+  UMBRELLA_NAME_LIFT,
+  attachWear,
+  hasUmbrella,
+  setWeatherWear,
+  wearFor,
+} from '../world/weatherWear.ts';
+import { attachToolFx } from '../world/toolFx.ts';
 import type { LighthouseView } from '../world/lighthouseView.ts';
 export type { MeStatus, WorldData, WorldStatus } from './worldTypes.ts';
 
@@ -266,6 +277,8 @@ export class WorldScene extends Phaser.Scene {
   houseLayers: Phaser.Tilemaps.TilemapLayer[] = [];
   /** 그림 한 장으로 구운 바닥·장식 레이어 (타일을 바꾸면 redraw) */
   bakedLayers: BakedLayer[] = [];
+  /** 집 안 빽빽한 도트 벽·바닥 (world/housePaint.ts, 집 안에서만) */
+  housePaint: HousePaint | null = null;
   /** 처음 온 사람 안내 (ui/firstSteps.ts, 게임에 하나) */
   firstSteps: FirstSteps | null = null;
   wardrobePanel!: WardrobePanel;
@@ -455,12 +468,19 @@ export class WorldScene extends Phaser.Scene {
     this.staticLights = mapLights(this.mapData, TILE_SIZE);
     // 반짝이는 희귀 채집물·큰 나무 (서버 상태로 그림)
     this.spawnView = new SpawnView(this, data.map);
+    // 주민 일과 소품·앉기는 게임 시각과 날씨로
+    this.spawnView.setClock(() => ({
+      hour: this.gameTime().hour,
+      weather: (this.room?.state as { weather?: Weather } | undefined)?.weather,
+    }));
     const decorLayer = map.createLayer('decor', tiles);
     if (decorLayer) {
       this.treeView.clearTiles(decorLayer);
       this.propView?.clearTiles(decorLayer);
     }
     this.mapLife = painted ? new MapLife(this, this.mapData, TILE_SIZE) : null;
+    // 장면을 다시 열면(맵 이동) 앞 장면의 집 그림은 이미 치워졌으므로 새로
+    this.housePaint = null;
     this.houseLayers =
       data.map === 'house' && groundLayer && decorLayer ? [groundLayer, decorLayer] : [];
     // 바닥·장식 타일은 그림 한 장으로 (매 프레임 타일마다 다시 그리지 않게 — world/bakedLayer.ts)
@@ -489,6 +509,9 @@ export class WorldScene extends Phaser.Scene {
       dust: () => this.mapId !== 'house',
       floor: () => (this.mapId === 'house' ? 'stepWood' : 'step'),
     });
+    // 도구가 닿을 때 부스러기 (world/toolFx.ts)
+    attachToolFx(this, this.sprite);
+    attachWear(this, this.sprite);
     this.label = this.nameLabel(this.session.character?.name ?? '', '#fff6c8')
       .setAlign('center')
       .setVisible(false);
@@ -756,6 +779,11 @@ export class WorldScene extends Phaser.Scene {
     const alpha = this.leaving ? 1 : this.acc / TICK_MS;
     const x = this.prev.x + (this.curr.x - this.prev.x) * alpha;
     const y = this.prev.y + (this.curr.y - this.prev.y) * alpha;
+    // 날씨 옷차림 (비 = 우산, 눈 = 목도리, 집·동굴 안은 없음) — 바뀔 때만 일함
+    setWeatherWear(
+      this,
+      wearFor((this.room?.state as { weather?: Weather } | undefined)?.weather, this.mapId),
+    );
     this.place(this.sprite, this.label, x, y);
     this.animate(this.sprite, this.skin, this.facing, this.moving);
     if (this.treeView || this.mapLife || this.propView || this.scatterView) {
@@ -1238,7 +1266,9 @@ export class WorldScene extends Phaser.Scene {
     sprite.setPosition(x, y - FEET_DY);
     if (sprite.depth !== y) sprite.setDepth(y);
     placeShadow(sprite, x, y);
-    label.setPosition(Math.round(x), Math.round(y - FEET_DY - NAME_DY));
+    // 우산을 쓰면 이름을 덮개 위로
+    const lift = hasUmbrella(sprite) ? UMBRELLA_NAME_LIFT : 0;
+    label.setPosition(Math.round(x), Math.round(y - FEET_DY - NAME_DY - lift));
     if (label.depth !== 100000 + y) label.setDepth(100000 + y);
   }
 
@@ -1250,14 +1280,26 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     // 도구 쓰는 동작이 끝날 때까지는 서 있는 그림으로 덮지 않음
+    // (프레임이 느리면 애니메이션 시간이 실제 시계보다 늦게 가므로 재생 중인지도 봄)
     if (performance.now() < ((sprite.getData('actUntil') as number | undefined) ?? 0)) return;
+    if (sprite.anims.isPlaying && sprite.anims.currentAnim?.key.startsWith('act:')) return;
     // 가만히 서 있기: 숨쉬기·눈 깜빡임 (art/outfitSprites.ts)
     playIdle(sprite, skin, facing);
   }
 
   /** 도구를 휘두르는 동작 (나: 보낼 때, 다른 사람: 서버의 act 알림) */
-  playAct(sprite: Phaser.GameObjects.Sprite, skin: string, facing: Facing) {
-    return playActImpl(this, sprite, skin, facing);
+  playAct(
+    sprite: Phaser.GameObjects.Sprite,
+    skin: string,
+    facing: Facing,
+    pose: ToolPose = 'hand',
+  ) {
+    return playActImpl(this, sprite, skin, facing, pose);
+  }
+
+  /** 내가 지금 든 아이템의 도구 동작 모양 */
+  heldPose(): ToolPose {
+    return toolPose(this.inv.selectedItem()?.itemId);
   }
 
   /** 내 섬의 황금 워프 그림 ("x,y,끝시각", 빈 문자열이면 없음) */
@@ -1287,9 +1329,14 @@ export class WorldScene extends Phaser.Scene {
 
   /** sessionId의 머리 위치 (나 또는 다른 플레이어) */
   headOf(session: string): { x: number; y: number } | null {
-    if (session === this.room?.sessionId) return { x: this.sprite.x, y: this.sprite.y - HEAD_DY };
+    // 우산을 쓰면 말풍선도 덮개 위로
+    const head = (s: Phaser.GameObjects.Sprite) => ({
+      x: s.x,
+      y: s.y - HEAD_DY - (hasUmbrella(s) ? UMBRELLA_NAME_LIFT : 0),
+    });
+    if (session === this.room?.sessionId) return head(this.sprite);
     const r = this.remotes.get(session);
-    return r ? { x: r.sprite.x, y: r.sprite.y - HEAD_DY } : null;
+    return r ? head(r.sprite) : null;
   }
 
   /** 근처 채팅 말풍선 (5초) */

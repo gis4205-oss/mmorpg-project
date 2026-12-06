@@ -19,6 +19,8 @@ import {
   wanderStep,
   WANDER_RADIUS,
   residentAnchor,
+  residentActivity,
+  residentStays,
   residentMap,
   RESIDENTS,
   RESIDENT_MAPS,
@@ -155,7 +157,16 @@ export function wanderCritters(room: RoomCore) {
     const target = s.kind === 'resident' ? residentTarget(room, s.item) : undefined;
     if (target) {
       home = target;
-      if (Math.abs(s.x - target.x) + Math.abs(s.y - target.y) > WANDER_RADIUS) {
+      // 낚시·앉기는 일과 자리 그 칸까지 가서 가만히 (그림: 낚싯대·접이 의자)
+      const time = room.worldClock.time();
+      const stays = residentStays(
+        residentActivity(s.item, time.hour, room.state.weather as Weather),
+      );
+      const far = Math.abs(s.x - target.x) + Math.abs(s.y - target.y);
+      // 그 칸에 다른 것(땅 파기 자리 등)이 있으면 가로막지 않게 평소처럼 근처만
+      const settle = stays && !taken.has(`${target.x},${target.y}`);
+      if (settle && far === 0) continue;
+      if (far > (settle ? 0 : WANDER_RADIUS)) {
         // 걸어갈 때는 벽만 피함 (다른 주민·반짝이는 자리가 길목에 있어도 지나감, 멈춰 버리지 않게)
         const next = stepToward({ x: s.x, y: s.y }, fieldTo(room, target), () => false);
         s.x = next.x;
@@ -235,7 +246,9 @@ export function handleSpawnHit(room: RoomCore, client: Client, msg: unknown) {
   if (Math.max(Math.abs(px - spawn.x), Math.abs(py - spawn.y)) > reach)
     return notice(room, client, '너무 멀어요. 가까이 가세요.', 'error');
   sim.lastToolAt = now;
-  room.broadcastAct(client, player);
+  // 주민과 말하기는 도구 동작이 아님 (본인 화면도 동작 없음)
+  if (spawn.kind !== 'resident')
+    room.broadcastAct(client, player, sim.eco.inventory[m.slot]?.itemId);
   if (spawn.kind === 'rare') pickRare(room, sim, m.id, spawn);
   else if (spawn.kind === 'dig') dig(room, sim, player, m.slot, m.id);
   else if (spawn.kind === 'critter') feedCritter(room, sim, m.slot, m.id, spawn);

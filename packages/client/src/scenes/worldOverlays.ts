@@ -19,6 +19,7 @@ import { motion } from '../ui/motion.ts';
 import { WORLD_FONT, worldTextSize, textResolution } from '../world/worldText.ts';
 import { BUBBLE_MS, EMOTE_MS } from './worldTypes.ts';
 import { boxOf, liftOverlaps, type Box } from '../world/declutter.ts';
+import { HousePaint } from '../world/housePaint.ts';
 import type { WorldScene } from './WorldScene.ts';
 
 /** 내 섬의 황금 워프 그림 ("x,y,끝시각", 빈 문자열이면 없음) */
@@ -154,6 +155,14 @@ export function paintHouse(scene: WorldScene) {
   });
   // 구운 그림도 다시
   for (const b of scene.bakedLayers) b.redraw();
+  // 빽빽한 도트 벽·바닥 그림 (world/housePaint.ts — 타일 위를 덮음)
+  if (scene.mapId === 'house') {
+    scene.housePaint ??= new HousePaint(scene);
+    scene.housePaint.paint(
+      st?.wall || DEFAULT_HOUSE_STYLE.wall,
+      st?.floor || DEFAULT_HOUSE_STYLE.floor,
+    );
+  }
 }
 
 export function houseTarget(scene: WorldScene): boolean {

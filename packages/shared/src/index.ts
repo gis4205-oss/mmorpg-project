@@ -9,6 +9,7 @@ export * from './weather.ts';
 export * from './sky.ts';
 export * from './farm.ts';
 export * from './items.ts';
+export * from './toolPose.ts';
 export * from './social.ts';
 export * from './townProjects.ts';
 export * from './skills.ts';
