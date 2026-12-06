@@ -63,6 +63,7 @@ import { FEET_DY, HEAD_DY, NAME_DY } from './worldTypes.ts';
 import { openIslandMove } from '../ui/islandMove.ts';
 import type { WorldScene } from './WorldScene.ts';
 import { FishingFx } from '../world/fishingFx.ts';
+import { addShadow } from '../world/footFx.ts';
 import { LighthouseView } from '../world/lighthouseView.ts';
 
 /** 인벤토리·상점 창(HTML)과 잡화점 주인·출하함 */
@@ -263,6 +264,7 @@ export function createUi(scene: WorldScene) {
   if (shop) {
     const c = tileCenter(shop);
     scene.add.sprite(c.x, c.y - FEET_DY, 'player', idleFrame(3, 'down')).setDepth(c.y);
+    addShadow(scene, c.x, c.y);
     scene
       .nameLabel('잡화점 주인', '#ffe38a')
       .setPosition(c.x, c.y - FEET_DY - NAME_DY)
@@ -274,6 +276,7 @@ export function createUi(scene: WorldScene) {
   if (keeper) {
     const c = tileCenter(keeper);
     scene.add.sprite(c.x, c.y - FEET_DY, 'player', idleFrame(2, 'down')).setDepth(c.y);
+    addShadow(scene, c.x, c.y);
     scene
       .nameLabel('게시판지기', '#ffe38a')
       .setPosition(c.x, c.y - FEET_DY - NAME_DY)
@@ -334,6 +337,7 @@ export function createUi(scene: WorldScene) {
         .sprite(c.x, c.y - FEET_DY, 'player', idleFrame(1, 'down'))
         .setDepth(c.y)
         .setVisible(false),
+      addShadow(scene, c.x, c.y).setVisible(false),
       scene
         .nameLabel('떠돌이 상인', '#ffd0a0')
         .setPosition(c.x, c.y - FEET_DY - NAME_DY)

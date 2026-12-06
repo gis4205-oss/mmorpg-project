@@ -185,6 +185,7 @@ import {
   houseAction as houseActionImpl,
 } from './worldOverlays.ts';
 import { FishingFx } from '../world/fishingFx.ts';
+import { addShadow, attachSteps, placeShadow } from '../world/footFx.ts';
 import type { LighthouseView } from '../world/lighthouseView.ts';
 export type { MeStatus, WorldData, WorldStatus } from './worldTypes.ts';
 
@@ -481,6 +482,13 @@ export class WorldScene extends Phaser.Scene {
     const stand = idle(this.skin, this.facing);
     this.sprite = this.add.sprite(start.x, start.y - FEET_DY, stand.key, stand.frame);
     this.sprite.setVisible(false);
+    // 발밑 그림자·걸음 흙먼지·내 발소리 (world/footFx.ts)
+    addShadow(this, start.x, start.y, this.sprite);
+    attachSteps(this, this.sprite, {
+      sound: true,
+      dust: () => this.mapId !== 'house',
+      floor: () => (this.mapId === 'house' ? 'stepWood' : 'step'),
+    });
     this.label = this.nameLabel(this.session.character?.name ?? '', '#fff6c8')
       .setAlign('center')
       .setVisible(false);
@@ -1229,6 +1237,7 @@ export class WorldScene extends Phaser.Scene {
     // setDepth는 값이 같아도 화면 전체를 다시 정렬하게 함 → 바뀔 때만 (매 프레임 부름)
     sprite.setPosition(x, y - FEET_DY);
     if (sprite.depth !== y) sprite.setDepth(y);
+    placeShadow(sprite, x, y);
     label.setPosition(Math.round(x), Math.round(y - FEET_DY - NAME_DY));
     if (label.depth !== 100000 + y) label.setDepth(100000 + y);
   }
