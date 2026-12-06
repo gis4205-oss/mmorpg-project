@@ -8,12 +8,14 @@ import {
   walkSpeedFor,
   type Facing,
   type Vec,
+  type ToolPose,
 } from '@mmo/shared';
 import { ACT_MS, actKey, ensureOutfit, idle, lookCode } from '../art/outfitSprites.ts';
 import { FEET_DY, type PlayerState, SNAP_DISTANCE, asFacing, nameText } from './worldTypes.ts';
 import type { WorldScene } from './WorldScene.ts';
 import { people } from '../ui/people.ts';
 import { addShadow, attachSteps, feetOnScreen } from '../world/footFx.ts';
+import { attachToolFx } from '../world/toolFx.ts';
 
 export function showSelf(scene: WorldScene) {
   scene.sprite.setVisible(true);
@@ -67,6 +69,7 @@ export function addRemote(scene: WorldScene, id: string, p: PlayerState) {
     dust: () => scene.mapId !== 'house' && feetOnScreen(scene.cameras.main.worldView, sprite),
     floor: () => 'step',
   });
+  attachToolFx(scene, sprite, () => feetOnScreen(scene.cameras.main.worldView, sprite));
   sprite.setInteractive({ cursor: 'pointer' }).setData({ session: id, name: p.name });
   const label = scene.nameLabel(nameText(p), '#ffffff').setAlign('center');
   scene.remotes.set(id, {
@@ -143,7 +146,8 @@ export function playAct(
   sprite: Phaser.GameObjects.Sprite,
   skin: string,
   facing: Facing,
+  pose: ToolPose = 'hand',
 ) {
   sprite.setData('actUntil', performance.now() + ACT_MS);
-  sprite.anims.play(actKey(skin, facing));
+  sprite.anims.play(actKey(skin, facing, pose));
 }

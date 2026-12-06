@@ -6,11 +6,13 @@ import {
   CLOTH_COLORS,
   HAIR_COLORS,
   SKINS,
+  TOOL_POSES,
   type BottomKind,
   type HairStyle,
   type HatKind,
   type Outfit,
   type Tone,
+  type ToolPose,
   type TopKind,
 } from '@mmo/shared';
 
@@ -23,13 +25,15 @@ const WHITE = '#fbf6ea';
 const SHOE = '#3b2a20';
 const SHOE_LIGHT = '#5a4234';
 const LEAF = '#5aa648';
-const TOOL = { handle: '#86603f', head: '#9aa3ad', headDark: '#6b7480' };
+const TOOL = { handle: '#86603f' };
 
 /** RGBA 픽셀 그림 (브라우저·Node 둘 다) */
 export class PixelBuf {
   readonly w: number;
   readonly h: number;
   readonly data: Uint8ClampedArray;
+  /** 칸 밖이라 버려진 점 수 (도구 그림이 잘리는지 테스트) */
+  clipped = 0;
 
   constructor(w: number, h: number) {
     this.w = w;
@@ -38,7 +42,10 @@ export class PixelBuf {
   }
 
   set(x: number, y: number, color: string) {
-    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h) {
+      this.clipped++;
+      return;
+    }
     const n = parseInt(color.slice(1), 16);
     const i = (y * this.w + x) * 4;
     if (color.length === 9) {
@@ -570,113 +577,254 @@ function drawSide(p: P, L: Look, s: number, armX: number | null = 7 + s, armY = 
 }
 
 type XY = readonly (readonly [number, number])[];
-function tool(p: P, handle: XY, head: XY) {
-  for (const [x, y] of handle) p.set(x, y, TOOL.handle);
-  head.forEach(([x, y], i) => p.set(x, y, i === head.length - 1 ? TOOL.headDark : TOOL.head));
+
+// ── 도구 쓰는 동작 (도구마다 모양, 3단계: 들어 올림 · 휘두름 · 닿음) ──
+
+/** 직선 (브레즌햄) */
+function line(
+  p: P,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  color: string | ((i: number) => string),
+) {
+  const dx = Math.abs(x1 - x0);
+  const dy = -Math.abs(y1 - y0);
+  const sx = x0 < x1 ? 1 : -1;
+  const sy = y0 < y1 ? 1 : -1;
+  let err = dx + dy;
+  let x = x0;
+  let y = y0;
+  for (let i = 0; ; i++) {
+    p.set(x, y, typeof color === 'string' ? color : color(i));
+    if (x === x1 && y === y1) break;
+    const e2 = 2 * err;
+    if (e2 >= dy) {
+      err += dy;
+      x += sx;
+    }
+    if (e2 <= dx) {
+      err += dx;
+      y += sy;
+    }
+  }
 }
 
-/** 머리 오른쪽 위로 들어 올린 도구 */
-const RAISED: [XY, XY] = [
-  [
-    [13, 5],
-    [13, 6],
-    [13, 7],
-    [13, 8],
-    [13, 9],
-  ],
-  [
-    [12, 4],
-    [13, 4],
-    [14, 4],
-  ],
-];
-
-/** 오른팔을 들어 올림 (정면·뒷면) */
-function raisedArm(p: P, L: Look) {
-  p.rect(12, 11, 1, 5, L.top.dark);
-  p.set(12, 10, L.skin);
+/** 한 단계: 손 위치, 자루 방향(도, 0 = 오른쪽, 90 = 아래), 자루 길이, behind = 몸보다 먼저(뒤에) */
+interface Grip {
+  hand: readonly [number, number];
+  deg: number;
+  len: number;
+  behind?: boolean;
 }
+type View = 'front' | 'side' | 'back';
+const grip = (x: number, y: number, deg: number, len: number, behind = false): Grip => ({
+  hand: [x, y],
+  deg,
+  len,
+  behind,
+});
 
-/** 도구 쓰는 동작: phase 0 = 들어 올림, 1 = 내려침 */
-const ACT = {
-  down(p: P, L: Look, phase: number) {
-    if (phase === 0) {
-      drawFrontBack(p, L, 0, false, [16, null]);
-      raisedArm(p, L);
-      tool(p, ...RAISED);
-    } else {
-      drawFrontBack(p, L, 0, false, [16, 17]);
-      tool(
-        p,
-        [
-          [11, 23],
-          [10, 24],
-          [10, 25],
-        ],
-        [
-          [8, 26],
-          [9, 26],
-          [10, 26],
-        ],
-      );
-    }
-  },
-  left(p: P, L: Look, phase: number) {
-    drawSide(p, L, 0, null);
-    if (phase === 0) {
-      p.rect(9, 11, 2, 5, L.top.dark);
-      p.set(10, 10, L.skin);
-      tool(
-        p,
-        [
-          [11, 9],
-          [11, 8],
-          [11, 7],
-          [11, 6],
-        ],
-        [
-          [10, 5],
-          [11, 5],
-          [12, 5],
-        ],
-      );
-    } else {
-      p.rect(4, 18, 4, 2, L.top.dark);
-      p.rect(3, 18, 1, 2, L.skin);
-      tool(
-        p,
-        [
-          [2, 20],
-          [2, 21],
-          [2, 22],
-          [2, 23],
-        ],
-        [
-          [1, 24],
-          [2, 24],
-          [3, 24],
-        ],
-      );
-    }
-  },
-  up(p: P, L: Look, phase: number) {
-    if (phase === 0) {
-      tool(p, ...RAISED); // 머리 뒤로 올라감 (먼저 그려서 가려지게)
-      drawFrontBack(p, L, 0, true, [16, null]);
-      raisedArm(p, L);
-    } else {
-      drawFrontBack(p, L, 0, true, [16, 15]);
-      tool(
-        p,
-        [
-          [12, 14],
-          [12, 13],
-        ],
-        [[12, 12]],
-      );
-    }
-  },
+/** 휘두르는 도구(괭이·도끼·곡괭이): 머리 위로 → 앞으로 → 땅에 닿음. 옆모습은 왼쪽을 봄 */
+const SWING: Record<View, readonly Grip[]> = {
+  side: [grip(10, 10, -80, 7), grip(7, 12, -140, 6), grip(5, 19, 110, 7)],
+  front: [grip(12, 9, -95, 7), grip(11, 13, -60, 4), grip(10, 21, 100, 6)],
+  back: [grip(12, 9, -95, 7, true), grip(12, 11, -100, 5, true), grip(11, 14, -90, 3, true)],
 };
+/** 낫: 낮게 옆으로 쓸어 넘김 */
+const SWEEP: Record<View, readonly Grip[]> = {
+  side: [grip(9, 18, 30, 3), grip(6, 19, 90, 3), grip(5, 19, 150, 2)],
+  front: [grip(10, 17, 20, 2), grip(11, 20, 90, 3), grip(6, 20, 160, 3)],
+  back: [grip(10, 17, 20, 2, true), grip(11, 19, 90, 3, true), grip(6, 19, 160, 3, true)],
+};
+/** 낚싯대: 어깨 뒤로 → 위로 → 앞으로 던짐 */
+const CAST: Record<View, readonly Grip[]> = {
+  side: [grip(8, 14, -60, 11), grip(7, 12, -100, 11), grip(4, 14, -125, 7)],
+  front: [grip(12, 13, -80, 10, true), grip(12, 12, -95, 11), grip(11, 16, -110, 6)],
+  back: [grip(12, 13, -75, 11, true), grip(12, 11, -90, 11, true), grip(12, 10, -95, 10)],
+};
+/** 맨손(던지기·놓기·건네기): 손을 뒤로 → 위로 → 앞으로 */
+const REACH: Record<View, readonly (readonly [number, number])[]> = {
+  side: [
+    [10, 11],
+    [7, 9],
+    [2, 17],
+  ],
+  front: [
+    [13, 10],
+    [13, 12],
+    [10, 19],
+  ],
+  back: [
+    [13, 10],
+    [12, 9],
+    [12, 12],
+  ],
+};
+/** 물뿌리개를 든 손 */
+const CAN_HAND: Record<View, readonly [number, number]> = {
+  side: [6, 18],
+  front: [13, 23],
+  back: [13, 17],
+};
+
+const STEEL = { base: '#a8b0ba', dark: '#6b7480', light: '#d8dee6' };
+const ROD = { grip: '#5a3a24', cane: '#c8a868', tip: '#efe2b8' };
+const CAN = { base: '#5fb08a', light: '#8fd4ac', dark: '#3a7a5e' };
+const WATER_DROP = '#9fdcff';
+
+/** 어깨 (팔이 시작하는 칸): 정면·뒷면은 오른팔(12칸), 옆모습은 앞팔 */
+const SHOULDER: Record<View, readonly [number, number]> = {
+  front: [12, 16],
+  side: [7, 16],
+  back: [12, 16],
+};
+
+/** 어깨에서 손까지 팔 (티셔츠는 소매 두 칸 뒤 맨살), 손은 맨살 */
+function armTo(p: P, L: Look, view: View, hx: number, hy: number) {
+  const [sx, sy] = SHOULDER[view];
+  const short = L.top.kind === 'tee';
+  line(p, sx, sy, hx, hy, (i) => (short && i >= 2 ? L.skin : L.top.dark));
+  p.set(hx, hy, L.skin);
+}
+
+/** 자루 끝(머리 자리)과 방향 */
+function shaft(gr: Grip) {
+  const r = (gr.deg * Math.PI) / 180;
+  const d = { x: Math.cos(r), y: Math.sin(r) };
+  const [hx, hy] = gr.hand;
+  const ex = Math.round(hx + d.x * gr.len);
+  const ey = Math.round(hy + d.y * gr.len);
+  // n: 자루에 수직 (날이 향하는 쪽)
+  return { d, n: { x: d.y, y: -d.x }, ex, ey };
+}
+
+/** 도구 머리 (끝 (ex, ey)에서 t = 자루 방향, k = 날 쪽 칸 수) */
+function toolHead(p: P, pose: ToolPose, gr: Grip) {
+  const { d, n, ex, ey } = shaft(gr);
+  const put = (t: number, k: number, c: string) =>
+    p.set(Math.round(ex + d.x * t + n.x * k), Math.round(ey + d.y * t + n.y * k), c);
+  switch (pose) {
+    case 'hoe':
+      for (const k of [1, 2]) put(0, k, STEEL.base);
+      put(0, 3, STEEL.dark);
+      put(-1, 3, STEEL.dark);
+      put(0, 1, STEEL.light);
+      break;
+    case 'axe':
+      for (const t of [-2, -1, 0]) {
+        put(t, 1, STEEL.base);
+        put(t, 2, t === -1 ? STEEL.light : STEEL.base);
+        put(t, 3, STEEL.dark);
+      }
+      break;
+    case 'pick':
+      for (const k of [-2, -1, 1, 2]) put(0, k, STEEL.base);
+      put(-1, 3, STEEL.dark);
+      put(-1, -3, STEEL.dark);
+      put(0, 1, STEEL.light);
+      break;
+    case 'sickle':
+      put(1, 0, STEEL.base);
+      put(2, 1, STEEL.light);
+      put(2, 2, STEEL.base);
+      put(1, 3, STEEL.base);
+      put(0, 3, STEEL.dark);
+      break;
+    case 'rod':
+      p.set(ex, ey, ROD.tip);
+      break;
+  }
+}
+
+/** 자루 (낚싯대는 손잡이 두 칸 뒤 대나무 색) */
+function toolHandle(p: P, pose: ToolPose, gr: Grip) {
+  const { ex, ey } = shaft(gr);
+  const [hx, hy] = gr.hand;
+  if (pose === 'rod') line(p, hx, hy, ex, ey, (i) => (i < 2 ? ROD.grip : ROD.cane));
+  else line(p, hx, hy, ex, ey, TOOL.handle);
+}
+
+/** 물뿌리개 (손 (hx, hy) 왼쪽에 몸통, 왼쪽에 주둥이). tilt 0·1·2 → 주둥이가 내려가고 2에서 물방울 */
+function wateringCan(p: P, hx: number, hy: number, tilt: number) {
+  const x0 = hx - 4;
+  const y0 = hy - 1;
+  p.rect(x0, y0, 4, 3, CAN.base);
+  p.rect(x0, y0, 4, 1, CAN.light);
+  p.rect(x0 + 3, y0, 1, 3, CAN.dark);
+  p.rect(x0 + 1, y0 - 1, 2, 1, CAN.dark); // 손잡이
+  // 주둥이: 기울수록 아래로
+  const sy = y0 + tilt;
+  p.set(x0 - 1, sy, CAN.dark);
+  p.set(x0 - 2, sy - (tilt === 0 ? 1 : 0), CAN.base);
+  if (tilt === 2) {
+    p.set(x0 - 2, sy + 2, WATER_DROP);
+    p.set(x0 - 1, sy + 4, WATER_DROP);
+    p.set(x0 - 2, sy + 6, WATER_DROP);
+  }
+}
+
+/** 한 칸: 방향(view)·도구 모양(pose)·단계(0 들어 올림 · 1 휘두름 · 2 닿음) */
+function drawAct(p: P, L: Look, view: View, pose: ToolPose, phase: number) {
+  const body = () => {
+    if (view === 'side') drawSide(p, L, 0, null);
+    else drawFrontBack(p, L, 0, view === 'back', [16, null]);
+  };
+  if (pose === 'hand') {
+    body();
+    const [hx, hy] = REACH[view][phase]!;
+    armTo(p, L, view, hx, hy);
+    return;
+  }
+  if (pose === 'water') {
+    body();
+    const [hx, hy0] = CAN_HAND[view];
+    if (view === 'back') {
+      // 뒷모습: 몸 옆으로 살짝 보이는 물뿌리개 (주둥이는 앞쪽이라 안 보임)
+      p.rect(hx, hy0, 2, 3, CAN.base);
+      p.set(hx + 1, hy0, CAN.light);
+      armTo(p, L, view, hx, hy0);
+      return;
+    }
+    const hy = hy0 - (phase === 0 ? 0 : 1);
+    wateringCan(p, hx, hy, phase);
+    armTo(p, L, view, hx, hy);
+    return;
+  }
+  const grips = pose === 'sickle' ? SWEEP : pose === 'rod' ? CAST : SWING;
+  const gr = grips[view][phase]!;
+  const tool = () => {
+    toolHandle(p, pose, gr);
+    toolHead(p, pose, gr);
+  };
+  if (gr.behind) tool();
+  body();
+  if (!gr.behind) tool();
+  armTo(p, L, view, gr.hand[0], gr.hand[1]);
+}
+
+/** 도구 동작 한 칸 (테스트: 잘리는 점이 없는지) */
+export function actFrame(o: Outfit, view: View, pose: ToolPose, phase: number): PixelBuf {
+  const p = new PixelBuf(CHAR_W, CHAR_H);
+  drawAct(p, resolveLook(o), view, pose, phase);
+  return p;
+}
+
+/**
+ * 휘두르는 도구가 닿는 자리 (마지막 단계 도구 머리, 프레임 안 좌표 — 옆모습은 왼쪽을 봄).
+ * 휘두르지 않는 모양(물뿌리개·낚싯대·맨손)은 null
+ */
+export function actContact(view: View, pose: ToolPose): readonly [number, number] | null {
+  if (pose !== 'hoe' && pose !== 'axe' && pose !== 'pick' && pose !== 'sickle') return null;
+  const { ex, ey } = shaft((pose === 'sickle' ? SWEEP : SWING)[view][2]!);
+  return [ex, ey];
+}
+
+export type { View as ActView };
+
+/** 도구 동작 한 단계의 길이 (ms): 들어 올림 · 휘두름 · 닿음 */
+export const ACT_PHASE_MS = [80, 70, 110] as const;
 
 // ── 가만히 있을 때·주민 몸짓 ──
 
@@ -749,10 +897,13 @@ function cheer(p: P, L: Look, row: number) {
 /** 추가 그림 열: 숨쉬기 · 눈 깜빡임 · 끄덕임 · 기뻐하기 */
 export const EXTRA = { breathe: 0, blink: 1, nod: 2, cheer: 3 } as const;
 
+/** act 시트 열 수: 도구 모양마다 3단계 */
+export const ACT_COLS = TOOL_POSES.length * 3;
+
 /**
  * 옷 한 벌의 그림 (프레임 CHAR_W × CHAR_H).
  * walk: 64×128, 4줄(아래·왼쪽·오른쪽·위) × 열(서기·걸음1·서기·걸음2)
- * act: 32×128, 4줄(같은 방향 순서) × 열(들어 올림·내려침)
+ * act: 336×128, 4줄(같은 방향 순서) × 열(TOOL_POSES 순서마다 3단계: 들어 올림·휘두름·닿음)
  * extra: 64×128, 4줄(같은 방향 순서) × 열(EXTRA: 숨쉬기·깜빡임·끄덕임·기뻐하기)
  */
 export function drawOutfit(o: Outfit): { walk: PixelBuf; act: PixelBuf; extra: PixelBuf } {
@@ -760,7 +911,7 @@ export function drawOutfit(o: Outfit): { walk: PixelBuf; act: PixelBuf; extra: P
   const W = CHAR_W;
   const H = CHAR_H;
   const walk = new PixelBuf(W * 4, H * 4);
-  const act = new PixelBuf(W * 2, H * 4);
+  const act = new PixelBuf(W * ACT_COLS, H * 4);
   const steps = [0, 1, 0, -1];
   for (let col = 0; col < 4; col++) {
     const s = steps[col]!;
@@ -777,18 +928,16 @@ export function drawOutfit(o: Outfit): { walk: PixelBuf; act: PixelBuf; extra: P
       walk.blit(p, col * W, f.row * H + (s === 0 ? 0 : -1), !!f.flip);
     }
   }
-  const dirs = [
-    { row: 0, draw: ACT.down },
-    { row: 1, draw: ACT.left },
-    { row: 2, draw: ACT.left, flip: true },
-    { row: 3, draw: ACT.up },
-  ];
-  for (const d of dirs)
-    for (const phase of [0, 1]) {
-      const p = new PixelBuf(W, H);
-      d.draw(p, L, phase);
-      act.blit(p, phase * W, d.row * H, !!d.flip);
-    }
+  const views: readonly View[] = ['front', 'side', 'side', 'back'];
+  views.forEach((view, row) =>
+    TOOL_POSES.forEach((pose, pi) => {
+      for (let phase = 0; phase < 3; phase++) {
+        const p = new PixelBuf(W, H);
+        drawAct(p, L, view, pose, phase);
+        act.blit(p, (pi * 3 + phase) * W, row * H, row === 2);
+      }
+    }),
+  );
   const extra = new PixelBuf(W * 4, H * 4);
   const shut: Look = { ...L, shut: true };
   for (let row = 0; row < 4; row++) {
@@ -809,7 +958,7 @@ export function drawOutfit(o: Outfit): { walk: PixelBuf; act: PixelBuf; extra: P
   }
   for (let r = 0; r < 4; r++) {
     for (let c = 0; c < 4; c++) walk.outline(c * W, r * H, W, H, INK);
-    for (let c = 0; c < 2; c++) act.outline(c * W, r * H, W, H, INK);
+    for (let c = 0; c < ACT_COLS; c++) act.outline(c * W, r * H, W, H, INK);
     for (let c = 0; c < 4; c++) extra.outline(c * W, r * H, W, H, INK);
   }
   return { walk, act, extra };

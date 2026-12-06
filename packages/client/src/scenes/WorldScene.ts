@@ -68,6 +68,8 @@ import {
   isDish,
   josa,
   type ItemDef,
+  toolPose,
+  type ToolPose,
 } from '@mmo/shared';
 import { ensureOutfit, idle, lookCode, playIdle, walkKey } from '../art/outfitSprites.ts';
 import { joinMap, muteRoom, type MapConnection, type NetStatus } from '../network.ts';
@@ -186,6 +188,7 @@ import {
 } from './worldOverlays.ts';
 import { FishingFx } from '../world/fishingFx.ts';
 import { addShadow, attachSteps, placeShadow } from '../world/footFx.ts';
+import { attachToolFx } from '../world/toolFx.ts';
 import type { LighthouseView } from '../world/lighthouseView.ts';
 export type { MeStatus, WorldData, WorldStatus } from './worldTypes.ts';
 
@@ -489,6 +492,8 @@ export class WorldScene extends Phaser.Scene {
       dust: () => this.mapId !== 'house',
       floor: () => (this.mapId === 'house' ? 'stepWood' : 'step'),
     });
+    // 도구가 닿을 때 부스러기 (world/toolFx.ts)
+    attachToolFx(this, this.sprite);
     this.label = this.nameLabel(this.session.character?.name ?? '', '#fff6c8')
       .setAlign('center')
       .setVisible(false);
@@ -1250,14 +1255,26 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     // 도구 쓰는 동작이 끝날 때까지는 서 있는 그림으로 덮지 않음
+    // (프레임이 느리면 애니메이션 시간이 실제 시계보다 늦게 가므로 재생 중인지도 봄)
     if (performance.now() < ((sprite.getData('actUntil') as number | undefined) ?? 0)) return;
+    if (sprite.anims.isPlaying && sprite.anims.currentAnim?.key.startsWith('act:')) return;
     // 가만히 서 있기: 숨쉬기·눈 깜빡임 (art/outfitSprites.ts)
     playIdle(sprite, skin, facing);
   }
 
   /** 도구를 휘두르는 동작 (나: 보낼 때, 다른 사람: 서버의 act 알림) */
-  playAct(sprite: Phaser.GameObjects.Sprite, skin: string, facing: Facing) {
-    return playActImpl(this, sprite, skin, facing);
+  playAct(
+    sprite: Phaser.GameObjects.Sprite,
+    skin: string,
+    facing: Facing,
+    pose: ToolPose = 'hand',
+  ) {
+    return playActImpl(this, sprite, skin, facing, pose);
+  }
+
+  /** 내가 지금 든 아이템의 도구 동작 모양 */
+  heldPose(): ToolPose {
+    return toolPose(this.inv.selectedItem()?.itemId);
   }
 
   /** 내 섬의 황금 워프 그림 ("x,y,끝시각", 빈 문자열이면 없음) */

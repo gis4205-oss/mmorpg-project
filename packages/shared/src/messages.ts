@@ -3,6 +3,7 @@ import type { Slot } from './items.ts';
 import type { GameTime } from './gameClock.ts';
 import type { ChatChannel, EmoteId, TradeOffer } from './social.ts';
 import type { SkillXp } from './skills.ts';
+import type { ToolPose } from './toolPose.ts';
 import type { BagState } from './bag.ts';
 import type { FeedbackKind } from './feedback.ts';
 import type { GuestbookEntry, GuestVisit } from './houseVisit.ts';
@@ -437,6 +438,8 @@ export interface EmoteMessage {
 
 export interface ActMessage {
   session: string;
+  /** 동작 모양 (shared toolPose — 든 아이템 id는 보내지 않음), 없으면 맨손 */
+  pose?: ToolPose;
 }
 
 export interface SpawnHitMessage {

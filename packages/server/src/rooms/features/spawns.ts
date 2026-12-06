@@ -235,7 +235,9 @@ export function handleSpawnHit(room: RoomCore, client: Client, msg: unknown) {
   if (Math.max(Math.abs(px - spawn.x), Math.abs(py - spawn.y)) > reach)
     return notice(room, client, '너무 멀어요. 가까이 가세요.', 'error');
   sim.lastToolAt = now;
-  room.broadcastAct(client, player);
+  // 주민과 말하기는 도구 동작이 아님 (본인 화면도 동작 없음)
+  if (spawn.kind !== 'resident')
+    room.broadcastAct(client, player, sim.eco.inventory[m.slot]?.itemId);
   if (spawn.kind === 'rare') pickRare(room, sim, m.id, spawn);
   else if (spawn.kind === 'dig') dig(room, sim, player, m.slot, m.id);
   else if (spawn.kind === 'critter') feedCritter(room, sim, m.slot, m.id, spawn);
