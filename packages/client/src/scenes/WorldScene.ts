@@ -98,6 +98,7 @@ import { BakedLayer } from '../world/bakedLayer.ts';
 import { HousePaint } from '../world/housePaint.ts';
 import { NightWindows, windowSpots } from '../world/nightWindows.ts';
 import { CaveView } from '../world/caveView.ts';
+import { ShoreLife } from '../world/shoreLife.ts';
 import { firstStepsFor, type FirstSteps } from '../ui/firstSteps.ts';
 import type { StargazeUI } from '../ui/stargaze.ts';
 import type { StargazeView } from '../world/stargazeView.ts';
@@ -288,6 +289,8 @@ export class WorldScene extends Phaser.Scene {
   nightWindows: NightWindows | null = null;
   /** 동굴 빽빽한 도트: 바닥·바위 벽 그림, 수정·버섯·물방울 */
   caveView: CaveView | null = null;
+  /** 물가 빽빽한 도트: 물거품·잔물결, 조개·게, 연잎·부들, 잠자리 (바깥 맵만) */
+  shoreLife: ShoreLife | null = null;
   /** 처음 온 사람 안내 (ui/firstSteps.ts, 게임에 하나) */
   firstSteps: FirstSteps | null = null;
   wardrobePanel!: WardrobePanel;
@@ -501,6 +504,7 @@ export class WorldScene extends Phaser.Scene {
       this.caveView?.clearTiles(decorLayer);
     }
     this.mapLife = painted ? new MapLife(this, this.mapData, TILE_SIZE) : null;
+    this.shoreLife = painted ? new ShoreLife(this, this.mapData, TILE_SIZE) : null;
     // 장면을 다시 열면(맵 이동) 앞 장면의 집 그림은 이미 치워졌으므로 새로
     this.housePaint = null;
     this.houseLayers =
@@ -823,7 +827,7 @@ export class WorldScene extends Phaser.Scene {
       const t = this.gameTime();
       this.nightWindows.update(lightLevel(t.hour, t.minute));
     }
-    if (this.treeView || this.mapLife || this.propView || this.scatterView) {
+    if (this.treeView || this.mapLife || this.propView || this.scatterView || this.shoreLife) {
       const weather = (this.room?.state as { weather?: Weather } | undefined)?.weather;
       const t = this.gameTime();
       const view = this.cameras.main.worldView;
@@ -833,12 +837,14 @@ export class WorldScene extends Phaser.Scene {
       this.propView?.update(view);
       this.scatterView?.setSeason(t.season);
       this.scatterView?.update(view);
-      this.mapLife?.update(this.time.now, view, {
+      const life = {
         season: t.season,
         hour: t.hour,
         weather,
         frozen: weather === 'snow' && FREEZING_MAPS.includes(this.mapId),
-      });
+      };
+      this.mapLife?.update(this.time.now, view, life);
+      this.shoreLife?.update(this.time.now, view, life);
     }
 
     this.renderRemotes(performance.now() - INTERP_DELAY_MS);
