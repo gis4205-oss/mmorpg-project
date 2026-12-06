@@ -3,7 +3,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
   MESSAGE,
+  ATTIC_LANDING,
+  HOUSE_MAIN_ROWS,
+  STAIRS_LANDING,
+  TILE_SIZE,
   addItem,
+  encodeInput,
   countItem,
   emptyInventory,
   tileCenter,
@@ -288,6 +293,86 @@ describe('집 넓히기', () => {
       const e = await t.store.loadEconomy(c.id);
       expect(e.house).toMatchObject({ level: 2, raised: today + 1 });
     });
+    await home.room.leave();
+  });
+
+  it('다락(3단계): 계단 꼭대기를 밟으면 다락으로, 다락 바닥 문을 밟으면 계단 아래로 (서버 판정)', async () => {
+    // 작은 방 계단 바로 아래(31~32열 5줄)에서 시작
+    const u = await t.makeUser(`grow${++n}`, {
+      map: 'house',
+      x: 32 * TILE_SIZE,
+      y: 5 * TILE_SIZE + 8,
+    });
+    await setup(u, 0, 0);
+    const c = charOf(u);
+    const eco = await t.store.loadEconomy(c.id);
+    eco.house = { owned: [], wall: 'wall_cream', floor: 'floor_wood', level: 3, raised: 1 };
+    await t.store.saveEconomy(c.id, eco, []);
+    const home = await join(u, 'house');
+    const st = home.room.state as unknown as {
+      houseLevel: number;
+      players: Map<string, { x: number; y: number }>;
+    };
+    await vi.waitFor(() => expect(st.houseLevel).toBe(3));
+    const me = () => st.players.get(home.room.sessionId)!;
+    expect(me().y).toBeLessThan(HOUSE_MAIN_ROWS * TILE_SIZE);
+    let seq = 0;
+    const walk = async (dir: 'up' | 'down', ticks: number) => {
+      const input = encodeInput({
+        up: dir === 'up',
+        down: dir === 'down',
+        left: false,
+        right: false,
+      });
+      for (let i = 0; i < ticks; i++) home.room.send(MESSAGE.move, { seq: ++seq, input });
+      await new Promise((res) => setTimeout(res, 900));
+    };
+    // 위로 8틱(4px씩): 3줄(계단 꼭대기)에 닿으면 다락 바닥 문 위로 옮기고, 남은 걸음은 다락 안에서 위로
+    await walk('up', 8);
+    await vi.waitFor(() => expect(me().y).toBeGreaterThanOrEqual(HOUSE_MAIN_ROWS * TILE_SIZE));
+    expect(me().x).toBe(ATTIC_LANDING.x);
+    expect(me().y).toBeLessThanOrEqual(ATTIC_LANDING.y);
+    // 아래로 걸어 다락 바닥 문(21줄)을 밟으면 계단 아래(작은 방)로
+    await walk('down', 14);
+    await vi.waitFor(() => expect(me().y).toBeLessThan(HOUSE_MAIN_ROWS * TILE_SIZE));
+    expect(me().x).toBe(STAIRS_LANDING.x);
+    expect(me().y).toBeGreaterThanOrEqual(STAIRS_LANDING.y);
+    await home.room.leave();
+  });
+
+  it('다락 공사 중(아직 2단계)에도 계단 자리·계단으로 가는 길엔 가구를 못 놓음', async () => {
+    const u = await t.makeUser(`grow${++n}`, {
+      map: 'house',
+      x: 29 * TILE_SIZE + 8,
+      y: 6 * TILE_SIZE + 8,
+    });
+    await setup(u, 0, 0);
+    const c = charOf(u);
+    const eco = await t.store.loadEconomy(c.id);
+    eco.inventory = addItem(emptyInventory(), 'chair', 3).inventory;
+    eco.house = {
+      owned: [],
+      wall: 'wall_cream',
+      floor: 'floor_wood',
+      level: 2,
+      raised: 1,
+      build: { level: 3, readyDay: clock.today() + 1 },
+    };
+    await t.store.saveEconomy(c.id, eco, []);
+    const home = await join(u, 'house');
+    const st = home.room.state as unknown as { houseLevel: number; decor: Map<string, unknown> };
+    await vi.waitFor(() => expect(st.houseLevel).toBe(2));
+    const place = async (x: number, y: number) => {
+      home.room.send(MESSAGE.useTool, { slot: 0, x, y });
+      await new Promise((res) => setTimeout(res, 450));
+    };
+    // 계단 아래 닿는 자리(31열 6줄)
+    await place(31, 6);
+    expect(st.decor.has('31,6')).toBe(false);
+    expect(last(home)).toContain('길목');
+    // 계단 밖이라 놓을 수 있는 칸
+    await place(29, 8);
+    expect(st.decor.has('29,8')).toBe(true);
     await home.room.leave();
   });
 });

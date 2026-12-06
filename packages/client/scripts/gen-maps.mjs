@@ -1017,17 +1017,22 @@ function farm() {
   return m;
 }
 
-// ── 집 안 house (34 × 12): 가구를 놓고 꾸미는 곳 ─────────
-// 가장 넓은 단계로 만들고, 단계마다 왼쪽부터 잘라 씀 (shared houseLevel.ts houseMapFor — 처음 집은 18칸,
-// 넓은 거실은 26칸, 작은 방은 34칸). 처음 방(0~17칸)의 좌표·문·방명록은 그대로 → 이미 놓인 가구는 제자리.
+// ── 집 안 house (34 × 23): 가구를 놓고 꾸미는 곳 ─────────
+// 가장 넓은 단계로 만들고, 단계마다 왼쪽 위부터 잘라 씀 (shared houseLevel.ts houseMapFor — 처음 집은 18칸,
+// 넓은 거실은 26칸, 작은 방은 34칸, 다락은 아래 11줄까지). 처음 방(0~17칸)의 좌표·문·방명록은 그대로 → 이미 놓인 가구는 제자리.
 // 작은 방: 25열이 칸막이 벽(넓은 거실 때는 오른쪽 끝 테두리였던 줄)이고 6~7줄에 문틀(지나가는 칸)
+// 다락: 12~22줄 (집 안 아래쪽 따로 떨어진 구역). 작은 방 31~32열 계단 꼭대기(3줄)를 밟으면 다락으로, 다락 바닥 문(21줄)을
+// 밟으면 작은 방으로 (houseLevel.ts houseStairWarp — 같은 맵 안에서 옮김, 카메라는 구역마다 houseAreaAt)
 function house() {
   const W = 34;
+  /** 거실·작은 방 줄 수 (그 아래는 다락) */
+  const MAIN_H = 12;
+  const H = 23;
   /** 칸막이 열·문틀 줄 */
   const WALL_X = 25;
   const DOOR_Y = [6, 7];
-  const m = new MapBuilder(W, 12);
-  m.fillGround(0, 0, W, 12, T.FLOOR);
+  const m = new MapBuilder(W, H);
+  m.fillGround(0, 0, W, H, T.FLOOR);
   // 위: 천장 1줄 + 벽 2줄 (창문: 처음 방 둘 + 넓은 거실 하나), 옆·아래: 테두리
   for (let x = 0; x < W; x++) {
     m.d(x, 0, T.IN_TOP);
@@ -1035,7 +1040,7 @@ function house() {
     m.d(x, 2, T.IN_WALL);
     m.d(x, 11, T.IN_TOP);
   }
-  for (let y = 0; y < 12; y++) {
+  for (let y = 0; y < MAIN_H; y++) {
     m.d(0, y, T.IN_TOP);
     m.d(W - 1, y, T.IN_TOP);
     // 작은 방 칸막이 (문틀만 비움)
@@ -1050,6 +1055,18 @@ function house() {
   m.point('guestbook', 11, 10);
   m.spawn(9, 9);
   m.portal('to_farm', 9, 11, 1, 1, 'farm', 9, 8);
+
+  // 다락 (12~22줄): 바깥은 모두 천장, 안쪽 9~24열 — 13줄 천장 아래 경사 벽 2줄(13~14), 바닥 15~21줄
+  const AX = 9;
+  const AW = 16;
+  for (let y = MAIN_H; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const inside = x >= AX && x < AX + AW && y >= 13 && y <= 21;
+      if (!inside) m.d(x, y, T.IN_TOP);
+      else if (y <= 14) m.d(x, y, T.IN_WALL);
+    }
+  // 계단(작은 방 31~32열)·다락 바닥 문(16~17열 21줄) 자리는 houseLevel.ts ATTIC_*가 정함 (맵 점으로 두면 다락 전에도
+  // 가구를 못 놓게 되어서 점은 두지 않음 — 다락 단계에서만 비워 둠)
   return m;
 }
 

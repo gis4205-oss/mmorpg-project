@@ -83,6 +83,7 @@ import {
   stepSlide,
   iceMask,
   thawRescue,
+  houseStairWarp,
   withIce,
   tileCenter,
   tileKey,
@@ -1156,6 +1157,13 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           player.y = r.y;
           player.vx = r.vx;
           player.vy = r.vy;
+          // 집 안 다락 계단·바닥 문을 밟으면 같은 맵 안 다른 구역으로 (houseLevel.ts — 클라이언트 예측도 같은 함수)
+          const warp =
+            mapId === 'house' ? houseStairWarp(this.state.houseLevel, player, this.grid) : null;
+          if (warp) {
+            player.x = warp.x;
+            player.y = warp.y;
+          }
           if (r.facing) player.facing = r.facing;
           player.moving = r.moving;
           player.seq = msg.seq;

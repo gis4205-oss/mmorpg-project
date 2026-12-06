@@ -76,7 +76,7 @@ export class HousePaint {
     const wallKey = `house-wall:${w}:${map.width}`;
     if (!this.scene.textures.exists(wallKey))
       put(this.scene, wallKey, drawWallBand(w, map.width, layout.cols, layout.windows));
-    const floorKey = `house-floor:${f}:${map.width}`;
+    const floorKey = `house-floor:${f}:${map.width}x${map.height}`;
     if (!this.scene.textures.exists(floorKey))
       put(
         this.scene,
