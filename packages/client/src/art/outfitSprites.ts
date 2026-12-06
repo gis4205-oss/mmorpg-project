@@ -1,7 +1,14 @@
 // 입은 옷대로 캐릭터 스프라이트 시트·애니메이션을 만들어 둠 (옷 조합마다 한 번, 캐시)
 // 텍스처 'outfit:<코드>': walk 16칸(4줄 × 4열) + act 84칸(4줄 × 도구 모양 7 × 3단계) + extra 16칸(4줄 × 4열), 칸은 16×32 — art/character.ts의 drawOutfit
 import type Phaser from 'phaser';
-import { TOOL_POSES, decodeOutfit, encodeOutfit, outfitFromLook, type ToolPose } from '@mmo/shared';
+import {
+  TOOL_POSES,
+  decodeOutfit,
+  encodeOutfit,
+  outfitFromLook,
+  type Outfit,
+  type ToolPose,
+} from '@mmo/shared';
 import {
   ACT_COLS,
   ACT_PHASE_MS,
@@ -10,6 +17,7 @@ import {
   EXTRA,
   drawOutfit,
   type PixelBuf,
+  type Wear,
 } from './character.ts';
 import { motion } from '../ui/motion.ts';
 
@@ -59,22 +67,67 @@ export const IDLE_STEPS: readonly (readonly ['stand' | 'breathe' | 'blink', numb
   ['blink', 120],
 ];
 
-/** 이 옷 조합의 텍스처·애니메이션을 준비하고 코드를 돌려줌 (깨진 코드면 외형 0) */
-export function ensureOutfit(scene: Phaser.Scene, code: string): string {
-  const outfit = decodeOutfit(code);
-  const safe = outfit ? code : lookCode(0);
-  const key = texKey(safe);
-  if (scene.textures.exists(key)) return safe;
-  const { walk, act, extra } = drawOutfit(outfit ?? outfitFromLook(0));
-  // 한 캔버스에 walk(64×128) · act(32×128) · extra(64×128)를 차례로
-  const tex = scene.textures.createCanvas(key, walk.w + act.w + extra.w, walk.h);
-  if (!tex) return safe;
+/**
+ * 지금 덧입는 것 (눈 오는 날 바깥이면 목도리). 한 화면에 한 맵만 보이므로 모든 옷에 같이 —
+ * 바뀌면 지금 쓰는 옷 텍스처만 그때그때 다시 그림 (syncOutfitWear, 프레임·애니메이션 키는 그대로)
+ */
+let wearing: Wear = {};
+/** 만든 옷 텍스처 키 → 옷과 그때 그린 목도리 상태 */
+const made = new Map<string, { outfit: Outfit; scarf: boolean }>();
+
+/** 옷 한 벌을 캔버스에: walk · act · extra를 차례로 */
+function paint(tex: Phaser.Textures.CanvasTexture, outfit: Outfit, key: string) {
+  made.set(key, { outfit, scarf: !!wearing.scarf });
+  const { walk, act, extra } = drawOutfit(outfit, wearing);
   const put = (buf: PixelBuf, x: number) =>
     tex.context.putImageData(new ImageData(new Uint8ClampedArray(buf.data), buf.w, buf.h), x, 0);
   put(walk, 0);
   put(act, walk.w);
   put(extra, walk.w + act.w);
   tex.refresh();
+}
+
+/** 덧입는 것을 바꿈 (그리기는 syncOutfitWear가 쓰는 옷만) */
+export function setOutfitWear(wear: Wear) {
+  wearing = { ...wear };
+}
+
+/** 이 옷 텍스처(키 'outfit:<코드>')를 지금 덧입는 것에 맞춤 — 같으면 아무것도 안 함. 다시 그렸으면 true */
+export function syncOutfitWear(scene: Phaser.Scene, key: string): boolean {
+  const m = made.get(key);
+  if (!m || m.scarf === !!wearing.scarf) return false;
+  // 텍스처를 누가 지웠으면 잊음 (캔버스 텍스처만 다시 그릴 수 있음)
+  const tex = scene.textures.exists(key)
+    ? (scene.textures.get(key) as Phaser.Textures.CanvasTexture)
+    : null;
+  if (!tex || !('context' in tex)) {
+    made.delete(key);
+    return false;
+  }
+  paint(tex, m.outfit, key);
+  return true;
+}
+
+/** 이 옷 조합의 텍스처·애니메이션을 준비하고 코드를 돌려줌 (깨진 코드면 외형 0) */
+export function ensureOutfit(scene: Phaser.Scene, code: string): string {
+  const outfit = decodeOutfit(code);
+  const safe = outfit ? code : lookCode(0);
+  const key = texKey(safe);
+  if (scene.textures.exists(key)) {
+    syncOutfitWear(scene, key);
+    return safe;
+  }
+  const dress = outfit ?? outfitFromLook(0);
+  // 한 캔버스에 walk(64×128) · act(336×128) · extra(64×128)를 차례로
+  const tex = scene.textures.createCanvas(
+    key,
+    CHAR_W * (4 + ACT_COLS + 4),
+    CHAR_H * DIRECTIONS.length,
+  );
+  if (!tex) return safe;
+  paint(tex, dress, key);
+  const walk = { w: CHAR_W * 4 };
+  const act = { w: CHAR_W * ACT_COLS };
   const W = CHAR_W;
   const H = CHAR_H;
   for (let i = 0; i < 16; i++) tex.add(i, 0, (i % 4) * W, Math.floor(i / 4) * H, W, H);

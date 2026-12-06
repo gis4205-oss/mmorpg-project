@@ -22,6 +22,7 @@ import {
 import { WORLD_FONT, WORLD_STROKE, worldTextSize, textResolution } from './worldText.ts';
 import { boxOf, type Box } from './declutter.ts';
 import { SHADOW_DEPTH, SHADOW_DY, addShadow } from './footFx.ts';
+import { UMBRELLA_NAME_LIFT, attachWear, hasUmbrella } from './weatherWear.ts';
 import { motion } from '../ui/motion.ts';
 
 /** 서버 상태 (MapRoom의 Spawn) */
@@ -82,6 +83,11 @@ const GIANT_H = 48;
 /** 주민(16×32 그림, 발밑 기준)의 이름표·말풍선·안내 높이 */
 const RESIDENT_NAME_DY = 31;
 const RESIDENT_BUBBLE_DY = 41;
+/** 우산을 쓴 주민은 이름·말풍선을 덮개 위로 (world/weatherWear.ts) */
+const residentNameDy = (spr: Phaser.GameObjects.Sprite) =>
+  RESIDENT_NAME_DY + (hasUmbrella(spr) ? UMBRELLA_NAME_LIFT : 0);
+const residentBubbleDy = (spr: Phaser.GameObjects.Sprite) =>
+  RESIDENT_BUBBLE_DY + (hasUmbrella(spr) ? UMBRELLA_NAME_LIFT : 0);
 const RESIDENT_HINT_DY = 40;
 /** 그림 아래 끝(발밑)이 발 위치보다 아래인 만큼 (scenes/worldTypes FEET_DY와 같은 기준) */
 const FOOT_BELOW = 2.5;
@@ -106,6 +112,21 @@ export class SpawnView {
       }
     });
     scene.events.once('shutdown', off);
+    // 서 있는 주민: 우산을 쓰고 벗을 때 이름·말풍선 높이를 맞춤 (걷는 주민은 walk의 onUpdate가)
+    const lift = () => {
+      for (const it of this.shown.values()) {
+        if (!it.skin || it.walking) continue;
+        // 발 위치 기준 (깡충 뛰어도 이름은 그대로)
+        const spr = it.img as Phaser.GameObjects.Sprite;
+        const foot = it.state.y * TILE_SIZE + TILE_SIZE;
+        const ny = foot - residentNameDy(spr);
+        if (it.label && it.label.y !== ny) it.label.setY(ny);
+        const by = foot - residentBubbleDy(spr);
+        if (it.bubble && it.bubble.y !== by) it.bubble.setY(by);
+      }
+    };
+    scene.events.on('postupdate', lift);
+    scene.events.once('shutdown', () => scene.events.off('postupdate', lift));
   }
 
   /** 주민 이름표·말풍선 자리 (사람 이름·말풍선이 이것을 피해서 올라감, world/declutter.ts) */
@@ -187,6 +208,7 @@ export class SpawnView {
         cy + TILE_SIZE / 2 + SHADOW_DEPTH,
       );
       playIdle(img, skin, 'down');
+      attachWear(this.scene, img);
       this.shown.set(id, { state: s, img, label, skin, shadow, dir: 'down' });
     } else if (s.kind === 'critter') {
       // 친해지기 동물: 서 있다가 움직일 때 깡충 (critters.png 줄 = frame, 열 1 = 깡충)
@@ -289,8 +311,8 @@ export class SpawnView {
         it.shadow
           ?.setPosition(Math.round(spr.x), Math.round(spr.y - FOOT_BELOW) + SHADOW_DY)
           .setDepth(spr.y + SHADOW_DEPTH);
-        it.label?.setPosition(spr.x, spr.y - RESIDENT_NAME_DY);
-        it.bubble?.setPosition(spr.x, spr.y - RESIDENT_BUBBLE_DY);
+        it.label?.setPosition(spr.x, spr.y - residentNameDy(spr));
+        it.bubble?.setPosition(spr.x, spr.y - residentBubbleDy(spr));
       },
       onComplete: () => {
         it.walking = false;
@@ -309,7 +331,7 @@ export class SpawnView {
     this.react(it, text, listener);
     it.bubble?.destroy();
     const t = this.scene.add
-      .text(it.img.x, it.img.y - RESIDENT_BUBBLE_DY, text, {
+      .text(it.img.x, it.img.y - residentBubbleDy(it.img as Phaser.GameObjects.Sprite), text, {
         fontFamily: WORLD_FONT,
         fontSize: worldTextSize('small'),
         color: '#2b2233',
@@ -489,7 +511,8 @@ export class SpawnView {
             (it.state.kind === 'giant'
               ? GIANT_H
               : it.state.kind === 'resident'
-                ? RESIDENT_HINT_DY
+                ? RESIDENT_HINT_DY +
+                  (hasUmbrella(it.img as Phaser.GameObjects.Sprite) ? UMBRELLA_NAME_LIFT : 0)
                 : 14),
           tileX: it.state.x,
           tileY: it.state.y,

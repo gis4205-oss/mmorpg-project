@@ -131,6 +131,20 @@ interface Look {
   hat: (Tone & { kind: Exclude<HatKind, 'none'> }) | null;
   /** 눈 감음 (깜빡임·끄덕임·기뻐하기) */
   shut?: boolean;
+  /** 목도리 색 (눈 오는 날 바깥 — 그림만) */
+  scarf?: Tone;
+}
+
+/** 날씨에 따라 덧입는 것 (그림만, 서버 바뀜 없음) */
+export interface Wear {
+  scarf?: boolean;
+}
+
+/** 목도리·우산 색: 윗옷과 다른 따뜻한 색 (옷마다 정해짐) */
+const ACCENTS = ['red', 'straw', 'white', 'green'] as const;
+export function accentTone(o: Outfit): Tone {
+  const key = ACCENTS.find((k) => k !== o.topColor) ?? 'red';
+  return CLOTH_COLORS[key];
 }
 
 export function resolveLook(o: Outfit): Look {
@@ -235,6 +249,37 @@ function legsSide(p: P, L: Look, s: number) {
 
 /** 윗옷 (15~22줄): 빛은 왼쪽 위 → 왼쪽 줄 밝게, 오른쪽 줄·밑단 어둡게 */
 function torso(p: P, L: Look, x0: number, w: number, view: 'front' | 'back' | 'side') {
+  torsoCloth(p, L, x0, w, view);
+  if (L.scarf) scarf(p, L.scarf, view);
+}
+
+/**
+ * 목도리 (눈 오는 날): 목둘레 TOP_Y 줄을 한 칸씩 넓게 감고 아랫줄은 그늘,
+ * 정면은 오른쪽 가슴으로, 옆모습은 등 뒤로 끝이 늘어짐 (끝 술은 진한 색)
+ */
+function scarf(p: P, t: Tone, view: 'front' | 'back' | 'side') {
+  if (view === 'side') {
+    p.rect(4, TOP_Y, 7, 1, t.base);
+    p.set(4, TOP_Y, t.light);
+    p.rect(5, TOP_Y + 1, 6, 1, t.dark);
+    p.rect(10, TOP_Y + 1, 1, 3, t.base); // 등 뒤로 늘어진 끝
+    p.set(11, TOP_Y + 2, t.base);
+    p.set(10, TOP_Y + 4, t.dark);
+    p.set(11, TOP_Y + 3, t.dark);
+    return;
+  }
+  p.rect(4, TOP_Y, 8, 1, t.base);
+  p.set(view === 'front' ? 5 : 10, TOP_Y, t.light);
+  p.rect(5, TOP_Y + 1, 6, 1, t.dark);
+  if (view === 'front') {
+    p.rect(9, TOP_Y + 1, 2, 3, t.base); // 가슴으로 늘어진 끝
+    p.set(9, TOP_Y + 1, t.light);
+    p.set(9, TOP_Y + 4, t.dark);
+    p.set(10, TOP_Y + 4, t.dark);
+  }
+}
+
+function torsoCloth(p: P, L: Look, x0: number, w: number, view: 'front' | 'back' | 'side') {
   const { top, bottom } = L;
   const h = HEM_Y - TOP_Y;
   p.rect(x0 + 1, TOP_Y, w - 2, 1, top.base); // 둥근 어깨
@@ -906,8 +951,11 @@ export const ACT_COLS = TOOL_POSES.length * 3;
  * act: 336×128, 4줄(같은 방향 순서) × 열(TOOL_POSES 순서마다 3단계: 들어 올림·휘두름·닿음)
  * extra: 64×128, 4줄(같은 방향 순서) × 열(EXTRA: 숨쉬기·깜빡임·끄덕임·기뻐하기)
  */
-export function drawOutfit(o: Outfit): { walk: PixelBuf; act: PixelBuf; extra: PixelBuf } {
-  const L = resolveLook(o);
+export function drawOutfit(
+  o: Outfit,
+  wear: Wear = {},
+): { walk: PixelBuf; act: PixelBuf; extra: PixelBuf } {
+  const L: Look = { ...resolveLook(o), scarf: wear.scarf ? accentTone(o) : undefined };
   const W = CHAR_W;
   const H = CHAR_H;
   const walk = new PixelBuf(W * 4, H * 4);
@@ -962,4 +1010,48 @@ export function drawOutfit(o: Outfit): { walk: PixelBuf; act: PixelBuf; extra: P
     for (let c = 0; c < 4; c++) extra.outline(c * W, r * H, W, H, INK);
   }
   return { walk, act, extra };
+}
+
+// ── 우산 (비 오는 날 바깥 — 그림만) ──
+
+/** 우산 그림 크기: 사람 그림(16칸)보다 넓어 따로 그려 사람 뒤에 겹침 (world/weatherWear.ts) */
+export const UMBRELLA_W = 20;
+export const UMBRELLA_H = 13;
+/** 우산 그림 k줄 = 사람 그림 (k − UMBRELLA_LIFT)줄. 가운데를 맞춤 (덮개 끝이 머리 위, 자루가 2~3줄 보임) */
+export const UMBRELLA_LIFT = 9;
+
+/**
+ * 둥근 덮개 + 꼭지 + 자루 (사람 뒤라 머리 아래는 가려짐).
+ * 덮개는 살 세 쪽: 왼쪽 밝게 · 가운데 · 오른쪽 그늘, 아래 끝은 살 사이가 처진 물결
+ */
+export function drawUmbrella(t: Tone): PixelBuf {
+  const p = new PixelBuf(UMBRELLA_W, UMBRELLA_H);
+  const cx = (UMBRELLA_W - 1) / 2;
+  // [줄, 가운데에서 반 폭]
+  const rows: readonly (readonly [number, number])[] = [
+    [2, 2.5],
+    [3, 4.5],
+    [4, 6.5],
+    [5, 7.5],
+    [6, 8.5],
+    [7, 8.5],
+  ];
+  for (const [y, half] of rows)
+    for (let x = Math.ceil(cx - half); x <= Math.floor(cx + half); x++) {
+      const k = (x - cx) / half;
+      p.set(x, y, k < -0.4 ? t.light : k > 0.4 ? t.dark : t.base);
+    }
+  p.rect(9, 1, 2, 1, t.dark); // 꼭지
+  // 물결 끝: 살 끝마다 한 줄 처짐
+  for (const [x0, x1] of [
+    [1, 3],
+    [6, 8],
+    [11, 13],
+    [16, 18],
+  ] as const)
+    p.rect(x0, 8, x1 - x0 + 1, 1, t.dark);
+  p.outline(0, 0, UMBRELLA_W, UMBRELLA_H, INK);
+  // 자루 (테두리 없이 — 머리 위로 잠깐 보임)
+  p.rect(9, 9, 1, UMBRELLA_H - 9, TOOL.handle);
+  return p;
 }

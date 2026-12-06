@@ -16,6 +16,7 @@ import type { WorldScene } from './WorldScene.ts';
 import { people } from '../ui/people.ts';
 import { addShadow, attachSteps, feetOnScreen } from '../world/footFx.ts';
 import { attachToolFx } from '../world/toolFx.ts';
+import { attachWear } from '../world/weatherWear.ts';
 
 export function showSelf(scene: WorldScene) {
   scene.sprite.setVisible(true);
@@ -70,6 +71,7 @@ export function addRemote(scene: WorldScene, id: string, p: PlayerState) {
     floor: () => 'step',
   });
   attachToolFx(scene, sprite, () => feetOnScreen(scene.cameras.main.worldView, sprite));
+  attachWear(scene, sprite);
   sprite.setInteractive({ cursor: 'pointer' }).setData({ session: id, name: p.name });
   const label = scene.nameLabel(nameText(p), '#ffffff').setAlign('center');
   scene.remotes.set(id, {

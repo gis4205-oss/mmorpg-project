@@ -188,6 +188,13 @@ import {
 } from './worldOverlays.ts';
 import { FishingFx } from '../world/fishingFx.ts';
 import { addShadow, attachSteps, placeShadow } from '../world/footFx.ts';
+import {
+  UMBRELLA_NAME_LIFT,
+  attachWear,
+  hasUmbrella,
+  setWeatherWear,
+  wearFor,
+} from '../world/weatherWear.ts';
 import { attachToolFx } from '../world/toolFx.ts';
 import type { LighthouseView } from '../world/lighthouseView.ts';
 export type { MeStatus, WorldData, WorldStatus } from './worldTypes.ts';
@@ -494,6 +501,7 @@ export class WorldScene extends Phaser.Scene {
     });
     // 도구가 닿을 때 부스러기 (world/toolFx.ts)
     attachToolFx(this, this.sprite);
+    attachWear(this, this.sprite);
     this.label = this.nameLabel(this.session.character?.name ?? '', '#fff6c8')
       .setAlign('center')
       .setVisible(false);
@@ -761,6 +769,11 @@ export class WorldScene extends Phaser.Scene {
     const alpha = this.leaving ? 1 : this.acc / TICK_MS;
     const x = this.prev.x + (this.curr.x - this.prev.x) * alpha;
     const y = this.prev.y + (this.curr.y - this.prev.y) * alpha;
+    // 날씨 옷차림 (비 = 우산, 눈 = 목도리, 집·동굴 안은 없음) — 바뀔 때만 일함
+    setWeatherWear(
+      this,
+      wearFor((this.room?.state as { weather?: Weather } | undefined)?.weather, this.mapId),
+    );
     this.place(this.sprite, this.label, x, y);
     this.animate(this.sprite, this.skin, this.facing, this.moving);
     if (this.treeView || this.mapLife || this.propView || this.scatterView) {
@@ -1243,7 +1256,9 @@ export class WorldScene extends Phaser.Scene {
     sprite.setPosition(x, y - FEET_DY);
     if (sprite.depth !== y) sprite.setDepth(y);
     placeShadow(sprite, x, y);
-    label.setPosition(Math.round(x), Math.round(y - FEET_DY - NAME_DY));
+    // 우산을 쓰면 이름을 덮개 위로
+    const lift = hasUmbrella(sprite) ? UMBRELLA_NAME_LIFT : 0;
+    label.setPosition(Math.round(x), Math.round(y - FEET_DY - NAME_DY - lift));
     if (label.depth !== 100000 + y) label.setDepth(100000 + y);
   }
 
@@ -1304,9 +1319,14 @@ export class WorldScene extends Phaser.Scene {
 
   /** sessionId의 머리 위치 (나 또는 다른 플레이어) */
   headOf(session: string): { x: number; y: number } | null {
-    if (session === this.room?.sessionId) return { x: this.sprite.x, y: this.sprite.y - HEAD_DY };
+    // 우산을 쓰면 말풍선도 덮개 위로
+    const head = (s: Phaser.GameObjects.Sprite) => ({
+      x: s.x,
+      y: s.y - HEAD_DY - (hasUmbrella(s) ? UMBRELLA_NAME_LIFT : 0),
+    });
+    if (session === this.room?.sessionId) return head(this.sprite);
     const r = this.remotes.get(session);
-    return r ? { x: r.sprite.x, y: r.sprite.y - HEAD_DY } : null;
+    return r ? head(r.sprite) : null;
   }
 
   /** 근처 채팅 말풍선 (5초) */
