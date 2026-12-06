@@ -344,3 +344,43 @@ function drawDoormat(p: PixelBuf, x0: number, y0: number) {
 /** 벽지·바닥 id가 그림이 있는 것인지 (모르는 id는 처음 것으로 그림) */
 export const knownWall = (id: string) => id in WALLS;
 export const knownFloor = (id: string) => id in FLOORS;
+
+/** 밤 창밖 색 (위가 짙은 남색, 아래로 옅게) + 별 */
+const NIGHT_GLASS = { top: '#18204a', base: '#24306a', dark: '#323f7c', star: '#fff2b8' };
+/** 낮 유리에 있는 색 (하늘·구름·빛) — 밤 그림은 이 칸만 바꿈 (창살·커튼·화분은 그대로) */
+const DAY_GLASS = new Set(
+  [GLASS.top, GLASS.base, GLASS.dark, '#ffffff', '#eef8fb', '#e4f4f8'].map((c) => c.toLowerCase()),
+);
+
+/**
+ * 집 안 창문 하나의 밤 유리 (16 × WALL_BAND_H, 유리 칸만 칠하고 나머지는 투명).
+ * 벽 그림 위에 같은 자리로 겹쳐, 밤이 깊을수록 진하게 (world/nightWindows.ts)
+ */
+export function drawNightGlass(): PixelBuf {
+  const day = new PixelBuf(HOUSE_TILE, WALL_BAND_H);
+  drawWindow(day, 0, '#c86a6a');
+  const p = new PixelBuf(HOUSE_TILE, WALL_BAND_H);
+  const hex = (i: number) =>
+    '#' + [0, 1, 2].map((k) => day.data[i + k]!.toString(16).padStart(2, '0')).join('');
+  for (let y = 0; y < WALL_BAND_H; y++)
+    for (let x = 0; x < HOUSE_TILE; x++) {
+      const i = (y * HOUSE_TILE + x) * 4;
+      if (!day.data[i + 3] || !DAY_GLASS.has(hex(i))) continue;
+      p.set(x, y, y < 9 ? NIGHT_GLASS.top : y < 16 ? NIGHT_GLASS.base : NIGHT_GLASS.dark);
+    }
+  // 별 몇 개와 가는 달 (유리 칸 위에만)
+  for (const [x, y] of [
+    [5, 6],
+    [10, 8],
+    [4, 10],
+    [11, 15],
+  ] as const)
+    if (p.alpha(x, y)) p.set(x, y, NIGHT_GLASS.star);
+  for (const [x, y] of [
+    [10, 5],
+    [11, 6],
+    [11, 7],
+  ] as const)
+    if (p.alpha(x, y)) p.set(x, y, '#fff8dc');
+  return p;
+}

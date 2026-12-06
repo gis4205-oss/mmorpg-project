@@ -226,6 +226,68 @@ const FIREFLY_PER_SEC = 4;
 
 /** 불빛 그림 하나의 기본 지름 (월드 px) */
 const GLOW_WORLD_PX = 40;
+/** 밤 어둠 속 불빛 웅덩이 그림의 지름 (월드 px, size 1). 불빛 그림보다 넓게: 땅에 빛 웅덩이 */
+export const HOLE_WORLD_PX = 56;
+/** 어둠을 걷어 내는 세기 (1이면 불빛 한가운데는 시간대 색을 덮기 전 밝기로) */
+const HOLE_STRENGTH = 0.65;
+/** 빛 웅덩이가 있을 때 더하기 혼합 불빛 진하기 (그 위에 따뜻한 색을 조금만) */
+const GLOW_ALPHA = 0.6;
+const HOLE_KEY = 'light-hole';
+
+/** 게임마다 한 번 만든 밝히기 섞기 번호 (WebGL만) */
+const brightenBlends = new WeakMap<object, number>();
+
+/**
+ * 빛 웅덩이 섞기: 결과 = 화면 × (1 + 그림 색) — 시간대 색으로 어두워진 화면을 다시 밝힘.
+ * RenderTexture(공유 캡처 버퍼를 쓰는 미니맵과 크기가 달라 매번 다시 만들어짐) 없이 그림 한 장씩.
+ * WebGL이 아니면 null (빛 웅덩이 없이 시간대 색 네모와 불빛만)
+ */
+function brightenBlend(scene: Phaser.Scene): number | null {
+  const r = scene.sys.game.renderer as unknown as {
+    gl?: WebGLRenderingContext;
+    addBlendMode?: (func: number[], equation: number) => number;
+  };
+  if (!r.gl || !r.addBlendMode) return null;
+  let mode = brightenBlends.get(r);
+  if (mode === undefined) {
+    const gl = r.gl;
+    mode = r.addBlendMode([gl.DST_COLOR, gl.ONE], gl.FUNC_ADD);
+    brightenBlends.set(r, mode);
+  }
+  return mode;
+}
+
+/**
+ * 시간대 색(진하기 a)으로 어두워진 화면을 원래 밝기로 되돌리는 빛 웅덩이 색 (0~1):
+ * 어두워진 화면 ≈ 원래 × (1 - a) 이므로 × (1 + a / (1 - a))
+ */
+export function liftFor(alpha: number): number {
+  const a = Math.max(0, Math.min(0.9, alpha));
+  return Math.min(1, a / (1 - a));
+}
+
+/** 4×4 순서 디더 (0~15) */
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+/**
+ * 어둠을 뚫는 그림 (흰색, 알파만): 가운데는 다 뚫고 가장자리로 갈수록 덜. 투명도를 다섯 단으로 나누고
+ * 단 사이는 순서 디더로 섞음 — 도트 그림처럼 빛 둘레가 계단져 보이게 (부드러운 그라데이션 대신)
+ */
+export function lightHolePixels(d: number = HOLE_WORLD_PX): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(d * d * 4);
+  const c = (d - 1) / 2;
+  for (let y = 0; y < d; y++)
+    for (let x = 0; x < d; x++) {
+      const r = Math.hypot(x - c, y - c) / (d / 2);
+      // 0.45 안쪽은 다 뚫고, 1에서 0
+      const v = Math.max(0, Math.min(1, (1 - r) / 0.55));
+      const step = Math.floor(v * 4 + BAYER4[(y % 4) * 4 + (x % 4)]! / 16);
+      const k = (y * d + x) * 4;
+      out[k] = out[k + 1] = out[k + 2] = 255;
+      out[k + 3] = Math.round((Math.min(4, step) / 4) * 255);
+    }
+  return out;
+}
 
 /**
  * HUD 장면에 붙는 화면 효과. update()를 매 프레임 부름.
@@ -234,6 +296,8 @@ const GLOW_WORLD_PX = 40;
 export class Ambience {
   private tint: Phaser.GameObjects.Rectangle;
   private glows: Phaser.GameObjects.Image[] = [];
+  /** 빛 웅덩이 그림 (시간대 색 위·불빛 아래, 밝히기 섞기) */
+  private pools: Phaser.GameObjects.Image[] = [];
   private emitter: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
   private fireflyEmitter: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
   private precip: Precip = null;
@@ -273,6 +337,7 @@ export class Ambience {
       for (const key of Object.values(this.skyKeys))
         if (key && scene.textures.exists(key)) scene.textures.remove(key);
       this.skyKeys = { rainbow: '', fog: '' };
+      this.pools = [];
     });
   }
 
@@ -394,23 +459,57 @@ export class Ambience {
     const level = dark ? 1 : lightLevel(hour, minute);
     const view = cam?.worldView;
     let used = 0;
+    let pooled = 0;
+    // 빛 웅덩이는 WebGL에서 시간대 색이 있을 때만. 없으면 불빛을 예전처럼 다 밝게
+    const blend = sky.alpha > 0.02 ? brightenBlend(this.scene) : null;
+    const lift = blend === null ? 0 : liftFor(sky.alpha);
+    const glowAlpha = blend === null ? 1 : GLOW_ALPHA;
     if (level > 0 && cam && view) {
       const t = this.scene.time.now;
+      const z = cam.zoom;
       for (const l of lights) {
-        const r = (GLOW_WORLD_PX * l.size) / 2;
+        const r = (HOLE_WORLD_PX * l.size) / 2;
         if (l.x + r < view.x || l.x - r > view.right || l.y + r < view.y || l.y - r > view.bottom)
           continue;
-        const g = this.glows[used] ?? this.newGlow();
-        used++;
         // 촛불처럼 조금씩 흔들림 (자리마다 다르게)
         const flicker = 0.9 + 0.1 * Math.sin(t / 180 + l.x * 0.7 + l.y * 1.3);
-        g.setPosition((l.x - view.x) * cam.zoom, (l.y - view.y) * cam.zoom)
-          .setScale(((GLOW_WORLD_PX * l.size) / 32) * cam.zoom)
-          .setAlpha(level * flicker)
+        const sx = (l.x - view.x) * z;
+        const sy = (l.y - view.y) * z;
+        if (blend !== null) {
+          const p = this.pools[pooled] ?? this.newPool(blend);
+          pooled++;
+          const k = Math.round(Math.min(1, lift * level * flicker * HOLE_STRENGTH) * 255);
+          p.setPosition(sx, sy)
+            .setScale(l.size * z)
+            .setTint((k << 16) | (k << 8) | k)
+            .setVisible(true);
+        }
+        const g = this.glows[used] ?? this.newGlow();
+        used++;
+        g.setPosition(sx, sy)
+          .setScale(((GLOW_WORLD_PX * l.size) / 32) * z)
+          .setAlpha(level * flicker * glowAlpha)
           .setVisible(true);
       }
     }
     for (let i = used; i < this.glows.length; i++) this.glows[i]!.setVisible(false);
+    for (let i = pooled; i < this.pools.length; i++) this.pools[i]!.setVisible(false);
+  }
+
+  private newPool(blend: number) {
+    if (!this.scene.textures.exists(HOLE_KEY)) {
+      const tex = this.scene.textures.createCanvas(HOLE_KEY, HOLE_WORLD_PX, HOLE_WORLD_PX);
+      tex?.context.putImageData(
+        new ImageData(new Uint8ClampedArray(lightHolePixels()), HOLE_WORLD_PX, HOLE_WORLD_PX),
+        0,
+        0,
+      );
+      tex?.refresh();
+    }
+    // 시간대 색(-2) 위, 반딧불(-1.5)·불빛(-1) 아래
+    const p = this.scene.add.image(0, 0, HOLE_KEY).setBlendMode(blend).setDepth(-1.8);
+    this.pools.push(p);
+    return p;
   }
 
   private newGlow() {
