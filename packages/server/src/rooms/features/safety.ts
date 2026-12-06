@@ -23,6 +23,7 @@ import {
   type SellMessage,
 } from '@mmo/shared';
 import { type Sim, isQty, isReq } from '../roomTypes.ts';
+import { marketSaleFor, sendMarket, takeMarketBonus } from './market.ts';
 import { noteFound, queueEconomySave, takeGains } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { resetConfirms } from './trade.ts';
@@ -171,10 +172,26 @@ export function handleSell(room: RoomCore, client: Client, msg: unknown, mode: '
   const slot = sim.eco.inventory[m.slot];
   const item = itemById(slot?.itemId);
   if (!slot || !item?.sellPrice) return notice(room, client, '팔 수 없는 물건이에요.', 'error');
+  // 오늘의 귀한 것 (market.ts): 기준가 + 오늘 남은 만큼의 웃돈
+  const baseUnit = sellPriceFor(item.id, item.sellPrice, sim.eco.skills);
+  const sale = marketSaleFor(room, sim, item.id, baseUnit, m.quantity);
+  // 화면이 본 합보다 낮아졌으면(06시가 지나 귀한 것이 바뀜·앞선 판매로 오늘 귀한 값을 다 받음) 팔지 않고 다시 물음
+  // (올랐으면 그냥 팖)
+  if (typeof m.expect === 'number' && Number.isFinite(m.expect) && sale.total < m.expect) {
+    sendMarket(room, sim);
+    return notice(
+      room,
+      client,
+      `값이 바뀌었어요. 지금 ${item.name} ${m.quantity}개는 ${sale.total}G예요. 다시 확인해 주세요.`,
+      'error',
+    );
+  }
   const removed = removeAt(sim.eco.inventory, m.slot, m.quantity);
   if (!removed.ok) return notice(room, client, '개수가 모자라요.', 'error');
   sim.eco.inventory = removed.inventory;
-  const total = sellPriceFor(item.id, item.sellPrice, sim.eco.skills) * m.quantity;
+  takeMarketBonus(sim, sale);
+  const total = sale.total;
+  const extra = sale.bonus > 0 ? ` (귀한 값 +${sale.bonus}G)` : '';
 
   if (mode === 'sell') {
     sim.eco.gold += total;
@@ -183,39 +200,51 @@ export function handleSell(room: RoomCore, client: Client, msg: unknown, mode: '
         reason: 'sell',
         delta: total,
         balance: sim.eco.gold,
-        detail: `${item.id} x${m.quantity}`,
+        // 귀한 값으로 판 것만 개당 값·웃돈을 같이 (경제 탭에서 "시세로 더 번 골드")
+        detail: `${item.id} x${m.quantity}${sale.bonus > 0 ? ` @${sale.unit} +${sale.bonus}` : ''}`,
       },
     ]);
     sendUpdate(room, sim, { slots: [m.slot], gold: true });
-    notice(room, client, `${item.name} ${m.quantity}개를 팔았어요. (+${total}G)`, 'harvest');
+    notice(
+      room,
+      client,
+      `${item.name} ${m.quantity}개를 팔았어요. (+${total}G${extra})`,
+      'harvest',
+    );
   } else {
     const today = room.worldClock.today();
     const same = sim.eco.shipping.find((e) => e.itemId === item.id && e.day === today);
-    if (same) same.quantity += m.quantity;
-    else sim.eco.shipping.push({ itemId: item.id, quantity: m.quantity, day: today });
+    // 넣은 때 값으로 고정: 그 줄의 골드 합 (예전 기록에 값이 없으면 지금 기준가로 채움)
+    if (same) {
+      same.value = (same.value ?? baseUnit * same.quantity) + total;
+      same.quantity += m.quantity;
+    } else
+      sim.eco.shipping.push({ itemId: item.id, quantity: m.quantity, day: today, value: total });
     void queueEconomySave(room, sim, []);
     sendUpdate(room, sim, { slots: [m.slot], shipping: true });
     notice(
       room,
       client,
-      `${item.name} ${m.quantity}개를 출하함에 넣었어요. 내일 아침 ${total}G`,
+      `${item.name} ${m.quantity}개를 출하함에 넣었어요. 내일 아침 ${total}G${extra}`,
       'info',
     );
   }
+  // 남은 웃돈이 바뀌었으면 화면에도
+  if (sale.bonus > 0) sendMarket(room, sim);
 }
 
 /** 넣은 날보다 날짜가 지난 출하함 아이템을 골드로 */
 export async function settleShipping(room: RoomCore, sim: Sim, today: number) {
   const due = sim.eco.shipping.filter((e) => e.day < today);
   if (due.length === 0) return;
-  const total = due.reduce(
-    (sum, e) =>
-      sum + sellPriceFor(e.itemId, itemById(e.itemId)?.sellPrice ?? 0, sim.eco.skills) * e.quantity,
-    0,
-  );
+  // 넣은 때 정해진 값 (오늘의 귀한 것). 예전 기록(값 없음)은 기준가
+  const valueOf = (e: (typeof due)[number]) =>
+    e.value ??
+    sellPriceFor(e.itemId, itemById(e.itemId)?.sellPrice ?? 0, sim.eco.skills) * e.quantity;
+  const total = due.reduce((sum, e) => sum + valueOf(e), 0);
   sim.eco.shipping = sim.eco.shipping.filter((e) => e.day >= today);
   sim.eco.gold += total;
-  const detail = due.map((e) => `${e.itemId} x${e.quantity}`).join(', ');
+  const detail = due.map((e) => `${e.itemId} x${e.quantity} =${valueOf(e)}`).join(', ');
   const save = queueEconomySave(room, sim, [
     { reason: 'ship', delta: total, balance: sim.eco.gold, detail },
   ]);
@@ -224,12 +253,19 @@ export async function settleShipping(room: RoomCore, sim: Sim, today: number) {
   await save;
 }
 
+/** 출하함 한 줄 (넣은 때 정해진 골드 합도) */
+const shippingView = ({ itemId, quantity, value }: Sim['eco']['shipping'][number]) => ({
+  itemId,
+  quantity,
+  ...(value !== undefined ? { value } : {}),
+});
+
 export function sendInventory(room: RoomCore, sim: Sim) {
   takeGains(room, sim);
   sim.client.send(MESSAGE.inventory, {
     gold: sim.eco.gold,
     slots: sim.eco.inventory,
-    shipping: sim.eco.shipping.map(({ itemId, quantity }) => ({ itemId, quantity })),
+    shipping: sim.eco.shipping.map(shippingView),
     farmLevel: sim.eco.farmLevel,
     bag: sim.eco.bag,
   } satisfies InventoryMessage);
@@ -256,8 +292,7 @@ export function sendUpdate(
   if (what.gold) msg.gold = sim.eco.gold;
   if (what.farm) msg.farmLevel = sim.eco.farmLevel;
   if (what.bag) msg.bag = sim.eco.bag;
-  if (what.shipping)
-    msg.shipping = sim.eco.shipping.map(({ itemId, quantity }) => ({ itemId, quantity }));
+  if (what.shipping) msg.shipping = sim.eco.shipping.map(shippingView);
   sim.client.send(MESSAGE.inventoryUpdate, msg);
   // 거래 중에 가방·골드가 바뀌면 양쪽 확인을 풀고 다시 보여 줌
   const trade = room.trades.get(sim.client.sessionId);

@@ -102,6 +102,7 @@ import {
   crittersOn,
   type WardrobeMessage,
   emptyHouseStyle,
+  type HouseStyle,
   type MaintenanceMessage,
   type ChatMessage,
   type ChatSendMessage,
@@ -215,6 +216,8 @@ import {
   syncOwnerAway,
 } from './features/invites.ts';
 import { handleHouseStyle, handleOutfitWear, setHouseStyle } from './features/houseStyle.ts';
+import { applyOwnerHouse, handleHouseFund, settleHouseBuild } from './features/houseGrow.ts';
+import { checkMarketDay, handleMarket, sendMarket } from './features/market.ts';
 import {
   handleMailClaim,
   handleMailDelete,
@@ -330,6 +333,14 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     stopUnlock: (() => void) | null = null;
     stopFarm: (() => void) | null = null;
     stopStyle: (() => void) | null = null;
+    /** 섬·집 룸: 주인의 집 고치기·넓히기 (houseLevel.ts — 06:00에 공사가 끝났는지 다시 봄) */
+    ownerHouse: HouseStyle | null = null;
+    /** 이 룸이 마지막으로 본 시세 날 (market.ts — 바뀌면 아침 알림, -1이면 막 열림) */
+    marketDay = -1;
+    /** 이 룸이 마지막으로 본 시세 씨앗 읽기 횟수 (늦게 읽히면 접속한 사람들에게 시세를 다시 보냄) */
+    marketReady = 0;
+    /** 주인 집 소식(farms.onStyle)을 받은 횟수 — 처음 읽기(loadFarm)가 그보다 늦게 끝나면 옛 값으로 덮지 않게 */
+    styleEvents = 0;
     stopIsland: (() => void) | null = null;
     // 거래: sessionId → 거래 (양쪽 모두 같은 객체), 신청 "보낸>받는" → 만료 시각
     trades = new Map<string, Trade>();
@@ -390,8 +401,12 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         // 잡화점에서 농장을 넓히면 바로 새 땅
         this.stopFarm = ctx.farms.onLevel(options.owner, (level) => (this.state.farmLevel = level));
         // 잡화점에서 벽지·바닥을 바꾸면 열려 있는 집 안도 바로
-        if (mapId === 'house')
-          this.stopStyle = ctx.farms.onStyle(options.owner, (style) => setHouseStyle(this, style));
+        // 집 단계·공사도 (섬은 집 겉모습, 집 안은 넓어진 지도)
+        this.stopStyle = ctx.farms.onStyle(options.owner, (style) => {
+          this.styleEvents++;
+          if (mapId === 'house') setHouseStyle(this, style);
+          applyOwnerHouse(this, style, clock.today());
+        });
         // 주인이 섬 이사를 하면 손님을 마을로 (비면 닫히고 다음에 새 섬으로 열림)
         if (mapId === 'farm')
           this.stopIsland = ctx.farms.onIsland(options.owner, () => onOwnerMoved(this));
@@ -444,6 +459,14 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (sim) void sendBirthdayThanks(this, sim, client.sessionId);
         // 새해 첫날 인사 (봄 1~3일, 한 해에 한 번)
         if (sim) void sendNewYear(this, sim, client.sessionId);
+        // 오늘의 귀한 것 (market.ts) — 팔기 창·게시판이 쓸 값
+        if (sim) sendMarket(this, sim);
+        if (sim) sim.helloed = true;
+        // 접속하지 않은 동안·hello 전에 끝난 집 공사 (정산은 onJoin·checkDay, 알림만 여기서)
+        if (sim?.houseNotice) {
+          notice(this, client, sim.houseNotice, 'town');
+          sim.houseNotice = undefined;
+        }
         if (!sim?.freshLogin) return;
         sim.freshLogin = false;
         // 오늘 생일인 주민 (residents.ts)
@@ -561,6 +584,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (sim) sendCollection(this, sim);
       });
       this.onLive(MESSAGE.outfitBuy, (client, msg: unknown) => handleOutfitBuy(this, client, msg));
+      this.onLive(MESSAGE.houseFund, (client, msg: unknown) => handleHouseFund(this, client, msg));
+      this.onLive(MESSAGE.market, (client) => handleMarket(this, client));
       this.onLive(MESSAGE.houseStyle, (client, msg: unknown) =>
         handleHouseStyle(this, client, msg),
       );
@@ -990,6 +1015,15 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       await settleShipping(this, sim, today);
       // 화로에서 다 된 주괴 꺼내기
       collectSmelting(this, sim, today, false);
+      // 접속하지 않은 동안 끝난 집 공사 (알림은 화면이 받을 준비가 된 뒤 hello에서)
+      // (onJoin이 저장을 기다리는 사이 06시가 지나 checkDay가 먼저 끝냈으면 그 알림을 그대로 둠)
+      sim.houseNotice = settleHouseBuild(this, sim, today, false) ?? sim.houseNotice;
+      // 내 섬·집: 내가 방금 읽은 집 상태가 기준 (룸이 옛 소식·저장 안 된 공사·운영자 복원 전 값을 들고 있어도
+      // 가구를 놓는 주인은 저장된 단계의 지도로)
+      if (this.owner === claims.sub && (mapId === 'house' || mapId === 'farm')) {
+        if (mapId === 'house') setHouseStyle(this, sim.eco.house ?? emptyHouseStyle());
+        applyOwnerHouse(this, sim.eco.house, today);
+      }
       if (!sim.eco.collection?.filled) {
         noteFound(this, sim, ownedItemIds(this, sim), true);
         sim.eco.collection!.filled = true;
@@ -1098,6 +1132,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     /** 테스트에서 직접 부를 수 있게 공개 */
     tick(now = Date.now()) {
       this.checkDay();
+      checkMarketDay(this);
       const dt = TICK_MS / 1000;
       const ice = this.ice();
       for (const [id, sim] of this.sims) {
@@ -1201,12 +1236,23 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
               ),
               'info',
             );
-          void settleShipping(this, sim, today);
-          collectSmelting(this, sim, today, true);
+          // 출하 골드·주괴·집 공사: 가방·골드를 바꾸고 저장함 → 우편 받기처럼 저장이 끝나야 확정되는 일(sim.hold)이
+          // 진행 중이면 그 뒤에 (먼저 찍은 저장에 아직 확정 안 된 편지 첨부가 실리지 않게)
+          const settle = () => {
+            if (this.sims.get(id) !== sim || !isLive(ctx, sim, id)) return;
+            collectSmelting(this, sim, today, true);
+            // 집 공사는 06:00에 완성 (houseLevel.ts)
+            settleHouseBuild(this, sim, today);
+            return settleShipping(this, sim, today);
+          };
+          if (sim.hold) holdFor(sim, settle);
+          else void settle();
           // 채집 지점은 06:00에 다시 생김
           sim.hits.clear();
           sendGathered(this, sim);
         }
+        // 섬·집: 주인이 없어도 끝난 공사는 오늘부터 보임 (저장은 주인이 들어올 때)
+        if (this.ownerHouse) applyOwnerHouse(this, this.ownerHouse, today);
         // 큰 나무 등은 새 날에 새 자리에서 다시
         spawnGiant(this);
         const wet = sprinkledKeys(this.farm.values());
@@ -1220,6 +1266,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     // ── 농장 ─────────────────────────────────────────────
 
     async loadFarm(owner: string) {
+      // 읽기 시작 전 기준 (읽는 사이 주인이 벽지·공사를 바꾸면(onStyle) 그 값이 더 새것)
+      const events = this.styleEvents;
       const ownerChar = await ctx.store.findCharacterByAccount(owner);
       this.state.ownerName = ownerChar?.name ?? '';
       this.ownerCharacterId = ownerChar?.id ?? null;
@@ -1234,7 +1282,12 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (ownerChar) {
         const eco = await ctx.store.loadEconomy(ownerChar.id);
         this.state.farmLevel = eco.farmLevel;
-        if (mapId === 'house') setHouseStyle(this, eco.house ?? emptyHouseStyle());
+        // 읽는 사이 주인이 벽지·공사를 바꿨으면(onStyle) 그 값이 더 새것 → 덮지 않음
+        if (this.styleEvents === events) {
+          if (mapId === 'house') setHouseStyle(this, eco.house ?? emptyHouseStyle());
+          // 집 단계: 집 안은 그 너비의 지도로 (꾸미기 충돌은 아래 syncDecor가 이 지도로 다시 만듦)
+          applyOwnerHouse(this, eco.house, clock.today());
+        }
         const here = mapId === 'house' ? 'house' : 'farm';
         for (const d of eco.decor) if (decorMapOf(d) === here) this.decor.set(decorKey(d), d);
         syncDecor(this);

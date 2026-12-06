@@ -33,6 +33,7 @@ import type { FestivalBoard } from '../festival.ts';
 import type { BlossomBoard, HarvestBoard, SeasideBoard, StarlightBoard } from '../harvest.ts';
 import type { TownBoard } from '../townBoard.ts';
 import type { FarmEvents } from '../farms.ts';
+import type { MarketBoard } from '../marketBoard.ts';
 import type { ScheduleBoard } from '../schedule.ts';
 import type { CharacterRecord, Economy, ContributionSave, GoldLogEntry, Store } from '../store.ts';
 import type { WorldClock } from '../worldClock.ts';
@@ -59,6 +60,8 @@ export interface ServerContext {
   /** 예약 공지·점검 */
   schedule: ScheduleBoard;
   farms: FarmEvents;
+  /** 오늘의 귀한 것 (market.ts) */
+  market: MarketBoard;
   /** 0~1 난수 (채집 확률). 테스트에서 고정 */
   rand: () => number;
   /** /time 같은 개발 명령 허용 (운영에서는 false) */
@@ -150,6 +153,10 @@ export interface Sim {
   seenReqs: Set<string>;
   /** 새로 접속함 (다른 맵에서 넘어온 게 아님) → 첫 hello에 아침 알림 */
   freshLogin: boolean;
+  /** 접속하지 않은 동안 끝난 집 공사 알림 (onJoin에서 정산, hello에서 보냄) */
+  houseNotice?: string;
+  /** 첫 hello를 받음 (그 전에는 화면이 알림을 받을 준비가 안 됨 → houseNotice에 보관) */
+  helloed?: boolean;
   name: string;
   chat: ChatLimiter;
   lastEmoteAt: number;

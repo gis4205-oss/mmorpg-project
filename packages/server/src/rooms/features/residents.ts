@@ -63,12 +63,14 @@ import {
   type SkillsMessage,
   type NoticeMessage,
   josa,
+  marketEvening,
 } from '@mmo/shared';
 import { Player, Spawn } from '../schema.ts';
 import { isLive, type Sim } from '../roomTypes.ts';
 import { grantTickets } from './bag.ts';
 import { queueEconomySave } from './collection.ts';
 import { notice } from './guestbook.ts';
+import { marketHintFor } from './market.ts';
 import { sendUpdate } from './safety.ts';
 import type { RoomCore } from '../MapRoom.ts';
 
@@ -110,6 +112,7 @@ export function talkContext(room: RoomCore, sim: Sim, kind: RequestKind, day: nu
     sameField: titleOf(sim.eco.skills) === SKILL_TITLES[SKILL_OF[kind]],
     hour: room.worldClock.time().hour,
     sky: skyEvent(day, room.worldClock.weather(day), room.worldClock.weather(day - 1)),
+    marketHint: marketEvening(room.worldClock.now()) ? marketHintFor(room, kind) : undefined,
   };
 }
 

@@ -29,6 +29,7 @@ import {
   type ActMessage,
   type SpawnPickedMessage,
   type HouseStyleMessage,
+  type MarketMessage,
   type WardrobeMessage,
   type CollectionMessage,
   type StargazeMessage,
@@ -248,6 +249,29 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
       },
       true,
     );
+  // 섬: 주인 집 겉모습 (공사 비계·넓힌 집)
+  if (scene.mapId === 'farm') {
+    const exterior = () => {
+      const st = room.state as { houseLevel?: number; houseBuilding?: boolean };
+      scene.houseExterior?.update(st.houseLevel ?? 0, !!st.houseBuilding);
+    };
+    $.listen('houseLevel', exterior, true);
+    $.listen('houseBuilding', exterior, true);
+  }
+  // 집 안: 룸이 알려 준 집 단계가 그린 것과 다르면 그 너비로 다시 (친구 집에 처음 들어옴·공사가 막 끝남)
+  if (scene.mapId === 'house')
+    $.listen(
+      'houseLevel',
+      () => {
+        const lv = (room.state as { houseLevel?: number }).houseLevel ?? 0;
+        if (lv === scene.houseLevel || scene.leaving) return;
+        // 다시 들어갈 때는 "어디서 왔는지" 없이 (같은 집 안에서 다시 그리는 것 — 내 집은 서 있던 자리)
+        const next = { ...scene.lastData, houseLevel: lv };
+        delete next.from;
+        scene.travel(next);
+      },
+      true,
+    );
   // 집 안: 주인이 고른 벽지·바닥 (잡화점에서 바꾸면 바로)
   if (scene.houseLayers.length) {
     $.listen('wall', () => scene.paintHouse(), true);
@@ -416,6 +440,11 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
   // 섬 이사 끝: 다음에 내 농장에 갈 때 새 섬을 바로 그리게
   on(MESSAGE.islandMoved, (m: { island: string }) => {
     if (scene.session.character) scene.session.character.island = m.island;
+  });
+  // 오늘의 귀한 것 (hello·06시·팔 때 서버가 보냄): 팔기 창 값·게시판 시세 탭
+  on(MESSAGE.market, (m: MarketMessage) => {
+    scene.trade.setMarket(m);
+    scene.board.setMarket(m);
   });
   on(MESSAGE.houseStyle, (m: HouseStyleMessage) => {
     scene.houseStyle = m;

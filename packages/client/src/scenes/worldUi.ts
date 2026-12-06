@@ -26,6 +26,7 @@ import {
   type CraftMessage,
   type OutfitBuyMessage,
   type HouseStyleBuyMessage,
+  type HouseFundMessage,
   type OutfitWearMessage,
   type FestivalEnterMessage,
   type RequestTurnInMessage,
@@ -87,10 +88,20 @@ export function createUi(scene: WorldScene) {
           quantity,
           ...(merchant ? { shop: 'merchant' as const } : {}),
         } satisfies BuyMessage),
-      sell: (slot, quantity) =>
-        scene.room?.send(MESSAGE.sell, { req: req(), slot, quantity } satisfies SellMessage),
-      ship: (slot, quantity) =>
-        scene.room?.send(MESSAGE.ship, { req: req(), slot, quantity } satisfies SellMessage),
+      sell: (slot, quantity, expect) =>
+        scene.room?.send(MESSAGE.sell, {
+          req: req(),
+          slot,
+          quantity,
+          expect,
+        } satisfies SellMessage),
+      ship: (slot, quantity, expect) =>
+        scene.room?.send(MESSAGE.ship, {
+          req: req(),
+          slot,
+          quantity,
+          expect,
+        } satisfies SellMessage),
       unship: (index) =>
         scene.room?.send(MESSAGE.unship, { req: req(), index } satisfies UnshipMessage),
       upgrade: (from) => scene.room?.send(MESSAGE.upgrade, { req: req(), from }),
@@ -100,6 +111,12 @@ export function createUi(scene: WorldScene) {
         scene.room?.send(MESSAGE.outfitBuy, { req: req(), itemId } satisfies OutfitBuyMessage),
       houseStyle: (id) =>
         scene.room?.send(MESSAGE.houseStyle, { req: req(), id } satisfies HouseStyleBuyMessage),
+      houseFund: (op, amount) =>
+        scene.room?.send(MESSAGE.houseFund, {
+          req: req(),
+          op,
+          ...(amount !== undefined ? { amount } : {}),
+        } satisfies HouseFundMessage),
       islandMove: () =>
         openIslandMove((seed) =>
           scene.room?.send(MESSAGE.islandMove, { req: req(), seed } satisfies IslandMoveMessage),
@@ -204,6 +221,7 @@ export function createUi(scene: WorldScene) {
     (slot) =>
       scene.room?.send(MESSAGE.festivalEnter, { req: req(), slot } satisfies FestivalEnterMessage),
     () => scene.room?.send(MESSAGE.prettyIslands),
+    () => scene.room?.send(MESSAGE.market),
   );
   // 물건이 들어오면 머리 위로 "+N 이름" (등급 색). 여러 개면 조금씩 늦게 겹치지 않게
   scene.inv.onGain = (gains) => {

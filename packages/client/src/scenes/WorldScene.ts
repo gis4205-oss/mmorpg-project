@@ -30,6 +30,8 @@ import {
   groundOf,
   islandLayout,
   islandInfo,
+  houseInfo,
+  houseMapFor,
   CLASSIC_ISLAND,
   type TiledMap,
   itemById,
@@ -96,6 +98,7 @@ import { WardrobePanel } from '../ui/wardrobe.ts';
 import { CollectionPanel } from '../ui/collection.ts';
 import { BakedLayer } from '../world/bakedLayer.ts';
 import { HousePaint } from '../world/housePaint.ts';
+import { HouseExterior } from '../world/houseExterior.ts';
 import { NightWindows, windowSpots } from '../world/nightWindows.ts';
 import { CaveView } from '../world/caveView.ts';
 import { ShoreLife } from '../world/shoreLife.ts';
@@ -279,6 +282,10 @@ export class WorldScene extends Phaser.Scene {
   wardrobe: WardrobeMessage | null = null;
   /** 집 고치기 (잡화점 탭) */
   houseStyle: HouseStyleMessage | null = null;
+  /** 집 안: 그린 집 단계 (houseLevel.ts). 룸이 다른 단계를 알려 주면 다시 그림 */
+  houseLevel = 0;
+  /** 섬: 집 겉모습 (공사 비계·넓힌 집 장식, world/houseExterior.ts) */
+  houseExterior: HouseExterior | null = null;
   /** 집 안: 벽지·바닥을 바꿔 그릴 바닥·장식 레이어 */
   houseLayers: Phaser.Tilemaps.TilemapLayer[] = [];
   /** 그림 한 장으로 구운 바닥·장식 레이어 (타일을 바꾸면 redraw) */
@@ -411,8 +418,15 @@ export class WorldScene extends Phaser.Scene {
         ? (data.island ?? (mine ? session?.character?.island : undefined) ?? CLASSIC_ISLAND)
         : undefined;
     const layout = this.island ? islandLayout(this.island) : null;
-    this.mapData = layout?.map ?? MAP_DATA[data.map];
-    this.info = layout ? islandInfo(layout.seed) : mapInfo(data.map);
+    // 집 안 = 주인 집 단계의 너비 (houseLevel.ts — 넓힐수록 오른쪽이 열림, 처음 방 좌표는 그대로)
+    this.houseLevel = data.map === 'house' ? (data.houseLevel ?? 0) : 0;
+    this.mapData =
+      layout?.map ?? (data.map === 'house' ? houseMapFor(this.houseLevel) : MAP_DATA[data.map]);
+    this.info = layout
+      ? islandInfo(layout.seed)
+      : data.map === 'house'
+        ? houseInfo(this.houseLevel)
+        : mapInfo(data.map);
     this.grid = this.info.grid;
     this.ready = false;
     this.leaving = false;
@@ -437,7 +451,12 @@ export class WorldScene extends Phaser.Scene {
         : undefined;
 
     // 섬 지도는 미리 받지 않으니 처음 들어갈 때 캐시에 넣음 (classic은 PreloadScene의 'farm')
-    const mapKey = layout && layout.seed !== CLASSIC_ISLAND ? `farm:${layout.seed}` : data.map;
+    const mapKey =
+      layout && layout.seed !== CLASSIC_ISLAND
+        ? `farm:${layout.seed}`
+        : data.map === 'house'
+          ? `house:${this.houseLevel}`
+          : data.map;
     if (!this.cache.tilemap.exists(mapKey))
       this.cache.tilemap.add(mapKey, {
         format: Phaser.Tilemaps.Formats.TILED_JSON,
@@ -507,6 +526,7 @@ export class WorldScene extends Phaser.Scene {
     this.shoreLife = painted ? new ShoreLife(this, this.mapData, TILE_SIZE) : null;
     // 장면을 다시 열면(맵 이동) 앞 장면의 집 그림은 이미 치워졌으므로 새로
     this.housePaint = null;
+    this.houseExterior = data.map === 'farm' ? new HouseExterior(this) : null;
     this.houseLayers =
       data.map === 'house' && groundLayer && decorLayer ? [groundLayer, decorLayer] : [];
     // 바닥·장식 타일은 그림 한 장으로 (매 프레임 타일마다 다시 그리지 않게 — world/bakedLayer.ts)
@@ -919,7 +939,16 @@ export class WorldScene extends Phaser.Scene {
     } else if (portal) {
       // 친구 농장 ↔ 친구 집은 같은 주인
       const owner = this.owner && isOwnedMap(portal.targetMap) ? { owner: this.owner } : {};
-      this.travel({ map: portal.targetMap, from: this.mapId, facing: this.facing, ...owner });
+      // 섬 → 집: 섬 룸이 아는 주인 집 단계로 바로 그림 (houseLevel.ts)
+      const lv = (this.room?.state as { houseLevel?: number } | undefined)?.houseLevel;
+      const house = portal.targetMap === 'house' && lv ? { houseLevel: lv } : {};
+      this.travel({
+        map: portal.targetMap,
+        from: this.mapId,
+        facing: this.facing,
+        ...owner,
+        ...house,
+      });
     }
   }
 

@@ -28,11 +28,17 @@ export const HOUSE_STYLES: readonly HouseStyleDef[] = [
 
 export const DEFAULT_HOUSE_STYLE = { wall: 'wall_cream', floor: 'floor_wood' } as const;
 
-/** 저장하는 것: 산 것 목록(처음 것은 빼고) + 지금 쓰는 벽지·바닥 */
+/** 저장하는 것: 산 것 목록(처음 것은 빼고) + 지금 쓰는 벽지·바닥 + 집 넓히기 (houseLevel.ts) */
 export interface HouseStyle {
   owned: string[];
   wall: string;
   floor: string;
+  /** 집 단계 (houseLevel.ts HOUSE_LEVELS, 없으면 0) */
+  level?: number;
+  /** 집 저금통에 모은 골드 (없으면 0) */
+  fund?: number;
+  /** 공사 중: 이 단계가 readyDay(게임 날짜) 06:00에 완성 */
+  build?: { level: number; readyDay: number };
 }
 
 export const houseStyleById = (id: string): HouseStyleDef | undefined =>
@@ -62,6 +68,13 @@ export function cleanHouseStyle(raw: unknown): HouseStyle {
     if (typeof id === 'string' && houseStyleById(id)?.part === part && ownsStyle(h, id))
       h[part] = id;
   }
+  // 집 넓히기: 0 이상 정수만 (모르는 값은 버림 — 단계 상한은 houseLevel.ts가 읽을 때 자름)
+  const nat = (v: unknown) => (Number.isSafeInteger(v) && (v as number) >= 0 ? (v as number) : 0);
+  if (nat(r.level) > 0) h.level = nat(r.level);
+  if (nat(r.fund) > 0) h.fund = nat(r.fund);
+  const b = r.build as Partial<{ level: unknown; readyDay: unknown }> | undefined;
+  if (b && typeof b === 'object' && nat(b.level) > 0 && Number.isSafeInteger(b.readyDay))
+    h.build = { level: nat(b.level), readyDay: b.readyDay as number };
   return h;
 }
 

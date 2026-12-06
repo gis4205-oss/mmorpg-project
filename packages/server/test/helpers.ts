@@ -23,6 +23,7 @@ export async function bootTestServer(port: number, overrides: Partial<AppOptions
     golden,
     adminService,
     adminHub,
+    market,
   } = createGameServer({
     worldEpochMs: Date.now(),
     dbStatus: () => 'unavailable',
@@ -31,6 +32,8 @@ export async function bootTestServer(port: number, overrides: Partial<AppOptions
     limiter: new LoginLimiter({ maxFailures: 5, windowMs: 60_000, lockMs: 400 }),
     // 테스트는 한 IP에서 여러 번 가입함
     signupLimiter: new LoginLimiter({ maxFailures: 10_000, windowMs: 60_000, lockMs: 400 }),
+    // 실제 날짜의 귀한 것이 다른 테스트의 팔기 값을 바꾸지 않게 (시세 테스트는 market.load()를 직접)
+    loadMarket: false,
     ...overrides,
   });
   // boot()는 이미 만든 서버를 넘기면 port를 무시하고 2568만 쓰므로, 테스트 파일마다 다른 포트로 직접 listen
@@ -77,6 +80,7 @@ export async function bootTestServer(port: number, overrides: Partial<AppOptions
     schedule,
     golden,
     adminService,
+    market,
     makeUser,
     /**
      * 남의 섬·집에 들어갈 때 설 자리를 정해 둠 (서버는 손님의 저장 위치를 믿지 않고 비행장에 세우니,

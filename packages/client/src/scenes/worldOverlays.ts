@@ -1,7 +1,6 @@
 // WorldScene 나눔: 말풍선·이모트·황금 워프·집 벽지 (WorldScene.ts에서 옮김)
 import { tankTarget } from './worldInteract.ts';
 import {
-  MAP_DATA,
   MESSAGE,
   GOLDEN_WARP_REACH,
   type GoldenMessage,
@@ -145,7 +144,8 @@ export function paintHouse(scene: WorldScene) {
     st?.wall || DEFAULT_HOUSE_STYLE.wall,
     st?.floor || DEFAULT_HOUSE_STYLE.floor,
   );
-  const map = MAP_DATA.house;
+  // 지금 그린 단계의 집 안 지도 (houseLevel.ts houseMapFor)
+  const map = scene.mapData;
   (['ground', 'decor'] as const).forEach((name, i) => {
     const layer = scene.houseLayers[i];
     mapLayer(map, name).data?.forEach((gid, k) => {
@@ -161,6 +161,7 @@ export function paintHouse(scene: WorldScene) {
     scene.housePaint.paint(
       st?.wall || DEFAULT_HOUSE_STYLE.wall,
       st?.floor || DEFAULT_HOUSE_STYLE.floor,
+      scene.mapData,
     );
   }
 }

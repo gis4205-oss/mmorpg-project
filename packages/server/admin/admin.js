@@ -37,6 +37,7 @@ const GOLD_REASON_LABEL = {
   request: '주민 부탁',
   outfit: '옷 구매',
   house: '집 고치기',
+  houseFund: '집 저금통 (넣기−·꺼내기+)',
   island: '섬 (별점·도장·이사)',
   collection: '도감 보상',
   admin: '운영자',

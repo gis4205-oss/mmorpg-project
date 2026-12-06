@@ -1,6 +1,6 @@
 // 밤 불빛: 어둠을 뚫는 그림(ambience.ts), 불 켜진 창문·밤 창밖(art/nightWindowArt.ts, houseArt.ts drawNightGlass)
 import { describe, expect, it } from 'vitest';
-import { MAP_DATA, mapLayer, TILE } from '@mmo/shared';
+import { houseMapFor, MAP_DATA, mapLayer, TILE } from '@mmo/shared';
 import { HOLE_WORLD_PX, liftFor, lightHolePixels } from '../src/world/ambience.ts';
 import { drawLitDoorGlass, drawLitWindow } from '../src/art/nightWindowArt.ts';
 import { drawNightGlass, drawWallBand, HOUSE_TILE } from '../src/art/houseArt.ts';
@@ -94,12 +94,13 @@ describe('집 안 밤 창밖', () => {
 });
 
 describe('밤 창문 자리', () => {
-  it('집 안은 창문 두 칸의 밤 창밖', () => {
-    const spots = windowSpots(MAP_DATA.house, 'house', 16);
+  it('집 안은 창문 두 칸의 밤 창밖, 넓은 거실은 셋 (houseLevel.ts)', () => {
+    const spots = windowSpots(houseMapFor(0), 'house', 16);
     expect(spots).toEqual([
       { x: 4 * 16, y: 16, key: 'night-glass' },
       { x: 13 * 16, y: 16, key: 'night-glass' },
     ]);
+    expect(windowSpots(houseMapFor(1), 'house', 16).map((s) => s.x / 16)).toEqual([4, 13, 21]);
   });
 
   it('마을은 창문·문 타일마다 하나', () => {

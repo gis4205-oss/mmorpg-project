@@ -85,6 +85,9 @@ model Character {
   house          Json?
   /// 섬 별점 최고 (islandRating.ts, 별 보상을 두 번 받지 않게)
   islandStars    Int                 @default(0)
+  /// 오늘의 귀한 것: 웃돈을 받은 시세 날(한국 시간 06시 기준)과 그날 받은 웃돈 합 (packages/shared/src/market.ts)
+  marketDay      Int                 @default(-1)
+  marketBonus    Int                 @default(0)
   /// 내 농장 섬 (packages/shared/src/island.ts 시드, classic = 처음 농장 farm.json)
   island         String              @default("classic")
   /// 저장 데이터 버전 (packages/shared/src/saveData.ts SAVE_VERSION). 불러올 때 옛 버전·옛 아이템 id를 올림
@@ -193,6 +196,8 @@ model ShippingItem {
   /// 넣은 게임 날짜 (absoluteDay)
   day         Int
   quantity    Int
+  /// 넣은 때 값으로 정해진 골드 합 (오늘의 귀한 값). 비어 있으면(예전 기록) 기준가
+  value       Int?
 
   @@id([characterId, itemId, day])
 }

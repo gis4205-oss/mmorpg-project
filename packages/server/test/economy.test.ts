@@ -15,6 +15,7 @@ import {
   type InventoryUpdateMessage,
   type NoticeMessage,
   type SellMessage,
+  itemById,
 } from '@mmo/shared';
 import type { MapState } from '../src/rooms/MapRoom.ts';
 import { WorldClock } from '../src/worldClock.ts';
@@ -281,7 +282,10 @@ describe('인벤토리·상점·출하함', () => {
     sim.eco.inventory = addItem(sim.eco.inventory, 'spinach', 3).inventory;
     const slot = sim.eco.inventory.findIndex((x) => x?.itemId === 'spinach');
     await send(s, MESSAGE.ship, { req: `r${++req}`, slot, quantity: 3 } satisfies SellMessage);
-    expect(s.shipping).toEqual([{ itemId: 'spinach', quantity: 3 }]);
+    // 넣은 때 값으로 고정 (market.ts — 테스트 서버는 귀한 것이 없어 기준가)
+    expect(s.shipping).toEqual([
+      { itemId: 'spinach', quantity: 3, value: itemById('spinach')!.sellPrice! * 3 },
+    ]);
     expect(s.gold).toBe(START_GOLD);
     clock.addDays(1);
     await vi.waitFor(() => expect(s.gold).toBe(START_GOLD + 105));
@@ -303,7 +307,10 @@ describe('인벤토리·상점·출하함', () => {
       slot: slotOf('spinach'),
       quantity: 3,
     } satisfies SellMessage);
-    expect(s.shipping).toEqual([{ itemId: 'spinach', quantity: 3 }]);
+    // 넣은 때 값으로 고정 (market.ts — 테스트 서버는 귀한 것이 없어 기준가)
+    expect(s.shipping).toEqual([
+      { itemId: 'spinach', quantity: 3, value: itemById('spinach')!.sellPrice! * 3 },
+    ]);
     // 아침 6시 전에는 되찾을 수 있음
     await send(s, MESSAGE.unship, { req: `r${++req}`, index: 0 });
     expect(s.shipping).toEqual([]);

@@ -18,7 +18,7 @@ import {
   type SkillXp,
   CLASSIC_ISLAND,
 } from '@mmo/shared';
-import type { HouseStyle, ReportStatus, SmeltJob } from '@mmo/shared';
+import type { HouseStyle, MarketBonus, ReportStatus, SmeltJob } from '@mmo/shared';
 import {
   SAPLING_IDS,
   type DayReasonRow,
@@ -133,6 +133,8 @@ export interface ShippingRecord {
   quantity: number;
   /** 넣은 게임 날짜 */
   day: number;
+  /** 넣은 때 값으로 정해진 골드 합 (market.ts). 없으면 정산 때 기준가 */
+  value?: number;
 }
 
 /** 번호·시각이 붙은 골드 기록 (운영자 페이지) */
@@ -155,6 +157,7 @@ export interface GoldLogEntry {
     | 'mail'
     | 'outfit'
     | 'house'
+    | 'houseFund'
     | 'island'
     | 'collection'
     | 'request'
@@ -194,6 +197,8 @@ export interface Economy {
   residents?: ResidentBonds;
   /** 섬 별점 최고 (islandRating.ts). 없으면 저장하지 않음 */
   islandStars?: number;
+  /** 오늘의 귀한 것으로 받은 웃돈 (market.ts). 없으면 저장하지 않음 */
+  market?: MarketBonus;
   /** 화로에 넣은 것 (smelting.ts). 없으면 저장하지 않음 */
   smelting?: SmeltJob[];
   /** 집 고치기 (houseStyle.ts). 없으면 저장하지 않음 */

@@ -1017,20 +1017,23 @@ function farm() {
   return m;
 }
 
-// ── 집 안 house (18 × 12): 가구를 놓고 꾸미는 곳 ─────────
+// ── 집 안 house (26 × 12): 가구를 놓고 꾸미는 곳 ─────────
+// 가장 넓은 단계로 만들고, 단계마다 왼쪽부터 잘라 씀 (shared houseLevel.ts houseMapFor — 처음 집은 18칸,
+// 넓은 거실은 26칸). 처음 방(0~17칸)의 좌표·문·방명록은 그대로 → 이미 놓인 가구는 제자리
 function house() {
-  const m = new MapBuilder(18, 12);
-  m.fillGround(0, 0, 18, 12, T.FLOOR);
-  // 위: 천장 1줄 + 벽 2줄 (창문 둘), 옆·아래: 테두리
-  for (let x = 0; x < 18; x++) {
+  const W = 26;
+  const m = new MapBuilder(W, 12);
+  m.fillGround(0, 0, W, 12, T.FLOOR);
+  // 위: 천장 1줄 + 벽 2줄 (창문: 처음 방 둘 + 넓은 거실 하나), 옆·아래: 테두리
+  for (let x = 0; x < W; x++) {
     m.d(x, 0, T.IN_TOP);
-    m.d(x, 1, x === 4 || x === 13 ? T.IN_WINDOW : T.IN_WALL);
+    m.d(x, 1, x === 4 || x === 13 || x === 21 ? T.IN_WINDOW : T.IN_WALL);
     m.d(x, 2, T.IN_WALL);
     m.d(x, 11, T.IN_TOP);
   }
   for (let y = 0; y < 12; y++) {
     m.d(0, y, T.IN_TOP);
-    m.d(17, y, T.IN_TOP);
+    m.d(W - 1, y, T.IN_TOP);
   }
   // 아래 가운데 문 (밟으면 농장으로)
   m.clearDecor(9, 11);

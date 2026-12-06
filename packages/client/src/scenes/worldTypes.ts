@@ -15,6 +15,8 @@ export interface WorldData {
   owner?: string;
   /** farm: 그 농장의 섬 시드 (island.ts). 모르면 들어간 뒤 룸이 알려 준 섬으로 다시 그림 */
   island?: string;
+  /** house: 그 집의 단계 (houseLevel.ts). 모르면 0으로 그리고 룸이 알려 준 단계로 다시 그림 */
+  houseLevel?: number;
 }
 
 /** 서버가 보내는 플레이어 상태 (packages/server/src/rooms/MapRoom.ts의 Player) */
@@ -121,7 +123,9 @@ export interface StateCallbacks {
       | 'goldenWarp'
       | 'goldenUntil'
       | 'islandStars'
-      | 'islandPoints',
+      | 'islandPoints'
+      | 'houseLevel'
+      | 'houseBuilding',
     cb: () => void,
     immediate?: boolean,
   ): () => void;

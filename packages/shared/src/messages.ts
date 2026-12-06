@@ -79,6 +79,10 @@ export const MESSAGE = {
   outfitWear: 'outfitWear',
   /** 양방향: C→S 집 고치기 상태 요청(내용 없음) 또는 사기·바꾸기(HouseStyleBuyMessage), S→C HouseStyleMessage (houseStyle.ts) */
   houseStyle: 'houseStyle',
+  /** C→S: 잡화점 "집 늘리기" 탭에서 저금통 넣기·꺼내기·공사 시작 (HouseFundMessage, houseLevel.ts). 결과는 S→C houseStyle */
+  houseFund: 'houseFund',
+  /** 양방향: C→S 오늘 시세 요청(내용 없음), S→C 오늘의 귀한 것·남은 웃돈 (MarketMessage, market.ts). 접속·06시·팔 때도 보냄 */
+  market: 'market',
   /** 양방향: C→S 점검 예정 요청(내용 없음), S→C MaintenanceMessage (정하거나 취소하면 모두에게) */
   maintenance: 'maintenance',
   // ── 마을 축제 (festival.ts, docs/GAME_DATA.md 20장) ──
@@ -346,6 +350,8 @@ export interface SellMessage {
   req: string;
   slot: number;
   quantity: number;
+  /** 화면에서 본 이 개수의 골드 합 (market.ts). 서버 합이 이보다 낮으면(06시가 지남·귀한 값을 다 받음) 팔지 않고 다시 물음 */
+  expect?: number;
 }
 
 export type ShipMessage = SellMessage;
@@ -353,6 +359,30 @@ export type ShipMessage = SellMessage;
 export interface ShippingEntry {
   itemId: string;
   quantity: number;
+  /** 넣은 때 값으로 정해진 골드 합 (오늘의 귀한 값 — 없으면 기준가) */
+  value?: number;
+}
+
+/** 오늘의 귀한 것 하나 (market.ts) */
+export interface MarketView {
+  itemId: string;
+  kind: 'crop' | 'fish' | 'forage';
+  mult: number;
+  /** 까닭을 들려주는 주민 */
+  teller: string;
+  line: string;
+}
+
+/** S→C 오늘 시세 */
+export interface MarketMessage {
+  /** 시세 날 (한국 시간 06시마다) */
+  day: number;
+  /** 다음에 바뀌는 시각 (서버 시계 ms) */
+  changesAt: number;
+  picks: MarketView[];
+  /** 오늘 더 받을 수 있는 웃돈 */
+  bonusLeft: number;
+  bonusCap: number;
 }
 
 export interface BlockMessage {
@@ -626,6 +656,19 @@ export interface HouseStyleMessage {
   owned: string[];
   wall: string;
   floor: string;
+  /** 집 단계 (houseLevel.ts, 오늘 기준 — 끝난 공사 포함) */
+  level: number;
+  /** 집 저금통에 모은 골드 */
+  fund: number;
+  /** 공사 중이면 완성되는 단계·게임 날짜 */
+  build?: { level: number; readyDay: number };
+}
+
+/** 집 저금통: put 넣기 · take 꺼내기 (amount G) · build 공사 시작 */
+export interface HouseFundMessage {
+  req: string;
+  op: 'put' | 'take' | 'build';
+  amount?: number;
 }
 
 /** 잡화점에서 벽지·바닥 사기(안 가진 것) 또는 바꾸기(가진 것) */

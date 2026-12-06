@@ -7,6 +7,8 @@ import {
   cleanWardrobe,
   applyHouseStyle,
   emptyHouseStyle,
+  houseBuilding,
+  houseLevelOf,
   houseStyleById,
   type HouseStyle,
   type HouseStyleBuyMessage,
@@ -31,7 +33,15 @@ export function setHouseStyle(room: RoomCore, style: HouseStyle) {
 
 export function houseStyleOf(room: RoomCore, sim: Sim): HouseStyleMessage {
   const h = sim.eco.house ?? emptyHouseStyle();
-  return { owned: [...h.owned], wall: h.wall, floor: h.floor };
+  return {
+    owned: [...h.owned],
+    wall: h.wall,
+    floor: h.floor,
+    // 집 넓히기 (houseLevel.ts): 단계는 오늘 기준 (끝난 공사 포함)
+    level: houseLevelOf(h, room.worldClock.today()),
+    fund: h.fund ?? 0,
+    ...(houseBuilding(h, room.worldClock.today()) && h.build ? { build: { ...h.build } } : {}),
+  };
 }
 
 /** 내용 없이 오면 상태만, id가 오면 잡화점에서 사기·바꾸기 */
