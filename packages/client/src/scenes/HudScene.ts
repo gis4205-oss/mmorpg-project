@@ -22,6 +22,8 @@ import {
 } from '@mmo/shared';
 import type { NetStatus } from '../network.ts';
 import type { WorldScene, WorldStatus } from './WorldScene.ts';
+import { NO_GRADE, sceneGrade } from '../world/sceneGrade.ts';
+import { sceneFxPrefs } from '../ui/sceneFxPrefs.ts';
 import { Ambience, DARK_MAPS, INDOOR_MAPS, NO_WEATHER_FX, weatherFx } from '../world/ambience.ts';
 import { ambienceFor, audio } from '../audio/engine.ts';
 import { PIXEL_FONT, PIXEL_SIZE } from '../ui/theme.ts';
@@ -216,6 +218,11 @@ export class HudScene extends Phaser.Scene {
         live ? worldScene!.cameras.main : undefined,
         typeof map === 'string' && DARK_MAPS.includes(map),
       );
+      // 장면 효과: 시간대 색감·위아래 흐림·번짐 (월드 카메라 후처리 — world/sceneFx.ts)
+      if (live)
+        worldScene!.sceneFx?.apply(
+          sceneGrade(t.hour, t.minute, mapId, world?.weather, sceneFxPrefs.mode),
+        );
       // 계절·날씨·시각에 맞는 파티클·반딧불·따뜻한 색 (동굴·집 안은 없음)
       this.ambience.setWeather(
         world
@@ -230,6 +237,8 @@ export class HudScene extends Phaser.Scene {
         ambienceFor(typeof map === 'string' ? map : undefined, t.season, t.hour, world?.weather),
       );
     }
+    // 서버 시각을 모르면(연결 전·오프라인) 장면 효과 없음 — "끔"도 이걸로 지켜짐
+    if (!clock) (this.scene.get('world') as WorldScene | undefined)?.sceneFx?.apply(NO_GRADE);
     const status = STATUS[net?.state ?? 'connecting'];
     let line = status.text;
     if (net?.state === 'online') {

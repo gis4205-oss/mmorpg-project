@@ -117,6 +117,7 @@ import type { StargazeUI } from '../ui/stargaze.ts';
 import type { StargazeView } from '../world/stargazeView.ts';
 import { helpPanel } from '../ui/help.ts';
 import { worldZoom } from '../world/zoom.ts';
+import { SceneFx } from '../world/sceneFx.ts';
 import { FestivalDecor } from '../world/festivalDecor.ts';
 import type { PartyView } from '../world/partyView.ts';
 import type { FestView, StarlightView } from '../world/festView.ts';
@@ -229,6 +230,8 @@ export class WorldScene extends Phaser.Scene {
 
   // 내 캐릭터 (예측)
   sprite!: Phaser.GameObjects.Sprite;
+  /** 장면 효과 (위아래 흐림·번짐·색감 — HUD 장면이 매 프레임 apply) */
+  sceneFx?: SceneFx;
   label!: Phaser.GameObjects.Text;
   prev: Vec = { x: 0, y: 0 };
   curr: Vec = { x: 0, y: 0 };
@@ -775,6 +778,7 @@ export class WorldScene extends Phaser.Scene {
     // 가운데 작은 데드존: 조금 움직이거나 서버가 위치를 살짝 고쳐도 화면이 따라 흔들리지 않게 (월드 px)
     cam.setDeadzone(CAMERA_DEADZONE.w, CAMERA_DEADZONE.h);
     cam.setRoundPixels(true);
+    this.sceneFx = new SceneFx(this, () => this.sprite?.y);
     this.applyZoom();
     this.scale.on(Phaser.Scale.Events.RESIZE, this.applyZoom, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {

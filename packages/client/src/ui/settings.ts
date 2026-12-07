@@ -17,6 +17,7 @@ import {
 } from './minimapPrefs.ts';
 import { textSize } from './textSize.ts';
 import { firstStepsPref } from './firstSteps.ts';
+import { SCENE_FX_LABEL, sceneFxPrefs } from './sceneFxPrefs.ts';
 
 const isField = (el: EventTarget | null) =>
   el instanceof HTMLElement && !!el.closest('input, textarea, select');
@@ -140,6 +141,20 @@ export class SettingsUI {
     });
     firstBox.addEventListener('change', () => firstStepsPref.set(!firstBox.checked));
     first.append(firstBox, document.createTextNode(' 첫 걸음 안내 (처음 온 사람에게 다음 할 일)'));
+    // 장면 효과: 위아래 흐림·불빛 번짐·시간대 색감 (world/sceneFx.ts)
+    const fxRow = Object.assign(document.createElement('label'), { className: 'sound-row' });
+    const fxMode = document.createElement('select');
+    fxMode.setAttribute('aria-label', '장면 효과');
+    for (const m of ['full', 'light', 'off'] as const)
+      fxMode.append(new Option(SCENE_FX_LABEL[m], m));
+    fxMode.value = sceneFxPrefs.mode;
+    fxMode.addEventListener('change', () =>
+      sceneFxPrefs.set(fxMode.value as 'full' | 'light' | 'off'),
+    );
+    fxRow.append(
+      Object.assign(document.createElement('span'), { textContent: '장면 효과' }),
+      fxMode,
+    );
     // 지도 (N): 모양과 투명도 (scenes/hudMinimap.ts)
     const mapRow = Object.assign(document.createElement('label'), { className: 'sound-row' });
     const mapMode = document.createElement('select');
@@ -209,6 +224,7 @@ export class SettingsUI {
       big,
       calm,
       first,
+      fxRow,
       mapRow,
       alphaRow,
       keys,
