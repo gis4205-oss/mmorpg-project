@@ -11,6 +11,7 @@ import {
   UNPAINTED_MAPS,
   WOBBLE_PX,
   paintGround,
+  waterLevel,
 } from '../src/world/groundPaint.ts';
 
 /** 문자 그림으로 작은 맵 만들기: g 풀, f 꽃 풀, p 길, z 광장, w 물, s 모래, o 밭흙 / 장식: t 나무 밑동 */
@@ -187,5 +188,40 @@ describe('땅 칠하기', () => {
       // 밭흙이 있는 농장만 아래 타일이 보여야 함
       expect(p.covers, id).toBe(!ground.includes(TILE.SOIL));
     }
+  });
+});
+
+describe('다시 칠하기 4: 물 깊이', () => {
+  it('물가에서 멀어질수록 단계가 줄고(얕음 4 → 깊음 2), 사이 값은 이어짐', () => {
+    expect(waterLevel(0)).toBe(4);
+    expect(waterLevel(20)).toBe(2);
+    let prev = Infinity;
+    for (let d = 0; d <= 10; d += 0.5) {
+      const v = waterLevel(d);
+      expect(v).toBeLessThanOrEqual(prev);
+      prev = v;
+    }
+    expect(waterLevel(4) % 1).not.toBe(0); // 두 단계 사이 → 점찍기로 섞임
+  });
+
+  it('넓은 물: 물가 쪽 띠는 얕은 두 색(3·4단계)이 점으로 섞이고, 가운데는 거의 깊은 색(1·2단계)', () => {
+    const p = paintGround(tinyMap(['sssssss', ...Array(6).fill('swwwwws'), 'sssssss']), S);
+    const W = GROUND_HEX.water as readonly string[];
+    /** 물 칸 위쪽 물가에서 dy px 아래 줄의 단계별 픽셀 수 */
+    const row = (dy: number) => {
+      const n = new Map<number, number>();
+      for (let x = 40; x < 72; x++) {
+        const o = ((S + dy) * p.width + x) * 4;
+        const hex = `#${[0, 1, 2].map((i) => p.rgba[o + i]!.toString(16).padStart(2, '0')).join('')}`;
+        n.set(W.indexOf(hex), (n.get(W.indexOf(hex)) ?? 0) + 1);
+      }
+      return n;
+    };
+    const near = row(1);
+    expect(near.get(3)).toBeGreaterThan(0);
+    expect(near.get(4)).toBeGreaterThan(0);
+    expect(near.get(2) ?? 0).toBe(0);
+    const deep = row(14);
+    expect((deep.get(1) ?? 0) + (deep.get(2) ?? 0)).toBeGreaterThanOrEqual(26); // 32점 중 (물결 줄만 밝음)
   });
 });
