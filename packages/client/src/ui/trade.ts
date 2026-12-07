@@ -45,6 +45,8 @@ import {
   outfitStock,
   gradeOf,
   HOUSE_STYLES,
+  EXTERIOR_PARTS,
+  styleIn,
   ownsStyle,
   type HouseStyleDef,
   type HouseStyleMessage,
@@ -206,6 +208,23 @@ export class TradePanel {
               : button('사기', () => this.actions.houseStyle(s.id), this.inv.gold < s.price),
         ]);
         el.querySelector('.item-icon')?.replaceWith(styleIcon(s));
+        r.append(el);
+      }
+    }
+    // 바깥 꾸밈: 섬의 집 지붕·벽 색·우체통 (houseStyle.ts EXTERIOR_PARTS — 손님에게도 보임)
+    r.append(section('바깥 꾸밈 (섬의 집 지붕·벽 색·우체통, 산 것은 언제든 다시 바꿀 수 있어요)'));
+    for (const part of EXTERIOR_PARTS) {
+      for (const s of HOUSE_STYLES.filter((x) => x.part === part)) {
+        const using = styleIn(h, part) === s.id;
+        const have = ownsStyle(h, s.id);
+        const el = row(s.id, s.name, s.price ? `${s.price.toLocaleString()}G` : '처음부터', [
+          using
+            ? button('쓰는 중', () => {}, true)
+            : have
+              ? button('바꾸기', () => this.actions.houseStyle(s.id))
+              : button('사기', () => this.actions.houseStyle(s.id), this.inv.gold < s.price),
+        ]);
+        el.querySelector('.item-icon')?.replaceWith(exteriorIcon(s));
         r.append(el);
       }
     }
@@ -612,6 +631,26 @@ function styleIcon(s: HouseStyleDef): HTMLElement {
   el.style.backgroundImage = 'url(assets/tiles.png)';
   el.style.backgroundSize = `${8 * size}px ${7 * size}px`;
   el.style.backgroundPosition = `-${(frame % 8) * size}px -${Math.floor(frame / 8) * size}px`;
+  return el;
+}
+
+/** 바깥 꾸밈 아이콘: 지붕·벽은 색 띠, 우체통은 글자 대신 작은 색 상자 */
+function exteriorIcon(s: HouseStyleDef): HTMLElement {
+  const el = document.createElement('div');
+  el.className = 'item-icon exterior-icon';
+  const c = s.colors;
+  if (s.part === 'roof' && c)
+    el.style.background = `linear-gradient(${c[4]} 0 25%, ${c[3]} 25% 50%, ${c[2]} 50% 75%, ${c[1]} 75%)`;
+  else if (s.part === 'siding' && c)
+    el.style.background = `linear-gradient(${c[0]} 0 70%, ${c[1]} 70%)`;
+  else
+    el.style.background =
+      (
+        { mailbox_red: '#d9533f', mailbox_bird: '#5b8f57', mailbox_shell: '#f4b9a6' } as Record<
+          string,
+          string
+        >
+      )[s.id] ?? 'transparent';
   return el;
 }
 

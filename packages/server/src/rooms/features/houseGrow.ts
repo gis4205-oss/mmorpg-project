@@ -13,6 +13,7 @@ import {
   houseRaisedDay,
   HOUSE_RAISE_LEVEL,
   ATTIC_LEVEL,
+  exteriorLook,
   CELLAR_LEVEL,
   houseMapFor,
   HOUSE_LEVELS,
@@ -47,6 +48,7 @@ export function applyOwnerHouse(room: RoomCore, style: HouseStyle | undefined, t
   }
   room.state.houseLevel = level;
   room.state.houseRaised = houseRaisedDay(h, today) + 1;
+  room.state.houseLook = exteriorLook(h);
 }
 
 /** 집 저금통 넣기·꺼내기·공사 시작 (잡화점 주인 앞에서만) */

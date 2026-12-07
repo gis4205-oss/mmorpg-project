@@ -20,7 +20,7 @@ describe('집 안 벽·바닥 그림', () => {
   });
 
   it('모든 벽지·바닥에 그림이 있음', () => {
-    for (const s of HOUSE_STYLES)
+    for (const s of HOUSE_STYLES.filter((d) => d.part === 'wall' || d.part === 'floor'))
       expect(s.part === 'wall' ? knownWall(s.id) : knownFloor(s.id), s.id).toBe(true);
   });
 

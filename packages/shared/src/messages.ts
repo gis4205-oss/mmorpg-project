@@ -666,6 +666,10 @@ export interface HouseStyleMessage {
   fund: number;
   /** 공사 중이면 완성되는 단계·게임 날짜 */
   build?: { level: number; readyDay: number };
+  /** 바깥 꾸밈 (houseStyle.ts — 처음 것이면 그 id) */
+  roof: string;
+  siding: string;
+  mailbox: string;
 }
 
 /** 집 저금통: put 넣기 · take 꺼내기 (amount G) · build 공사 시작 */

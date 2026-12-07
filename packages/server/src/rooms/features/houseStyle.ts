@@ -10,6 +10,7 @@ import {
   houseBuilding,
   houseLevelOf,
   houseStyleById,
+  styleIn,
   type HouseStyle,
   type HouseStyleBuyMessage,
   type HouseStyleMessage,
@@ -41,6 +42,9 @@ export function houseStyleOf(room: RoomCore, sim: Sim): HouseStyleMessage {
     level: houseLevelOf(h, room.worldClock.today()),
     fund: h.fund ?? 0,
     ...(houseBuilding(h, room.worldClock.today()) && h.build ? { build: { ...h.build } } : {}),
+    roof: styleIn(h, 'roof'),
+    siding: styleIn(h, 'siding'),
+    mailbox: styleIn(h, 'mailbox'),
   };
 }
 
@@ -71,13 +75,16 @@ export function handleHouseStyle(room: RoomCore, client: Client, msg: unknown) {
   if (res.cost > 0) sendUpdate(room, sim, { gold: true });
   client.send(MESSAGE.houseStyle, houseStyleOf(room, sim) satisfies HouseStyleMessage);
   room.ctx.farms.setStyle(sim.accountId, res.style);
-  const name = houseStyleById(m.id)!.name;
+  const def = houseStyleById(m.id)!;
+  const name = def.name;
+  // 바깥 꾸밈은 섬의 집 겉모습 (집 안이 아니라)
+  const outside = def.part !== 'wall' && def.part !== 'floor';
   notice(
     room,
     client,
     res.cost > 0
-      ? `${name}${josa(name, '을')} 샀어요. 집에 가 보세요! (-${res.cost.toLocaleString('ko-KR')}G)`
-      : `집을 ${name}${josa(name, '으로')} 바꿨어요.`,
+      ? `${name}${josa(name, '을')} 샀어요. ${outside ? '섬의 집을 보러 가 보세요!' : '집에 가 보세요!'} (-${res.cost.toLocaleString('ko-KR')}G)`
+      : `${outside ? '섬의 집' : '집'}을 ${name}${josa(name, '으로')} 바꿨어요.`,
     'info',
   );
 }

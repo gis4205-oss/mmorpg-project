@@ -252,11 +252,12 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
   // 섬: 주인 집 겉모습 (공사 비계·넓힌 집)
   if (scene.mapId === 'farm') {
     const exterior = () => {
-      const st = room.state as { houseLevel?: number; houseBuilding?: boolean };
-      scene.houseExterior?.update(st.houseLevel ?? 0, !!st.houseBuilding);
+      const st = room.state as { houseLevel?: number; houseBuilding?: boolean; houseLook?: string };
+      scene.houseExterior?.update(st.houseLevel ?? 0, !!st.houseBuilding, st.houseLook ?? '');
     };
     $.listen('houseLevel', exterior, true);
     $.listen('houseBuilding', exterior, true);
+    $.listen('houseLook', exterior, true);
   }
   // 집 안: 룸이 알려 준 집 단계가 그린 것과 다르면 그 너비로 다시 (친구 집에 처음 들어옴·공사가 막 끝남)
   if (scene.mapId === 'house')

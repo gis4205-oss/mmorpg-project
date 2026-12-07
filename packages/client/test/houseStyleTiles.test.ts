@@ -18,7 +18,7 @@ const NAMES: Record<string, string[]> = {
 
 describe('집 고치기 타일', () => {
   it('벽지·바닥 타일 번호 = tiles.mjs, 타일셋 안', () => {
-    for (const s of HOUSE_STYLES) {
+    for (const s of HOUSE_STYLES.filter((d) => d.part === 'wall' || d.part === 'floor')) {
       const names = NAMES[s.id];
       expect(names, s.id).toBeDefined();
       expect(s.tiles, s.id).toEqual(names!.map((n) => (T as Record<string, number>)[n]));
