@@ -30,6 +30,10 @@ import {
   type CollectionTab,
   CONSTELLATIONS,
   STAR_REWARD,
+  FURNITURE_CATALOG,
+  FURNITURE_SETS,
+  setOfKind,
+  setProgress,
 } from '@mmo/shared';
 import { drawSky } from './stargaze.ts';
 import { itemIcon } from './inventory.ts';
@@ -39,7 +43,7 @@ import { outfitPreview } from './wardrobe.ts';
 import './collection.css';
 import { registerPanel } from './panelStack.ts';
 
-type Tab = 'all' | CollectionTab | 'critters' | 'residents' | 'stars';
+type Tab = 'all' | CollectionTab | 'furniture' | 'critters' | 'residents' | 'stars';
 
 export class CollectionPanel {
   private root: HTMLElement;
@@ -138,6 +142,7 @@ export class CollectionPanel {
         [
           { id: 'all' as Tab, label: '전체' },
           ...COLLECTION_TABS,
+          { id: 'furniture' as Tab, label: '가구' },
           { id: 'critters' as Tab, label: '동물 친구' },
           { id: 'residents' as Tab, label: '주민' },
           { id: 'stars' as Tab, label: '별자리' },
@@ -152,6 +157,7 @@ export class CollectionPanel {
     if (this.tab === 'critters') return this.renderCritters();
     if (this.tab === 'residents') return this.renderResidents();
     if (this.tab === 'stars') return this.renderStars();
+    if (this.tab === 'furniture') return this.renderFurniture();
 
     const list = COLLECTIBLES.filter((i) => this.tab === 'all' || collectionTab(i) === this.tab);
     const inTab = list.filter((i) => i.id in found).length;
@@ -220,6 +226,82 @@ export class CollectionPanel {
         );
     }
     const sources = itemSources(item.id);
+    info.append(el('div', 'trade-section', has ? '얻는 곳' : '힌트: 얻는 곳'));
+    if (sources.length) {
+      const ul = el('ul', 'collection-sources');
+      for (const line of sources) ul.append(el('li', '', line));
+      info.append(ul);
+    } else info.append(el('div', 'trade-empty', '알려진 곳이 없어요.'));
+    r.append(info);
+  }
+
+  /** 가구 도감 (furnitureSets.ts): 세트마다 모은 가구, 그 밖의 가구. 보상 없이 기록만 */
+  private renderFurniture() {
+    const r = this.root;
+    const book = this.state?.furniture ?? {};
+    const n = Object.keys(book).length;
+    r.append(
+      el(
+        'div',
+        'collection-next',
+        `한 번이라도 가진 가구를 기록해요 ${n}/${FURNITURE_CATALOG.length}. 세트 가구를 한 방에 다 놓으면 그 방에 효과가 생기고 집 온기가 올라요.`,
+      ),
+    );
+    const cell = (id: string) => {
+      const item = itemById(id);
+      const has = id in book;
+      const c = document.createElement('button');
+      c.type = 'button';
+      c.className = 'inv-slot collection-cell';
+      if (!has) c.classList.add('unfound');
+      if (this.picked === id) c.classList.add('selected');
+      c.title = has ? (item?.name ?? id) : '???';
+      c.setAttribute('aria-label', has ? (item?.name ?? id) : '아직 못 가진 가구');
+      c.append(itemIcon(id));
+      if (this.fresh.has(id)) c.append(el('span', 'collection-new', 'NEW'));
+      c.addEventListener('click', () => {
+        this.picked = this.picked === id ? null : id;
+        this.fresh.delete(id);
+        this.render();
+      });
+      return c;
+    };
+    for (const set of FURNITURE_SETS) {
+      const got = setProgress(set, book);
+      r.append(
+        el(
+          'div',
+          'trade-section',
+          `${set.name} ${got}/${set.pieces.length}${got >= set.pieces.length ? ` — 한 방에 두면 ${set.effectName}` : ''}`,
+        ),
+      );
+      const grid = el('div', 'collection-grid');
+      for (const id of set.pieces) grid.append(cell(id));
+      r.append(grid);
+    }
+    const rest = FURNITURE_CATALOG.filter(
+      (id) => !FURNITURE_SETS.some((s) => s.pieces.includes(id)),
+    );
+    r.append(el('div', 'trade-section', '그 밖의 가구'));
+    const grid = el('div', 'collection-grid');
+    for (const id of rest) grid.append(cell(id));
+    r.append(grid);
+
+    const id = this.picked && FURNITURE_CATALOG.includes(this.picked as never) ? this.picked : null;
+    if (!id) {
+      r.append(el('div', 'trade-empty', '칸을 누르면 자세히 볼 수 있어요.'));
+      return;
+    }
+    const item = itemById(id);
+    const has = id in book;
+    const info = el('div', 'collection-info');
+    info.append(el('div', 'trade-name collection-name', has ? (item?.name ?? id) : '???'));
+    const set = setOfKind(id);
+    const meta: string[] = [];
+    if (has) meta.push(`처음 가진 날 ${new Date(book[id]!).toLocaleDateString('ko-KR')}`);
+    if (set) meta.push(`${set.name} 세트`);
+    if (meta.length) info.append(el('div', 'collection-meta', meta.join(' · ')));
+    const sources = itemSources(id);
     info.append(el('div', 'trade-section', has ? '얻는 곳' : '힌트: 얻는 곳'));
     if (sources.length) {
       const ul = el('ul', 'collection-sources');

@@ -5,7 +5,14 @@ import { RECIPES, UPGRADES } from './crafting.ts';
 import { CROPS, cropById } from './data/crops.ts';
 import { FISH } from './fishing.ts';
 import { GATHER_KINDS } from './gathering.ts';
-import { ITEMS, START_ITEMS, itemById, isPremiumSeed, type ItemDef } from './items.ts';
+import {
+  ITEMS,
+  START_ITEMS,
+  furnitureSeason,
+  itemById,
+  isPremiumSeed,
+  type ItemDef,
+} from './items.ts';
 import { MERCHANT_DECOR } from './merchant.ts';
 import { LEGENDARY_ITEM, LUCK_ODDS, MAP_TREASURE, itemGrade, type Grade } from './rarity.ts';
 import { DIG_SPOTS, GIANTS, RARE_SPAWNS, digChance } from './spawns.ts';
@@ -63,7 +70,10 @@ export function itemSources(itemId: string): string[] {
       );
   } else if (item.buyPrice && (item.kind === 'tool' || item.id === 'fertilizer'))
     out.push(`잡화점 ${item.buyPrice}G`);
-  else if (item.buyPrice && item.kind === 'decor') out.push(`잡화점 가구 ${item.buyPrice}G`);
+  else if (item.buyPrice && item.kind === 'decor') {
+    const season = furnitureSeason(item.id);
+    out.push(`잡화점 가구 ${item.buyPrice}G${season ? ` (${SEASON_NAMES[season]})` : ''}`);
+  }
 
   // 섬의 열매나무 (decor.ts FRUIT_TREES)
   for (const [kind, tree] of Object.entries(FRUIT_TREES)) {

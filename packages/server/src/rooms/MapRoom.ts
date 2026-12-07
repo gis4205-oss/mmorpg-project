@@ -160,7 +160,9 @@ import { grantTickets, handleBagQuest, handleBagTicket } from './features/bag.ts
 import {
   holdFor,
   noteFound,
+  noteFurniture,
   ownedItemIds,
+  placedKinds,
   ownsDirtyFarm,
   queueEconomySave,
   sendCollection,
@@ -1030,6 +1032,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         sim.eco.collection!.filled = true;
         sim.ecoDirty = true;
       }
+      // 가구 도감: 가구 도감이 생기기 전에 가진·놓은 가구 (처음 보는 것만 기록, 알림 없이)
+      noteFurniture(this, sim, [...ownedItemIds(this, sim), ...placedKinds(this, sim)], true);
       sendInventory(this, sim);
       // 이미 숙련도 합계가 넘었는데 못 받은 확장권 (기능이 생기기 전 레벨, 가방이 찼던 경우)
       grantTickets(this, sim);

@@ -633,6 +633,8 @@ export interface CollectionMessage {
   added?: string[];
   /** 물고기 id → 가장 큰 기록 (cm) */
   sizes?: Record<string, number>;
+  /** 가구 도감: 가구 id → 처음 가진 시각 (ms, furnitureSets.ts) */
+  furniture?: Record<string, number>;
   /** 별자리 id → 처음 본 시각 (ms) */
   stars?: Record<string, number>;
 }

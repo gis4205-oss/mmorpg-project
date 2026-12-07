@@ -24,7 +24,13 @@ import {
 } from '@mmo/shared';
 import { type Sim, isQty, isReq } from '../roomTypes.ts';
 import { marketSaleFor, sendMarket, takeMarketBonus } from './market.ts';
-import { noteFound, queueEconomySave, takeGains } from './collection.ts';
+import {
+  noteFound,
+  noteFurniture,
+  queueEconomySave,
+  sendCollection,
+  takeGains,
+} from './collection.ts';
 import { notice } from './guestbook.ts';
 import { resetConfirms } from './trade.ts';
 import type { RoomCore } from '../MapRoom.ts';
@@ -317,5 +323,12 @@ export function sendUpdate(
   if (what.collect !== false && gained.length)
     queueMicrotask(() => {
       if (room.sims.get(sim.client.sessionId) === sim) noteFound(room, sim, gained);
+    });
+  // 가구 도감은 보상이 없어서 거래·선물·편지·상자로 받은 가구도 기록 (도감 아이템은 위에서 빠짐)
+  else if (gained.length)
+    queueMicrotask(() => {
+      if (room.sims.get(sim.client.sessionId) !== sim) return;
+      const added = noteFurniture(room, sim, gained);
+      if (added.length) sendCollection(room, sim, added);
     });
 }

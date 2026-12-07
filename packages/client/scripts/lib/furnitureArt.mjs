@@ -706,6 +706,235 @@ function sideFireplace(p) {
   p.rect(1, 47, 14, 1, SHADOW);
 }
 
+// ── 세트 가구 (shared furnitureSets.ts) ──
+
+/** 그루터기 의자 (이끼숲 오두막): 나이테 윗면 + 이끼 */
+function stumpStool(p) {
+  p.rect(2, 4, 12, 11, WOOD_D);
+  p.rect(3, 5, 10, 9, '#8a5e36');
+  for (const x of [4, 7, 10]) p.rect(x, 7, 1, 7, '#74502e');
+  // 윗면 (나이테)
+  p.rect(2, 1, 12, 5, '#d9b07a');
+  p.rect(2, 1, 12, 1, '#e8c898');
+  p.rect(4, 2, 8, 3, '#c49a62');
+  p.rect(6, 3, 4, 1, '#b08452');
+  p.set(8, 3, '#8a5e36');
+  // 이끼
+  p.rect(2, 12, 4, 3, '#6aa84f');
+  p.set(3, 11, '#8fd066');
+  p.rect(11, 13, 3, 2, '#6aa84f');
+  p.set(12, 12, '#8fd066');
+  p.rect(1, 15, 14, 1, SHADOW);
+}
+
+/** 버섯 등 (이끼숲 오두막): 큰 버섯 갓이 따뜻하게 빛남 */
+function mushroomLamp(p) {
+  // 갓
+  p.rect(2, 4, 12, 6, '#c8553d');
+  p.rect(3, 2, 10, 3, '#c8553d');
+  p.rect(5, 1, 6, 2, '#d8705a');
+  p.rect(3, 9, 10, 2, '#fff3c0');
+  p.rect(4, 10, 8, 1, '#ffd24a');
+  for (const [x, y] of [
+    [5, 4],
+    [10, 3],
+    [8, 6],
+    [12, 7],
+    [3, 7],
+  ])
+    p.set(x, y, '#fbf6ea');
+  // 줄기
+  p.rect(6, 11, 4, 10, '#efe2c9');
+  p.rect(6, 11, 1, 10, '#fbf6ea');
+  p.rect(9, 11, 1, 10, '#d9c9a8');
+  // 작은 버섯 + 받침 이끼
+  p.rect(2, 18, 4, 2, '#d8705a');
+  p.rect(3, 20, 2, 2, '#efe2c9');
+  p.rect(1, 22, 14, 1, '#6aa84f');
+  p.rect(1, 23, 14, 1, SHADOW);
+}
+
+/** 물결 그림 (물빛 다락, 벽걸이): 바다 물결과 작은 돛배 */
+function wavePainting(p) {
+  p.rect(1, 2, 14, 11, '#e8e0d0');
+  p.rect(2, 3, 12, 9, '#a8dcea');
+  p.rect(2, 3, 12, 3, '#d8f0f6');
+  p.rect(2, 8, 12, 4, '#4f8fc0');
+  for (const x of [2, 6, 10]) {
+    p.rect(x, 7, 3, 1, '#ffffff');
+    p.set(x + 1, 6, '#ffffff');
+  }
+  p.rect(2, 10, 12, 1, '#3a6aa8');
+  // 돛배
+  p.rect(9, 6, 4, 1, '#7a5236');
+  p.rect(10, 3, 1, 3, '#7a5236');
+  p.rect(11, 3, 2, 2, '#fbf6ea');
+  p.rect(1, 13, 14, 1, '#00000022');
+}
+
+/** 빵 화덕 (보리빵 부엌): 벽돌 돔 + 불빛 입구 + 빵 */
+function breadOven(p) {
+  // 굴뚝
+  p.rect(9, 0, 4, 6, '#8a5a48');
+  p.rect(9, 0, 4, 1, '#a87060');
+  // 돔
+  p.rect(1, 8, 14, 18, '#b0654c');
+  p.rect(2, 6, 12, 3, '#b0654c');
+  p.rect(4, 5, 8, 2, '#c87a5c');
+  for (let y = 9; y < 25; y += 4)
+    for (let x = 1 + ((y >> 2) % 2) * 3; x < 15; x += 6) p.rect(x, y, 4, 1, '#8a4a38');
+  // 입구 (불)
+  p.rect(4, 14, 8, 8, '#3a2018');
+  p.rect(5, 13, 6, 1, '#3a2018');
+  p.rect(5, 18, 6, 4, '#e8784a');
+  p.rect(6, 19, 4, 3, '#ffd24a');
+  p.rect(7, 20, 2, 2, '#fff3c0');
+  // 받침 + 빵 두 개
+  p.rect(0, 26, 16, 5, '#9a9488');
+  p.rect(0, 26, 16, 1, '#b8b2a6');
+  p.rect(1, 23, 4, 3, '#d9a05a');
+  p.rect(1, 23, 4, 1, '#f0c27a');
+  p.rect(11, 23, 4, 3, '#d9a05a');
+  p.rect(11, 23, 4, 1, '#f0c27a');
+  p.rect(0, 31, 16, 1, SHADOW);
+}
+
+/** 그릇 찬장 (보리빵 부엌): 2×1, 위 칸 접시·병, 아래 문 두 짝 */
+function cupboard(p) {
+  p.rect(0, 0, 32, 30, WOOD_D);
+  p.rect(1, 1, 30, 28, WOOD);
+  p.rect(0, 0, 32, 2, WOOD_L);
+  // 위 선반 둘
+  p.rect(2, 3, 28, 13, '#6a4428');
+  p.rect(2, 9, 28, 1, WOOD_L);
+  p.rect(2, 15, 28, 1, WOOD_L);
+  for (const x of [3, 9, 15]) {
+    p.circle(x + 2, 6, 2, '#fbf6ea');
+    p.set(x + 2, 6, '#a8dcea');
+  }
+  p.rect(22, 4, 3, 5, '#e8b04a');
+  p.rect(26, 5, 3, 4, '#a8dcea');
+  p.rect(4, 12, 6, 3, '#efe2c9');
+  p.rect(4, 12, 6, 1, '#f4b6c8');
+  p.rect(13, 11, 4, 4, '#d9a05a');
+  p.rect(20, 11, 8, 4, '#fbf6ea');
+  for (let x = 21; x < 28; x += 2) p.set(x, 13, '#5a8fd0');
+  // 아래 문
+  p.rect(2, 17, 13, 11, WOOD_L);
+  p.rect(17, 17, 13, 11, WOOD_L);
+  p.rect(3, 18, 11, 9, WOOD);
+  p.rect(18, 18, 11, 9, WOOD);
+  p.rect(13, 21, 1, 3, '#ffd24a');
+  p.rect(18, 21, 1, 3, '#ffd24a');
+  p.rect(1, 29, 3, 2, WOOD_D);
+  p.rect(28, 29, 3, 2, WOOD_D);
+  p.rect(1, 31, 30, 1, SHADOW);
+}
+
+/** 별 지도 (별바라기 서재, 벽걸이): 남색 종이에 별자리 선 */
+function starChart(p) {
+  p.rect(1, 1, 14, 13, '#c49a6c');
+  p.rect(2, 2, 12, 11, '#26305a');
+  p.rect(1, 1, 14, 1, '#d9b07a');
+  const stars = [
+    [4, 4],
+    [7, 6],
+    [10, 4],
+    [12, 8],
+    [5, 10],
+    [9, 10],
+  ];
+  for (let i = 1; i < 4; i++) {
+    const [ax, ay] = stars[i - 1];
+    const [bx, by] = stars[i];
+    const n = Math.max(Math.abs(bx - ax), Math.abs(by - ay));
+    for (let k = 1; k < n; k++)
+      p.set(Math.round(ax + ((bx - ax) * k) / n), Math.round(ay + ((by - ay) * k) / n), '#5a6aa0');
+  }
+  for (const [x, y] of stars) p.set(x, y, '#ffe38a');
+  p.set(3, 7, '#d8f0f6');
+  p.set(12, 11, '#d8f0f6');
+  p.rect(1, 14, 14, 1, '#00000022');
+}
+
+/** 책상 (별바라기 서재): 2×1, 책·등잔·펼친 종이 */
+function studyDesk(p) {
+  p.rect(0, 6, 32, 12, WOOD_D);
+  p.rect(1, 6, 30, 10, WOOD);
+  p.rect(1, 6, 30, 2, WOOD_L);
+  // 서랍
+  p.rect(20, 11, 10, 5, WOOD_L);
+  p.rect(24, 13, 2, 1, '#ffd24a');
+  // 펼친 종이 + 깃펜
+  p.rect(6, 7, 10, 5, '#fbf6ea');
+  p.rect(10, 7, 1, 5, '#e8dcc6');
+  for (const y of [8, 10]) p.rect(7, y, 2, 1, '#8a8aa0');
+  p.rect(14, 3, 1, 6, '#fbf6ea');
+  p.set(15, 3, '#d8d0c0');
+  // 책 무더기 + 작은 등잔
+  p.rect(2, 2, 3, 6, '#5a8fd0');
+  p.rect(2, 4, 3, 1, '#ffe38a');
+  p.rect(1, 6, 5, 2, '#cf6b5c');
+  p.rect(25, 3, 4, 4, '#ffe38a');
+  p.rect(26, 2, 2, 1, '#fff3c0');
+  p.rect(25, 7, 4, 1, '#86603f');
+  // 다리
+  p.rect(2, 18, 2, 5, WOOD_D);
+  p.rect(28, 18, 2, 5, WOOD_D);
+  p.rect(2, 23, 28, 1, SHADOW);
+}
+
+/** 꽃 받침대 (꽃잎 온실): 세 단 나무 받침에 꽃 화분 */
+function flowerStand(p) {
+  p.rect(3, 6, 2, 17, WOOD_D);
+  p.rect(11, 6, 2, 17, WOOD_D);
+  for (const [y, w] of [
+    [8, 10],
+    [14, 12],
+    [20, 14],
+  ]) {
+    p.rect(8 - w / 2, y, w, 2, WOOD);
+    p.rect(8 - w / 2, y, w, 1, WOOD_L);
+  }
+  // 화분들 (위 → 아래)
+  const pot = (x, y, flower) => {
+    p.rect(x, y - 3, 4, 3, '#c87a5c');
+    p.rect(x, y - 3, 4, 1, '#e09878');
+    p.rect(x + 1, y - 5, 2, 2, '#6aae5c');
+    p.set(x + 1, y - 6, flower);
+    p.set(x + 2, y - 6, flower);
+  };
+  pot(6, 8, '#f4b6c8');
+  pot(3, 14, '#ffe38a');
+  pot(9, 14, '#c8a0f0');
+  pot(2, 20, '#f08a8a');
+  pot(10, 20, '#f4b6c8');
+  p.rect(1, 23, 14, 1, SHADOW);
+}
+
+/** 뜨개 안락의자 (눈솜 산장): 두툼한 크림색 뜨개 + 체크 담요 */
+function knitArmchair(p) {
+  // 등받이
+  p.rect(1, 0, 14, 12, '#d9cbb0');
+  p.rect(2, 1, 12, 10, '#efe2c9');
+  for (let x = 3; x < 14; x += 3) for (let y = 2; y < 11; y += 2) p.set(x, y, '#d9cbb0');
+  // 팔걸이
+  p.rect(0, 8, 3, 10, '#d9cbb0');
+  p.rect(13, 8, 3, 10, '#d9cbb0');
+  p.rect(0, 8, 3, 1, '#fbf6ea');
+  p.rect(13, 8, 3, 1, '#fbf6ea');
+  // 방석 + 담요
+  p.rect(3, 12, 10, 6, '#efe2c9');
+  p.rect(3, 12, 10, 1, '#fbf6ea');
+  p.rect(6, 11, 7, 8, '#a9514a');
+  for (const x of [8, 11]) p.rect(x, 11, 1, 8, '#cf6b5c');
+  p.rect(6, 14, 7, 1, '#cf6b5c');
+  // 다리
+  p.rect(1, 18, 2, 5, WOOD_D);
+  p.rect(13, 18, 2, 5, WOOD_D);
+  p.rect(1, 23, 14, 1, SHADOW);
+}
+
 /** 집 안 가구. foot = 차지하는 칸, flat = 바닥에 깔림, wall = 벽에 걺 */
 export const BIG_FURNITURE = {
   bed: { w: 32, h: 40, foot: [2, 2], draw: bigBed },
@@ -733,6 +962,15 @@ export const BIG_FURNITURE = {
   wreath: { w: 16, h: 16, foot: [1, 1], draw: wreath, wall: true },
   fish_print: { w: 16, h: 16, foot: [1, 1], draw: fishPrint, wall: true },
   big_tank: { w: 48, h: 32, foot: [3, 1], draw: bigTank },
+  stump_stool: { w: 16, h: 16, foot: [1, 1], draw: stumpStool },
+  mushroom_lamp: { w: 16, h: 24, foot: [1, 1], draw: mushroomLamp },
+  wave_painting: { w: 16, h: 16, foot: [1, 1], draw: wavePainting, wall: true },
+  bread_oven: { w: 16, h: 32, foot: [1, 1], draw: breadOven },
+  cupboard: { w: 32, h: 32, foot: [2, 1], draw: cupboard },
+  star_chart: { w: 16, h: 16, foot: [1, 1], draw: starChart, wall: true },
+  study_desk: { w: 32, h: 24, foot: [2, 1], draw: studyDesk },
+  flower_stand: { w: 16, h: 24, foot: [1, 1], draw: flowerStand },
+  knit_armchair: { w: 16, h: 24, foot: [1, 1], draw: knitArmchair },
 };
 
 /**

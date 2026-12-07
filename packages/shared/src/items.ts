@@ -384,6 +384,16 @@ const FURNITURE_DEFS: {
   { id: 'fish_print', name: '물고기 탁본', frame: 111, sell: 40 },
   // 어항 넓히기: 재료(어항 400 + 수정 360 + 철 주괴 300)보다 낮게
   { id: 'big_tank', name: '큰 어항', frame: 148, sell: 900 },
+  // 세트 가구 (furnitureSets.ts). 작업대 것은 재료값보다 낮게 팖
+  { id: 'stump_stool', name: '그루터기 의자', frame: 158, sell: 40 },
+  { id: 'mushroom_lamp', name: '버섯 등', frame: 159, sell: 60 },
+  { id: 'wave_painting', name: '물결 그림', frame: 160, buy: 350 },
+  { id: 'bread_oven', name: '빵 화덕', frame: 161, sell: 80 },
+  { id: 'cupboard', name: '그릇 찬장', frame: 162, buy: 450 },
+  { id: 'star_chart', name: '별 지도', frame: 163, sell: 120 },
+  { id: 'study_desk', name: '책상', frame: 164, buy: 400 },
+  { id: 'flower_stand', name: '꽃 받침대', frame: 165, sell: 40 },
+  { id: 'knit_armchair', name: '뜨개 안락의자', frame: 166, buy: 550, season: 'winter' },
 ];
 const FURNITURE_ITEMS: ItemDef[] = FURNITURE_DEFS.map((d) => ({
   id: d.id,
@@ -559,7 +569,7 @@ export const ICON_SHEETS: Record<
   ui: { file: 'ui.png', cols: 9, rows: 1 },
   // 0줄 = 흙·덩굴, 그 아래로 작물마다 한 줄
   crops: { file: 'crops.png', cols: 4, rows: CROPS.length + 1 },
-  items: { file: 'items.png', cols: 8, rows: 20 },
+  items: { file: 'items.png', cols: 8, rows: 22 },
   // 수확한 작물 (crops.json 순서)
   produce: { file: 'produce.png', cols: 8, rows: Math.ceil(CROPS.length / 8) },
 };

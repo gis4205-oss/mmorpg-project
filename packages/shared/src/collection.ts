@@ -3,6 +3,7 @@
 import { ITEMS, type ItemDef, type ItemKind } from './items.ts';
 import { fishById } from './fishing.ts';
 import { CONSTELLATIONS, constellationById } from './stars.ts';
+import { isCatalogFurniture } from './furnitureSets.ts';
 
 export type CollectionTab = 'fish' | 'forage' | 'crop' | 'food';
 
@@ -57,6 +58,8 @@ export interface Collection {
   stars?: Record<string, number>;
   /** 별자리를 다 보고 망원경을 받았는지 */
   starsRewarded?: boolean;
+  /** 가구 도감: 가구 id → 처음 가진 시각 (ms, furnitureSets.ts — 골드 보상 없음) */
+  furniture?: Record<string, number>;
 }
 
 export const emptyCollection = (): Collection => ({ found: {}, rewarded: 0, filled: false });
@@ -83,6 +86,11 @@ export function cleanCollection(raw: unknown): Collection {
       if (constellationById(id) && typeof at === 'number' && Number.isFinite(at))
         (out.stars ??= {})[id] = at;
   if ((raw as { starsRewarded?: unknown }).starsRewarded === true) out.starsRewarded = true;
+  const furniture = (raw as { furniture?: unknown }).furniture;
+  if (furniture && typeof furniture === 'object')
+    for (const [id, at] of Object.entries(furniture as Record<string, unknown>))
+      if (isCatalogFurniture(id) && typeof at === 'number' && Number.isFinite(at))
+        (out.furniture ??= {})[id] = at;
   return out;
 }
 

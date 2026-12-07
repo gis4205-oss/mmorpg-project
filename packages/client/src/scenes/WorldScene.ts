@@ -107,6 +107,7 @@ import { HousePaint } from '../world/housePaint.ts';
 import { HouseExterior } from '../world/houseExterior.ts';
 import { HouseBeam } from '../world/houseBeam.ts';
 import { AtticVeil, addAttic } from '../world/atticView.ts';
+import { SetGlow } from '../world/setGlow.ts';
 import { NightWindows, windowSpots } from '../world/nightWindows.ts';
 import { CaveView } from '../world/caveView.ts';
 import { ShoreLife } from '../world/shoreLife.ts';
@@ -262,6 +263,8 @@ export class WorldScene extends Phaser.Scene {
   /** 우편함 그림 (편지가 오면 깃발) */
   mailbox: Phaser.GameObjects.Sprite | null = null;
   decorView!: DecorView;
+  /** 집 안 세트 가구 효과 (world/setGlow.ts) */
+  setGlow: SetGlow | null = null;
   grid!: CollisionGrid;
   chestHint!: Phaser.GameObjects.Text;
   bedHint!: Phaser.GameObjects.Text;
@@ -1567,11 +1570,24 @@ export class WorldScene extends Phaser.Scene {
   refreshWarmth() {
     if (this.mapId !== 'house' || !this.decorView) return;
     const st = this.room?.state as { wall?: string; floor?: string } | undefined;
-    const w = houseWarmth(this.decorView.records(), this.houseLevel, {
+    const records = this.decorView.records();
+    const w = houseWarmth(records, this.houseLevel, {
       wall: st?.wall,
       floor: st?.floor,
     });
     this.registry.set('houseWarmth', { level: w.level, name: w.name, detail: warmthDetail(w) });
+    if (!this.setGlow) {
+      this.setGlow = new SetGlow(this);
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+        this.setGlow?.destroy();
+        this.setGlow = null;
+      });
+    }
+    for (const set of this.setGlow.set(w.rooms, records, this.houseLevel))
+      this.game.events.emit('notice', {
+        text: `${set.name} 세트를 한 방에 다 모았어요 — ${set.effectName} ✨`,
+        kind: 'info',
+      } satisfies NoticeMessage);
   }
 
   houseTarget(): boolean {

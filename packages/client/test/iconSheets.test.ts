@@ -16,4 +16,10 @@ describe('아이콘 그림판 크기', () => {
       expect({ name, w, h }).toEqual({ name, w: sheet.cols * 16, h: sheet.rows * 16 });
     }
   });
+
+  it('낚시 표식(fishing.css)의 배경 크기가 items.png 칸 수 × 22px (줄이 늘면 표식이 찌그러짐)', () => {
+    const css = readFileSync(join(__dirname, '../src/ui/fishing.css'), 'utf8');
+    const { cols, rows } = ICON_SHEETS.items;
+    expect(css).toContain(`background-size: ${cols * 22}px ${rows * 22}px;`);
+  });
 });
