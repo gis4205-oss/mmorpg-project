@@ -170,9 +170,12 @@ describe('낚시·요리·제작·업그레이드·확장', () => {
       const [lo, hi] = fishById('crucian')!.size;
       expect(end.size).toBeGreaterThanOrEqual(lo);
       expect(end.size).toBeLessThanOrEqual(hi);
-      expect(s.notices.some((n) => n.text.includes(sizeLabel(end.size!)))).toBe(true);
-      expect(countItem(s.slots, 'crucian')).toBe(1);
-      expect(s.skills?.fishing).toBe(10);
+      // 알림·가방·숙련도는 결과(fishEnd) 뒤에 따로 오는 메시지 — 지연 중에는 조금 늦게 닿을 수 있어 기다림
+      await vi.waitFor(() => {
+        expect(s.notices.some((n) => n.text.includes(sizeLabel(end.size!)))).toBe(true);
+        expect(countItem(s.slots, 'crucian')).toBe(1);
+        expect(s.skills?.fishing).toBe(10);
+      });
       await s.room.leave();
     } finally {
       t.server.simulateLatency(0);
