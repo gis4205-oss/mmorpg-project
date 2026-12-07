@@ -118,6 +118,7 @@ import type { StargazeView } from '../world/stargazeView.ts';
 import { helpPanel } from '../ui/help.ts';
 import { worldZoom } from '../world/zoom.ts';
 import { SceneFx } from '../world/sceneFx.ts';
+import { drawBuildingShade } from '../world/buildingShade.ts';
 import { FestivalDecor } from '../world/festivalDecor.ts';
 import type { PartyView } from '../world/partyView.ts';
 import type { FestView, StarlightView } from '../world/festView.ts';
@@ -545,6 +546,8 @@ export class WorldScene extends Phaser.Scene {
       this.caveView?.clearTiles(decorLayer);
     }
     this.mapLife = painted ? new MapLife(this, this.mapData, TILE_SIZE) : null;
+    // 집 지붕·벽의 빛과 그늘, 땅 그림자 (world/buildingShade.ts)
+    if (painted) drawBuildingShade(this, this.mapData, TILE_SIZE);
     this.shoreLife = painted ? new ShoreLife(this, this.mapData, TILE_SIZE) : null;
     // 장면을 다시 열면(맵 이동) 앞 장면의 집 그림은 이미 치워졌으므로 새로
     this.housePaint = null;
