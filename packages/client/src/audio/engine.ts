@@ -262,6 +262,8 @@ export class AudioEngine {
     const ctx = this.ctx!;
     const src = ctx.createBufferSource();
     src.buffer = this.noise;
+    // 잡음 버퍼는 1초 — 더 긴 소리(물가 파도 등)도 끊기지 않게 되풀이하고 정한 때 멈춤
+    src.loop = true;
     const f = ctx.createBiquadFilter();
     const p = bus === this.sfxBus ? (this.vary?.pitch ?? 1) : 1;
     const v = bus === this.sfxBus ? (this.vary?.gain ?? 1) : 1;

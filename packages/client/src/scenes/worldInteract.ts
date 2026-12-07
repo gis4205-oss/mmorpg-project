@@ -341,6 +341,7 @@ export function updateSpots(scene: WorldScene) {
       TILE_SIZE,
       scene.campfire?.isLit ? scene.campfire : null,
     );
+    // 물가 파도는 비 와도 그대로 (바닷가 기본 파도 ambienceFor와 같음). 모닥불은 비 오면 꺼져서 소리도 없음
     audio.setNear(near?.fire ?? 0, near?.surf ?? 0);
   }
   // 날씨는 룸이 없을 때(끊김·입장 지연)도 HUD와 같은 마지막 값 (registry 'world')
