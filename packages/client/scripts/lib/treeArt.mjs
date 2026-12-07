@@ -1,7 +1,7 @@
 // 큰 나무 (trees.png): 맵의 나무 밑동(TREE_TRUNK) 칸마다 세우는 3칸 폭 그림.
 // 한 칸 48×64 — 맨 아래 16줄이 밑동 칸, 잎 덩어리는 위로 3칸까지. 열 = 모양 4가지, 줄 = 봄·여름·가을·눈
 // (client src/world/treeView.ts의 TREE_LOOKS와 같은 순서), 마지막 줄 0칸 = 나무 그늘 (땅에 깔림, 오른쪽 아래로 치우침)
-import { Pixels, bayer } from './pixels.mjs';
+import { Pixels, ditherLevel } from './pixels.mjs';
 import { C, TREE } from './palette.mjs';
 
 export const TREE_W = 48;
@@ -29,13 +29,6 @@ const vnoise = (x, y, cell, s) => {
   const d = hash(gx + 1, gy + 1, s);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 };
-
-/** 실수 단계 → 정수 단계: 소수 부분이 4×4 문턱보다 크면 한 단계 위 (lo~hi로 자름) */
-export function ditherLevel(sf, x, y, lo, hi) {
-  const base = Math.floor(sf);
-  const s = base + (sf - base > bayer(x, y) ? 1 : 0);
-  return Math.max(lo, Math.min(hi, s));
-}
 
 /** 모양 하나: 잎 덩어리 원들 (중심 x, y, 반지름) — 모양마다 조금씩 다름 */
 function blobs(variant) {

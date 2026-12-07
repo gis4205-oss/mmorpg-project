@@ -90,3 +90,20 @@ describe('큰 나무', () => {
     expect(treeOnScreen(200, 100, view)).toBe(false); // 아래 끝이 화면 위 끝
   });
 });
+
+describe('점찍기 명암 (scripts/lib/pixels.mjs ditherLevel — 나무·소품·채집 지점)', () => {
+  it('소수 부분만큼 4×4 칸에서 다음 단계가 섞이고, 범위로 자름', async () => {
+    const { ditherLevel } = await import('../scripts/lib/pixels.mjs');
+    const count = (sf: number) => {
+      let up = 0;
+      for (let y = 0; y < 4; y++)
+        for (let x = 0; x < 4; x++) if (ditherLevel(sf, x, y, 0, 9) > 2) up++;
+      return up;
+    };
+    expect(count(2)).toBe(0);
+    expect(count(2.5)).toBe(8);
+    expect(count(2.99)).toBe(16);
+    expect(ditherLevel(-3, 0, 0, 1, 5)).toBe(1);
+    expect(ditherLevel(9, 0, 0, 1, 5)).toBe(5);
+  });
+});
