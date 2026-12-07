@@ -73,6 +73,11 @@ export class CollectionPanel {
     return !this.root.hidden;
   }
 
+  /** 가구 도감 (잡화점 다시 사기 — dailyFurniture.ts) */
+  get furniture(): Readonly<Record<string, number>> | undefined {
+    return this.state?.furniture;
+  }
+
   set(state: CollectionMessage) {
     this.state = state;
     for (const id of state.added ?? []) this.fresh.add(id);

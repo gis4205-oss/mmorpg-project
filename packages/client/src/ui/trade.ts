@@ -1,6 +1,7 @@
 // 잡화점(사기·팔기)·출하함(넣기)·떠돌이 상인(할인 사기) 창 (HTML). 실제 판정은 서버, 여기서는 요청만 보냄
 import {
   josa,
+  marketDayStart,
   marketMult,
   marketPctText,
   marketSale,
@@ -32,6 +33,10 @@ import {
   furnitureStock,
   outdoorDecorStock,
   weeklyDecorStock,
+  dailyFurnitureStock,
+  rebuyStock,
+  DAILY_REBUY_MULT,
+  nextMarketChange,
   weeklyDecorDaysLeft,
   weeklyDecorNextChange,
   furnitureSeason,
@@ -47,6 +52,7 @@ import {
   HOUSE_LEVELS,
   houseGoalText,
   nextHouseLevel,
+  toGameTime,
 } from '@mmo/shared';
 import { itemIcon, type InventoryUI } from './inventory.ts';
 import { attachItemTip } from './itemInfo.ts';
@@ -81,7 +87,8 @@ const MERCHANT_TABS: readonly Tab<MerchantTab>[] = [
 ];
 
 export interface TradeActions {
-  buy(itemId: string, quantity: number, merchant: boolean): void;
+  /** price: 화면이 본 한 개 값 (서버 값과 다르면 사지 않음) */
+  buy(itemId: string, quantity: number, merchant: boolean, price?: number): void;
   /** expect: 화면이 보여 준 골드 합 (06시가 지났거나 귀한 값을 다 받아 내려갔으면 서버가 팔지 않고 다시 물음) */
   sell(slot: number, quantity: number, expect: number): void;
   ship(slot: number, quantity: number, expect: number): void;
@@ -124,6 +131,10 @@ export class TradePanel {
     private house: () => HouseStyleMessage | null = () => null,
     /** 서버 시각 (이번 주 꾸미기는 기기 시계가 아니라 서버 시각으로 — 서버가 그 시각으로 팖) */
     private serverNow: () => number = () => Date.now(),
+    /** 가구 도감 (다시 사기 — dailyFurniture.ts rebuyStock) */
+    private furnitureBook: () => Readonly<Record<string, number>> | undefined = () => undefined,
+    /** 게임 시계 시작 시각 (오늘의 가구는 그날 06시 게임 계절로 고름 — dailyFurniture.ts) */
+    private worldEpoch: () => number | undefined = () => undefined,
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel';
@@ -326,10 +337,16 @@ export class TradePanel {
   /** 사기 한 줄: 1개 (+ 묶음으로 쌓이는 것은 5개) */
   private buyRow(item: ItemDef, price: number, label: string, merchant: boolean) {
     return row(item.id, item.name, label, [
-      button('1개', () => this.actions.buy(item.id, 1, merchant), this.inv.gold < price),
+      button('1개', () => this.actions.buy(item.id, 1, merchant, price), this.inv.gold < price),
       // 도구는 한 개씩
       ...(item.stack > 1
-        ? [button('5개', () => this.actions.buy(item.id, 5, merchant), this.inv.gold < price * 5)]
+        ? [
+            button(
+              '5개',
+              () => this.actions.buy(item.id, 5, merchant, price),
+              this.inv.gold < price * 5,
+            ),
+          ]
         : []),
     ]);
   }
@@ -419,6 +436,12 @@ export class TradePanel {
   }
 
   private render() {
+    // 열어 둔 사이 게임 계절이 바뀌었으면 지금 계절로 (서버도 사는 순간의 계절로 팖)
+    const epoch = this.worldEpoch();
+    if (epoch !== undefined) {
+      this.time = toGameTime(this.serverNow(), epoch);
+      this.season = this.time.season;
+    }
     const r = this.root;
     r.replaceChildren();
     const head = document.createElement('div');
@@ -460,7 +483,30 @@ export class TradePanel {
         r.append(section(`${SEASON_NAMES[this.season]} 가구 (이번 계절에만)`));
         for (const item of stock.filter((i) => furnitureSeason(i.id)))
           r.append(this.buyRow(item, item.buyPrice ?? 0, `${item.buyPrice ?? 0}G`, false));
-        r.append(empty('작업대에서 협탁·화분 선반·무쇠 난로·어항을 만들 수 있어요.'));
+        // 오늘의 가구 (dailyFurniture.ts): 시세판과 같은 때(06시) 바뀜, 가구 도감에 있는 것은 +20%로 언제든.
+        // 날짜는 서버가 보낸 시세 날보다 이르지 않게 (서버가 06시를 넘겼는데 화면 시계가 조금 늦어도 새 목록)
+        const today = Math.max(this.serverNow(), this.market ? marketDayStart(this.market.day) : 0);
+        const epoch = this.worldEpoch() ?? today;
+        // 06시 뒤 게임 계절이 바뀌어 지금 계절 가구와 겹치면 위 계절 줄에서 그 값으로 팖 (서버도 그 값이 먼저)
+        const live = new Set(stock.map((i) => i.id));
+        r.append(section(`오늘의 가구 (아침 6시에 바뀌어요 · ${dailyTimeLeft(today)} 남음)`));
+        for (const item of dailyFurnitureStock(today, epoch).filter((i) => !live.has(i.id)))
+          r.append(this.buyRow(item, item.buyPrice ?? 0, `${item.buyPrice ?? 0}G`, false));
+        const rebuy = rebuyStock(this.furnitureBook(), today, epoch).filter((i) => !live.has(i.id));
+        if (rebuy.length) {
+          r.append(
+            section(
+              `가구 도감에서 다시 사기 (오늘의 가구 값 +${Math.round((DAILY_REBUY_MULT - 1) * 100)}%)`,
+            ),
+          );
+          for (const item of rebuy)
+            r.append(this.buyRow(item, item.buyPrice ?? 0, `${item.buyPrice ?? 0}G`, false));
+        }
+        r.append(
+          empty(
+            '작업대에서 협탁·화분 선반·무쇠 난로·어항·그루터기 의자·버섯 등·빵 화덕·별 지도·꽃 받침대를 만들 수 있어요. 오늘의 가구로 산 가구는 가구 도감에 남아서 나중에 다시 살 수 있어요.',
+          ),
+        );
         r.append(section('섬 꾸미기 (내 농장 밖에 놓기 · 섬 별점이 올라요)'));
         for (const item of outdoorDecorStock())
           r.append(this.buyRow(item, item.buyPrice ?? 0, `${item.buyPrice ?? 0}G`, false));
@@ -615,4 +661,10 @@ function row(itemId: string, name: string, price: string, buttons: HTMLElement[]
   acts.append(...buttons);
   el.append(itemIcon(itemId), label, p, acts);
   return el;
+}
+
+/** 오늘의 가구가 바뀌기까지 ("3시간 20분") */
+function dailyTimeLeft(now: number): string {
+  const min = Math.max(1, Math.ceil((nextMarketChange(now) - now) / 60_000));
+  return min >= 60 ? `${Math.floor(min / 60)}시간 ${min % 60}분` : `${min}분`;
 }

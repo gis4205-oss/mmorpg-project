@@ -15,6 +15,13 @@ import {
   WEEKLY_DECOR,
   WEEKLY_DECOR_PRICE,
   weeklyDecorId,
+  DAILY_FURNITURE_IDS,
+  DAILY_FURNITURE_PRICE,
+  dailyFurnitureDay,
+  dailyFurnitureSeason,
+  dailyFurnitureIds,
+  furnitureSeason,
+  rebuyPrice,
 } from '@mmo/shared';
 import type { MapState, RoomCore } from '../src/rooms/MapRoom.ts';
 import { bootTestServer } from './helpers.ts';
@@ -178,6 +185,72 @@ describe('섬 별점 (룸)', () => {
       expect(sim().eco.gold).toBe(2500 - WEEKLY_DECOR_PRICE);
       expect(sim().eco.inventory.some((s) => s?.itemId === now)).toBe(true);
     });
+    await room.leave();
+  });
+
+  it('오늘의 가구: 오늘 것은 그 값에, 화면이 본 값이 다르면 안 팖, 도감에 있는 것은 +20%로 다시 삼', async () => {
+    const u = await t.makeUser('daily1', {
+      map: 'town',
+      ...tileCenter({ tileX: 17, tileY: 12 }),
+    });
+    const eco = await t.store.loadEconomy(u.character.id);
+    eco.inventoryReady = true;
+    eco.gold = 5000;
+    await t.store.saveEconomy(u.character.id, eco, [
+      { reason: 'admin', delta: 5000, balance: 5000 },
+    ]);
+    const sdk = new Client(t.url);
+    sdk.auth.token = u.token;
+    const room = await sdk.joinOrCreate('town', {});
+    const notices: string[] = [];
+    let markets = 0;
+    room.onMessage('*', () => {});
+    room.onMessage(MESSAGE.notice, (m: NoticeMessage) => notices.push(m.text));
+    room.onMessage(MESSAGE.market, () => markets++);
+    room.send(MESSAGE.hello, {});
+    room.send(MESSAGE.inventory);
+    await new Promise((r) => setTimeout(r, 300));
+    const core = t.colyseus.getRoomById(room.roomId) as unknown as RoomCore;
+    const sim = () => [...core.sims.values()][0]!;
+    const now = core.ctx.clock.now();
+    // 그날 06시 계절로 고름, 지금 계절 잡화점 가구는 잡화점 값이 먼저
+    const season = dailyFurnitureSeason(now, core.ctx.clock.epochMs);
+    const live = core.ctx.clock.time().season;
+    const today = dailyFurnitureIds(dailyFurnitureDay(now), season).filter(
+      (id) => furnitureSeason(id) !== live,
+    );
+    const first = today[0]!;
+    const price = DAILY_FURNITURE_PRICE[first]!;
+    // 화면이 본 값이 다르면 (06시에 바뀐 순간 등) 사지 않고, 열린 잡화점이 다시 그리게 시세를 보냄
+    const before = markets;
+    room.send(MESSAGE.buy, { req: 'd0', itemId: first, quantity: 1, price: price + 10 });
+    await vi.waitFor(() => expect(notices.some((n) => n.includes('값이 바뀌었어요'))).toBe(true));
+    expect(sim().eco.gold).toBe(5000);
+    await vi.waitFor(() => expect(markets).toBeGreaterThan(before));
+    room.send(MESSAGE.buy, { req: 'd1', itemId: first, quantity: 1, price });
+    await vi.waitFor(() => expect(sim().eco.gold).toBe(5000 - price));
+    // 오늘 것이 아니고 도감에도 없으면 안 팖
+    const other = DAILY_FURNITURE_IDS.find(
+      (id) =>
+        !dailyFurnitureIds(dailyFurnitureDay(now), season).includes(id) &&
+        furnitureSeason(id) !== season &&
+        furnitureSeason(id) !== live,
+    )!;
+    room.send(MESSAGE.buy, { req: 'd2', itemId: other, quantity: 1 });
+    await vi.waitFor(() =>
+      expect(notices.some((n) => n.includes('지금은 팔지 않는 물건'))).toBe(true),
+    );
+    expect(sim().eco.gold).toBe(5000 - price);
+    // 도감에 있으면 +20%
+    sim().eco.collection = {
+      ...(sim().eco.collection ?? { found: {}, rewarded: 0, filled: true }),
+      furniture: { ...(sim().eco.collection?.furniture ?? {}), [other]: 1 },
+    };
+    room.send(MESSAGE.buy, { req: 'd3', itemId: other, quantity: 1, price: rebuyPrice(other) });
+    await vi.waitFor(() => expect(sim().eco.gold).toBe(5000 - price - rebuyPrice(other)));
+    expect(sim().eco.inventory.some((s) => s?.itemId === other)).toBe(true);
+    // 산 오늘의 가구는 가구 도감에 남음
+    await vi.waitFor(() => expect(sim().eco.collection?.furniture?.[first]).toBeDefined());
     await room.leave();
   });
 

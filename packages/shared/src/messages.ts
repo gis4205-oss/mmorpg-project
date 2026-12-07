@@ -344,6 +344,8 @@ export interface BuyMessage {
   quantity: number;
   /** 떠돌이 상인에게서 살 때 (장터 해금 후 주말, 할인) */
   shop?: 'merchant';
+  /** 화면이 본 한 개 값: 서버 값과 다르면 사지 않음 (오늘의 가구가 06시에 바뀌는 순간 등) */
+  price?: number;
 }
 
 export interface SellMessage {
