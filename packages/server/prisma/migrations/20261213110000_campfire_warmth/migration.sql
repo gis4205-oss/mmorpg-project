@@ -1,0 +1,4 @@
+-- AlterTable
+ALTER TABLE "Character" ADD COLUMN     "fireDay" INTEGER NOT NULL DEFAULT -1,
+ADD COLUMN     "fireWarmth" INTEGER NOT NULL DEFAULT 0;
+

@@ -33,6 +33,8 @@ export interface PlayerState {
   vx?: number;
   vy?: number;
   seq: number;
+  /** 모닥불 옆에 앉아 있음 (서버 features/campfireSit.ts) */
+  seated?: boolean;
   energy: number;
   energyMax: number;
   water: number;
@@ -92,6 +94,8 @@ export interface Remote {
   snaps: Snapshot[];
   facing: Facing;
   moving: boolean;
+  /** 모닥불 옆에 앉아 있음 */
+  seated: boolean;
   /** 입은 옷 코드 (텍스처·애니메이션 이름) */
   skin: string;
 }

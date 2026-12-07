@@ -212,6 +212,8 @@ export class PrismaStore implements Store {
             energy: u.energy,
             energyDay: u.energyDay,
             breakfastDay: u.breakfastDay,
+            fireDay: u.fireDay,
+            fireWarmth: u.fireWarmth,
             water: u.water,
           },
         }),

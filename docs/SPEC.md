@@ -489,6 +489,7 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 | C→S  | `smelt`         | 광장 작업대 화로에 광석 넣기 (SmeltMessage)                                                                                            |
 | C→S  | `smelting`      | 화로 상태 요청 / S→C: 화로에 들어 있는 것 (SmeltingMessage)                                                                            |
 | C→S  | `eat`           | 음식 먹기 (EatMessage)                                                                                                                 |
+| C→S  | `sitFire`       | 모닥불 바로 옆에서 앉기 (내용 없음 — 움직이면 일어남, shared campfireSit.ts)                                                           |
 | C→S  | `upgrade`       | 잡화점에서 도구 업그레이드 (UpgradeMessage)                                                                                            |
 | C→S  | `expand`        | 잡화점에서 농장 확장 (ExpandMessage)                                                                                                   |
 | C→S  | `chestOpen`     | 내 농장의 보관 상자 열기 (ChestOpenMessage)                                                                                            |
@@ -530,7 +531,7 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 
 <!-- 메시지 표 끝 -->
 
-프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 100 — 모닥불 굽기·저녁 모임, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
+프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 101 — 모닥불 굽기·저녁 모임·함께 앉기, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
 
 ---
 

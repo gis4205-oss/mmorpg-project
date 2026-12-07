@@ -1,5 +1,6 @@
 // 요리·제작 창 (HTML). 농장 화덕(요리), 광장 작업대(요리·제작) 앞에서 E. 판정은 서버
 import {
+  FIRE_WARM_DAILY,
   RECIPES,
   SKILL_NAMES,
   SMELT_MAX,
@@ -38,6 +39,8 @@ const optionText = (r: Recipe) =>
 export class CraftPanel {
   readonly root: HTMLElement;
   station: Station | null = null;
+  /** 모닥불에 불이 붙어 있음 (꺼져 있으면 앉기만) */
+  private lit = true;
   /** 화로에 들어 있는 것 (서버가 smelting 메시지로 알려 줌) */
   private smelting: SmeltJob[] = [];
 
@@ -50,6 +53,8 @@ export class CraftPanel {
     private make: (recipeId: string, quantity: number) => void,
     private smelt: (recipeId: string, quantity: number) => void = () => {},
     private today: () => number = () => 0,
+    /** 모닥불 옆에 앉기 (서버 sitFire — shared campfireSit.ts) */
+    private sit: () => void = () => {},
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel board-panel';
@@ -58,8 +63,9 @@ export class CraftPanel {
     document.body.append(this.root);
   }
 
-  open(station: Station) {
+  open(station: Station, lit = true) {
     this.station = station;
+    this.lit = lit;
     this.root.hidden = false;
     this.render();
   }
@@ -93,7 +99,9 @@ export class CraftPanel {
       this.station === 'stove'
         ? '화덕 (요리)'
         : this.station === 'campfire'
-          ? '모닥불 (굽기)'
+          ? this.lit
+            ? '모닥불 (굽기)'
+            : '모닥불 (꺼짐)'
           : '작업대 (요리·제작)';
     const close = document.createElement('button');
     close.type = 'button';
@@ -101,7 +109,37 @@ export class CraftPanel {
     close.addEventListener('click', () => this.close());
     head.append(title, close);
     r.append(head);
+    if (this.station === 'campfire') {
+      // 불 바로 옆에 서서 앉으면 불 쪽을 봄, 불이 붙어 있으면 기력이 조금씩 (움직이면 일어남)
+      const row = document.createElement('div');
+      row.className = 'trade-row';
+      const name = document.createElement('span');
+      name.className = 'trade-name';
+      name.textContent = '불 옆에 앉기';
+      const note = document.createElement('span');
+      note.className = 'trade-price';
+      note.textContent = `불이 붙어 있으면 기력이 조금씩 (하루 ${FIRE_WARM_DAILY}까지)`;
+      const acts = document.createElement('span');
+      acts.className = 'trade-actions';
+      const sit = document.createElement('button');
+      sit.type = 'button';
+      sit.textContent = '앉기';
+      sit.addEventListener('click', () => {
+        this.sit();
+        this.close();
+      });
+      acts.append(sit);
+      row.append(name, note, acts);
+      r.append(row);
+    }
 
+    if (this.station === 'campfire' && !this.lit) {
+      const p = document.createElement('div');
+      p.className = 'trade-empty';
+      p.textContent = '불이 꺼져 있어요. 저녁(17:30)이 되면 불이 붙고 굽기를 할 수 있어요.';
+      r.append(p);
+      return;
+    }
     const kinds = STATION_RECIPES[this.station!];
     for (const kind of kinds) {
       const sec = document.createElement('div');

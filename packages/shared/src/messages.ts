@@ -198,6 +198,8 @@ export const MESSAGE = {
   smelting: 'smelting',
   /** C→S: 음식 먹기 (EatMessage) */
   eat: 'eat',
+  /** C→S: 모닥불 바로 옆에서 앉기 (내용 없음 — 움직이면 일어남, shared campfireSit.ts) */
+  sitFire: 'sitFire',
   /** C→S: 잡화점에서 도구 업그레이드 (UpgradeMessage) */
   upgrade: 'upgrade',
   /** C→S: 잡화점에서 농장 확장 (ExpandMessage) */

@@ -281,6 +281,7 @@ import {
   updateSpawns,
 } from './features/spawns.ts';
 import { handleContribute } from './features/townProjects.ts';
+import { handleSitFire, warmSitters } from './features/campfireSit.ts';
 import {
   closeTrade,
   handleGift,
@@ -398,6 +399,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         for (let i = 0; i < (DIG_SPOTS[mapId]?.count ?? 0); i++) spawnRare(this, 'dig');
         spawnGiant(this);
         this.clock.setInterval(() => updateSpawns(this), 1000);
+        // 모닥불 옆에 앉은 사람에게 온기 (features/campfireSit.ts)
+        if (this.info.points.campfire) this.clock.setInterval(() => warmSitters(this), 1000);
       }
 
       if (isOwnedMap(mapId) && typeof options.owner === 'string') {
@@ -725,6 +728,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (sim) sendSmelting(this, sim);
       });
       this.onLive(MESSAGE.eat, (client, msg: unknown) => handleEat(this, client, msg));
+      this.onLive(MESSAGE.sitFire, (client) => handleSitFire(this, client));
       this.onLive(MESSAGE.upgrade, (client, msg: unknown) => handleUpgrade(this, client, msg));
       this.onLive(MESSAGE.expand, (client, msg: unknown) => handleExpand(this, client, msg));
       this.onLive(MESSAGE.chestOpen, (client, msg: unknown) => handleChestOpen(this, client, msg));
@@ -923,6 +927,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       player.y = pos.y;
       player.facing = from ? 'down' : asFacing(fresh.facing);
       player.moving = false;
+      player.seated = false;
       player.seq = 0;
       // 날이 바뀌었으면 기력 전부 회복
       const restored = fresh.energyDay < today;
@@ -945,6 +950,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         lastToolAt: 0,
         energyDay: restored ? today : fresh.energyDay,
         breakfastDay: fresh.breakfastDay ?? -1,
+        fireDay: fresh.fireDay ?? -1,
+        fireWarmth: fresh.fireWarmth ?? 0,
         client,
         eco,
         ecoDirty: false,
@@ -1172,6 +1179,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           }
           if (r.facing) player.facing = r.facing;
           player.moving = r.moving;
+          // 움직이면 모닥불 자리에서 일어남
+          if (r.moving) player.seated = false;
           player.seq = msg.seq;
           sim.processed++;
           stepped++;
@@ -1965,6 +1974,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           energy: p.energy,
           energyDay: sim.energyDay,
           breakfastDay: sim.breakfastDay,
+          fireDay: sim.fireDay,
+          fireWarmth: sim.fireWarmth,
           water: p.water,
         });
       }

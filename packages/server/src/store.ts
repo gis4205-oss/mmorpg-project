@@ -110,6 +110,9 @@ export interface CharacterRecord {
   energyDay: number;
   /** 든든한 아침을 마지막으로 먹은 게임 날짜 (없으면 안 먹음) */
   breakfastDay?: number;
+  /** 모닥불 온기를 받은 게임 날짜·그날 받은 양 (하루 한도) */
+  fireDay?: number;
+  fireWarmth?: number;
   water: number;
   /** 내 농장 섬 시드 (없으면 classic) */
   island?: string;
@@ -125,6 +128,9 @@ export interface PositionUpdate {
   energy: number;
   energyDay: number;
   breakfastDay?: number;
+  /** 모닥불 온기를 받은 게임 날짜·그날 받은 양 (하루 한도) */
+  fireDay?: number;
+  fireWarmth?: number;
   water: number;
 }
 
@@ -232,7 +238,13 @@ export interface EconomySave {
   /** 섬 이사: 새 섬 (골드·밭 비우기와 한 트랜잭션) */
   island?: string;
   /** 기력·아침 기록도 같이 (든든한 아침: 먹은 음식과 찬 기력이 함께) */
-  vitals?: { energy: number; energyDay: number; breakfastDay: number };
+  vitals?: {
+    energy: number;
+    energyDay: number;
+    breakfastDay: number;
+    fireDay: number;
+    fireWarmth: number;
+  };
 }
 
 /** 경제 저장에 같이 실을 것 */
@@ -599,6 +611,7 @@ export class MemoryStore implements Store {
           energy: u.energy,
           energyDay: u.energyDay,
           ...(u.breakfastDay !== undefined ? { breakfastDay: u.breakfastDay } : {}),
+          ...(u.fireDay !== undefined ? { fireDay: u.fireDay, fireWarmth: u.fireWarmth ?? 0 } : {}),
           water: u.water,
         });
       }
