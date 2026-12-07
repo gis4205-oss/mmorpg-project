@@ -18,7 +18,7 @@ import {
   buildScatter,
 } from './lib/propArt.mjs';
 import { FURNITURE, LOOK_COUNT, canTurn, itemById, outfitFromLook } from '@mmo/shared';
-import { CHAR_H, CHAR_W, drawOutfit } from '../src/art/character.ts';
+import { CHAR_H, CHAR_W, WALK_COLS, drawOutfit } from '../src/art/character.ts';
 import { buildProduceSheet } from './lib/produce.mjs';
 import { drawTallCrop } from './lib/tallCropArt.mjs';
 import { TALL_CROPS } from '../src/world/tallCrops.ts';
@@ -697,8 +697,8 @@ tile(T.GUESTBOOK, (p) => {
 
 // ── 플레이어: 외형 프리셋 4종의 옷 조합을 게임과 같은 코드로 그림 → src/art/character.ts ──
 // (NPC·캐릭터 만들기 미리보기용. 플레이어는 게임이 입은 옷대로 바로 그림 → art/outfitSprites.ts)
-// 프레임 16×32 (CHAR_W × CHAR_H): 외형마다 64×128
-const player = new Pixels(CHAR_W * 4, CHAR_H * 4 * LOOK_COUNT);
+// 프레임 16×32 (CHAR_W × CHAR_H): 외형마다 128×128 (걷기 8칸 WALK_COLS)
+const player = new Pixels(CHAR_W * WALK_COLS, CHAR_H * 4 * LOOK_COUNT);
 for (let look = 0; look < LOOK_COUNT; look++) {
   const { walk } = drawOutfit(outfitFromLook(look));
   player.data.set(walk.data, look * walk.data.length);

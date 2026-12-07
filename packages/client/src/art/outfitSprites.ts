@@ -16,6 +16,8 @@ import {
   CHAR_W,
   EXTRA,
   EXTRA_COLS,
+  WALK_COLS,
+  WALK_CYCLE,
   drawOutfit,
   type PixelBuf,
   type Wear,
@@ -45,14 +47,14 @@ export const gestureKey = (code: string, dir: string, g: Gesture) => `${g}:${cod
 /** 서 있는 그림 (walk 시트에서 그 방향 줄의 첫 칸) */
 export const idle = (code: string, dir: Dir) => ({
   key: texKey(code),
-  frame: DIRECTIONS.indexOf(dir) * 4,
+  frame: DIRECTIONS.indexOf(dir) * WALK_COLS,
 });
 
 /** 외형 번호의 기본 옷 코드 (옷 정보가 오기 전) */
 export const lookCode = (look: number) => encodeOutfit(outfitFromLook(look));
 
-/** walk 칸 0~15, extra 칸 16~ (방향마다 EXTRA_COLS칸), act 칸 그다음 (방향마다 ACT_COLS칸) */
-export const EXTRA_BASE = 16;
+/** walk 칸 0~ (방향마다 WALK_COLS칸), extra 칸 그다음 (방향마다 EXTRA_COLS칸), act 칸 그다음 (방향마다 ACT_COLS칸) */
+export const EXTRA_BASE = WALK_COLS * 4;
 export const ACT_BASE = EXTRA_BASE + EXTRA_COLS * 4;
 
 /** 앉은 그림 (주민 일과 — 접이 의자) */
@@ -131,19 +133,20 @@ export function ensureOutfit(scene: Phaser.Scene, code: string): string {
     return safe;
   }
   const dress = outfit ?? outfitFromLook(0);
-  // 한 캔버스에 walk(64×128) · act(336×128) · extra(64×128)를 차례로
+  // 한 캔버스에 walk(128×128) · act(336×128) · extra(80×128)를 차례로
   const tex = scene.textures.createCanvas(
     key,
-    CHAR_W * (4 + ACT_COLS + EXTRA_COLS),
+    CHAR_W * (WALK_COLS + ACT_COLS + EXTRA_COLS),
     CHAR_H * DIRECTIONS.length,
   );
   if (!tex) return safe;
   paint(tex, dress, key);
-  const walk = { w: CHAR_W * 4 };
+  const walk = { w: CHAR_W * WALK_COLS };
   const act = { w: CHAR_W * ACT_COLS };
   const W = CHAR_W;
   const H = CHAR_H;
-  for (let i = 0; i < 16; i++) tex.add(i, 0, (i % 4) * W, Math.floor(i / 4) * H, W, H);
+  for (let i = 0; i < WALK_COLS * 4; i++)
+    tex.add(i, 0, (i % WALK_COLS) * W, Math.floor(i / WALK_COLS) * H, W, H);
   for (let i = 0; i < ACT_COLS * 4; i++)
     tex.add(ACT_BASE + i, 0, walk.w + (i % ACT_COLS) * W, Math.floor(i / ACT_COLS) * H, W, H);
   for (let i = 0; i < EXTRA_COLS * 4; i++)
@@ -156,12 +159,13 @@ export function ensureOutfit(scene: Phaser.Scene, code: string): string {
       H,
     );
   DIRECTIONS.forEach((dir, row) => {
-    const stand = row * 4;
+    const stand = row * WALK_COLS;
     const ex = (col: number) => EXTRA_BASE + row * EXTRA_COLS + col;
     scene.anims.create({
       key: walkKey(safe, dir),
-      frames: [0, 1, 2, 3].map((c) => ({ key, frame: row * 4 + c })),
-      frameRate: 8,
+      // 8칸을 초당 16칸 — 한 바퀴(두 걸음) 0.5초는 예전 4칸과 같음
+      frames: WALK_CYCLE.map((_, c) => ({ key, frame: row * WALK_COLS + c })),
+      frameRate: 16,
       repeat: -1,
     });
     TOOL_POSES.forEach((pose, pi) =>

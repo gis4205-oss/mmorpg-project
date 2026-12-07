@@ -3,6 +3,7 @@
 import type Phaser from 'phaser';
 import { audio } from '../audio/engine.ts';
 import { motion } from '../ui/motion.ts';
+import { WALK_STEP_COLS } from '../art/character.ts';
 
 export const SHADOW_KEY = 'char-shadow';
 /** 그림자 가운데: 발 위치에서 아래로 px (16×32 그림 발밑은 발 위치 + 2.5px) */
@@ -102,14 +103,16 @@ export interface StepOpts {
   floor: () => 'step' | 'stepWood';
 }
 
-/** 걷기 애니메이션의 발 디딤 칸(걸음1·걸음2)에서 흙먼지·발소리 */
+/** 걷기 애니메이션의 발 디딤 칸(art/character.ts WALK_STEP_COLS — 왼발·오른발)에서 흙먼지·발소리 */
 export function attachSteps(scene: Phaser.Scene, sprite: Phaser.GameObjects.Sprite, o: StepOpts) {
   sprite.on(
     'animationupdate',
     (anim: Phaser.Animations.Animation, frame: Phaser.Animations.AnimationFrame) => {
-      if (!anim.key.startsWith('walk:') || frame.index % 2 !== 0) return;
+      // frame.index는 1부터
+      const col = frame.index - 1;
+      if (!anim.key.startsWith('walk:') || !WALK_STEP_COLS.includes(col)) return;
       if (o.sound) audio.play(o.floor());
-      if (!motion.reduced && o.dust()) puff(scene, sprite, frame.index === 2 ? -1 : 1);
+      if (!motion.reduced && o.dust()) puff(scene, sprite, col === WALK_STEP_COLS[0] ? -1 : 1);
     },
   );
 }

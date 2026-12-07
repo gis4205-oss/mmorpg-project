@@ -11,7 +11,16 @@ import {
   type TopKind,
   type BottomKind,
 } from '@mmo/shared';
-import { ACT_COLS, CHAR_H, CHAR_W, drawOutfit, type PixelBuf } from '../src/art/character.ts';
+import {
+  ACT_COLS,
+  CHAR_H,
+  CHAR_W,
+  WALK_COLS,
+  WALK_CYCLE,
+  WALK_STEP_COLS,
+  drawOutfit,
+  type PixelBuf,
+} from '../src/art/character.ts';
 
 /** (x0, y0) 칸에서 불투명 픽셀이 있는 줄 */
 const rows = (buf: PixelBuf, x0: number, y0: number) => {
@@ -41,10 +50,10 @@ const outfits: Outfit[] = HAIR_STYLES.flatMap((hair, i) =>
 );
 
 describe('캐릭터 그림 16×32', () => {
-  it('시트 크기: walk 4×4칸, act (도구 모양 × 3단계)×4칸', () => {
+  it('시트 크기: walk 8×4칸, act (도구 모양 × 3단계)×4칸', () => {
     const { walk, act } = drawOutfit(outfitFromLook(0));
     expect([walk.w, walk.h, act.w, act.h]).toEqual([
-      CHAR_W * 4,
+      CHAR_W * WALK_COLS,
       CHAR_H * 4,
       CHAR_W * ACT_COLS,
       CHAR_H * 4,
@@ -55,11 +64,11 @@ describe('캐릭터 그림 16×32', () => {
     for (const o of outfits) {
       const { walk, act } = drawOutfit(o);
       for (let r = 0; r < 4; r++) {
-        for (let c = 0; c < 4; c++) {
+        for (let c = 0; c < WALK_COLS; c++) {
           const ys = rows(walk, c * CHAR_W, r * CHAR_H);
-          // 걸음(1·3열)은 몸 전체가 1px 올라가고 그 아래 줄에 신발 외곽선 → 어느 칸이든 맨 아랫줄까지
+          // 걷기는 윗몸만 오르내림 → 어느 칸이든 발(신발 외곽선)이 맨 아랫줄
           expect(ys.at(-1)).toBe(CHAR_H - 1);
-          if (c % 2 === 0) expect(ys[0]).toBeGreaterThan(0);
+          if (WALK_CYCLE[c]!.body >= 0) expect(ys[0]).toBeGreaterThan(0);
           // 키 큰 그림: 머리끝부터 발까지 27줄 넘게
           expect(ys.length).toBeGreaterThan(27);
         }
@@ -72,11 +81,45 @@ describe('캐릭터 그림 16×32', () => {
     }
   });
 
-  it('player.png(외형 프리셋)가 16×32 칸 4열 × 외형마다 4줄', () => {
+  it('player.png(외형 프리셋)가 16×32 칸 8열 × 외형마다 4줄', () => {
     const b = readFileSync(join(__dirname, '../public/assets/player.png'));
     expect({ w: b.readUInt32BE(16), h: b.readUInt32BE(20) }).toEqual({
-      w: CHAR_W * 4,
+      w: CHAR_W * WALK_COLS,
       h: CHAR_H * 4 * LOOK_COUNT,
     });
+  });
+});
+
+describe('걷기 8칸', () => {
+  const { walk } = drawOutfit(outfitFromLook(0));
+  /** (열, 줄) 칸에서 불투명 픽셀이 있는 첫 줄 */
+  const topRow = (c: number, r: number) => rows(walk, c * CHAR_W, r * CHAR_H)[0]!;
+
+  it('한 바퀴에 왼발·오른발 디딤이 하나씩, 서기 칸은 0·4열', () => {
+    expect(WALK_STEP_COLS).toEqual([2, 6]);
+    expect(WALK_CYCLE[0]).toEqual({ s: 0, body: 0 });
+    expect(WALK_CYCLE[4]).toEqual({ s: 0, body: 0 });
+  });
+
+  it('올라가는 칸은 머리끝이 1px 위, 내려가는 칸은 1px 아래 (발은 그대로)', () => {
+    for (let r = 0; r < 4; r++) {
+      const stand = topRow(0, r);
+      expect(topRow(1, r)).toBe(stand - 1);
+      expect(topRow(3, r)).toBe(stand + 1);
+    }
+  });
+
+  it('올라가는 칸의 얼굴은 늘어나지 않음 (눈 줄 수가 서 있을 때와 같음)', () => {
+    const inkRows = (c: number) => {
+      const out = new Set<number>();
+      // 정면 줄의 눈 자리 (6열)
+      for (let y = 4; y < 14; y++) {
+        const i = (y * walk.w + c * CHAR_W + 6) * 4;
+        if (walk.data[i] === 0x2b && walk.data[i + 1] === 0x22 && walk.data[i + 2] === 0x33)
+          out.add(y);
+      }
+      return out.size;
+    };
+    expect(inkRows(1)).toBe(inkRows(0));
   });
 });

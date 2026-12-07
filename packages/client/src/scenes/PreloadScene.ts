@@ -1,12 +1,13 @@
 import Phaser from 'phaser';
 import { MAP_DATA, MAP_IDS, type SessionInfo } from '@mmo/shared';
 import type { WorldData } from './WorldScene.ts';
+import { WALK_COLS } from '../art/character.ts';
 
 export const DIRECTIONS = ['down', 'left', 'right', 'up'] as const;
 
 /** player.png(외형 프리셋, NPC용)에서 서 있는 그림의 프레임 번호. 플레이어는 입은 옷대로 그림(art/outfitSprites.ts) */
 export const idleFrame = (look: number, dir: (typeof DIRECTIONS)[number]) =>
-  (look * 4 + DIRECTIONS.indexOf(dir)) * 4;
+  (look * 4 + DIRECTIONS.indexOf(dir)) * WALK_COLS;
 
 /** 그림·맵을 모두 불러온 뒤 월드 시작 */
 export class PreloadScene extends Phaser.Scene {

@@ -8,6 +8,7 @@ import {
   SIT_DROP,
   UMBRELLA_H,
   UMBRELLA_W,
+  WALK_COLS,
   accentTone,
   drawOutfit,
   drawUmbrella,
@@ -83,7 +84,9 @@ describe('날씨 옷차림', () => {
 
   it('우산 높이는 걷기·숨쉬기에 맞춰 1px', () => {
     // 걷기 칸 0~15 (2·4열이 위로), extra (숨쉬기 열이 아래로, 앉기는 SIT_DROP), act
-    expect([0, 1, 2, 3].map(bodyBob)).toEqual([0, -1, 0, -1]);
+    // 걷기 8칸: 서기·올라감·디딤·내려감 × 2, 다른 방향 줄도 같음
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map(bodyBob)).toEqual([0, -1, 0, 1, 0, -1, 0, 1]);
+    expect(bodyBob(WALK_COLS + 1)).toBe(-1);
     expect(bodyBob(EXTRA_BASE)).toBe(1);
     expect(bodyBob(EXTRA_BASE + 1)).toBe(0);
     expect(bodyBob(EXTRA_BASE + EXTRA_COLS)).toBe(1);

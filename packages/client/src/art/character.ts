@@ -873,6 +873,19 @@ export const ACT_PHASE_MS = [80, 70, 110] as const;
 
 // ── 가만히 있을 때·주민 몸짓 ──
 
+/** 0~toY줄을 1px 위로 (toY줄은 두 번 — 윗몸이 1px 늘어남) — 걸을 때 몸이 올라가는 칸 */
+function raised(src: PixelBuf, toY: number): PixelBuf {
+  const out = new PixelBuf(src.w, src.h);
+  const upper = new PixelBuf(src.w, src.h);
+  for (let y = 0; y < src.h; y++) {
+    const row = src.data.subarray(y * src.w * 4, (y + 1) * src.w * 4);
+    if (y >= toY) out.data.set(row, y * src.w * 4);
+    if (y <= toY) upper.data.set(row, y * src.w * 4);
+  }
+  out.blit(upper, 0, -1);
+  return out;
+}
+
 /** 0~toY줄을 1px 아래로 (그 아래 줄은 그대로, 위 그림이 덮음) — 숨쉬기·끄덕임 */
 function lowered(src: PixelBuf, toY: number): PixelBuf {
   const out = new PixelBuf(src.w, src.h);
@@ -984,12 +997,33 @@ function sitting(p: P, L: Look, row: number) {
   p.set(4, CHAR_H - 1, SHOE_LIGHT);
 }
 
+/**
+ * 걷기 한 바퀴 8칸: 서기 → 몸 올라감 → 왼발 디딤 → 몸 내려감 → 서기 → 올라감 → 오른발 디딤 → 내려감.
+ * s = 걸음(0 서기, 1 왼발 앞, -1 오른발 앞 — 팔도 따라 흔들림), body = 윗몸 높이(-1 올라감, 1 내려감 — 발은 늘 맨 아랫줄)
+ */
+export const WALK_CYCLE: readonly { s: number; body: number }[] = [
+  { s: 0, body: 0 },
+  { s: 0, body: -1 },
+  { s: 1, body: 0 },
+  { s: 1, body: 1 },
+  { s: 0, body: 0 },
+  { s: 0, body: -1 },
+  { s: -1, body: 0 },
+  { s: -1, body: 1 },
+];
+/** walk 시트 열 수 */
+export const WALK_COLS = WALK_CYCLE.length;
+/** 발이 땅에 닿는 칸 (흙먼지·발소리 — world/footFx.ts) */
+export const WALK_STEP_COLS: readonly number[] = WALK_CYCLE.flatMap((f, c) =>
+  f.s !== 0 && f.body === 0 ? [c] : [],
+);
+
 /** act 시트 열 수: 도구 모양마다 3단계 */
 export const ACT_COLS = TOOL_POSES.length * 3;
 
 /**
  * 옷 한 벌의 그림 (프레임 CHAR_W × CHAR_H).
- * walk: 64×128, 4줄(아래·왼쪽·오른쪽·위) × 열(서기·걸음1·서기·걸음2)
+ * walk: 128×128, 4줄(아래·왼쪽·오른쪽·위) × 8열(WALK_CYCLE)
  * act: 336×128, 4줄(같은 방향 순서) × 열(TOOL_POSES 순서마다 3단계: 들어 올림·휘두름·닿음)
  * extra: 80×128, 4줄(같은 방향 순서) × 열(EXTRA: 숨쉬기·깜빡임·끄덕임·기뻐하기·앉기)
  */
@@ -1000,11 +1034,10 @@ export function drawOutfit(
   const L: Look = { ...resolveLook(o), scarf: wear.scarf ? accentTone(o) : undefined };
   const W = CHAR_W;
   const H = CHAR_H;
-  const walk = new PixelBuf(W * 4, H * 4);
+  const walk = new PixelBuf(W * WALK_COLS, H * 4);
   const act = new PixelBuf(W * ACT_COLS, H * 4);
-  const steps = [0, 1, 0, -1];
-  for (let col = 0; col < 4; col++) {
-    const s = steps[col]!;
+  for (let col = 0; col < WALK_COLS; col++) {
+    const { s, body } = WALK_CYCLE[col]!;
     const frames: { row: number; draw: (p: P) => void; flip?: boolean }[] = [
       { row: 0, draw: (p) => drawFrontBack(p, L, s, false) },
       { row: 1, draw: (p) => drawSide(p, L, s) },
@@ -1014,8 +1047,9 @@ export function drawOutfit(
     for (const f of frames) {
       const p = new PixelBuf(W, H);
       f.draw(p);
-      // 걸을 때 몸이 1px 올라감 (프레임 맨 윗줄은 비워 두어 옆 칸을 침범하지 않음)
-      walk.blit(p, col * W, f.row * H + (s === 0 ? 0 : -1), !!f.flip);
+      // 윗몸(머리~윗옷 밑단)만 1px 오르내림 — 발은 땅에 (서 있는 그림 맨 윗줄은 비어 있어 올려도 안 잘림)
+      const moved = body < 0 ? raised(p, HEM_Y) : body > 0 ? lowered(p, HEM_Y) : p;
+      walk.blit(moved, col * W, f.row * H, !!f.flip);
     }
   }
   const views: readonly View[] = ['front', 'side', 'side', 'back'];
@@ -1050,7 +1084,7 @@ export function drawOutfit(
     extra.blit(sit, EXTRA.sit * W, row * H, flip);
   }
   for (let r = 0; r < 4; r++) {
-    for (let c = 0; c < 4; c++) walk.outline(c * W, r * H, W, H, INK);
+    for (let c = 0; c < WALK_COLS; c++) walk.outline(c * W, r * H, W, H, INK);
     for (let c = 0; c < ACT_COLS; c++) act.outline(c * W, r * H, W, H, INK);
     for (let c = 0; c < EXTRA_COLS; c++) extra.outline(c * W, r * H, W, H, INK);
   }

@@ -2,7 +2,15 @@
 // 하는 일은 shared residentActivity (시간대·날씨), 서 있는 모양(앉기·낚싯대 드리움·물 주기)은 world/spawnView.ts rest
 import type Phaser from 'phaser';
 import type { ResidentActivity } from '@mmo/shared';
-import { CHAR_H, CHAR_W, EXTRA, EXTRA_COLS, SIT_DROP } from '../art/character.ts';
+import {
+  CHAR_H,
+  CHAR_W,
+  EXTRA,
+  EXTRA_COLS,
+  SIT_DROP,
+  WALK_COLS,
+  WALK_CYCLE,
+} from '../art/character.ts';
 import { ACT_BASE, EXTRA_BASE, type Dir } from '../art/outfitSprites.ts';
 import {
   PROP_GRIP,
@@ -27,10 +35,10 @@ export function handPoint(frame: number, dir: Dir): readonly [number, number] | 
   let s = 0;
   let dy = 0;
   if (frame < EXTRA_BASE) {
-    // 걷기: 2·4열은 몸이 1px 위로, 팔이 앞뒤로
-    const col = frame % 4;
-    s = [0, 1, 0, -1][col]!;
-    dy = s ? -1 : 0;
+    // 걷기: 윗몸이 오르내리고(body) 팔이 앞뒤로(s) — art/character.ts WALK_CYCLE
+    const step = WALK_CYCLE[frame % WALK_COLS]!;
+    s = step.s;
+    dy = step.body;
   } else if (frame < ACT_BASE) {
     const col = (frame - EXTRA_BASE) % EXTRA_COLS;
     if (col === EXTRA.cheer) return null;
@@ -115,7 +123,7 @@ export function placeResidentProps(
 function frameDir(spr: Phaser.GameObjects.Sprite): Dir {
   const f = Number(spr.frame.name);
   const dirs: readonly Dir[] = ['down', 'left', 'right', 'up'];
-  if (f < EXTRA_BASE) return dirs[Math.floor(f / 4)] ?? 'down';
+  if (f < EXTRA_BASE) return dirs[Math.floor(f / WALK_COLS)] ?? 'down';
   if (f < ACT_BASE) return dirs[Math.floor((f - EXTRA_BASE) / EXTRA_COLS)] ?? 'down';
   return 'down';
 }
