@@ -20,6 +20,7 @@ import {
   WANDER_RADIUS,
   residentAnchor,
   residentActivity,
+  campfireSeat,
   residentStays,
   residentMap,
   RESIDENTS,
@@ -99,6 +100,9 @@ export function residentTarget(
     room.state.weather as Weather,
   );
   if (!anchor || (anchor.map ?? 'town') !== room.mapId) return undefined;
+  // 모닥불 자리는 맵 점 바로 옆이라 등장 칸이 아님 → 그 칸으로 바로 (걸어서 닿는 칸인 것은 shared 테스트로 고정)
+  const seat = campfireSeat(residentId, room.worldClock.time().hour, room.state.weather as Weather);
+  if (seat) return { x: seat.x, y: seat.y };
   const k = `${anchor.x},${anchor.y}`;
   let spot = room.anchorSpots.get(k);
   if (!spot) {

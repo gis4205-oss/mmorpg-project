@@ -1,7 +1,7 @@
 // 큰 소품 (props2.png, 칸 32×48 — 8열 × 2줄)와 땅 장식 (scatter.png, 칸 16×16 — 8열 × 2줄). docs/ART_STYLE.md 6장
 // 소품은 칸 아래 끝이 발 디딘 칸(맵의 막힌 칸) 아래 끝, 가운데가 막힌 칸들의 가운데 — client src/world/propView.ts
 // 번호는 propView.ts의 PROP·scatter.ts의 SCATTER와 같은 순서 (test/propView.test.ts가 칸 수를 확인)
-import { Pixels } from './pixels.mjs';
+import { Pixels, ditherLevel } from './pixels.mjs';
 import { C, TREE } from './palette.mjs';
 
 export const PROP_W = 32;
@@ -42,9 +42,11 @@ function blobs(p, list, pal, { floor = 99, bias = 2 } = {}) {
       }
       if (bv < 0) continue;
       const lam = -((x + 0.5 - best[0]) * 0.6 + (y + 0.5 - best[1]) * 0.8) / best[2];
-      let s = bias + Math.round(lam * 1.7);
-      if ((x * 7 + y * 5) % 13 === 0) s--;
-      p.set(x, y, pal[Math.max(0, Math.min(pal.length - 1, s))]);
+      // 덩어리 가장자리 1px 안쪽은 반 단계 어둡게 (둥근 몸이 바닥에서 떠 보이지 않게)
+      let sf = bias + lam * 1.7 - (bv < 1.2 ? 0.5 : 0);
+      if ((x * 7 + y * 5) % 13 === 0) sf--;
+      // 단계 사이는 반올림 대신 4×4 점찍기 (ART_STYLE 1장)
+      p.set(x, y, pal[ditherLevel(sf, x, y, 0, pal.length - 1)]);
     }
 }
 
@@ -463,9 +465,9 @@ function hay(p) {
       const ny = (y + 0.5 - 38) / 8;
       if (nx ** 4 + ny ** 4 > 1) continue;
       const lam = -(nx * 0.6 + ny * 0.8);
-      let s = 2 + Math.round(lam * 1.6);
-      if ((x * 3 + y * 7) % 9 === 0) s--;
-      p.set(x, y, HAY[Math.max(0, Math.min(4, s))]);
+      let sf = 2 + lam * 1.6;
+      if ((x * 3 + y * 7) % 9 === 0) sf--;
+      p.set(x, y, HAY[ditherLevel(sf, x, y, 0, 4)]);
     }
   for (let i = 0; i < 14; i++) {
     const x = 5 + ((i * 11) % 22);

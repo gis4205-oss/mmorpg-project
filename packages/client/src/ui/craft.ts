@@ -16,6 +16,7 @@ import {
   type Recipe,
   type SkillXp,
   type Station,
+  stationHas,
 } from '@mmo/shared';
 import { itemIcon, type InventoryUI } from './inventory.ts';
 import './board.css';
@@ -88,7 +89,12 @@ export class CraftPanel {
     const head = document.createElement('div');
     head.className = 'trade-head';
     const title = document.createElement('strong');
-    title.textContent = this.station === 'stove' ? '화덕 (요리)' : '작업대 (요리·제작)';
+    title.textContent =
+      this.station === 'stove'
+        ? '화덕 (요리)'
+        : this.station === 'campfire'
+          ? '모닥불 (굽기)'
+          : '작업대 (요리·제작)';
     const close = document.createElement('button');
     close.type = 'button';
     close.textContent = keyHint('닫기', 'E');
@@ -102,13 +108,19 @@ export class CraftPanel {
       sec.className = 'trade-section';
       sec.textContent = kind === 'cook' ? '요리 (먹으면 기력 회복)' : '제작';
       r.append(sec);
-      for (const recipe of RECIPES.filter((x) => x.station === kind)) r.append(this.row(recipe));
+      for (const recipe of RECIPES.filter(
+        (x) => x.station === kind && stationHas(this.station!, x),
+      ))
+        r.append(this.row(recipe));
     }
     if (this.station === 'workbench') this.renderFurnace(r);
-    if (this.station === 'stove') {
+    if (this.station === 'stove' || this.station === 'campfire') {
       const p = document.createElement('div');
       p.className = 'trade-empty';
-      p.textContent = '미끼·스프링클러·꾸미기 제작은 광장 작업대에서 할 수 있어요.';
+      p.textContent =
+        this.station === 'campfire'
+          ? '모닥불에서는 굽는 요리만 돼요. 다른 요리는 화덕·작업대에서.'
+          : '미끼·스프링클러·꾸미기 제작은 광장 작업대에서 할 수 있어요.';
       r.append(p);
     }
   }

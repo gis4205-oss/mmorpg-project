@@ -188,9 +188,9 @@ export class SpawnView {
         spr.setTexture(f.key, f.frame);
     };
     if (act === 'sit') {
-      // 의자에 앉으면 앞(아래)을 봄
-      it.dir = 'down';
-      return still(sitFrame(skin, 'down'));
+      // 의자에 앉으면 앞(아래)을 봄 — 모닥불 자리는 불 쪽 (shared residentRestSpot face)
+      it.dir = face ?? 'down';
+      return still(sitFrame(skin, it.dir));
     }
     // 낚시는 물 쪽을 봄 (말을 건 뒤에도 다시 물 쪽으로)
     if (act === 'rod') {

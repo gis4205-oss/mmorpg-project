@@ -50,13 +50,14 @@ describe('모닥불 그림', () => {
     expect(Buffer.from(on.data).equals(Buffer.from(off.data))).toBe(false);
   });
 
-  it('불은 저녁~새벽, 비 오는 날은 꺼짐', () => {
-    expect(campfireLit(0, 'sunny')).toBe(false);
-    expect(campfireLit(0.3, 'sunny')).toBe(true);
-    expect(campfireLit(1, 'snow')).toBe(true);
-    expect(campfireLit(1, 'wind')).toBe(true);
-    expect(campfireLit(1, undefined)).toBe(true);
-    expect(campfireLit(1, 'rain')).toBe(false);
+  it('불은 17:30~06:30, 비 오는 날은 꺼짐 (서버 굽기와 같은 shared campfireBurning)', () => {
+    expect(campfireLit(12, 0, 'sunny')).toBe(false);
+    expect(campfireLit(17, 30, 'sunny')).toBe(true);
+    expect(campfireLit(1, 0, 'snow')).toBe(true);
+    expect(campfireLit(20, 0, 'wind')).toBe(true);
+    expect(campfireLit(20, 0, undefined)).toBe(true);
+    expect(campfireLit(20, 0, 'rain')).toBe(false);
+    expect(campfireLit(6, 30, 'sunny')).toBe(false);
   });
 });
 

@@ -25,6 +25,7 @@ import {
 } from '@mmo/shared';
 import { flyPlane } from '../ui/plane.ts';
 import { audio } from '../audio/engine.ts';
+import { campfireLit } from '../world/campfire.ts';
 import type { WorldScene } from './WorldScene.ts';
 import { talkPick } from './worldUse.ts';
 import { lightLevel } from '../world/ambience.ts';
@@ -197,6 +198,16 @@ export function interact(scene: WorldScene) {
     scene.board.show();
     scene.room.send(MESSAGE.projects);
     scene.room.send(MESSAGE.requests);
+  } else if (spot.mode === 'campfire') {
+    // 바닷가 모닥불: 불이 붙어 있을 때만 굽기 (서버도 같은 규칙으로 다시 확인)
+    if (!scene.campfire?.isLit) {
+      scene.game.events.emit('notice', {
+        text: '모닥불이 꺼져 있어요. 저녁이 되면 불이 붙어요.',
+        kind: 'info',
+      } satisfies NoticeMessage);
+      return;
+    }
+    scene.craft.open('campfire');
   } else if (spot.mode === 'stove' || spot.mode === 'workbench') {
     scene.craft.open(spot.mode);
     if (spot.mode === 'workbench') scene.room?.send(MESSAGE.smelting);
@@ -331,12 +342,29 @@ export function updateSpots(scene: WorldScene) {
     lightLevel(t.hour, t.minute),
     scene.unlocks.includes('lighthouse'),
   );
+  // 가까운 소리 (모닥불 타닥·물가 파도): 0.2초마다 내 칸으로 크기를 맞춤
+  if (scene.time.now - scene.nearSoundsAt > 200) {
+    scene.nearSoundsAt = scene.time.now;
+    const me = scene.myTile();
+    const near = scene.nearSounds?.levels(
+      (me.x + 0.5) * TILE_SIZE,
+      (me.y + 0.5) * TILE_SIZE,
+      TILE_SIZE,
+      scene.campfire?.isLit ? scene.campfire : null,
+    );
+    // 물가 파도는 비 와도 그대로 (바닷가 기본 파도 ambienceFor와 같음). 모닥불은 비 오면 꺼져서 소리도 없음
+    audio.setNear(near?.fire ?? 0, near?.surf ?? 0);
+  }
   // 날씨는 룸이 없을 때(끊김·입장 지연)도 HUD와 같은 마지막 값 (registry 'world')
   scene.campfire?.update(
     scene.time.now,
     lightLevel(t.hour, t.minute),
-    (scene.room?.state as { weather?: Weather } | undefined)?.weather ??
-      (scene.registry.get('world') as { weather?: Weather } | undefined)?.weather,
+    campfireLit(
+      t.hour,
+      t.minute,
+      (scene.room?.state as { weather?: Weather } | undefined)?.weather ??
+        (scene.registry.get('world') as { weather?: Weather } | undefined)?.weather,
+    ),
   );
   const level = (scene.room?.state as { farmLevel?: number } | undefined)?.farmLevel ?? 0;
   scene.expansion.forEach((imgs, i) => {

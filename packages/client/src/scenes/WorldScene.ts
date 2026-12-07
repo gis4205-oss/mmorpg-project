@@ -219,6 +219,7 @@ import {
 import { attachToolFx } from '../world/toolFx.ts';
 import type { LighthouseView } from '../world/lighthouseView.ts';
 import type { CampfireView } from '../world/campfire.ts';
+import type { NearSounds } from '../world/nearSounds.ts';
 export type { MeStatus, WorldData, WorldStatus } from './worldTypes.ts';
 
 /** 휴대폰 세로에서 캐릭터를 화면 가운데보다 이만큼(화면 px) 위에 둠 (아래 조작 버튼 높이의 절반쯤) */
@@ -293,6 +294,10 @@ export class WorldScene extends Phaser.Scene {
   lighthouse: LighthouseView | null = null;
   /** 바닷가 모닥불 (맵 점 'campfire') */
   campfire: CampfireView | null = null;
+  /** 가까이 가면 커지는 소리 (모닥불·물가), 바깥 맵만 */
+  nearSounds: NearSounds | null = null;
+  /** 가까운 소리를 마지막으로 맞춘 시각 (ms) */
+  nearSoundsAt = 0;
   /** 등대언덕 별 보기 안내 (겨울 맑은 밤) */
   stargazeView: StargazeView | null = null;
   stargazeUi!: StargazeUI;

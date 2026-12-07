@@ -134,3 +134,36 @@ describe('주민 대화', () => {
       }
   });
 });
+
+describe('모닥불 이야기', () => {
+  it('모닥불 모임 중엔 불 이야기, 시세 단서가 있으면 시마다 번갈아', () => {
+    for (const def of RESIDENTS) {
+      const base = { helpedToday: false, festivalActive: false, sameField: false };
+      const t = RESIDENT_TOPICS[def.id]!;
+      expect(t.campfire.length).toBeGreaterThan(10);
+      expect(
+        residentLineFor(def, undefined, 3, 'spring', 'sunny', {
+          ...base,
+          campfire: true,
+          hour: 18,
+        }),
+      ).toBe(t.campfire);
+      expect(
+        residentLineFor(def, undefined, 3, 'spring', 'sunny', {
+          ...base,
+          campfire: true,
+          hour: 19,
+          marketHint: '내일',
+        }),
+      ).toBe('내일');
+      expect(
+        residentLineFor(def, undefined, 3, 'spring', 'sunny', {
+          ...base,
+          campfire: true,
+          hour: 20,
+          marketHint: '내일',
+        }),
+      ).toBe(t.campfire);
+    }
+  });
+});

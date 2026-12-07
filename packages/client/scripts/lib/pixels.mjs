@@ -109,6 +109,13 @@ const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 /** 4×4 순서 디더 문턱 0~1 — 두 색을 계단 대신 점무늬로 섞을 때 (client src/world/noise.ts bayer4와 같음) */
 export const bayer = (x, y) => (BAYER4[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
 
+/** 실수 단계 → 정수 단계: 소수 부분이 4×4 문턱보다 크면 한 단계 위 (lo~hi로 자름) — 반올림 대신 점찍기 명암 */
+export function ditherLevel(sf, x, y, lo, hi) {
+  const base = Math.floor(sf);
+  const s = base + (sf - base > bayer(x, y) ? 1 : 0);
+  return Math.max(lo, Math.min(hi, s));
+}
+
 export function rng(seed) {
   let a = seed >>> 0;
   return () => {

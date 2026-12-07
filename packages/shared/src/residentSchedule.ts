@@ -74,6 +74,29 @@ export const RESIDENT_SCHEDULES: Record<string, Schedule> = {
   },
 };
 
+/**
+ * 모닥불 저녁 모임 (docs/GAME_DATA.md 19장): 맑거나 바람 부는 날 저녁(17~21시)엔 어부 물결·빵집 보리가
+ * 바닷가 모닥불(맵 점 campfire 33,8) 양옆에 접이 의자를 펴고 앉아 불을 봄. 비·눈 오는 날은 평소 일과대로
+ */
+export const CAMPFIRE_SEATS: Readonly<Record<string, ResidentSpot & { face: Facing4 }>> = {
+  mulgyeol: { x: 32, y: 8, map: 'beach', face: 'right' },
+  bori: { x: 34, y: 8, map: 'beach', face: 'left' },
+};
+
+/** 지금이 모닥불 저녁 모임 시간인지 (저녁이고 맑음·바람) */
+export function campfireEvening(hour: number, weather: Weather): boolean {
+  return residentPeriod(hour) === 'evening' && (weather === 'sunny' || weather === 'wind');
+}
+
+/** 이 주민이 지금 모닥불에 앉아 있을 시간이면 그 자리 */
+export function campfireSeat(
+  residentId: string,
+  hour: number,
+  weather: Weather,
+): (ResidentSpot & { face: Facing4 }) | undefined {
+  return campfireEvening(hour, weather) ? CAMPFIRE_SEATS[residentId] : undefined;
+}
+
 /** 지금 가야 할 자리 (일과가 없는 주민은 undefined → 처음 자리 근처를 돌아다님).
  *  비·눈 오는 아침·낮·저녁엔 처마 밑, 단 마을 밖(등대 등)에 있을 시간이면 그대로 */
 export function residentAnchor(
@@ -83,6 +106,8 @@ export function residentAnchor(
 ): ResidentSpot | undefined {
   const s = RESIDENT_SCHEDULES[residentId];
   if (!s) return undefined;
+  const seat = campfireSeat(residentId, hour, weather);
+  if (seat) return { x: seat.x, y: seat.y, map: seat.map };
   const period = residentPeriod(hour);
   const spot = s[period];
   if (period !== 'night' && !spot.map && (weather === 'rain' || weather === 'snow')) return s.wet;
@@ -119,6 +144,8 @@ export function residentActivity(
   const a = ACTIVITIES[residentId];
   const s = RESIDENT_SCHEDULES[residentId];
   if (!a || !s) return null;
+  // 모닥불 모임: 접이 의자에 앉아 불 쬐기
+  if (campfireSeat(residentId, hour, weather)) return 'sit';
   const period = residentPeriod(hour);
   const wet = period !== 'night' && !s[period].map && (weather === 'rain' || weather === 'snow');
   return (wet ? a.wet : a[period]) ?? null;
@@ -148,6 +175,9 @@ export function residentRestSpot(
 ): RestSpot | null {
   const anchor = residentAnchor(residentId, hour, weather);
   if (!anchor || (anchor.map ?? 'town') !== mapId) return null;
+  // 모닥불 자리: 그 칸에서 불 쪽을 봄 (등장 칸인 것은 테스트로 고정)
+  const seat = campfireSeat(residentId, hour, weather);
+  if (seat) return { x: seat.x, y: seat.y, face: seat.face };
   const k = `${mapId}:${anchor.x},${anchor.y}`;
   const had = restCache.get(k);
   if (had !== undefined) return had;
@@ -182,6 +212,7 @@ export const RESIDENT_MAPS: readonly MapId[] = [
     ...Object.values(RESIDENT_SCHEDULES).flatMap((s) =>
       Object.values(s).flatMap((p: ResidentSpot) => (p.map ? [p.map] : [])),
     ),
+    ...Object.values(CAMPFIRE_SEATS).flatMap((p) => (p.map ? [p.map] : [])),
   ]),
 ];
 
