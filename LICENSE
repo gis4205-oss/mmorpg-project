@@ -1,0 +1,21 @@
+Copyright (c) 2026 gis4205-oss. All rights reserved.
+
+이 저장소의 코드·그림·맵·게임 데이터·이름·설정·문서는 저작권자의 것입니다.
+GitHub에서 읽어 보는 것, GitHub 안에서 포크하는 것(GitHub 이용약관이 허용하는 범위),
+살펴보기·심사를 위해 자기 컴퓨터에서 받아 실행해 보는 것은 허용합니다.
+그 밖의 복제·수정본 배포·GitHub 밖 재배포·서비스 운영·상업적 이용은 저작권자의 서면 허락 없이 할 수 없습니다.
+
+The code, art, maps, game data, names, settings and documents in this repository belong to the copyright holder.
+You may read them on GitHub, fork them within GitHub (as the GitHub Terms of Service allow),
+and download and run them on your own computer to look at or evaluate the project.
+Any other copying, distribution of modified versions, redistribution outside GitHub, hosting as a service or commercial use
+requires written permission from the copyright holder.
+
+다른 사람이 만든 것 (Third-party components)
+
+- 화면 글꼴 Galmuri — SIL Open Font License 1.1, Copyright (c) 2019–2025 Lee Minseo.
+  전문은 packages/client/public/licenses/Galmuri-OFL.md (Full text: packages/client/public/licenses/Galmuri-OFL.md).
+- npm으로 받아 쓰는 라이브러리(Phaser, Colyseus, Express, Prisma 등)는 각자의 라이선스를 따릅니다 — assets/CREDITS.md.
+  웹 빌드는 브라우저로 내려가는 라이브러리의 고지를 licenses/third-party.md로 함께 냅니다.
+  Libraries installed from npm (Phaser, Colyseus, Express, Prisma and others) keep their own licenses — see assets/CREDITS.md.
+  The web build ships the notices of the bundled libraries as licenses/third-party.md.

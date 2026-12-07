@@ -1,15 +1,38 @@
-# mmorpg-project
+# Project Meadow
 
-웹 브라우저에서 즐기는 **2D 도트 힐링 라이프 MMO** 개인/학습용 프로토타입입니다.
-농사·채집·제작·꾸미기를 다른 플레이어와 함께 느긋하게 즐기는 게임을 목표로 합니다.
+웹 브라우저에서 함께 즐기는 **2D 도트 힐링 생활 MMO**입니다. 농사·채집·낚시·요리를 하고, 내 섬과 집을 꾸미고, 마을 주민·다른 플레이어와 느긋하게 지냅니다.
+그림·맵·소리·이름·설정은 모두 이 프로젝트에서 직접 만들었습니다 — 도트 그림은 코드로 한 점씩 그리고, 소리는 브라우저에서 합성합니다 ([출처](assets/CREDITS.md)).
 
-- 기획/기술 명세서: [docs/SPEC.md](docs/SPEC.md)
-- 게임 데이터·수치: [docs/GAME_DATA.md](docs/GAME_DATA.md)
-- 아트·UI 스타일: [docs/ART_STYLE.md](docs/ART_STYLE.md)
-- 개발 마일스톤·완료 기준: [docs/MILESTONES.md](docs/MILESTONES.md)
-- 현재 단계: **M5 인벤토리와 상점 → MVP** (씨앗 구매 → 농사 → 판매·출하 → 다시 구매)
-- 운영 배포(홈서버): [docs/DEPLOY.md](docs/DEPLOY.md)
-- 운영자(GM) 안내서: [docs/GM_GUIDE.md](docs/GM_GUIDE.md)
+**English** — _Project Meadow_ is a cozy 2D pixel-art life MMO that runs in the browser. Players farm, forage, fish and cook, decorate their own island and house, and spend slow days with the villagers and each other. Every sprite is drawn pixel by pixel in code, every sound is synthesized with Web Audio, and the server decides every game rule (TypeScript · Phaser 3 · Colyseus · PostgreSQL).
+
+| 낮 (Day)                                       | 밤 (Night)                                       |
+| ---------------------------------------------- | ------------------------------------------------ |
+| ![마을 광장 낮](docs/screenshots/town-day.png) | ![마을 광장 밤](docs/screenshots/town-night.png) |
+
+![걷기 8칸 (아래·왼쪽·오른쪽·위)](docs/screenshots/walk-cycle.png)
+
+## 할 수 있는 것 (Features)
+
+- **생활**: 농사(계절 작물·물주기·출하), 나무·바위·덤불 채집, 손맛 있는 낚시(물고기 크기·도감·어항), 요리·제작, 도구 업그레이드, 숙련도
+- **내 섬·내 집**: 처음에 섬 고르기, 잡화점에서 섬 이사, 비행장으로 마을 오가기, 섬 꾸미기·열매나무·별점·방문 도장, 집 늘리기(작은 방·다락·지하), 가구 놓기·돌리기·세트 가구, 바깥 꾸밈
+- **마을**: 주민 다섯 명(시간대·날씨에 맞는 대화, 하트, 생일 잔치, 부탁), 마을 의뢰, 장터, 오늘의 시세, 이번 주 꾸미기
+- **계절**: 봄·여름·가을·겨울 날씨(비·눈·무지개·안개), 계절 축제 네 가지, 눈사람·눈싸움·얼음 미끄럼, 겨울 밤 별자리, 새해 인사
+- **함께**: 근처·전체 채팅, 귓속말, 이모트, 친구, 우편·선물·거래, 집 방명록, 차단·신고
+- **화면·조작**: 시간대 색감과 밤 불빛, 사진 찍기, 미니맵, 키 바꾸기, 휴대폰 터치·게임패드
+- **운영**: 서버가 모든 판정을 함 (골드·아이템은 서버만 바꿈), 저장 실패 다시 시도, 운영자 채팅 명령과 웹 관리 페이지
+
+자세한 설계: [docs/SPEC.md](docs/SPEC.md) (구조) · [docs/GAME_DATA.md](docs/GAME_DATA.md) (수치·규칙) · [docs/ART_STYLE.md](docs/ART_STYLE.md) (그림) · [docs/MILESTONES.md](docs/MILESTONES.md) (만든 것) · [docs/GM_GUIDE.md](docs/GM_GUIDE.md) (운영자) · [docs/DEPLOY.md](docs/DEPLOY.md) (배포)
+
+## 기술 (Tech)
+
+| 부분       | 쓰는 것                                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------------------------- |
+| 클라이언트 | TypeScript · Phaser 3.90 · Vite (도트 그림은 `scripts/gen-art.mjs`가 PNG로, 캐릭터 옷은 실행 중에 그림) |
+| 서버       | TypeScript · Colyseus 0.18 (맵마다 룸, 서버 판정) · Express · Prisma 7 · PostgreSQL                     |
+| 공통       | `packages/shared` — 규칙·데이터·메시지 형식을 클라이언트와 서버가 같이 씀                               |
+| 확인       | Vitest (shared·client·server), `tsc` 타입 검사, ESLint + Prettier, GitHub Actions CI                    |
+
+라이선스: 모든 권리 보유 — 읽어 보기와 살펴보기·심사를 위한 로컬 실행은 허용 ([LICENSE](LICENSE)). License: all rights reserved; reading and running locally for evaluation are allowed.
 
 ## 구조
 
@@ -45,7 +68,7 @@ pnpm --filter @mmo/server db:generate
 pnpm dev
 ```
 
-브라우저에서 http://localhost:5173 을 열면 로그인 화면이 나옵니다. 가입 → 캐릭터 만들기(이름, 외형 4종) → 마을 광장에서 시작하고, 다음에 들어오면 마지막 위치에서 시작합니다.
+브라우저에서 http://localhost:5173 을 열면 로그인 화면이 나옵니다. 가입 → 캐릭터 만들기(이름·외형) → 내 섬 고르기 → 마을 광장에서 시작하고, 다음에 들어오면 마지막 위치에서 시작합니다.
 다른 사람으로 같이 테스트하려면 다른 브라우저(또는 시크릿 창)에서 다른 아이디로 가입하세요. 같은 계정으로 두 곳에서 접속하면 먼저 접속한 쪽이 끊깁니다.
 
 DB 없이 서버를 켜면(Docker 꺼짐) 계정을 메모리에만 저장하고, 서버를 다시 켜면 사라집니다 (콘솔에 경고 표시).
@@ -109,7 +132,7 @@ DB 없이 서버를 켜면(Docker 꺼짐) 계정을 메모리에만 저장하고
 | `pnpm --filter @mmo/server bots 30`                        | 테스트 봇 30개 접속 (`bots [수] [맵] [초]`, 계정 bot01…)                      |
 | `pnpm --silent --filter @mmo/server feedback [날짜]`       | 플레이테스트 의견을 Markdown으로 ([docs/playtest](docs/playtest/README.md))   |
 | `pnpm --silent --filter @mmo/server admin 운영자 <아이디>` | 운영자로 지정 (`해제`·`목록`·`기록 [n]`도 있음, [GM_GUIDE](docs/GM_GUIDE.md)) |
-| `pnpm gen:art`                                             | 임시 도트(tiles.png, player.png) 다시 그리기                                  |
+| `pnpm gen:art`                                             | 도트 그림(tiles.png, player.png 등) 다시 그리기                               |
 | `pnpm gen:maps`                                            | town·farm 맵 초안 다시 만들기 (Tiled 수정분 덮어씀!)                          |
 
 ## 참고
