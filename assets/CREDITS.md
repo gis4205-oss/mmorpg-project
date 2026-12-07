@@ -1,15 +1,38 @@
-# 에셋 출처 · 라이선스
+# 출처 · 라이선스 (Credits)
 
-게임에 들어가는 그림·소리·글꼴의 출처를 모두 여기에 적습니다. 상업적 이용이 가능한 라이선스(CC0 등)만 씁니다.
+이 게임의 그림·맵·소리·이름·설정은 모두 이 프로젝트에서 직접 만들었습니다. 다른 사람이 만든 것은 아래 표에 적은 글꼴과 npm 라이브러리뿐입니다.
+All art, maps, sounds, names and settings were made for this project. The only third-party parts are the font and the npm libraries listed below.
 
-| 파일                                        | 만든 곳                                   | 라이선스           | 비고                                                                        |
-| ------------------------------------------- | ----------------------------------------- | ------------------ | --------------------------------------------------------------------------- |
-| `packages/client/public/assets/tiles.png`   | 이 프로젝트 (`pnpm gen:art`로 코드 생성)  | 프로젝트 자체 제작 | M1 임시 도트. 16×16 타일 8열 × 4행                                          |
-| `packages/client/public/assets/player.png`  | 이 프로젝트 (`pnpm gen:art`로 코드 생성)  | 프로젝트 자체 제작 | M1 임시 캐릭터. 16×16, 행 = 아래·왼쪽·오른쪽·위, 열 = 서기·걸음1·서기·걸음2 |
-| `packages/client/public/assets/maps/*.json` | 이 프로젝트 (`pnpm gen:maps`로 초안 생성) | 프로젝트 자체 제작 | Tiled 맵. Tiled에서 열어 수정 가능                                          |
+## 이 프로젝트가 만든 것 (Made for this project)
 
-## 그림 바꾸는 법
+| 무엇                     | 어떻게 만들었나                                                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| 도트 그림 (PNG)          | 코드로 한 점씩 그림 — `packages/client/scripts/gen-art.mjs`, `scripts/lib/*.mjs`, `src/art/*.ts`. 이미지 생성 도구·외부 에셋은 안 씀 |
+| 맵                       | `packages/client/scripts/gen-maps.mjs`로 만든 Tiled JSON (`packages/shared/maps/*.json`)                                             |
+| 소리·음악                | 파일 없이 브라우저 Web Audio로 그때그때 합성 — `packages/client/src/audio/`                                                          |
+| 이름·대사·설정·게임 수치 | 직접 씀 — `docs/GAME_DATA.md`, `packages/shared/`                                                                                    |
 
-- 같은 크기·같은 칸 순서로 PNG만 교체하면 코드 수정 없이 바뀝니다. 칸 번호는 `packages/client/scripts/lib/tiles.mjs` 참고.
-- 맵을 Tiled에서 손으로 고치기 시작하면 `pnpm gen:maps`는 더 이상 실행하지 마세요 (덮어써짐).
-- 외부 에셋을 쓰게 되면 위 표에 출처 URL과 라이선스를 추가합니다.
+## 글꼴 (Font)
+
+| 글꼴                                             | 만든 사람  | 라이선스    | 쓰는 곳                                                                                                                                                                                                                                             |
+| ------------------------------------------------ | ---------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Galmuri](https://github.com/quiple/galmuri) 2.x | Lee Minseo | SIL OFL 1.1 | 도트 글자 (Galmuri14·Galmuri11 Bold, npm `galmuri`). 게임 안에서는 `MeadowPixel`이라는 이름으로 불러 씀(고치지 않음). 전문: [Galmuri-OFL.md](../packages/client/public/licenses/Galmuri-OFL.md) (웹 빌드에도 `licenses/Galmuri-OFL.md`로 함께 나감) |
+
+## 라이브러리 (npm)
+
+저장소에는 들어 있지 않고 `pnpm install`로 받습니다. 주요한 것만 적습니다 (전체는 각 `package.json`).
+브라우저로 내려가는 라이브러리(Phaser·Colyseus SDK·msgpackr·ws 등)의 저작권 고지 전문은 웹 빌드가 `licenses/third-party.md`로 함께 냅니다 (`packages/client/vite.config.ts`의 `build.license`).
+
+| 라이브러리                                                 | 라이선스                           |
+| ---------------------------------------------------------- | ---------------------------------- |
+| Phaser 3                                                   | MIT                                |
+| Colyseus (`colyseus`, `@colyseus/*`)                       | MIT                                |
+| Express                                                    | MIT                                |
+| Prisma (`prisma`, `@prisma/client`, `@prisma/adapter-pg`)  | Apache-2.0                         |
+| jose                                                       | MIT                                |
+| @node-rs/argon2                                            | MIT                                |
+| Vite · Vitest · TypeScript · ESLint · Prettier (개발 도구) | MIT · MIT · Apache-2.0 · MIT · MIT |
+
+## 외부 에셋을 쓰게 되면
+
+위 표에 출처 URL과 라이선스를 더합니다. 상업적 이용이 가능한 라이선스(CC0, OFL 등)만 씁니다.

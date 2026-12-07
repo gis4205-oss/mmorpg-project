@@ -3,3 +3,5 @@ dist
 coverage
 packages/server/src/generated
 packages/shared/maps
+# 다른 사람의 라이선스 전문은 받은 그대로 둠
+packages/client/public/licenses
