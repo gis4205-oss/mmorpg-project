@@ -75,6 +75,19 @@ export const HOUSE_LEVELS: readonly HouseLevelDef[] = [
     ],
     blurb: '작은 방 구석에 계단을 놓고, 지붕 아래 다락방을 열어요',
   },
+  {
+    level: 4,
+    name: '지하',
+    width: 34,
+    height: 34,
+    gold: 70_000,
+    items: [
+      { itemId: 'stone', quantity: 300 },
+      { itemId: 'iron_bar', quantity: 8 },
+      { itemId: 'crystal', quantity: 5 },
+    ],
+    blurb: '거실 구석 바닥 문 아래로 사다리를 내리고, 서늘한 돌방을 파요',
+  },
 ];
 
 /** 상량(대들보 올리기)을 하는 단계 — 작은 방부터 */
@@ -104,6 +117,26 @@ export const STAIRS_LANDING = {
   y: (ATTIC_STAIRS.y + ATTIC_STAIRS.h - 1) * T + T / 2,
 } as const;
 
+// ── 지하 (4단계) ─────────────────────────────────────────────
+/** 지하가 열리는 단계 */
+export const CELLAR_LEVEL = 4;
+/** 다락 구역이 끝나는 줄 (이 아래 23줄~는 지하 구역, gen-maps.mjs house ATTIC_END) */
+export const HOUSE_ATTIC_END = 23;
+/** 지하 구역 (테두리 포함, 칸): 안쪽 9~24열, 돌벽 24~25줄, 바닥 26~32줄 */
+export const CELLAR_AREA = { x: 8, y: 23, w: 18, h: 11 } as const;
+/** 거실 바닥 문 (칸): 거실 오른쪽 아래 구석 23~24열 10줄을 밟으면 지하로. 둘레(22~24열 8~10줄)는 비워 둠 */
+export const CELLAR_TRAPDOOR = { x: 23, y: 10, w: 2 } as const;
+const TRAPDOOR_CLEAR = { x: 22, y: 8, w: 3, h: 3 } as const;
+/** 지하 사다리 (칸): 16~17열 26줄(돌벽 바로 앞 바닥)을 밟으면 거실로. 둘레(15~18열 24~28줄)는 비워 둠 */
+export const CELLAR_LADDER = { x: 16, y: 26, w: 2 } as const;
+const LADDER_CLEAR = { x: 15, y: 24, w: 4, h: 5 } as const;
+/** 사다리로 내려가 닿는 자리 (지하 사다리 아래) / 올라와 닿는 자리 (거실 바닥 문 위), px — 발 위치 */
+export const CELLAR_LANDING = { x: (CELLAR_LADDER.x + 1) * T, y: 28 * T + T / 2 } as const;
+export const TRAPDOOR_LANDING = {
+  x: (CELLAR_TRAPDOOR.x + 1) * T,
+  y: (CELLAR_TRAPDOOR.y - 1) * T + T / 2,
+} as const;
+
 const inRect = (
   r: { x: number; y: number; w: number; h: number },
   tx: number,
@@ -123,26 +156,45 @@ export function houseStairWarp(
   if (level < ATTIC_LEVEL) return null;
   const tx = Math.floor(pos.x / T);
   const ty = Math.floor(pos.y / T);
-  let to: { x: number; y: number; to: 'attic' | 'down' } | null = null;
+  let to: { x: number; y: number; to: 'attic' | 'down' | 'cellar' | 'up' } | null = null;
   if (ty === ATTIC_STAIRS.top && tx >= ATTIC_STAIRS.x && tx < ATTIC_STAIRS.x + ATTIC_STAIRS.w)
     to = { x: ATTIC_LANDING.x, y: ATTIC_LANDING.y, to: 'attic' };
   else if (ty === ATTIC_HATCH.y && tx >= ATTIC_HATCH.x && tx < ATTIC_HATCH.x + ATTIC_HATCH.w)
     to = { x: STAIRS_LANDING.x, y: STAIRS_LANDING.y, to: 'down' };
+  else if (
+    level >= CELLAR_LEVEL &&
+    ty === CELLAR_TRAPDOOR.y &&
+    tx >= CELLAR_TRAPDOOR.x &&
+    tx < CELLAR_TRAPDOOR.x + CELLAR_TRAPDOOR.w
+  )
+    to = { x: CELLAR_LANDING.x, y: CELLAR_LANDING.y, to: 'cellar' };
+  else if (
+    level >= CELLAR_LEVEL &&
+    ty === CELLAR_LADDER.y &&
+    tx >= CELLAR_LADDER.x &&
+    tx < CELLAR_LADDER.x + CELLAR_LADDER.w
+  )
+    to = { x: TRAPDOOR_LANDING.x, y: TRAPDOOR_LANDING.y, to: 'up' };
   if (to && grid && boxBlocked(grid, to.x, to.y)) return null;
   return to;
 }
 
-/** 이 자리가 보이는 구역 (px): 다락이면 다락 구역, 아니면 거실·작은 방 (카메라 경계) */
+/** 집 안 층: 거실·작은 방 / 다락 / 지하 */
+export type HouseFloor = 'main' | 'attic' | 'cellar';
+
+/** 이 자리가 보이는 구역 (px): 다락·지하면 그 구역, 아니면 거실·작은 방 (카메라 경계) */
 export function houseAreaAt(level: number, pos: { y: number }) {
-  if (level >= ATTIC_LEVEL && pos.y >= HOUSE_MAIN_ROWS * T)
-    return {
-      attic: true,
-      x: ATTIC_AREA.x * T,
-      y: ATTIC_AREA.y * T,
-      w: ATTIC_AREA.w * T,
-      h: ATTIC_AREA.h * T,
-    };
-  return { attic: false, x: 0, y: 0, w: levelDef(level).width * T, h: HOUSE_MAIN_ROWS * T };
+  const px = (r: { x: number; y: number; w: number; h: number }, floor: HouseFloor) => ({
+    floor,
+    attic: floor === 'attic',
+    x: r.x * T,
+    y: r.y * T,
+    w: r.w * T,
+    h: r.h * T,
+  });
+  if (level >= CELLAR_LEVEL && pos.y >= HOUSE_ATTIC_END * T) return px(CELLAR_AREA, 'cellar');
+  if (level >= ATTIC_LEVEL && pos.y >= HOUSE_MAIN_ROWS * T) return px(ATTIC_AREA, 'attic');
+  return px({ x: 0, y: 0, w: levelDef(level).width, h: HOUSE_MAIN_ROWS }, 'main');
 }
 
 /**
@@ -158,12 +210,45 @@ export function atticReserved(guarded: boolean, tx: number, ty: number): boolean
   return guarded && (inRect(ATTIC_STAIRS, tx, ty) || inRect(HATCH_CLEAR, tx, ty));
 }
 
+/** 집이 지켜야 하는 층 단계: 지은 단계와 공사 중인 단계 중 큰 것 (공사 중에도 계단·바닥 문 자리를 비워 둠) */
+export function houseGuardLevel(h: Pick<HouseStyle, 'level' | 'build'> | null | undefined): number {
+  return h ? Math.max(h.level ?? 0, h.build?.level ?? 0) : 0;
+}
+
+/** 지하를 지킬 때 가구를 놓을 수 없는 칸 (거실 바닥 문·닿는 자리 둘레, 지하 사다리 둘레 — 벽 칸 포함) */
+export function cellarReserved(guarded: boolean, tx: number, ty: number): boolean {
+  return guarded && (inRect(TRAPDOOR_CLEAR, tx, ty) || inRect(LADDER_CLEAR, tx, ty));
+}
+
+/** 이 집 단계에서 가구를 놓을 수 없는 계단·바닥 문 칸 (다락·지하) */
+export const houseReserved = (guardLevel: number, tx: number, ty: number): boolean =>
+  atticReserved(guardLevel >= ATTIC_LEVEL, tx, ty) ||
+  cellarReserved(guardLevel >= CELLAR_LEVEL, tx, ty);
+
 /** 거실 처음 자리(문 앞)·계단 아래 닿는 자리·다락 닿는 자리 (칸) */
 const DOOR_TILE = { x: 9, y: 9 };
 const STAIRS_FOOT = { x: ATTIC_STAIRS.x, y: ATTIC_STAIRS.y + ATTIC_STAIRS.h - 1 };
 const ATTIC_FOOT = { x: ATTIC_HATCH.x, y: 19 };
 /** 다락 바닥 칸 (안쪽 9~24열, 15~21줄) */
 const ATTIC_FLOOR = { x: ATTIC_AREA.x + 1, y: 15, w: ATTIC_AREA.w - 2, h: 7 } as const;
+/** 거실 바닥 문 위 닿는 자리·지하 사다리 아래 닿는 자리 (칸) */
+const TRAPDOOR_FOOT = { x: CELLAR_TRAPDOOR.x, y: CELLAR_TRAPDOOR.y - 1 };
+const CELLAR_FOOT = { x: CELLAR_LADDER.x, y: 28 };
+/** 지하 바닥 칸 (안쪽 9~24열, 26~32줄) */
+export const CELLAR_FLOOR = { x: CELLAR_AREA.x + 1, y: 26, w: CELLAR_AREA.w - 2, h: 7 } as const;
+
+/** 구역의 빈 칸이 모두 from에서 걸어갈 수 있는지 */
+function areaReachable(
+  grid: CollisionGrid,
+  from: { x: number; y: number },
+  r: { x: number; y: number; w: number; h: number },
+): boolean {
+  const seen = reach(grid, from);
+  for (let y = r.y; y < r.y + r.h; y++)
+    for (let x = r.x; x < r.x + r.w; x++)
+      if (!tileBlocked(grid, x, y) && !seen.has(y * grid.width + x)) return false;
+  return true;
+}
 
 /** 4방향으로 이어진 빈 칸 */
 function reach(grid: CollisionGrid, from: { x: number; y: number }): Set<number> {
@@ -200,16 +285,18 @@ export function atticPathOk(grid: CollisionGrid): boolean {
   const main = reach(grid, DOOR_TILE);
   if (!main.has(STAIRS_FOOT.y * grid.width + STAIRS_FOOT.x)) return false;
   if (grid.height <= ATTIC_FLOOR.y) return true;
-  const attic = reach(grid, ATTIC_FOOT);
-  for (let y = ATTIC_FLOOR.y; y < ATTIC_FLOOR.y + ATTIC_FLOOR.h; y++)
-    for (let x = ATTIC_FLOOR.x; x < ATTIC_FLOOR.x + ATTIC_FLOOR.w; x++)
-      if (!tileBlocked(grid, x, y) && !attic.has(y * grid.width + x)) return false;
-  return true;
+  if (!areaReachable(grid, ATTIC_FOOT, ATTIC_FLOOR)) return false;
+  // 지하 단계 지도: 문 앞 → 거실 바닥 문 위, 지하는 빈 바닥 어디서든 사다리 아래까지
+  if (grid.height <= CELLAR_FLOOR.y) return true;
+  if (!main.has(TRAPDOOR_FOOT.y * grid.width + TRAPDOOR_FOOT.x)) return false;
+  return areaReachable(grid, CELLAR_FOOT, CELLAR_FLOOR);
 }
 
-/** 이 집 가구로 다락 길이 이어져 있는지 (다락 단계 지도 기준 — 공사 접수·가구 놓기·밀기에 씀) */
-export const atticDecorPathOk = (decor: Iterable<DecorRecord>): boolean =>
-  atticPathOk(decorGrid(houseInfo(ATTIC_LEVEL).grid, decor));
+/** 이 집 가구로 다락(·지하) 길이 이어져 있는지 (그 단계 지도 기준 — 공사 접수·가구 놓기·밀기에 씀) */
+export const atticDecorPathOk = (
+  decor: Iterable<DecorRecord>,
+  level: number = ATTIC_LEVEL,
+): boolean => atticPathOk(decorGrid(houseInfo(Math.max(ATTIC_LEVEL, level)).grid, decor));
 
 /** 계단이 놓일 자리(작은 방 31~32열 1~6줄)에 이미 놓인 가구가 있는지 (다락 공사 전에 확인 — 옮기고 공사) */
 export function atticStairsBlocked(
@@ -220,6 +307,19 @@ export function atticStairsBlocked(
     const [w, h] = decorFoot(d.kind, d.rot ?? 0);
     for (let y = d.y; y < d.y + h; y++)
       for (let x = d.x; x < d.x + w; x++) if (inRect(ATTIC_STAIRS, x, y)) return true;
+    return false;
+  });
+}
+
+/** 거실 바닥 문·닿는 자리(22~24열 8~10줄)에 이미 놓인 가구가 있는지 (지하 공사 전에 확인 — 옮기고 공사) */
+export function cellarTrapdoorBlocked(
+  decor: readonly { x: number; y: number; kind: string; rot?: number; map?: string }[],
+): boolean {
+  return decor.some((d) => {
+    if (d.map !== 'house' || !isDecorKind(d.kind)) return false;
+    const [w, h] = decorFoot(d.kind, d.rot ?? 0);
+    for (let y = d.y; y < d.y + h; y++)
+      for (let x = d.x; x < d.x + w; x++) if (inRect(TRAPDOOR_CLEAR, x, y)) return true;
     return false;
   });
 }
@@ -281,6 +381,8 @@ export function settleHouse(
 ): { style: HouseStyle; done: number | null } {
   const b = h.build;
   if (!b || b.readyDay > today) return { style: h, done: null };
+  // 이 서버가 모르는 단계의 공사(새 버전에서 접수한 뒤 되돌린 서버): 값을 치른 기록이니 지우지 않고 그대로 둠
+  if (b.level > HOUSE_MAX_LEVEL) return { style: h, done: null };
   const level = houseLevelOf(h, today);
   const style: HouseStyle = { ...h, level };
   delete style.build;
@@ -337,6 +439,8 @@ export function startHouseBuild(
 ): HouseBuildResult {
   if (houseBuilding(h, today))
     return { ok: false, error: '이미 공사 중이에요. 내일 아침 06:00에 다 지어져요.' };
+  if (h.build && h.build.level > HOUSE_MAX_LEVEL)
+    return { ok: false, error: '아직 끝나지 않은 공사 기록이 있어요. 운영자에게 알려 주세요.' };
   const next = nextHouseLevel(h, today);
   if (!next) return { ok: false, error: '집을 끝까지 넓혔어요.' };
   const fund = h.fund ?? 0;
@@ -361,6 +465,19 @@ export function startHouseBuild(
       ok: false,
       error:
         '다락 계단이 놓일 자리(작은 방 오른쪽 위 구석, 2칸 너비)에 가구가 있어요. 옮긴 뒤 공사해요.',
+    };
+  if (
+    next.level === CELLAR_LEVEL &&
+    (cellarTrapdoorBlocked(decor) ||
+      !atticDecorPathOk(
+        decor.filter((d) => d.map === 'house' && isDecorKind(d.kind)) as DecorRecord[],
+        CELLAR_LEVEL,
+      ))
+  )
+    return {
+      ok: false,
+      error:
+        '지하 바닥 문이 날 자리(거실 오른쪽 아래 구석, 3칸 둘레)에 가구가 있거나 가는 길이 막혔어요. 옮긴 뒤 공사해요.',
     };
   const short = canPay(inv, 0, { gold: 0, items: next.items });
   if (short) return { ok: false, error: short };
@@ -409,7 +526,12 @@ export function raisedBeamText(ownerName: string, day: number): string {
   return `${ownerName ? `${ownerName}의 집 · ` : ''}${date} 상량`;
 }
 
-const MAT_NAMES: Record<string, string> = { wood: '나무', stone: '돌', iron_bar: '철 주괴' };
+const MAT_NAMES: Record<string, string> = {
+  wood: '나무',
+  stone: '돌',
+  iron_bar: '철 주괴',
+  crystal: '수정',
+};
 
 /**
  * 목수 너울의 집 이야기 (주민 대화 — residentTalk.ts houseTalk). 할 말이 없으면 undefined.
@@ -419,6 +541,8 @@ export function carpenterLine(h: HouseStyle | undefined, today: number): string 
   if (!h) return undefined;
   if (houseBuilding(h, today)) {
     const name = levelDef(h.build!.level).name;
+    if (h.build!.level >= CELLAR_LEVEL)
+      return `바닥 문 아래로 사다리를 단단히 박아 둘게요. 수정 조각은 벽에 박아 두면 어두운 데서도 길이 보여요.`;
     if (h.build!.level >= ATTIC_LEVEL)
       return `다락 계단은 제가 한 칸씩 맞춰 둘게요. 내일 아침이면 지붕 아래 방이 열려 있을 거예요.`;
     return h.build!.level >= HOUSE_RAISE_LEVEL

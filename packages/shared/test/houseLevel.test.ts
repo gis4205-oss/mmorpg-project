@@ -36,6 +36,12 @@ import {
   decorGrid,
   houseAreaAt,
   houseStairWarp,
+  CELLAR_LEVEL,
+  CELLAR_LANDING,
+  TRAPDOOR_LANDING,
+  houseGuardLevel,
+  houseReserved,
+  cellarTrapdoorBlocked,
 } from '../src/index.ts';
 
 const withWood = (n: number) => addItem(emptyInventory(), 'wood', n).inventory;
@@ -439,5 +445,184 @@ describe('다락 (3단계)', () => {
     expect(carpenterLine(building, 10)).toContain('다락 계단');
     const saving = { ...emptyHouseStyle(), level: 2, fund: 100 };
     expect(carpenterLine(saving, 10)).toContain('나무·철 주괴');
+  });
+});
+
+describe('지하 (4단계)', () => {
+  const at = (x: number, y: number, kind = 'chair') => ({ x, y, kind, map: 'house' });
+  const cellarInv = () => {
+    let inv = emptyInventory();
+    inv = addItem(inv, 'stone', 300).inventory;
+    inv = addItem(inv, 'iron_bar', 8).inventory;
+    inv = addItem(inv, 'crystal', 5).inventory;
+    return inv;
+  };
+  const three = { ...emptyHouseStyle(), level: 3, raised: 3, fund: 70_000 };
+
+  it('4단계: 70,000G · 돌 300 · 철 주괴 8 · 수정 5, 지도는 지하 구역까지 (3단계는 23줄)', () => {
+    expect(HOUSE_LEVELS[CELLAR_LEVEL]).toMatchObject({ name: '지하', gold: 70_000, height: 34 });
+    expect(HOUSE_LEVELS[CELLAR_LEVEL]!.items).toEqual([
+      { itemId: 'stone', quantity: 300 },
+      { itemId: 'iron_bar', quantity: 8 },
+      { itemId: 'crystal', quantity: 5 },
+    ]);
+    expect(houseMapFor(ATTIC_LEVEL).height).toBe(23);
+    const info = houseInfo(CELLAR_LEVEL);
+    expect(info.heightPx).toBe(34 * 16);
+    // 지하 바닥 9~24열 26~32줄은 걸을 수 있고, 돌벽(24~25줄)·둘레는 막힘
+    for (let x = 9; x < 25; x++) {
+      for (let y = 26; y < 33; y++) expect(tileBlocked(info.grid, x, y)).toBe(false);
+      for (const y of [23, 24, 25, 33]) expect(tileBlocked(info.grid, x, y)).toBe(true);
+    }
+    for (let y = 23; y < 34; y++) {
+      expect(tileBlocked(info.grid, 8, y)).toBe(true);
+      expect(tileBlocked(info.grid, 25, y)).toBe(true);
+    }
+    // 거실·작은 방·다락은 3단계와 같은 칸
+    const attic = houseInfo(ATTIC_LEVEL);
+    for (let y = 0; y < 23; y++)
+      for (let x = 0; x < 34; x++)
+        expect(tileBlocked(info.grid, x, y)).toBe(tileBlocked(attic.grid, x, y));
+  });
+
+  it('거실 바닥 문을 밟으면 지하로, 지하 사다리를 밟으면 바닥 문 위로 (3단계엔 없음, 닿는 자리는 다시 옮기지 않음)', () => {
+    const info = houseInfo(CELLAR_LEVEL);
+    expect(houseStairWarp(CELLAR_LEVEL, { x: 23 * 16 + 3, y: 10 * 16 + 4 })).toMatchObject({
+      to: 'cellar',
+      x: CELLAR_LANDING.x,
+      y: CELLAR_LANDING.y,
+    });
+    expect(houseStairWarp(CELLAR_LEVEL, { x: 24 * 16 + 12, y: 10 * 16 + 12 })?.to).toBe('cellar');
+    expect(houseStairWarp(CELLAR_LEVEL, { x: 17 * 16 + 8, y: 26 * 16 + 8 })).toMatchObject({
+      to: 'up',
+      x: TRAPDOOR_LANDING.x,
+      y: TRAPDOOR_LANDING.y,
+    });
+    for (const p of [CELLAR_LANDING, TRAPDOOR_LANDING]) {
+      expect(houseStairWarp(CELLAR_LEVEL, p)).toBeNull();
+      expect(tileBlocked(info.grid, Math.floor((p.x - 5) / 16), Math.floor(p.y / 16))).toBe(false);
+      expect(tileBlocked(info.grid, Math.floor((p.x + 5) / 16), Math.floor(p.y / 16))).toBe(false);
+    }
+    expect(houseStairWarp(ATTIC_LEVEL, { x: 23 * 16 + 8, y: 10 * 16 + 8 })).toBeNull();
+    expect(houseStairWarp(CELLAR_LEVEL, { x: 22 * 16 + 8, y: 10 * 16 + 8 })).toBeNull();
+    // 다락 계단은 4단계에도 그대로
+    expect(houseStairWarp(CELLAR_LEVEL, { x: 31 * 16 + 8, y: 3 * 16 + 8 })?.to).toBe('attic');
+    // 닿는 자리가 가구로 막히면 안 옮김
+    const blocked = decorGrid(info.grid, [
+      { x: 16, y: 28, kind: 'chair', map: 'house' },
+      { x: 17, y: 28, kind: 'chair', map: 'house' },
+    ]);
+    expect(houseStairWarp(CELLAR_LEVEL, { x: 23 * 16 + 8, y: 10 * 16 + 8 }, blocked)).toBeNull();
+  });
+
+  it('카메라 구역: 지하에 서 있으면 지하 구역만 (층 floor)', () => {
+    expect(houseAreaAt(CELLAR_LEVEL, CELLAR_LANDING)).toMatchObject({
+      floor: 'cellar',
+      attic: false,
+      x: 8 * 16,
+      y: 23 * 16,
+      w: 18 * 16,
+      h: 11 * 16,
+    });
+    expect(houseAreaAt(CELLAR_LEVEL, ATTIC_LANDING)).toMatchObject({ floor: 'attic' });
+    expect(houseAreaAt(CELLAR_LEVEL, TRAPDOOR_LANDING)).toMatchObject({ floor: 'main' });
+    // 3단계 집에선 23줄 아래가 없음 → 다락
+    expect(houseAreaAt(ATTIC_LEVEL, { y: 25 * 16 })).toMatchObject({ floor: 'attic' });
+  });
+
+  it('지하를 지킬 때(지하가 생겼거나 공사 중)는 바닥 문·사다리 둘레에 가구를 못 놓음', () => {
+    expect(houseGuardLevel({ level: 3, build: { level: 4, readyDay: 9 } })).toBe(4);
+    expect(houseGuardLevel({ level: 3 })).toBe(3);
+    expect(houseGuardLevel(null)).toBe(0);
+    for (let x = 22; x <= 24; x++)
+      for (let y = 8; y <= 10; y++) {
+        expect(houseReserved(4, x, y)).toBe(true);
+        expect(houseReserved(3, x, y)).toBe(false);
+      }
+    for (let x = 15; x <= 18; x++)
+      for (let y = 24; y <= 28; y++) expect(houseReserved(4, x, y)).toBe(true);
+    expect(houseReserved(4, 21, 9)).toBe(false);
+    expect(houseReserved(4, 19, 27)).toBe(false);
+    // 다락 자리도 그대로 지킴
+    expect(houseReserved(4, 31, 3)).toBe(true);
+  });
+
+  it('길: 문 앞 → 바닥 문 위가 이어지고, 지하는 어디서든 사다리 아래까지', () => {
+    const chairs = (xs: [number, number][]) =>
+      xs.map(([x, y]) => ({ ...at(x, y), kind: 'chair' as const, map: 'house' as const }));
+    expect(atticDecorPathOk([], CELLAR_LEVEL)).toBe(true);
+    // 지하 구석을 막아 빈 칸이 갇힘
+    expect(
+      atticDecorPathOk(
+        chairs([
+          [10, 26],
+          [9, 27],
+        ]),
+        CELLAR_LEVEL,
+      ),
+    ).toBe(false);
+    expect(atticDecorPathOk(chairs([[10, 26]]), CELLAR_LEVEL)).toBe(true);
+    // 3단계 지도에선 지하가 없으니 상관없음
+    expect(
+      atticDecorPathOk(
+        chairs([
+          [10, 26],
+          [9, 27],
+        ]),
+      ),
+    ).toBe(true);
+    // 바닥 문 위(23~24열 9줄)로 가는 길을 둘러 막음
+    const wall = chairs([
+      [21, 7],
+      [22, 7],
+      [23, 7],
+      [24, 7],
+      [21, 8],
+      [21, 9],
+      [21, 10],
+    ]);
+    expect(atticDecorPathOk(wall, CELLAR_LEVEL)).toBe(false);
+  });
+
+  it('바닥 문 자리에 가구가 있거나 길이 막히면 지하 공사를 시작하지 않음', () => {
+    expect(cellarTrapdoorBlocked([at(22, 8)])).toBe(true);
+    expect(cellarTrapdoorBlocked([at(21, 8)])).toBe(false);
+    expect(cellarTrapdoorBlocked([at(21, 9, 'rug')])).toBe(true); // 러그가 22열에 걸침
+    expect(cellarTrapdoorBlocked([{ ...at(23, 9), map: 'farm' }])).toBe(false);
+    const r = startHouseBuild(three, cellarInv(), 10, [at(23, 9)]);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain('지하 바닥 문');
+    const ok = startHouseBuild(three, cellarInv(), 10, [at(21, 8)]);
+    expect(ok.ok).toBe(true);
+    if (ok.ok) {
+      expect(ok.style.build).toEqual({ level: CELLAR_LEVEL, readyDay: 11 });
+      expect(countItem(ok.inventory, 'crystal')).toBe(0);
+      expect(ok.style.fund).toBe(0);
+    }
+  });
+
+  it('목수 너울: 지하 공사 중엔 사다리 이야기, 모으는 중엔 돌·철 주괴·수정', () => {
+    const building = {
+      ...emptyHouseStyle(),
+      level: 3,
+      build: { level: CELLAR_LEVEL, readyDay: 11 },
+    };
+    expect(carpenterLine(building, 10)).toContain('사다리');
+    expect(carpenterLine({ ...emptyHouseStyle(), level: 3, fund: 100 }, 10)).toContain(
+      '돌·철 주괴·수정',
+    );
+  });
+});
+
+describe('모르는 단계의 공사 (서버를 되돌렸을 때)', () => {
+  it('지우지 않고 그대로 두고, 새 공사도 받지 않음', () => {
+    const h = {
+      ...emptyHouseStyle(),
+      level: HOUSE_MAX_LEVEL,
+      build: { level: HOUSE_MAX_LEVEL + 1, readyDay: 5 },
+    };
+    expect(settleHouse(h, 9)).toEqual({ style: h, done: null });
+    const r = startHouseBuild({ ...h, fund: 999_999 }, emptyInventory(), 9);
+    expect(r.ok).toBe(false);
   });
 });

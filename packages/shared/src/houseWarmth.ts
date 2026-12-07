@@ -5,6 +5,8 @@ import type { DecorKind } from './decor.ts';
 import { DEFAULT_HOUSE_STYLE } from './houseStyle.ts';
 import {
   ATTIC_LEVEL,
+  CELLAR_LEVEL,
+  HOUSE_ATTIC_END,
   HOUSE_MAIN_ROWS,
   HOUSE_PARTITION_X,
   HOUSE_RAISE_LEVEL,
@@ -124,17 +126,25 @@ export interface HouseWarmth {
   toNext: number;
 }
 
-/** 집 단계의 방 이름 (작은 방이 생기면 둘, 다락까지 셋) */
+/** 집 단계의 방 이름 (작은 방이 생기면 둘, 다락까지 셋, 지하까지 넷) */
 export const warmthRoomNames = (houseLevel: number): string[] =>
-  houseLevel >= ATTIC_LEVEL
-    ? ['거실', '작은 방', '다락']
-    : houseLevel >= HOUSE_RAISE_LEVEL
-      ? ['거실', '작은 방']
-      : ['거실'];
+  houseLevel >= CELLAR_LEVEL
+    ? ['거실', '작은 방', '다락', '지하']
+    : houseLevel >= ATTIC_LEVEL
+      ? ['거실', '작은 방', '다락']
+      : houseLevel >= HOUSE_RAISE_LEVEL
+        ? ['거실', '작은 방']
+        : ['거실'];
 
-/** 가구가 있는 방 (warmthRoomNames 차례): 다락 구역(12줄~) → 2, 칸막이 오른쪽 → 1, 그 밖 → 0 */
+/** 가구가 있는 방 (warmthRoomNames 차례): 지하 구역(23줄~) → 3, 다락 구역(12줄~) → 2, 칸막이 오른쪽 → 1, 그 밖 → 0 */
 const roomOf = (rooms: number, d: { x: number; y?: number }): number =>
-  rooms > 2 && (d.y ?? 0) >= HOUSE_MAIN_ROWS ? 2 : rooms > 1 && d.x > HOUSE_PARTITION_X ? 1 : 0;
+  rooms > 3 && (d.y ?? 0) >= HOUSE_ATTIC_END
+    ? 3
+    : rooms > 2 && (d.y ?? 0) >= HOUSE_MAIN_ROWS
+      ? 2
+      : rooms > 1 && d.x > HOUSE_PARTITION_X
+        ? 1
+        : 0;
 
 /** 이 집 단계에서 가구가 있는 방 번호 (warmthRoomNames 차례 — 화면의 세트 효과도 같은 방 나누기) */
 export const warmthRoomOf = (houseLevel: number, d: { x: number; y?: number }): number =>

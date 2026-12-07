@@ -30,8 +30,9 @@ import {
   placeProblem,
   putInChest,
   reservedTiles,
-  atticReserved,
-  atticGuarded,
+  ATTIC_LEVEL,
+  houseGuardLevel,
+  houseReserved as stairReserved,
   atticDecorPathOk,
   takeFromChest,
   tileBlocked,
@@ -379,19 +380,19 @@ export function gatherSnow(
   return true;
 }
 
-/** 집 안 다락 단계의 계단·바닥 문 자리 (houseLevel.ts atticReserved) */
+/** 집 안 다락·지하 단계의 계단·바닥 문·사다리 자리 (houseLevel.ts houseReserved — 공사 중 단계도) */
 const houseReserved = (room: RoomCore, tx: number, ty: number): boolean =>
-  room.mapId === 'house' && atticReserved(atticGuarded(room.ownerHouse), tx, ty);
+  room.mapId === 'house' && stairReserved(houseGuardLevel(room.ownerHouse), tx, ty);
 
 /**
- * 다락 집(공사 중 포함)에서 지나갈 수 없는 가구를 놓거나 옮긴 뒤에도 계단·다락 바닥 문으로 오가는 길이 이어지는지
+ * 다락·지하 집(공사 중 포함)에서 지나갈 수 없는 가구를 놓거나 옮긴 뒤에도 계단·바닥 문·사다리로 오가는 길이 이어지는지
  * (houseLevel.ts atticPathOk). before = 빼고 볼 지금 자리 (옮길 때), after = 새 자리
  */
 function cutsStairPath(room: RoomCore, after: DecorRecord, before?: DecorRecord): boolean {
-  if (room.mapId !== 'house' || !DECOR_BLOCKS[after.kind] || !atticGuarded(room.ownerHouse))
-    return false;
+  const guard = houseGuardLevel(room.ownerHouse);
+  if (room.mapId !== 'house' || !DECOR_BLOCKS[after.kind] || guard < ATTIC_LEVEL) return false;
   const rest = [...room.decor.values()].filter((d) => d !== before);
-  return !atticDecorPathOk([...rest, after]);
+  return !atticDecorPathOk([...rest, after], guard);
 }
 
 /** 가구를 놓을 수 없는 길목·시설 자리 (맵 점·포털 둘레 + 다락 계단) */

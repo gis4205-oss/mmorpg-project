@@ -35,6 +35,7 @@ import {
   houseAreaAt,
   ATTIC_LEVEL,
   houseStairWarp,
+  type HouseFloor,
   CLASSIC_ISLAND,
   type TiledMap,
   itemById,
@@ -296,7 +297,8 @@ export class WorldScene extends Phaser.Scene {
   /** 집 안: 그린 집 단계 (houseLevel.ts). 룸이 다른 단계를 알려 주면 다시 그림 */
   houseLevel = 0;
   /** 집 안: 지금 카메라가 다락 구역을 보는지 (houseLevel.ts houseAreaAt) */
-  inAttic = false;
+  /** 집 안 지금 층 (거실·작은 방 / 다락 / 지하 — houseLevel.ts houseAreaAt) */
+  houseFloor: HouseFloor = 'main';
   /** 다락 집: 지금 층 밖 가리개 (world/atticView.ts) */
   atticVeil: AtticVeil | null = null;
   /** 섬: 집 겉모습 (공사 비계·넓힌 집 장식, world/houseExterior.ts) */
@@ -957,8 +959,8 @@ export class WorldScene extends Phaser.Scene {
       }
     }
     this.lastBits = bits;
-    // 다락 ↔ 거실 구역이 바뀌었으면 카메라 경계·배율을 그 구역으로 (계단·서버가 고친 위치 모두)
-    if (this.mapId === 'house' && houseAreaAt(this.houseLevel, this.curr).attic !== this.inAttic)
+    // 다락·지하 ↔ 거실 구역이 바뀌었으면 카메라 경계·배율을 그 구역으로 (계단·서버가 고친 위치 모두)
+    if (this.mapId === 'house' && houseAreaAt(this.houseLevel, this.curr).floor !== this.houseFloor)
       this.applyZoom();
 
     const portal = portalAt(this.info.portals, this.curr);
@@ -1530,8 +1532,8 @@ export class WorldScene extends Phaser.Scene {
     const area =
       this.mapId === 'house'
         ? houseAreaAt(this.houseLevel, this.curr)
-        : { attic: false, x: 0, y: 0, w: this.info.widthPx, h: this.info.heightPx };
-    this.inAttic = area.attic;
+        : { floor: 'main' as const, x: 0, y: 0, w: this.info.widthPx, h: this.info.heightPx };
+    this.houseFloor = area.floor;
     // 다락 집: 지금 층 밖을 가림 (화면이 층보다 크면 다른 층이 보이지 않게 — world/atticView.ts)
     if (this.mapId === 'house' && this.houseLevel >= ATTIC_LEVEL) {
       this.atticVeil ??= new AtticVeil(this);
