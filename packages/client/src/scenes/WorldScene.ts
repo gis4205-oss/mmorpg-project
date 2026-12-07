@@ -110,6 +110,7 @@ import { HouseBeam } from '../world/houseBeam.ts';
 import { AtticVeil, addAttic } from '../world/atticView.ts';
 import { SetGlow } from '../world/setGlow.ts';
 import { NightWindows, windowSpots } from '../world/nightWindows.ts';
+import { NightGlow, glowLayout, lanternLights } from '../world/nightGlow.ts';
 import { CaveView } from '../world/caveView.ts';
 import { ShoreLife } from '../world/shoreLife.ts';
 import { firstStepsFor, type FirstSteps } from '../ui/firstSteps.ts';
@@ -317,6 +318,8 @@ export class WorldScene extends Phaser.Scene {
   housePaint: HousePaint | null = null;
   /** 밤 창문 (바깥은 불 켜진 창, 집 안은 밤하늘 창) */
   nightWindows: NightWindows | null = null;
+  /** 바깥 맵 집의 벽 등불·창 아래 불빛 번짐 */
+  nightGlow: NightGlow | null = null;
   /** 동굴 빽빽한 도트: 바닥·바위 벽 그림, 수정·버섯·물방울 */
   caveView: CaveView | null = null;
   /** 물가 빽빽한 도트: 물거품·잔물결, 조개·게, 연잎·부들, 잠자리 (바깥 맵만) */
@@ -572,6 +575,12 @@ export class WorldScene extends Phaser.Scene {
     this.nightWindows = DARK_MAPS.includes(data.map)
       ? null
       : new NightWindows(this, windowSpots(this.mapData, data.map, TILE_SIZE));
+    this.nightGlow = null;
+    if (!DARK_MAPS.includes(data.map) && data.map !== 'house') {
+      const glow = glowLayout(this.mapData, TILE_SIZE);
+      this.nightGlow = new NightGlow(this, glow);
+      this.staticLights.push(...lanternLights(glow));
+    }
     // collision 레이어는 그리지 않음. 충돌 계산은 @mmo/shared의 stepMove·stepSlide가 함
 
     this.session = this.registry.get('session') as SessionInfo;
@@ -880,6 +889,10 @@ export class WorldScene extends Phaser.Scene {
     if (this.nightWindows) {
       const t = this.gameTime();
       this.nightWindows.update(lightLevel(t.hour, t.minute));
+    }
+    if (this.nightGlow) {
+      const t = this.gameTime();
+      this.nightGlow.update(lightLevel(t.hour, t.minute));
     }
     if (this.treeView || this.mapLife || this.propView || this.scatterView || this.shoreLife) {
       const weather = (this.room?.state as { weather?: Weather } | undefined)?.weather;
