@@ -4,6 +4,7 @@
 // - 공사 비계: 나무 기둥·발판·가새·사다리 (문 앞은 비움)
 // - 넓은 거실(1단계): 지붕 왼쪽 벽돌 굴뚝(오른쪽엔 원래 굴뚝 — mapLife chimneySpots) · 두 창문 아래 꽃 상자 · 문 위 작은 등
 // - 작은 방(2단계): 지붕 가운데 작은 지붕창 · 문 오른쪽 나무 문패 (1단계 그림 위에 겹쳐 놓음)
+// - 다락(3단계): 굴뚝과 지붕창 사이 지붕에 둥근 다락 창 (2단계 그림 위에 겹쳐 놓음)
 import { PixelBuf } from './character.ts';
 import { hash01 } from './houseArt.ts';
 
@@ -127,6 +128,24 @@ export function drawGrowth2(): PixelBuf {
   p.rect(nx + 1, ny + 1, 8, 4, WOOD.light);
   p.rect(nx + 2, ny + 2, 6, 1, WOOD.dark);
   p.rect(nx + 2, ny + 4, 4, 1, WOOD.base);
+  return p;
+}
+
+/** 다락(3단계): 지붕 왼쪽(8열) 둥근 다락 창 — 나무 테 + 십자 창살 + 유리 */
+export function drawGrowth3(): PixelBuf {
+  const p = new PixelBuf(EXTERIOR_W, EXTERIOR_H);
+  const cx = px(8) + 8;
+  const cy = py(3) + 11;
+  for (let y = cy - 6; y <= cy + 6; y++)
+    for (let x = cx - 6; x <= cx + 6; x++) {
+      const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
+      if (d > 6) continue;
+      if (d > 4.6) p.set(x, y, d > 5.4 ? WOOD.deep : WOOD.dark);
+      else if (Math.abs(x + 0.5 - cx) < 1 || Math.abs(y + 0.5 - cy) < 1) p.set(x, y, WOOD.base);
+      else p.set(x, y, y < cy ? '#e8f6fb' : '#bfe3f2');
+    }
+  // 창 아래 작은 처마 그늘
+  for (let x = cx - 4; x <= cx + 4; x++) p.set(x, cy + 7, WOOD.deep);
   return p;
 }
 

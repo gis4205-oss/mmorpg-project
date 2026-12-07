@@ -65,6 +65,13 @@ describe('집 온기', () => {
     const two = houseWarmth(both, 2);
     expect(two.rooms.map((r) => r.name)).toEqual(['거실', '작은 방']);
     expect(two).toMatchObject({ total: 120, level: 5, name: '온기 가득한 집' });
+    // 다락(집 3단계)이 생기면 방이 셋 — 다락 구역(12줄~)에 놓은 것은 다락 점수
+    const attic = houseWarmth([at('bed'), { kind: 'rug', x: 12, y: 16, map: 'house' }], 3);
+    expect(attic.rooms.map((r) => [r.name, r.points])).toEqual([
+      ['거실', 9],
+      ['작은 방', 0],
+      ['다락', 11],
+    ]);
     // 칸막이 열(문틀)에 놓인 것은 거실
     const door = houseWarmth([at('rug', HOUSE_PARTITION_X)], 2);
     expect(door.rooms[0]!.points).toBe(11);

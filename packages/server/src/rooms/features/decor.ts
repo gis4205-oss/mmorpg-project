@@ -30,6 +30,9 @@ import {
   placeProblem,
   putInChest,
   reservedTiles,
+  atticReserved,
+  atticGuarded,
+  atticDecorPathOk,
   takeFromChest,
   tileBlocked,
   type ChestMessage,
@@ -198,7 +201,8 @@ export function placeDecor(
         notWall: tiles.some(([tx, ty]) => decorOf(room.mapData, tx, ty) !== TILE_GID.IN_WALL),
         mapBlocked: false,
         water: false,
-        reserved: false,
+        // 다락 계단이 지나가는 벽에는 걸 수 없음
+        reserved: tiles.some(([tx, ty]) => houseReserved(room, tx, ty)),
         tilled: false,
         occupied,
         someoneThere: false,
@@ -208,10 +212,11 @@ export function placeDecor(
         ...wrong,
         mapBlocked: tiles.some(([tx, ty]) => tileBlocked(room.info.grid, tx, ty)),
         water: tiles.some(([tx, ty]) => groundOf(room.mapData, tx, ty) === TILE_GID.WATER),
-        reserved: tiles.some(([tx, ty]) => reservedTiles(room.mapId).has(tileKey(tx, ty))),
+        reserved: tiles.some(([tx, ty]) => reservedAt(room, tx, ty)),
         tilled: tiles.some(([tx, ty]) => room.farm.has(tileKey(tx, ty))),
         occupied,
         someoneThere: DECOR_BLOCKS[kind] && tiles.some(([tx, ty]) => someoneOn(room, tx, ty)),
+        stairPath: cutsStairPath(room, { x, y, kind, map: 'house' }),
         count: room.decor.size,
         notWinter: kind === 'snowman' && room.worldClock.time().season !== 'winter',
         ...(isFruitTree(kind)
@@ -374,6 +379,25 @@ export function gatherSnow(
   return true;
 }
 
+/** 집 안 다락 단계의 계단·바닥 문 자리 (houseLevel.ts atticReserved) */
+const houseReserved = (room: RoomCore, tx: number, ty: number): boolean =>
+  room.mapId === 'house' && atticReserved(atticGuarded(room.ownerHouse), tx, ty);
+
+/**
+ * 다락 집(공사 중 포함)에서 지나갈 수 없는 가구를 놓거나 옮긴 뒤에도 계단·다락 바닥 문으로 오가는 길이 이어지는지
+ * (houseLevel.ts atticPathOk). before = 빼고 볼 지금 자리 (옮길 때), after = 새 자리
+ */
+function cutsStairPath(room: RoomCore, after: DecorRecord, before?: DecorRecord): boolean {
+  if (room.mapId !== 'house' || !DECOR_BLOCKS[after.kind] || !atticGuarded(room.ownerHouse))
+    return false;
+  const rest = [...room.decor.values()].filter((d) => d !== before);
+  return !atticDecorPathOk([...rest, after]);
+}
+
+/** 가구를 놓을 수 없는 길목·시설 자리 (맵 점·포털 둘레 + 다락 계단) */
+const reservedAt = (room: RoomCore, tx: number, ty: number): boolean =>
+  reservedTiles(room.mapId).has(tileKey(tx, ty)) || houseReserved(room, tx, ty);
+
 /** 꾸미기가 자리를 바꿀 때(돌리기·밀기): 새로 차지하는 칸을 놓을 때처럼 검사 (자기 자신은 빼고) */
 export function moveProblem(room: RoomCore, d: DecorRecord, next: DecorRecord): string | null {
   const before = new Set(decorTiles(d).map(([tx, ty]) => tileKey(tx, ty)));
@@ -382,11 +406,12 @@ export function moveProblem(room: RoomCore, d: DecorRecord, next: DecorRecord): 
   return placeProblem({
     mapBlocked: added.some(([tx, ty]) => tileBlocked(room.info.grid, tx, ty)),
     water: added.some(([tx, ty]) => groundOf(room.mapData, tx, ty) === TILE_GID.WATER),
-    reserved: added.some(([tx, ty]) => reservedTiles(room.mapId).has(tileKey(tx, ty))),
+    reserved: added.some(([tx, ty]) => reservedAt(room, tx, ty)),
     // 농장: 갈아 둔 땅·작물·스프링클러 칸으로는 못 밂
     tilled: added.some(([tx, ty]) => room.farm.has(tileKey(tx, ty))),
     occupied: added.some(([tx, ty]) => (under ? underAt(room, tx, ty) : objectAt(room, tx, ty))),
     someoneThere: DECOR_BLOCKS[d.kind] && added.some(([tx, ty]) => someoneOn(room, tx, ty)),
+    stairPath: cutsStairPath(room, next, d),
     count: 0,
   });
 }

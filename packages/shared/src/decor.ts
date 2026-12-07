@@ -570,6 +570,8 @@ export interface PlaceContext {
   water: boolean;
   /** 지나갈 수 없는 꾸미기인데 그 칸에 누가 서 있음 */
   someoneThere: boolean;
+  /** 다락 계단·바닥 문으로 오가는 길을 끊음 (houseLevel.ts atticPathOk) */
+  stairPath?: boolean;
   /** 지금 놓인 꾸미기 수 */
   count: number;
   /** 열매나무를 놓을 때만: 지금 섬에 있는 열매나무 수 (FRUIT_TREE_MAX) */
@@ -590,6 +592,7 @@ export function placeProblem(c: PlaceContext): string | null {
   if (c.mapBlocked || c.water) return '여기에는 놓을 수 없어요.';
   if (c.reserved) return '길목이나 시설 가까이에는 놓을 수 없어요.';
   if (c.occupied) return '이미 무언가 놓여 있어요.';
+  if (c.stairPath) return '다락 계단으로 오가는 길을 막게 돼요. 다른 자리에 놓아 주세요.';
   if (c.tilled) return '갈아 둔 땅에는 놓을 수 없어요. 낫으로 평평하게 고른 뒤 놓으세요.';
   if (c.someoneThere) return '누가 서 있는 자리에는 놓을 수 없어요.';
   return null;

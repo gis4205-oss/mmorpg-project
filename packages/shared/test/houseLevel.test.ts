@@ -26,6 +26,16 @@ import {
   raisedBeamText,
   smallRoomDoorBlocked,
   HOUSE_RAISE_LEVEL,
+  ATTIC_LEVEL,
+  ATTIC_LANDING,
+  STAIRS_LANDING,
+  atticReserved,
+  atticStairsBlocked,
+  atticGuarded,
+  atticDecorPathOk,
+  decorGrid,
+  houseAreaAt,
+  houseStairWarp,
 } from '../src/index.ts';
 
 const withWood = (n: number) => addItem(emptyInventory(), 'wood', n).inventory;
@@ -35,11 +45,16 @@ describe('집 넓히기 단계 표', () => {
     expect(HOUSE_LEVELS[0]).toMatchObject({ level: 0, width: 18, gold: 0 });
     HOUSE_LEVELS.forEach((d, i) => expect(d.level).toBe(i));
     for (let i = 1; i <= HOUSE_MAX_LEVEL; i++) {
-      expect(HOUSE_LEVELS[i]!.width).toBeGreaterThan(HOUSE_LEVELS[i - 1]!.width);
-      expect(HOUSE_LEVELS[i]!.gold).toBeGreaterThan(HOUSE_LEVELS[i - 1]!.gold);
+      const a = HOUSE_LEVELS[i - 1]!;
+      const b = HOUSE_LEVELS[i]!;
+      // 넓어지거나(가로) 아래 구역이 열리거나(세로) — 줄지는 않음
+      expect(b.width * b.height).toBeGreaterThan(a.width * a.height);
+      expect(b.width).toBeGreaterThanOrEqual(a.width);
+      expect(b.gold).toBeGreaterThan(a.gold);
     }
-    // 집 안 맵은 가장 넓은 단계 너비로 만듦 (gen-maps house())
+    // 집 안 맵은 가장 넓은 단계로 만듦 (gen-maps house())
     expect(MAP_DATA.house.width).toBe(HOUSE_LEVELS[HOUSE_MAX_LEVEL]!.width);
+    expect(MAP_DATA.house.height).toBe(HOUSE_LEVELS[HOUSE_MAX_LEVEL]!.height);
   });
   it('첫 단계는 첫날 이틀 안에 닿는 값 (3,000~4,000G)', () => {
     expect(HOUSE_LEVELS[1]!.gold).toBeGreaterThanOrEqual(3000);
@@ -277,5 +292,152 @@ describe('판매 창 띠', () => {
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toContain('작은 방 문');
     expect(startHouseBuild(h, inv, 10, [chair(6)]).ok).toBe(true);
+  });
+});
+
+describe('다락 (3단계)', () => {
+  it('3단계: 40,000G · 나무 200 · 철 주괴 4, 지도는 아래 다락 구역까지 (2단계까지는 12줄)', () => {
+    expect(HOUSE_LEVELS[ATTIC_LEVEL]).toMatchObject({ name: '다락', gold: 40_000, height: 23 });
+    expect(HOUSE_LEVELS[ATTIC_LEVEL]!.items).toEqual([
+      { itemId: 'wood', quantity: 200 },
+      { itemId: 'iron_bar', quantity: 4 },
+    ]);
+    for (let lv = 0; lv < ATTIC_LEVEL; lv++) expect(houseMapFor(lv).height).toBe(12);
+    const info = houseInfo(ATTIC_LEVEL);
+    expect(info.heightPx).toBe(23 * 16);
+    // 다락 바닥 9~24열 15~21줄은 걸을 수 있고, 둘레는 막힘
+    for (let x = 9; x < 25; x++)
+      for (let y = 15; y < 22; y++) expect(tileBlocked(info.grid, x, y)).toBe(false);
+    for (let y = 12; y < 23; y++) {
+      expect(tileBlocked(info.grid, 8, y)).toBe(true);
+      expect(tileBlocked(info.grid, 25, y)).toBe(true);
+    }
+    for (let x = 0; x < 34; x++) expect(tileBlocked(info.grid, x, 22)).toBe(true);
+    // 거실·작은 방은 2단계와 같은 칸 (12줄 테두리가 두 구역을 가름)
+    const two = houseInfo(2);
+    for (let y = 0; y < 12; y++)
+      for (let x = 0; x < 34; x++)
+        expect(tileBlocked(info.grid, x, y)).toBe(tileBlocked(two.grid, x, y));
+    for (let x = 0; x < 34; x++) expect(tileBlocked(info.grid, x, 12)).toBe(true);
+  });
+
+  it('계단 꼭대기를 밟으면 다락으로, 다락 바닥 문을 밟으면 계단 아래로 (닿는 자리는 걸을 수 있고 다시 옮기지 않음)', () => {
+    const info = houseInfo(ATTIC_LEVEL);
+    const up = houseStairWarp(ATTIC_LEVEL, { x: 31 * 16 + 4, y: 3 * 16 + 3 });
+    expect(up).toMatchObject({ to: 'attic', x: ATTIC_LANDING.x, y: ATTIC_LANDING.y });
+    expect(houseStairWarp(ATTIC_LEVEL, { x: 32 * 16 + 12, y: 3 * 16 + 14 })?.to).toBe('attic');
+    const down = houseStairWarp(ATTIC_LEVEL, { x: 16 * 16 + 2, y: 21 * 16 + 9 });
+    expect(down).toMatchObject({ to: 'down', x: STAIRS_LANDING.x, y: STAIRS_LANDING.y });
+    for (const p of [ATTIC_LANDING, STAIRS_LANDING]) {
+      expect(houseStairWarp(ATTIC_LEVEL, p)).toBeNull();
+      expect(tileBlocked(info.grid, Math.floor((p.x - 5) / 16), Math.floor(p.y / 16))).toBe(false);
+      expect(tileBlocked(info.grid, Math.floor((p.x + 5) / 16), Math.floor(p.y / 16))).toBe(false);
+    }
+    // 계단 중간·옆은 그대로, 다락 전에는 계단이 없음
+    expect(houseStairWarp(ATTIC_LEVEL, { x: 31 * 16 + 8, y: 4 * 16 + 8 })).toBeNull();
+    expect(houseStairWarp(ATTIC_LEVEL, { x: 30 * 16 + 8, y: 3 * 16 + 8 })).toBeNull();
+    expect(houseStairWarp(2, { x: 31 * 16 + 8, y: 3 * 16 + 8 })).toBeNull();
+  });
+
+  it('카메라 구역: 다락에 서 있으면 다락 구역만, 그 밖은 거실·작은 방 12줄', () => {
+    expect(houseAreaAt(ATTIC_LEVEL, ATTIC_LANDING)).toMatchObject({
+      attic: true,
+      x: 8 * 16,
+      y: 12 * 16,
+      w: 18 * 16,
+      h: 11 * 16,
+    });
+    expect(houseAreaAt(ATTIC_LEVEL, STAIRS_LANDING)).toMatchObject({
+      attic: false,
+      w: 34 * 16,
+      h: 12 * 16,
+    });
+    expect(houseAreaAt(0, { y: 100 })).toMatchObject({ attic: false, w: 18 * 16 });
+  });
+
+  it('다락을 지킬 때(다락이 생겼거나 다락 공사 중)는 계단·닿는 자리·바닥 문 둘레에 가구를 못 놓음', () => {
+    expect(atticGuarded({ level: 3 })).toBe(true);
+    expect(atticGuarded({ level: 2, build: { level: 3, readyDay: 9 } })).toBe(true);
+    expect(atticGuarded({ level: 2 })).toBe(false);
+    expect(atticGuarded({ level: 1, build: { level: 2, readyDay: 9 } })).toBe(false);
+    expect(atticGuarded(null)).toBe(false);
+    for (let y = 1; y <= 6; y++) {
+      expect(atticReserved(true, 31, y)).toBe(true);
+      expect(atticReserved(true, 32, y)).toBe(true);
+      expect(atticReserved(false, 31, y)).toBe(false);
+    }
+    expect(atticReserved(true, 30, 4)).toBe(false);
+    expect(atticReserved(true, 31, 7)).toBe(false);
+    for (let x = 15; x <= 18; x++)
+      for (let y = 19; y <= 21; y++) expect(atticReserved(true, x, y)).toBe(true);
+    expect(atticReserved(true, 14, 20)).toBe(false);
+  });
+
+  it('닿는 자리가 가구로 막혀 있으면 옮기지 않음', () => {
+    const top = { x: 31 * 16 + 8, y: 3 * 16 + 8 };
+    const free = decorGrid(houseInfo(ATTIC_LEVEL).grid, []);
+    expect(houseStairWarp(ATTIC_LEVEL, top, free)?.to).toBe('attic');
+    const blocked = decorGrid(houseInfo(ATTIC_LEVEL).grid, [
+      { x: 16, y: 19, kind: 'chair', map: 'house' },
+    ]);
+    expect(houseStairWarp(ATTIC_LEVEL, top, blocked)).toBeNull();
+  });
+
+  it('길: 문 앞 → 계단 아래가 이어지고, 다락은 어디서든 바닥 문까지 (가구로 끊으면 안 됨)', () => {
+    const chair = (x: number, y: number) => ({
+      x,
+      y,
+      kind: 'chair' as const,
+      map: 'house' as const,
+    });
+    expect(atticDecorPathOk([])).toBe(true);
+    // 계단(옆에서도 올라설 수 있음)과 계단 아래를 둘러싼 칸을 의자로 막음 → 문 앞에서 못 감
+    const ring = [3, 4, 5, 6, 7].map((y) => chair(30, y)).concat([chair(31, 7), chair(32, 7)]);
+    expect(atticDecorPathOk(ring)).toBe(false);
+    expect(atticDecorPathOk(ring.slice(1))).toBe(true);
+    // 다락 구석을 막아 빈 칸이 갇힘
+    expect(atticDecorPathOk([chair(10, 15), chair(9, 16)])).toBe(false);
+    expect(atticDecorPathOk([chair(10, 15)])).toBe(true);
+    // 공사 접수도: 계단 아래로 가는 길이 막혀 있으면 안 됨
+    let inv = emptyInventory();
+    inv = addItem(inv, 'wood', 200).inventory;
+    inv = addItem(inv, 'iron_bar', 4).inventory;
+    const h = { ...emptyHouseStyle(), level: 2, raised: 3, fund: 40_000 };
+    expect(startHouseBuild(h, inv, 10, ring).ok).toBe(false);
+  });
+
+  it('계단 자리에 가구가 있으면 다락 공사를 시작하지 않음 (벽걸이·러그도 — 계단 그림과 겹침)', () => {
+    const at = (x: number, y: number, kind = 'chair') => ({ x, y, kind, map: 'house' });
+    expect(atticStairsBlocked([at(30, 4)])).toBe(false);
+    expect(atticStairsBlocked([at(32, 6)])).toBe(true);
+    expect(atticStairsBlocked([at(31, 2, 'painting')])).toBe(true);
+    expect(atticStairsBlocked([at(30, 5, 'rug')])).toBe(true); // 러그가 31열에 걸침
+    expect(atticStairsBlocked([{ ...at(32, 6), map: 'farm' }])).toBe(false);
+    let inv = emptyInventory();
+    inv = addItem(inv, 'wood', 200).inventory;
+    inv = addItem(inv, 'iron_bar', 4).inventory;
+    const h = { ...emptyHouseStyle(), level: 2, raised: 3, fund: 40_000 };
+    const r = startHouseBuild(h, inv, 10, [at(32, 6)]);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain('다락 계단');
+    const ok = startHouseBuild(h, inv, 10, [at(30, 4)]);
+    expect(ok.ok).toBe(true);
+    if (ok.ok) {
+      expect(ok.style.build).toEqual({ level: ATTIC_LEVEL, readyDay: 11 });
+      expect(countItem(ok.inventory, 'iron_bar')).toBe(0);
+      // 상량한 날은 작은 방 때 그대로
+      expect(settleHouse(ok.style, 11).style).toMatchObject({ level: ATTIC_LEVEL, raised: 3 });
+    }
+  });
+
+  it('목수 너울: 다락 공사 중엔 계단 이야기, 모으는 중엔 철 주괴도', () => {
+    const building = {
+      ...emptyHouseStyle(),
+      level: 2,
+      build: { level: ATTIC_LEVEL, readyDay: 11 },
+    };
+    expect(carpenterLine(building, 10)).toContain('다락 계단');
+    const saving = { ...emptyHouseStyle(), level: 2, fund: 100 };
+    expect(carpenterLine(saving, 10)).toContain('나무·철 주괴');
   });
 });

@@ -5,6 +5,7 @@ import {
   TICK_MS,
   decodeInput,
   stepSlide,
+  houseStairWarp,
   walkSpeedFor,
   type Facing,
   type Vec,
@@ -51,6 +52,9 @@ export function reconcile(scene: WorldScene, p: PlayerState) {
     );
     pos = { x: r.x, y: r.y };
     vel = { vx: r.vx, vy: r.vy };
+    // 다락 계단 (서버 tick과 같은 차례 — houseLevel.ts houseStairWarp)
+    const warp = scene.mapId === 'house' ? houseStairWarp(scene.houseLevel, pos, scene.grid) : null;
+    if (warp) pos = { x: warp.x, y: warp.y };
   }
   scene.vel = vel;
   const err = Math.hypot(pos.x - scene.curr.x, pos.y - scene.curr.y);
@@ -58,6 +62,9 @@ export function reconcile(scene: WorldScene, p: PlayerState) {
   if (err > SNAP_DISTANCE) scene.prev = { ...pos };
   scene.curr = pos;
 }
+
+/** 스냅샷 사이가 이보다 멀면 순간 이동으로 봄 (걷기·미끄럼은 한 번에 이만큼 못 감) */
+const WARP_DISTANCE = 64;
 
 export function addRemote(scene: WorldScene, id: string, p: PlayerState) {
   const skin = ensureOutfit(scene, p.outfit || lookCode(p.look));
@@ -89,6 +96,9 @@ export function pushSnapshot(scene: WorldScene, id: string, p: PlayerState) {
   if (!r) return;
   // 옷을 갈아입었으면
   if (p.outfit && p.outfit !== r.skin) r.skin = ensureOutfit(scene, p.outfit);
+  // 크게 옮겼으면(다락 계단 등 같은 맵 안 이동) 사이를 미끄러지듯 그리지 않고 바로
+  const last = r.snaps[r.snaps.length - 1];
+  if (last && Math.hypot(p.x - last.x, p.y - last.y) > WARP_DISTANCE) r.snaps.length = 0;
   r.snaps.push({ t: performance.now(), x: p.x, y: p.y });
   if (r.snaps.length > 30) r.snaps.splice(0, r.snaps.length - 30);
   r.facing = asFacing(p.facing);

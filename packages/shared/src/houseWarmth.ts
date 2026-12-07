@@ -3,7 +3,12 @@
 // 섬 별점(밖 꾸미기, islandRating.ts)과 따로 셈. 보상은 골드가 아니라 침대 잠 덤 기력 (부캐에 가구를 넘겨 받을 것이 없게)
 import type { DecorKind } from './decor.ts';
 import { DEFAULT_HOUSE_STYLE } from './houseStyle.ts';
-import { HOUSE_PARTITION_X, HOUSE_RAISE_LEVEL } from './houseLevel.ts';
+import {
+  ATTIC_LEVEL,
+  HOUSE_MAIN_ROWS,
+  HOUSE_PARTITION_X,
+  HOUSE_RAISE_LEVEL,
+} from './houseLevel.ts';
 import { josa } from './josa.ts';
 
 /** 가구의 쓰임 (방마다 쓰임이 고를수록 따뜻함) */
@@ -107,12 +112,20 @@ export interface HouseWarmth {
   toNext: number;
 }
 
-/** 집 단계의 방 이름 (작은 방이 생기면 둘) */
+/** 집 단계의 방 이름 (작은 방이 생기면 둘, 다락까지 셋) */
 export const warmthRoomNames = (houseLevel: number): string[] =>
-  houseLevel >= HOUSE_RAISE_LEVEL ? ['거실', '작은 방'] : ['거실'];
+  houseLevel >= ATTIC_LEVEL
+    ? ['거실', '작은 방', '다락']
+    : houseLevel >= HOUSE_RAISE_LEVEL
+      ? ['거실', '작은 방']
+      : ['거실'];
+
+/** 가구가 있는 방 (warmthRoomNames 차례): 다락 구역(12줄~) → 2, 칸막이 오른쪽 → 1, 그 밖 → 0 */
+const roomOf = (rooms: number, d: { x: number; y?: number }): number =>
+  rooms > 2 && (d.y ?? 0) >= HOUSE_MAIN_ROWS ? 2 : rooms > 1 && d.x > HOUSE_PARTITION_X ? 1 : 0;
 
 export function houseWarmth(
-  decor: readonly { kind: string; x: number; map?: string }[],
+  decor: readonly { kind: string; x: number; y?: number; map?: string }[],
   houseLevel: number,
   style: { wall?: string; floor?: string } = {},
 ): HouseWarmth {
@@ -126,7 +139,7 @@ export function houseWarmth(
     let points = 0;
     for (const d of decor) {
       if (d.map !== undefined && d.map !== 'house') continue;
-      const room = names.length > 1 && d.x > HOUSE_PARTITION_X ? 1 : 0;
+      const room = roomOf(names.length, d);
       if (room !== i) continue;
       const part = WARMTH_PART_OF[d.kind as DecorKind];
       if (!part) continue;

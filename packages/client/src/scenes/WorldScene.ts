@@ -32,6 +32,9 @@ import {
   islandInfo,
   houseInfo,
   houseMapFor,
+  houseAreaAt,
+  ATTIC_LEVEL,
+  houseStairWarp,
   CLASSIC_ISLAND,
   type TiledMap,
   itemById,
@@ -77,6 +80,7 @@ import {
   warmthDetail,
 } from '@mmo/shared';
 import { ensureOutfit, idle, lookCode, playIdle, walkKey } from '../art/outfitSprites.ts';
+import { audio } from '../audio/engine.ts';
 import { joinMap, muteRoom, type MapConnection, type NetStatus } from '../network.ts';
 import { showIslandTipOnce } from '../ui/islandTip.ts';
 import { logout } from '../ui/auth.ts';
@@ -102,6 +106,7 @@ import { BakedLayer } from '../world/bakedLayer.ts';
 import { HousePaint } from '../world/housePaint.ts';
 import { HouseExterior } from '../world/houseExterior.ts';
 import { HouseBeam } from '../world/houseBeam.ts';
+import { AtticVeil, addAttic } from '../world/atticView.ts';
 import { NightWindows, windowSpots } from '../world/nightWindows.ts';
 import { CaveView } from '../world/caveView.ts';
 import { ShoreLife } from '../world/shoreLife.ts';
@@ -287,6 +292,10 @@ export class WorldScene extends Phaser.Scene {
   houseStyle: HouseStyleMessage | null = null;
   /** 집 안: 그린 집 단계 (houseLevel.ts). 룸이 다른 단계를 알려 주면 다시 그림 */
   houseLevel = 0;
+  /** 집 안: 지금 카메라가 다락 구역을 보는지 (houseLevel.ts houseAreaAt) */
+  inAttic = false;
+  /** 다락 집: 지금 층 밖 가리개 (world/atticView.ts) */
+  atticVeil: AtticVeil | null = null;
   /** 섬: 집 겉모습 (공사 비계·넓힌 집 장식, world/houseExterior.ts) */
   houseExterior: HouseExterior | null = null;
   /** 집 안: 작은 방 대들보 (상량, world/houseBeam.ts) */
@@ -533,6 +542,9 @@ export class WorldScene extends Phaser.Scene {
     this.housePaint = null;
     this.houseExterior = data.map === 'farm' ? new HouseExterior(this) : null;
     this.houseBeam = data.map === 'house' ? new HouseBeam(this) : null;
+    // 다락 (집 3단계): 계단·다락 벽·바닥 문 그림 (world/atticView.ts)
+    this.atticVeil = null;
+    if (data.map === 'house') addAttic(this, this.houseLevel);
     this.houseLayers =
       data.map === 'house' && groundLayer && decorLayer ? [groundLayer, decorLayer] : [];
     // 바닥·장식 타일은 그림 한 장으로 (매 프레임 타일마다 다시 그리지 않게 — world/bakedLayer.ts)
@@ -914,6 +926,14 @@ export class WorldScene extends Phaser.Scene {
       );
       this.curr = { x: r.x, y: r.y };
       this.vel = { vx: r.vx, vy: r.vy };
+      // 집 안 다락 계단·바닥 문: 서버와 같은 함수로 같은 맵 안 다른 구역으로 (보간 없이 바로)
+      const warp =
+        this.mapId === 'house' ? houseStairWarp(this.houseLevel, this.curr, this.grid) : null;
+      if (warp) {
+        this.curr = { x: warp.x, y: warp.y };
+        this.prev = { ...this.curr };
+        audio.play('stepWood');
+      }
       // 처음 얼음에 올라서면 하루 한 번 안내
       if (this.ice && onIce(this.grid, this.ice, this.curr)) {
         const day = this.gameTime().absoluteDay;
@@ -934,6 +954,9 @@ export class WorldScene extends Phaser.Scene {
       }
     }
     this.lastBits = bits;
+    // 다락 ↔ 거실 구역이 바뀌었으면 카메라 경계·배율을 그 구역으로 (계단·서버가 고친 위치 모두)
+    if (this.mapId === 'house' && houseAreaAt(this.houseLevel, this.curr).attic !== this.inAttic)
+      this.applyZoom();
 
     const portal = portalAt(this.info.portals, this.curr);
     if (portal?.targetMap === 'deep_forest' && !this.unlocks.includes('bridge')) {
@@ -1500,10 +1523,19 @@ export class WorldScene extends Phaser.Scene {
     // (세로로 든 휴대폰은 그대로)
     // 맵 그림은 HUD보다 크게 (world/zoom.ts WORLD_VIEW — 한 칸 64px 정도)
     const base = worldZoom(width, height);
-    cam.setZoom(
+    // 집 안은 지금 선 구역만 (다락이면 다락 구역 — houseLevel.ts houseAreaAt), 그 밖은 맵 전체
+    const area =
       this.mapId === 'house'
-        ? Math.max(base, Math.min(base * 1.5, cam.width / this.info.widthPx))
-        : base,
+        ? houseAreaAt(this.houseLevel, this.curr)
+        : { attic: false, x: 0, y: 0, w: this.info.widthPx, h: this.info.heightPx };
+    this.inAttic = area.attic;
+    // 다락 집: 지금 층 밖을 가림 (화면이 층보다 크면 다른 층이 보이지 않게 — world/atticView.ts)
+    if (this.mapId === 'house' && this.houseLevel >= ATTIC_LEVEL) {
+      this.atticVeil ??= new AtticVeil(this);
+      this.atticVeil.set(area, this.info.widthPx, this.info.heightPx);
+    }
+    cam.setZoom(
+      this.mapId === 'house' ? Math.max(base, Math.min(base * 1.5, cam.width / area.w)) : base,
     );
     // 이미 만든 월드 글자(이름·말풍선 등)도 새 배율에 맞춰 다시 그림 (처음 만들 때는 배율이 1일 수 있음)
     const res = textResolution(cam.zoom);
@@ -1513,15 +1545,15 @@ export class WorldScene extends Phaser.Scene {
     setWorldTextZoom(base);
     resizeWorldTexts(this.children.list);
     // 화면보다 작은 맵(집 안)은 가운데에: 경계를 화면 크기만큼 넓힘
-    const W = this.info.widthPx;
-    const H = this.info.heightPx;
+    const W = area.w;
+    const H = area.h;
     const bw = Math.max(W, cam.width / cam.zoom);
     const bh = Math.max(H, cam.height / cam.zoom);
     // 휴대폰 세로: 아래 약 400px는 조이스틱·버튼·채팅·툴바라서 캐릭터가 그 뒤에 숨음
     // → 캐릭터를 보이는 위쪽 가운데로 (카메라를 그만큼 아래로, 맵 아래 끝에서도 그럴 수 있게 경계를 늘림)
     const lift = this.touch && height > width ? Math.round(PORTRAIT_LIFT_PX / cam.zoom) : 0;
     cam.setFollowOffset(0, -lift);
-    cam.setBounds((W - bw) / 2, (H - bh) / 2, bw, bh + lift);
+    cam.setBounds(area.x + (W - bw) / 2, area.y + (H - bh) / 2, bw, bh + lift);
   }
 
   /** 집 안에서 가구를 들었거나, 낫으로 가구를 바라볼 때 (놓을·거둘 칸 표시) */

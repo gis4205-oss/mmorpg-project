@@ -8,6 +8,8 @@ import { WORLD_FONT, WORLD_STROKE, worldTextSize, textResolution } from './world
 /** 작은 방 첫 칸 (칸막이 25열 다음)·칸 수 */
 const ROOM_X = 26;
 const ROOM_W = 7;
+/** 글씨를 가운데 맞추는 칸 수 (작은 방 31~32열은 다락 계단 — shared houseLevel.ts ATTIC_STAIRS) */
+const LABEL_COLS = 5;
 const BEAM_H = 7;
 /** 대들보 윗변 (벽 두 줄 = 16~48px의 아래쪽) */
 const BEAM_Y = 3 * TILE_SIZE - BEAM_H - 2;
@@ -68,8 +70,8 @@ export class HouseBeam {
     const text = raisedBeamText(ownerName, raisedDay).replace(' · ', '\n');
     if (!this.label) {
       this.label = this.scene.add
-        // 글씨는 대들보 바로 아래 (위는 작은 방 창문)
-        .text(x + (ROOM_W * TILE_SIZE - 4) / 2, BEAM_Y + BEAM_H + 1, text, {
+        // 글씨는 대들보 바로 아래 (위는 작은 방 창문). 오른쪽 2칸은 다락 계단이 서는 자리라 왼쪽 5칸 가운데에
+        .text(x + (LABEL_COLS * TILE_SIZE) / 2, BEAM_Y + BEAM_H + 1, text, {
           fontFamily: WORLD_FONT,
           fontSize: worldTextSize('small'),
           color: '#fff6c8',
