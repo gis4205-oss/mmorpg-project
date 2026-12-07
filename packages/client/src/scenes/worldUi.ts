@@ -152,6 +152,7 @@ export function createUi(scene: WorldScene) {
     (recipeId, quantity) =>
       scene.room?.send(MESSAGE.smelt, { req: req(), recipeId, quantity } satisfies SmeltMessage),
     () => scene.room?.state.day ?? 0,
+    () => scene.room?.send(MESSAGE.sitFire, {}),
   );
   scene.skills = new SkillsPanel();
   scene.residentChat = new ResidentChatPanel((residentId, heart, choice) =>
@@ -472,8 +473,8 @@ export function createUi(scene: WorldScene) {
     scene.campfire = new CampfireView(scene, { x: fire.tileX, y: fire.tileY });
     // 불이 붙어 있으면 E로 굽기 (shared CAMPFIRE_RECIPES)
     const c = tileCenter(fire);
-    // 안내는 양옆에 앉은 주민 이름표보다 위에
-    scene.spots.push({ mode: 'campfire', ...fire, hint: scene.hint(c.x, c.y - 50, '굽기') });
+    // 안내는 둘레에 앉은 주민·사람 이름표보다 위에
+    scene.spots.push({ mode: 'campfire', ...fire, hint: scene.hint(c.x, c.y - 66, '굽기') });
   }
   // 가까운 소리: 바깥 맵만 (집·동굴 안은 바다·모닥불이 없음)
   scene.nearSounds = INDOOR_MAPS.includes(scene.mapId) ? null : new NearSounds(scene.mapData);

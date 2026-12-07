@@ -126,6 +126,9 @@ export interface Sim {
   energyDay: number;
   /** 든든한 아침을 마지막으로 먹은 게임 날짜 */
   breakfastDay: number;
+  /** 모닥불 온기를 받은 게임 날짜·그날 받은 양 (features/campfireSit.ts, DB에 기력과 같이 저장) */
+  fireDay: number;
+  fireWarmth: number;
   client: Client;
   /** 골드·인벤토리·출하함 (메모리가 원본, DB에는 저장 큐로 순서대로) */
   eco: Economy;

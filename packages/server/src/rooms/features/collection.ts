@@ -167,7 +167,13 @@ export function queueEconomySave(
   const vitals =
     extra.vitals ??
     (player
-      ? { energy: player.energy, energyDay: sim.energyDay, breakfastDay: sim.breakfastDay }
+      ? {
+          energy: player.energy,
+          energyDay: sim.energyDay,
+          breakfastDay: sim.breakfastDay,
+          fireDay: sim.fireDay,
+          fireWarmth: sim.fireWarmth,
+        }
       : undefined);
   sim.ecoDirty = false;
   sim.decorDirty = false;

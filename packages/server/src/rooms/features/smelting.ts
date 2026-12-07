@@ -95,10 +95,12 @@ export function collectSmelting(room: RoomCore, sim: Sim, today: number, live: b
 }
 
 /** 경제 저장에 같이 실을 기력·아침 기록 */
-const vitalsOf = (sim: Sim, player: { energy: number }) => ({
+export const vitalsOf = (sim: Sim, player: { energy: number }) => ({
   energy: player.energy,
   energyDay: sim.energyDay,
   breakfastDay: sim.breakfastDay,
+  fireDay: sim.fireDay,
+  fireWarmth: sim.fireWarmth,
 });
 
 /** 음식 먹기: 기력 회복 (요리 Lv5부터 +10%) */

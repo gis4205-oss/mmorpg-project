@@ -80,7 +80,8 @@ import {
   houseWarmth,
   warmthDetail,
 } from '@mmo/shared';
-import { ensureOutfit, idle, lookCode, playIdle, walkKey } from '../art/outfitSprites.ts';
+import { ensureOutfit, idle, lookCode, playIdle, sitFrame, walkKey } from '../art/outfitSprites.ts';
+import { placeResidentProps } from '../world/residentProps.ts';
 import { audio } from '../audio/engine.ts';
 import { joinMap, muteRoom, type MapConnection, type NetStatus } from '../network.ts';
 import { showIslandTipOnce } from '../ui/islandTip.ts';
@@ -152,6 +153,7 @@ import {
   type PlayerState,
   type Remote,
   type WorldData,
+  asFacing,
 } from './worldTypes.ts';
 import { attach as attachImpl } from './worldConnection.ts';
 import { createUi as createUiImpl } from './worldUi.ts';
@@ -241,6 +243,10 @@ export class WorldScene extends Phaser.Scene {
   curr: Vec = { x: 0, y: 0 };
   facing: Facing = 'down';
   moving = false;
+  /** 모닥불 옆에 앉아 있음 — 서버가 앉혔을 때 켜지고, 내가 움직이면 바로 꺼짐 (서버도 움직이면 일으킴) */
+  seated = false;
+  /** 서버 상태의 seated (꺼짐→켜짐으로 바뀔 때만 앉음 — 늦게 온 옛 값으로 다시 앉지 않게) */
+  private serverSeated = false;
   look = 0;
   /** 내가 입은 옷 코드 */
   skin = '';
@@ -892,7 +898,9 @@ export class WorldScene extends Phaser.Scene {
       wearFor((this.room?.state as { weather?: Weather } | undefined)?.weather, this.mapId),
     );
     this.place(this.sprite, this.label, x, y);
-    this.animate(this.sprite, this.skin, this.facing, this.moving);
+    this.animate(this.sprite, this.skin, this.facing, this.moving, this.seated);
+    // 모닥불에 앉으면 주민과 같은 접이 의자
+    placeResidentProps(this, this.sprite, this.seated && !this.moving ? 'sit' : null, this.moving);
     this.caveView?.update(this.time.now);
     if (this.nightWindows) {
       const t = this.gameTime();
@@ -980,6 +988,7 @@ export class WorldScene extends Phaser.Scene {
       }
       if (r.facing) this.facing = r.facing;
       this.moving = r.moving;
+      if (r.moving) this.seated = false;
       if (this.room) {
         const msg: MoveMessage = { seq: ++this.seq, input: bits };
         this.pending.push(msg);
@@ -1146,6 +1155,12 @@ export class WorldScene extends Phaser.Scene {
   }
 
   updateMe(p: PlayerState) {
+    const seated = !!p.seated;
+    if (seated && !this.serverSeated) {
+      this.seated = true;
+      this.facing = asFacing(p.facing);
+    } else if (!seated) this.seated = false;
+    this.serverSeated = seated;
     this.energy = p.energy;
     this.energyMax = p.energyMax || 150;
     this.inv.setMe(p.energy, p.water, p.energyMax || 150);
@@ -1418,7 +1433,13 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** skin = 입은 옷 코드 (art/outfitSprites.ts) */
-  animate(sprite: Phaser.GameObjects.Sprite, skin: string, facing: Facing, moving: boolean) {
+  animate(
+    sprite: Phaser.GameObjects.Sprite,
+    skin: string,
+    facing: Facing,
+    moving: boolean,
+    seated = false,
+  ) {
     if (moving) {
       sprite.setData('actUntil', 0);
       sprite.anims.play(walkKey(skin, facing), true);
@@ -1428,6 +1449,14 @@ export class WorldScene extends Phaser.Scene {
     // (프레임이 느리면 애니메이션 시간이 실제 시계보다 늦게 가므로 재생 중인지도 봄)
     if (performance.now() < ((sprite.getData('actUntil') as number | undefined) ?? 0)) return;
     if (sprite.anims.isPlaying && sprite.anims.currentAnim?.key.startsWith('act:')) return;
+    // 모닥불 옆에 앉음 (주민 일과와 같은 앉은 그림)
+    if (seated) {
+      if (sprite.anims.isPlaying) sprite.anims.stop();
+      const sit = sitFrame(skin, facing);
+      if (sprite.texture.key !== sit.key || String(sprite.frame.name) !== String(sit.frame))
+        sprite.setTexture(sit.key, sit.frame);
+      return;
+    }
     // 가만히 서 있기: 숨쉬기·눈 깜빡임 (art/outfitSprites.ts)
     playIdle(sprite, skin, facing);
   }

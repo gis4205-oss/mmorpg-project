@@ -12,6 +12,7 @@ import {
   type ToolPose,
 } from '@mmo/shared';
 import { ACT_MS, actKey, ensureOutfit, idle, lookCode } from '../art/outfitSprites.ts';
+import { placeResidentProps } from '../world/residentProps.ts';
 import { FEET_DY, type PlayerState, SNAP_DISTANCE, asFacing, nameText } from './worldTypes.ts';
 import type { WorldScene } from './WorldScene.ts';
 import { people } from '../ui/people.ts';
@@ -87,6 +88,7 @@ export function addRemote(scene: WorldScene, id: string, p: PlayerState) {
     snaps: [{ t: performance.now(), x: p.x, y: p.y }],
     facing: asFacing(p.facing),
     moving: p.moving,
+    seated: !!p.seated,
     skin,
   });
 }
@@ -103,6 +105,7 @@ export function pushSnapshot(scene: WorldScene, id: string, p: PlayerState) {
   if (r.snaps.length > 30) r.snaps.splice(0, r.snaps.length - 30);
   r.facing = asFacing(p.facing);
   r.moving = p.moving;
+  r.seated = !!p.seated;
   if (r.label.text !== nameText(p)) r.label.setText(nameText(p));
 }
 
@@ -145,7 +148,8 @@ export function renderRemotes(scene: WorldScene, renderTime: number) {
     if (r.sprite.alpha !== alpha) r.sprite.setAlpha(alpha);
     if (r.label.visible === blocked) r.label.setVisible(!blocked);
     scene.place(r.sprite, r.label, x, y);
-    scene.animate(r.sprite, r.skin, r.facing, r.moving);
+    scene.animate(r.sprite, r.skin, r.facing, r.moving, r.seated);
+    placeResidentProps(scene, r.sprite, r.seated && !r.moving ? 'sit' : null, r.moving);
   }
 }
 

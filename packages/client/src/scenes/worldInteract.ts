@@ -199,15 +199,8 @@ export function interact(scene: WorldScene) {
     scene.room.send(MESSAGE.projects);
     scene.room.send(MESSAGE.requests);
   } else if (spot.mode === 'campfire') {
-    // 바닷가 모닥불: 불이 붙어 있을 때만 굽기 (서버도 같은 규칙으로 다시 확인)
-    if (!scene.campfire?.isLit) {
-      scene.game.events.emit('notice', {
-        text: '모닥불이 꺼져 있어요. 저녁이 되면 불이 붙어요.',
-        kind: 'info',
-      } satisfies NoticeMessage);
-      return;
-    }
-    scene.craft.open('campfire');
+    // 바닷가 모닥불: 굽기는 불이 붙어 있을 때만 (서버도 같은 규칙으로 다시 확인), 앉기는 언제나
+    scene.craft.open('campfire', !!scene.campfire?.isLit);
   } else if (spot.mode === 'stove' || spot.mode === 'workbench') {
     scene.craft.open(spot.mode);
     if (spot.mode === 'workbench') scene.room?.send(MESSAGE.smelting);
