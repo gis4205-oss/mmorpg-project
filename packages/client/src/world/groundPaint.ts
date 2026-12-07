@@ -73,6 +73,11 @@ const CORNERS = [
 ] as const;
 /** 물가에서 이만큼(px) 떨어지면 가장 깊은 색 */
 const DEEP_PX = 10;
+/** 젖은 모래 바깥 한 줄에 젖은 점이 찍히는 몫 */
+const WET_FRINGE = 0.3;
+
+/** 물가에서 d px 떨어진 물의 색 단계 (4 얕음 → 2, 단계 사이 소수는 점찍기로 섞음) */
+export const waterLevel = (d: number) => Math.max(2, Math.min(4, 4.6 - d / 2.4));
 
 export interface GroundPaint {
   width: number;
@@ -185,16 +190,17 @@ export function paintGround(map: TiledMap, tileSize: number): GroundPaint {
       relax(x, y, 1, 1, 1.414);
       relax(x, y, -1, 1, 1.414);
     }
-  const nearWater = (x: number, y: number) => {
-    for (let r = 1; r <= 2; r++)
+  /** 위아래·양옆으로 가장 가까운 물까지 (1~max px, 없으면 Infinity) */
+  const waterGap = (x: number, y: number, max: number) => {
+    for (let r = 1; r <= max; r++)
       if (
         k(x + r, y) === KIND.water ||
         k(x - r, y) === KIND.water ||
         k(x, y + r) === KIND.water ||
         k(x, y - r) === KIND.water
       )
-        return true;
-    return false;
+        return r;
+    return Infinity;
   };
 
   const rgba = new Uint8ClampedArray(W * H * 4);
@@ -277,22 +283,32 @@ export function paintGround(map: TiledMap, tileSize: number): GroundPaint {
         // 물결 자국, 물가는 젖은 모래
         const sv = sand1[x]!;
         // 짙은 얼룩은 드물게, 둘레는 바둑무늬로 섞음
-        let s = sv < 0.22 || (sv < 0.27 && (x + y) % 2 === 0) ? 1 : 2;
-        if (Math.sin(x * 0.35 + y * 1.25 + sand2[x]! * 7) > 0.93 && (x + y) % 2 === 0) s = 1;
+        // 짙은 얼룩 둘레·물결 자국은 4×4 점찍기로 (다시 칠하기 4 — 바둑무늬 대신)
+        let s = ditherBands(sv, [0.245], 0.035, x, y, 1) === 2 ? 2 : 1;
+        // 물결 자국: 가운데(진함)일수록 점이 빽빽 (세기 0~1을 4×4 점찍기로)
+        const rip = Math.sin(x * 0.35 + y * 1.25 + sand2[x]! * 7);
+        if (rip > 0.9 && ditherStep(Math.min(1, (rip - 0.9) / 0.08), x, y) === 1) s = 1;
         if (rand01(x, y, 13) < 0.01) s = 3;
-        if (nearWater(x, y)) s = 0;
+        // 젖은 모래: 물이 닿는 폭이 2~4px로 구불구불, 그 바깥 한 줄만 드문드문 (반듯한 점선처럼 보이지 않게)
+        const wet = 2 + Math.floor(sand2[x]! * 2.99);
+        const gap = waterGap(x, y, wet + 1);
+        if (gap <= wet || (gap === wet + 1 && rand01(x, y, 41) < WET_FRINGE)) s = 0;
         set(x, y, P.sand[s]!);
       } else if (t === KIND.water) {
         const d = depth[y * W + x]!;
-        let s = d < 2.5 ? 4 : d < 5 ? 3 : 2;
-        // 깊은 곳은 더 짙은 물결 그늘
+        // 물가에서 멀어질수록 짙게: 단계 사이는 4×4 점찍기 (다시 칠하기 4 — 계단 띠 대신)
+        let s = ditherStep(waterLevel(d), x, y);
+        // 깊은 곳은 더 짙은 물결 그늘 (둘레는 점찍기)
         const dv = deep[x]!;
-        if (d >= DEEP_PX && (dv < 0.26 || (dv < 0.32 && (x + y) % 2 === 0))) s = 1;
+        if (d >= DEEP_PX && ditherStep(Math.max(0, Math.min(1, (0.31 - dv) / 0.07)), x, y) === 1)
+          s = 1;
         // 멈춘 물결 줄 (밝은 선). 잡음으로 휘고 군데군데만 — 고르게 깔리면 빗금 무늬처럼 보여서
         const wv = wave[x]!;
         const w = Math.sin(x * 0.3 + y * 0.85 + wv * 6) + Math.sin(x * 0.13 - y * 0.5) * 0.8;
         if (w > 1.5 && wv > 0.45) s = Math.min(5, s + 2);
-        else if (w > 1.25 && wv > 0.35 && (x + y) % 2) s = Math.min(5, s + 1);
+        // 약한 물결: 세기(1.25~1.5)에 따라 점 밀도가 늘어남
+        else if (w > 1.25 && wv > 0.35 && ditherStep((w - 1.25) / 0.25, x, y) === 1)
+          s = Math.min(5, s + 1);
         // 물가 거품 (끊긴 흰 선)
         if (d < 1.5) s = Math.sin(x * 0.6 + y * 0.6) > 0.15 ? 6 : 5;
         set(x, y, P.water[s]!);
