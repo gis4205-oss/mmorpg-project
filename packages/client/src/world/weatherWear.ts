@@ -11,6 +11,8 @@ import {
   UMBRELLA_H,
   UMBRELLA_LIFT,
   UMBRELLA_W,
+  WALK_COLS,
+  WALK_CYCLE,
   accentTone,
   drawUmbrella,
 } from '../art/character.ts';
@@ -71,10 +73,10 @@ function showsUmbrella(st: WearState, sprite: Phaser.GameObjects.Sprite): boolea
 
 /**
  * 그 칸에서 윗몸이 움직인 줄 수 (art/character.ts drawOutfit):
- * 걷기 2·4칸은 1px 위로, 숨쉬기 칸은 1px 아래로, 앉기는 SIT_DROP 아래로
+ * 걷기는 WALK_CYCLE의 body(올라감 -1·내려감 1), 숨쉬기 칸은 1px 아래로, 앉기는 SIT_DROP 아래로
  */
 export function bodyBob(frame: number): number {
-  if (frame < EXTRA_BASE) return frame % 2 === 1 ? -1 : 0;
+  if (frame < EXTRA_BASE) return WALK_CYCLE[frame % WALK_COLS]!.body;
   if (frame < ACT_BASE) {
     const col = (frame - EXTRA_BASE) % EXTRA_COLS;
     return col === EXTRA.breathe ? 1 : col === EXTRA.sit ? SIT_DROP : 0;

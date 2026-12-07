@@ -7,7 +7,7 @@
 import type Phaser from 'phaser';
 import { mapLayer, type TiledMap } from '@mmo/shared';
 import { TILE } from './mapDressing.ts';
-import { hash, noiseRow, rand01 } from './noise.ts';
+import { ditherBands, ditherStep, hash, noiseRow, rand01 } from './noise.ts';
 
 type RGB = readonly [number, number, number];
 
@@ -242,14 +242,12 @@ export function paintGround(map: TiledMap, tileSize: number): GroundPaint {
       const t = K[y * W + x];
       if (t === KIND.grass) {
         // 몇 칸 크기의 밝고 어두운 덩어리. 덩어리 경계는 한 줄 바둑무늬로 섞음
+        // 덩어리 경계는 4×4 점찍기로 섞어 계단 없이 (빽빽한 도트 5 — 다시 칠하기)
         const v = g1[x]! * 0.5 + g2[x]! * 0.5 + (rand01(x, y, 3) - 0.5) * 0.04;
-        let i = v < 0.3 ? 1 : v < 0.6 ? 2 : v < 0.8 ? 3 : 4;
-        if ((Math.abs(v - 0.6) < 0.015 || Math.abs(v - 0.3) < 0.015) && (x + y) % 2 === 0)
-          i += v < 0.45 ? -1 : 1;
-        set(x, y, shade(P.grass, Math.max(1, i)));
+        set(x, y, shade(P.grass, ditherBands(v, [0.3, 0.6, 0.8], 0.045, x, y, 1)));
       } else if (t === KIND.path) {
-        const v = pathN[x]! * 0.7 + rand01(x, y, 5) * 0.3;
-        set(x, y, P.path[v < 0.35 ? 1 : v < 0.68 ? 2 : 3]!);
+        const v = pathN[x]! * 0.85 + rand01(x, y, 5) * 0.15;
+        set(x, y, shade(P.path, ditherBands(v, [0.35, 0.68], 0.07, x, y, 1)));
       } else if (t === KIND.plaza) {
         // 엇갈린 돌 (8×5). 줄눈에 가끔 풀
         const row = Math.floor(y / 5);
@@ -260,10 +258,19 @@ export function paintGround(map: TiledMap, tileSize: number): GroundPaint {
         if (ly === 0 || lx === 0) {
           set(x, y, rand01(bx, row, 7) < 0.06 && rand01(x, y, 8) < 0.5 ? P.grass[1]! : P.stone[1]!);
         } else {
-          let s = rand01(bx, row, 9) < 0.25 ? 3 : 2;
-          if (ly === 1) s++;
-          if (ly === 4) s = 1;
+          // 돌 한 장: 왼쪽 위에서 빛 — 위·왼쪽 모서리는 밝게, 아래·오른쪽은 그늘.
+          // 돌마다 밝기가 조금씩 달라 그 사이는 점찍기로 (2 ~ 2.6단계), 가끔 금 간 돌
+          const tone = rand01(bx, row, 9);
+          let level = 2 + (tone < 0.25 ? 0.55 : tone < 0.6 ? 0.25 : 0) - (tone > 0.9 ? 0.4 : 0);
+          // 돌 안쪽도 왼쪽 위 → 오른쪽 아래로 아주 조금 어두워짐
+          level -= ((lx - 1) / 6 + (ly - 1) / 3) * 0.25;
+          let s = ditherStep(level, x, y);
+          if (ly === 1 || lx === 1) s = Math.max(s, 3);
+          if (ly === 1 && lx === 1) s = 4;
+          if (ly === 4 || lx === 7) s = Math.min(s, 1);
           if (stoneN[x]! < 0.12) s--;
+          // 금: 몇 장에만 비스듬한 한 줄
+          if (rand01(bx, row, 21) < 0.12 && ly >= 2 && ly <= 3 && lx === 3 + ly + (row % 2)) s = 1;
           set(x, y, shade(P.stone, s));
         }
       } else if (t === KIND.sand) {

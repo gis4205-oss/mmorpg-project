@@ -8,6 +8,36 @@ export const hash = (x: number, y: number) => ((x * 73856093) ^ (y * 19349663)) 
 export const rand01 = (x: number, y: number, seed: number) =>
   (hash(x * 7 + seed * 101, y * 13 + seed * 57) % 10007) / 10007;
 
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+/** 4×4 순서 디더 문턱 0~1 (픽셀마다 고정) */
+export const bayer4 = (x: number, y: number) => (BAYER4[(y & 3) * 4 + (x & 3)]! + 0.5) / 16;
+
+/**
+ * 이어지는 단계 값(예: 2.4)을 정수 단계로 — 소수 부분만큼 4×4 점찍기로 다음 단계를 섞음
+ * (두 색 사이를 계단 대신 점무늬로 부드럽게: 0.4면 16점 중 6~7점이 다음 단계)
+ */
+export const ditherStep = (level: number, x: number, y: number) => {
+  const base = Math.floor(level);
+  return level - base > bayer4(x, y) ? base + 1 : base;
+};
+
+/**
+ * 0~1 값을 단계로: 문턱(thresholds)을 넘을 때마다 한 단계, 문턱 둘레 ±band는 점찍기로 섞임
+ * (예: 문턱 [0.3, 0.6], band 0.04 → 0.26~0.34에서 1단계 → 2단계로 점차)
+ */
+export const ditherBands = (
+  v: number,
+  thresholds: readonly number[],
+  band: number,
+  x: number,
+  y: number,
+  first = 0,
+) => {
+  let level = first;
+  for (const t of thresholds) level += Math.max(0, Math.min(1, (v - (t - band)) / (2 * band)));
+  return ditherStep(level, x, y);
+};
+
 /** cell 간격 격자점마다 정한 값 사이를 부드럽게 이은 값 0~1 */
 export function valueNoise(x: number, y: number, cell: number, seed: number): number {
   const gx = Math.floor(x / cell);

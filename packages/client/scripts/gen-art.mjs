@@ -4,7 +4,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Pixels, rng } from './lib/pixels.mjs';
+import { Pixels, bayer, rng } from './lib/pixels.mjs';
 import { T, TILESET } from './lib/tiles.mjs';
 import { C, GROUND, TREE } from './lib/palette.mjs';
 import { buildTrees } from './lib/treeArt.mjs';
@@ -18,7 +18,7 @@ import {
   buildScatter,
 } from './lib/propArt.mjs';
 import { FURNITURE, LOOK_COUNT, canTurn, itemById, outfitFromLook } from '@mmo/shared';
-import { CHAR_H, CHAR_W, drawOutfit } from '../src/art/character.ts';
+import { CHAR_H, CHAR_W, WALK_COLS, drawOutfit } from '../src/art/character.ts';
 import { buildProduceSheet } from './lib/produce.mjs';
 import { drawTallCrop } from './lib/tallCropArt.mjs';
 import { TALL_CROPS } from '../src/world/tallCrops.ts';
@@ -111,17 +111,27 @@ tile(T.SOIL, (p, rand) => {
 
 // ── 건물 ─────────────────────────────────────────────── (빽빽한 도트 2: 기와·회벽·화분 — 칸끼리 이어지게)
 /** 회벽: 옅은 얼룩 + 아래 나무 걸레받이 */
+// 회벽 (빽빽한 도트 5 — 다시 칠하기): 처마 그늘이 위에서 점찍기로 옅어지고, 밑동은 땅에서 올라온 그늘.
+// 회벽 두 색(C.wall·wallDark)만 써서 바깥 꾸밈 벽 색 바꾸기(client houseExterior.ts)와 맞음
 const wall = (p) => {
   p.rect(0, 0, S, S, C.wall);
+  for (let y = 0; y < 6; y++)
+    for (let x = 0; x < S; x++) if ((5.5 - y) / 7 > bayer(x, y)) p.set(x, y, C.wallDark);
+  // 회벽 결: 작은 얼룩 (한두 점)
   for (const [x, y] of [
-    [2, 3],
-    [9, 1],
-    [13, 6],
-    [5, 9],
-    [11, 11],
-    [1, 12],
-  ])
+    [2, 8],
+    [9, 7],
+    [13, 10],
+    [5, 10],
+    [11, 6],
+  ]) {
     p.set(x, y, C.wallDark);
+    if (bayer(x + 1, y) < 0.5) p.set(x + 1, y, C.wallDark);
+  }
+  for (let x = 0; x < S; x++) {
+    if (bayer(x, 11) < 0.25) p.set(x, 11, C.wallDark);
+    if (bayer(x, 12) < 0.5) p.set(x, 12, C.wallDark);
+  }
   p.rect(0, 13, S, 1, C.wallDark);
   p.rect(0, 14, S, 1, TREE.beam[2]);
   p.rect(0, 15, S, 1, TREE.beam[1]);
@@ -191,6 +201,9 @@ const shingles = (p, rows) => {
       if (ly === 2) s = lx === 0 || lx === 6 ? 2 : 3;
       if (ly === 3) s = lx === 0 || lx >= 6 ? 1 : 2;
       if (lx === 7 && ly < 3) s = 1;
+      // 기와 한 장 안에서도 빛 → 그늘을 점찍기로 섞음 (윗줄 반짝임 조금, 셋째 줄은 반쯤 그늘)
+      if (ly === 1 && lx >= 1 && lx <= 5 && bayer(x + r * 2, y + 1) < 0.15) s = 4; // y+1: 둘째 줄 문턱은 0.28 이상이라 그대로면 안 켜짐
+      if (ly === 2 && lx >= 1 && lx <= 5 && bayer(x, y) < 0.5) s = 2;
       // 몇 장은 살짝 어두운 기와 (칸 안에서만 — 같은 칸이 되풀이돼도 고르게 보이게)
       if ((r * 3 + Math.floor((x + (r % 2) * 4) / 8)) % 5 === 2 && s > 1 && s < 4) s--;
       p.set(x, y, TREE.roof[s]);
@@ -684,8 +697,8 @@ tile(T.GUESTBOOK, (p) => {
 
 // ── 플레이어: 외형 프리셋 4종의 옷 조합을 게임과 같은 코드로 그림 → src/art/character.ts ──
 // (NPC·캐릭터 만들기 미리보기용. 플레이어는 게임이 입은 옷대로 바로 그림 → art/outfitSprites.ts)
-// 프레임 16×32 (CHAR_W × CHAR_H): 외형마다 64×128
-const player = new Pixels(CHAR_W * 4, CHAR_H * 4 * LOOK_COUNT);
+// 프레임 16×32 (CHAR_W × CHAR_H): 외형마다 128×128 (걷기 8칸 WALK_COLS)
+const player = new Pixels(CHAR_W * WALK_COLS, CHAR_H * 4 * LOOK_COUNT);
 for (let look = 0; look < LOOK_COUNT; look++) {
   const { walk } = drawOutfit(outfitFromLook(look));
   player.data.set(walk.data, look * walk.data.length);
