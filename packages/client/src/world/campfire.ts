@@ -168,6 +168,11 @@ export class CampfireView {
       );
   }
 
+  /** 지금 불이 붙어 있는지 (가까운 소리 world/nearSounds.ts) */
+  get isLit() {
+    return this.lit;
+  }
+
   /** 어둠에 뚫리는 불빛 (불이 붙어 있을 때만) */
   lights(timeMs: number): LightSource[] {
     if (!this.lit) return [];

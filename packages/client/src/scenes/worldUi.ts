@@ -67,6 +67,8 @@ import { FishingFx } from '../world/fishingFx.ts';
 import { addShadow } from '../world/footFx.ts';
 import { LighthouseView } from '../world/lighthouseView.ts';
 import { CampfireView } from '../world/campfire.ts';
+import { NearSounds } from '../world/nearSounds.ts';
+import { INDOOR_MAPS } from '../world/ambience.ts';
 
 /** 인벤토리·상점 창(HTML)과 잡화점 주인·출하함 */
 export function createUi(scene: WorldScene) {
@@ -467,6 +469,8 @@ export function createUi(scene: WorldScene) {
   scene.campfire = null;
   const fire = scene.info.points.campfire;
   if (fire) scene.campfire = new CampfireView(scene, { x: fire.tileX, y: fire.tileY });
+  // 가까운 소리: 바깥 맵만 (집·동굴 안은 바다·모닥불이 없음)
+  scene.nearSounds = INDOOR_MAPS.includes(scene.mapId) ? null : new NearSounds(scene.mapData);
   // 별 보기 안내: 등대언덕 등대 옆 (shared stars.ts)
   scene.stargazeView =
     lh && scene.mapId === STARGAZE_MAP

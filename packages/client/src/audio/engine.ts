@@ -77,6 +77,9 @@ export function sfxJitter(r1: number, r2: number): { pitch: number; gain: number
 }
 
 /** 환경음 종류: 맵·낮밤·계절·날씨로 정함 (집 안은 없음) */
+/** 가까이 가면 커지는 소리 */
+export type NearKind = 'fire' | 'surf';
+
 export type AmbienceKind = 'none' | 'birds' | 'crickets' | 'wind' | 'waves' | 'cave';
 
 export function ambienceFor(
@@ -114,6 +117,11 @@ export class AudioEngine {
   } | null = null;
   private want: { season: Season; hour: number; rain: boolean } | null = null;
   private rainNode: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+  /** 가까이 가면 커지는 소리 (모닥불·파도 부서짐): 바라는 크기 0~1과 켜 둔 소리 */
+  private wantNear: Record<NearKind, number> = { fire: 0, surf: 0 };
+  private near: Partial<
+    Record<NearKind, { gain: GainNode; stop: () => void; quietSince: number | null }>
+  > = {};
   private listeners = new Set<() => void>();
 
   constructor() {
@@ -174,6 +182,7 @@ export class AudioEngine {
     setInterval(() => this.schedule(), 100);
     if (this.want) this.setScene(this.want.season, this.want.hour, this.want.rain);
     this.setAmbience(this.wantAmb);
+    this.setNear(this.wantNear.fire, this.wantNear.surf);
     return ctx;
   }
 
@@ -539,6 +548,106 @@ export class AudioEngine {
       out.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.6);
       for (const s of stops) s();
       setTimeout(() => out.disconnect(), 3000);
+    };
+  }
+
+  // ── 가까운 소리 ──
+
+  /**
+   * 모닥불·파도 부서지는 소리의 크기 (0~1, world/nearSounds.ts). 자주 불러도 됨 — 크기는 부드럽게 따라감.
+   * 0이 3초 이어지면 그 소리를 끔 (경계에서 켰다 껐다 하지 않게)
+   */
+  setNear(fire: number, surf: number) {
+    this.wantNear = { fire, surf };
+    const ctx = this.ctx;
+    if (!ctx) return;
+    for (const kind of ['fire', 'surf'] as const) {
+      const level = Math.max(0, Math.min(1, kind === 'fire' ? fire : surf));
+      let layer = this.near[kind];
+      if (level > 0.001 && !layer) {
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+        gain.connect(this.ambBus);
+        layer = { gain, stop: this.startNear(kind, gain), quietSince: null };
+        this.near[kind] = layer;
+      }
+      if (!layer) continue;
+      layer.gain.gain.setTargetAtTime(Math.max(0.0001, level), ctx.currentTime, 0.25);
+      if (level > 0.001) layer.quietSince = null;
+      else if (layer.quietSince === null) layer.quietSince = ctx.currentTime;
+      else if (ctx.currentTime - layer.quietSince > 3) {
+        layer.stop();
+        const g = layer.gain;
+        setTimeout(() => g.disconnect(), 1000);
+        delete this.near[kind];
+      }
+    }
+  }
+
+  /** 가까운 소리 하나를 켜고 끄는 함수를 돌려줌 (크기는 gain이 맡음) */
+  private startNear(kind: NearKind, out: GainNode): () => void {
+    const ctx = this.ctx!;
+    const stops: (() => void)[] = [];
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const every = (minS: number, maxS: number, fn: (at: number) => void) => {
+      const next = () => {
+        timer = setTimeout(
+          () => {
+            if (ctx.state === 'running') fn(ctx.currentTime + 0.03);
+            next();
+          },
+          (minS + Math.random() * (maxS - minS)) * 1000,
+        );
+      };
+      next();
+    };
+    stops.push(() => timer && clearTimeout(timer));
+    // 바닥에 깔린 잡음 (계속)
+    const bed = (filter: BiquadFilterType, freq: number, q: number, vol: number) => {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      const f = ctx.createBiquadFilter();
+      f.type = filter;
+      f.frequency.value = freq;
+      f.Q.value = q;
+      const g = ctx.createGain();
+      g.gain.value = vol;
+      src.connect(f).connect(g).connect(out);
+      src.start(ctx.currentTime, Math.random());
+      stops.push(() => src.stop(ctx.currentTime + 0.6));
+    };
+    if (kind === 'fire') {
+      // 낮게 일렁이는 불길 + 띄엄띄엄 타닥 (짧고 높은 잡음), 가끔 툭 (낮은 소리)
+      bed('lowpass', 420, 0.7, 0.05);
+      every(0.05, 0.4, (at) => {
+        this.hiss(out, at, {
+          filter: 'highpass',
+          freq: 1800 + Math.random() * 2600,
+          dur: 0.015 + Math.random() * 0.035,
+          vol: 0.05 + Math.random() * 0.1,
+        });
+        if (Math.random() < 0.08)
+          this.tone(out, at, { freq: 180 + Math.random() * 80, to: 70, dur: 0.06, vol: 0.06 });
+      });
+    } else {
+      // 물가: 얕은 쏴아 + 6~10초마다 밀려와 부서지는 물결
+      bed('bandpass', 900, 0.4, 0.035);
+      every(6, 10, (at) => {
+        this.hiss(out, at, {
+          filter: 'bandpass',
+          freq: 500,
+          to: 1500,
+          q: 0.6,
+          dur: 1.2,
+          vol: 0.09,
+        });
+        this.hiss(out, at + 0.9, { filter: 'lowpass', freq: 2200, to: 600, dur: 2.2, vol: 0.07 });
+      });
+    }
+    return () => {
+      out.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.2);
+      for (const s of stops) s();
     };
   }
 

@@ -331,6 +331,18 @@ export function updateSpots(scene: WorldScene) {
     lightLevel(t.hour, t.minute),
     scene.unlocks.includes('lighthouse'),
   );
+  // 가까운 소리 (모닥불 타닥·물가 파도): 0.2초마다 내 칸으로 크기를 맞춤
+  if (scene.time.now - scene.nearSoundsAt > 200) {
+    scene.nearSoundsAt = scene.time.now;
+    const me = scene.myTile();
+    const near = scene.nearSounds?.levels(
+      (me.x + 0.5) * TILE_SIZE,
+      (me.y + 0.5) * TILE_SIZE,
+      TILE_SIZE,
+      scene.campfire?.isLit ? scene.campfire : null,
+    );
+    audio.setNear(near?.fire ?? 0, near?.surf ?? 0);
+  }
   // 날씨는 룸이 없을 때(끊김·입장 지연)도 HUD와 같은 마지막 값 (registry 'world')
   scene.campfire?.update(
     scene.time.now,
