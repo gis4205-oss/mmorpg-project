@@ -34,6 +34,7 @@ import {
   type CrittersMessage,
   type ResidentsMessage,
   type Weather,
+  campfireEvening,
   skyEvent,
   type ResidentTalkMessage,
   TALK_POINTS,
@@ -117,6 +118,10 @@ export function talkContext(room: RoomCore, sim: Sim, kind: RequestKind, day: nu
     // 목수 너울 (등대지기): 내 집 공사·저금통 이야기 (공사 날짜는 게임 날짜 — 위의 day는 부탁 날짜)
     houseTalk:
       kind === 'repair' ? carpenterLine(sim.eco.house, room.worldClock.today()) : undefined,
+    // 바닷가 모닥불 저녁 모임 (그 시간에 바닷가에 있는 주민은 모닥불에 앉아 있음)
+    campfire:
+      room.mapId === 'beach' &&
+      campfireEvening(room.worldClock.time().hour, room.state.weather as Weather),
   };
 }
 
@@ -217,6 +222,8 @@ export function handleResidentChoice(room: RoomCore, client: Client, msg: unknow
       id: spawnId,
       text: `${def.name}: ${option.reply}`,
     } satisfies ResidentTalkMessage);
+  // 대답하는 사이 주민이 다른 맵으로 갔으면(모닥불 모임·등대) 알림으로 — 한 번뿐인 대답을 놓치지 않게
+  else notice(room, client, `${def.name}: ${option.reply}`, 'info');
   sendResidents(room, sim);
 }
 

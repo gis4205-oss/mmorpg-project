@@ -209,6 +209,60 @@ describe('주민과 친해지기', () => {
     });
   });
 
+  it('고르기 대화 중 주민이 다른 맵(모닥불 모임)으로 가도 대답은 알림으로 받음', async () => {
+    clock.setWeather('sunny');
+    clock.setTime(12, 0);
+    const u = await t.makeUser('rs-chat-move');
+    const day = requestDay(Date.now());
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory: emptyInventory(),
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: [],
+        bag: emptyBag(),
+        residents: { bori: { points: 200, talkDay: day, gifted: 2, chats: [1] } },
+      },
+      [],
+    );
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const room: Room = await sdk.joinOrCreate('town', {});
+    const talk: ResidentTalkMessage[] = [];
+    const notices: string[] = [];
+    room.onMessage('*', () => {});
+    room.onMessage(MESSAGE.residentTalk, (m: ResidentTalkMessage) => talk.push(m));
+    room.onMessage(MESSAGE.notice, (m: { text: string }) => notices.push(m.text));
+    const server = t.colyseus.getRoomById(room.roomId) as unknown as RoomCore;
+    syncResidents(server);
+    let boriId = '';
+    server.state.spawns.forEach((sp, id) => {
+      if (sp.kind === 'resident' && sp.item === 'bori') {
+        boriId = id;
+        sp.x = town.spawn.tileX;
+        sp.y = town.spawn.tileY - 1;
+      }
+    });
+    room.send(MESSAGE.spawnHit, { id: boriId, slot: 0 });
+    await vi.waitFor(() => expect(talk[0]?.chat?.heart).toBe(2));
+    // 맑은 저녁이 되어 보리는 바닷가 모닥불로 (마을에서 사라짐)
+    clock.setTime(18, 0);
+    syncResidents(server);
+    expect(server.state.spawns.has(boriId)).toBe(false);
+    const chat = RESIDENT_CHATS.bori![2]!;
+    room.send(MESSAGE.residentChoice, { residentId: 'bori', heart: 2, choice: 0 });
+    await vi.waitFor(() =>
+      expect(notices.some((n) => n.includes(chat.options[0]!.reply))).toBe(true),
+    );
+    clock.setTime(12, 0);
+    await room.leave();
+  });
+
   it('작은 선물: 하트 3 이상이면 주민마다 5일에 한 번, 그날 처음 말을 걸 때 계절 물건', async () => {
     const u = await t.makeUser('rs-treat');
     const day = requestDay(Date.now());
@@ -279,21 +333,21 @@ describe('주민과 친해지기', () => {
     room.onMessage('*', () => {});
     const server = t.colyseus.getRoomById(room.roomId) as unknown as RoomCore;
     const reach = spawnSpots('town');
-    const bori = () => {
+    const at = () => {
       let at: { x: number; y: number } | undefined;
       server.state.spawns.forEach((s) => {
-        if (s.kind === 'resident' && s.item === 'bori') at = { x: s.x, y: s.y };
+        if (s.kind === 'resident' && s.item === 'solip') at = { x: s.x, y: s.y };
       });
       return at!;
     };
     const walkTo = (anchor: { x: number; y: number }) => {
       const target = nearestSpot(reach, anchor)!;
-      const dist = () => Math.abs(bori().x - target.x) + Math.abs(bori().y - target.y);
+      const dist = () => Math.abs(at().x - target.x) + Math.abs(at().y - target.y);
       let steps = 0;
       while (dist() > WANDER_RADIUS && steps < 300) {
-        const before = bori();
+        const before = at();
         wanderCritters(server);
-        const after = bori();
+        const after = at();
         // 멀 때는 한 번에 한 칸씩만
         expect(Math.abs(after.x - before.x) + Math.abs(after.y - before.y)).toBeLessThanOrEqual(1);
         steps++;
@@ -301,17 +355,17 @@ describe('주민과 친해지기', () => {
       return { dist: dist(), steps };
     };
     clock.setWeather('sunny');
-    clock.setTime(12, 0); // 낮: 장터
-    const day = walkTo(RESIDENT_SCHEDULES.bori!.day);
+    clock.setTime(12, 0); // 낮
+    const day = walkTo(RESIDENT_SCHEDULES.solip!.day);
     expect(day.dist).toBeLessThanOrEqual(WANDER_RADIUS);
-    clock.setTime(18, 0); // 저녁: 게시판
-    const evening = walkTo(RESIDENT_SCHEDULES.bori!.evening);
+    clock.setTime(18, 0); // 저녁 (보리·물결은 맑은 저녁 모닥불이라 소립으로)
+    const evening = walkTo(RESIDENT_SCHEDULES.solip!.evening);
     expect(evening.dist).toBeLessThanOrEqual(WANDER_RADIUS);
-    expect(evening.steps).toBeGreaterThan(5); // 장터에서 게시판까지 실제로 걸어감
+    expect(evening.steps).toBeGreaterThan(5); // 낮 자리에서 저녁 자리까지 실제로 걸어감
     // 도착하면 그 근처에만 (rand 0.99라 제자리)
-    const here = bori();
+    const here = at();
     for (let i = 0; i < 10; i++) wanderCritters(server);
-    expect(bori()).toEqual(here);
+    expect(at()).toEqual(here);
     await room.leave();
   });
 

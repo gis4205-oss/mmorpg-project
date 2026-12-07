@@ -10,7 +10,6 @@ import {
   CATCH_TICK_MS,
   FISH_SPEED,
   FISH_XP,
-  STATION_RECIPES,
   isFrozenWater,
   MESSAGE,
   TILE_GID,
@@ -39,6 +38,8 @@ import {
   type FishSpot,
   type FishStartMessage,
   type Station,
+  campfireBurning,
+  stationHas,
   josa,
   slidingOnIce,
 } from '@mmo/shared';
@@ -198,9 +199,19 @@ export function handleCraft(room: RoomCore, client: Client, msg: unknown) {
     ? 'stove'
     : room.near(client, 'workbench')
       ? 'workbench'
-      : null;
+      : room.near(client, 'campfire')
+        ? 'campfire'
+        : null;
   if (!station) return notice(room, client, '화덕이나 작업대 가까이에서 할 수 있어요.', 'error');
-  if (!STATION_RECIPES[station].includes(recipe.station))
+  if (station === 'campfire') {
+    // 바닷가 모닥불: 불이 붙어 있을 때(저녁~새벽, 비 안 옴) 굽는 요리만
+    // 시각과 날씨를 같은 날로 (06시 날짜가 바뀐 직후 룸 상태의 날씨는 1초 동안 어제 것일 수 있음)
+    const t = room.worldClock.time();
+    if (!campfireBurning(t.hour, t.minute, room.worldClock.weather(t.absoluteDay)))
+      return notice(room, client, '모닥불이 꺼져 있어요. 저녁이 되면 불이 붙어요.', 'error');
+    if (!stationHas(station, recipe))
+      return notice(room, client, '모닥불에서는 굽는 요리만 할 수 있어요.', 'error');
+  } else if (!stationHas(station, recipe))
     return notice(room, client, '제작은 광장 작업대에서 할 수 있어요.', 'error');
 
   let inv = sim.eco.inventory;

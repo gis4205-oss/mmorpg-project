@@ -15,6 +15,10 @@ import {
   RESIDENT_MAPS,
   residentPeriod,
   spawnSpots,
+  CAMPFIRE_SEATS,
+  campfireEvening,
+  mapInfo,
+  tileBlocked,
   stepToward,
   walkableTiles,
   MAP_IDS,
@@ -66,8 +70,9 @@ describe('주민 하루 일과', () => {
     expect(residentAnchor('neoul', 13, 'rain')).toEqual(RESIDENT_SCHEDULES.neoul!.wet);
     expect(residentMap('neoul', 18, 'rain')).toBe('hill');
     expect(residentMap('neoul', 2, 'sunny')).toBe('hill');
-    expect(residentMap('bori', 18, 'sunny')).toBe('town');
-    expect(RESIDENT_MAPS).toEqual(['town', 'hill']);
+    expect(residentMap('bori', 18, 'rain')).toBe('town');
+    expect(residentMap('bori', 22, 'sunny')).toBe('town');
+    expect(RESIDENT_MAPS).toEqual(['town', 'hill', 'beach']);
   });
 
   it('모든 맵의 등장 칸(반짝이는 자리·땅 파기·큰 나무·동물)은 처음 위치에서 걸어서 닿음', () => {
@@ -97,7 +102,8 @@ describe('주민 하루 일과', () => {
   it('주민이 하는 일: 시간대·비에 따라, 낚시·앉기만 가만히', () => {
     expect(residentActivity('mulgyeol', 8, 'sunny')).toBe('rod');
     expect(residentActivity('mulgyeol', 8, 'rain')).toBe('rod'); // 비 와도 낚시
-    expect(residentActivity('mulgyeol', 18, 'sunny')).toBeNull();
+    expect(residentActivity('mulgyeol', 22, 'sunny')).toBeNull();
+    expect(residentActivity('mulgyeol', 18, 'sunny')).toBe('sit'); // 맑은 저녁엔 모닥불
     expect(residentActivity('solip', 8, 'sunny')).toBe('basket');
     expect(residentActivity('solip', 8, 'rain')).toBeNull(); // 처마 밑에선 빈손
     expect(residentActivity('morak', 18, 'sunny')).toBe('sit');
@@ -112,6 +118,39 @@ describe('주민 하루 일과', () => {
     for (const r of RESIDENTS)
       for (let h = 0; h < 24; h++)
         if (residentActivity(r.id, h, 'sunny')) expect(RESIDENT_SCHEDULES[r.id]).toBeDefined();
+  });
+});
+
+describe('모닥불 저녁 모임', () => {
+  it('맑음·바람 부는 저녁(17~21시)에만, 비·눈·밤은 평소 일과', () => {
+    expect(campfireEvening(17, 'sunny')).toBe(true);
+    expect(campfireEvening(20, 'wind')).toBe(true);
+    expect(campfireEvening(21, 'sunny')).toBe(false);
+    expect(campfireEvening(16, 'sunny')).toBe(false);
+    expect(campfireEvening(18, 'rain')).toBe(false);
+    expect(campfireEvening(18, 'snow')).toBe(false);
+    for (const id of Object.keys(CAMPFIRE_SEATS)) {
+      expect(residentMap(id, 18, 'sunny')).toBe('beach');
+      expect(residentActivity(id, 18, 'sunny')).toBe('sit');
+      expect(residentMap(id, 18, 'snow')).toBe('town');
+    }
+    // 모임에 안 가는 주민은 그대로
+    expect(residentMap('morak', 18, 'sunny')).toBe('town');
+    expect(residentMap('neoul', 18, 'sunny')).toBe('hill');
+  });
+
+  it('자리는 모닥불 양옆의 걸어서 닿는 칸이고(점 옆이라 등장 칸은 아님 — 서버가 그 칸으로 바로), 불 쪽을 봄', () => {
+    const info = mapInfo('beach');
+    const fire = info.points.campfire!;
+    for (const [id, seat] of Object.entries(CAMPFIRE_SEATS)) {
+      expect(tileBlocked(info.grid, seat.x, seat.y), `${id} 막히지 않음`).toBe(false);
+      expect(walkableTiles('beach').has(`${seat.x},${seat.y}`), `${id} 닿음`).toBe(true);
+      expect(Math.abs(seat.x - fire.tileX) + Math.abs(seat.y - fire.tileY)).toBe(1);
+      const rest = residentRestSpot(id, 18, 'sunny', 'beach')!;
+      expect(rest).toEqual({ x: seat.x, y: seat.y, face: seat.face });
+      expect(rest.face).toBe(fire.tileX > seat.x ? 'right' : 'left');
+      expect(residentAnchor(id, 18, 'sunny')).toEqual({ x: seat.x, y: seat.y, map: 'beach' });
+    }
   });
 });
 

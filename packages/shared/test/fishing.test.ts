@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   BASE_BAR,
+  CAMPFIRE_RECIPES,
+  campfireBurning,
+  stationHas,
   FISH_SPEED,
   addItem,
   barSize,
@@ -198,5 +201,31 @@ describe('요리·제작', () => {
     expect(inExpansion(5, 20, 1)).toBe(true);
     expect(inExpansion(30, 5, 1)).toBe(false);
     expect(inExpansion(30, 5, 2)).toBe(true);
+  });
+});
+
+describe('모닥불 굽기 (crafting.ts)', () => {
+  it('모닥불은 굽는 요리만, 화덕·작업대는 그대로', () => {
+    for (const id of CAMPFIRE_RECIPES) {
+      const r = recipeById(id)!;
+      expect(r, id).toBeDefined();
+      expect(r.station).toBe('cook');
+      expect(stationHas('campfire', r)).toBe(true);
+      expect(stationHas('stove', r)).toBe(true);
+    }
+    expect(stationHas('campfire', recipeById('seaweed_soup')!)).toBe(false);
+    expect(stationHas('campfire', recipeById('bait')!)).toBe(false);
+    expect(stationHas('stove', recipeById('bait')!)).toBe(false);
+    expect(stationHas('workbench', recipeById('bait')!)).toBe(true);
+  });
+
+  it('불은 17:30~06:30, 비 오면 꺼짐', () => {
+    expect(campfireBurning(17, 29, 'sunny')).toBe(false);
+    expect(campfireBurning(17, 30, 'sunny')).toBe(true);
+    expect(campfireBurning(23, 0, 'snow')).toBe(true);
+    expect(campfireBurning(6, 29, 'wind')).toBe(true);
+    expect(campfireBurning(6, 30, 'sunny')).toBe(false);
+    expect(campfireBurning(12, 0, 'sunny')).toBe(false);
+    expect(campfireBurning(20, 0, 'rain')).toBe(false);
   });
 });

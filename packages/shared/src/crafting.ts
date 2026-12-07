@@ -25,12 +25,39 @@ export interface Recipe {
 export const RECIPES: readonly Recipe[] = data.recipes as Recipe[];
 export const recipeById = (id: string) => RECIPES.find((r) => r.id === id);
 
-/** 요리·제작하는 곳: 농장 화덕(요리), 광장 작업대(요리·제작) */
-export type Station = 'stove' | 'workbench';
+/** 요리·제작하는 곳: 농장 화덕(요리), 광장 작업대(요리·제작), 바닷가 모닥불(불이 붙어 있을 때 굽는 요리만) */
+export type Station = 'stove' | 'workbench' | 'campfire';
 export const STATION_RECIPES: Record<Station, Recipe['station'][]> = {
   stove: ['cook'],
   workbench: ['cook', 'craft'],
+  campfire: ['cook'],
 };
+
+/** 모닥불에서 할 수 있는 요리: 불에 바로 굽는 것만 (값·재료·기력은 화덕과 같음) */
+export const CAMPFIRE_RECIPES: readonly string[] = [
+  'baked_potato',
+  'grilled_fish',
+  'grilled_corn',
+  'roasted_sweet_potato',
+  'grilled_conch',
+  'roasted_chestnut',
+];
+
+/** 이 곳에서 이 레시피를 만들 수 있는지 */
+export function stationHas(station: Station, recipe: Recipe): boolean {
+  if (!STATION_RECIPES[station].includes(recipe.station)) return false;
+  return station !== 'campfire' || CAMPFIRE_RECIPES.includes(recipe.id);
+}
+
+/** 모닥불이 타는 때: 17:30~06:30이고 비가 오지 않을 때 (화면 불꽃 client world/campfire.ts와 같음) */
+export function campfireBurning(
+  hour: number,
+  minute: number,
+  weather: string | undefined,
+): boolean {
+  const h = hour + minute / 60;
+  return (h >= 17.5 || h < 6.5) && weather !== 'rain';
+}
 
 const matches = (ing: Ingredient, item: ItemDef | undefined) => {
   if (!item) return false;

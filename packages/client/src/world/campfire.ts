@@ -4,7 +4,7 @@
 //   땅에 따뜻한 빛이 번지고(더하기 섞기) 어둠에 불빛 자리가 뚫림 (조금씩 일렁임)
 // 움직임 줄이기면 불꽃은 한 칸, 불티·일렁임 없음
 import type Phaser from 'phaser';
-import { TILE_SIZE, type Weather } from '@mmo/shared';
+import { TILE_SIZE, campfireBurning, type Weather } from '@mmo/shared';
 import { PixelBuf } from '../art/character.ts';
 import { motion } from '../ui/motion.ts';
 import type { LightSource } from './ambience.ts';
@@ -30,9 +30,9 @@ export const FIRE_GLOW_ALPHA = 0.55;
 /** 어둠에 뚫리는 불빛 크기 (가로등 1.3보다 조금 큼) */
 export const FIRE_LIGHT_SIZE = 1.5;
 
-/** 불이 붙어 있는지: 저녁~새벽이고 비가 오지 않을 때 */
-export function campfireLit(level: number, weather: Weather | undefined): boolean {
-  return level > 0 && weather !== 'rain';
+/** 불이 붙어 있는지: 17:30~06:30이고 비가 오지 않을 때 (shared campfireBurning — 서버가 굽기를 허락하는 때와 같음) */
+export function campfireLit(hour: number, minute: number, weather: Weather | undefined): boolean {
+  return campfireBurning(hour, minute, weather);
 }
 
 const STONE = ['#3e3a44', '#6b707a', '#8a8f99', '#b4b8c0'] as const;
@@ -182,9 +182,8 @@ export class CampfireView {
     return [{ x: this.x, y: this.y - 6, size: FIRE_LIGHT_SIZE + flicker }];
   }
 
-  /** 매 프레임: level = ambience.ts lightLevel */
-  update(timeMs: number, level: number, weather: Weather | undefined) {
-    const lit = campfireLit(level, weather);
+  /** 매 프레임: level = ambience.ts lightLevel (번짐 진하기), lit = campfireLit */
+  update(timeMs: number, level: number, lit: boolean) {
     if (lit !== this.lit) {
       this.lit = lit;
       this.base.setTexture(lit ? 'campfire-base-lit' : 'campfire-base');

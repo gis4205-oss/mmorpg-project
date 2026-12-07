@@ -25,6 +25,7 @@ import {
 } from '@mmo/shared';
 import { flyPlane } from '../ui/plane.ts';
 import { audio } from '../audio/engine.ts';
+import { campfireLit } from '../world/campfire.ts';
 import type { WorldScene } from './WorldScene.ts';
 import { talkPick } from './worldUse.ts';
 import { lightLevel } from '../world/ambience.ts';
@@ -197,6 +198,16 @@ export function interact(scene: WorldScene) {
     scene.board.show();
     scene.room.send(MESSAGE.projects);
     scene.room.send(MESSAGE.requests);
+  } else if (spot.mode === 'campfire') {
+    // 바닷가 모닥불: 불이 붙어 있을 때만 굽기 (서버도 같은 규칙으로 다시 확인)
+    if (!scene.campfire?.isLit) {
+      scene.game.events.emit('notice', {
+        text: '모닥불이 꺼져 있어요. 저녁이 되면 불이 붙어요.',
+        kind: 'info',
+      } satisfies NoticeMessage);
+      return;
+    }
+    scene.craft.open('campfire');
   } else if (spot.mode === 'stove' || spot.mode === 'workbench') {
     scene.craft.open(spot.mode);
     if (spot.mode === 'workbench') scene.room?.send(MESSAGE.smelting);
@@ -348,8 +359,12 @@ export function updateSpots(scene: WorldScene) {
   scene.campfire?.update(
     scene.time.now,
     lightLevel(t.hour, t.minute),
-    (scene.room?.state as { weather?: Weather } | undefined)?.weather ??
-      (scene.registry.get('world') as { weather?: Weather } | undefined)?.weather,
+    campfireLit(
+      t.hour,
+      t.minute,
+      (scene.room?.state as { weather?: Weather } | undefined)?.weather ??
+        (scene.registry.get('world') as { weather?: Weather } | undefined)?.weather,
+    ),
   );
   const level = (scene.room?.state as { farmLevel?: number } | undefined)?.farmLevel ?? 0;
   scene.expansion.forEach((imgs, i) => {
