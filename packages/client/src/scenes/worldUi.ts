@@ -81,12 +81,13 @@ export function createUi(scene: WorldScene) {
   scene.trade = new TradePanel(
     scene.inv,
     {
-      buy: (itemId, quantity, merchant) =>
+      buy: (itemId, quantity, merchant, price) =>
         scene.room?.send(MESSAGE.buy, {
           req: req(),
           itemId,
           quantity,
           ...(merchant ? { shop: 'merchant' as const } : {}),
+          ...(price !== undefined ? { price } : {}),
         } satisfies BuyMessage),
       sell: (slot, quantity, expect) =>
         scene.room?.send(MESSAGE.sell, {
@@ -129,6 +130,8 @@ export function createUi(scene: WorldScene) {
       const clock = scene.registry.get('clock') as { clockOffsetMs: number } | undefined;
       return Date.now() + (clock?.clockOffsetMs ?? 0);
     },
+    () => scene.collection?.furniture,
+    () => (scene.registry.get('clock') as { worldEpochMs?: number } | undefined)?.worldEpochMs,
   );
   scene.wardrobePanel = new WardrobePanel((outfit) =>
     scene.room?.send(MESSAGE.outfitWear, { outfit } satisfies OutfitWearMessage),

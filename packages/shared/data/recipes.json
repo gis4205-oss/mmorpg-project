@@ -1020,6 +1020,117 @@
       }
     },
     {
+      "id": "stump_stool",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "old_wood",
+            "quantity": 3
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "stump_stool",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "mushroom_lamp",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "mushroom",
+            "quantity": 3
+          },
+          {
+            "itemId": "cave_mushroom",
+            "quantity": 2
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "mushroom_lamp",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "bread_oven",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "stone",
+            "quantity": 30
+          },
+          {
+            "itemId": "copper_bar",
+            "quantity": 2
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "bread_oven",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "star_chart",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "star_flower",
+            "quantity": 2
+          },
+          {
+            "itemId": "wood",
+            "quantity": 5
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "star_chart",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "flower_stand",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "wood",
+            "quantity": 8
+          },
+          {
+            "itemId": "wildflower",
+            "quantity": 5
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "flower_stand",
+        "quantity": 1
+      }
+    },
+    {
       "id": "snowman",
       "station": "craft",
       "skill": "foraging",

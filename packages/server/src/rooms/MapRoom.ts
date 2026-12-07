@@ -79,6 +79,8 @@ import {
   furnitureStock,
   outdoorDecorStock,
   weeklyDecorStock,
+  dailyFurnitureStock,
+  rebuyStock,
   merchantStock,
   stepSlide,
   iceMask,
@@ -160,7 +162,9 @@ import { grantTickets, handleBagQuest, handleBagTicket } from './features/bag.ts
 import {
   holdFor,
   noteFound,
+  noteFurniture,
   ownedItemIds,
+  placedKinds,
   ownsDirtyFarm,
   queueEconomySave,
   sendCollection,
@@ -1030,6 +1034,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         sim.eco.collection!.filled = true;
         sim.ecoDirty = true;
       }
+      // 가구 도감: 가구 도감이 생기기 전에 가진·놓은 가구 (처음 보는 것만 기록, 알림 없이)
+      noteFurniture(this, sim, [...ownedItemIds(this, sim), ...placedKinds(this, sim)], true);
       sendInventory(this, sim);
       // 이미 숙련도 합계가 넘었는데 못 받은 확장권 (기능이 생기기 전 레벨, 가방이 찼던 경우)
       grantTickets(this, sim);
@@ -1606,10 +1612,17 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
             ...furnitureStock(clock.time().season),
             ...outdoorDecorStock(),
             ...weeklyDecorStock(clock.now()),
+            ...dailyFurnitureStock(clock.now(), clock.epochMs),
+            ...rebuyStock(sim.eco.collection?.furniture, clock.now(), clock.epochMs),
           ].find((i) => i.id === m.itemId);
       const item = offer?.item ?? shopItem;
       const unit = offer?.price ?? shopItem?.buyPrice;
       if (!item || !unit) return notice(this, client, '지금은 팔지 않는 물건이에요.', 'error');
+      if (m.price !== undefined && m.price !== unit) {
+        // 열린 잡화점이 다시 그리게 시세(날짜)를 보냄 — 화면은 받으면 서버 날짜·지금 계절로 목록을 새로 만듦
+        sendMarket(this, sim);
+        return notice(this, client, '값이 바뀌었어요. 잡화점을 다시 확인해 주세요.', 'error');
+      }
       // 기본 농기구는 잃었을 때 다시 사는 것: 같은 종류(구리·철 포함)가 가방에 있으면 안 삼
       if (item.tool) {
         const have = sim.eco.inventory.find((s) => itemById(s?.itemId)?.tool === item.tool);

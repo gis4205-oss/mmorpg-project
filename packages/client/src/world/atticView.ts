@@ -1,9 +1,26 @@
-// 집 안 다락 (집 3단계 — shared houseLevel.ts ATTIC_*): 작은 방 구석 계단, 다락 벽·둥근 창, 다락 바닥 문을 그림.
+// 집 안 다락·지하 (집 3·4단계 — shared houseLevel.ts ATTIC_*·CELLAR_*): 작은 방 구석 계단, 다락 벽·둥근 창, 다락 바닥 문,
+// 거실 바닥 문, 지하 돌벽·돌바닥·사다리를 그림.
 // 맵 타일·충돌은 그대로 (계단·바닥 문을 밟으면 옮기는 것은 houseStairWarp — 서버·예측 같은 함수). 장면 create에서 한 번
 import type Phaser from 'phaser';
-import { ATTIC_AREA, ATTIC_HATCH, ATTIC_LEVEL, ATTIC_STAIRS, TILE_SIZE } from '@mmo/shared';
+import {
+  ATTIC_AREA,
+  ATTIC_HATCH,
+  ATTIC_LEVEL,
+  ATTIC_STAIRS,
+  CELLAR_AREA,
+  CELLAR_LADDER,
+  CELLAR_LEVEL,
+  CELLAR_TRAPDOOR,
+  TILE_SIZE,
+} from '@mmo/shared';
 import { PixelBuf } from '../art/character.ts';
 import { drawAtticWall, drawHatch, drawStairs } from '../art/atticArt.ts';
+import {
+  drawCellarFloor,
+  drawCellarLadder,
+  drawCellarWall,
+  drawTrapdoor,
+} from '../art/cellarArt.ts';
 
 /** 계단: 벽 그림(0.05)·대들보(0.06) 위, 사람·가구(깊이 = 발 y)보다 아래 */
 const STAIRS_DEPTH = 0.07;
@@ -11,6 +28,8 @@ const STAIRS_DEPTH = 0.07;
 const WALL_DEPTH = 0.05;
 /** 다락 바닥 문: 바닥 그림(-2.9) 바로 위 */
 const HATCH_DEPTH = -2.8;
+/** 지하 돌바닥: 집 바닥 그림(-2.9)을 덮고 바닥 문(-2.8)보다 아래 */
+const CELLAR_FLOOR_DEPTH = -2.85;
 
 /** 다락 안쪽 첫 열 (테두리 다음) */
 const ATTIC_INNER_X = ATTIC_AREA.x + 1;
@@ -37,11 +56,22 @@ export function addAttic(scene: Phaser.Scene, houseLevel: number): Phaser.GameOb
       .setOrigin(0, 0)
       .setDepth(depth);
   };
-  return [
+  const out = [
     put('attic-stairs', drawStairs, ATTIC_STAIRS.x, ATTIC_STAIRS.y, STAIRS_DEPTH),
     put('attic-wall', drawAtticWall, ATTIC_INNER_X, ATTIC_WALL_Y, WALL_DEPTH),
     put('attic-hatch', drawHatch, ATTIC_HATCH.x, ATTIC_HATCH.y, HATCH_DEPTH),
   ];
+  if (houseLevel >= CELLAR_LEVEL) {
+    const cx = CELLAR_AREA.x + 1;
+    out.push(
+      put('cellar-trapdoor', drawTrapdoor, CELLAR_TRAPDOOR.x, CELLAR_TRAPDOOR.y, HATCH_DEPTH),
+      put('cellar-wall', drawCellarWall, cx, CELLAR_AREA.y + 1, WALL_DEPTH),
+      put('cellar-floor', drawCellarFloor, cx, CELLAR_AREA.y + 3, CELLAR_FLOOR_DEPTH),
+      // 사다리는 돌벽 두 줄을 타고 바닥 한 줄(밟는 칸)까지
+      put('cellar-ladder', drawCellarLadder, CELLAR_LADDER.x, CELLAR_LADDER.y - 2, STAIRS_DEPTH),
+    );
+  }
+  return out;
 }
 
 /** 다른 층 가리개 색 (main.ts backgroundColor와 같게 — 화면 밖과 구분 없이) */
@@ -51,7 +81,7 @@ const VEIL_DEPTH = 150000;
 
 /**
  * 다락 집에서 화면이 지금 층보다 크면(세로 휴대폰 등) 다른 층이 보임 → 지금 서 있는 구역 밖을 어둡게 덮음.
- * 거실·작은 방이면 다락 구역(12줄~)을, 다락이면 그 밖 전부를 가림 (houseLevel.ts houseAreaAt)
+ * 거실·작은 방이면 다락·지하 구역(12줄~)을, 다락·지하면 그 밖 전부를 가림 (houseLevel.ts houseAreaAt)
  */
 export class AtticVeil {
   private rects: Phaser.GameObjects.Rectangle[] = [];

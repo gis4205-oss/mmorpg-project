@@ -23,6 +23,8 @@ import {
   type GuestVisit,
   type FarmTileRecord,
   isFruitTree,
+  DEFAULT_EXTERIOR,
+  EXTERIOR_PARTS,
 } from '@mmo/shared';
 import type { Db } from './db.ts';
 import { PRETTY_MAIL_PREFIX, SAPLING_IDS, type EconomyRaw } from './economyReport.ts';
@@ -421,6 +423,12 @@ export class PrismaStore implements Store {
                   ...(e.house.build ? { build: { ...e.house.build } } : {}),
                   // 상량한 날 (작은 방 대들보 글씨)
                   ...(e.house.raised !== undefined ? { raised: e.house.raised } : {}),
+                  // 바깥 꾸밈 (houseStyle.ts): 처음 것이면 저장하지 않음
+                  ...Object.fromEntries(
+                    EXTERIOR_PARTS.filter(
+                      (p) => e.house![p] && e.house![p] !== DEFAULT_EXTERIOR[p],
+                    ).map((p) => [p, e.house![p]]),
+                  ),
                 },
               }
             : {}),

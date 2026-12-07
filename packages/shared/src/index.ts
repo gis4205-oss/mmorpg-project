@@ -27,6 +27,8 @@ export * from './outfit.ts';
 export * from './houseStyle.ts';
 export * from './houseLevel.ts';
 export * from './houseWarmth.ts';
+export * from './furnitureSets.ts';
+export * from './dailyFurniture.ts';
 export * from './schedule.ts';
 export * from './saveData.ts';
 export * from './island.ts';

@@ -1104,9 +1104,9 @@ const props = new Pixels(48, 32);
   p.outline(0, 0, 48, 32, '#1b2430');
 }
 
-// ── 아이콘: items.png (16×16, 8열 × 20줄) ──
+// ── 아이콘: items.png (16×16, 8열 × 22줄) ──
 // 순서 = packages/shared/src/items.ts의 FORAGE 순서, 13 도끼, 14 곡괭이
-const items = new Pixels(S * 8, S * 20);
+const items = new Pixels(S * 8, S * 22);
 const itemIconAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);

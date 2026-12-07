@@ -35,6 +35,7 @@ import {
   houseAreaAt,
   ATTIC_LEVEL,
   houseStairWarp,
+  type HouseFloor,
   CLASSIC_ISLAND,
   type TiledMap,
   itemById,
@@ -107,6 +108,7 @@ import { HousePaint } from '../world/housePaint.ts';
 import { HouseExterior } from '../world/houseExterior.ts';
 import { HouseBeam } from '../world/houseBeam.ts';
 import { AtticVeil, addAttic } from '../world/atticView.ts';
+import { SetGlow } from '../world/setGlow.ts';
 import { NightWindows, windowSpots } from '../world/nightWindows.ts';
 import { CaveView } from '../world/caveView.ts';
 import { ShoreLife } from '../world/shoreLife.ts';
@@ -262,6 +264,8 @@ export class WorldScene extends Phaser.Scene {
   /** 우편함 그림 (편지가 오면 깃발) */
   mailbox: Phaser.GameObjects.Sprite | null = null;
   decorView!: DecorView;
+  /** 집 안 세트 가구 효과 (world/setGlow.ts) */
+  setGlow: SetGlow | null = null;
   grid!: CollisionGrid;
   chestHint!: Phaser.GameObjects.Text;
   bedHint!: Phaser.GameObjects.Text;
@@ -293,7 +297,8 @@ export class WorldScene extends Phaser.Scene {
   /** 집 안: 그린 집 단계 (houseLevel.ts). 룸이 다른 단계를 알려 주면 다시 그림 */
   houseLevel = 0;
   /** 집 안: 지금 카메라가 다락 구역을 보는지 (houseLevel.ts houseAreaAt) */
-  inAttic = false;
+  /** 집 안 지금 층 (거실·작은 방 / 다락 / 지하 — houseLevel.ts houseAreaAt) */
+  houseFloor: HouseFloor = 'main';
   /** 다락 집: 지금 층 밖 가리개 (world/atticView.ts) */
   atticVeil: AtticVeil | null = null;
   /** 섬: 집 겉모습 (공사 비계·넓힌 집 장식, world/houseExterior.ts) */
@@ -540,7 +545,7 @@ export class WorldScene extends Phaser.Scene {
     this.shoreLife = painted ? new ShoreLife(this, this.mapData, TILE_SIZE) : null;
     // 장면을 다시 열면(맵 이동) 앞 장면의 집 그림은 이미 치워졌으므로 새로
     this.housePaint = null;
-    this.houseExterior = data.map === 'farm' ? new HouseExterior(this) : null;
+    this.houseExterior = data.map === 'farm' ? new HouseExterior(this, this.mapData) : null;
     this.houseBeam = data.map === 'house' ? new HouseBeam(this) : null;
     // 다락 (집 3단계): 계단·다락 벽·바닥 문 그림 (world/atticView.ts)
     this.atticVeil = null;
@@ -954,8 +959,8 @@ export class WorldScene extends Phaser.Scene {
       }
     }
     this.lastBits = bits;
-    // 다락 ↔ 거실 구역이 바뀌었으면 카메라 경계·배율을 그 구역으로 (계단·서버가 고친 위치 모두)
-    if (this.mapId === 'house' && houseAreaAt(this.houseLevel, this.curr).attic !== this.inAttic)
+    // 다락·지하 ↔ 거실 구역이 바뀌었으면 카메라 경계·배율을 그 구역으로 (계단·서버가 고친 위치 모두)
+    if (this.mapId === 'house' && houseAreaAt(this.houseLevel, this.curr).floor !== this.houseFloor)
       this.applyZoom();
 
     const portal = portalAt(this.info.portals, this.curr);
@@ -1527,8 +1532,8 @@ export class WorldScene extends Phaser.Scene {
     const area =
       this.mapId === 'house'
         ? houseAreaAt(this.houseLevel, this.curr)
-        : { attic: false, x: 0, y: 0, w: this.info.widthPx, h: this.info.heightPx };
-    this.inAttic = area.attic;
+        : { floor: 'main' as const, x: 0, y: 0, w: this.info.widthPx, h: this.info.heightPx };
+    this.houseFloor = area.floor;
     // 다락 집: 지금 층 밖을 가림 (화면이 층보다 크면 다른 층이 보이지 않게 — world/atticView.ts)
     if (this.mapId === 'house' && this.houseLevel >= ATTIC_LEVEL) {
       this.atticVeil ??= new AtticVeil(this);
@@ -1567,11 +1572,24 @@ export class WorldScene extends Phaser.Scene {
   refreshWarmth() {
     if (this.mapId !== 'house' || !this.decorView) return;
     const st = this.room?.state as { wall?: string; floor?: string } | undefined;
-    const w = houseWarmth(this.decorView.records(), this.houseLevel, {
+    const records = this.decorView.records();
+    const w = houseWarmth(records, this.houseLevel, {
       wall: st?.wall,
       floor: st?.floor,
     });
     this.registry.set('houseWarmth', { level: w.level, name: w.name, detail: warmthDetail(w) });
+    if (!this.setGlow) {
+      this.setGlow = new SetGlow(this);
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+        this.setGlow?.destroy();
+        this.setGlow = null;
+      });
+    }
+    for (const set of this.setGlow.set(w.rooms, records, this.houseLevel))
+      this.game.events.emit('notice', {
+        text: `${set.name} 세트를 한 방에 다 모았어요 — ${set.effectName} ✨`,
+        kind: 'info',
+      } satisfies NoticeMessage);
   }
 
   houseTarget(): boolean {

@@ -13,6 +13,8 @@ import {
   houseRaisedDay,
   HOUSE_RAISE_LEVEL,
   ATTIC_LEVEL,
+  exteriorLook,
+  CELLAR_LEVEL,
   houseMapFor,
   HOUSE_LEVELS,
   settleHouse,
@@ -46,6 +48,7 @@ export function applyOwnerHouse(room: RoomCore, style: HouseStyle | undefined, t
   }
   room.state.houseLevel = level;
   room.state.houseRaised = houseRaisedDay(h, today) + 1;
+  room.state.houseLook = exteriorLook(h);
 }
 
 /** 집 저금통 넣기·꺼내기·공사 시작 (잡화점 주인 앞에서만) */
@@ -121,11 +124,13 @@ export function settleHouseBuild(
   if (done === null) return;
   const name = HOUSE_LEVELS[done]?.name ?? '새 집';
   const text =
-    done >= ATTIC_LEVEL
-      ? `집 공사가 끝났어요! ${name}${josa(name, '이')} 생겼어요. 작은 방 구석 계단으로 올라가 보세요. 🏠`
-      : done >= HOUSE_RAISE_LEVEL
-        ? `집 공사가 끝났어요! ${name}${josa(name, '이')} 생겼어요. 목수 너울이 대들보에 이름을 새겨 줬어요 (상량). 🏠`
-        : `집 공사가 끝났어요! ${name}${josa(name, '이')} 생겼어요. 집에 들어가 보세요! 🏠`;
+    done >= CELLAR_LEVEL
+      ? `집 공사가 끝났어요! ${name}${josa(name, '이')} 생겼어요. 거실 오른쪽 아래 구석 바닥 문으로 내려가 보세요. 🏠`
+      : done >= ATTIC_LEVEL
+        ? `집 공사가 끝났어요! ${name}${josa(name, '이')} 생겼어요. 작은 방 구석 계단으로 올라가 보세요. 🏠`
+        : done >= HOUSE_RAISE_LEVEL
+          ? `집 공사가 끝났어요! ${name}${josa(name, '이')} 생겼어요. 목수 너울이 대들보에 이름을 새겨 줬어요 (상량). 🏠`
+          : `집 공사가 끝났어요! ${name}${josa(name, '이')} 생겼어요. 집에 들어가 보세요! 🏠`;
   // hello 전이면 화면이 아직 알림을 못 받음 → hello에서 보냄 (MapRoom houseNotice)
   if (!notify || !sim.helloed) {
     if (notify) sim.houseNotice = text;

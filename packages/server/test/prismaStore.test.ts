@@ -457,12 +457,16 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
       {
         ...base,
         house: {
-          owned: [],
           wall: 'wall_cream',
           floor: 'floor_wood',
           level: 2,
           fund: 300,
           raised: 41,
+          // 바깥 꾸밈: 산 것은 저장, 처음 것(크림 회벽)은 저장하지 않음
+          owned: ['roof_plum', 'mailbox_shell'],
+          roof: 'roof_plum',
+          siding: 'siding_cream',
+          mailbox: 'mailbox_shell',
         },
         market: { day: 20800, bonus: 120 },
         shipping: [{ itemId: 'potato', quantity: 4, day: 7, value: 480 }],
@@ -470,7 +474,15 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
       [],
     );
     const after = await store.loadEconomy(ch.id);
-    expect(after.house).toMatchObject({ level: 2, fund: 300, raised: 41 });
+    expect(after.house).toMatchObject({
+      level: 2,
+      fund: 300,
+      raised: 41,
+      owned: ['roof_plum', 'mailbox_shell'],
+      roof: 'roof_plum',
+      mailbox: 'mailbox_shell',
+    });
+    expect(after.house?.siding).toBeUndefined();
     expect(after.market).toEqual({ day: 20800, bonus: 120 });
     expect(after.shipping).toEqual([{ itemId: 'potato', quantity: 4, day: 7, value: 480 }]);
   });

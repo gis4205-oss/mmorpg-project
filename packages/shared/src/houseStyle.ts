@@ -1,7 +1,11 @@
 // 집 고치기: 잡화점에서 벽지·바닥을 사서 내 집 안을 바꿈 (docs/GAME_DATA.md 10장)
+// 바깥 꾸밈: 섬의 집 지붕·벽 색·우체통도 같은 방식 (화면은 집 그림 위 덧그림만 — 섬 지도·충돌은 그대로)
 // 한 번 산 것은 언제든 다시 바꿔 쓸 수 있음 (잡화점 "집 고치기" 탭). 큰 골드 소모처
 
-export type HousePart = 'wall' | 'floor';
+export type HousePart = 'wall' | 'floor' | 'roof' | 'siding' | 'mailbox';
+/** 섬의 집 바깥 꾸밈 부분 */
+export const EXTERIOR_PARTS = ['roof', 'siding', 'mailbox'] as const;
+export type ExteriorPart = (typeof EXTERIOR_PARTS)[number];
 
 export interface HouseStyleDef {
   id: string;
@@ -9,8 +13,13 @@ export interface HouseStyleDef {
   name: string;
   /** 0이면 처음부터 있음 */
   price: number;
-  /** tiles.png 타일 번호 (client/scripts/lib/tiles.mjs와 같아야 함). 벽지는 [벽, 창문] */
+  /** tiles.png 타일 번호 (client/scripts/lib/tiles.mjs와 같아야 함). 벽지는 [벽, 창문], 바깥 꾸밈은 없음 */
   tiles: readonly number[];
+  /**
+   * 바깥 꾸밈 색 (화면이 집 그림의 원래 색을 이 색으로 바꿔 덧그림 — client world/houseExterior.ts).
+   * 지붕은 기와 5단계(어두움 → 밝음), 벽은 [회벽, 회벽 그늘]
+   */
+  colors?: readonly string[];
 }
 
 export const HOUSE_STYLES: readonly HouseStyleDef[] = [
@@ -24,9 +33,102 @@ export const HOUSE_STYLES: readonly HouseStyleDef[] = [
   { id: 'floor_dark', part: 'floor', name: '짙은 마룻바닥', price: 4_000, tiles: [50] },
   { id: 'floor_stone', part: 'floor', name: '돌바닥', price: 5_000, tiles: [51] },
   { id: 'floor_carpet', part: 'floor', name: '보랏빛 카펫', price: 8_000, tiles: [52] },
+  // 바깥 꾸밈: 지붕 (처음 것 색 = client scripts/lib/palette.mjs TREE.roof)
+  {
+    id: 'roof_red',
+    part: 'roof',
+    name: '붉은 기와 지붕',
+    price: 0,
+    tiles: [],
+    colors: ['#6a2f2c', '#7e3a35', '#a9514a', '#cf6b5c', '#e48b74'],
+  },
+  {
+    id: 'roof_blue',
+    part: 'roof',
+    name: '푸른 기와 지붕',
+    price: 2_500,
+    tiles: [],
+    colors: ['#26314f', '#2f3f68', '#3f5a8f', '#5a7fb8', '#8aaad6'],
+  },
+  {
+    id: 'roof_moss',
+    part: 'roof',
+    name: '이끼빛 기와 지붕',
+    price: 2_500,
+    tiles: [],
+    colors: ['#2a3f28', '#355033', '#486d42', '#638f57', '#8fb57c'],
+  },
+  {
+    id: 'roof_plum',
+    part: 'roof',
+    name: '자두빛 기와 지붕',
+    price: 3_000,
+    tiles: [],
+    colors: ['#38203a', '#4c2a47', '#683a58', '#8a5273', '#b47f9b'],
+  },
+  {
+    id: 'roof_slate',
+    part: 'roof',
+    name: '잿빛 돌판 지붕',
+    price: 3_500,
+    tiles: [],
+    colors: ['#2c3034', '#3b4046', '#535960', '#6f767e', '#979ea6'],
+  },
+  // 바깥 꾸밈: 벽 색 (처음 것 = palette.mjs C.wall·wallDark)
+  {
+    id: 'siding_cream',
+    part: 'siding',
+    name: '크림 회벽',
+    price: 0,
+    tiles: [],
+    colors: ['#efe2c9', '#d4c2a2'],
+  },
+  {
+    id: 'siding_mint',
+    part: 'siding',
+    name: '민트 회벽',
+    price: 2_000,
+    tiles: [],
+    colors: ['#d9eedf', '#b2d4bd'],
+  },
+  {
+    id: 'siding_peach',
+    part: 'siding',
+    name: '복숭아 회벽',
+    price: 2_000,
+    tiles: [],
+    colors: ['#f5dccb', '#dfb9a2'],
+  },
+  {
+    id: 'siding_sky',
+    part: 'siding',
+    name: '하늘 회벽',
+    price: 2_500,
+    tiles: [],
+    colors: ['#dbe8f3', '#b4cadd'],
+  },
+  {
+    id: 'siding_butter',
+    part: 'siding',
+    name: '버터 회벽',
+    price: 2_500,
+    tiles: [],
+    colors: ['#f4e7ad', '#d9c785'],
+  },
+  // 바깥 꾸밈: 우체통 (문 왼쪽 벽 앞)
+  { id: 'mailbox_none', part: 'mailbox', name: '우체통 없음', price: 0, tiles: [] },
+  { id: 'mailbox_red', part: 'mailbox', name: '빨간 우체통', price: 1_500, tiles: [] },
+  { id: 'mailbox_bird', part: 'mailbox', name: '새집 우체통', price: 2_500, tiles: [] },
+  { id: 'mailbox_shell', part: 'mailbox', name: '조개 우체통', price: 3_000, tiles: [] },
 ];
 
 export const DEFAULT_HOUSE_STYLE = { wall: 'wall_cream', floor: 'floor_wood' } as const;
+/** 바깥 꾸밈 처음 것 (저장에 없으면 이것) */
+export const DEFAULT_EXTERIOR: Readonly<Record<ExteriorPart, string>> = {
+  roof: 'roof_red',
+  siding: 'siding_cream',
+  mailbox: 'mailbox_none',
+};
 
 /** 저장하는 것: 산 것 목록(처음 것은 빼고) + 지금 쓰는 벽지·바닥 + 집 넓히기 (houseLevel.ts) */
 export interface HouseStyle {
@@ -41,6 +143,29 @@ export interface HouseStyle {
   build?: { level: number; readyDay: number };
   /** 상량한 날 (작은 방이 완성된 게임 날짜 — 대들보 글씨, houseLevel.ts) */
   raised?: number;
+  /** 바깥 꾸밈 (없으면 처음 것 DEFAULT_EXTERIOR) */
+  roof?: string;
+  siding?: string;
+  mailbox?: string;
+}
+
+/** 지금 쓰는 것 (바깥 꾸밈은 없으면 처음 것) */
+export const styleIn = (h: HouseStyle, part: HousePart): string =>
+  part === 'wall' || part === 'floor' ? h[part] : (h[part] ?? DEFAULT_EXTERIOR[part]);
+
+/** 섬의 집 겉모습 한 줄 "지붕,벽,우체통" (룸 상태 houseLook — 손님 화면도 같은 그림) */
+export const exteriorLook = (h: HouseStyle): string =>
+  EXTERIOR_PARTS.map((p) => styleIn(h, p)).join(',');
+
+/** houseLook을 읽음: 모르는 값은 처음 것 */
+export function parseExteriorLook(look: string | undefined): Record<ExteriorPart, string> {
+  const ids = (look ?? '').split(',');
+  const out = { ...DEFAULT_EXTERIOR };
+  EXTERIOR_PARTS.forEach((p, i) => {
+    const id = ids[i];
+    if (id && houseStyleById(id)?.part === p) out[p] = id;
+  });
+  return out;
 }
 
 export const houseStyleById = (id: string): HouseStyleDef | undefined =>
@@ -61,7 +186,8 @@ export function cleanHouseStyle(raw: unknown): HouseStyle {
   >;
   const owned = Array.isArray(r.owned)
     ? [...new Set(r.owned.filter((v): v is string => typeof v === 'string'))].filter(
-        (id) => (houseStyleById(id)?.price ?? 0) > 0,
+        // 처음 것(값 0)은 빼고, 모르는 id는 그대로 둠 (새 버전에서 산 꾸밈을 서버를 되돌려도 지우지 않게)
+        (id) => (houseStyleById(id)?.price ?? 1) > 0,
       )
     : [];
   const h: HouseStyle = { owned, ...DEFAULT_HOUSE_STYLE };
@@ -69,6 +195,14 @@ export function cleanHouseStyle(raw: unknown): HouseStyle {
     const id = r[part];
     if (typeof id === 'string' && houseStyleById(id)?.part === part && ownsStyle(h, id))
       h[part] = id;
+  }
+  // 바깥 꾸밈: 가진 것이고 처음 것이 아닐 때만 저장
+  for (const part of EXTERIOR_PARTS) {
+    const id = r[part];
+    if (typeof id !== 'string' || id === DEFAULT_EXTERIOR[part]) continue;
+    const def = houseStyleById(id);
+    // 아는 것: 그 부분이고 가진 것만. 모르는 것(새 버전에서 산 것): 산 목록에 있으면 지우지 않음 (화면은 처음 것으로 그림)
+    if (def ? def.part === part && ownsStyle(h, id) : h.owned.includes(id)) h[part] = id;
   }
   // 집 넓히기: 0 이상 정수만 (모르는 값은 버림 — 단계 상한은 houseLevel.ts가 읽을 때 자름)
   const nat = (v: unknown) => (Number.isSafeInteger(v) && (v as number) >= 0 ? (v as number) : 0);
@@ -83,13 +217,15 @@ export function cleanHouseStyle(raw: unknown): HouseStyle {
 
 /** 맵에 그려진 처음 벽지·창문·바닥 타일 (집 안 화면에서 이것만 바꿔 그림) */
 export const HOUSE_BASE_TILES: ReadonlySet<number> = new Set(
-  HOUSE_STYLES.filter((s) => s.price === 0).flatMap((s) => s.tiles),
+  HOUSE_STYLES.filter((s) => s.price === 0 && (s.part === 'wall' || s.part === 'floor')).flatMap(
+    (s) => s.tiles,
+  ),
 );
 
 /** 집 안 화면에서 바꿔 그릴 타일: 원래 타일 번호 → 새 타일 번호 */
 export function houseTileSwap(wall: string, floor: string): Map<number, number> {
   const swap = new Map<number, number>();
-  const base = (part: HousePart) => houseStyleById(DEFAULT_HOUSE_STYLE[part])!.tiles;
+  const base = (part: 'wall' | 'floor') => houseStyleById(DEFAULT_HOUSE_STYLE[part])!.tiles;
   const w = houseStyleById(wall);
   const f = houseStyleById(floor);
   if (w?.part === 'wall')
@@ -106,7 +242,7 @@ export type HouseStyleResult =
 export function applyHouseStyle(h: HouseStyle, id: string, gold: number): HouseStyleResult {
   const def = houseStyleById(id);
   if (!def) return { ok: false, error: '없는 벽지·바닥이에요.' };
-  if (h[def.part] === id) return { ok: false, error: '이미 쓰고 있어요.' };
+  if (styleIn(h, def.part) === id) return { ok: false, error: '이미 쓰고 있어요.' };
   const have = ownsStyle(h, id);
   if (!have && gold < def.price)
     return { ok: false, error: `골드가 모자라요. (${def.price.toLocaleString('ko-KR')}G 필요)` };

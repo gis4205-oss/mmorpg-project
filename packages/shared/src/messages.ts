@@ -344,6 +344,8 @@ export interface BuyMessage {
   quantity: number;
   /** 떠돌이 상인에게서 살 때 (장터 해금 후 주말, 할인) */
   shop?: 'merchant';
+  /** 화면이 본 한 개 값: 서버 값과 다르면 사지 않음 (오늘의 가구가 06시에 바뀌는 순간 등) */
+  price?: number;
 }
 
 export interface SellMessage {
@@ -633,6 +635,8 @@ export interface CollectionMessage {
   added?: string[];
   /** 물고기 id → 가장 큰 기록 (cm) */
   sizes?: Record<string, number>;
+  /** 가구 도감: 가구 id → 처음 가진 시각 (ms, furnitureSets.ts) */
+  furniture?: Record<string, number>;
   /** 별자리 id → 처음 본 시각 (ms) */
   stars?: Record<string, number>;
 }
@@ -662,6 +666,10 @@ export interface HouseStyleMessage {
   fund: number;
   /** 공사 중이면 완성되는 단계·게임 날짜 */
   build?: { level: number; readyDay: number };
+  /** 바깥 꾸밈 (houseStyle.ts — 처음 것이면 그 id) */
+  roof: string;
+  siding: string;
+  mailbox: string;
 }
 
 /** 집 저금통: put 넣기 · take 꺼내기 (amount G) · build 공사 시작 */

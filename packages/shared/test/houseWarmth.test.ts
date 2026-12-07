@@ -72,6 +72,21 @@ describe('집 온기', () => {
       ['작은 방', 0],
       ['다락', 11],
     ]);
+    // 지하(집 4단계)가 생기면 방이 넷 — 지하 구역(23줄~)에 놓은 것은 지하 점수
+    const cellar = houseWarmth(
+      [
+        at('bed'),
+        { kind: 'rug', x: 12, y: 16, map: 'house' },
+        { kind: 'rug', x: 12, y: 28, map: 'house' },
+      ],
+      4,
+    );
+    expect(cellar.rooms.map((r) => [r.name, r.points])).toEqual([
+      ['거실', 9],
+      ['작은 방', 0],
+      ['다락', 11],
+      ['지하', 11],
+    ]);
     // 칸막이 열(문틀)에 놓인 것은 거실
     const door = houseWarmth([at('rug', HOUSE_PARTITION_X)], 2);
     expect(door.rooms[0]!.points).toBe(11);

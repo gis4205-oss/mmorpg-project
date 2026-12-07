@@ -6,8 +6,10 @@ import {
   COLLECTIBLES,
   claimMilestones,
   discover,
+  discoverFurniture,
   emptyCollection,
   foundCount,
+  FURNITURE_CATALOG,
 } from '@mmo/shared';
 import type {
   ContributionSave,
@@ -30,6 +32,7 @@ export function sendCollection(room: RoomCore, sim: Sim, added?: string[]) {
     ...(added?.length ? { added } : {}),
     ...(c.sizes ? { sizes: { ...c.sizes } } : {}),
     ...(c.stars ? { stars: { ...c.stars } } : {}),
+    ...(c.furniture ? { furniture: { ...c.furniture } } : {}),
   } satisfies CollectionMessage);
 }
 
@@ -53,14 +56,50 @@ export function ownedItemIds(room: RoomCore, sim: Sim): string[] {
 }
 
 /**
+ * 가구 도감 (furnitureSets.ts): 처음 가진 가구를 기록 (보상 없음). 도감 아이템은 건드리지 않음 —
+ * 접속할 때 가진·놓은 가구를 채우는 데도 씀 (선물 받은 도감 아이템이 여기서 기록되지 않게)
+ */
+export function noteFurniture(
+  room: RoomCore,
+  sim: Sim,
+  itemIds: Iterable<string>,
+  quiet = false,
+): string[] {
+  const c = (sim.eco.collection ??= emptyCollection());
+  const book = (c.furniture ??= {});
+  const added = discoverFurniture(book, itemIds, Date.now());
+  if (!added.length) return added;
+  sim.ecoDirty = true;
+  if (!quiet)
+    for (const id of added)
+      notice(
+        room,
+        sim.client,
+        `가구 도감에 새로 기록: ${itemById(id)?.name ?? id} (${Object.keys(book).length}/${FURNITURE_CATALOG.length})`,
+        'harvest',
+      );
+  return added;
+}
+
+/** 놓아 둔 꾸미기 종류 (가구 도감 채우기 — 도감 아이템은 아님) */
+export function placedKinds(room: RoomCore, sim: Sim): string[] {
+  return sim.eco.decor.map((d) => d.kind);
+}
+
+/**
  * 처음 얻은 도감 아이템을 기록하고, 모은 수가 닿은 보상(골드)을 줌.
  * quiet: 접속할 때 이미 가진 것을 채울 때 (새로 기록 알림 없이)
  */
 export function noteFound(room: RoomCore, sim: Sim, itemIds: Iterable<string>, quiet = false) {
   const c = (sim.eco.collection ??= emptyCollection());
-  const added = discover(c, itemIds, Date.now());
+  const ids = [...itemIds];
+  const added = discover(c, ids, Date.now());
+  const furniture = noteFurniture(room, sim, ids, quiet);
   const rewards = claimMilestones(c);
-  if (added.length === 0 && rewards.length === 0) return;
+  if (added.length === 0 && rewards.length === 0) {
+    if (furniture.length && !quiet) sendCollection(room, sim, furniture);
+    return;
+  }
   const total = COLLECTIBLES.length;
   if (!quiet && added.length > 3)
     notice(
@@ -77,7 +116,7 @@ export function noteFound(room: RoomCore, sim: Sim, itemIds: Iterable<string>, q
         `도감에 새로 기록: ${itemById(id)?.name ?? id} (${foundCount(c)}/${total})`,
         'harvest',
       );
-  if (!quiet || rewards.length) sendCollection(room, sim, quiet ? [] : added);
+  if (!quiet || rewards.length) sendCollection(room, sim, quiet ? [] : [...added, ...furniture]);
   if (rewards.length === 0) {
     sim.ecoDirty = true;
     return;

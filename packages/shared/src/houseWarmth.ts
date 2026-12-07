@@ -5,11 +5,14 @@ import type { DecorKind } from './decor.ts';
 import { DEFAULT_HOUSE_STYLE } from './houseStyle.ts';
 import {
   ATTIC_LEVEL,
+  CELLAR_LEVEL,
+  HOUSE_ATTIC_END,
   HOUSE_MAIN_ROWS,
   HOUSE_PARTITION_X,
   HOUSE_RAISE_LEVEL,
 } from './houseLevel.ts';
 import { josa } from './josa.ts';
+import { WARMTH_SET_BONUS, completeSets, type FurnitureSet } from './furnitureSets.ts';
 
 /** 가구의 쓰임 (방마다 쓰임이 고를수록 따뜻함) */
 export type WarmthPart = 'rug' | 'light' | 'wall' | 'rest' | 'green' | 'life';
@@ -63,6 +66,15 @@ export const WARMTH_PART_OF: Partial<Record<DecorKind, WarmthPart>> = {
   big_tank: 'life',
   snowman_doll: 'life',
   telescope: 'life',
+  stump_stool: 'rest',
+  mushroom_lamp: 'light',
+  wave_painting: 'wall',
+  bread_oven: 'life',
+  cupboard: 'life',
+  star_chart: 'wall',
+  study_desk: 'life',
+  flower_stand: 'green',
+  knit_armchair: 'rest',
 };
 
 /** 쓰임마다 가구 하나의 점수 */
@@ -100,6 +112,8 @@ export interface WarmthRoom {
   points: number;
   /** 이 방에 아직 없는 쓰임 (물어볼 때 한마디) */
   missing: WarmthPart[];
+  /** 이 방에서 다 모은 세트 (furnitureSets.ts) */
+  sets: FurnitureSet[];
 }
 
 export interface HouseWarmth {
@@ -112,17 +126,29 @@ export interface HouseWarmth {
   toNext: number;
 }
 
-/** 집 단계의 방 이름 (작은 방이 생기면 둘, 다락까지 셋) */
+/** 집 단계의 방 이름 (작은 방이 생기면 둘, 다락까지 셋, 지하까지 넷) */
 export const warmthRoomNames = (houseLevel: number): string[] =>
-  houseLevel >= ATTIC_LEVEL
-    ? ['거실', '작은 방', '다락']
-    : houseLevel >= HOUSE_RAISE_LEVEL
-      ? ['거실', '작은 방']
-      : ['거실'];
+  houseLevel >= CELLAR_LEVEL
+    ? ['거실', '작은 방', '다락', '지하']
+    : houseLevel >= ATTIC_LEVEL
+      ? ['거실', '작은 방', '다락']
+      : houseLevel >= HOUSE_RAISE_LEVEL
+        ? ['거실', '작은 방']
+        : ['거실'];
 
-/** 가구가 있는 방 (warmthRoomNames 차례): 다락 구역(12줄~) → 2, 칸막이 오른쪽 → 1, 그 밖 → 0 */
+/** 가구가 있는 방 (warmthRoomNames 차례): 지하 구역(23줄~) → 3, 다락 구역(12줄~) → 2, 칸막이 오른쪽 → 1, 그 밖 → 0 */
 const roomOf = (rooms: number, d: { x: number; y?: number }): number =>
-  rooms > 2 && (d.y ?? 0) >= HOUSE_MAIN_ROWS ? 2 : rooms > 1 && d.x > HOUSE_PARTITION_X ? 1 : 0;
+  rooms > 3 && (d.y ?? 0) >= HOUSE_ATTIC_END
+    ? 3
+    : rooms > 2 && (d.y ?? 0) >= HOUSE_MAIN_ROWS
+      ? 2
+      : rooms > 1 && d.x > HOUSE_PARTITION_X
+        ? 1
+        : 0;
+
+/** 이 집 단계에서 가구가 있는 방 번호 (warmthRoomNames 차례 — 화면의 세트 효과도 같은 방 나누기) */
+export const warmthRoomOf = (houseLevel: number, d: { x: number; y?: number }): number =>
+  roomOf(warmthRoomNames(houseLevel).length, d);
 
 export function houseWarmth(
   decor: readonly { kind: string; x: number; y?: number; map?: string }[],
@@ -136,11 +162,13 @@ export function houseWarmth(
   const rooms = names.map((name, i) => {
     const counts = new Map<string, number>();
     const parts = new Set<WarmthPart>();
+    const kinds: string[] = [];
     let points = 0;
     for (const d of decor) {
       if (d.map !== undefined && d.map !== 'house') continue;
       const room = roomOf(names.length, d);
       if (room !== i) continue;
+      kinds.push(d.kind);
       const part = WARMTH_PART_OF[d.kind as DecorKind];
       if (!part) continue;
       const n = (counts.get(d.kind) ?? 0) + 1;
@@ -151,10 +179,13 @@ export function houseWarmth(
     }
     // 빈 방은 벽지 덤도 없음 (가구가 하나라도 있어야)
     if (parts.size) points += parts.size * WARMTH_VARIETY + styleBonus;
+    const sets = completeSets(kinds);
+    points += sets.length * WARMTH_SET_BONUS;
     return {
       name,
       points: Math.min(WARMTH_ROOM_MAX, points),
       missing: WARMTH_PARTS.filter((p) => !parts.has(p)),
+      sets,
     };
   });
   const total = rooms.reduce((s, r) => s + r.points, 0);
@@ -199,5 +230,6 @@ export function warmthDetail(w: HouseWarmth): string {
       : reachable
         ? ` (다음 등불까지 ${w.toNext}점)`
         : ' (다음 등불은 작은 방이 생기면)';
-  return `${rooms}${next}${tip}`;
+  const sets = w.rooms.flatMap((r) => r.sets.map((s) => s.name));
+  return `${rooms}${next}${tip}${sets.length ? ` · 세트: ${sets.join('·')}` : ''}`;
 }
