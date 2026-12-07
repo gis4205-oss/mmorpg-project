@@ -6,6 +6,7 @@ import type { MapId } from './constants.ts';
 import type { Weather } from './weather.ts';
 import { TILE_GID, groundAt, mapInfo, tileBlocked } from './world/collision.ts';
 import { spawnSpots } from './spawns.ts';
+import { EAVES_SEATS } from './teaStall.ts';
 
 export type ResidentPeriod = 'morning' | 'day' | 'evening' | 'night';
 
@@ -97,6 +98,23 @@ export function campfireSeat(
   return campfireEvening(hour, weather) ? CAMPFIRE_SEATS[residentId] : undefined;
 }
 
+/** 지금이 처마 모임 시간인지 (저녁이고 비·눈) */
+export function eavesEvening(hour: number, weather: Weather): boolean {
+  return residentPeriod(hour) === 'evening' && (weather === 'rain' || weather === 'snow');
+}
+
+/** 이 주민이 지금 모임(맑은 저녁 모닥불·비 오는 저녁 처마)에 앉아 있을 시간이면 그 자리 */
+export function gatheringSeat(
+  residentId: string,
+  hour: number,
+  weather: Weather,
+): (ResidentSpot & { face: Facing4 }) | undefined {
+  return (
+    campfireSeat(residentId, hour, weather) ??
+    (eavesEvening(hour, weather) ? EAVES_SEATS[residentId] : undefined)
+  );
+}
+
 /** 지금 가야 할 자리 (일과가 없는 주민은 undefined → 처음 자리 근처를 돌아다님).
  *  비·눈 오는 아침·낮·저녁엔 처마 밑, 단 마을 밖(등대 등)에 있을 시간이면 그대로 */
 export function residentAnchor(
@@ -106,8 +124,8 @@ export function residentAnchor(
 ): ResidentSpot | undefined {
   const s = RESIDENT_SCHEDULES[residentId];
   if (!s) return undefined;
-  const seat = campfireSeat(residentId, hour, weather);
-  if (seat) return { x: seat.x, y: seat.y, map: seat.map };
+  const seat = gatheringSeat(residentId, hour, weather);
+  if (seat) return { x: seat.x, y: seat.y, ...(seat.map ? { map: seat.map } : {}) };
   const period = residentPeriod(hour);
   const spot = s[period];
   if (period !== 'night' && !spot.map && (weather === 'rain' || weather === 'snow')) return s.wet;
@@ -144,8 +162,8 @@ export function residentActivity(
   const a = ACTIVITIES[residentId];
   const s = RESIDENT_SCHEDULES[residentId];
   if (!a || !s) return null;
-  // 모닥불 모임: 접이 의자에 앉아 불 쬐기
-  if (campfireSeat(residentId, hour, weather)) return 'sit';
+  // 모닥불·처마 모임: 접이 의자에 앉기 (찻집 보리도 의자에 앉아 차를 끓임)
+  if (gatheringSeat(residentId, hour, weather)) return 'sit';
   const period = residentPeriod(hour);
   const wet = period !== 'night' && !s[period].map && (weather === 'rain' || weather === 'snow');
   return (wet ? a.wet : a[period]) ?? null;
@@ -175,8 +193,8 @@ export function residentRestSpot(
 ): RestSpot | null {
   const anchor = residentAnchor(residentId, hour, weather);
   if (!anchor || (anchor.map ?? 'town') !== mapId) return null;
-  // 모닥불 자리: 그 칸에서 불 쪽을 봄 (등장 칸인 것은 테스트로 고정)
-  const seat = campfireSeat(residentId, hour, weather);
+  // 모임 자리: 그 칸에서 정한 쪽을 봄 (모닥불은 불 쪽, 처마는 앞·찻집 쪽)
+  const seat = gatheringSeat(residentId, hour, weather);
   if (seat) return { x: seat.x, y: seat.y, face: seat.face };
   const k = `${mapId}:${anchor.x},${anchor.y}`;
   const had = restCache.get(k);

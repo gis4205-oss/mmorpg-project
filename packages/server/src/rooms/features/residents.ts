@@ -35,6 +35,8 @@ import {
   type ResidentsMessage,
   type Weather,
   campfireEvening,
+  EAVES_SEATS,
+  eavesEvening,
   skyEvent,
   type ResidentTalkMessage,
   TALK_POINTS,
@@ -104,7 +106,16 @@ export function addResidentPoints(room: RoomCore, sim: Sim, residentId: string, 
 }
 
 /** 주민이 오늘 이야기할 거리 (residentTalk.ts) */
-export function talkContext(room: RoomCore, sim: Sim, kind: RequestKind, day: number): TalkContext {
+export function talkContext(
+  room: RoomCore,
+  sim: Sim,
+  kind: RequestKind,
+  day: number,
+  residentId = '',
+  /** 말을 거는 지금 주민이 서 있는 칸 (처마 이야기는 처마 자리에 앉았을 때만) */
+  at?: { x: number; y: number },
+): TalkContext {
+  const seat = EAVES_SEATS[residentId];
   const p = sim.eco.requests;
   const helpedToday = !!p && p.day === day && p.done.some((i) => p.list[i]?.kind === kind);
   return {
@@ -122,6 +133,13 @@ export function talkContext(room: RoomCore, sim: Sim, kind: RequestKind, day: nu
     campfire:
       room.mapId === 'beach' &&
       campfireEvening(room.worldClock.time().hour, room.state.weather as Weather),
+    // 비 오는 저녁 잡화점 처마 모임 (처마 자리에 와서 앉은 주민만 — 연못의 어부·아직 걸어가는 주민은 평소 말)
+    eaves:
+      room.mapId === 'town' &&
+      !!seat &&
+      !!at &&
+      Math.max(Math.abs(at.x - seat.x), Math.abs(at.y - seat.y)) <= 1 &&
+      eavesEvening(room.worldClock.time().hour, room.state.weather as Weather),
   };
 }
 
@@ -278,7 +296,7 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn,
       room.worldClock.time().season,
       room.state.weather as Weather,
       {
-        ...talkContext(room, sim, def.requestKind, day),
+        ...talkContext(room, sim, def.requestKind, day, def.id, spawn),
         birthday: isBirthday(def, gameDay) && bonds[def.id]?.bday !== gameDay,
         partyFor: birthdaysOn(gameDay).find((r) => r.id !== def.id)?.name,
       },

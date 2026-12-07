@@ -221,6 +221,7 @@ import {
 import { attachToolFx } from '../world/toolFx.ts';
 import type { LighthouseView } from '../world/lighthouseView.ts';
 import type { CampfireView } from '../world/campfire.ts';
+import type { TeaStallView } from '../world/teaStall.ts';
 import type { NearSounds } from '../world/nearSounds.ts';
 export type { MeStatus, WorldData, WorldStatus } from './worldTypes.ts';
 
@@ -300,6 +301,8 @@ export class WorldScene extends Phaser.Scene {
   lighthouse: LighthouseView | null = null;
   /** 바닷가 모닥불 (맵 점 'campfire') */
   campfire: CampfireView | null = null;
+  /** 마을 처마 찻집 (비 오는 저녁, shared teaStall.ts) */
+  teaStall: TeaStallView | null = null;
   /** 가까이 가면 커지는 소리 (모닥불·물가), 바깥 맵만 */
   nearSounds: NearSounds | null = null;
   /** 가까운 소리를 마지막으로 맞춘 시각 (ms) */
@@ -383,7 +386,7 @@ export class WorldScene extends Phaser.Scene {
   } | null = null;
   goldenSentAt = 0;
   spots: {
-    mode: TradeMode | 'board' | Station | 'mailbox' | 'guestbook' | 'dock' | 'airport';
+    mode: TradeMode | 'board' | Station | 'mailbox' | 'guestbook' | 'dock' | 'airport' | 'tea';
     tileX: number;
     tileY: number;
     hint: Phaser.GameObjects.Text;
@@ -1191,6 +1194,7 @@ export class WorldScene extends Phaser.Scene {
     if (this.lighthouse)
       lights.push(...this.lighthouse.lights(this.unlocks.includes('lighthouse')));
     if (this.campfire) lights.push(...this.campfire.lights(this.time.now));
+    if (this.teaStall) lights.push(...this.teaStall.lights());
     if (this.starlightView) lights.push(...this.starlightView.lights());
     if (this.caveView) lights.push(...this.caveView.lights());
     return lights;

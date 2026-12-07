@@ -11,6 +11,7 @@ import type { GatherTool } from './gathering.ts';
 import { mapLayer, MAP_DATA } from './world/maps.ts';
 import { mapInfo } from './world/collision.ts';
 import { tileBlocked } from './world/collision.ts';
+import { eavesKeepClear } from './teaStall.ts';
 
 export interface RareSpawnDef {
   /** 누구나 받는 기본 보상 (그 맵 채집물) */
@@ -261,8 +262,12 @@ export function pickSpot(
   taken: readonly { x: number; y: number }[],
   rand: () => number,
 ): { x: number; y: number } | null {
-  const free = spawnSpots(id).filter((s) =>
-    taken.every((t) => Math.max(Math.abs(t.x - s.x), Math.abs(t.y - s.y)) > 2),
+  // 마을의 처마 모임 자리·찻집 둘레(teaStall.ts)엔 새로 놓지 않음 — 낮에 놓인 땅 파기 자리·동물이
+  // 비 오는 저녁 주민 자리를 막지 않게 (서 있을 수 있는 칸 spawnSpots에는 그대로 둠)
+  const free = spawnSpots(id).filter(
+    (s) =>
+      !(id === 'town' && eavesKeepClear(s.x, s.y)) &&
+      taken.every((t) => Math.max(Math.abs(t.x - s.x), Math.abs(t.y - s.y)) > 2),
   );
   return free.length ? free[Math.floor(rand() * free.length)]! : null;
 }

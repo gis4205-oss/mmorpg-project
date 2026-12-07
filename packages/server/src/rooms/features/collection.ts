@@ -173,6 +173,7 @@ export function queueEconomySave(
           breakfastDay: sim.breakfastDay,
           fireDay: sim.fireDay,
           fireWarmth: sim.fireWarmth,
+          teaDay: sim.teaDay,
         }
       : undefined);
   sim.ecoDirty = false;

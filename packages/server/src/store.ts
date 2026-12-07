@@ -113,6 +113,8 @@ export interface CharacterRecord {
   /** 모닥불 온기를 받은 게임 날짜·그날 받은 양 (하루 한도) */
   fireDay?: number;
   fireWarmth?: number;
+  /** 처마 찻집에서 차를 마신 게임 날짜 */
+  teaDay?: number;
   water: number;
   /** 내 농장 섬 시드 (없으면 classic) */
   island?: string;
@@ -131,6 +133,8 @@ export interface PositionUpdate {
   /** 모닥불 온기를 받은 게임 날짜·그날 받은 양 (하루 한도) */
   fireDay?: number;
   fireWarmth?: number;
+  /** 처마 찻집에서 차를 마신 게임 날짜 */
+  teaDay?: number;
   water: number;
 }
 
@@ -244,6 +248,7 @@ export interface EconomySave {
     breakfastDay: number;
     fireDay: number;
     fireWarmth: number;
+    teaDay: number;
   };
 }
 
@@ -612,6 +617,7 @@ export class MemoryStore implements Store {
           energyDay: u.energyDay,
           ...(u.breakfastDay !== undefined ? { breakfastDay: u.breakfastDay } : {}),
           ...(u.fireDay !== undefined ? { fireDay: u.fireDay, fireWarmth: u.fireWarmth ?? 0 } : {}),
+          ...(u.teaDay !== undefined ? { teaDay: u.teaDay } : {}),
           water: u.water,
         });
       }

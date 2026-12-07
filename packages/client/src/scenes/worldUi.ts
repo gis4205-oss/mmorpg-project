@@ -36,6 +36,8 @@ import {
   BLOSSOM_FEST,
   SEASIDE_FEST,
   STARGAZE_MAP,
+  TEA_PRICE,
+  TEA_STALL,
 } from '@mmo/shared';
 import { idleFrame } from './PreloadScene.ts';
 import { InventoryUI } from '../ui/inventory.ts';
@@ -67,6 +69,7 @@ import { FishingFx } from '../world/fishingFx.ts';
 import { addShadow } from '../world/footFx.ts';
 import { LighthouseView } from '../world/lighthouseView.ts';
 import { CampfireView } from '../world/campfire.ts';
+import { TeaStallView } from '../world/teaStall.ts';
 import { NearSounds } from '../world/nearSounds.ts';
 import { INDOOR_MAPS } from '../world/ambience.ts';
 
@@ -475,6 +478,18 @@ export function createUi(scene: WorldScene) {
     const c = tileCenter(fire);
     // 안내는 둘레에 앉은 주민·사람 이름표보다 위에
     scene.spots.push({ mode: 'campfire', ...fire, hint: scene.hint(c.x, c.y - 66, '굽기') });
+  }
+  // 처마 찻집 (마을): 비·눈 오는 저녁에만 상자·주전자가 놓이고 E로 차 한 잔 (shared teaStall.ts)
+  scene.teaStall?.destroy();
+  scene.teaStall = null;
+  if (scene.mapId === 'town') {
+    scene.teaStall = new TeaStallView(scene);
+    const c = tileCenter(TEA_STALL);
+    scene.spots.push({
+      mode: 'tea',
+      ...TEA_STALL,
+      hint: scene.hint(c.x, c.y - 50, `차 한 잔 ${TEA_PRICE}G`),
+    });
   }
   // 가까운 소리: 바깥 맵만 (집·동굴 안은 바다·모닥불이 없음)
   scene.nearSounds = INDOOR_MAPS.includes(scene.mapId) ? null : new NearSounds(scene.mapData);

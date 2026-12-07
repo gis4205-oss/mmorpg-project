@@ -214,6 +214,7 @@ export class PrismaStore implements Store {
             breakfastDay: u.breakfastDay,
             fireDay: u.fireDay,
             fireWarmth: u.fireWarmth,
+            teaDay: u.teaDay,
             water: u.water,
           },
         }),

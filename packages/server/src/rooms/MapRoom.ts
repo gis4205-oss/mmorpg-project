@@ -282,6 +282,7 @@ import {
 } from './features/spawns.ts';
 import { handleContribute } from './features/townProjects.ts';
 import { handleSitFire, warmSitters } from './features/campfireSit.ts';
+import { handleDrinkTea } from './features/teaStall.ts';
 import {
   closeTrade,
   handleGift,
@@ -729,6 +730,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       });
       this.onLive(MESSAGE.eat, (client, msg: unknown) => handleEat(this, client, msg));
       this.onLive(MESSAGE.sitFire, (client) => handleSitFire(this, client));
+      this.onLive(MESSAGE.drinkTea, (client, msg: unknown) => handleDrinkTea(this, client, msg));
       this.onLive(MESSAGE.upgrade, (client, msg: unknown) => handleUpgrade(this, client, msg));
       this.onLive(MESSAGE.expand, (client, msg: unknown) => handleExpand(this, client, msg));
       this.onLive(MESSAGE.chestOpen, (client, msg: unknown) => handleChestOpen(this, client, msg));
@@ -952,6 +954,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         breakfastDay: fresh.breakfastDay ?? -1,
         fireDay: fresh.fireDay ?? -1,
         fireWarmth: fresh.fireWarmth ?? 0,
+        teaDay: fresh.teaDay ?? -1,
         client,
         eco,
         ecoDirty: false,
@@ -1976,6 +1979,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           breakfastDay: sim.breakfastDay,
           fireDay: sim.fireDay,
           fireWarmth: sim.fireWarmth,
+          teaDay: sim.teaDay,
           water: p.water,
         });
       }

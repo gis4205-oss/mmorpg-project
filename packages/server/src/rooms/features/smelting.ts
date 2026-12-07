@@ -101,6 +101,7 @@ export const vitalsOf = (sim: Sim, player: { energy: number }) => ({
   breakfastDay: sim.breakfastDay,
   fireDay: sim.fireDay,
   fireWarmth: sim.fireWarmth,
+  teaDay: sim.teaDay,
 });
 
 /** 음식 먹기: 기력 회복 (요리 Lv5부터 +10%) */
