@@ -331,6 +331,13 @@ export function updateSpots(scene: WorldScene) {
     lightLevel(t.hour, t.minute),
     scene.unlocks.includes('lighthouse'),
   );
+  // 날씨는 룸이 없을 때(끊김·입장 지연)도 HUD와 같은 마지막 값 (registry 'world')
+  scene.campfire?.update(
+    scene.time.now,
+    lightLevel(t.hour, t.minute),
+    (scene.room?.state as { weather?: Weather } | undefined)?.weather ??
+      (scene.registry.get('world') as { weather?: Weather } | undefined)?.weather,
+  );
   const level = (scene.room?.state as { farmLevel?: number } | undefined)?.farmLevel ?? 0;
   scene.expansion.forEach((imgs, i) => {
     const on = level >= FARM_EXPANSIONS[i]!.level;

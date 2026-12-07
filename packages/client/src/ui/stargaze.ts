@@ -5,6 +5,7 @@ import {
   type Constellation,
   type StargazeMessage,
 } from '@mmo/shared';
+import { ditherStep } from '../world/noise.ts';
 import { registerPanel } from './panelStack.ts';
 import { keyHint } from './touch.ts';
 import './stargaze.css';
@@ -25,6 +26,22 @@ function seeded(id: string) {
   };
 }
 
+/** 밤하늘 띠 네 단계 (위 → 아래). 본 별자리는 아래가 푸르게 밝고, 못 본 것은 어둡게 */
+export const SKY_SEEN = ['#0b1230', '#111a3c', '#192448', '#22305a'] as const;
+export const SKY_DIM = ['#0b1230', '#0e152f', '#12182f', '#161c30'] as const;
+
+/** (x, y) 픽셀의 하늘 띠 번호 0~3: 위에서 아래로 이어지는 값을 점찍기로 단계 나눔 */
+export function skyBand(x: number, y: number, h: number): number {
+  const level = (y / Math.max(1, h - 1)) * (SKY_SEEN.length - 1);
+  return Math.min(SKY_SEEN.length - 1, ditherStep(level, x, y));
+}
+
+const hexRgb = (hex: string): [number, number, number] => [
+  parseInt(hex.slice(1, 3), 16),
+  parseInt(hex.slice(3, 5), 16),
+  parseInt(hex.slice(5, 7), 16),
+];
+
 /** 별자리 칸 → 그림 픽셀 */
 const toPx = ([x, y]: readonly [number, number]) => [
   Math.round(12 + (x / 100) * (W - 24)),
@@ -40,11 +57,19 @@ export function drawSky(canvas: HTMLCanvasElement, con: Constellation | undefine
   canvas.height = H;
   const g = canvas.getContext('2d');
   if (!g) return;
-  const sky = g.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, '#0b1230');
-  sky.addColorStop(1, con ? '#22305a' : '#161c30');
-  g.fillStyle = sky;
-  g.fillRect(0, 0, W, H);
+  // 하늘: 위가 가장 어둡고 아래로 밝아지는 네 단계 띠, 띠 사이는 4×4 점찍기 (부드러운 캔버스 그러데이션 대신 도트)
+  const bands = (con ? SKY_SEEN : SKY_DIM).map(hexRgb);
+  const img = g.createImageData(W, H);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const [r, gg, b] = bands[skyBand(x, y, H)]!;
+      const i = (y * W + x) * 4;
+      img.data[i] = r;
+      img.data[i + 1] = gg;
+      img.data[i + 2] = b;
+      img.data[i + 3] = 255;
+    }
+  g.putImageData(img, 0, 0);
   const rnd = seeded(seed);
   for (let i = 0; i < 46; i++) {
     g.fillStyle = rnd() < 0.3 ? '#c8d4f0' : '#6a7aa8';

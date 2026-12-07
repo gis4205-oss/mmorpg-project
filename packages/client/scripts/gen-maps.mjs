@@ -295,6 +295,16 @@ class MapBuilder {
     return true;
   }
 
+  /** 모닥불 (막힘 한 칸 + 점 'campfire'): 돌 둘레·장작·불꽃은 화면이 그림 (client world/campfire.ts) */
+  campfire(x, y) {
+    if (!this.freeForProp(x, y) || this.gatherIn(x - 1, y - 2, 3, 3))
+      return this.skip('campfire', x, y);
+    this.before ??= this.reachable();
+    this.d(x, y, T.HIDDEN_BLOCK);
+    this.point('campfire', x, y);
+    return true;
+  }
+
   /** 꾸밈 나무 (막힘): 줄기와 바로 위 잎 칸이 둘 다 비어 있을 때만 */
   extraTree(x, y) {
     if (!this.freeForProp(x, y) || !this.freeForProp(x, y - 1))
@@ -794,6 +804,8 @@ function beach() {
   m.prop(T.LOG_PILE, 14, 3, 2, 1);
   m.prop(T.STUMP, 46, 3);
   m.prop(T.BARREL, 31, 6);
+  // 모래밭 모닥불 (밤에 불이 붙음)
+  m.campfire(33, 8);
   return m;
 }
 
