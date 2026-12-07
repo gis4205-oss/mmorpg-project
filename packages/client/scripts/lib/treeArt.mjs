@@ -1,7 +1,7 @@
 // 큰 나무 (trees.png): 맵의 나무 밑동(TREE_TRUNK) 칸마다 세우는 3칸 폭 그림.
 // 한 칸 48×64 — 맨 아래 16줄이 밑동 칸, 잎 덩어리는 위로 3칸까지. 열 = 모양 4가지, 줄 = 봄·여름·가을·눈
 // (client src/world/treeView.ts의 TREE_LOOKS와 같은 순서), 마지막 줄 0칸 = 나무 그늘 (땅에 깔림, 오른쪽 아래로 치우침)
-import { Pixels } from './pixels.mjs';
+import { Pixels, bayer } from './pixels.mjs';
 import { C, TREE } from './palette.mjs';
 
 export const TREE_W = 48;
@@ -30,6 +30,13 @@ const vnoise = (x, y, cell, s) => {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 };
 
+/** 실수 단계 → 정수 단계: 소수 부분이 4×4 문턱보다 크면 한 단계 위 (lo~hi로 자름) */
+export function ditherLevel(sf, x, y, lo, hi) {
+  const base = Math.floor(sf);
+  const s = base + (sf - base > bayer(x, y) ? 1 : 0);
+  return Math.max(lo, Math.min(hi, s));
+}
+
 /** 모양 하나: 잎 덩어리 원들 (중심 x, y, 반지름) — 모양마다 조금씩 다름 */
 function blobs(variant) {
   const base = [
@@ -55,12 +62,18 @@ function blobs(variant) {
 function drawTree(p, ox, oy, variant, look) {
   const leaf = look === 'autumn' ? TREE.autumn : TREE.leaf;
   const one = new Pixels(TREE_W, TREE_H);
-  // 줄기: 아래로 갈수록 넓어지고 뿌리가 벌어짐. 왼쪽이 밝음
+  // 줄기: 아래로 갈수록 넓어지고 뿌리가 벌어짐. 왼쪽이 밝음 — 단계 사이는 4×4 점찍기로 섞음 (ART_STYLE 1장)
   for (let y = 34; y < 62; y++) {
     const half = y > 56 ? 3 + Math.floor((y - 56) * 0.8) : 3;
     for (let x = 24 - half; x < 24 + half; x++) {
-      const lx = x - (24 - half);
-      let s = lx === 0 ? 3 : lx >= half * 2 - 2 ? 0 : lx === 1 ? 2 : 1;
+      // 0 = 왼쪽 끝(빛) ~ 1 = 오른쪽 끝(그늘)
+      const u = (x - (24 - half) + 0.5) / (half * 2);
+      let sf = 3.3 - u * 3.6;
+      // 잎 바로 아래는 그늘 (위 4줄에서 점점 밝아짐)
+      if (y < 39) sf -= (39 - y) * 0.35;
+      // 땅에 닿는 뿌리 끝도 조금 어둡게
+      if (y > 59) sf -= 0.5;
+      let s = ditherLevel(sf, x, y, 0, 3);
       if ((y * 5 + x * 3 + variant) % 9 === 0 && s > 0) s--; // 나무껍질 결
       one.set(x, y, TREE.trunk[s]);
     }
@@ -85,13 +98,14 @@ function drawTree(p, ox, oy, variant, look) {
       const nx = (x + 0.5 - best[0]) / best[2];
       const ny = (y + 0.5 - best[1]) / best[2];
       const lam = -(nx * 0.62 + ny * 0.78);
-      let s = 3 + Math.round(lam * 1.8 + (vnoise(x + variant * 9, y, 3, 32) - 0.5) * 1.3);
+      let sf = 3 + lam * 1.8 + (vnoise(x + variant * 9, y, 3, 32) - 0.5) * 1.3;
       // 덩어리 아래 가장자리는 한 단계 어둡게 (겹친 잎 그늘)
-      if (bv < 1.4 && ny > 0.2) s--;
-      if (bv < 3 && ny > 0.5) s--;
-      // 잎 덩어리 전체의 아래쪽 1/3은 그늘
-      if (y > 36) s--;
-      one.set(x, y, leaf[Math.max(1, Math.min(5, s))]);
+      if (bv < 1.4 && ny > 0.2) sf--;
+      if (bv < 3 && ny > 0.5) sf--;
+      // 잎 덩어리 전체가 아래로 갈수록 그늘 (30줄부터 점점, 40줄 아래는 한 단계 넘게)
+      if (y > 30) sf -= Math.min(1.4, (y - 30) * 0.12);
+      // 단계 사이는 반올림 대신 점찍기 — 둥근 음영이 계단 없이 이어짐
+      one.set(x, y, leaf[ditherLevel(sf, x, y, 1, 5)]);
       leafMask[y * TREE_W + x] = 1;
       // 덩어리마다 윗가장자리 (눈이 쌓이는 곳)
       if (ny < -0.4 && bv < 2.6 + (vnoise(x, y, 4, 39) > 0.5 ? 0.9 : 0))

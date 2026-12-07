@@ -218,6 +218,7 @@ import {
 } from '../world/weatherWear.ts';
 import { attachToolFx } from '../world/toolFx.ts';
 import type { LighthouseView } from '../world/lighthouseView.ts';
+import type { CampfireView } from '../world/campfire.ts';
 export type { MeStatus, WorldData, WorldStatus } from './worldTypes.ts';
 
 /** 휴대폰 세로에서 캐릭터를 화면 가운데보다 이만큼(화면 px) 위에 둠 (아래 조작 버튼 높이의 절반쯤) */
@@ -290,6 +291,8 @@ export class WorldScene extends Phaser.Scene {
   /** 농장 확장 땅 (흙 그림), 등대 불빛 */
   expansion: Phaser.GameObjects.Image[][] = [];
   lighthouse: LighthouseView | null = null;
+  /** 바닷가 모닥불 (맵 점 'campfire') */
+  campfire: CampfireView | null = null;
   /** 등대언덕 별 보기 안내 (겨울 맑은 밤) */
   stargazeView: StargazeView | null = null;
   stargazeUi!: StargazeUI;
@@ -1167,6 +1170,7 @@ export class WorldScene extends Phaser.Scene {
         });
     if (this.lighthouse)
       lights.push(...this.lighthouse.lights(this.unlocks.includes('lighthouse')));
+    if (this.campfire) lights.push(...this.campfire.lights(this.time.now));
     if (this.starlightView) lights.push(...this.starlightView.lights());
     if (this.caveView) lights.push(...this.caveView.lights());
     return lights;
