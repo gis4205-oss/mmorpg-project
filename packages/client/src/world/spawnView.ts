@@ -1,4 +1,5 @@
 // 함께 채집물 그리기 (shared/src/spawns.ts): 반짝이는 자리(빛무리)·땅 파기 자리(들썩이는 흙) + 큰 나무·바위·수정과 체력 막대
+import { nearLabel } from './labelFade.ts';
 import type Phaser from 'phaser';
 import { PIXEL_FONT } from '../ui/theme.ts';
 import {
@@ -159,7 +160,8 @@ export class SpawnView {
         const spr = it.img as Phaser.GameObjects.Sprite;
         const foot = it.state.y * TILE_SIZE + TILE_SIZE;
         const ny = foot - residentNameDy(spr);
-        if (it.label && it.label.y !== ny) it.label.setY(ny);
+        if (it.label && it.label.y !== ny)
+          it.label.setY(ny).setData('footDy', residentNameDy(spr) - TILE_SIZE / 2);
         const by = foot - residentBubbleDy(spr);
         if (it.bubble && it.bubble.y !== by) it.bubble.setY(by);
       }
@@ -217,7 +219,8 @@ export class SpawnView {
   textBoxes(): Box[] {
     const out: Box[] = [];
     for (const it of this.shown.values())
-      for (const t of [it.label, it.bubble]) if (t?.visible && t.active) out.push(boxOf(t));
+      for (const t of [it.label, it.bubble])
+        if (t?.visible && t.active && t.alpha > 0) out.push(boxOf(t));
     return out;
   }
 
@@ -296,6 +299,8 @@ export class SpawnView {
         })
         .setOrigin(0.5, 1)
         .setDepth(100000);
+      // 이름판: 가까이 있을 때만 또렷하게 (world/labelFade.ts)
+      nearLabel(this.scene, label, RESIDENT_NAME_DY - TILE_SIZE / 2);
       // 발밑 그림자: 그림 아래 끝(발밑)은 발 위치 + 2.5px. 깊이는 주민(그림 아래 끝) 바로 아래
       const shadow = addShadow(this.scene, cx, cy + TILE_SIZE / 2 - FOOT_BELOW).setDepth(
         cy + TILE_SIZE / 2 + SHADOW_DEPTH,
@@ -404,7 +409,9 @@ export class SpawnView {
         it.shadow
           ?.setPosition(Math.round(spr.x), Math.round(spr.y - FOOT_BELOW) + SHADOW_DY)
           .setDepth(spr.y + SHADOW_DEPTH);
-        it.label?.setPosition(spr.x, spr.y - residentNameDy(spr));
+        it.label
+          ?.setPosition(spr.x, spr.y - residentNameDy(spr))
+          .setData('footDy', residentNameDy(spr) - TILE_SIZE / 2);
         it.bubble?.setPosition(spr.x, spr.y - residentBubbleDy(spr));
       },
       onComplete: () => {
@@ -567,6 +574,11 @@ export class SpawnView {
    * (tx, ty)에 서 있을 때 손이 닿는 함께 채집물: 희귀(아직 안 주운 것) → 큰 것 순.
    * 큰 것은 그림이 커서 옆 칸에서도 칠 수 있음
    */
+  /** 이 자리(주민)의 이름표 — 말 걸기 안내가 뜨면 이름판을 숨기려고 */
+  labelOf(id: string): Phaser.GameObjects.Text | null {
+    return this.shown.get(id)?.label ?? null;
+  }
+
   target(
     tx: number,
     ty: number,

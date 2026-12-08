@@ -304,6 +304,8 @@ export function updateSpots(scene: WorldScene) {
         ? scene.spawnView.target(me.x, me.y)
         : null;
   scene.spawnHint.setVisible(!!sp);
+  // 말 걸기 안내("E 빵집 보리")가 이름을 대신 보여 주면 주민 이름판은 숨김 (labelFade)
+  scene.hintLabel = sp?.kind === 'resident' ? scene.spawnView.labelOf(sp.id) : null;
   if (sp) {
     const key = sp.kind === 'resident' ? talk : scene.touch ? '사용' : promptLabel('use');
     const text = `${key} ${sp.name}`;
