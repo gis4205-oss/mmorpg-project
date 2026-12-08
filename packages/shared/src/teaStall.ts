@@ -1,7 +1,8 @@
 // 처마 찻집 (docs/GAME_DATA.md 19장): 비·눈 오는 저녁(residentSchedule.ts eavesEvening) 잡화점 처마 밑에
 // 빵집 보리가 차를 끓임 — 계절 차 한 잔 TEA_PRICE골드에 기력 +TEA_ENERGY, 게임 하루 한 번 (작은 골드 쓰임새).
 // 처마 밑 빈 의자(EAVES_BENCH)에 함께 앉으면 모닥불처럼 쉬며 기력이 조금씩 참 (campfireSit.ts 하루 한도를 함께 씀)
-import type { Season } from './gameClock.ts';
+import type { Collection } from './collection.ts';
+import { SEASONS, type Season } from './gameClock.ts';
 import { INTERACT_RANGE } from './items.ts';
 import type { Facing4, ResidentSpot } from './residentSchedule.ts';
 
@@ -28,6 +29,26 @@ export const SEASON_TEAS: Readonly<Record<Season, { name: string; taste: string 
   autumn: { name: '대추차', taste: '달큰하고 뭉근해요. 속이 든든해요' },
   winter: { name: '유자차', taste: '새콤달콤 김이 올라요. 몸이 녹아요' },
 };
+
+/**
+ * 찻집 단골 수첩 (docs/GAME_DATA.md 19장): 계절 차를 처음 마신 계절마다 도장 (도감 JSON Collection.teas — DB 바꿈 없음).
+ * 봄·여름·가을·겨울 네 도장을 다 모으면 보리가 작은 찻상(TEA_STAMP_REWARD) 하나를 줌 (한 번, 팔 수 없음)
+ */
+export const TEA_STAMP_REWARD = 'tea_table';
+
+/** 이 계절 도장을 처음 찍으면 true (c를 바꿈, 계절 차례로 둠) */
+export function recordTeaStamp(c: Collection, season: Season): boolean {
+  if (!SEASONS.includes(season) || c.teas?.includes(season)) return false;
+  const had = new Set<Season>([...(c.teas ?? []), season]);
+  c.teas = SEASONS.filter((s) => had.has(s));
+  return true;
+}
+
+/** 찍은 도장 수 */
+export const teaStampCount = (c: Pick<Collection, 'teas'>) => c.teas?.length ?? 0;
+
+/** 네 도장을 다 모았고 아직 찻상을 안 받았는지 */
+export const teaStampDue = (c: Collection) => !c.teaRewarded && teaStampCount(c) >= SEASONS.length;
 
 /**
  * 처마 밑 빈 의자 (마을 11줄, 주민 자리 16·20·22와 찻집 21 사이 — 18은 잡화점 주인 자리) — 플레이어가 앉는 곳,

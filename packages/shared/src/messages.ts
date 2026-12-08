@@ -1,6 +1,6 @@
 import type { MapId } from './constants.ts';
 import type { Slot } from './items.ts';
-import type { GameTime } from './gameClock.ts';
+import type { GameTime, Season } from './gameClock.ts';
 import type { ChatChannel, EmoteId, TradeOffer } from './social.ts';
 import type { SkillXp } from './skills.ts';
 import type { ToolPose } from './toolPose.ts';
@@ -645,6 +645,10 @@ export interface CollectionMessage {
   furniture?: Record<string, number>;
   /** 별자리 id → 처음 본 시각 (ms) */
   stars?: Record<string, number>;
+  /** 찻집 단골 수첩: 도장 찍은 계절 (teaStall.ts) */
+  teas?: Season[];
+  /** 네 도장으로 작은 찻상을 받았는지 */
+  teaRewarded?: boolean;
 }
 
 /** 별 보기 결과 (S→C, MESSAGE.stargaze — C→S는 내용 없음): 오늘 밤의 별자리, 처음 봤는지 */
@@ -933,6 +937,8 @@ export interface EatMessage {
 /** 처마 찻집에서 차 한 잔 (req: 같은 요청을 두 번 처리하지 않게) */
 export interface DrinkTeaMessage {
   req: string;
+  /** 단골 수첩 찻상 받기 (차는 사지 않음 — 이미 받았으면 아무것도 바뀌지 않음) */
+  claim?: boolean;
 }
 
 export interface UpgradeMessage {

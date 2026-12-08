@@ -7,11 +7,19 @@ import {
   SEASON_TEAS,
   TEA_ENERGY,
   TEA_PRICE,
+  TEA_STAMP_REWARD,
   TILE_SIZE,
+  addItem,
   eavesEvening,
   fireWarmth,
   canSitFrom,
+  emptyCollection,
   freeEavesBench,
+  itemById,
+  josa,
+  recordTeaStamp,
+  teaStampCount,
+  teaStampDue,
   nearTeaStall,
   onEavesBench,
   teaProblem,
@@ -19,7 +27,7 @@ import {
   type DrinkTeaMessage,
 } from '@mmo/shared';
 import { isLive, isReq, type Sim } from '../roomTypes.ts';
-import { queueEconomySave } from './collection.ts';
+import { queueEconomySave, sendCollection } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { sendUpdate } from './safety.ts';
 import { vitalsOf } from './smelting.ts';
@@ -44,9 +52,28 @@ export function handleDrinkTea(room: RoomCore, client: Client, msg: unknown) {
   if (!sim || !player || !isReq(m.req)) return;
   if (room.seen(sim, m.req)) return;
   const t = room.worldClock.time();
+  const open = eavesOpen(room);
+  const near = nearTeaStall(tileOf(player));
+  // 밀린 찻상 (네 도장을 다 모았는데 그때 가방이 찼으면): 찻집이 열려 있고 가까우면 차를 사지 않고 찻상만 — 무료
+  if (sim.eco.collection && teaStampDue(sim.eco.collection) && open && near) {
+    const slots = grantTeaTable(sim);
+    if (!slots) return notice(room, client, TEA_TABLE_BAG_FULL, 'error');
+    void queueEconomySave(room, sim, []);
+    sendUpdate(room, sim, { slots });
+    sendCollection(room, sim);
+    return noticeTeaTable(room, client);
+  }
+  // 찻상 받기를 골랐는데 받을 것이 없으면 (이미 받았거나 찻집이 닫힘·멀어짐): 차를 사지 않고 끝
+  if (m.claim === true) {
+    if (sim.eco.collection?.teaRewarded)
+      return notice(room, client, '작은 찻상은 벌써 받았어요.', 'info');
+    if (!open) return notice(room, client, EAVES_CLOSED, 'error');
+    if (!near) return notice(room, client, '찻집 가까이에서 받을 수 있어요.', 'error');
+    return notice(room, client, '아직 받을 찻상이 없어요. 네 계절 차를 다 마셔요.', 'error');
+  }
   const problem = teaProblem({
-    open: eavesOpen(room),
-    near: nearTeaStall(tileOf(player)),
+    open,
+    near,
     drankToday: sim.teaDay === t.absoluteDay,
     gold: sim.eco.gold,
     energy: player.energy,
@@ -57,18 +84,53 @@ export function handleDrinkTea(room: RoomCore, client: Client, msg: unknown) {
   sim.teaDay = t.absoluteDay;
   const before = player.energy;
   player.energy = Math.min(player.energyMax, player.energy + TEA_ENERGY);
+  // 단골 수첩: 이 계절 첫 잔이면 도장, 네 번째 도장이면 찻상까지 — 골드·기력·도장·가방을 한 경제 저장에
+  const c = (sim.eco.collection ??= emptyCollection());
+  const stamped = recordTeaStamp(c, t.season);
+  if (stamped) sim.ecoDirty = true;
+  const slots = teaStampDue(c) ? grantTeaTable(sim) : null;
   void queueEconomySave(
     room,
     sim,
     [{ reason: 'buy', delta: -TEA_PRICE, balance: sim.eco.gold, detail: 'tea (처마 찻집)' }],
     { vitals: vitalsOf(sim, player) },
   );
-  sendUpdate(room, sim, { gold: true });
+  sendUpdate(room, sim, slots ? { gold: true, slots } : { gold: true });
   const tea = SEASON_TEAS[t.season];
   notice(
     room,
     client,
     `보리가 끓인 ${tea.name} 한 잔. ${tea.taste}. 기력 +${player.energy - before} (-${TEA_PRICE}G)`,
+    'harvest',
+  );
+  if (stamped || slots) sendCollection(room, sim);
+  if (stamped)
+    notice(room, client, `단골 수첩에 ${tea.name} 도장 꾹! (${teaStampCount(c)}/4)`, 'info');
+  if (slots) noticeTeaTable(room, client);
+  else if (teaStampDue(c)) notice(room, client, TEA_TABLE_BAG_FULL, 'error');
+}
+
+const TEA_TABLE_BAG_FULL =
+  '단골 수첩 도장을 다 모았어요! 가방에 한 칸을 비우고 찻집에서 찻상을 받아요.';
+
+/** 네 계절 도장을 다 모았으면 가방에 작은 찻상 하나 + "받았음" (저장은 부르는 쪽 경제 저장에, 한 번만). 바뀐 칸, 가방이 차면 null */
+function grantTeaTable(sim: Sim): number[] | null {
+  const c = sim.eco.collection;
+  if (!c || !teaStampDue(c)) return null;
+  const r = addItem(sim.eco.inventory, TEA_STAMP_REWARD, 1);
+  if (!r.ok) return null;
+  sim.eco.inventory = r.inventory;
+  c.teaRewarded = true;
+  sim.ecoDirty = true;
+  return r.changed;
+}
+
+function noticeTeaTable(room: RoomCore, client: Client) {
+  const name = itemById(TEA_STAMP_REWARD)!.name;
+  notice(
+    room,
+    client,
+    `보리: "사계절 차를 다 마셨네요, 단골손님!" ${name}${josa(name, '을')} 받았어요.`,
     'harvest',
   );
 }

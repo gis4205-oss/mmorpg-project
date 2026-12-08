@@ -95,6 +95,7 @@ const FRAME: Partial<Record<DecorKind, number>> = {
   sunflower_pot: 40,
   birdhouse: 41,
   telescope: 42,
+  tea_table: 43,
 };
 
 export class DecorView {

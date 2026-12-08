@@ -170,7 +170,11 @@ export function createUi(scene: WorldScene) {
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.residentChat.destroy());
   // 처마 찻집 창: 계절 차 한 잔 · 빈 의자에 앉기 (판정은 서버 — features/teaStall.ts)
   scene.teaPanel = new TeaPanel(
-    () => scene.room?.send(MESSAGE.drinkTea, { req: req() } satisfies DrinkTeaMessage),
+    (claim) =>
+      scene.room?.send(MESSAGE.drinkTea, {
+        req: req(),
+        ...(claim ? { claim: true } : {}),
+      } satisfies DrinkTeaMessage),
     () => scene.room?.send(MESSAGE.sitEaves, {}),
   );
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.teaPanel.destroy());

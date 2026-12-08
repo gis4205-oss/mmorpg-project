@@ -27,6 +27,13 @@ import {
   teaProblem,
   tileBlocked,
   walkableTiles,
+  TEA_STAMP_REWARD,
+  cleanCollection,
+  emptyCollection,
+  itemById,
+  recordTeaStamp,
+  teaStampCount,
+  teaStampDue,
 } from '../src/index.ts';
 
 describe('비 오는 저녁 처마 모임', () => {
@@ -155,5 +162,38 @@ describe('처마 밑 빈 의자·계절 차', () => {
     const names = SEASONS.map((s) => SEASON_TEAS[s].name);
     expect(new Set(names).size).toBe(SEASONS.length);
     for (const s of SEASONS) expect(SEASON_TEAS[s].taste.length).toBeGreaterThan(5);
+  });
+});
+
+describe('찻집 단골 수첩', () => {
+  it('계절 첫 잔마다 도장 (계절 차례), 네 도장이면 찻상 한 번', () => {
+    const c = emptyCollection();
+    expect(recordTeaStamp(c, 'winter')).toBe(true);
+    expect(recordTeaStamp(c, 'winter')).toBe(false);
+    expect(recordTeaStamp(c, 'spring')).toBe(true);
+    expect(c.teas).toEqual(['spring', 'winter']);
+    expect(teaStampDue(c)).toBe(false);
+    recordTeaStamp(c, 'autumn');
+    recordTeaStamp(c, 'summer');
+    expect(teaStampCount(c)).toBe(4);
+    expect(teaStampDue(c)).toBe(true);
+    c.teaRewarded = true;
+    expect(teaStampDue(c)).toBe(false);
+    expect(itemById(TEA_STAMP_REWARD)?.kind).toBe('decor');
+    expect(itemById(TEA_STAMP_REWARD)?.sellPrice).toBe(0);
+  });
+
+  it('저장된 수첩 다듬기: 모르는 계절·겹친 계절은 버림', () => {
+    const c = cleanCollection({
+      found: {},
+      rewarded: 0,
+      filled: true,
+      teas: ['autumn', 'monsoon', 'spring', 'autumn', 3],
+      teaRewarded: 'yes',
+    });
+    expect(c.teas).toEqual(['spring', 'autumn']);
+    expect(c.teaRewarded).toBeUndefined();
+    expect(cleanCollection({ teas: [], teaRewarded: true })).toMatchObject({ teaRewarded: true });
+    expect(cleanCollection({ teas: [] }).teas).toBeUndefined();
   });
 });
