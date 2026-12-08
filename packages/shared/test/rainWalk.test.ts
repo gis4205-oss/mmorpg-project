@@ -8,6 +8,9 @@ import {
   RESIDENT_SCHEDULES,
   RESIDENT_TOPICS,
   TILE,
+  cleanResidentBonds,
+  nextRainWalkStop,
+  walkTogetherProblem,
   mapLayer,
   rainWalkStop,
   rainWalkTime,
@@ -95,5 +98,29 @@ describe('비 오는 날 우산 산책', () => {
         t.festival,
       );
     }
+  });
+
+  it('함께 걷기: 산책 시간·하루 한 번·다음 자리가 있을 때만, 걷자는 말·고맙다는 말은 산책하는 주민만', () => {
+    expect(walkTogetherProblem('solip', 12, 'rain', undefined, 5)).toBeNull();
+    expect(walkTogetherProblem('solip', 12, 'rain', 4, 5)).toBeNull();
+    expect(walkTogetherProblem('solip', 12, 'rain', 5, 5)).toContain('벌써');
+    expect(walkTogetherProblem('solip', 16, 'rain', undefined, 5)).toContain('마지막');
+    expect(walkTogetherProblem('solip', 12, 'snow', undefined, 5)).not.toBeNull();
+    expect(walkTogetherProblem('bori', 12, 'rain', undefined, 5)).not.toBeNull();
+    expect(nextRainWalkStop('solip', 12, 'rain')).toEqual(rainWalkStop('solip', 13, 'rain'));
+    for (const def of RESIDENTS) {
+      const t = RESIDENT_TOPICS[def.id]!;
+      const walks = def.id in RAIN_WALKERS;
+      expect(!!t.walkAsk).toBe(walks);
+      expect(!!t.walkThanks).toBe(walks);
+    }
+    // 저장한 날짜는 다시 읽어도 그대로, 이상한 값은 버림
+    expect(
+      cleanResidentBonds({ solip: { points: 10, talkDay: 1, gifted: 0, walkDay: 7 } }).solip,
+    ).toMatchObject({ walkDay: 7 });
+    expect(
+      cleanResidentBonds({ solip: { points: 10, talkDay: 1, gifted: 0, walkDay: 'x' } }).solip
+        ?.walkDay,
+    ).toBeUndefined();
   });
 });

@@ -58,6 +58,9 @@ interface Topics {
   rainWalk?: string;
   /** 눈 쓸기 이야기 (snowSweep.ts SNOW_SWEEPER만) */
   sweep?: string;
+  /** 우산 산책을 함께 걷자고 할 때·다 걸었을 때 (rainWalk.ts RAIN_WALKERS만) */
+  walkAsk?: string;
+  walkThanks?: string;
 }
 
 export const RESIDENT_TOPICS: Record<string, Topics> = {
@@ -70,6 +73,8 @@ export const RESIDENT_TOPICS: Record<string, Topics> = {
     campfire: '마른 솔잎을 한 줌 넣으면 불 냄새가 좋아져요. 숲 냄새가 나죠?',
     eaves: '비 오는 날 숲은 이끼 냄새가 진해요. 내일 아침엔 버섯이 쑥쑥 올라올 거예요.',
     rainWalk: '우산 쓰고 한 바퀴 도는 중이에요. 웅덩이마다 하늘이 하나씩 들어 있어요.',
+    walkAsk: '다음 웅덩이까지 같이 걸을래요? 가는 길에 비 맞은 이끼가 예뻐요.',
+    walkThanks: '같이 걸으니 금방이네요. 우산 두 개가 나란히 가는 게 좋았어요.',
   },
   mulgyeol: {
     helped: '오늘 준 물고기, 손질하면서 계속 웃음이 나더라고요.',
@@ -99,6 +104,8 @@ export const RESIDENT_TOPICS: Record<string, Topics> = {
     eaves: '이런 날엔 뜨끈한 국물이 당기죠. 식당 문 닫고 여기서 비 구경 중이에요.',
     rainWalk: '빗길 산책하면 입맛이 돌아요. 저녁엔 뭘 끓일지 걸으면서 정하는 중이에요.',
     sweep: '아침 손님들 미끄러지지 말라고 광장 눈을 쓸어 둬요. 다 쓸고 나면 뜨끈한 국 한 그릇이죠.',
+    walkAsk: '다음 자리까지 같이 걸어요. 걸으면서 저녁 국거리 이야기 좀 들어 줘요.',
+    walkThanks: '덕분에 국거리를 정했어요. 버섯 듬뿍 넣고 끓일게요. 고마워요!',
   },
   neoul: {
     helped: '가져다준 재료로 등대 창틀을 고쳤어요. 오늘 밤 불빛이 더 환할 거예요.',

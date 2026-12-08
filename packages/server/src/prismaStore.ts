@@ -457,6 +457,8 @@ export class PrismaStore implements Store {
                       // 생일 선물 날짜: 빠지면 다시 읽을 때 같은 생일에 또 받을 수 있음
                       ...(v.bday !== undefined ? { bday: v.bday } : {}),
                       ...(v.thanked !== undefined ? { thanked: v.thanked } : {}),
+                      // 함께 걷기 날짜: 빠지면 다시 접속해 같은 날 또 받을 수 있음
+                      ...(v.walkDay !== undefined ? { walkDay: v.walkDay } : {}),
                     },
                   ]),
                 ),

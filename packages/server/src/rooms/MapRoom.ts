@@ -283,6 +283,7 @@ import {
 import { handleContribute } from './features/townProjects.ts';
 import { handleSitFire, warmSitters } from './features/campfireSit.ts';
 import { handleDrinkTea, handleSitEaves, restUnderEaves } from './features/teaStall.ts';
+import { cancelWalk, tickWalkTogether } from './features/walkTogether.ts';
 import {
   closeTrade,
   handleGift,
@@ -399,10 +400,16 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         for (let i = 0; i < (RARE_SPAWNS[mapId]?.count ?? 0); i++) spawnRare(this, 'rare');
         for (let i = 0; i < (DIG_SPOTS[mapId]?.count ?? 0); i++) spawnRare(this, 'dig');
         spawnGiant(this);
-        this.clock.setInterval(() => updateSpawns(this), 1000);
+        // 우산 산책 함께 걷기는 주민이 한 걸음 옮긴 바로 뒤에 판정 (도착한 순간의 내 자리로)
+        this.clock.setInterval(() => {
+          updateSpawns(this);
+          if (this.mapId === 'town') tickWalkTogether(this);
+        }, 1000);
         // 모닥불 옆에 앉은 사람에게 온기 (features/campfireSit.ts)
         if (this.info.points.campfire) this.clock.setInterval(() => warmSitters(this), 1000);
-        if (this.mapId === 'town') this.clock.setInterval(() => restUnderEaves(this), 1000);
+        if (this.mapId === 'town') {
+          this.clock.setInterval(() => restUnderEaves(this), 1000);
+        }
       }
 
       if (isOwnedMap(mapId) && typeof options.owner === 'string') {
@@ -1066,6 +1073,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.noteExit(client.sessionId);
       if (sim) ctx.social.unregister(sim.accountId, client.sessionId);
       if (sim) ctx.admin.unregister(sim.accountId, client.sessionId);
+      // 떠나면 함께 걷기 약속은 끝 (저장을 기다리는 동안 마지막 자리로 보상받지 않게)
+      if (sim) cancelWalk(this, sim);
       if (sim) {
         await this.savePlayers([client.sessionId]);
         await sim.saveChain;

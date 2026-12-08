@@ -438,6 +438,8 @@ export interface ResidentBond {
   bday?: number;
   /** 감사 편지를 받은 생일 (bday 값). bday와 같으면 이번 생일 편지는 받음 */
   thanked?: number;
+  /** 마지막으로 우산 산책을 함께 걸은 게임 날짜 (rainWalk.ts — 하루 한 번) */
+  walkDay?: number;
 }
 
 export type ResidentBonds = Record<string, ResidentBond>;
@@ -568,6 +570,9 @@ export function cleanResidentBonds(raw: unknown): ResidentBonds {
       ...(typeof o.bday === 'number' && Number.isInteger(o.bday) ? { bday: o.bday } : {}),
       ...(typeof o.thanked === 'number' && Number.isInteger(o.thanked)
         ? { thanked: o.thanked }
+        : {}),
+      ...(typeof o.walkDay === 'number' && Number.isInteger(o.walkDay)
+        ? { walkDay: o.walkDay }
         : {}),
     };
   }

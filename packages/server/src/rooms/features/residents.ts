@@ -75,6 +75,7 @@ import { Player, Spawn } from '../schema.ts';
 import { isLive, type Sim } from '../roomTypes.ts';
 import { grantTickets } from './bag.ts';
 import { queueEconomySave } from './collection.ts';
+import { offerWalkTogether } from './walkTogether.ts';
 import { notice } from './guestbook.ts';
 import { marketHintFor } from './market.ts';
 import { sendUpdate } from './safety.ts';
@@ -313,18 +314,26 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn,
       },
     } satisfies ResidentTalkMessage);
   } else {
-    const line = residentLineFor(
-      def,
-      bonds[def.id],
-      day,
-      room.worldClock.time().season,
-      room.state.weather as Weather,
-      {
-        ...talkContext(room, sim, def.requestKind, day, def.id, spawn),
-        birthday: isBirthday(def, gameDay) && bonds[def.id]?.bday !== gameDay,
-        partyFor: birthdaysOn(gameDay).find((r) => r.id !== def.id)?.name,
-      },
-    );
+    const ctx = {
+      ...talkContext(room, sim, def.requestKind, day, def.id, spawn),
+      birthday: isBirthday(def, gameDay) && bonds[def.id]?.bday !== gameDay,
+      partyFor: birthdaysOn(gameDay).find((r) => r.id !== def.id)?.name,
+    };
+    // 우산 산책 중(생일·잔치 이야기가 없을 때): 다음 웅덩이까지 함께 걷자고 (walkTogether.ts)
+    const ask =
+      ctx.rainWalk && !ctx.birthday && !ctx.partyFor && !ctx.helpedToday
+        ? offerWalkTogether(room, sim, def.id)
+        : null;
+    const line =
+      ask ??
+      residentLineFor(
+        def,
+        bonds[def.id],
+        day,
+        room.worldClock.time().season,
+        room.state.weather as Weather,
+        ctx,
+      );
     sim.client.send(MESSAGE.residentTalk, {
       id,
       text: `${def.name}: ${line}`,
