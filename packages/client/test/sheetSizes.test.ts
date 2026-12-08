@@ -78,4 +78,17 @@ describe('그림판 크기', () => {
   it('critters.png: 동물 그림 번호가 그림 안에', () => {
     expect(Math.max(...CRITTERS.map((c) => c.frame))).toBeLessThan(frames('critters'));
   });
+
+  it('창 테두리 그림: CSS border-image가 쓰는 파일이 있고, 모서리 두 칸 + 늘릴 가운데가 들어감', () => {
+    const css = src('ui/theme.css');
+    const used = [...css.matchAll(/url\('\/assets\/(ui_\w+\.png)'\)\s*(\d+)?/g)];
+    expect(used.length).toBeGreaterThanOrEqual(4);
+    for (const [, file, slice] of used) {
+      const { w, h } = pngSize(file!);
+      // 조각 수가 적혀 있으면 (source만 바꾸는 줄은 없음) 양쪽 모서리보다 커야 가운데가 늘어남
+      if (slice) expect(Math.min(w, h)).toBeGreaterThan(Number(slice) * 2);
+    }
+    // HUD 정보 판 (HudScene NineSlice)
+    expect(src('scenes/PreloadScene.ts')).toContain("'assets/ui_wood.png'");
+  });
 });
