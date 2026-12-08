@@ -28,6 +28,7 @@ import {
   type InventoryUpdateMessage,
   type ResidentsMessage,
   type ResidentTalkMessage,
+  rainWalkStop,
   residentActivity,
 } from '@mmo/shared';
 import type { MapState } from '../src/rooms/MapRoom.ts';
@@ -399,6 +400,45 @@ describe('주민과 친해지기', () => {
       expect(morak()).toEqual(target);
     } finally {
       ctx.rand = old;
+    }
+    await room.leave();
+  });
+
+  it('우산 산책: 비 오는 낮엔 웅덩이 옆 자리 1칸 안까지 걸어가고 그 둘레에 머묾', async () => {
+    const u = await t.makeUser('rs-rainwalk');
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const room: Room = await sdk.joinOrCreate('town', {});
+    room.onMessage('*', () => {});
+    const server = t.colyseus.getRoomById(room.roomId) as unknown as RoomCore;
+    const ctx = (server as unknown as { ctx: { rand: () => number } }).ctx;
+    const old = ctx.rand;
+    const solip = () => {
+      let at: { x: number; y: number } | undefined;
+      server.state.spawns.forEach((s) => {
+        if (s.kind === 'resident' && s.item === 'solip') at = { x: s.x, y: s.y };
+      });
+      return at!;
+    };
+    try {
+      clock.setWeather('rain');
+      for (const hour of [12, 13]) {
+        clock.setTime(hour, 0);
+        const stand = rainWalkStop('solip', hour, 'rain')!.stand;
+        const dist = () => Math.abs(solip().x - stand.x) + Math.abs(solip().y - stand.y);
+        ctx.rand = old;
+        for (let i = 0; i < 300 && dist() > 1; i++) wanderCritters(server);
+        expect(dist()).toBeLessThanOrEqual(1);
+        // 돌아다녀도(rand 0) 멀리 가지 않음 — 벗어나면 다시 옆으로
+        ctx.rand = () => 0;
+        for (let i = 0; i < 20; i++) {
+          wanderCritters(server);
+          expect(dist()).toBeLessThanOrEqual(2);
+        }
+      }
+    } finally {
+      ctx.rand = old;
+      clock.setWeather('sunny');
     }
     await room.leave();
   });

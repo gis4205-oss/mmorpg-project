@@ -37,6 +37,8 @@ export interface TalkContext {
   campfire?: boolean;
   /** 비 오는 저녁 잡화점 처마 모임 중 (residentSchedule.ts eavesEvening) */
   eaves?: boolean;
+  /** 비 오는 낮 우산 산책 중 (rainWalk.ts — 산책 자리 가까이에 있을 때) */
+  rainWalk?: boolean;
 }
 
 interface Topics {
@@ -50,6 +52,8 @@ interface Topics {
   campfire: string;
   /** 비·눈 오는 저녁 처마 모임 */
   eaves: string;
+  /** 우산 산책 중 말 (산책하는 주민만) */
+  rainWalk?: string;
 }
 
 export const RESIDENT_TOPICS: Record<string, Topics> = {
@@ -61,6 +65,7 @@ export const RESIDENT_TOPICS: Record<string, Topics> = {
     party: (n) => `오늘 ${n}의 생일이라 광장에 들꽃을 한 아름 꽂아 뒀어요. 보셨어요?`,
     campfire: '마른 솔잎을 한 줌 넣으면 불 냄새가 좋아져요. 숲 냄새가 나죠?',
     eaves: '비 오는 날 숲은 이끼 냄새가 진해요. 내일 아침엔 버섯이 쑥쑥 올라올 거예요.',
+    rainWalk: '우산 쓰고 한 바퀴 도는 중이에요. 웅덩이마다 하늘이 하나씩 들어 있어요.',
   },
   mulgyeol: {
     helped: '오늘 준 물고기, 손질하면서 계속 웃음이 나더라고요.',
@@ -88,6 +93,7 @@ export const RESIDENT_TOPICS: Record<string, Topics> = {
     party: (n) => `오늘은 ${n}의 생일! 잔치 음식은 역시 제 몫이죠. 광장에 들러요.`,
     campfire: '불 앞에선 아무 요리나 다 맛있어요. 비법은 기다리는 거예요.',
     eaves: '이런 날엔 뜨끈한 국물이 당기죠. 식당 문 닫고 여기서 비 구경 중이에요.',
+    rainWalk: '빗길 산책하면 입맛이 돌아요. 저녁엔 뭘 끓일지 걸으면서 정하는 중이에요.',
   },
   neoul: {
     helped: '가져다준 재료로 등대 창틀을 고쳤어요. 오늘 밤 불빛이 더 환할 거예요.',
@@ -119,6 +125,10 @@ export function residentLineFor(
   if (ctx.campfire && (!ctx.marketHint || (ctx.hour ?? 0) % 2 === 0)) return t.campfire;
   // 처마 모임: 비 이야기 (시세 단서와 시마다 번갈아)
   if (ctx.eaves && (!ctx.marketHint || (ctx.hour ?? 0) % 2 === 0)) return t.eaves;
+  // 우산 산책: 산책 이야기 (시세 단서·축제가 있으면 시마다 번갈아)
+  const walkBusy = ctx.marketHint || ctx.festivalActive;
+  if (ctx.rainWalk && t.rainWalk && (!walkBusy || (ctx.hour ?? 0) % 2 === 0)) return t.rainWalk;
+  if (ctx.rainWalk && ctx.festivalActive && !ctx.marketHint) return t.festival;
   // 저녁엔 내일 시세 단서 (보리 작물·물결 물고기·솔잎 채집물)
   if (ctx.marketHint) return ctx.marketHint;
   // 목수 너울: 내 집 공사 이야기

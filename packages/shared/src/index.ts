@@ -66,3 +66,4 @@ export * from './newYear.ts';
 export * from './market.ts';
 export * from './campfireSit.ts';
 export * from './teaStall.ts';
+export * from './rainWalk.ts';
