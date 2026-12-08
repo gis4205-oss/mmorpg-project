@@ -290,6 +290,8 @@ export function createUi(scene: WorldScene) {
     scene.treeView?.destroy();
     scene.mapLife?.destroy();
     scene.propView?.destroy();
+    scene.sunShadows?.destroy();
+    scene.sunShadows = null;
     scene.scatterView?.destroy();
     scene.fishingUi.destroy();
     scene.fishingFx.destroy();
