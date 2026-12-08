@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { MAP_DATA, TILE, type TiledMap } from '@mmo/shared';
 import {
   CAST_PX,
+  shingleAt,
   SHADE_DARK,
   SHADE_LIGHT,
   paintBuildingShade,
@@ -149,5 +150,83 @@ describe('점찍기 도움 함수', () => {
     expect(ditherBands(0.1, [0.3, 0.6], 0.04, 0, 0, 1)).toBe(1);
     expect(ditherBands(0.45, [0.3, 0.6], 0.04, 3, 3, 1)).toBe(2);
     expect(ditherBands(0.9, [0.3, 0.6], 0.04, 2, 1, 1)).toBe(3);
+  });
+});
+
+describe('다시 칠하기 5: 기와·회벽 결', () => {
+  // 넓은 건물: 지붕 12칸 × 2줄 + 처마, 벽 12칸 (가운데 창·문)
+  const map = houseMap([
+    '..............',
+    '.rrrrrrrrrrrr.',
+    '.rrrrrrrrrrrr.',
+    '.eeeeeeeeeeee.',
+    '.wwwwwnwdwwww.',
+    '..............',
+  ]);
+  const p = paintBuildingShade(map, S);
+  const cell = (tx: number, ty: number) => {
+    const out: number[] = [];
+    for (let y = 0; y < S; y++)
+      for (let x = 0; x < S; x++) out.push(alphaAt(p, p.grain, tx * S + x, ty * S + y));
+    return out.join(',');
+  };
+
+  it('같은 칸 그림이라도 칸마다 결이 달라 16px마다 되풀이되지 않음', () => {
+    const roofs = new Set([1, 2, 3, 4, 5, 6, 7, 8].map((tx) => cell(tx, 1)));
+    const walls = new Set([1, 2, 3, 4, 10, 11].map((tx) => cell(tx, 4)));
+    expect(roofs.size).toBeGreaterThan(6);
+    expect(walls.size).toBeGreaterThan(4);
+  });
+
+  it('기와 틈·창·문·걸레받이·처마 끝은 칸 그림 그대로', () => {
+    for (let ty = 1; ty <= 3; ty++)
+      for (let y = 0; y < S; y++)
+        for (let x = S; x < 13 * S; x++) {
+          const wy = ty * S + y;
+          if (alphaAt(p, p.grain, x, wy) === 0) continue;
+          const sh = shingleAt(x, wy);
+          expect(sh.lx >= 1 && sh.lx <= 6 && sh.ly <= 2).toBe(true);
+          expect(sh.lx === 6 && sh.ly === 2).toBe(false);
+          if (ty === 3) expect(y).toBeLessThan(9);
+        }
+    // 칸 그림의 둥근 모서리 그늘 (gen-art shingles: 셋째 줄 lx 0·6, 넷째 줄) — 예) 칸 (2,1) 안 (14,10)
+    expect(alphaAt(p, p.grain, 2 * S + 14, 1 * S + 10)).toBe(0);
+    for (let x = 2 * S; x < 3 * S; x++) expect(alphaAt(p, p.grain, x, S + 3)).toBe(0);
+    // 창(6,4)·문(8,4) 칸은 결 없음, 벽 칸 걸레받이(13줄 아래)도 없음
+    expect(
+      cell(6, 4)
+        .split(',')
+        .every((a) => a === '0'),
+    ).toBe(true);
+    expect(
+      cell(8, 4)
+        .split(',')
+        .every((a) => a === '0'),
+    ).toBe(true);
+    for (let y = 13; y < S; y++) expect(alphaAt(p, p.grain, 2 * S + 5, 4 * S + y)).toBe(0);
+  });
+
+  it('기와 한 장은 한 가지 결 (한 장 안에서 빛과 그늘이 섞이지 않음, 바랜 얼룩 빼고)', () => {
+    const tones = new Map<string, Set<number>>();
+    for (let y = S; y < 3 * S; y++)
+      for (let x = S; x < 13 * S; x++) {
+        const lx = x - p.x;
+        const ly = y - p.y;
+        const i = (ly * p.width + lx) * 4;
+        if (p.grain[i + 3] === 0) continue;
+        const sh = shingleAt(x, y);
+        const k = `${sh.col},${sh.row}`;
+        if (!tones.has(k)) tones.set(k, new Set());
+        tones.get(k)!.add(p.grain[i]!);
+      }
+    const dark = [...tones.values()].filter((t) => t.has(SHADE_DARK[0])).length;
+    const light = [...tones.values()].filter((t) => t.has(SHADE_LIGHT[0])).length;
+    expect(dark).toBeGreaterThan(2);
+    expect(light).toBeGreaterThan(2);
+    for (const t of tones.values()) expect(t.size).toBeLessThanOrEqual(2);
+  });
+
+  it('늘 같은 그림', () => {
+    expect(paintBuildingShade(map, S).grain).toEqual(p.grain);
   });
 });
