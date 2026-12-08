@@ -8,6 +8,7 @@ import { TILE_GID, groundAt, mapInfo, tileBlocked } from './world/collision.ts';
 import { spawnSpots } from './spawns.ts';
 import { EAVES_SEATS } from './teaStall.ts';
 import { rainWalkStop } from './rainWalk.ts';
+import { snowSweepSpot } from './snowSweep.ts';
 
 export type ResidentPeriod = 'morning' | 'day' | 'evening' | 'night';
 
@@ -130,6 +131,9 @@ export function residentAnchor(
   // 비 오는 낮 우산 산책 (rainWalk.ts): 처마 밑 대신 마을 길의 웅덩이 옆으로
   const walk = rainWalkStop(residentId, hour, weather);
   if (walk) return { ...walk.stand };
+  // 눈 오는 아침 광장 눈 쓸기 (snowSweep.ts): 처마 밑 대신 광장
+  const sweep = snowSweepSpot(residentId, hour, weather);
+  if (sweep) return sweep;
   const period = residentPeriod(hour);
   const spot = s[period];
   if (period !== 'night' && !spot.map && (weather === 'rain' || weather === 'snow')) return s.wet;
@@ -138,9 +142,18 @@ export function residentAnchor(
 
 /**
  * 주민이 일과 자리에서 하는 일 (그림: 손에 든 것·앉기 — 판정 없음).
- * basket 바구니 · rod 낚싯대 · book 책 · can 물뿌리개(가끔 물 줌) · lantern 등불 · sit 접이 의자에 앉기
+ * basket 바구니 · rod 낚싯대 · book 책 · can 물뿌리개(가끔 물 줌) · lantern 등불 · sit 접이 의자에 앉기 ·
+ * broom 빗자루 (눈 오는 아침 광장 눈 쓸기)
  */
-export const RESIDENT_ACTIVITIES = ['basket', 'rod', 'book', 'can', 'lantern', 'sit'] as const;
+export const RESIDENT_ACTIVITIES = [
+  'basket',
+  'rod',
+  'book',
+  'can',
+  'lantern',
+  'sit',
+  'broom',
+] as const;
 export type ResidentActivity = (typeof RESIDENT_ACTIVITIES)[number];
 
 /** 주민마다 시간대별 하는 일 (없으면 빈손). wet = 비·눈 오는 아침·낮·저녁 (처마 밑) */
@@ -170,6 +183,7 @@ export function residentActivity(
   if (gatheringSeat(residentId, hour, weather)) return 'sit';
   // 우산 산책: 빈손 (우산은 비 오는 날 모두 — client weatherWear.ts)
   if (rainWalkStop(residentId, hour, weather)) return null;
+  if (snowSweepSpot(residentId, hour, weather)) return 'broom';
   const period = residentPeriod(hour);
   const wet = period !== 'night' && !s[period].map && (weather === 'rain' || weather === 'snow');
   return (wet ? a.wet : a[period]) ?? null;

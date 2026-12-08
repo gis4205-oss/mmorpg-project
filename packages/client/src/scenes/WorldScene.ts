@@ -128,6 +128,7 @@ import { WinterView } from '../world/winterView.ts';
 import { TreeView, treeLook } from '../world/treeView.ts';
 import { MapLife } from '../world/mapLife.ts';
 import { Puddles, mustPuddles } from '../world/puddles.ts';
+import { SnowSteps, sweepingAt } from '../world/snowSteps.ts';
 import { PropView, UNPROPPED_MAPS } from '../world/propView.ts';
 import { ScatterView } from '../world/scatter.ts';
 import { SpawnView } from '../world/spawnView.ts';
@@ -377,6 +378,8 @@ export class WorldScene extends Phaser.Scene {
   mapLife: MapLife | null = null;
   /** 비 웅덩이 (world/puddles.ts — 바깥 맵만) */
   puddles: Puddles | null = null;
+  /** 눈 발자국·눈 쓸기 눈가루 (world/snowSteps.ts — 눈이 쌓이는 맵만) */
+  snowSteps: SnowSteps | null = null;
   /** 가로등·안내판·덤불·우물 같은 큰 소품 그림 (world/propView.ts — 집 안 빼고) */
   propView: PropView | null = null;
   /** 풀밭의 들꽃·고사리·버섯·낙엽 (world/scatter.ts) */
@@ -552,6 +555,7 @@ export class WorldScene extends Phaser.Scene {
       data.map === 'house' || data.map === 'cave'
         ? null
         : new WinterView(this, this.mapData, TILE_SIZE, FREEZING_MAPS.includes(data.map), sparkles);
+    this.snowSteps = this.winterView ? new SnowSteps(this) : null;
     this.staticLights = mapLights(this.mapData, TILE_SIZE);
     // 반짝이는 희귀 채집물·큰 나무 (서버 상태로 그림)
     this.spawnView = new SpawnView(this, data.map);
@@ -953,6 +957,30 @@ export class WorldScene extends Phaser.Scene {
       this.puddles.update(this.time.now, this.cameras.main.worldView, {
         weather: (this.room?.state as { weather?: Weather } | undefined)?.weather,
         walkers,
+      });
+    }
+
+    if (this.snowSteps && this.winterView) {
+      // 눈 오는 날 발자국: 걷고 있는 나·다른 사람·주민의 발 자리 (눈이 올 때만 모음)
+      const winter = this.winterView;
+      const snowing = winter.snowing;
+      const walkers: { id: string; x: number; y: number }[] = [];
+      const sweepers: { x: number; y: number }[] = [];
+      if (snowing) {
+        if (this.moving) walkers.push({ id: 'me', x: this.sprite.x, y: this.sprite.y + FEET_DY });
+        for (const [id, r] of this.remotes)
+          if (r.moving) walkers.push({ id, x: r.sprite.x, y: r.sprite.y + FEET_DY });
+        for (const r of this.spawnView?.residentFeet() ?? []) {
+          walkers.push({ id: `r:${r.id}`, x: r.x, y: r.y });
+          // 눈가루는 광장에 와서 쓸 때만 (서버 쓸기 이야기와 같은 5칸 — 걸어가는 길엔 들고만)
+          if (r.act === 'broom' && sweepingAt(r)) sweepers.push({ x: r.x, y: r.y });
+        }
+      }
+      this.snowSteps.update(this.time.now, {
+        snowing,
+        snowyAt: (x, y) => winter.snowyAt(x, y),
+        walkers,
+        sweepers,
       });
     }
 
