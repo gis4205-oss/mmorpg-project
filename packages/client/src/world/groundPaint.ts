@@ -37,6 +37,34 @@ const P = {
 };
 
 /** 픽셀마다 칠한 땅 종류 (0 = 칠하지 않음 → 타일이 보임) */
+/** 광장 돌 너비 (줄눈 포함 px) — 섞어 깔아서 줄눈이 줄마다 다른 자리에 */
+export const PLAZA_STONE_W = [6, 7, 8, 8, 9, 10] as const;
+
+/**
+ * 광장 돌 한 줄 깔기 (5px 줄마다): 픽셀 x마다 돌 번호·돌 안 x(0이 줄눈)·돌 너비.
+ * 줄마다 시작을 0~7px 밀고 너비를 PLAZA_STONE_W에서 골라 이어 붙임 (맵마다 늘 같음)
+ */
+export function layPlazaStones(
+  row: number,
+  id: Int32Array,
+  lx: Uint8Array,
+  width: Uint8Array,
+): void {
+  const W = id.length;
+  let n = row * 1000;
+  let x = -Math.floor(rand01(row, 0, 26) * 8);
+  while (x < W) {
+    const w = PLAZA_STONE_W[Math.floor(rand01(n, row, 27) * PLAZA_STONE_W.length)]!;
+    for (let i = Math.max(0, -x); i < w && x + i < W; i++) {
+      id[x + i] = n;
+      lx[x + i] = i;
+      width[x + i] = w;
+    }
+    x += w;
+    n++;
+  }
+}
+
 export const KIND = { none: 0, grass: 1, path: 2, plaza: 3, water: 4, sand: 5 } as const;
 
 /** 칠하지 않는 맵 (집 안·동굴은 타일 그대로 — 동굴 바닥은 광장 칸을 쓰지만 돌바닥이 아님) */
@@ -231,6 +259,12 @@ export function paintGround(map: TiledMap, tileSize: number): GroundPaint {
 
   // 3) 바탕색 (잡음은 한 줄씩)
   const empty = new Float32Array(W);
+  // 광장 돌 줄 (줄마다 한 번): 픽셀마다 돌 번호·돌 안 x·돌 너비
+  const stoneId = new Int32Array(W);
+  const stoneX = new Uint8Array(W);
+  const stoneW = new Uint8Array(W);
+  let stoneRow = -1;
+  const layStones = (row: number) => layPlazaStones(row, stoneId, stoneX, stoneW);
   for (let y = 0; y < H; y++) {
     // 이 줄에 있는 땅 종류의 잡음만 계산
     let has = 0;
@@ -240,6 +274,8 @@ export function paintGround(map: TiledMap, tileSize: number): GroundPaint {
     const g2 = on(KIND.grass) ? noise(y, 44, 2) : empty;
     const pathN = on(KIND.path) ? noise(y, 7, 4) : empty;
     const stoneN = on(KIND.plaza) ? noise(y, 3, 10) : empty;
+    const mossN = on(KIND.plaza) ? noise(y, 26, 24) : empty;
+    const wornN = on(KIND.plaza) ? noise(y, 40, 25) : empty;
     const sand1 = on(KIND.sand) ? noise(y, 8, 11) : empty;
     const sand2 = on(KIND.sand) ? noise(y, 20, 12) : empty;
     const deep = on(KIND.water) ? noise(y, 24, 30) : empty;
@@ -255,29 +291,40 @@ export function paintGround(map: TiledMap, tileSize: number): GroundPaint {
         const v = pathN[x]! * 0.85 + rand01(x, y, 5) * 0.15;
         set(x, y, shade(P.path, ditherBands(v, [0.35, 0.68], 0.07, x, y, 1)));
       } else if (t === KIND.plaza) {
-        // 엇갈린 돌 (8×5). 줄눈에 가끔 풀
+        // 엇갈린 돌 (높이 5, 너비 6~10 — 줄마다 달라 16px마다 되풀이되는 무늬가 없게). 줄눈에 이끼
         const row = Math.floor(y / 5);
-        const off = row % 2 ? 4 : 0;
-        const bx = Math.floor((x + off) / 8);
+        if (row !== stoneRow) {
+          stoneRow = row;
+          layStones(row);
+        }
+        const bx = stoneId[x]!;
+        const lx = stoneX[x]!;
+        const sw = stoneW[x]!;
         const ly = y % 5;
-        const lx = (x + off) % 8;
         if (ly === 0 || lx === 0) {
-          set(x, y, rand01(bx, row, 7) < 0.06 && rand01(x, y, 8) < 0.5 ? P.grass[1]! : P.stone[1]!);
+          // 줄눈: 이끼 낀 곳(큰 얼룩)은 풀이 자주, 아니면 가끔
+          const moss = mossN[x]! > 0.66 ? 0.35 : 0.03;
+          set(x, y, rand01(x, y, 8) < moss ? P.grass[rand01(x, y, 6) < 0.3 ? 2 : 1]! : P.stone[1]!);
         } else {
           // 돌 한 장: 왼쪽 위에서 빛 — 위·왼쪽 모서리는 밝게, 아래·오른쪽은 그늘.
           // 돌마다 밝기가 조금씩 달라 그 사이는 점찍기로 (2 ~ 2.6단계), 가끔 금 간 돌
           const tone = rand01(bx, row, 9);
           let level = 2 + (tone < 0.25 ? 0.55 : tone < 0.6 ? 0.25 : 0) - (tone > 0.9 ? 0.4 : 0);
+          // 많이 밟힌 곳(큰 얼룩)은 돌이 닳아 조금 밝음
+          if (wornN[x]! > 0.6) level += 0.3;
           // 돌 안쪽도 왼쪽 위 → 오른쪽 아래로 아주 조금 어두워짐
-          level -= ((lx - 1) / 6 + (ly - 1) / 3) * 0.25;
+          level -= ((lx - 1) / Math.max(1, sw - 2) + (ly - 1) / 3) * 0.25;
           let s = ditherStep(level, x, y);
           if (ly === 1 || lx === 1) s = Math.max(s, 3);
           if (ly === 1 && lx === 1) s = 4;
-          if (ly === 4 || lx === 7) s = Math.min(s, 1);
+          if (ly === 4 || lx === sw - 1) s = Math.min(s, 1);
           if (stoneN[x]! < 0.12) s--;
           // 금: 몇 장에만 비스듬한 한 줄
-          if (rand01(bx, row, 21) < 0.12 && ly >= 2 && ly <= 3 && lx === 3 + ly + (row % 2)) s = 1;
-          set(x, y, shade(P.stone, s));
+          if (rand01(bx, row, 21) < 0.12 && ly >= 2 && ly <= 3 && lx === 2 + ly + (bx % 2)) s = 1;
+          // 이끼 낀 곳의 돌 모서리에 이끼 점
+          if (mossN[x]! > 0.72 && (ly === 4 || lx === 1) && rand01(x, y, 23) < 0.35)
+            set(x, y, P.grass[1]!);
+          else set(x, y, shade(P.stone, s));
         }
       } else if (t === KIND.sand) {
         // 물결 자국, 물가는 젖은 모래

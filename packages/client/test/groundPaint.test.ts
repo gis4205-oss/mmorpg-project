@@ -7,9 +7,11 @@ import { TILE, dressMap, EDGE } from '../src/world/mapDressing.ts';
 import {
   GROUND_HEX,
   KIND,
+  PLAZA_STONE_W,
   ROUND_PX,
   UNPAINTED_MAPS,
   WOBBLE_PX,
+  layPlazaStones,
   paintGround,
   waterLevel,
 } from '../src/world/groundPaint.ts';
@@ -223,5 +225,36 @@ describe('다시 칠하기 4: 물 깊이', () => {
     expect(near.get(2) ?? 0).toBe(0);
     const deep = row(14);
     expect((deep.get(1) ?? 0) + (deep.get(2) ?? 0)).toBeGreaterThanOrEqual(26); // 32점 중 (물결 줄만 밝음)
+  });
+
+  it('광장 돌: 너비를 섞어 깔아 줄눈이 16px마다 같은 자리에 오지 않음 (다시 칠하기 6)', () => {
+    const W = 400;
+    const joints = (row: number) => {
+      const id = new Int32Array(W);
+      const lx = new Uint8Array(W);
+      const w = new Uint8Array(W);
+      layPlazaStones(row, id, lx, w);
+      // 모든 픽셀이 어떤 돌 안에 있고, 돌 안 x는 너비보다 작음
+      for (let x = 0; x < W; x++) expect(lx[x]!).toBeLessThan(w[x]!);
+      return { at: [...lx.keys()].filter((x) => lx[x] === 0), widths: new Set(w) };
+    };
+    const seen = new Set<number>();
+    let repeats = 0;
+    let total = 0;
+    for (let row = 0; row < 20; row++) {
+      const { at, widths } = joints(row);
+      for (const v of widths) seen.add(v);
+      // 16px 옮긴 자리에도 줄눈인 비율
+      const set = new Set(at);
+      repeats += at.filter((x) => set.has(x + 16)).length;
+      total += at.length;
+      // 같은 줄은 늘 같음
+      expect(joints(row).at).toEqual(at);
+    }
+    expect([...seen].sort((a, b) => a - b)).toEqual(
+      [...new Set(PLAZA_STONE_W)].sort((a, b) => a - b),
+    );
+    expect(seen.size).toBeGreaterThanOrEqual(4);
+    expect(repeats / total).toBeLessThan(0.4);
   });
 });
