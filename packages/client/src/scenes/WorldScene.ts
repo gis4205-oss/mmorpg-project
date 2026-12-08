@@ -131,6 +131,7 @@ import { MapLife } from '../world/mapLife.ts';
 import { Puddles, mustPuddles } from '../world/puddles.ts';
 import { SnowSteps, sweepingAt } from '../world/snowSteps.ts';
 import { PropView, UNPROPPED_MAPS } from '../world/propView.ts';
+import { SunShadows, shadowCasters, sunCast } from '../world/sunShadow.ts';
 import { ScatterView } from '../world/scatter.ts';
 import { SpawnView } from '../world/spawnView.ts';
 import { DARK_MAPS, lightLevel, type LightSource } from '../world/ambience.ts';
@@ -385,6 +386,8 @@ export class WorldScene extends Phaser.Scene {
   snowSteps: SnowSteps | null = null;
   /** 가로등·안내판·덤불·우물 같은 큰 소품 그림 (world/propView.ts — 집 안 빼고) */
   propView: PropView | null = null;
+  /** 해를 따라 움직이는 큰 나무·소품 그림자 (world/sunShadow.ts — 바깥 맵만) */
+  sunShadows: SunShadows | null = null;
   /** 풀밭의 들꽃·고사리·버섯·낙엽 (world/scatter.ts) */
   scatterView: ScatterView | null = null;
   /** 내 섬의 황금 워프 (golden.ts): 칸·그림, 밟았다고 보낸 시각 */
@@ -544,6 +547,14 @@ export class WorldScene extends Phaser.Scene {
       ? null
       : new PropView(this, this.mapData, TILE_SIZE);
     this.scatterView = new ScatterView(this, this.mapData, data.map, TILE_SIZE);
+    // 해 그림자: 나무·큰 소품 (집 안·동굴은 없음)
+    this.sunShadows =
+      data.map === 'house' || DARK_MAPS.includes(data.map)
+        ? null
+        : new SunShadows(
+            this,
+            shadowCasters(this.treeView.spots, this.propView?.spots ?? [], TILE_SIZE),
+          );
     // 풀 가장자리·물가·그림자·물 반짝임 (바닥 위, 장식 아래). 큰 나무 그늘도 같이 굽기
     // 동굴은 물가를 바닥 그림(caveArt)이 칠하므로 물가 조각을 붙이지 않음
     const sparkles = drawDressing(
@@ -930,7 +941,14 @@ export class WorldScene extends Phaser.Scene {
       const t = this.gameTime();
       this.nightGlow.update(lightLevel(t.hour, t.minute));
     }
-    if (this.treeView || this.mapLife || this.propView || this.scatterView || this.shoreLife) {
+    if (
+      this.treeView ||
+      this.mapLife ||
+      this.propView ||
+      this.scatterView ||
+      this.shoreLife ||
+      this.sunShadows
+    ) {
       const weather = (this.room?.state as { weather?: Weather } | undefined)?.weather;
       const t = this.gameTime();
       const view = this.cameras.main.worldView;
@@ -938,6 +956,7 @@ export class WorldScene extends Phaser.Scene {
       this.treeView?.update(x, y, delta, view);
       this.propView?.setSeason(t.season);
       this.propView?.update(view);
+      this.sunShadows?.update(sunCast(t.hour + t.minute / 60, weather), view);
       this.scatterView?.setSeason(t.season);
       this.scatterView?.update(view);
       const life = {
