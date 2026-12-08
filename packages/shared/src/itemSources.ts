@@ -22,6 +22,7 @@ import { smeltRecipeById } from './smelting.ts';
 import { FRUIT_TREES } from './decor.ts';
 import { WEEKLY_DECOR, WEEKLY_DECOR_PRICE } from './weeklyDecor.ts';
 import { CONSTELLATIONS, STAR_REWARD } from './stars.ts';
+import { TEA_STAMP_REWARD } from './teaStall.ts';
 
 /** 확률을 "1/1,000 (0.1%)"처럼 */
 export function oddsText(p: number): string {
@@ -194,6 +195,10 @@ export function itemSources(itemId: string): string[] {
   if (itemId === 'shell_chime')
     out.push(
       '여름 바닷가 축제 기념품 (여름 22~28일, 마을 모래성이 다 차고 조개·소라·해초 5개 이상 붙이면)',
+    );
+  if (itemId === TEA_STAMP_REWARD)
+    out.push(
+      '처마 찻집 단골 수첩 (봄·여름·가을·겨울 계절 차를 한 번씩 마셔 도장 넷을 모으면 — 빵집 보리)',
     );
   if (itemId === STAR_REWARD)
     out.push(`겨울 맑은 밤 등대언덕에서 별자리 ${CONSTELLATIONS.length}개를 다 보면`);

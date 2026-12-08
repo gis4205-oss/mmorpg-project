@@ -330,6 +330,8 @@ const DECOR_ITEMS: ItemDef[] = (
     ['birdhouse', '새집', 250, 156],
     // 별자리 여섯 개를 다 보면 (stars.ts STAR_REWARD). 팔 수 없음
     ['telescope', '작은 망원경', 0, 157],
+    // 찻집 단골 수첩 네 계절 도장 (teaStall.ts TEA_STAMP_REWARD). 팔 수 없음
+    ['tea_table', '작은 찻상', 0, 167],
   ] as const
 ).map(([id, name, sellPrice, frame, buy]: readonly [string, string, number, number, number?]) => ({
   id,

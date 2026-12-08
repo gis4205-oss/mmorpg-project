@@ -7,8 +7,12 @@ import {
   FIRE_WARM_ENERGY,
   FIRE_WARM_EVERY_MS,
   MESSAGE,
+  SEASONS,
   SEASON_TEAS,
+  STACK_MAX,
   TEA_ENERGY,
+  TEA_STAMP_REWARD,
+  countItem,
   TEA_PRICE,
   TEA_STALL,
   emptyBag,
@@ -97,6 +101,66 @@ describe('처마 찻집', () => {
     expect(saved.energy).toBe(100 + TEA_ENERGY);
     const eco = await t.store.loadEconomy(id);
     expect(eco.gold).toBe(100 - TEA_PRICE);
+  });
+
+  it('단골 수첩: 계절 첫 잔마다 도장, 네 도장이면 작은 찻상 한 번 (가방이 차면 비운 뒤 다시 골라 받음, 저장됨)', async () => {
+    const s = await join(AT_STALL);
+    const season = clock.time().season;
+    s.me.energy = 50;
+    await drink(s.room);
+    expect(s.sim.eco.collection?.teas).toEqual([season]);
+    expect(s.notices.some((x) => x.includes('도장') && x.includes('1/4'))).toBe(true);
+    // 다른 세 계절은 이미 찍은 것으로 하고, 가방을 꽉 채운 채 다음 날 이 계절 차를 또 마셔도 도장은 그대로
+    s.sim.eco.collection!.teas = [...SEASONS];
+    s.sim.eco.inventory = s.sim.eco.inventory.map(() => ({ itemId: 'wood', quantity: STACK_MAX }));
+    s.sim.teaDay = -1;
+    await drink(s.room);
+    expect(s.notices.some((x) => x.includes('가방에 한 칸'))).toBe(true);
+    expect(s.sim.eco.collection!.teaRewarded).toBeUndefined();
+    // 다른 날 한 칸 비우고 다시 고르면: 차를 사지 않고 찻상만 (무료, 그날 차는 그대로 마실 수 있음)
+    s.sim.teaDay = -1;
+    s.sim.eco.inventory[0] = null;
+    const gold = s.sim.eco.gold;
+    await drink(s.room);
+    expect(countItem(s.sim.eco.inventory, TEA_STAMP_REWARD)).toBe(1);
+    expect(s.sim.eco.collection!.teaRewarded).toBe(true);
+    expect(s.sim.eco.gold).toBe(gold);
+    expect(s.sim.teaDay).toBe(-1);
+    // 받기를 한 번 더 눌러도 (창이 늦게 닫혀) 차 값을 내지 않고 끝
+    s.room.send(MESSAGE.drinkTea, { req: `t${++req}`, claim: true });
+    await wait();
+    expect(s.sim.eco.gold).toBe(gold);
+    expect(s.sim.teaDay).toBe(-1);
+    expect(s.notices.at(-1)).toContain('벌써 받았어요');
+    // 그 뒤엔 보통 차 한 잔 (두 번 받지 않음)
+    await drink(s.room);
+    expect(countItem(s.sim.eco.inventory, TEA_STAMP_REWARD)).toBe(1);
+    expect(s.sim.eco.gold).toBe(gold - TEA_PRICE);
+    // 오늘 이미 마셨으면 안내
+    await drink(s.room);
+    expect(s.notices.at(-1)).toContain('벌써');
+    const id = s.sim.characterId;
+    await s.room.leave();
+    await wait(300);
+    const eco = await t.store.loadEconomy(id);
+    expect(eco.collection?.teas).toEqual([...SEASONS]);
+    expect(eco.collection?.teaRewarded).toBe(true);
+    expect(countItem(eco.inventory, TEA_STAMP_REWARD)).toBe(1);
+  });
+
+  it('네 번째 도장을 찍는 잔에 바로 찻상', async () => {
+    const s = await join(AT_STALL);
+    const season = clock.time().season;
+    s.me.energy = 50;
+    s.sim.eco.collection = {
+      ...(s.sim.eco.collection ?? { found: {}, rewarded: 0, filled: false }),
+      teas: SEASONS.filter((x) => x !== season),
+    };
+    await drink(s.room);
+    expect(s.sim.eco.collection!.teas).toEqual([...SEASONS]);
+    expect(countItem(s.sim.eco.inventory, TEA_STAMP_REWARD)).toBe(1);
+    expect(s.notices.at(-1)).toContain('작은 찻상');
+    await s.room.leave();
   });
 
   it('멀리서·맑은 날·낮·골드 부족·기력 가득이면 안 마심', async () => {

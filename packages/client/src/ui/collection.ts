@@ -11,6 +11,7 @@ import {
   type CritterBonds,
   type Outfit,
   type ResidentsMessage,
+  type Season,
   RESIDENTS,
   birthdayLabel,
   isBirthday,
@@ -71,6 +72,16 @@ export class CollectionPanel {
 
   get open() {
     return !this.root.hidden;
+  }
+
+  /** 찻집 단골 수첩: 도장 찍은 계절 (teaPanel.ts) */
+  get teaStamps(): readonly Season[] {
+    return this.state?.teas ?? [];
+  }
+
+  /** 네 도장으로 작은 찻상을 받았는지 */
+  get teaRewarded(): boolean {
+    return this.state?.teaRewarded === true;
   }
 
   /** 가구 도감 (잡화점 다시 사기 — dailyFurniture.ts) */

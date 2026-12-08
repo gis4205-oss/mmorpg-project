@@ -2798,6 +2798,40 @@ const telescopeArt = (p) => {
 decorAt(42, telescopeArt);
 itemIconAt(157, telescopeArt);
 
+// 작은 찻상 (shared teaStall.ts TEA_STAMP_REWARD, 찻집 단골 수첩 네 계절 도장): decor.png 43, 아이콘 items.png 167
+// 낮은 나무 찻상 위에 흰 주전자 하나와 계절 빛깔 찻잔 넷 (봄 분홍·여름 하늘·가을 대추·겨울 유자)
+const teaTableArt = (p) => {
+  // 다리 (짧게)
+  p.rect(2, 12, 2, 3, WOOD_D);
+  p.rect(12, 12, 2, 3, WOOD_D);
+  // 상판 (앞면 어둡게, 윗면 밝게, 결 한 줄)
+  p.rect(1, 9, 14, 3, WOOD);
+  p.rect(1, 11, 14, 1, WOOD_D);
+  p.rect(1, 9, 14, 1, '#b8834e');
+  p.set(5, 10, '#86582f');
+  p.set(10, 10, '#86582f');
+  // 주전자 (가운데 뒤)
+  p.rect(6, 4, 4, 4, '#f2ead8');
+  p.rect(6, 7, 4, 1, '#cfc4ae');
+  p.rect(7, 3, 2, 1, '#cfc4ae');
+  p.set(10, 5, '#cfc4ae');
+  p.set(11, 4, '#cfc4ae');
+  p.set(5, 5, '#cfc4ae');
+  p.set(7, 5, '#ffffff');
+  // 김 한 줄기
+  p.set(8, 1, '#e8eef2');
+  p.set(9, 0, '#e8eef2');
+  // 찻잔 넷 (앞줄, 계절 빛깔 — 윗면에 차 한 점)
+  const cups = ['#e88aa8', '#7cc4e4', '#c0603a', '#f2c94c'];
+  cups.forEach((col, i) => {
+    const x = 1 + i * 4;
+    p.rect(x, 8, 3, 2, col);
+    p.set(x + 1, 8, '#7a4a28');
+  });
+};
+decorAt(43, teaTableArt);
+itemIconAt(167, teaTableArt);
+
 // 새해 떡국 (items.png 150, shared newYear.ts): 남색 사기 그릇에 뽀얀 국물, 흰 떡·노란 지단·파·김
 itemIconAt(150, (p) => {
   p.rect(2, 8, 12, 5, '#3e5a8c');
