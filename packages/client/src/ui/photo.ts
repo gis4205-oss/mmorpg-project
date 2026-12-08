@@ -44,6 +44,7 @@ export function takePhoto() {
     return notice('게임 화면에서 찍을 수 있어요.', 'error');
   busy = true;
   const hidden: Phaser.GameObjects.GameObject[] = [];
+  const restore: (() => void)[] = [];
   const hide = (
     o: Phaser.GameObjects.GameObject & { visible: boolean; setVisible(v: boolean): unknown },
   ) => {
@@ -66,9 +67,16 @@ export function takePhoto() {
     for (const s of world.spots) hide(s.hint);
     for (const h of [world.chestHint, world.bedHint, world.turnHint, world.spawnHint])
       if (h) hide(h);
+    // 안내가 대신 보여 주던 주민 이름판은 사진에 남김 (안내는 말 걸기 거리 안이라 또렷하게)
+    const named = world.hintLabel;
+    if (named && named.alpha === 0) {
+      named.setAlpha(1);
+      restore.push(() => named.setAlpha(0));
+    }
   });
   g.renderer.snapshot((img) => {
     for (const o of hidden) (o as Phaser.GameObjects.Image).setVisible(true);
+    for (const r of restore) r();
     if (!(img instanceof HTMLImageElement)) {
       busy = false;
       return notice('사진을 찍지 못했어요.', 'error');

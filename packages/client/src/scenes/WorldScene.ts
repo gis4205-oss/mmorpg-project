@@ -1,3 +1,4 @@
+import { updateLabelFade } from '../world/labelFade.ts';
 import Phaser from 'phaser';
 import { type Room } from '@colyseus/sdk';
 import {
@@ -288,6 +289,8 @@ export class WorldScene extends Phaser.Scene {
   bedHint!: Phaser.GameObjects.Text;
   turnHint!: Phaser.GameObjects.Text;
   spawnHint!: Phaser.GameObjects.Text;
+  /** 말 걸기 안내가 대신 이름을 보여 주는 주민 이름판 (world/labelFade.ts에서 숨김) */
+  hintLabel: Phaser.GameObjects.Text | null = null;
   /** 지금 낚시 중 (입질 기다림 → 미니게임 → 서버 판정) */
   fishing: {
     start: FishStartMessage;
@@ -985,6 +988,8 @@ export class WorldScene extends Phaser.Scene {
     }
 
     this.renderRemotes(performance.now() - INTERP_DELAY_MS);
+    // 가게·주민 이름판: 가까이 있을 때만 (안내가 뜬 주민은 숨김) — 겹침 계산보다 먼저 (숨긴 이름판은 피하지 않게)
+    updateLabelFade(this, { x, y }, this.hintLabel);
     // 가까이 선 사람끼리 머리 위 이름이 겹치면 뒤(위쪽)에 선 사람 이름을 조금 올림
     this.declutterLabels();
     // 상자 이름표가 머리 위 이름을 가리지 않게

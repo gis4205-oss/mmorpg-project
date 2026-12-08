@@ -1,4 +1,5 @@
 // WorldScene 나눔: 맵에 들어갈 때 만드는 창·NPC·상호작용 지점 (WorldScene.ts에서 옮김)
+import { nearLabel } from '../world/labelFade.ts';
 import Phaser from 'phaser';
 import {
   type ResidentChoiceMessage,
@@ -305,8 +306,7 @@ export function createUi(scene: WorldScene) {
     const c = tileCenter(shop);
     scene.add.sprite(c.x, c.y - FEET_DY, 'player', idleFrame(3, 'down')).setDepth(c.y);
     addShadow(scene, c.x, c.y);
-    scene
-      .nameLabel('잡화점 주인', '#ffe38a')
+    nearLabel(scene, scene.nameLabel('잡화점 주인', '#ffe38a'))
       .setPosition(c.x, c.y - FEET_DY - NAME_DY)
       .setDepth(100000);
     scene.spots.push({ mode: 'shop', ...shop, hint: scene.hint(c.x, c.y - FEET_DY - HEAD_DY) });
@@ -317,8 +317,7 @@ export function createUi(scene: WorldScene) {
     const c = tileCenter(keeper);
     scene.add.sprite(c.x, c.y - FEET_DY, 'player', idleFrame(2, 'down')).setDepth(c.y);
     addShadow(scene, c.x, c.y);
-    scene
-      .nameLabel('게시판지기', '#ffe38a')
+    nearLabel(scene, scene.nameLabel('게시판지기', '#ffe38a'))
       .setPosition(c.x, c.y - FEET_DY - NAME_DY)
       .setDepth(100000);
     scene.spots.push({ mode: 'board', ...keeper, hint: scene.hint(c.x, c.y - FEET_DY - HEAD_DY) });
@@ -336,8 +335,7 @@ export function createUi(scene: WorldScene) {
         .setOrigin(0.5, 1)
         .setDepth(c.y + 8)
         .setVisible(false),
-      scene
-        .nameLabel('장터', '#ffe38a')
+      nearLabel(scene, scene.nameLabel('장터', '#ffe38a'), 26)
         .setPosition(c.x, c.y - 26)
         .setDepth(100000)
         .setVisible(false),
@@ -378,8 +376,7 @@ export function createUi(scene: WorldScene) {
         .setDepth(c.y)
         .setVisible(false),
       addShadow(scene, c.x, c.y).setVisible(false),
-      scene
-        .nameLabel('떠돌이 상인', '#ffd0a0')
+      nearLabel(scene, scene.nameLabel('떠돌이 상인', '#ffd0a0'))
         .setPosition(c.x, c.y - FEET_DY - NAME_DY)
         .setDepth(100000)
         .setVisible(false),
@@ -411,8 +408,7 @@ export function createUi(scene: WorldScene) {
       .sprite(c.x, c.y + TILE_SIZE / 2, 'nodes', unread > 0 ? 17 : 16)
       .setOrigin(0.5, 1)
       .setDepth(c.y + 7);
-    scene
-      .nameLabel('우편함', '#ffe38a')
+    nearLabel(scene, scene.nameLabel('우편함', '#ffe38a'), 26)
       .setPosition(c.x, c.y - 26)
       .setDepth(100000);
     scene.spots.push({ mode: 'mailbox', ...post, hint: scene.hint(c.x, c.y - 34) });
@@ -422,8 +418,7 @@ export function createUi(scene: WorldScene) {
   const book = scene.info.points.guestbook;
   if (book) {
     const c = tileCenter(book);
-    scene.guestbookLabel = scene
-      .nameLabel('방명록', '#ffe38a')
+    scene.guestbookLabel = nearLabel(scene, scene.nameLabel('방명록', '#ffe38a'), 14)
       .setPosition(c.x, c.y - 14)
       .setDepth(100000);
     scene.spots.push({ mode: 'guestbook', ...book, hint: scene.hint(c.x, c.y - 22) });
@@ -436,8 +431,7 @@ export function createUi(scene: WorldScene) {
       .sprite(c.x, c.y + TILE_SIZE / 2, 'nodes', 26)
       .setOrigin(0.5, 1)
       .setDepth(c.y + 7);
-    scene
-      .nameLabel('비행장', '#ffffff')
+    nearLabel(scene, scene.nameLabel('비행장', '#ffffff'), 24)
       .setPosition(c.x, c.y - 24)
       .setDepth(100000);
     scene.spots.push({
@@ -450,8 +444,7 @@ export function createUi(scene: WorldScene) {
   const dock = scene.info.points.golden_dock;
   if (dock) {
     const c = tileCenter(dock);
-    scene
-      .nameLabel('선착장', '#ffe38a')
+    nearLabel(scene, scene.nameLabel('선착장', '#ffe38a'), -10)
       .setPosition(c.x, c.y + 10)
       .setDepth(100000);
     scene.spots.push({
