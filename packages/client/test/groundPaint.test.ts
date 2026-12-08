@@ -7,6 +7,8 @@ import { TILE, dressMap, EDGE } from '../src/world/mapDressing.ts';
 import {
   GROUND_HEX,
   KIND,
+  LEAF_HEX,
+  SEASON_GRASS_HEX,
   PLAZA_STONE_W,
   ROUND_PX,
   UNPAINTED_MAPS,
@@ -256,5 +258,46 @@ describe('다시 칠하기 4: 물 깊이', () => {
     );
     expect(seen.size).toBeGreaterThanOrEqual(4);
     expect(repeats / total).toBeLessThan(0.4);
+  });
+
+  describe('계절 땅 색', () => {
+    const field = tinyMap(Array.from({ length: 8 }, () => 'gggggggggg'));
+    /** 칠한 그림의 색 모음 (#rrggbb) */
+    const colors = (season: 'spring' | 'summer' | 'autumn' | 'winter') => {
+      const p = paintGround(field, S, season);
+      const out = new Map<string, number>();
+      for (let i = 0; i < p.rgba.length; i += 4) {
+        const hex =
+          '#' + [0, 1, 2].map((j) => p.rgba[i + j]!.toString(16).padStart(2, '0')).join('');
+        out.set(hex, (out.get(hex) ?? 0) + 1);
+      }
+      return { p, out };
+    };
+
+    it('여름은 처음 그대로, 다른 계절은 그 계절 풀색을 씀', () => {
+      expect(SEASON_GRASS_HEX.summer).toEqual(GROUND_HEX.grass);
+      expect(paintGround(field, S).rgba).toEqual(paintGround(field, S, 'summer').rgba);
+      for (const season of ['spring', 'autumn', 'winter'] as const) {
+        const { out } = colors(season);
+        const main = SEASON_GRASS_HEX[season].filter((h) => (out.get(h) ?? 0) > 50);
+        expect(main.length, season).toBeGreaterThanOrEqual(3);
+        // 여름 풀색 가운데 단계는 거의 없음
+        expect(out.get(GROUND_HEX.grass[2]) ?? 0, season).toBe(0);
+      }
+    });
+
+    it('가을에는 낙엽이 흩어지고, 다른 계절에는 없음', () => {
+      const leaves = (season: 'summer' | 'autumn') =>
+        LEAF_HEX.reduce((n, h) => n + (colors(season).out.get(h) ?? 0), 0);
+      expect(leaves('autumn')).toBeGreaterThan(20);
+      expect(leaves('summer')).toBe(0);
+    });
+
+    it('계절이 달라도 땅 종류(걷는 곳·눈 경계)는 같음', () => {
+      const map = tinyMap(['ggppgg', 'gwwzgg', 'ssssff']);
+      const summer = paintGround(map, S, 'summer');
+      for (const season of ['spring', 'autumn', 'winter'] as const)
+        expect(paintGround(map, S, season).kinds).toEqual(summer.kinds);
+    });
   });
 });

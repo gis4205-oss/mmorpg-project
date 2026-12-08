@@ -38,6 +38,7 @@ import {
   houseStairWarp,
   type HouseFloor,
   CLASSIC_ISLAND,
+  type Season,
   type TiledMap,
   itemById,
   mapInfo,
@@ -388,6 +389,8 @@ export class WorldScene extends Phaser.Scene {
   propView: PropView | null = null;
   /** 해를 따라 움직이는 큰 나무·소품 그림자 (world/sunShadow.ts — 바깥 맵만) */
   sunShadows: SunShadows | null = null;
+  /** 칠한 땅 (계절이 바뀌면 다시 칠함 — world/groundPaint.ts) */
+  groundPaint: { setSeason(season: Season): void } | null = null;
   /** 풀밭의 들꽃·고사리·버섯·낙엽 (world/scatter.ts) */
   scatterView: ScatterView | null = null;
   /** 내 섬의 황금 워프 (golden.ts): 칸·그림, 밟았다고 보낸 시각 */
@@ -531,15 +534,22 @@ export class WorldScene extends Phaser.Scene {
     const groundLayer = map.createLayer('ground', tiles)?.setDepth(-3);
     // 바깥 맵은 풀밭·길·물을 픽셀마다 칠한 그림 한 장으로 (바닥 바로 위 — world/groundPaint.ts)
     const painted = !UNPAINTED_MAPS.includes(data.map);
-    if (painted)
-      drawGroundPaint(this, this.mapData, TILE_SIZE, (paint) => {
-        // 땅의 눈도 칠한 경계를 따름
-        this.winterView?.usePaintedGround(paint.kinds);
-        // 바닥 칸을 빈틈없이 칠했으면 아래 바닥 그림은 보이지 않으니 굽지 않음 (휴대폰 메모리)
-        if (!paint.covers) return;
-        const i = this.bakedLayers.findIndex((b) => b.layer === groundLayer);
-        if (i >= 0) this.bakedLayers.splice(i, 1)[0]!.destroy();
-      });
+    this.groundPaint = painted
+      ? drawGroundPaint(
+          this,
+          this.mapData,
+          TILE_SIZE,
+          this.seasonKnown() ? this.gameTime().season : null,
+          (paint) => {
+            // 땅의 눈도 칠한 경계를 따름
+            this.winterView?.usePaintedGround(paint.kinds);
+            // 바닥 칸을 빈틈없이 칠했으면 아래 바닥 그림은 보이지 않으니 굽지 않음 (휴대폰 메모리)
+            if (!paint.covers) return;
+            const i = this.bakedLayers.findIndex((b) => b.layer === groundLayer);
+            if (i >= 0) this.bakedLayers.splice(i, 1)[0]!.destroy();
+          },
+        )
+      : null;
     // 큰 나무: 밑동 칸마다 3칸 폭 그림 (장식 레이어의 나무 칸 대신 — 아래에서 지움)
     this.treeView = new TreeView(this, this.mapData, TILE_SIZE);
     // 큰 소품: 장식 칸 대신 키 큰 그림 (아래에서 칸을 지움). 땅 장식은 빈 풀밭에
@@ -959,6 +969,7 @@ export class WorldScene extends Phaser.Scene {
       this.sunShadows?.update(sunCast(t.hour + t.minute / 60, weather), view);
       this.scatterView?.setSeason(t.season);
       this.scatterView?.update(view);
+      if (this.seasonKnown()) this.groundPaint?.setSeason(t.season);
       const life = {
         season: t.season,
         hour: t.hour,
@@ -1273,6 +1284,14 @@ export class WorldScene extends Phaser.Scene {
     if (this.starlightView) lights.push(...this.starlightView.lights());
     if (this.caveView) lights.push(...this.caveView.lights());
     return lights;
+  }
+
+  /** 게임 계절을 믿을 수 있는지: 서버 시계를 받았거나 오프라인으로 걷기 (그 전엔 gameTime()이 봄을 돌려줌) */
+  seasonKnown(): boolean {
+    return (
+      !!this.registry.get('clock') ||
+      (this.registry.get('net') as NetStatus | undefined)?.state === 'offline'
+    );
   }
 
   gameTime() {

@@ -5,7 +5,7 @@
 // - 길 가장자리는 풀이 살짝 덮고 그 아래 그늘, 길에는 돌멩이, 광장은 엇갈린 돌, 물은 깊이에 따라 색과 물가 거품
 // 바닥 레이어(-3) 바로 위(-2.9)에 그림 한 장으로. 칠하지 않는 칸(밭흙·집 안 바닥 등)은 투명이라 타일이 그대로 보임
 import type Phaser from 'phaser';
-import { mapLayer, type TiledMap } from '@mmo/shared';
+import { mapLayer, type Season, type TiledMap } from '@mmo/shared';
 import { TILE } from './mapDressing.ts';
 import { ditherBands, ditherStep, hash, noiseRow, rand01 } from './noise.ts';
 
@@ -27,14 +27,50 @@ const toRgb = (h: string): RGB => [
   parseInt(h.slice(5, 7), 16),
 ];
 const pal = (list: readonly string[]) => list.map(toRgb);
-const P = {
-  grass: pal(GROUND_HEX.grass),
+
+/**
+ * 계절 풀밭 색 (어두움 → 밝음 5단계). 여름은 GROUND_HEX 그대로.
+ * 가을도 초록 기가 남은 금빛 — 계절마다 바뀌는 땅 장식(scatter.ts)·키 큰 풀(mapLife.ts)이 튀지 않게
+ */
+export const SEASON_GRASS_HEX: Record<Season, readonly string[]> = {
+  spring: ['#4b8a4a', '#64a35b', '#7cba6a', '#97cd7c', '#b6e298'],
+  summer: GROUND_HEX.grass,
+  autumn: ['#6a6e37', '#878945', '#a59d52', '#bfb062', '#d6c47b'],
+  winter: ['#566b55', '#6b8166', '#809579', '#95a88c', '#aebda5'],
+};
+/** 계절 꽃무리 색 ([1]이 가운데, 꽃잎은 [0]·[2]·[3]). 가을은 꽃 대신 낙엽 더미, 겨울은 서리꽃 */
+export const SEASON_FLOWER_HEX: Record<Season, readonly string[]> = {
+  spring: ['#fff8f0', '#ffe38a', '#f7a8c4', '#fbd0de', '#d95b4b'],
+  summer: GROUND_HEX.flower,
+  autumn: ['#e3a03f', '#a8562c', '#d1683a', '#c9883a', '#b84a2e'],
+  winter: ['#f3f6f8', '#dfe7ec', '#e9eef2', '#d5dee6', '#c9d3dc'],
+};
+/** 풀 칸에 꽃무리가 생기는 몫 (꽃 칸은 FLOWER_TILE_COUNT개) */
+export const SEASON_FLOWER_CHANCE: Record<Season, number> = {
+  spring: 0.14,
+  summer: 0.06,
+  autumn: 0.03,
+  winter: 0,
+};
+export const FLOWER_TILE_COUNT: Record<Season, number> = {
+  spring: 6,
+  summer: 5,
+  autumn: 3,
+  winter: 2,
+};
+/** 가을 낙엽 색 (풀 칸 LEAF_CHANCE 몫에 2~4장) */
+export const LEAF_HEX = ['#d9823b', '#c4532f', '#e0a843', '#9c4a2a'] as const;
+export const LEAF_CHANCE = 0.35;
+
+const palette = (season: Season) => ({
+  grass: pal(SEASON_GRASS_HEX[season]),
   path: pal(GROUND_HEX.path),
   stone: pal(GROUND_HEX.stone),
   sand: pal(GROUND_HEX.sand),
   water: pal(GROUND_HEX.water),
-  flower: pal(GROUND_HEX.flower),
-};
+  flower: pal(SEASON_FLOWER_HEX[season]),
+});
+const LEAVES = pal(LEAF_HEX);
 
 /** 픽셀마다 칠한 땅 종류 (0 = 칠하지 않음 → 타일이 보임) */
 /** 광장 돌 너비 (줄눈 포함 px) — 섞어 깔아서 줄눈이 줄마다 다른 자리에 */
@@ -116,10 +152,17 @@ export interface GroundPaint {
   kinds: Uint8Array;
   /** 바닥 칸을 빈틈없이 칠했는지 (그러면 아래 타일 그림은 보이지 않음 — 굽지 않아도 됨) */
   covers: boolean;
+  /** 칠한 계절 (풀·꽃 색) */
+  season: Season;
 }
 
 /** 맵을 보고 땅을 픽셀로 칠함 (그리지 않음, 테스트용으로 따로). 맵마다 늘 같은 그림 */
-export function paintGround(map: TiledMap, tileSize: number): GroundPaint {
+export function paintGround(
+  map: TiledMap,
+  tileSize: number,
+  season: Season = 'summer',
+): GroundPaint {
+  const P = palette(season);
   const { width: mw, height: mh } = map;
   const ground = mapLayer(map, 'ground').data ?? [];
   const decor = mapLayer(map, 'decor').data ?? [];
@@ -440,12 +483,31 @@ export function paintGround(map: TiledMap, tileSize: number): GroundPaint {
       if (kindOf(gid) !== KIND.grass || (decor[ty * mw + tx] ?? 0) !== 0) continue;
       const X = tx * tileSize;
       const Y = ty * tileSize;
-      const n = gid === TILE.GRASS_FLOWERS ? 5 : rand01(tx, ty, 21) < 0.06 ? 3 : 0;
+      const n =
+        gid === TILE.GRASS_FLOWERS
+          ? FLOWER_TILE_COUNT[season]
+          : rand01(tx, ty, 21) < SEASON_FLOWER_CHANCE[season]
+            ? 3
+            : 0;
       const col = P.flower[[0, 2, 3, 0][hash(tx, ty) % 4]!]!;
       for (let i = 0; i < n; i++) {
         const x = X + 3 + Math.floor(rand01(tx * 3 + i, ty, 22) * (tileSize - 6));
         const y = Y + 3 + Math.floor(rand01(tx, ty * 3 + i, 23) * (tileSize - 6));
         if (grassOnly(x, y, 1) && k(x, y + 3) === KIND.grass) flowerAt(x, y, col);
+      }
+      // 가을: 흩어진 낙엽 (가로 두 점 + 그 아래 옅은 그늘)
+      if (season === 'autumn' && rand01(tx, ty, 27) < LEAF_CHANCE) {
+        const count = 2 + Math.floor(rand01(tx, ty, 28) * 3);
+        for (let i = 0; i < count; i++) {
+          const x = X + 2 + Math.floor(rand01(tx * 5 + i, ty, 29) * (tileSize - 4));
+          const y = Y + 2 + Math.floor(rand01(tx, ty * 5 + i, 30) * (tileSize - 4));
+          if (!grassOnly(x, y, 1)) continue;
+          const c = LEAVES[hash(x, y) % LEAVES.length]!;
+          setOn(x, y, KIND.grass, c);
+          setOn(x + 1, y, KIND.grass, c);
+          darkOn(x, y + 1, KIND.grass, 0.88);
+          darkOn(x + 1, y + 1, KIND.grass, 0.88);
+        }
       }
       if (gid === TILE.GRASS_TUFT || rand01(tx, ty, 24) < 0.18) {
         const x = X + 3 + Math.floor(rand01(tx, ty, 25) * (tileSize - 6));
@@ -455,10 +517,10 @@ export function paintGround(map: TiledMap, tileSize: number): GroundPaint {
     }
 
   const covers = ground.every((gid) => !gid || kindOf(gid) !== KIND.none);
-  return { width: W, height: H, rgba, kinds: K, covers };
+  return { width: W, height: H, rgba, kinds: K, covers, season };
 }
 
-/** 맵마다 칠해 둔 땅 (같은 맵에 다시 들어오면 다시 계산하지 않음) */
+/** 맵마다 칠해 둔 땅 (같은 맵에 같은 계절로 다시 들어오면 다시 계산하지 않음) */
 const paintCache = new Map<TiledMap, GroundPaint>();
 const PAINT_CACHE_MAX = 4;
 function remember(map: TiledMap, paint: GroundPaint) {
@@ -496,14 +558,23 @@ function paintWorker(): Worker | null {
  * 맵의 칠한 땅 (기억한 것이 있으면 바로). 처음 칠하는 맵은 워커에서 계산해 맵에 들어갈 때 멈추지 않게
  * (휴대폰에서 수백 ms). 워커가 없거나 실패하면 메인에서 계산
  */
-export function requestGroundPaint(map: TiledMap, tileSize: number): Promise<GroundPaint> {
+export function requestGroundPaint(
+  map: TiledMap,
+  tileSize: number,
+  season: Season = 'summer',
+): Promise<GroundPaint> {
   const hit = paintCache.get(map);
-  if (hit && hit.width === map.width * tileSize && hit.height === map.height * tileSize) {
+  if (
+    hit &&
+    hit.season === season &&
+    hit.width === map.width * tileSize &&
+    hit.height === map.height * tileSize
+  ) {
     remember(map, hit);
     return Promise.resolve(hit);
   }
   const local = () => {
-    const paint = paintGround(map, tileSize);
+    const paint = paintGround(map, tileSize, season);
     remember(map, paint);
     return paint;
   };
@@ -516,7 +587,7 @@ export function requestGroundPaint(map: TiledMap, tileSize: number): Promise<Gro
       remember(map, paint);
       resolve(paint);
     });
-    w.postMessage({ id, map, tileSize });
+    w.postMessage({ id, map, tileSize, season });
   });
 }
 
@@ -525,34 +596,67 @@ let keySeq = 0;
 
 /**
  * 칠한 땅을 캔버스 텍스처 하나로 한 번 그려 바닥 레이어 바로 위(-2.9)에 놓음 (준비되면 살짝 나타남).
- * 그동안은 타일 그대로 보임. onReady는 그림을 놓은 뒤 한 번 (장면이 이미 끝났으면 부르지 않음). 장면이 끝나면 지움
+ * 그동안은 타일 그대로 보임. onReady는 그림을 놓을 때마다 (장면이 이미 끝났으면 부르지 않음). 장면이 끝나면 지움.
+ * season이 null이면 아직 칠하지 않음 (서버 시계를 받기 전 — 버려질 계절을 계산하지 않게).
+ * 계절이 바뀌면(setSeason) 새 계절로 다시 칠해 위에 살짝 겹친 뒤 옛 그림을 지움 (마지막 요청 결과만 씀)
  */
 export function drawGroundPaint(
   scene: Phaser.Scene,
   map: TiledMap,
   tileSize: number,
+  season: Season | null,
   onReady?: (paint: GroundPaint) => void,
-) {
+): { setSeason(season: Season): void } {
   let alive = true;
-  let image: Phaser.GameObjects.Image | null = null;
-  let key = '';
+  /** 장면에 놓인 그림 (전환 중이면 옛 것과 새 것 둘) — 장면이 끝나면 모두 지움 */
+  const shown: { image: Phaser.GameObjects.Image; key: string }[] = [];
+  let wanted: Season | null = null;
+  /** 요청 순번: 마지막 요청의 결과만 놓음 (계절이 A→B→A로 바뀌어도 한 번만) */
+  let seq = 0;
+  const drop = (entry: { image: Phaser.GameObjects.Image; key: string }) => {
+    const i = shown.indexOf(entry);
+    if (i >= 0) shown.splice(i, 1);
+    entry.image.destroy();
+    if (scene.textures.exists(entry.key)) scene.textures.remove(entry.key);
+  };
   scene.events.once('shutdown', () => {
     alive = false;
-    image?.destroy();
-    if (key && scene.textures.exists(key)) scene.textures.remove(key);
+    for (const entry of [...shown]) drop(entry);
   });
-  void requestGroundPaint(map, tileSize).then((paint) => {
-    if (!alive) return;
-    key = `ground_paint_${++keySeq}`;
-    const tex = scene.textures.createCanvas(key, paint.width, paint.height);
-    if (!tex) return;
-    const ctx = tex.getContext();
-    const img = ctx.createImageData(paint.width, paint.height);
-    img.data.set(paint.rgba);
-    ctx.putImageData(img, 0, 0);
-    tex.refresh();
-    image = scene.add.image(0, 0, key).setOrigin(0).setDepth(-2.9).setAlpha(0);
-    scene.tweens.add({ targets: image, alpha: 1, duration: 250 });
-    onReady?.(paint);
-  });
+  const paint = (s: Season) => {
+    const mine = ++seq;
+    void requestGroundPaint(map, tileSize, s).then((p) => {
+      if (!alive || mine !== seq) return;
+      const key = `ground_paint_${++keySeq}`;
+      const tex = scene.textures.createCanvas(key, p.width, p.height);
+      if (!tex) return;
+      const ctx = tex.getContext();
+      const img = ctx.createImageData(p.width, p.height);
+      img.data.set(p.rgba);
+      ctx.putImageData(img, 0, 0);
+      tex.refresh();
+      const old = [...shown];
+      const entry = {
+        image: scene.add.image(0, 0, key).setOrigin(0).setDepth(-2.9).setAlpha(0),
+        key,
+      };
+      shown.push(entry);
+      scene.tweens.add({
+        targets: entry.image,
+        alpha: 1,
+        duration: old.length ? 900 : 250,
+        onComplete: () => old.forEach(drop),
+      });
+      onReady?.(p);
+    });
+  };
+  const api = {
+    setSeason(s: Season) {
+      if (s === wanted) return;
+      wanted = s;
+      paint(s);
+    },
+  };
+  if (season) api.setSeason(season);
+  return api;
 }
