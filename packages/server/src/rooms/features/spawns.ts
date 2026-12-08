@@ -18,6 +18,7 @@ import {
   type Weather,
   wanderStep,
   WANDER_RADIUS,
+  rainWalkStop,
   residentAnchor,
   residentActivity,
   gatheringSeat,
@@ -174,7 +175,9 @@ export function wanderCritters(room: RoomCore) {
       // 그 칸에 다른 것(땅 파기 자리 등)이 있으면 가로막지 않게 평소처럼 근처만
       const settle = stays && !taken.has(`${target.x},${target.y}`);
       if (settle && far === 0) continue;
-      if (far > (settle ? 0 : WANDER_RADIUS)) {
+      // 우산 산책은 웅덩이 바로 옆까지 가서 그 둘레만 (멀리 떨어져 돌아다니지 않게)
+      const walk = rainWalkStop(s.item, time.hour, room.state.weather as Weather);
+      if (far > (settle ? 0 : walk ? 1 : WANDER_RADIUS)) {
         // 걸어갈 때는 벽만 피함 (다른 주민·반짝이는 자리가 길목에 있어도 지나감, 멈춰 버리지 않게)
         const next = stepToward({ x: s.x, y: s.y }, fieldTo(room, target), () => false);
         s.x = next.x;

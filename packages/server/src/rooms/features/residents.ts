@@ -37,6 +37,7 @@ import {
   campfireEvening,
   EAVES_SEATS,
   eavesEvening,
+  rainWalkStop,
   skyEvent,
   type ResidentTalkMessage,
   TALK_POINTS,
@@ -105,6 +106,13 @@ export function addResidentPoints(room: RoomCore, sim: Sim, residentId: string, 
   sendResidents(room, sim);
 }
 
+/** 이 주민이 지금 우산 산책 중이고 산책 자리 가까이(4칸)에 있는지 */
+function rainWalkNear(residentId: string, room: RoomCore, at?: { x: number; y: number }): boolean {
+  if (room.mapId !== 'town' || !at) return false;
+  const stop = rainWalkStop(residentId, room.worldClock.time().hour, room.state.weather as Weather);
+  return !!stop && Math.max(Math.abs(at.x - stop.stand.x), Math.abs(at.y - stop.stand.y)) <= 4;
+}
+
 /** 주민이 오늘 이야기할 거리 (residentTalk.ts) */
 export function talkContext(
   room: RoomCore,
@@ -140,6 +148,8 @@ export function talkContext(
       !!at &&
       Math.max(Math.abs(at.x - seat.x), Math.abs(at.y - seat.y)) <= 1 &&
       eavesEvening(room.worldClock.time().hour, room.state.weather as Weather),
+    // 비 오는 낮 우산 산책 (산책 자리 4칸 안에 와 있을 때 — 아직 처마에서 걸어가는 중이면 평소 말)
+    rainWalk: rainWalkNear(residentId, room, at),
   };
 }
 

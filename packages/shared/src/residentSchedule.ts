@@ -7,6 +7,7 @@ import type { Weather } from './weather.ts';
 import { TILE_GID, groundAt, mapInfo, tileBlocked } from './world/collision.ts';
 import { spawnSpots } from './spawns.ts';
 import { EAVES_SEATS } from './teaStall.ts';
+import { rainWalkStop } from './rainWalk.ts';
 
 export type ResidentPeriod = 'morning' | 'day' | 'evening' | 'night';
 
@@ -126,6 +127,9 @@ export function residentAnchor(
   if (!s) return undefined;
   const seat = gatheringSeat(residentId, hour, weather);
   if (seat) return { x: seat.x, y: seat.y, ...(seat.map ? { map: seat.map } : {}) };
+  // 비 오는 낮 우산 산책 (rainWalk.ts): 처마 밑 대신 마을 길의 웅덩이 옆으로
+  const walk = rainWalkStop(residentId, hour, weather);
+  if (walk) return { ...walk.stand };
   const period = residentPeriod(hour);
   const spot = s[period];
   if (period !== 'night' && !spot.map && (weather === 'rain' || weather === 'snow')) return s.wet;
@@ -164,6 +168,8 @@ export function residentActivity(
   if (!a || !s) return null;
   // 모닥불·처마 모임: 접이 의자에 앉기 (찻집 보리도 의자에 앉아 차를 끓임)
   if (gatheringSeat(residentId, hour, weather)) return 'sit';
+  // 우산 산책: 빈손 (우산은 비 오는 날 모두 — client weatherWear.ts)
+  if (rainWalkStop(residentId, hour, weather)) return null;
   const period = residentPeriod(hour);
   const wet = period !== 'night' && !s[period].map && (weather === 'rain' || weather === 'snow');
   return (wet ? a.wet : a[period]) ?? null;

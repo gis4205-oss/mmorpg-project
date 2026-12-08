@@ -127,6 +127,7 @@ import type { FestView, StarlightView } from '../world/festView.ts';
 import { WinterView } from '../world/winterView.ts';
 import { TreeView, treeLook } from '../world/treeView.ts';
 import { MapLife } from '../world/mapLife.ts';
+import { Puddles, mustPuddles } from '../world/puddles.ts';
 import { PropView, UNPROPPED_MAPS } from '../world/propView.ts';
 import { ScatterView } from '../world/scatter.ts';
 import { SpawnView } from '../world/spawnView.ts';
@@ -374,6 +375,8 @@ export class WorldScene extends Phaser.Scene {
   treeView: TreeView | null = null;
   /** 굴뚝 연기·나비·키 큰 풀·물결·분수 물방울 (world/mapLife.ts — 바깥 맵만) */
   mapLife: MapLife | null = null;
+  /** 비 웅덩이 (world/puddles.ts — 바깥 맵만) */
+  puddles: Puddles | null = null;
   /** 가로등·안내판·덤불·우물 같은 큰 소품 그림 (world/propView.ts — 집 안 빼고) */
   propView: PropView | null = null;
   /** 풀밭의 들꽃·고사리·버섯·낙엽 (world/scatter.ts) */
@@ -572,6 +575,10 @@ export class WorldScene extends Phaser.Scene {
     // 집 지붕·벽의 빛과 그늘, 땅 그림자 (world/buildingShade.ts)
     if (painted) drawBuildingShade(this, this.mapData, TILE_SIZE);
     this.shoreLife = painted ? new ShoreLife(this, this.mapData, TILE_SIZE) : null;
+    // 비 웅덩이 (world/puddles.ts — 마을은 우산 산책 자리 옆 길에 꼭)
+    this.puddles = painted
+      ? new Puddles(this, this.mapData, TILE_SIZE, mustPuddles(data.map))
+      : null;
     // 장면을 다시 열면(맵 이동) 앞 장면의 집 그림은 이미 치워졌으므로 새로
     this.housePaint = null;
     this.houseExterior = data.map === 'farm' ? new HouseExterior(this, this.mapData) : null;
@@ -934,6 +941,19 @@ export class WorldScene extends Phaser.Scene {
       };
       this.mapLife?.update(this.time.now, view, life);
       this.shoreLife?.update(this.time.now, view, life);
+    }
+    if (this.puddles) {
+      // 걷는 사람(나·다른 사람)의 발 자리 — 웅덩이를 새로 밟으면 첨벙
+      const walkers: { x: number; y: number }[] = [];
+      if (this.puddles.wantsWalkers && this.moving)
+        walkers.push({ x: this.sprite.x, y: this.sprite.y + FEET_DY });
+      if (this.puddles.wantsWalkers)
+        for (const r of this.remotes.values())
+          if (r.moving) walkers.push({ x: r.sprite.x, y: r.sprite.y + FEET_DY });
+      this.puddles.update(this.time.now, this.cameras.main.worldView, {
+        weather: (this.room?.state as { weather?: Weather } | undefined)?.weather,
+        walkers,
+      });
     }
 
     this.renderRemotes(performance.now() - INTERP_DELAY_MS);
