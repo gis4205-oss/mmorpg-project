@@ -18,6 +18,7 @@ import {
   tileCenter,
   type ProjectsMessage,
   type NoticeMessage,
+  type DrinkTeaMessage,
   marketGrid,
   fishById,
   isTank,
@@ -26,6 +27,8 @@ import {
 import { flyPlane } from '../ui/plane.ts';
 import { audio } from '../audio/engine.ts';
 import { campfireLit } from '../world/campfire.ts';
+import { teaStallOpen } from '../world/teaStall.ts';
+import { newReqId } from '../reqId.ts';
 import type { WorldScene } from './WorldScene.ts';
 import { talkPick } from './worldUse.ts';
 import { lightLevel } from '../world/ambience.ts';
@@ -38,7 +41,10 @@ export function nearSpot(scene: WorldScene) {
   const dist = (p: { tileX: number; tileY: number }, t: { x: number; y: number }) =>
     Math.max(Math.abs(p.tileX - t.x), Math.abs(p.tileY - t.y));
   const near = scene.spots.filter(
-    (p) => (p.mode !== 'merchant' || scene.merchantHere()) && dist(p, me) <= INTERACT_RANGE,
+    (p) =>
+      (p.mode !== 'merchant' || scene.merchantHere()) &&
+      (p.mode !== 'tea' || !!scene.teaStall?.open) &&
+      dist(p, me) <= INTERACT_RANGE,
   );
   return (
     near.find((p) => dist(p, front) === 0) ??
@@ -198,6 +204,9 @@ export function interact(scene: WorldScene) {
     scene.board.show();
     scene.room.send(MESSAGE.projects);
     scene.room.send(MESSAGE.requests);
+  } else if (spot.mode === 'tea') {
+    // 처마 찻집: 차 한 잔 (골드·기력·하루 한 번은 서버가 판정하고 알림으로 답함)
+    scene.room.send(MESSAGE.drinkTea, { req: newReqId() } satisfies DrinkTeaMessage);
   } else if (spot.mode === 'campfire') {
     // 바닷가 모닥불: 굽기는 불이 붙어 있을 때만 (서버도 같은 규칙으로 다시 확인), 앉기는 언제나
     scene.craft.open('campfire', !!scene.campfire?.isLit);
@@ -355,6 +364,15 @@ export function updateSpots(scene: WorldScene) {
     campfireLit(
       t.hour,
       t.minute,
+      (scene.room?.state as { weather?: Weather } | undefined)?.weather ??
+        (scene.registry.get('world') as { weather?: Weather } | undefined)?.weather,
+    ),
+  );
+  scene.teaStall?.update(
+    scene.time.now,
+    teaStallOpen(
+      scene.mapId,
+      t.hour,
       (scene.room?.state as { weather?: Weather } | undefined)?.weather ??
         (scene.registry.get('world') as { weather?: Weather } | undefined)?.weather,
     ),

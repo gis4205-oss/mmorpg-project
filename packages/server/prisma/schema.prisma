@@ -59,6 +59,8 @@ model Character {
   /// 모닥불 온기로 기력을 받은 게임 날짜와 그날 받은 양 (shared campfireSit.ts, 하루 한도 — 서버를 다시 켜도 이어짐)
   fireDay        Int                 @default(-1)
   fireWarmth     Int                 @default(0)
+  /// 처마 찻집에서 차를 마신 게임 날짜 (shared teaStall.ts, 하루 한 잔)
+  teaDay         Int                 @default(-1)
   /// 물뿌리개에 남은 물 (최대 40)
   water          Int                 @default(40)
   /// 골드. 바뀔 때마다 GoldLog에 한 줄 (합계 = 지금 골드)

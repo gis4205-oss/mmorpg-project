@@ -200,6 +200,8 @@ export const MESSAGE = {
   eat: 'eat',
   /** C→S: 모닥불 바로 옆에서 앉기 (내용 없음 — 움직이면 일어남, shared campfireSit.ts) */
   sitFire: 'sitFire',
+  /** C→S: 비 오는 저녁 처마 찻집에서 차 한 잔 (DrinkTeaMessage, shared teaStall.ts) */
+  drinkTea: 'drinkTea',
   /** C→S: 잡화점에서 도구 업그레이드 (UpgradeMessage) */
   upgrade: 'upgrade',
   /** C→S: 잡화점에서 농장 확장 (ExpandMessage) */
@@ -924,6 +926,11 @@ export interface SmeltingMessage {
 
 export interface EatMessage {
   slot: number;
+}
+
+/** 처마 찻집에서 차 한 잔 (req: 같은 요청을 두 번 처리하지 않게) */
+export interface DrinkTeaMessage {
+  req: string;
 }
 
 export interface UpgradeMessage {
