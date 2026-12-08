@@ -2,7 +2,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
+  EAVES_BENCH,
+  FIRE_WARM_DAILY,
+  FIRE_WARM_ENERGY,
+  FIRE_WARM_EVERY_MS,
   MESSAGE,
+  SEASON_TEAS,
   TEA_ENERGY,
   TEA_PRICE,
   TEA_STALL,
@@ -14,6 +19,7 @@ import {
 } from '@mmo/shared';
 import { WorldClock } from '../src/worldClock.ts';
 import type { RoomCore } from '../src/rooms/MapRoom.ts';
+import { restUnderEaves } from '../src/rooms/features/teaStall.ts';
 import { bootTestServer } from './helpers.ts';
 
 const PORT = 2661;
@@ -65,7 +71,7 @@ describe('처마 찻집', () => {
     const server = t.colyseus.getRoomById(room.roomId) as unknown as RoomCore;
     const me = server.state.players.get(room.sessionId)!;
     const sim = server.sims.get(room.sessionId)!;
-    return { u, room, notices, me, sim };
+    return { u, room, notices, me, sim, server };
   }
   const drink = async (room: Room) => {
     room.send(MESSAGE.drinkTea, { req: `t${++req}` });
@@ -78,7 +84,7 @@ describe('처마 찻집', () => {
     await drink(s.room);
     expect(s.sim.eco.gold).toBe(100 - TEA_PRICE);
     expect(s.me.energy).toBe(100 + TEA_ENERGY);
-    expect(s.notices.at(-1)).toContain('보리차');
+    expect(s.notices.at(-1)).toContain(SEASON_TEAS[clock.time().season].name);
     // 같은 날 두 번째는 안 됨
     await drink(s.room);
     expect(s.notices.at(-1)).toContain('벌써');
@@ -119,5 +125,68 @@ describe('처마 찻집', () => {
     clock.setTime(18, 0);
     expect(poor.sim.eco.gold).toBe(100);
     await poor.room.leave();
+  });
+
+  it('처마 밑 빈 의자: 가까운 의자로 옮겨 앉고, 쉬며 기력 (모닥불과 하루 한도를 함께), 모임이 끝나면 일어남', async () => {
+    const a = await join(AT_STALL);
+    const b = await join(AT_STALL);
+    a.me.energy = 50;
+    // 앉기 전에 밀려 있던 이동 입력은 버려지고 그 차례까지 처리한 것으로 (의자에서 바로 일어나지 않게)
+    a.sim.queue.push({ seq: 77, input: 1 } as (typeof a.sim.queue)[number]);
+    a.room.send(MESSAGE.sitEaves, {});
+    await wait();
+    expect(a.me.seated).toBe(true);
+    expect(a.me.facing).toBe('down');
+    expect(a.sim.queue.length).toBe(0);
+    expect(a.me.seq).toBe(77);
+    const bench0 = tileCenter({ tileX: 19, tileY: 11 });
+    expect({ x: a.me.x, y: a.me.y }).toEqual(bench0);
+    // 둘째는 그다음 가까운 의자
+    b.room.send(MESSAGE.sitEaves, {});
+    await wait();
+    expect(b.me.seated).toBe(true);
+    expect(b.me.x).toBe(tileCenter({ tileX: 17, tileY: 11 }).x);
+    // 쉼: 25초마다 +5, 모닥불 온기와 같은 하루 한도
+    const room = a.server;
+    let now = Date.now() + 1000;
+    restUnderEaves(room, now);
+    a.sim.fireDay = clock.time().absoluteDay;
+    a.sim.fireWarmth = FIRE_WARM_DAILY - FIRE_WARM_ENERGY - 1;
+    now += FIRE_WARM_EVERY_MS;
+    restUnderEaves(room, now);
+    expect(a.me.energy).toBe(50 + FIRE_WARM_ENERGY);
+    now += FIRE_WARM_EVERY_MS;
+    restUnderEaves(room, now);
+    expect(a.me.energy).toBe(50 + FIRE_WARM_ENERGY + 1);
+    now += FIRE_WARM_EVERY_MS;
+    restUnderEaves(room, now);
+    expect(a.me.energy).toBe(50 + FIRE_WARM_ENERGY + 1);
+    expect(a.sim.fireWarmth).toBe(FIRE_WARM_DAILY);
+    // 의자 둘이 다 차면 셋째는 못 앉음, 잡화점 벽 뒤에서도 못 앉음
+    const c = await join(AT_STALL);
+    c.room.send(MESSAGE.sitEaves, {});
+    await wait();
+    expect(c.me.seated).toBe(false);
+    expect(c.notices.at(-1)).toContain('빈 의자');
+    const d = await join(tileCenter({ tileX: 21, tileY: 9 }));
+    d.room.send(MESSAGE.sitEaves, {});
+    await wait();
+    expect(d.me.seated).toBe(false);
+    expect(d.notices.at(-1)).toContain('찻집 앞');
+    // 맑아지면 모임이 끝나 모두 일어남
+    clock.setWeather('sunny');
+    restUnderEaves(room, now + 1000);
+    await wait();
+    expect(a.me.seated).toBe(false);
+    expect(b.me.seated).toBe(false);
+    expect(a.notices.at(-1)).toContain('끝났어요');
+    // 맑은 날엔 못 앉음
+    a.room.send(MESSAGE.sitEaves, {});
+    await wait();
+    expect(a.me.seated).toBe(false);
+    expect(a.notices.at(-1)).toContain('저녁');
+    clock.setWeather('rain');
+    expect(EAVES_BENCH.length).toBe(2);
+    for (const s of [a, b, c, d]) await s.room.leave();
   });
 });

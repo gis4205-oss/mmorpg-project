@@ -18,7 +18,6 @@ import {
   tileCenter,
   type ProjectsMessage,
   type NoticeMessage,
-  type DrinkTeaMessage,
   marketGrid,
   fishById,
   isTank,
@@ -28,7 +27,6 @@ import { flyPlane } from '../ui/plane.ts';
 import { audio } from '../audio/engine.ts';
 import { campfireLit } from '../world/campfire.ts';
 import { teaStallOpen } from '../world/teaStall.ts';
-import { newReqId } from '../reqId.ts';
 import type { WorldScene } from './WorldScene.ts';
 import { talkPick } from './worldUse.ts';
 import { lightLevel } from '../world/ambience.ts';
@@ -205,8 +203,8 @@ export function interact(scene: WorldScene) {
     scene.room.send(MESSAGE.projects);
     scene.room.send(MESSAGE.requests);
   } else if (spot.mode === 'tea') {
-    // 처마 찻집: 차 한 잔 (골드·기력·하루 한 번은 서버가 판정하고 알림으로 답함)
-    scene.room.send(MESSAGE.drinkTea, { req: newReqId() } satisfies DrinkTeaMessage);
+    // 처마 찻집: 계절 차 한 잔·빈 의자에 앉기를 고르는 창 (골드·기력·하루 한 번은 서버가 판정하고 알림으로 답함)
+    scene.teaPanel.open(scene.gameTime().season);
   } else if (spot.mode === 'campfire') {
     // 바닷가 모닥불: 굽기는 불이 붙어 있을 때만 (서버도 같은 규칙으로 다시 확인), 앉기는 언제나
     scene.craft.open('campfire', !!scene.campfire?.isLit);

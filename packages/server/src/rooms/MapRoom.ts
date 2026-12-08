@@ -282,7 +282,7 @@ import {
 } from './features/spawns.ts';
 import { handleContribute } from './features/townProjects.ts';
 import { handleSitFire, warmSitters } from './features/campfireSit.ts';
-import { handleDrinkTea } from './features/teaStall.ts';
+import { handleDrinkTea, handleSitEaves, restUnderEaves } from './features/teaStall.ts';
 import {
   closeTrade,
   handleGift,
@@ -402,6 +402,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         this.clock.setInterval(() => updateSpawns(this), 1000);
         // 모닥불 옆에 앉은 사람에게 온기 (features/campfireSit.ts)
         if (this.info.points.campfire) this.clock.setInterval(() => warmSitters(this), 1000);
+        if (this.mapId === 'town') this.clock.setInterval(() => restUnderEaves(this), 1000);
       }
 
       if (isOwnedMap(mapId) && typeof options.owner === 'string') {
@@ -731,6 +732,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onLive(MESSAGE.eat, (client, msg: unknown) => handleEat(this, client, msg));
       this.onLive(MESSAGE.sitFire, (client) => handleSitFire(this, client));
       this.onLive(MESSAGE.drinkTea, (client, msg: unknown) => handleDrinkTea(this, client, msg));
+      this.onLive(MESSAGE.sitEaves, (client) => handleSitEaves(this, client));
       this.onLive(MESSAGE.upgrade, (client, msg: unknown) => handleUpgrade(this, client, msg));
       this.onLive(MESSAGE.expand, (client, msg: unknown) => handleExpand(this, client, msg));
       this.onLive(MESSAGE.chestOpen, (client, msg: unknown) => handleChestOpen(this, client, msg));

@@ -202,6 +202,8 @@ export const MESSAGE = {
   sitFire: 'sitFire',
   /** C→S: 비 오는 저녁 처마 찻집에서 차 한 잔 (DrinkTeaMessage, shared teaStall.ts) */
   drinkTea: 'drinkTea',
+  /** C→S: 비 오는 저녁 처마 밑 빈 의자에 앉기 (내용 없음 — 가장 가까운 빈 의자로 옮겨 앉음, 움직이면 일어남) */
+  sitEaves: 'sitEaves',
   /** C→S: 잡화점에서 도구 업그레이드 (UpgradeMessage) */
   upgrade: 'upgrade',
   /** C→S: 잡화점에서 농장 확장 (ExpandMessage) */

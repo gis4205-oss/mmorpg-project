@@ -37,6 +37,7 @@ import {
   SEASIDE_FEST,
   STARGAZE_MAP,
   TEA_PRICE,
+  type DrinkTeaMessage,
   TEA_STALL,
 } from '@mmo/shared';
 import { idleFrame } from './PreloadScene.ts';
@@ -70,6 +71,7 @@ import { addShadow } from '../world/footFx.ts';
 import { LighthouseView } from '../world/lighthouseView.ts';
 import { CampfireView } from '../world/campfire.ts';
 import { TeaStallView } from '../world/teaStall.ts';
+import { TeaPanel } from '../ui/teaPanel.ts';
 import { NearSounds } from '../world/nearSounds.ts';
 import { INDOOR_MAPS } from '../world/ambience.ts';
 
@@ -166,6 +168,12 @@ export function createUi(scene: WorldScene) {
     } satisfies ResidentChoiceMessage),
   );
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.residentChat.destroy());
+  // 처마 찻집 창: 계절 차 한 잔 · 빈 의자에 앉기 (판정은 서버 — features/teaStall.ts)
+  scene.teaPanel = new TeaPanel(
+    () => scene.room?.send(MESSAGE.drinkTea, { req: req() } satisfies DrinkTeaMessage),
+    () => scene.room?.send(MESSAGE.sitEaves, {}),
+  );
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.teaPanel.destroy());
   // 글자 크게를 바꾸면 이미 있는 이름·말풍선도 바로
   const offSize = textSize.onChange(() => resizeWorldTexts(scene.children.list));
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, offSize);
@@ -488,7 +496,7 @@ export function createUi(scene: WorldScene) {
     scene.spots.push({
       mode: 'tea',
       ...TEA_STALL,
-      hint: scene.hint(c.x, c.y - 50, `차 한 잔 ${TEA_PRICE}G`),
+      hint: scene.hint(c.x, c.y - 50, `처마 찻집 · 차 ${TEA_PRICE}G`),
     });
   }
   // 가까운 소리: 바깥 맵만 (집·동굴 안은 바다·모닥불이 없음)
