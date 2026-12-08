@@ -9,6 +9,7 @@ import { T, TILESET } from './lib/tiles.mjs';
 import { C, GROUND, TREE } from './lib/palette.mjs';
 import { buildTrees } from './lib/treeArt.mjs';
 import { buildLife } from './lib/lifeArt.mjs';
+import { buildUiFrames } from './lib/uiFrameArt.mjs';
 import {
   PROP_COLS,
   PROP_H,
@@ -2278,6 +2279,9 @@ writeFileSync(join(OUT, 'trees.png'), buildTrees().toPng());
 writeFileSync(join(OUT, 'life.png'), buildLife().toPng());
 writeFileSync(join(OUT, 'critters.png'), buildCritters().toPng());
 writeFileSync(join(OUT, 'ui.png'), ui.toPng());
+// 창 테두리 (CSS border-image·HUD NineSlice) → scripts/lib/uiFrameArt.mjs
+for (const [name, img] of Object.entries(buildUiFrames()))
+  writeFileSync(join(OUT, `${name}.png`), img.toPng());
 writeFileSync(join(OUT, 'emotes.png'), emotes.toPng());
 writeFileSync(join(OUT, 'props.png'), props.toPng());
 writeFileSync(join(OUT, 'items.png'), items.toPng());

@@ -50,6 +50,10 @@ let dialSeq = 0;
 
 /** 도트 폰트(보통 굵기 Galmuri14)는 15px 배수에서 선명함 */
 const FONT = `${PIXEL_FONT}, system-ui, sans-serif`;
+/** 정보 판 틀 그림의 모서리 칸 (scripts/lib/uiFrameArt.mjs UI_SLICE) */
+const PLATE_SLICE = 6;
+/** 나무 틀에서 불투명한 테 두께 (바깥 잉크 선부터 안쪽 잉크 선까지 5칸 — 그 안은 비어 바탕이 보임) */
+const PLATE_RIM = 5;
 
 const COLOR = {
   text: '#f4e9d8',
@@ -107,6 +111,13 @@ export class HudScene extends Phaser.Scene {
   private warmthRow = -1;
   private warmthHit = new Phaser.Geom.Rectangle(0, 0, 0, 0);
   private shownColor = '';
+  /** 정보 판 바탕·나무 틀 (layoutPlate) */
+  private plateBg!: Phaser.GameObjects.Rectangle;
+  private plate: Phaser.GameObjects.NineSlice | null = null;
+  private plateKey = '';
+  /** 정보 판 아래·오른쪽 끝 (지도·fps 글 자리) */
+  private plateBottom = 0;
+  private plateRight = 0;
   private shownIcon: number | null = null;
   /** 채팅창 크기가 바뀌면(줄이 늘면) 알림을 그 위로 다시 쌓음 */
   private chatWatch: ResizeObserver | null = null;
@@ -118,12 +129,32 @@ export class HudScene extends Phaser.Scene {
   create() {
     // 시간대 색·불빛·날씨는 글자 아래 (depth 음수)
     this.ambience = new Ambience(this);
+    // 정보 판: 어두운 바탕 + 나무 틀 (글·날씨 아이콘·하루 시계를 함께 두름 — 글보다 먼저 만들어 아래에)
+    // NineSlice는 WebGL에서만 그려짐 → Canvas 렌더러면 예전처럼 글 바탕색만
+    this.plateBg = this.add.rectangle(0, 0, 1, 1, 0x1b2430, 0.72).setOrigin(0, 0);
+    if (this.renderer.type === Phaser.WEBGL)
+      this.plate = this.add
+        .nineslice(
+          0,
+          0,
+          'ui_wood',
+          undefined,
+          16,
+          16,
+          PLATE_SLICE,
+          PLATE_SLICE,
+          PLATE_SLICE,
+          PLATE_SLICE,
+        )
+        .setOrigin(0, 0);
+    else this.plateBg.setVisible(false);
     this.lines = this.add.text(0, 0, '', {
       fontFamily: FONT,
       color: COLOR.text,
       lineSpacing: 4,
     });
-    this.lines.setShadow(1, 1, '#000000', 0, false, true).setBackgroundColor('#1b243099');
+    this.lines.setShadow(1, 1, '#000000', 0, false, true);
+    if (!this.plate) this.lines.setBackgroundColor('#1b243099');
     this.weatherIcon = this.add.image(0, 0, 'ui', UI.sunny).setOrigin(0, 0).setVisible(false);
     this.dialPen = this.make.graphics({}, false);
     this.dial = this.add.image(0, 0, '__DEFAULT').setOrigin(0, 0).setVisible(false);
@@ -329,7 +360,6 @@ export class HudScene extends Phaser.Scene {
       this.shownColor = status.color;
       this.lines.setColor(status.color);
     }
-    this.layoutMinimap();
     // 모르는 날씨면 이전 아이콘이 남지 않게 숨김
     const icon = world && Object.hasOwn(UI, world.weather) ? UI[world.weather as Weather] : null;
     if (this.weatherIcon.visible !== (icon !== null)) this.weatherIcon.setVisible(icon !== null);
@@ -353,6 +383,9 @@ export class HudScene extends Phaser.Scene {
         : this.lines.x + this.lines.width + 4 * this.zoom;
     const dy = below ? this.weatherIcon.y + 18 * this.zoom : this.lines.y + this.zoom;
     if (this.dial.x !== dx || this.dial.y !== dy) this.dial.setPosition(dx, dy);
+    // 지도는 판을 놓은 뒤에 (판 아래 끝을 피해서)
+    this.layoutPlate();
+    this.layoutMinimap();
     this.sampleFps();
     if (this.fps.visible) {
       const low = Math.min(...this.fpsHistory);
@@ -360,7 +393,7 @@ export class HudScene extends Phaser.Scene {
         `${Math.round(this.game.loop.actualFps)} fps · 최근 10초 최저 ${Number.isFinite(low) ? low : '-'}`,
       );
       // 정보 상자 바로 아래 (오른쪽 위는 의견·로그아웃 버튼 자리)
-      this.fps.setPosition(this.lines.x, this.lines.y + this.lines.height + 4);
+      this.fps.setPosition(this.lines.x, this.hudBottom() + 4);
     }
   }
 
@@ -451,6 +484,61 @@ export class HudScene extends Phaser.Scene {
     return textSize.large ? WORLD_FONT : FONT;
   }
 
+  /** 정보 판 틀 그림 배율 (화면 배율에 맞춘 정수 — 2배 화면이면 6칸 모서리가 12px, 창 CSS와 같음) */
+  private plateScale() {
+    return Math.max(1, Math.round(this.zoom));
+  }
+
+  /**
+   * 정보 판을 글·날씨 아이콘·하루 시계 둘레에 (크기가 바뀔 때만). 나무 틀의 불투명한 테(PLATE_RIM칸)는
+   * 모두 내용 바깥 — 글은 안쪽 여백(padding)만큼 들어가 있으니 그 여백 위에는 걸쳐도 됨
+   */
+  private layoutPlate() {
+    const l = this.lines;
+    if (!this.plate) return;
+    const s = this.plateScale();
+    const rim = (PLATE_RIM + 1) * s;
+    const padX = l.padding.left ?? 0;
+    const padY = l.padding.top ?? 0;
+    // 글자가 시작하는 곳에서 테 두께만큼 바깥이 틀의 바깥 끝
+    const x0 = l.x + padX - rim;
+    const y0 = l.y + padY - rim;
+    let x1 = l.x + l.width - padX + rim;
+    let y1 = l.y + l.height - padY + rim;
+    if (this.weatherIcon.visible) {
+      x1 = Math.max(x1, this.weatherIcon.x + this.weatherIcon.displayWidth + rim);
+      y1 = Math.max(y1, this.weatherIcon.y + this.weatherIcon.displayHeight + rim);
+    }
+    if (this.dial.visible) {
+      x1 = Math.max(x1, this.dial.x + this.dial.displayWidth + rim);
+      y1 = Math.max(y1, this.dial.y + this.dial.displayHeight + rim);
+    }
+    const key = `${x0},${y0},${x1},${y1},${s},${l.visible}`;
+    if (key === this.plateKey) return;
+    this.plateKey = key;
+    this.plateBottom = y1;
+    this.plateRight = x1;
+    this.plateBg
+      .setPosition(x0 + 2 * s, y0 + 2 * s)
+      .setSize(x1 - x0 - 4 * s, y1 - y0 - 4 * s)
+      .setVisible(l.visible);
+    this.plate
+      .setScale(s)
+      .setPosition(x0, y0)
+      .setSize(Math.ceil((x1 - x0) / s), Math.ceil((y1 - y0) / s))
+      .setVisible(l.visible);
+  }
+
+  /** 화면 끝(안전 영역)에서 글자가 시작하는 곳까지 판이 차지하는 폭: 2px 여백 + 테 두께 */
+  private plateInset() {
+    return this.plate ? 2 + (PLATE_RIM + 1) * this.plateScale() : 0;
+  }
+
+  /** HUD 정보(판 포함) 아래 끝 */
+  private hudBottom() {
+    return Math.max(this.lines.y + this.lines.height, this.plate ? this.plateBottom : 0);
+  }
+
   private layout() {
     const { width, height } = this.scale;
     this.zoom = gameZoom(width, height, VIEW_WIDTH, VIEW_HEIGHT);
@@ -463,8 +551,11 @@ export class HudScene extends Phaser.Scene {
       .setFontFamily(this.fontFamily())
       .setFontSize(size)
       .setPadding(pad, pad / 2, pad, pad / 2)
-      // 아이폰 노치 자리를 피해서
-      .setPosition(pad + this.safe.left, pad + this.safe.top)
+      // 아이폰 노치 자리를 피해서. 나무 판이 있으면 판의 바깥 끝이 화면 안(2px 여백)에 들어가게 조금 더 안쪽으로
+      .setPosition(
+        this.safe.left + Math.max(pad, this.plateInset() - pad),
+        this.safe.top + Math.max(pad, this.plateInset() - Math.round(pad / 2)),
+      )
       // 휴대폰: 오른쪽 위 의견·로그아웃 버튼(약 110px) 밑으로 글이 들어가지 않게 줄을 바꿈
       // (큰 글씨에서 "이 맵에 N명" 줄이 버튼 아래로 깔리던 것). 날씨 아이콘·하루 시계(휴대폰은 아이콘 밑) 자리도 남김
       .setWordWrapWidth(
@@ -488,10 +579,11 @@ export class HudScene extends Phaser.Scene {
       height,
       safe: this.safe,
       zoom: this.zoom,
-      hudBottom: this.lines.y + this.lines.height,
+      hudBottom: this.hudBottom(),
       // 날씨 아이콘은 글 오른쪽에 붙어 있음
       hudRight: Math.max(
         this.lines.x + this.lines.width,
+        this.plate ? this.plateRight : 0,
         this.weatherIcon.visible ? this.weatherIcon.x + this.weatherIcon.displayWidth : 0,
         this.dial.visible ? this.dial.x + DIAL_W * this.zoom : 0,
       ),

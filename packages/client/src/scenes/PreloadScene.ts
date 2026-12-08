@@ -25,6 +25,8 @@ export class PreloadScene extends Phaser.Scene {
       frameHeight: 32,
     });
     this.load.spritesheet('ui', 'assets/ui.png', { frameWidth: 16, frameHeight: 16 });
+    // HUD 정보 판 나무 틀 (scripts/lib/uiFrameArt.mjs — 창 CSS와 같은 그림)
+    this.load.image('ui_wood', 'assets/ui_wood.png');
     this.load.spritesheet('emotes', 'assets/emotes.png', { frameWidth: 16, frameHeight: 16 });
     this.load.image('props', 'assets/props.png');
     this.load.spritesheet('nodes', 'assets/nodes.png', { frameWidth: 16, frameHeight: 32 });

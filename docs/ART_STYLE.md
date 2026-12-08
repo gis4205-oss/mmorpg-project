@@ -34,7 +34,10 @@
 
 공통 모양은 [`src/ui/theme.css`](../packages/client/src/ui/theme.css) 한 곳에서 정합니다. 각 화면 CSS는 색을 hex로 다시 쓰지 않고 토큰(`var(--ink)`)을 씁니다.
 
-- **창:** 크림색 종이 + 3px 잉크 테두리(아래는 5px) + 안쪽 빛·그늘 2px + 모서리 한 칸 깎기
+- **창:** 크림색 종이 + 3px 잉크 테두리(아래는 5px) — 그 위에 코드로 그린 테두리 그림을 `border-image`로 (`scripts/lib/uiFrameArt.mjs`, 6칸 모서리를 2배 12px로, 바깥으로 5~6px 내밀어 창 크기·글 자리는 그대로)
+  - 종이 창(`ui_paper.png`): 둥근 잉크 선·안쪽 빛(위·왼쪽)과 그늘(아래·오른쪽)·바느질 점선. 아래로 떨어지는 그림자 4px
+  - 나무 틀(`ui_wood.png`): 툴바·가방·HUD 정보 판(Phaser NineSlice, 화면 배율 정수배) — 나뭇결·모서리 놋쇠 못, 가운데는 비어 어두운 바탕(`#1b2430` 72%)이 보임
+  - 칸(`ui_slot.png`·고른 칸 `ui_slot_on.png` 금빛 테): 안으로 파인 홈
 - **버튼:** 종이 바탕 + 2px 잉크 테두리 + 아래가 두꺼운 입체감. 누르면 1px 내려감. 주요 버튼은 `--accent`
 - **글자**
   - 도트 폰트(SIL OFL 1.1, npm `galmuri`)는 한 이름 `MeadowPixel`로: **보통 굵기 = Galmuri14**(버튼·탭·숫자·HUD·알림, **15px 배수** 15·30), **굵게 = Galmuri11 Bold**(제목, **12px 배수** 24). 다른 크기는 흐려짐
