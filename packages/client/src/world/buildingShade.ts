@@ -4,10 +4,13 @@
 // - 벽: 오른쪽 끝으로 갈수록 그늘 (빛은 늘 왼쪽 위에서 — docs/ART_STYLE.md 1장)
 // - 땅: 건물 오른쪽에 비스듬한 그림자
 // 모두 4×4 점찍기로 옅어짐 (반투명 한 장이라 바깥 꾸밈 지붕·벽 색을 바꿔도 그대로 맞음).
+// 다시 칠하기 5 (결 — grain, 그 아래 한 장): 칸 그림이 16px마다 되풀이되는 것을 지움
+// - 기와: 한 장마다 조금 밝거나 어두운 기와(늘 같은 자리), 몇 칸 크기의 바랜 얼룩
+// - 회벽: 몇 칸 크기의 밝고 어두운 얼룩(점찍기 경계), 작은 티, 가끔 실금
 // 맵 파일은 그대로 두고 장식 레이어만 보고 계산 → 어느 맵이든 같은 규칙, 늘 같은 그림
 import type Phaser from 'phaser';
 import { mapLayer, TILE, type TiledMap } from '@mmo/shared';
-import { bayer4 } from './noise.ts';
+import { bayer4, ditherBands, rand01, valueNoise } from './noise.ts';
 
 const ROOFS = new Set<number>([TILE.ROOF, TILE.ROOF_EAVE]);
 // 열린 문(섬의 집 가운데)도 벽으로 — 아니면 집 정면이 문에서 두 동강으로 보임
@@ -22,6 +25,27 @@ const EAVE_ROOF_PX = 12;
 /** 땅 그림자 폭 (px) */
 export const CAST_PX = 7;
 
+/** 결: 기와 한 장 (gen-art shingles — 4px 줄, 8px 폭, 줄마다 4px 엇갈림) */
+export const SHINGLE_H = 4;
+export const SHINGLE_W = 8;
+/** 어두운·밝은 기와 비율, 바랜 얼룩 문턱 */
+export const SHINGLE_DARK = 0.14;
+export const SHINGLE_LIGHT = 0.1;
+/** 회벽 실금이 있는 벽 칸 비율 */
+export const WALL_CRACK = 0.12;
+
+/** 월드 px의 기와 한 장 (줄·열 번호, 한 장 안 위치) — 칸 그림과 같은 격자 */
+export function shingleAt(x: number, y: number) {
+  const row = Math.floor(y / SHINGLE_H);
+  const shift = (row & 1) * (SHINGLE_W / 2);
+  return {
+    row,
+    col: Math.floor((x + shift) / SHINGLE_W),
+    lx: (x + shift) % SHINGLE_W,
+    ly: y % SHINGLE_H,
+  };
+}
+
 export interface BuildingShade {
   /** 칠한 구역의 왼쪽 위 (월드 px) — 건물과 그 오른쪽 그림자만 감싸는 크기 (맵 크기 텍스처를 만들지 않게) */
   x: number;
@@ -32,6 +56,8 @@ export interface BuildingShade {
   over: Uint8ClampedArray;
   /** 땅 위 그림자 RGBA */
   ground: Uint8ClampedArray;
+  /** 기와·회벽 결 RGBA (빛·그늘 아래 한 장) */
+  grain: Uint8ClampedArray;
   /** 칠한 픽셀 수 (0이면 건물이 없음 — 그리지 않음) */
   count: number;
 }
@@ -60,7 +86,7 @@ export function paintBuildingShade(map: TiledMap, ts: number): BuildingShade {
       }
   if (tx1 < 0) {
     const none = new Uint8ClampedArray(0);
-    return { x: 0, y: 0, width: 0, height: 0, over: none, ground: none, count: 0 };
+    return { x: 0, y: 0, width: 0, height: 0, over: none, ground: none, grain: none, count: 0 };
   }
   tx1 = Math.min(mw - 1, tx1 + 1);
   const OX = tx0 * ts;
@@ -70,6 +96,7 @@ export function paintBuildingShade(map: TiledMap, ts: number): BuildingShade {
   const mapW = mw * ts;
   const over = new Uint8ClampedArray(W * H * 4);
   const ground = new Uint8ClampedArray(W * H * 4);
+  const grain = new Uint8ClampedArray(W * H * 4);
   let count = 0;
   /** x, y는 월드 px */
   const put = (buf: Uint8ClampedArray, x: number, y: number, rgb: readonly number[], a: number) => {
@@ -103,6 +130,9 @@ export function paintBuildingShade(map: TiledMap, ts: number): BuildingShade {
       }
       const eave = gid(tx, bottom) === TILE.ROOF_EAVE;
       const roofH = (bottom - top) * ts + (eave ? EAVE_ROOF_PX : ts);
+      // 결 (칸 그림 위, 빛·그늘 아래): 기와는 기와 몸(틈 빼고)만, 회벽은 민벽 칸의 걸레받이 위만
+      if (roof) paintShingles(grain, put, tx, ty, ts, eave ? (bottom === ty ? 9 : ts) : ts);
+      else if (gid(tx, ty) === TILE.WALL) paintPlaster(grain, put, tx, ty, ts);
       for (let ly = 0; ly < ts; ly++)
         for (let lx = 0; lx < ts; lx++) {
           const x = tx * ts + lx;
@@ -141,12 +171,71 @@ export function paintBuildingShade(map: TiledMap, ts: number): BuildingShade {
           }
       }
     }
-  return { x: OX, y: OY, width: W, height: H, over, ground, count };
+  return { x: OX, y: OY, width: W, height: H, over, ground, grain, count };
+}
+
+type Put = (
+  buf: Uint8ClampedArray,
+  x: number,
+  y: number,
+  rgb: readonly number[],
+  a: number,
+) => void;
+
+/** 기와 결: 한 장마다 정해진 밝기 + 몇 칸 크기의 바랜 얼룩 (rows px까지 — 처마 칸은 기와 3줄 9px) */
+function paintShingles(
+  buf: Uint8ClampedArray,
+  put: Put,
+  tx: number,
+  ty: number,
+  ts: number,
+  rows: number,
+) {
+  for (let ly = 0; ly < rows; ly++)
+    for (let lx = 0; lx < ts; lx++) {
+      const x = tx * ts + lx;
+      const y = ty * ts + ly;
+      const s = shingleAt(x, y);
+      // 기와 몸만 (둥근 아래 끝·오른쪽 아래 모서리 그늘·오른쪽 틈은 칸 그림 그대로)
+      if (s.lx < 1 || s.lx > 6 || s.ly > 2 || (s.lx === 6 && s.ly === 2)) continue;
+      const tone = rand01(s.col, s.row, 31);
+      // 바랜 얼룩: 몇 칸 크기, 경계는 점찍기
+      const worn = ditherBands(valueNoise(x, y, 40, 32), [0.68], 0.05, x, y);
+      if (tone < SHINGLE_DARK) put(buf, x, y, SHADE_DARK, s.ly === 0 ? 0.1 : 0.16);
+      else if (tone > 1 - SHINGLE_LIGHT) put(buf, x, y, SHADE_LIGHT, s.ly === 2 ? 0.08 : 0.16);
+      else if (worn) put(buf, x, y, SHADE_LIGHT, 0.1);
+    }
+}
+
+/** 회벽 결: 큰 얼룩 두 가지 밝기(점찍기 경계), 작은 티, 칸마다 정해진 대로 가끔 실금 */
+function paintPlaster(buf: Uint8ClampedArray, put: Put, tx: number, ty: number, ts: number) {
+  // 걸레받이(13~14줄)와 맨 아래 줄은 그대로
+  const bottom = 13;
+  for (let ly = 0; ly < bottom; ly++)
+    for (let lx = 0; lx < ts; lx++) {
+      const x = tx * ts + lx;
+      const y = ty * ts + ly;
+      const band = ditherBands(valueNoise(x, y, 22, 41), [0.36, 0.66], 0.05, x, y);
+      if (band === 0) put(buf, x, y, SHADE_DARK, 0.1);
+      else if (band === 2) put(buf, x, y, SHADE_LIGHT, 0.14);
+      if (rand01(x, y, 43) < 0.025) put(buf, x, y, SHADE_DARK, 0.18);
+    }
+  // 실금: 칸 안 정해진 자리에서 아래로 4~6px 비뚤게
+  if (rand01(tx, ty, 47) >= WALL_CRACK) return;
+  let cx = 3 + Math.floor(rand01(tx, ty, 48) * (ts - 6));
+  let cy = 2 + Math.floor(rand01(tx, ty, 49) * 4);
+  const len = 4 + Math.floor(rand01(tx, ty, 50) * 3);
+  for (let i = 0; i < len && cy < bottom - 1; i++) {
+    put(buf, tx * ts + cx, ty * ts + cy, SHADE_DARK, 0.3);
+    cy++;
+    if (rand01(tx * 31 + i, ty, 51) < 0.45) cx += rand01(tx, ty * 31 + i, 52) < 0.5 ? -1 : 1;
+    cx = Math.max(1, Math.min(ts - 2, cx));
+  }
 }
 
 let seq = 0;
 
-/** 계산한 빛·그늘을 그림 두 장으로 (건물 위 0.058 — 바깥 꾸밈 덧그림 0.055 위·밤 창문 0.06 아래, 땅 -1.95) */
+/** 계산한 결·빛·그늘을 그림 세 장으로 (건물 위 결 0.0575·빛 그늘 0.058 — 바깥 꾸밈 덧그림 0.055 위·밤 창문 0.06 아래, 땅 -1.95) */
 export function drawBuildingShade(scene: Phaser.Scene, map: TiledMap, ts: number) {
   const shade = paintBuildingShade(map, ts);
   if (shade.count === 0) return;
@@ -163,6 +252,7 @@ export function drawBuildingShade(scene: Phaser.Scene, map: TiledMap, ts: number
     keys.push(key);
     scene.add.image(shade.x, shade.y, key).setOrigin(0).setDepth(depth);
   };
+  add(shade.grain, 0.0575);
   add(shade.over, 0.058);
   add(shade.ground, -1.95);
   scene.events.once('shutdown', () => {
