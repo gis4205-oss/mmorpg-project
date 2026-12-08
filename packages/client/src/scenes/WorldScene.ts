@@ -133,6 +133,7 @@ import { SpawnView } from '../world/spawnView.ts';
 import { DARK_MAPS, lightLevel, type LightSource } from '../world/ambience.ts';
 import { setEscFallback, topPanel, typingInField, worldInputBlocked } from '../ui/panelStack.ts';
 import { ResidentChatPanel } from '../ui/residentChat.ts';
+import type { TeaPanel } from '../ui/teaPanel.ts';
 import {
   WORLD_FONT,
   WORLD_STROKE,
@@ -393,6 +394,8 @@ export class WorldScene extends Phaser.Scene {
   }[] = [];
   target!: Phaser.GameObjects.Rectangle;
   residentChat!: ResidentChatPanel;
+  /** 처마 찻집 창 (ui/teaPanel.ts) */
+  teaPanel!: TeaPanel;
   lastToolAt = 0;
   /** 마지막으로 눈덩이를 던진 때 (서버 SNOWBALL_COOLDOWN_MS와 같게 — 빨리 눌러 버려지는 것 막기) */
   lastSnowAt = 0;

@@ -1,7 +1,13 @@
 // 비 오는 저녁 처마 모임·찻집 (residentSchedule.ts EAVES_SEATS·eavesEvening, teaStall.ts)
 import { describe, expect, it } from 'vitest';
 import {
+  EAVES_BENCH,
   EAVES_SEATS,
+  SEASONS,
+  SEASON_TEAS,
+  canSitFrom,
+  freeEavesBench,
+  onEavesBench,
   RESIDENTS,
   RESIDENT_TOPICS,
   TEA_PRICE,
@@ -107,5 +113,47 @@ describe('처마 찻집', () => {
     expect(nearTeaStall({ x: TEA_STALL.tileX, y: TEA_STALL.tileY + 1 })).toBe(true);
     expect(nearTeaStall({ x: TEA_STALL.tileX - 2, y: TEA_STALL.tileY + 2 })).toBe(true);
     expect(nearTeaStall({ x: TEA_STALL.tileX + 3, y: TEA_STALL.tileY })).toBe(false);
+  });
+});
+
+describe('처마 밑 빈 의자·계절 차', () => {
+  it('빈 의자는 처마 밑 걸을 수 있는 칸, 주민 자리·찻집과 겹치지 않고 비워 둠', () => {
+    const info = mapInfo('town');
+    const walk = walkableTiles('town');
+    const others = [...Object.values(EAVES_SEATS), { x: TEA_STALL.tileX, y: TEA_STALL.tileY }];
+    for (const b of EAVES_BENCH) {
+      expect(tileBlocked(info.grid, b.x, b.y)).toBe(false);
+      expect(walk.has(`${b.x},${b.y}`)).toBe(true);
+      // 바로 위가 잡화점 (처마 밑)
+      expect(tileBlocked(info.grid, b.x, b.y - 1)).toBe(true);
+      expect(others.some((o) => o.x === b.x && o.y === b.y)).toBe(false);
+      expect(eavesKeepClear(b.x, b.y)).toBe(true);
+      expect(onEavesBench(b)).toBe(true);
+    }
+    expect(onEavesBench({ x: TEA_STALL.tileX, y: TEA_STALL.tileY })).toBe(false);
+    // 늘 서 있는 사람(잡화점 주인 등 맵 점)과 겹치지 않음
+    for (const pt of Object.values(info.points))
+      expect(EAVES_BENCH.some((b) => b.x === pt.tileX && b.y === pt.tileY)).toBe(false);
+  });
+
+  it('찻집 앞에서만 앉으러 감 (잡화점 벽 뒤 9줄은 안 됨)', () => {
+    expect(canSitFrom({ x: TEA_STALL.tileX, y: TEA_STALL.tileY + 2 })).toBe(true);
+    expect(canSitFrom({ x: 17, y: 11 })).toBe(true);
+    expect(canSitFrom({ x: TEA_STALL.tileX, y: TEA_STALL.tileY - 2 })).toBe(false);
+    expect(canSitFrom({ x: TEA_STALL.tileX + 1, y: TEA_STALL.tileY - 1 })).toBe(false);
+  });
+
+  it('가장 가까운 빈 의자부터, 다 차면 없음', () => {
+    const from = { x: TEA_STALL.tileX, y: TEA_STALL.tileY + 1 };
+    expect(freeEavesBench(from, [])).toEqual({ x: 19, y: 11 });
+    expect(freeEavesBench(from, [{ x: 19, y: 11 }])).toEqual({ x: 17, y: 11 });
+    expect(freeEavesBench({ x: 16, y: 12 }, [])).toEqual({ x: 17, y: 11 });
+    expect(freeEavesBench(from, EAVES_BENCH)).toBeNull();
+  });
+
+  it('계절마다 다른 차', () => {
+    const names = SEASONS.map((s) => SEASON_TEAS[s].name);
+    expect(new Set(names).size).toBe(SEASONS.length);
+    for (const s of SEASONS) expect(SEASON_TEAS[s].taste.length).toBeGreaterThan(5);
   });
 });
