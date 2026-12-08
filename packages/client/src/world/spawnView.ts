@@ -83,6 +83,8 @@ interface Shown {
   bar?: Phaser.GameObjects.Graphics;
   /** 주민이 다음에 물뿌리개로 물을 줄 시각 (scene.time.now, 하는 일 can) */
   nextWater?: number;
+  /** 지금 하는 일 (그림에 쓴 것 — 발자국·눈가루 world/snowSteps.ts가 읽음) */
+  act?: ResidentActivity | null;
 }
 
 /** 주민 일과에 쓰는 지금 시각·날씨 (WorldScene이 줌) */
@@ -146,6 +148,7 @@ export class SpawnView {
           else face = spot.face;
         }
         const sprite = it.img as Phaser.GameObjects.Sprite;
+        it.act = act;
         if (!it.walking) this.rest(it, act, face);
         placeResidentProps(this.scene, sprite, act, !!it.walking, {
           x: it.state.x * TILE_SIZE + TILE_SIZE / 2,
@@ -223,6 +226,15 @@ export class SpawnView {
     const out: { x: number; y: number }[] = [];
     for (const it of this.shown.values())
       if (it.state.kind === 'resident') out.push({ x: it.img.x, y: it.img.y });
+    return out;
+  }
+
+  /** 주민 발 자리 (화면 px)·하는 일 — 눈 발자국·눈 쓸기 (world/snowSteps.ts) */
+  residentFeet(): { id: string; x: number; y: number; act: ResidentActivity | null }[] {
+    const out: { id: string; x: number; y: number; act: ResidentActivity | null }[] = [];
+    for (const [id, it] of this.shown)
+      if (it.state.kind === 'resident' && it.img.visible)
+        out.push({ id, x: it.img.x, y: it.img.y - FOOT_BELOW, act: it.act ?? null });
     return out;
   }
 

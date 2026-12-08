@@ -127,6 +127,25 @@ export function snowGroundPixels(map: TiledMap, tileSize: number, kinds?: Uint8A
   return out;
 }
 
+/**
+ * 땅의 눈 픽셀(snowGroundPixels, 한 줄 W)에서 이 자리가 눈 더미 안쪽인지: 그 픽셀과 위아래·양옆이 모두 눈
+ * (풀밭의 흩어진 눈송이·더미 둘레 점점이 그늘은 아님 — 발자국이 찍히는 곳)
+ */
+export function snowHeapAt(px: Uint8Array, W: number, x: number, y: number): boolean {
+  const H = px.length / W;
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  if (ix < 1 || iy < 1 || ix >= W - 1 || iy >= H - 1) return false;
+  const i = iy * W + ix;
+  return (
+    px[i] !== SNOW_PX.none &&
+    px[i - 1] !== SNOW_PX.none &&
+    px[i + 1] !== SNOW_PX.none &&
+    px[i - W] !== SNOW_PX.none &&
+    px[i + W] !== SNOW_PX.none
+  );
+}
+
 /** 맵마다 계산해 둔 땅의 눈 픽셀 (같은 맵에 다시 들어오면 다시 계산하지 않음 — 휴대폰에서 수십 ms) */
 const pixelCache = new Map<TiledMap, { kinds: Uint8Array | undefined; px: Uint8Array }>();
 const PIXEL_CACHE_MAX = 6;
@@ -166,6 +185,8 @@ export class WinterView {
   private built = false;
   /** 땅 칠하기의 픽셀 종류 (칠한 맵이면 준비된 뒤 받음 — 땅의 눈을 칠한 경계에 맞춤) */
   private paintKinds: Uint8Array | undefined;
+  /** 그린 땅의 눈 픽셀 (발자국이 찍히는 곳 — snowyAt) */
+  private groundPx: Uint8Array | null = null;
 
   constructor(
     private scene: Phaser.Scene,
@@ -176,6 +197,17 @@ export class WinterView {
     /** 반짝이는 물 (얼면 숨김) */
     private sparkles: Phaser.GameObjects.Image[],
   ) {}
+
+  /** 지금 눈이 오는지 (show로 받은 값) */
+  get snowing() {
+    return this.on;
+  }
+
+  /** 이 자리(월드 px)에 눈이 쌓였는지 (눈 더미 안쪽 — 흩어진 눈송이·둘레 그늘은 아님) */
+  snowyAt(x: number, y: number): boolean {
+    const px = this.groundPx;
+    return !!px && snowHeapAt(px, this.map.width * this.tileSize, x, y);
+  }
 
   /** 땅 칠하기가 준비되면 (이미 눈을 그렸으면 다음에 다시 그릴 때부터) */
   usePaintedGround(kinds: Uint8Array) {
@@ -208,6 +240,7 @@ export class WinterView {
       const ctx = tex.getContext();
       const img = ctx.createImageData(W, H);
       const px = cachedGroundPixels(this.map, size, this.paintKinds);
+      this.groundPx = px;
       for (let i = 0; i < px.length; i++) {
         const rgb = SNOW_RGB[px[i]!];
         if (!rgb) continue;
@@ -249,6 +282,7 @@ export class WinterView {
     if (this.groundKey && this.scene.textures.exists(this.groundKey))
       this.scene.textures.remove(this.groundKey);
     this.top = this.under = this.groundImg = null;
+    this.groundPx = null;
     this.groundKey = '';
     this.built = false;
   }

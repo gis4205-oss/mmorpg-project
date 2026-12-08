@@ -39,6 +39,8 @@ export interface TalkContext {
   eaves?: boolean;
   /** 비 오는 낮 우산 산책 중 (rainWalk.ts — 산책 자리 가까이에 있을 때) */
   rainWalk?: boolean;
+  /** 눈 오는 아침 광장 눈 쓸기 중 (snowSweep.ts — 광장 가까이에 있을 때) */
+  sweep?: boolean;
 }
 
 interface Topics {
@@ -54,6 +56,8 @@ interface Topics {
   eaves: string;
   /** 우산 산책 중 말 (산책하는 주민만) */
   rainWalk?: string;
+  /** 눈 쓸기 이야기 (snowSweep.ts SNOW_SWEEPER만) */
+  sweep?: string;
 }
 
 export const RESIDENT_TOPICS: Record<string, Topics> = {
@@ -94,6 +98,7 @@ export const RESIDENT_TOPICS: Record<string, Topics> = {
     campfire: '불 앞에선 아무 요리나 다 맛있어요. 비법은 기다리는 거예요.',
     eaves: '이런 날엔 뜨끈한 국물이 당기죠. 식당 문 닫고 여기서 비 구경 중이에요.',
     rainWalk: '빗길 산책하면 입맛이 돌아요. 저녁엔 뭘 끓일지 걸으면서 정하는 중이에요.',
+    sweep: '아침 손님들 미끄러지지 말라고 광장 눈을 쓸어 둬요. 다 쓸고 나면 뜨끈한 국 한 그릇이죠.',
   },
   neoul: {
     helped: '가져다준 재료로 등대 창틀을 고쳤어요. 오늘 밤 불빛이 더 환할 거예요.',
@@ -129,6 +134,9 @@ export function residentLineFor(
   const walkBusy = ctx.marketHint || ctx.festivalActive;
   if (ctx.rainWalk && t.rainWalk && (!walkBusy || (ctx.hour ?? 0) % 2 === 0)) return t.rainWalk;
   if (ctx.rainWalk && ctx.festivalActive && !ctx.marketHint) return t.festival;
+  // 눈 쓸기: 쓸기 이야기 (축제가 있으면 시마다 번갈아 — 아침이라 시세 단서는 없음)
+  if (ctx.sweep && t.sweep && (!ctx.festivalActive || (ctx.hour ?? 0) % 2 === 0)) return t.sweep;
+  if (ctx.sweep && t.sweep && ctx.festivalActive) return t.festival;
   // 저녁엔 내일 시세 단서 (보리 작물·물결 물고기·솔잎 채집물)
   if (ctx.marketHint) return ctx.marketHint;
   // 목수 너울: 내 집 공사 이야기

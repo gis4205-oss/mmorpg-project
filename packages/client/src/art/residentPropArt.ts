@@ -1,13 +1,14 @@
-// 주민 일과 소품 그림 (손에 든 바구니·책·등불, 앉는 접이 의자) — world/residentProps.ts가 사람 위에 겹침
+// 주민 일과 소품 그림 (손에 든 바구니·책·등불·빗자루, 앉는 접이 의자) — world/residentProps.ts가 사람 위에 겹침
 import { INK, PixelBuf } from './character.ts';
 
-export type HeldProp = 'basket' | 'book' | 'lantern';
+export type HeldProp = 'basket' | 'book' | 'lantern' | 'broom';
 
 /** 손잡이(든 손이 닿는 칸) 위치: 그림의 [x, y] — 이 칸을 사람 손 칸에 맞춤 */
 export const PROP_GRIP: Record<HeldProp, readonly [number, number]> = {
   basket: [3, 1],
   book: [1, 1],
   lantern: [2, 1],
+  broom: [2, 1],
 };
 
 const WOOD = { base: '#b08850', light: '#d0aa70', dark: '#7f5f38' };
@@ -40,6 +41,21 @@ export function drawHeldProp(kind: HeldProp): PixelBuf {
     p.rect(4, 1, 1, 5, '#fbf6ea');
     p.rect(2, 3, 2, 1, '#e8c878'); // 제목 띠
     p.outline(0, 0, 6, 7, INK);
+    return p;
+  }
+  if (kind === 'broom') {
+    // 6×12: 손에 쥔 긴 자루가 발밑까지 내려오고, 끝에 묶은 싸리 솔 (솔 끝에 눈이 조금 묻음)
+    const p = new PixelBuf(6, 12);
+    p.rect(2, 1, 1, 6, WOOD.base);
+    p.rect(2, 1, 1, 1, WOOD.light);
+    p.rect(1, 7, 4, 1, '#7a5a3a'); // 묶은 끈
+    p.rect(1, 8, 4, 3, '#c8a85c');
+    p.set(1, 8, '#a8884a');
+    p.set(3, 9, '#a8884a');
+    p.set(2, 10, '#e8d08c');
+    p.set(4, 10, '#f4f8fc'); // 눈
+    p.set(1, 10, '#f4f8fc');
+    p.outline(0, 0, 6, 12, INK);
     return p;
   }
   // 등불 5×9: 고리 · 지붕 · 노란 불빛 유리 · 받침

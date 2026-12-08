@@ -1,4 +1,4 @@
-// 주민 일과 소품 (그림만): 손에 든 바구니·책·등불, 앉을 때 접이 의자.
+// 주민 일과 소품 (그림만): 손에 든 바구니·책·등불·빗자루, 앉을 때 접이 의자.
 // 하는 일은 shared residentActivity (시간대·날씨), 서 있는 모양(앉기·낚싯대 드리움·물 주기)은 world/spawnView.ts rest
 import type Phaser from 'phaser';
 import type { ResidentActivity } from '@mmo/shared';
@@ -23,7 +23,7 @@ import {
 
 /** 손에 드는 하는 일 → 소품 (낚싯대·물뿌리개는 도구 동작 그림, 앉기는 의자) */
 export function heldProp(a: ResidentActivity | null): HeldProp | null {
-  return a === 'basket' || a === 'book' || a === 'lantern' ? a : null;
+  return a === 'basket' || a === 'book' || a === 'lantern' || a === 'broom' ? a : null;
 }
 
 /**
