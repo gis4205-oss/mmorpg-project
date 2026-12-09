@@ -536,6 +536,8 @@ export interface SleepMessage {
 export interface GuestbookMessage {
   ownerName: string;
   likes: number;
+  /** 사진 액자에 받은 ♥ 모두 (손님마다는 entries의 photoLikes) */
+  photoLikes?: number;
   entries: GuestbookEntry[];
 }
 

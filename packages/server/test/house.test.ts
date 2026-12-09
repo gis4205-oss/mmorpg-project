@@ -8,6 +8,7 @@ import {
   PAINT_TITLE,
   MESSAGE,
   type PhotoLikeMessage,
+  type GuestbookMessage,
   PHOTO_H,
   PHOTO_W,
   addItem,
@@ -631,6 +632,15 @@ describe('집 안 꾸미기', () => {
     expect(g.notices.at(-1)).toContain('오늘은 이 집 사진에');
     expect(likes).toHaveLength(1);
     expect(s.notices.at(-1)).toContain('사진 액자에 ♥');
+    // 방명록에 쌓임: 손님마다 사진 ♥ 수, 모두 몇 개 (♥·한마디가 없어도 줄이 보임)
+    const book = await new Promise<GuestbookMessage>((resolve) => {
+      s.room.onMessage(MESSAGE.guestbook, resolve);
+      s.room.send(MESSAGE.guestbook);
+    });
+    expect(book.photoLikes).toBe(1);
+    expect(book.entries).toEqual([
+      expect.objectContaining({ name: f.character.name, photoLikes: 1, liked: false }),
+    ]);
     await g.room.leave();
     await s.room.leave();
   });

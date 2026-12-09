@@ -615,6 +615,7 @@ export class PrismaStore implements Store {
       note: r.note,
       reply: r.reply,
       at: r.updatedAt.getTime(),
+      photoLikes: r.photoLikes,
     }));
   }
 
@@ -641,6 +642,14 @@ export class PrismaStore implements Store {
 
   async deleteHouseGuest(ownerId: string, guestId: string) {
     await this.db.houseGuest.deleteMany({ where: { ownerId, guestId } });
+  }
+
+  async addPhotoLike(ownerId: string, guestId: string) {
+    await this.db.houseGuest.upsert({
+      where: { ownerId_guestId: { ownerId, guestId } },
+      create: { ownerId, guestId, photoLikes: 1 },
+      update: { photoLikes: { increment: 1 } },
+    });
   }
 
   async recordIslandVisit(

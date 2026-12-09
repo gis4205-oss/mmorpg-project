@@ -101,7 +101,7 @@ export class GuestbookPanel {
 
     const likes = document.createElement('div');
     likes.className = 'guestbook-likes';
-    likes.textContent = `♥ ${book.likes}`;
+    likes.textContent = `♥ ${book.likes}${book.photoLikes ? ` · 사진 ♥ ${book.photoLikes}` : ''}`;
     r.append(likes);
 
     if (this.owner) {
@@ -162,7 +162,7 @@ export class GuestbookPanel {
       const top = document.createElement('div');
       top.className = 'mail-top';
       const who = document.createElement('strong');
-      who.textContent = `${e.liked ? '♥ ' : ''}${e.name}`;
+      who.textContent = `${e.liked ? '♥ ' : ''}${e.name}${e.photoLikes ? ` · 사진 ♥${e.photoLikes}` : ''}`;
       const when = document.createElement('span');
       when.className = 'mail-when';
       when.textContent = new Date(e.at).toLocaleDateString('ko-KR', {

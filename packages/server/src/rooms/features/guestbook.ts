@@ -13,6 +13,7 @@ import {
   countLikes,
   guestProblem,
   guestbookView,
+  countPhotoLikes,
   MESSAGE,
   type NoticeMessage,
 } from '@mmo/shared';
@@ -26,6 +27,7 @@ export async function guestbookMessage(room: RoomCore): Promise<GuestbookMessage
   return {
     ownerName: room.state.ownerName,
     likes: countLikes(all),
+    photoLikes: countPhotoLikes(all),
     entries: guestbookView(all),
   };
 }

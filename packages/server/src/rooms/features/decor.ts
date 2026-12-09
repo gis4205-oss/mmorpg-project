@@ -94,7 +94,7 @@ import type { Player } from '../schema.ts';
 import { Decor } from '../schema.ts';
 import { isLive, type Sim } from '../roomTypes.ts';
 import { grantBookStyles, queueEconomySave, refreshTitle, sendCollection } from './collection.ts';
-import { notice } from './guestbook.ts';
+import { broadcastGuestbook, notice } from './guestbook.ts';
 import { sendUpdate } from './safety.ts';
 import type { RoomCore } from '../MapRoom.ts';
 
@@ -485,6 +485,11 @@ export async function handlePhotoLike(room: RoomCore, client: Client, msg: unkno
       other.client.send(MESSAGE.photoLike, out);
   notice(room, client, '사진에 ♥를 남겼어요!', 'info');
   room.ctx.social.notice(owner, `${sim.name}님이 내 사진 액자에 ♥를 남겼어요.`);
+  // 방명록에 쌓음 (주인이 방명록에서 손님마다 사진 ♥ 수를 봄 — 보상 없음, 실패하면 하나 빠질 뿐)
+  void room.ctx.store
+    .addPhotoLike(owner, sim.characterId)
+    .then(() => broadcastGuestbook(room))
+    .catch((err: unknown) => console.error('[house] 사진 ♥ 방명록 저장 실패', err));
 }
 
 /** 칠 붓을 들고 내 집 가구를 바라보고 Space: 다음 색 (shared furniturePaint.ts, 값 없음) */
