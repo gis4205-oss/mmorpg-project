@@ -4,6 +4,11 @@ import {
   COLLECTIBLES,
   COLLECTION_MILESTONES,
   KEEPER_STORIES,
+  RELAY_MIN_HEARTS,
+  RELAY_POINTS,
+  josa,
+  relayOfDay,
+  relayState,
   STORY_MIN_HEARTS,
   STORY_TITLE,
   errandState,
@@ -458,6 +463,25 @@ export class CollectionPanel {
         `마을 광장의 주민에게 하루 한 번 말을 걸면(${isTouchDevice() ? '사용 버튼' : 'Space'}) +10, 그 주민의 부탁을 들어주면 +25. 100마다 하트 하나, 하트가 오르면 선물을 줘요. 생일에 좋아하는 것을 들고 말을 걸면 +60.`,
       ),
     );
+    // 주민끼리 심부름 (residentRelay.ts): 오늘의 부탁 한 줄
+    if (m) {
+      const relay = relayOfDay(m.day);
+      const from = residentById(relay.from)?.name ?? '';
+      const st = relayState(m.bonds as ResidentBonds, m.day);
+      r.append(
+        el(
+          'div',
+          'collection-meta',
+          st === 'offer'
+            ? `오늘의 부탁: ${from}에게 말을 걸면 부탁이 있대요 (전하면 두 사람 +${RELAY_POINTS})`
+            : st === 'carry'
+              ? `오늘의 부탁: ${relay.carry}`
+              : st === 'done'
+                ? '오늘의 부탁을 전했어요. 내일 아침 6시에 새 부탁'
+                : `오늘은 ${from}${josa(from, '이')} 부탁이 있대요 (♥${RELAY_MIN_HEARTS}부터)`,
+        ),
+      );
+    }
     for (const def of RESIDENTS) {
       const b = m?.bonds[def.id];
       const points = b?.points ?? 0;

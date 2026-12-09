@@ -1,6 +1,9 @@
 // MapRoom 기능: 주민과 친해지기 (shared/src/residents.ts) ────────── (MapRoom.ts에서 나눔)
 import { type Client } from 'colyseus';
 import {
+  RELAY_POINTS,
+  relayOfDay,
+  relayState,
   carpenterLine,
   SKILL_NAMES,
   MAP_NAMES,
@@ -271,6 +274,38 @@ export function handleResidentChoice(room: RoomCore, client: Client, msg: unknow
   sendResidents(room, sim);
 }
 
+/** 주민끼리 심부름(residentRelay.ts): 오늘 부탁할 주민에게 말을 걸면 부탁을 맡음 (부탁하는 말을 돌려줌) */
+function offerRelay(room: RoomCore, sim: Sim, residentId: string, day: number): string | null {
+  const r = relayOfDay(day);
+  if (r.from !== residentId || relayState(sim.eco.residents, day) !== 'offer') return null;
+  const bonds = (sim.eco.residents ??= {});
+  bonds[r.from] = { ...(bonds[r.from] ?? { points: 0, talkDay: -1, gifted: 0 }), relay: day };
+  sim.ecoDirty = true;
+  void queueEconomySave(room, sim, []);
+  notice(room, sim.client, `부탁: ${r.carry}`, 'town');
+  return r.ask;
+}
+
+/** 받을 주민에게 말을 걸면 대답 + 두 주민 친밀도 (그날 한 번) */
+function deliverRelay(room: RoomCore, sim: Sim, residentId: string, day: number): string | null {
+  const r = relayOfDay(day);
+  if (r.to !== residentId || relayState(sim.eco.residents, day) !== 'carry') return null;
+  const bonds = sim.eco.residents!;
+  bonds[r.from] = { ...bonds[r.from]!, relayDone: day };
+  const from = residentById(r.from)?.name ?? '';
+  const to = residentById(r.to)?.name ?? '';
+  notice(
+    room,
+    sim.client,
+    `${from}의 부탁을 ${to}에게 전했어요! 두 사람 친밀도 +${RELAY_POINTS}`,
+    'harvest',
+  );
+  addResidentPoints(room, sim, r.from, RELAY_POINTS);
+  addResidentPoints(room, sim, r.to, RELAY_POINTS);
+  void queueEconomySave(room, sim, []);
+  return r.reply;
+}
+
 /** 주민에게 말 걸기: 그날의 말 + 하루 한 번 친밀도, 하트가 올랐으면 선물 */
 export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slot = -1) {
   const def = residentById(spawn.item);
@@ -302,7 +337,7 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn,
     return;
   }
   // 가게 주인 심부름(keeperStories.ts)을 전하러 왔으면 그 대답부터, 고르기 대화가 남았으면 그것, 아니면 그날의 말
-  const errandReply = deliverErrand(room, sim, def.id);
+  const errandReply = deliverErrand(room, sim, def.id) ?? deliverRelay(room, sim, def.id, day);
   const pending = errandReply ? null : pendingChat(def.id, bonds[def.id]);
   if (errandReply) {
     sim.client.send(MESSAGE.residentTalk, {
@@ -327,10 +362,13 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn,
       partyFor: birthdaysOn(gameDay).find((r) => r.id !== def.id)?.name,
     };
     // 우산 산책 중(생일·잔치 이야기가 없을 때): 다음 웅덩이까지 함께 걷자고 (walkTogether.ts)
-    const ask =
+    const walk =
       ctx.rainWalk && !ctx.birthday && !ctx.partyFor && !ctx.helpedToday
         ? offerWalkTogether(room, sim, def.id)
         : null;
+    // 주민끼리 심부름: 오늘 부탁할 주민이면 그날의 말 대신 부탁 (생일·잔치·함께 걷기 말이 먼저)
+    const ask =
+      walk ?? (!ctx.birthday && !ctx.partyFor ? offerRelay(room, sim, def.id, day) : null);
     const line =
       ask ??
       residentLineFor(

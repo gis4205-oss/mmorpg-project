@@ -589,6 +589,9 @@ export interface ResidentsMessage {
       talkDay: number;
       gifted: number;
       bday?: number;
+      /** 주민끼리 심부름 맡은 날·전한 날 (residentRelay.ts) */
+      relay?: number;
+      relayDone?: number;
       /** 가게 주인 심부름 진행 (keeperStories.ts) */
       errands?: Partial<Record<string, { ch: number; step?: 'deliver' | 'return'; day: number }>>;
     }
