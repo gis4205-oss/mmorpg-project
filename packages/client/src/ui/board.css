@@ -141,6 +141,26 @@
   margin-left: auto;
 }
 
+/* 주민 편지 답장: 고르는 말 세 줄 */
+.mail-reply {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed #c9b59a;
+}
+
+.mail-reply-label {
+  font-size: 13px;
+  color: #6b5d73;
+}
+
+.mail-reply button {
+  text-align: left;
+}
+
 .mail-form {
   display: flex;
   flex-direction: column;

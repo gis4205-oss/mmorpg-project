@@ -691,7 +691,9 @@ M8-2 구현값 (`packages/shared/src/fishing.ts`, `data/fish.json`):
 
 **주민끼리 심부름** (`packages/shared/src/residentRelay.ts`, 2026-12-09): 하루에 한 번(06시에 바뀜, 모두 같은 부탁) 그날의 주민이 다른 주민에게 소식을 전해 달라고 부탁함. 부탁하는 주민과 ♥1 이상이면 말을 걸 때 그날의 말 대신 부탁(고르기 대화·생일·잔치·함께 걷기 말이 먼저) → 받을 주민에게 말을 걸면 대답, 두 주민 모두 친밀도 +15 (`RELAY_POINTS`). 물건은 들고 가지 않고 골드·아이템 보상 없음. 부탁 열 가지(주민마다 둘씩 부탁하고 둘씩 받음). 진행은 부탁한 주민 친밀도의 `relay`(맡은 날)·`relayDone`(전한 날). 도감 주민 탭 위에 오늘의 부탁 한 줄.
 
-**주민 편지** (`packages/shared/src/residentLetters.ts`, 2026-12-09): 게임 날짜가 3의 배수인 날(`LETTER_EVERY_DAYS`) 하트 3 이상(`LETTER_HEARTS`)인 주민이 차례로 한 통씩 우편함에 안부 편지(하루 한 통까지, 06시나 접속할 때). 글은 주민마다 인사 + 이야기 하나 + 끝인사 — 이야기는 계절(늘)·그날 날씨(맑으면 없음)·집(1단계 이상)·물고기(도감 5종 이상) 중 날짜로 고름. 물건·골드 없음, 우편함에 남아 다시 읽음. 한 통만 가게 ServerState `letter:<캐릭터>:<날>`. 우편함이 25통 이상(`MAIL_INBOX_MAX` − `LETTER_ROOM` 5)이면 그날은 쉼 (방문 기념품·사람 편지 자리).
+**주민 편지** (`packages/shared/src/residentLetters.ts`, 2026-12-09): 게임 날짜가 3의 배수인 날(`LETTER_EVERY_DAYS`) 하트 3 이상(`LETTER_HEARTS`)인 주민이 차례로 한 통씩 우편함에 안부 편지(하루 한 통까지, 06시나 접속할 때). 글은 주민마다 인사 + 이야기 하나 + 끝인사 — 이야기는 계절(늘)·그날 날씨(맑으면 없음)·집(1단계 이상)·물고기(도감 5종 이상) 중 날짜로 고름. 물건·골드 없음, 우편함에 남아 다시 읽음. 한 통만 가게 ServerState `letter:<캐릭터>:<날>`. 우편함이 25통 이상(`MAIL_INBOX_MAX` − `LETTER_ROOM` 5)이면 그날은 쉼 (방문 기념품·사람 편지 자리). 보낸 사람 칸은 `resident:<주민>`(`letterSender`).
+
+**주민 답장** (2026-12-09): 우편함 앞에서 주민 편지 아래 고르는 말 셋(`REPLY_CHOICES` — 고마워요·놀러 갈게요·지쳤어요) 중 하나로 답장. 편지마다 한 번(답장한 가장 최근 편지 번호 `ResidentBond.replied`보다 뒤 편지만), 친밀도 +5(`REPLY_POINTS`). 그 주민의 다음 편지 첫머리에 답(`RESIDENT_LETTERS[주민].echo`, 고른 말은 `replyPick` — 편지를 보내면 지움). 물건·골드 없음 (`MESSAGE.residentReply`).
 
 ## 20. 마을 축제 (`packages/shared/src/festival.ts`)
 

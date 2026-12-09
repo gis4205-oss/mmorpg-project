@@ -10,6 +10,7 @@ import {
   hasAttachment,
   itemById,
   mailCost,
+  REPLY_CHOICES,
   type MailInfo,
 } from '@mmo/shared';
 import { itemIcon, type InventoryUI } from './inventory.ts';
@@ -26,6 +27,8 @@ export interface MailActions {
   ): void;
   claim(id: number): void;
   remove(id: number): void;
+  /** 주민 편지에 답장 (REPLY_CHOICES 번호) */
+  reply?(id: number, pick: number): void;
   /** 물건·골드를 줄 수 없는 까닭 (갓 만든 캐릭터), 줄 수 있으면 null */
   giveProblem?(): string | null;
 }
@@ -168,6 +171,19 @@ export class MailPanel {
         button('지우기', () => this.actions.remove(m.id), hasAttachment(m) && !m.claimed),
       );
       el.append(acts);
+      // 주민 편지: 고르는 말로 답장 (편지마다 한 번 — 다음 편지에 답이 옴)
+      if (m.reply && this.actions.reply) {
+        const box = document.createElement('div');
+        box.className = 'mail-reply';
+        const label = document.createElement('span');
+        label.className = 'mail-reply-label';
+        label.textContent = '답장 보내기';
+        box.append(label);
+        REPLY_CHOICES.forEach((text, pick) =>
+          box.append(button(text, () => this.actions.reply?.(m.id, pick))),
+        );
+        el.append(box);
+      }
       r.append(el);
     }
   }

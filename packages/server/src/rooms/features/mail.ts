@@ -24,6 +24,8 @@ import {
   itemById,
   removeAt,
   josa,
+  canReply,
+  letterResident,
 } from '@mmo/shared';
 import type { EconomySave, GoldLogEntry } from '../../store.ts';
 import { type Sim, isLive, isQty, isReq } from '../roomTypes.ts';
@@ -43,6 +45,12 @@ export async function sendMailbox(room: RoomCore, sim: Sim) {
   }
 }
 
+/** 주민 편지이고 아직 답장하지 않았으면 (residentLetters.ts canReply) */
+function replyable(sim: Sim, from: string, id: number): boolean {
+  const resident = letterResident(from);
+  return !!resident && canReply(sim.eco.residents?.[resident]?.replied, id);
+}
+
 export async function sendMail(room: RoomCore, sim: Sim, markRead = false) {
   const rows = await room.ctx.store.listMail(sim.characterId, markRead);
   const letters: MailInfo[] = rows.map((m) => ({
@@ -54,6 +62,7 @@ export async function sendMail(room: RoomCore, sim: Sim, markRead = false) {
     gold: m.gold,
     sentAt: m.createdAt.getTime(),
     claimed: !!m.claimedAt,
+    ...(replyable(sim, m.fromCharacterId, m.id) ? { reply: true } : {}),
   }));
   sim.client.send(MESSAGE.mail, { letters } satisfies MailMessage);
   if (markRead) sim.client.send(MESSAGE.mailbox, { unread: 0 } satisfies MailboxMessage);

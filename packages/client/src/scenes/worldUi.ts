@@ -42,6 +42,7 @@ import {
   TEA_PRICE,
   type DrinkTeaMessage,
   TEA_STALL,
+  type ResidentReplyMessage,
 } from '@mmo/shared';
 import { idleFrame } from './PreloadScene.ts';
 import { InventoryUI } from '../ui/inventory.ts';
@@ -213,6 +214,8 @@ export function createUi(scene: WorldScene) {
       } satisfies MailSendMessage),
     claim: (id) => scene.room?.send(MESSAGE.mailClaim, { req: req(), id }),
     remove: (id) => scene.room?.send(MESSAGE.mailDelete, { id }),
+    reply: (id, pick) =>
+      scene.room?.send(MESSAGE.residentReply, { id, pick } satisfies ResidentReplyMessage),
     giveProblem: () => giveProblem(scene.skills.xp),
   });
   scene.guestbook =

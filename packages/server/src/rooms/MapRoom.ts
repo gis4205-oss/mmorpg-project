@@ -255,6 +255,7 @@ import {
   sendBirthdayThanks,
   sendNewYear,
   sendResidentLetter,
+  handleResidentReply,
   sendCritters,
   sendGathered,
   sendResidents,
@@ -769,6 +770,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 우편 보내기·받기는 끝날 때(저장 확정)까지를 돌려줌: 그 뒤에 미룬 요청이 차례로 (onLive·sim.hold)
       this.onLive(MESSAGE.mailSend, (client, msg: unknown) => handleMailSend(this, client, msg));
       this.onLive(MESSAGE.mailClaim, (client, msg: unknown) => handleMailClaim(this, client, msg));
+      this.onLive(
+        MESSAGE.residentReply,
+        (client, msg: unknown) => void handleResidentReply(this, client, msg),
+      );
       this.onLive(
         MESSAGE.mailDelete,
         (client, msg: unknown) => void handleMailDelete(this, client, msg),

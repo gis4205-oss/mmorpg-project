@@ -1,6 +1,7 @@
 // 주민 편지 (docs/GAME_DATA.md 19장): 하트 3 이상인 주민이 사흘에 한 번 우편함으로 짧은 안부 편지를 보냄.
 // 친한 주민이 여럿이면 차례로 돌아가며 (하루 한 통까지). 물건·골드 없음 — 우편함에 남아 다시 읽을 수 있음.
-// 글은 계절·그날 날씨·내 집·물고기 도감으로 고름 (같은 날·같은 상태면 늘 같은 글)
+// 글은 계절·그날 날씨·내 집·물고기 도감으로 고름 (같은 날·같은 상태면 늘 같은 글).
+// 받은 편지에 고르는 말로 답장하면 (편지마다 한 번, 친밀도 +5) 그 주민의 다음 편지 첫머리에 답이 옴
 import type { Season } from './gameClock.ts';
 import { RESIDENTS, residentHearts, type ResidentBonds } from './residents.ts';
 import type { Weather } from './weather.ts';
@@ -9,6 +10,29 @@ export const LETTER_HEARTS = 3;
 export const LETTER_EVERY_DAYS = 3;
 /** 우편함에 이만큼 자리가 남지 않으면 안부 편지는 쉼 (방문 기념품·사람 편지 자리) */
 export const LETTER_ROOM = 5;
+
+/** 답장 한 번에 오르는 친밀도 (편지마다 한 번) */
+export const REPLY_POINTS = 5;
+
+/** 답장으로 고를 수 있는 말 (RESIDENT_LETTERS echo와 같은 순서) */
+export const REPLY_CHOICES = [
+  '편지 고마워요. 잘 지내고 있어요.',
+  '곧 놀러 갈게요. 기다려 주세요.',
+  '요즘 조금 지쳤어요. 응원해 주세요.',
+] as const;
+
+/** 주민 편지의 보낸 사람 칸 (Mail.fromCharacterId — 사람 캐릭터 id와 겹치지 않음) */
+export const letterSender = (residentId: string) => `resident:${residentId}`;
+
+/** 보낸 사람 칸 → 편지를 쓴 주민 (주민 편지가 아니면 null) */
+export function letterResident(from: string): string | null {
+  if (!from.startsWith('resident:')) return null;
+  const id = from.slice('resident:'.length);
+  return RESIDENT_LETTERS[id] ? id : null;
+}
+
+/** 이 편지에 답장할 수 있는지: 답장한 가장 최근 편지(replied, 편지 번호)보다 뒤에 온 편지만 */
+export const canReply = (replied: number | undefined, mailId: number) => mailId > (replied ?? 0);
 
 export type LetterTopic = 'season' | 'weather' | 'house' | 'fish';
 
@@ -29,6 +53,8 @@ interface LetterLines {
   house: string;
   fish: string;
   close: string;
+  /** 지난 편지에 내가 보낸 답장(REPLY_CHOICES 순서)에 주민이 다음 편지 첫머리에 하는 말 */
+  echo: readonly [string, string, string];
 }
 
 /** 주민마다 편지 글 (말투는 그 주민의 대화와 같게) */
@@ -49,6 +75,11 @@ export const RESIDENT_LETTERS: Record<string, LetterLines> = {
     house: '집이 점점 아늑해지는 것 같아요. 창가에 말린 꽃 한 다발 걸어 두면 잘 어울릴 거예요.',
     fish: '물결 씨가 당신 이야기를 하더라고요. 물고기를 그렇게 많이 안다니, 숲에도 놀러 와요.',
     close: '감기 조심하고요. — 솔잎',
+    echo: [
+      '편지 잘 받았다고 해서 기뻤어요. 숲에도 그 말 전해 줬어요.',
+      '놀러 온다는 말에 오솔길 낙엽을 미리 쓸어 뒀어요.',
+      '지쳤다는 말이 마음에 남았어요. 숲 그늘은 언제든 비어 있어요.',
+    ],
   },
   mulgyeol: {
     open: '바다에서 한 줄 적어요!',
@@ -66,6 +97,11 @@ export const RESIDENT_LETTERS: Record<string, LetterLines> = {
     house: '집 넓혔다면서요? 나중에 어항 하나 들여놔요. 제가 고르는 거 도와줄게요.',
     fish: '도감에 물고기가 꽤 쌓였다면서요! 다음엔 누가 더 큰 걸 낚나 내기해요.',
     close: '바다에서 봐요! — 물결',
+    echo: [
+      '답장 받고 바다에 대고 소리쳤어요. 잘 지낸다니 다행이에요!',
+      '온다고 했죠? 제일 좋은 낚시 자리 맡아 둘게요!',
+      '힘들 땐 파도 소리 들으러 와요. 아무 말 안 해도 돼요.',
+    ],
   },
   bori: {
     open: '빵 굽는 틈에 편지 써요.',
@@ -83,6 +119,11 @@ export const RESIDENT_LETTERS: Record<string, LetterLines> = {
     house: '집들이는 언제 해요? 저는 식빵 한 줄 들고 갈게요.',
     fish: '물고기를 그렇게 많이 낚았으면 생선빵도 만들어 볼까 봐요. 농담이에요!',
     close: '빵집에서 기다릴게요. — 보리',
+    echo: [
+      '답장 고마워요. 읽으면서 반죽을 두 번이나 잊었어요.',
+      '온다는 날엔 갓 구운 빵을 따로 남겨 둘게요.',
+      '지칠 땐 단 게 최고예요. 꿀빵 하나 챙겨 둘게요.',
+    ],
   },
   morak: {
     open: '식당 문 닫고 몇 자 적어요.',
@@ -100,6 +141,11 @@ export const RESIDENT_LETTERS: Record<string, LetterLines> = {
     house: '집 손봤다는 소식 들었어요. 부엌 자리는 넉넉하게 남겨 둬요. 요리는 거기서 시작이니까.',
     fish: '잡은 물고기 중에 맛 좋은 게 있으면 가져와요. 제대로 손질해 줄게요.',
     close: '밥 거르지 말고요. — 모락',
+    echo: [
+      '잘 지낸다니 됐어요. 밥은 꼭 챙겨 먹고요.',
+      '온다는 소식에 국을 한 솥 더 끓여 놨어요.',
+      '힘든 날엔 따뜻한 국물부터 먹어요. 자리 비워 둘게요.',
+    ],
   },
   neoul: {
     open: '등대 꼭대기에서 적어요.',
@@ -117,6 +163,11 @@ export const RESIDENT_LETTERS: Record<string, LetterLines> = {
     house: '집 짓는 망치 소리가 여기까지 들리는 것 같았어요. 튼튼하게 지어졌을 거예요.',
     fish: '밤바다에 물고기 떼가 지나가는 걸 자주 봐요. 다음엔 어디로 가는지 알려 줄게요.',
     close: '밤길 조심해요. — 너울',
+    echo: [
+      '답장은 등대 창가에 두고 몇 번이나 읽었어요.',
+      '언덕길 등불은 내가 켜 둘게요. 천천히 와요.',
+      '지친 밤엔 등대 불빛을 봐요. 늘 거기 켜져 있을 테니까.',
+    ],
   },
 };
 
@@ -140,7 +191,13 @@ export function letterTopics(ctx: LetterContext): LetterTopic[] {
 }
 
 /** 편지 글 (날짜로 이야기를 고름 — 같은 날·같은 상태면 늘 같음). 모르는 주민은 null */
-export function letterText(residentId: string, day: number, ctx: LetterContext): string | null {
+export function letterText(
+  residentId: string,
+  day: number,
+  ctx: LetterContext,
+  /** 지난 편지에 보낸 답장 (REPLY_CHOICES 번호) — 있으면 첫머리에 그 이야기 */
+  reply?: number,
+): string | null {
   const l = RESIDENT_LETTERS[residentId];
   if (!l) return null;
   const topics = letterTopics(ctx);
@@ -153,5 +210,6 @@ export function letterText(residentId: string, day: number, ctx: LetterContext):
         : topic === 'fish'
           ? l.fish
           : l.season[ctx.season];
-  return `${l.open} ${body} ${l.close}`;
+  const echo = reply === undefined ? undefined : l.echo[reply];
+  return [l.open, echo, body, l.close].filter(Boolean).join(' ');
 }

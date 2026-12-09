@@ -236,6 +236,7 @@ export const MESSAGE = {
   mailClaim: 'mailClaim',
   /** C→S: 편지 지우기 (MailDeleteMessage, 받을 것이 남았으면 거부) */
   mailDelete: 'mailDelete',
+  residentReply: 'residentReply',
   /** S→C: 받은 편지 목록 (MailMessage) */
   mail: 'mail',
   /** S→C: 안 읽은 편지 수 (MailboxMessage). 접속할 때와 새 편지가 왔을 때. C→S: (내용 없음) 다시 요청 */
@@ -1055,6 +1056,14 @@ export interface MailInfo {
   sentAt: number;
   /** 물건·골드를 받았음 */
   claimed: boolean;
+  /** 주민 편지에 답장할 수 있음 (REPLY_CHOICES 중 하나) */
+  reply?: boolean;
+}
+
+/** 주민 편지에 답장 (shared residentLetters.ts REPLY_CHOICES 번호) */
+export interface ResidentReplyMessage {
+  id: number;
+  pick: number;
 }
 
 /** 편지 보내기. 물건은 가방 slot에서 quantity개, 골드는 gold (둘 다 없어도 됨) */

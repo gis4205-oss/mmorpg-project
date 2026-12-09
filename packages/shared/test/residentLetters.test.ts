@@ -10,6 +10,10 @@ import {
   letterText,
   letterTopics,
   type ResidentBonds,
+  REPLY_CHOICES,
+  canReply,
+  letterResident,
+  letterSender,
 } from '../src/index.ts';
 
 const bond = (points: number) => ({ points, talkDay: -1, gifted: 0 });
@@ -59,5 +63,26 @@ describe('주민 편지', () => {
     // 같은 날·같은 상태면 같은 글
     const ctx = { season: 'winter', weather: 'snow', houseLevel: 2, fishKinds: 8 } as const;
     expect(letterText('neoul', 30, ctx)).toBe(letterText('neoul', 30, ctx));
+  });
+  it('답장: 주민 편지만, 답장한 편지보다 뒤의 편지만, 다음 편지 첫머리에 답', () => {
+    expect(letterResident(letterSender('bori'))).toBe('bori');
+    expect(letterResident('resident:nobody')).toBeNull();
+    expect(letterResident('system')).toBeNull();
+    expect(letterResident('3f2a-character-id')).toBeNull();
+    expect(canReply(undefined, 1)).toBe(true);
+    expect(canReply(7, 7)).toBe(false);
+    expect(canReply(7, 6)).toBe(false);
+    expect(canReply(7, 8)).toBe(true);
+    const ctx = { season: 'spring', weather: 'sunny', houseLevel: 0, fishKinds: 0 } as const;
+    const plain = letterText('morak', 3, ctx)!;
+    REPLY_CHOICES.forEach((_, pick) => {
+      const echo = RESIDENT_LETTERS.morak!.echo[pick]!;
+      const t = letterText('morak', 3, ctx, pick)!;
+      expect(t.startsWith(`${RESIDENT_LETTERS.morak!.open} ${echo} `)).toBe(true);
+      expect(plain).not.toContain(echo);
+    });
+    // 주민마다 답이 셋 (REPLY_CHOICES와 같은 수)
+    for (const l of Object.values(RESIDENT_LETTERS))
+      expect(l.echo).toHaveLength(REPLY_CHOICES.length);
   });
 });

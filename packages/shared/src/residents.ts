@@ -446,6 +446,10 @@ export interface ResidentBond {
   relay?: number;
   /** 이 주민의 부탁을 전한 날 */
   relayDone?: number;
+  /** 답장한 가장 최근 주민 편지 번호 (residentLetters.ts canReply) */
+  replied?: number;
+  /** 다음 편지에서 답할 내 답장 (REPLY_CHOICES 번호) — 편지를 보내면 지움 */
+  replyPick?: number;
   /** 가게 주인 심부름 이야기 진행 (keeperStories.ts, 가게 주인 id마다) */
   errands?: Partial<Record<ShopKeeperId, Errand>>;
 }
@@ -585,6 +589,12 @@ export function cleanResidentBonds(raw: unknown): ResidentBonds {
         : {}),
       ...(Number.isInteger(o.relay) ? { relay: o.relay as number } : {}),
       ...(Number.isInteger(o.relayDone) ? { relayDone: o.relayDone as number } : {}),
+      ...(Number.isInteger(o.replied) && (o.replied as number) > 0
+        ? { replied: o.replied as number }
+        : {}),
+      ...(o.replyPick === 0 || o.replyPick === 1 || o.replyPick === 2
+        ? { replyPick: o.replyPick }
+        : {}),
       ...(errands ? { errands } : {}),
     };
   }
