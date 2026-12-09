@@ -105,8 +105,12 @@ export function sceneGrade(
 ): Grade {
   if (mode === 'off') return NO_GRADE;
   let out =
-    mapId === 'house' ? HOUSE_GRADE : mapId === 'cave' ? CAVE_GRADE : outdoorGrade(hour, minute);
-  const indoor = mapId === 'house' || mapId === 'cave';
+    mapId === 'house' || mapId === 'shops'
+      ? HOUSE_GRADE
+      : mapId === 'cave'
+        ? CAVE_GRADE
+        : outdoorGrade(hour, minute);
+  const indoor = mapId === 'house' || mapId === 'shops' || mapId === 'cave';
   if (!indoor && (weather === 'rain' || weather === 'snow')) {
     out = {
       ...out,

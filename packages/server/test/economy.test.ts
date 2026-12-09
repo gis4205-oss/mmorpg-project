@@ -19,11 +19,11 @@ import {
 } from '@mmo/shared';
 import type { MapState } from '../src/rooms/MapRoom.ts';
 import { WorldClock } from '../src/worldClock.ts';
-import { bootTestServer } from './helpers.ts';
+import { atKeeper, bootTestServer } from './helpers.ts';
 
 const PORT = 2596;
-/** 잡화점 주인(18,11) 바로 아래 길 */
-const AT_SHOP = { map: 'town', ...tileCenter({ tileX: 17, tileY: 12 }) };
+/** 마을 상점 씨앗 가게 주인 앞 (씨앗·작물) */
+const AT_SHOP = atKeeper('produce');
 /** 출하함(14,7) 바로 아래 */
 const AT_BIN = { map: 'farm', ...tileCenter({ tileX: 14, tileY: 8 }) };
 /** 경작지 입구 (20,17) */
@@ -66,7 +66,7 @@ describe('인벤토리·상점·출하함', () => {
 
   async function join(
     u: Awaited<ReturnType<typeof newUser>>,
-    map: 'town' | 'farm',
+    map: 'town' | 'farm' | 'shops',
   ): Promise<Session> {
     const sdk = new Client(`http://localhost:${PORT}`);
     sdk.auth.token = u.token;
@@ -118,7 +118,7 @@ describe('인벤토리·상점·출하함', () => {
 
   it('처음 접속하면 500G와 시작 아이템 (골드 기록에도 남음)', async () => {
     const u = await newUser();
-    const s = await join(u, 'town');
+    const s = await join(u, 'shops');
     expect(s.gold).toBe(START_GOLD);
     expect(s.slots.slice(0, 4).map((x) => x?.itemId)).toEqual([
       'hoe',
@@ -129,7 +129,7 @@ describe('인벤토리·상점·출하함', () => {
     expect(s.slots).toHaveLength(INVENTORY_SIZE);
     await s.room.leave();
     // 다시 들어와도 또 받지 않음
-    const again = await join(u, 'town');
+    const again = await join(u, 'shops');
     expect(again.gold).toBe(START_GOLD);
     expect(again.slots[3]).toEqual({ itemId: 'spinach_seed', quantity: 15 });
     await again.room.leave();
@@ -138,7 +138,7 @@ describe('인벤토리·상점·출하함', () => {
 
   it('한 바퀴: 500G로 씨앗 구매 → 심기 → 수확 → 판매 → 골드 증가 → 다시 구매', async () => {
     const u = await newUser();
-    let town = await join(u, 'town');
+    let town = await join(u, 'shops');
     await buy(town, 'spinach_seed', 5); // 100G
     expect(town.gold).toBe(400);
     expect(town.slots[3]).toEqual({ itemId: 'spinach_seed', quantity: 20 });
@@ -162,7 +162,7 @@ describe('인벤토리·상점·출하함', () => {
     await farm.room.leave();
 
     moveTo(u.account.id, AT_SHOP);
-    town = await join(u, 'town');
+    town = await join(u, 'shops');
     await sell(town, spinachSlot, 1);
     expect(town.gold).toBe(435);
     await buy(town, 'spinach_seed', 1);
@@ -173,7 +173,7 @@ describe('인벤토리·상점·출하함', () => {
 
   it('같은 판매·구매 요청을 빠르게 여러 번 보내도 한 번만 처리', async () => {
     const u = await newUser();
-    const s = await join(u, 'town');
+    const s = await join(u, 'shops');
     const sim = serverSim(s);
     sim.eco.inventory = addItem(sim.eco.inventory, 'potato', 10).inventory;
     const slot = sim.eco.inventory.findIndex((x) => x?.itemId === 'potato');
@@ -189,7 +189,7 @@ describe('인벤토리·상점·출하함', () => {
 
   it('경제 저장이 한 번 실패해도 그때의 골드 기록은 다음 저장에 실려 합계가 맞음', async () => {
     const u = await newUser();
-    const s = await join(u, 'town');
+    const s = await join(u, 'shops');
     await vi.waitFor(async () =>
       expect(await t.store.goldLogs(u.character.id)).not.toHaveLength(0),
     );
@@ -228,7 +228,7 @@ describe('인벤토리·상점·출하함', () => {
     await far.room.leave();
 
     moveTo(u.account.id, AT_SHOP);
-    const s = await join(u, 'town');
+    const s = await join(u, 'shops');
     await sell(s, 0, 1); // 괭이
     expect(s.notices.at(-1)!.text).toContain('팔 수 없는');
     await buy(s, 'potato_seed', 13); // 520G > 500G
@@ -266,7 +266,7 @@ describe('인벤토리·상점·출하함', () => {
     await farm.room.leave();
 
     moveTo(u.account.id, AT_SHOP);
-    const town = await join(u, 'town');
+    const town = await join(u, 'shops');
     const goldBefore = town.gold;
     await buy(town, 'spinach_seed', 1);
     expect(town.gold).toBe(goldBefore);
@@ -355,12 +355,12 @@ describe('인벤토리·상점·출하함', () => {
 
   it('칸 옮기기는 저장되어 다시 들어와도 그대로', async () => {
     const u = await newUser();
-    const s = await join(u, 'town');
+    const s = await join(u, 'shops');
     await send(s, MESSAGE.moveItem, { from: 3, to: 9 });
     expect(s.slots[3]).toBeNull();
     expect(s.slots[9]).toEqual({ itemId: 'spinach_seed', quantity: 15 });
     await s.room.leave();
-    const again = await join(u, 'town');
+    const again = await join(u, 'shops');
     expect(again.slots[9]).toEqual({ itemId: 'spinach_seed', quantity: 15 });
     await again.room.leave();
   });

@@ -41,7 +41,7 @@ export function islandPicker(opts: {
     className: 'auth-hint',
     textContent:
       opts.hint ??
-      `잘 골라 주세요. 나중에 바꾸려면 잡화점에서 섬 이사(${ISLAND_MOVE_PRICE.toLocaleString('ko-KR')}G, 농장을 비운 뒤)를 해야 해요. 마을·숲·바다는 모두 함께 써요.`,
+      `잘 골라 주세요. 나중에 바꾸려면 마을 상점 목공방에서 섬 이사(${ISLAND_MOVE_PRICE.toLocaleString('ko-KR')}G, 농장을 비운 뒤)를 해야 해요. 마을·숲·바다는 모두 함께 써요.`,
   });
   const grid = el('div', { className: 'auth-islands', role: 'radiogroup' });
   grid.setAttribute('aria-label', '섬 후보');

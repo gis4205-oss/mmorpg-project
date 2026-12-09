@@ -1,4 +1,4 @@
-// 캐릭터 옷: 잡화점에서 사기, 옷장에서 입기, 다른 사람에게 보이기, 저장 (docs/GAME_DATA.md 10장)
+// 캐릭터 옷: 마을 상점 옷가게에서 사기, 옷장에서 입기, 다른 사람에게 보이기, 저장 (docs/GAME_DATA.md 10장)
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
@@ -15,11 +15,11 @@ import {
 } from '@mmo/shared';
 import type { MapState } from '../src/rooms/MapRoom.ts';
 import { WorldClock } from '../src/worldClock.ts';
-import { bootTestServer } from './helpers.ts';
+import { atKeeper, bootTestServer } from './helpers.ts';
 
 const PORT = 2623;
-/** 잡화점 주인(18,11) 바로 아래 길 */
-const AT_SHOP = { map: 'town', ...tileCenter({ tileX: 17, tileY: 12 }) };
+/** 마을 상점 옷가게 주인 앞 */
+const AT_SHOP = atKeeper('tailor');
 const FAR = { map: 'town', ...tileCenter({ tileX: 30, tileY: 20 }) };
 
 interface Session {
@@ -45,11 +45,11 @@ describe('캐릭터 옷', () => {
     await t.colyseus.shutdown();
   });
 
-  async function join(u: Awaited<ReturnType<typeof t.makeUser>>): Promise<Session> {
+  async function join(u: Awaited<ReturnType<typeof t.makeUser>>, map = 'shops'): Promise<Session> {
     const sdk = new Client(`http://localhost:${PORT}`);
     sdk.auth.token = u.token;
     const s: Session = { room: null!, gold: -1, wardrobe: null, notices: [] };
-    const room = await sdk.joinOrCreate('town', {});
+    const room = await sdk.joinOrCreate(map, {});
     s.room = room;
     room.onMessage(MESSAGE.clock, () => {});
     room.onMessage(MESSAGE.notice, (m: NoticeMessage) => s.notices.push(m));
@@ -91,7 +91,7 @@ describe('캐릭터 옷', () => {
     await s.room.leave();
   });
 
-  it('잡화점 가까이에서 이번 계절 옷만, 골드가 있으면 한 번만 삼', async () => {
+  it('옷가게 주인 가까이에서 이번 계절 옷만, 골드가 있으면 한 번만 삼', async () => {
     const u = await t.makeUser(`dress${++n}`, AT_SHOP);
     const s = await join(u);
     expect(s.gold).toBe(START_GOLD);
@@ -121,11 +121,11 @@ describe('캐릭터 옷', () => {
     await s.room.leave();
   });
 
-  it('잡화점에서 멀면 못 삼', async () => {
+  it('옷가게 주인에게서 멀면 못 삼', async () => {
     const u = await t.makeUser(`dress${++n}`, FAR);
-    const s = await join(u);
+    const s = await join(u, 'town');
     await send(s, MESSAGE.outfitBuy, { req: `o${++req}`, itemId: 'tee_white' });
-    expect(last(s)).toContain('잡화점 주인 가까이');
+    expect(last(s)).toContain('옷가게 주인 가까이');
     expect(s.gold).toBe(START_GOLD);
     await s.room.leave();
   });

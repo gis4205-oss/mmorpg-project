@@ -257,7 +257,7 @@ export function marketHintLine(p: MarketPick): string {
 export function marketNotice(picks: readonly MarketPick[]): string | null {
   if (!picks.length) return null;
   const list = picks.map((p) => `${itemById(p.itemId)?.name ?? p.itemId} ${pct(p.mult)}`);
-  return `오늘의 귀한 것: ${list.join(' · ')} ✦ 잡화점·출하함에서 더 받아요 (게시판 "시세" 탭)`;
+  return `오늘의 귀한 것: ${list.join(' · ')} ✦ 마을 상점·출하함에서 더 받아요 (게시판 "시세" 탭)`;
 }
 
 /** 저녁 단서를 말하는 때: 한국 시간 18시부터 다음 06시 전까지 */

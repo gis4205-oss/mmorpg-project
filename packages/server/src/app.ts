@@ -163,6 +163,8 @@ export function createGameServer(options: AppOptions) {
       // 바람숲 서쪽 습지, 등대언덕 동쪽 동굴 (갈대·연꽃 / 철·수정·동굴버섯, 맵마다 다른 물고기)
       marsh: defineRoom(createMapRoom('marsh', ctx)),
       cave: defineRoom(createMapRoom('cave', ctx)),
+      // 마을 상점: 잡화점 건물 안, 물건 분류마다 가게 주인 (shared shops.ts)
+      shops: defineRoom(createMapRoom('shops', ctx)),
     },
     express: (app) => {
       app.disable('x-powered-by');

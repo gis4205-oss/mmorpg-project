@@ -16,6 +16,7 @@ const SIZE: Record<MapId, [number, number]> = {
   hill: [40, 40],
   marsh: [50, 36],
   cave: [40, 30],
+  shops: [34, 13],
   house: [34, 34], // 가장 넓은 단계 (houseLevel.ts가 단계마다 잘라 씀 — 처음 집 18칸·넓은 거실 26칸)
   golden: [28, 20],
 };
@@ -137,11 +138,12 @@ it('town ↔ farm 왕복하면 처음 문 앞으로 돌아온다', () => {
   expect(dist).toBeLessThanOrEqual(3);
 });
 
-it('잡화점 주인·출하함 지점이 있고, 주인은 걸을 수 있는 칸 옆', async () => {
+it('마을 상점 문·출하함 지점이 있고, 문은 걸을 수 있는 칸', async () => {
   const { mapInfo, tileBlocked } = await import('../src/world/collision.ts');
   const town = mapInfo('town');
   const farm = mapInfo('farm');
-  expect(town.points.npc_shop).toEqual({ tileX: 18, tileY: 11 });
+  expect(town.points.npc_shop).toBeUndefined();
+  expect(town.points.shop_door).toEqual({ tileX: 17, tileY: 10 });
   expect(farm.points.shipping_bin).toEqual({ tileX: 14, tileY: 7 });
-  expect(tileBlocked(town.grid, 18, 11)).toBe(false);
+  expect(tileBlocked(town.grid, 17, 10)).toBe(false);
 });

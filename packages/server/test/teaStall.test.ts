@@ -209,7 +209,7 @@ describe('처마 찻집', () => {
     b.room.send(MESSAGE.sitEaves, {});
     await wait();
     expect(b.me.seated).toBe(true);
-    expect(b.me.x).toBe(tileCenter({ tileX: 17, tileY: 11 }).x);
+    expect(b.me.x).toBe(tileCenter({ tileX: 18, tileY: 11 }).x);
     // 쉼: 25초마다 +5, 모닥불 온기와 같은 하루 한도
     const room = a.server;
     let now = Date.now() + 1000;

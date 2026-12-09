@@ -25,5 +25,5 @@ export function seasonNotice(season: Season): string {
     .filter((c) => !c.rare)
     .map((c) => c.name)
     .join('·');
-  return `${SEASON_MARK[season]} ${SEASON_NAMES[season]}이 왔어요! 이번 계절 작물: ${crops} (잡화점). 지난 계절 작물은 시들었으니 낫으로 치워 주세요. ${SEASON_LINE[season]}`;
+  return `${SEASON_MARK[season]} ${SEASON_NAMES[season]}이 왔어요! 이번 계절 작물: ${crops} (마을 상점 씨앗 가게). 지난 계절 작물은 시들었으니 낫으로 치워 주세요. ${SEASON_LINE[season]}`;
 }

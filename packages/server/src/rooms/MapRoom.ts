@@ -127,6 +127,7 @@ import {
   fishById,
   isTank,
   toolPose,
+  sellerOf,
 } from '@mmo/shared';
 import type { TokenClaims } from '../auth/token.ts';
 import { AUTO_SNAPSHOT_MS } from '../snapshot.ts';
@@ -283,6 +284,7 @@ import {
 import { handleContribute } from './features/townProjects.ts';
 import { handleSitFire, warmSitters } from './features/campfireSit.ts';
 import { handleDrinkTea, handleSitEaves, restUnderEaves } from './features/teaStall.ts';
+import { atKeeper } from './features/shopKeepers.ts';
 import { cancelWalk, tickWalkTogether } from './features/walkTogether.ts';
 import {
   closeTrade,
@@ -1599,7 +1601,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       return false;
     }
 
-    /** 이 맵의 이름 붙은 지점(npc_shop, shipping_bin) 근처인지 */
+    /** 이 맵의 이름 붙은 지점(npc_<가게>, shipping_bin) 근처인지 */
     near(client: Client, point: string): boolean {
       const p = this.state.players.get(client.sessionId);
       const target = this.info.points[point];
@@ -1621,8 +1623,6 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           return notice(this, client, '떠돌이 상인은 장터가 열린 뒤 주말에만 와요.', 'error');
         if (!this.near(client, 'npc_merchant'))
           return notice(this, client, '떠돌이 상인 가까이에서 살 수 있어요.', 'error');
-      } else if (!this.near(client, 'npc_shop')) {
-        return notice(this, client, '잡화점 주인 가까이에서 살 수 있어요.', 'error');
       }
       // 떠돌이 상인: 이번 계절 희귀 씨앗 + 이번 주 한정 꾸미기 + 이번 계절 씨앗 할인 (merchant.ts)
       const offer = merchant
@@ -1641,10 +1641,12 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const item = offer?.item ?? shopItem;
       const unit = offer?.price ?? shopItem?.buyPrice;
       if (!item || !unit) return notice(this, client, '지금은 팔지 않는 물건이에요.', 'error');
+      // 마을 상점: 그 물건을 파는 가게 주인 곁에서만 (shared shops.ts sellerOf)
+      if (!merchant && !atKeeper(this, client, sellerOf(item) ?? 'produce', '살 수 있어요')) return;
       if (m.price !== undefined && m.price !== unit) {
         // 열린 잡화점이 다시 그리게 시세(날짜)를 보냄 — 화면은 받으면 서버 날짜·지금 계절로 목록을 새로 만듦
         sendMarket(this, sim);
-        return notice(this, client, '값이 바뀌었어요. 잡화점을 다시 확인해 주세요.', 'error');
+        return notice(this, client, '값이 바뀌었어요. 가게 창을 다시 확인해 주세요.', 'error');
       }
       // 기본 농기구는 잃었을 때 다시 사는 것: 같은 종류(구리·철 포함)가 가방에 있으면 안 삼
       if (item.tool) {

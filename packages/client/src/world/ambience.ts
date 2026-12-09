@@ -54,7 +54,7 @@ export function skyTint(hour: number, minute: number): { color: number; alpha: n
 export const CAVE_DARK = { color: 0x140f26, alpha: 0.5 };
 export const DARK_MAPS: readonly string[] = ['cave'];
 /** 지붕 아래: 비·눈·꽃잎이 내리지 않음 */
-export const INDOOR_MAPS: readonly string[] = ['cave', 'house'];
+export const INDOOR_MAPS: readonly string[] = ['cave', 'house', 'shops'];
 
 /** 불빛 밝기 0~1: 해 질 녘부터 켜지고 해 뜰 무렵 꺼짐 */
 export function lightLevel(hour: number, minute: number): number {

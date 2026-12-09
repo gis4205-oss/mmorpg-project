@@ -31,10 +31,10 @@ const MARK_MS = 100;
 /** 표시 그림 둘레 여유 (지도 가장자리의 내 화살표·하트가 잘리지 않게) */
 const MARK_PAD = 20;
 /** 지도가 필요 없는 곳 (집 안은 화면에 다 보임) */
-const NO_MAP = ['house'];
+const NO_MAP = ['house', 'shops'];
 
 /** 가게처럼 들르는 곳 (동그라미) / 그 밖에 쓰는 곳 (네모) */
-const SHOP_POINTS = ['npc_shop'];
+const SHOP_POINTS = ['shop_door'];
 const SPOT_POINTS = [
   'npc_board',
   'mailbox',

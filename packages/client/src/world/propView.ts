@@ -48,7 +48,7 @@ export const PROP_TILES: ReadonlyMap<number, { frame: number; w: number }> = new
 ]);
 
 /** 집 안은 타일 그대로 (가구는 decorView) */
-export const UNPROPPED_MAPS: readonly string[] = ['house'];
+export const UNPROPPED_MAPS: readonly string[] = ['house', 'shops'];
 
 export interface PropSpot {
   /** 번호가 있는 칸 (2칸 소품은 왼쪽 아래) */

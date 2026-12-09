@@ -17,7 +17,7 @@ export interface WindowSpot {
 
 /** 그 맵에서 밤에 바뀌는 창문 자리 (월드 px, 그림 왼쪽 위) */
 export function windowSpots(map: TiledMap, mapId: string, tile: number): WindowSpot[] {
-  if (mapId === 'house') {
+  if (mapId === 'house' || mapId === 'shops') {
     const { windows, row } = houseWallLayout(map);
     return windows.map((c) => ({ x: c * tile, y: row * tile, key: 'night-glass' }));
   }

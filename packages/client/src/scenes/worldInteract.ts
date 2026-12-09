@@ -229,7 +229,7 @@ export function interact(scene: WorldScene) {
   } else if (spot.mode === 'dock') {
     scene.room.send(MESSAGE.golden, { action: 'leave' } satisfies GoldenMessage);
   } else {
-    scene.trade.open(spot.mode, scene.gameTime());
+    scene.trade.open(spot.mode, scene.gameTime(), spot.keeper);
   }
 }
 
@@ -324,7 +324,12 @@ export function updateSpots(scene: WorldScene) {
       Math.max(Math.abs(openChest.x - me.x), Math.abs(openChest.y - me.y)) > INTERACT_RANGE;
     if (far || scene.decorView.at(openChest.x, openChest.y) !== 'chest') scene.chest.close();
   }
-  if (scene.trade.mode && near?.mode !== scene.trade.mode) scene.trade.close();
+  // 가게는 연 주인에게서 멀어져도 닫음 (옆 가게 주인 앞이면 그 가게 창이 아님)
+  if (
+    scene.trade.mode &&
+    (near?.mode !== scene.trade.mode || (near.keeper ?? null) !== (scene.trade.keeper?.id ?? null))
+  )
+    scene.trade.close();
   if (scene.board.open && near?.mode !== 'board') scene.board.close();
   if (scene.mail.open && near?.mode !== 'mailbox') scene.mail.close();
   if (scene.guestbook?.open && near?.mode !== 'guestbook') scene.guestbook.close();

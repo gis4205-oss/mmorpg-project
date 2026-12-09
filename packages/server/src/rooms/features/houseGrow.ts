@@ -31,6 +31,7 @@ import { notice } from './guestbook.ts';
 import { houseStyleOf } from './houseStyle.ts';
 import { sendUpdate } from './safety.ts';
 import type { RoomCore } from '../MapRoom.ts';
+import { atKeeper } from './shopKeepers.ts';
 
 /** 섬·집 룸: 주인 집 단계·공사 중을 상태에. 집 안이면 그 단계 너비의 지도로 (충돌·꾸미기 판정 모두) */
 export function applyOwnerHouse(room: RoomCore, style: HouseStyle | undefined, today: number) {
@@ -51,14 +52,13 @@ export function applyOwnerHouse(room: RoomCore, style: HouseStyle | undefined, t
   room.state.houseLook = exteriorLook(h);
 }
 
-/** 집 저금통 넣기·꺼내기·공사 시작 (잡화점 주인 앞에서만) */
+/** 집 저금통 넣기·꺼내기·공사 시작 (마을 상점 목수 앞에서만) */
 export function handleHouseFund(room: RoomCore, client: Client, msg: unknown) {
   const sim = room.sims.get(client.sessionId);
   const m = (msg ?? {}) as Partial<HouseFundMessage>;
   if (!sim || !isReq(m.req) || (m.op !== 'put' && m.op !== 'take' && m.op !== 'build')) return;
   if (room.seen(sim, m.req)) return;
-  if (!room.near(client, 'npc_shop'))
-    return notice(room, client, '잡화점 주인 가까이에서 할 수 있어요.', 'error');
+  if (!atKeeper(room, client, 'carpenter')) return;
   const today = room.worldClock.today();
   // 끝난 공사가 아직 저장 전이면 먼저 맞춤 (넣기·꺼내기가 옛 단계 기준으로 계산되지 않게)
   settleHouseBuild(room, sim, today);

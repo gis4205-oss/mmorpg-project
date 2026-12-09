@@ -51,11 +51,11 @@ export const teaStampCount = (c: Pick<Collection, 'teas'>) => c.teas?.length ?? 
 export const teaStampDue = (c: Collection) => !c.teaRewarded && teaStampCount(c) >= SEASONS.length;
 
 /**
- * 처마 밑 빈 의자 (마을 11줄, 주민 자리 16·20·22와 찻집 21 사이 — 18은 잡화점 주인 자리) — 플레이어가 앉는 곳,
+ * 처마 밑 빈 의자 (마을 11줄, 주민 자리 16·20·22와 찻집 21 사이 — 17은 마을 상점 문 앞이라 비움) — 플레이어가 앉는 곳,
  * 앉으면 길 쪽(아래)을 봄
  */
 export const EAVES_BENCH: readonly { x: number; y: number }[] = [
-  { x: 17, y: 11 },
+  { x: 18, y: 11 },
   { x: 19, y: 11 },
 ];
 

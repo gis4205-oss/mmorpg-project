@@ -88,7 +88,7 @@ export const SCATTER_SETS: Record<Season, readonly number[]> = {
 };
 
 /** 흩뿌리지 않는 맵: 집 안·동굴, 내 섬(꾸미기를 놓는 땅이라 비워 둠) */
-export const UNSCATTERED_MAPS: readonly string[] = ['house', 'cave', 'farm'];
+export const UNSCATTERED_MAPS: readonly string[] = ['house', 'cave', 'farm', 'shops'];
 /** 숲 맵은 더 빽빽하게 */
 const DENSE_MAPS: readonly string[] = ['forest', 'deep_forest', 'marsh'];
 export const SCATTER_RATE = 0.1;

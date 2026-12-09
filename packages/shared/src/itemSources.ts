@@ -1,6 +1,7 @@
 // 아이템을 어디서 얻는지 (운영자 페이지 "아이템 도감"용, 읽기 전용)
 // 데이터 파일·규칙에서 계산하므로 아이템·확률을 바꾸면 도감도 저절로 맞음
 import { MAP_IDS, MAP_NAMES, type MapId } from './constants.ts';
+import { sellerOf, shopKeeperById } from './shops.ts';
 import { RECIPES, UPGRADES } from './crafting.ts';
 import { CROPS, cropById } from './data/crops.ts';
 import { FISH } from './fishing.ts';
@@ -67,13 +68,13 @@ export function itemSources(itemId: string): string[] {
     if (crop?.rare) out.push(`떠돌이 상인 (주말, ${SEASON_NAMES[crop.season]})`);
     else if (crop)
       out.push(
-        `잡화점 ${item.buyPrice ?? 0}G (${SEASON_NAMES[crop.season]})${isPremiumSeed(item) ? ' · 농사 Lv2부터' : ''}`,
+        `씨앗 가게 ${item.buyPrice ?? 0}G (${SEASON_NAMES[crop.season]})${isPremiumSeed(item) ? ' · 농사 Lv2부터' : ''}`,
       );
   } else if (item.buyPrice && (item.kind === 'tool' || item.id === 'fertilizer'))
-    out.push(`잡화점 ${item.buyPrice}G`);
+    out.push(`${shopKeeperById(sellerOf(item))?.shop ?? '마을 상점'} ${item.buyPrice}G`);
   else if (item.buyPrice && item.kind === 'decor') {
     const season = furnitureSeason(item.id);
-    out.push(`잡화점 가구 ${item.buyPrice}G${season ? ` (${SEASON_NAMES[season]})` : ''}`);
+    out.push(`목공방 가구 ${item.buyPrice}G${season ? ` (${SEASON_NAMES[season]})` : ''}`);
   }
 
   // 섬의 열매나무 (decor.ts FRUIT_TREES)
@@ -91,7 +92,7 @@ export function itemSources(itemId: string): string[] {
   const upgrade = UPGRADES.find((u) => u.to === itemId);
   if (upgrade)
     out.push(
-      `잡화점 업그레이드: ${itemById(upgrade.from)?.name ?? upgrade.from}에서, ${upgrade.gold.toLocaleString('ko-KR')}G${upgrade.items.length ? ' + 재료' : ''}`,
+      `대장간 업그레이드: ${itemById(upgrade.from)?.name ?? upgrade.from}에서, ${upgrade.gold.toLocaleString('ko-KR')}G${upgrade.items.length ? ' + 재료' : ''}`,
     );
 
   // 화로 제련
@@ -204,7 +205,7 @@ export function itemSources(itemId: string): string[] {
     out.push(`겨울 맑은 밤 등대언덕에서 별자리 ${CONSTELLATIONS.length}개를 다 보면`);
   if (WEEKLY_DECOR.includes(itemId))
     out.push(
-      `잡화점 이번 주 꾸미기 (${WEEKLY_DECOR_PRICE}G, 주마다 바뀌어 ${WEEKLY_DECOR.length}주마다 다시 옴)`,
+      `목공방 이번 주 꾸미기 (${WEEKLY_DECOR_PRICE}G, 주마다 바뀌어 ${WEEKLY_DECOR.length}주마다 다시 옴)`,
     );
   if (itemId === 'tteokguk')
     out.push('새해 인사 편지 (봄 1~3일, 2년차부터 해마다 한 그릇 — 식당 주인 모락)');

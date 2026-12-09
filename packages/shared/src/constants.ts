@@ -1,5 +1,5 @@
 /** 클라이언트·서버가 같은 값을 쓰는 상수 */
-export const PROTOCOL_VERSION = 107;
+export const PROTOCOL_VERSION = 108;
 
 export const DEFAULT_SERVER_PORT = 2567;
 export const DEFAULT_CLIENT_PORT = 5173;
@@ -23,6 +23,7 @@ export const MAP_IDS = [
   'marsh',
   'cave',
   'house',
+  'shops',
   'golden',
 ] as const;
 export type MapId = (typeof MAP_IDS)[number];
@@ -41,6 +42,7 @@ export const MAP_NAMES: Record<MapId, string> = {
   marsh: '물안개 습지',
   cave: '바람골 동굴',
   house: '내 집',
+  shops: '마을 상점',
   golden: '황금섬',
 };
 

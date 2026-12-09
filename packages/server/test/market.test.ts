@@ -9,7 +9,6 @@ import {
   countItem,
   emptyInventory,
   itemById,
-  tileCenter,
   type InventoryMessage,
   type InventoryUpdateMessage,
   type MarketMessage,
@@ -17,11 +16,11 @@ import {
   type NoticeMessage,
 } from '@mmo/shared';
 import { WorldClock } from '../src/worldClock.ts';
-import { bootTestServer } from './helpers.ts';
+import { atKeeper, bootTestServer } from './helpers.ts';
 
 const PORT = 2659;
-/** 잡화점 주인(18,11) 바로 아래 길 */
-const AT_SHOP = { map: 'town', ...tileCenter({ tileX: 17, tileY: 12 }) };
+/** 마을 상점 씨앗 가게 주인 앞 (작물을 사 줌) */
+const AT_SHOP = atKeeper('produce');
 
 interface Session {
   room: Room;
@@ -65,7 +64,7 @@ describe('오늘의 귀한 것', () => {
   async function join(u: Awaited<ReturnType<typeof t.makeUser>>): Promise<Session> {
     const sdk = new Client(`http://localhost:${PORT}`);
     sdk.auth.token = u.token;
-    const room = await sdk.joinOrCreate('town', {});
+    const room = await sdk.joinOrCreate('shops', {});
     const s: Session = { room, gold: -1, market: null, notices: [] };
     room.onMessage('*', () => {});
     room.onMessage(MESSAGE.notice, (m: NoticeMessage) => s.notices.push(m.text));

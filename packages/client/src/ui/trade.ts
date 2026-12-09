@@ -1,4 +1,5 @@
-// 잡화점(사기·팔기)·출하함(넣기)·떠돌이 상인(할인 사기) 창 (HTML). 실제 판정은 서버, 여기서는 요청만 보냄
+// 마을 상점 가게(사기·팔기 — 가게 주인마다 분류가 다름, shared shops.ts)·출하함(넣기)·떠돌이 상인(할인 사기) 창 (HTML).
+// 실제 판정은 서버, 여기서는 요청만 보냄
 import {
   josa,
   marketDayStart,
@@ -55,6 +56,12 @@ import {
   houseGoalText,
   nextHouseLevel,
   toGameTime,
+  buyerOf,
+  sellerOf,
+  shopKeeperById,
+  type ShopKeeper,
+  type ShopKeeperId,
+  type ShopSection,
 } from '@mmo/shared';
 import { itemIcon, type InventoryUI } from './inventory.ts';
 import { attachItemTip } from './itemInfo.ts';
@@ -65,19 +72,24 @@ import { keyHint } from './touch.ts';
 
 export type TradeMode = 'shop' | 'bin' | 'merchant';
 
-/** 잡화점 분류 */
-type ShopTab =
-  'all' | 'buy' | 'furniture' | 'grow' | 'house' | 'outfit' | 'upgrade' | 'bag' | 'sell';
-const SHOP_TABS: readonly Tab<ShopTab>[] = [
+/** 가게 창 분류 (가게 주인마다 shops.ts sections에 있는 것만) */
+type ShopTab = 'all' | ShopSection;
+const SECTION_LABEL: Record<ShopSection, string> = {
+  seeds: '씨앗·농기구',
+  farm: '농장 넓히기',
+  fishing: '낚시 도구',
+  tools: '도끼·곡괭이',
+  upgrade: '업그레이드',
+  furniture: '가구',
+  grow: '집 늘리기',
+  house: '집 고치기',
+  outfit: '옷',
+  bag: '가방',
+  sell: '팔기',
+};
+const shopTabs = (k: ShopKeeper): Tab<ShopTab>[] => [
   { id: 'all', label: '전체' },
-  { id: 'buy', label: '씨앗·도구' },
-  { id: 'furniture', label: '가구' },
-  { id: 'grow', label: '집 늘리기' },
-  { id: 'house', label: '집 고치기' },
-  { id: 'outfit', label: '옷' },
-  { id: 'upgrade', label: '업그레이드' },
-  { id: 'bag', label: '가방' },
-  { id: 'sell', label: '팔기' },
+  ...k.sections.map((id) => ({ id, label: SECTION_LABEL[id] })),
 ];
 /** 떠돌이 상인 분류 */
 type MerchantTab = 'all' | MerchantSection;
@@ -112,6 +124,8 @@ export interface TradeActions {
 
 export class TradePanel {
   mode: TradeMode | null = null;
+  /** 마을 상점에서 연 가게 (mode가 'shop'일 때) */
+  keeper: ShopKeeper | null = null;
   readonly root: HTMLElement;
   private season: Season = 'spring';
   /** 떠돌이 상인 목록용 (이번 주 한정 꾸미기) */
@@ -145,9 +159,11 @@ export class TradePanel {
     document.body.append(this.root);
   }
 
-  open(mode: TradeMode, time: GameTime) {
+  open(mode: TradeMode, time: GameTime, keeper?: ShopKeeperId) {
     const season = time.season;
-    if (mode !== this.mode) this.tab = 'all';
+    const k = mode === 'shop' ? (shopKeeperById(keeper) ?? shopKeeperById('produce')!) : null;
+    if (mode !== this.mode || k !== this.keeper) this.tab = 'all';
+    this.keeper = k;
     this.time = time;
     this.mode = mode;
     this.season = season;
@@ -157,6 +173,7 @@ export class TradePanel {
 
   close() {
     this.mode = null;
+    this.keeper = null;
     this.root.hidden = true;
     this.clearWeekTimer();
   }
@@ -337,6 +354,10 @@ export class TradePanel {
         ),
       );
     }
+  }
+
+  /** 내 농장 넓히기 (씨앗 가게) */
+  private renderFarm(r: HTMLElement) {
     const next = FARM_EXPANSIONS.find((e) => e.level === this.inv.farmLevel + 1);
     r.append(section('내 농장 넓히기'));
     if (!next) r.append(empty('농장을 끝까지 넓혔어요.'));
@@ -374,7 +395,7 @@ export class TradePanel {
   private renderMerchant(r: HTMLElement, time: GameTime) {
     const offers = merchantStock(time, this.skills()?.farming ?? 0);
     const titles: Record<MerchantSection, string> = {
-      rare: '희귀 씨앗 (잡화점에 없음)',
+      rare: '희귀 씨앗 (가게에 없음)',
       decor: '이번 주 한정 꾸미기 (주마다 바뀜)',
       seed: '이번 계절 씨앗 (20% 할인)',
     };
@@ -400,7 +421,7 @@ export class TradePanel {
     r.append(empty(`다음 주말 한정 꾸미기: ${next}`));
   }
 
-  /** 가방 확장: 확장권 안내 + 잡화점 주인의 특수 의뢰 */
+  /** 가방 확장: 확장권 안내 + 옷가게 주인의 특수 의뢰 */
   private renderBag(r: HTMLElement) {
     const xp = this.skills();
     const bag = this.inv.bag;
@@ -467,7 +488,11 @@ export class TradePanel {
     head.className = 'trade-head';
     const title = document.createElement('strong');
     title.textContent =
-      this.mode === 'shop' ? '잡화점' : this.mode === 'merchant' ? '떠돌이 상인' : '출하함';
+      this.mode === 'shop'
+        ? (this.keeper?.shop ?? '가게')
+        : this.mode === 'merchant'
+          ? '떠돌이 상인'
+          : '출하함';
     const gold = document.createElement('span');
     gold.textContent = `${this.inv.gold.toLocaleString()}G`;
     const x = button(keyHint('닫기', 'E'), () => this.close());
@@ -482,17 +507,34 @@ export class TradePanel {
       r.append(tabBar(MERCHANT_TABS, this.tab as MerchantTab, pickTab));
       return this.renderMerchant(r, this.time);
     }
-    const show = (t: ShopTab) => this.mode !== 'shop' || this.tab === 'all' || this.tab === t;
-    if (this.mode === 'shop') {
-      r.append(tabBar(SHOP_TABS, this.tab as ShopTab, pickTab));
-      if (show('buy')) {
-        r.append(section('이번 계절 씨앗 · 도구'));
-        for (const item of shopStock(this.season, this.skills()?.farming ?? 0)) {
+    const keeper = this.mode === 'shop' ? this.keeper : null;
+    // 이 가게가 가진 분류만 (전체 탭이면 가게의 분류 전부)
+    const show = (t: ShopTab) =>
+      this.mode !== 'shop' ||
+      (!!keeper &&
+        keeper.sections.includes(t as ShopSection) &&
+        (this.tab === 'all' || this.tab === t));
+    if (keeper) {
+      // 사 주기만 하는 가게는 분류 띠 없이
+      if (keeper.sections.length > 1)
+        r.append(tabBar(shopTabs(keeper), this.tab as ShopTab, pickTab));
+      // 가게 물건 중 이 가게가 파는 것 (씨앗·농기구 / 낚싯대 / 도끼·곡괭이 — shops.ts sellerOf)
+      const stock = shopStock(this.season, this.skills()?.farming ?? 0).filter(
+        (i) => sellerOf(i) === keeper.id,
+      );
+      if (show('seeds')) {
+        r.append(section('이번 계절 씨앗 · 농기구'));
+        for (const item of stock)
           r.append(this.buyRow(item, item.buyPrice ?? 0, `${item.buyPrice ?? 0}G`, false));
-        }
         for (const item of lockedSeeds(this.season, this.skills()?.farming ?? 0)) {
           r.append(row(item.id, item.name, `농사 Lv${PREMIUM_FARMING_LEVEL}부터`, []));
         }
+      }
+      if (show('farm')) this.renderFarm(r);
+      if (show('fishing') || show('tools')) {
+        r.append(section(show('fishing') ? '낚시 도구' : '도끼 · 곡괭이 (채집 도구)'));
+        for (const item of stock)
+          r.append(this.buyRow(item, item.buyPrice ?? 0, `${item.buyPrice ?? 0}G`, false));
       }
       if (show('furniture')) {
         r.append(section('가구 (내 집 안에 놓기 · 농장 집 문으로 들어가요)'));
@@ -545,7 +587,13 @@ export class TradePanel {
     }
     if (!show('sell')) return;
 
-    r.append(section(this.mode === 'shop' ? '팔기 (바로 골드)' : '넣기 (내일 아침 06:00에 골드)'));
+    r.append(
+      section(
+        keeper
+          ? `팔기 (바로 골드 · ${keeper.shop}에서 사 주는 것: ${keeper.buysText})`
+          : '넣기 (내일 아침 06:00에 골드)',
+      ),
+    );
     // 판다 → 집: 다음 집까지 얼마 남았는지 한 줄 (houseLevel.ts houseGoalText)
     const house = this.house();
     const goal = house && houseGoalText(house, this.inv.gold, this.time?.absoluteDay ?? 0);
@@ -555,12 +603,14 @@ export class TradePanel {
       g.textContent = goal;
       r.append(g);
     }
+    // 가게에서는 그 가게가 사 주는 물건만 (출하함은 다)
     const sellable = this.inv.slots
       .map((s, i) => ({ s, i, def: itemById(s?.itemId) }))
-      .filter((x) => x.s && x.def?.sellPrice);
+      .filter((x) => x.s && x.def?.sellPrice && (!keeper || buyerOf(x.def) === keeper.id));
     // 오늘의 귀한 것 (market.ts): 한 줄 안내 + 그 물건 줄에 초록 "+40%"
     const market = this.market;
-    const picks = market?.picks ?? [];
+    // 가게에서는 그 가게가 사 주는 귀한 것만 알림
+    const picks = (market?.picks ?? []).filter((p) => !keeper || buyerOf(p.itemId) === keeper.id);
     if (market && picks.length) {
       const g = document.createElement('div');
       g.className = 'trade-market';
@@ -573,10 +623,13 @@ export class TradePanel {
           : `✦ 오늘의 귀한 것: ${names} (오늘 받을 귀한 값을 다 받았어요 — 내일 아침 6시에 다시)`;
       r.append(g);
     }
-    if (sellable.length === 0) r.append(empty('팔 수 있는 물건이 없어요.'));
+    if (sellable.length === 0)
+      r.append(
+        empty(keeper ? `${keeper.shop}에 팔 물건이 가방에 없어요.` : '팔 수 있는 물건이 없어요.'),
+      );
     const xp = this.skills();
     for (const { s, i, def } of sellable) {
-      const act = this.mode === 'shop' ? this.actions.sell : this.actions.ship;
+      const act = keeper ? this.actions.sell : this.actions.ship;
       const base = xp ? sellPriceFor(s!.itemId, def!.sellPrice!, xp) : def!.sellPrice!;
       const mult = marketMult(picks, s!.itemId);
       const left = market?.bonusLeft ?? 0;

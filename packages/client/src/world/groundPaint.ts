@@ -104,7 +104,7 @@ export function layPlazaStones(
 export const KIND = { none: 0, grass: 1, path: 2, plaza: 3, water: 4, sand: 5 } as const;
 
 /** 칠하지 않는 맵 (집 안·동굴은 타일 그대로 — 동굴 바닥은 광장 칸을 쓰지만 돌바닥이 아님) */
-export const UNPAINTED_MAPS: readonly string[] = ['house', 'cave'];
+export const UNPAINTED_MAPS: readonly string[] = ['house', 'cave', 'shops'];
 
 function kindOf(gid: number): number {
   switch (gid) {

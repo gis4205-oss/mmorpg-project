@@ -34,6 +34,7 @@ import {
 import { notice } from './guestbook.ts';
 import { resetConfirms } from './trade.ts';
 import type { RoomCore } from '../MapRoom.ts';
+import { atBuyerOf } from './shopKeepers.ts';
 
 // ── 차단·신고 ─────────────────────────────────────────
 export async function sendBlocks(room: RoomCore, client: Client) {
@@ -164,20 +165,13 @@ export function handleSell(room: RoomCore, client: Client, msg: unknown, mode: '
   const m = (msg ?? {}) as Partial<SellMessage>;
   if (!sim || !isReq(m.req) || !isSlotIndex(m.slot) || !isQty(m.quantity)) return;
   if (room.seen(sim, m.req)) return;
-  const point = mode === 'sell' ? 'npc_shop' : 'shipping_bin';
-  if (!room.near(client, point)) {
-    return notice(
-      room,
-      client,
-      mode === 'sell'
-        ? '잡화점 주인 가까이에서 팔 수 있어요.'
-        : '출하함 가까이에서 넣을 수 있어요.',
-      'error',
-    );
-  }
+  if (mode === 'ship' && !room.near(client, 'shipping_bin'))
+    return notice(room, client, '출하함 가까이에서 넣을 수 있어요.', 'error');
   const slot = sim.eco.inventory[m.slot];
   const item = itemById(slot?.itemId);
   if (!slot || !item?.sellPrice) return notice(room, client, '팔 수 없는 물건이에요.', 'error');
+  // 마을 상점: 그 물건을 사 주는 가게 주인 곁에서만 (shared shops.ts buyerOf)
+  if (mode === 'sell' && !atBuyerOf(room, client, item)) return;
   // 오늘의 귀한 것 (market.ts): 기준가 + 오늘 남은 만큼의 웃돈
   const baseUnit = sellPriceFor(item.id, item.sellPrice, sim.eco.skills);
   const sale = marketSaleFor(room, sim, item.id, baseUnit, m.quantity);

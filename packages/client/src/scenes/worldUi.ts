@@ -75,6 +75,7 @@ import { TeaStallView } from '../world/teaStall.ts';
 import { TeaPanel } from '../ui/teaPanel.ts';
 import { NearSounds } from '../world/nearSounds.ts';
 import { INDOOR_MAPS } from '../world/ambience.ts';
+import { addShopView } from '../world/shopView.ts';
 
 /** 인벤토리·상점 창(HTML)과 잡화점 주인·출하함 */
 export function createUi(scene: WorldScene) {
@@ -303,15 +304,24 @@ export function createUi(scene: WorldScene) {
   });
 
   scene.spots = [];
-  const shop = scene.info.points.npc_shop;
-  if (shop) {
-    const c = tileCenter(shop);
-    scene.add.sprite(c.x, c.y - FEET_DY, 'player', idleFrame(3, 'down')).setDepth(c.y);
-    addShadow(scene, c.x, c.y);
-    nearLabel(scene, scene.nameLabel('잡화점 주인', '#ffe38a'))
-      .setPosition(c.x, c.y - FEET_DY - NAME_DY)
+  // 마을 상점: 가게 주인 여섯 (world/shopView.ts — 분류마다 따로 사고팜, shared shops.ts)
+  if (scene.mapId === 'shops') {
+    for (const k of addShopView(scene, scene.mapData, scene.info, (t, c) => scene.nameLabel(t, c)))
+      scene.spots.push({
+        mode: 'shop',
+        keeper: k.id,
+        tileX: k.tileX,
+        tileY: k.tileY,
+        hint: scene.hint(k.hintX, k.hintY),
+      });
+  }
+  // 마을: 상점 문 위 이름 (주인들은 문 안 마을 상점에 있음)
+  const door = scene.info.points.shop_door;
+  if (door) {
+    const c = tileCenter(door);
+    nearLabel(scene, scene.nameLabel('마을 상점', '#ffe38a'), 24)
+      .setPosition(c.x, c.y - 24)
       .setDepth(100000);
-    scene.spots.push({ mode: 'shop', ...shop, hint: scene.hint(c.x, c.y - FEET_DY - HEAD_DY) });
   }
   // 마을 의뢰 게시판지기
   const keeper = scene.info.points.npc_board;

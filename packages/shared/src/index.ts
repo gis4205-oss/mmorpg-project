@@ -64,6 +64,7 @@ export * from './snowball.ts';
 export * from './ice.ts';
 export * from './newYear.ts';
 export * from './market.ts';
+export * from './shops.ts';
 export * from './campfireSit.ts';
 export * from './teaStall.ts';
 export * from './rainWalk.ts';
