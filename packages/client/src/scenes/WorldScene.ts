@@ -85,6 +85,7 @@ import {
 } from '@mmo/shared';
 import { ensureOutfit, idle, lookCode, playIdle, sitFrame, walkKey } from '../art/outfitSprites.ts';
 import { placeResidentProps } from '../world/residentProps.ts';
+import { setShopSeason } from '../world/shopView.ts';
 import { audio } from '../audio/engine.ts';
 import { joinMap, muteRoom, type MapConnection, type NetStatus } from '../network.ts';
 import { showIslandTipOnce } from '../ui/islandTip.ts';
@@ -952,6 +953,8 @@ export class WorldScene extends Phaser.Scene {
       const t = this.gameTime();
       this.nightGlow.update(lightLevel(t.hour, t.minute));
     }
+    // 마을 상점 선반 계절 장식 (첫 서버 시계를 받기 전에 만든 선반도 맞춤)
+    if (this.mapId === 'shops' && this.seasonKnown()) setShopSeason(this, this.gameTime().season);
     if (
       this.treeView ||
       this.mapLife ||

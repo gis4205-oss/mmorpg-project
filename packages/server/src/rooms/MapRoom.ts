@@ -25,7 +25,7 @@ import {
   INTERACT_RANGE,
   OVERFULL_MAX,
   morningNotice,
-  titleOf,
+  playerTitle,
   isSeasonStart,
   seasonNotice,
   isFrozenWater,
@@ -164,6 +164,7 @@ import {
   holdFor,
   noteFound,
   noteFurniture,
+  grantBookStyles,
   ownedItemIds,
   placedKinds,
   ownsDirtyFarm,
@@ -481,6 +482,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         // 오늘의 귀한 것 (market.ts) — 팔기 창·게시판이 쓸 값
         if (sim) sendMarket(this, sim);
         if (sim) sim.helloed = true;
+        // 가구 도감 모은 수 보상 (한정 벽지·바닥 — 접속할 때 채운 기록으로 닿았으면 여기서 알림과 함께)
+        if (sim) grantBookStyles(this, sim);
         // 접속하지 않은 동안·hello 전에 끝난 집 공사 (정산은 onJoin·checkDay, 알림만 여기서)
         if (sim?.houseNotice) {
           notice(this, client, sim.houseNotice, 'town');
@@ -997,7 +1000,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (this.owner && claims.sub === this.owner)
         sim.eco.decor = withRoomDecor(this, sim.eco.decor);
       this.sims.set(client.sessionId, sim);
-      player.title = titleOf(sim.eco.skills);
+      player.title = playerTitle(sim.eco.skills, sim.eco.collection?.furniture);
       // 남의 섬: 이번 주 방문·여행 수첩 도장 / 주가 바뀌었으면 지난주 예쁜 섬 정산
       if (isOwnedMap(mapId)) void recordIslandVisit(this, sim);
       void settlePrettyWeek(this);

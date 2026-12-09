@@ -396,6 +396,15 @@ const FURNITURE_DEFS: {
   { id: 'study_desk', name: '책상', frame: 164, buy: 400 },
   { id: 'flower_stand', name: '꽃 받침대', frame: 165, sell: 40 },
   { id: 'knit_armchair', name: '뜨개 안락의자', frame: 166, buy: 550, season: 'winter' },
+  // 세트 가구 둘째 묶음: 목공방 것은 반값에 사 주고, 작업대 것은 재료값보다 낮게
+  { id: 'paper_lantern', name: '종이 등', frame: 168, sell: 40 },
+  { id: 'floor_cushion', name: '방석', frame: 169, buy: 250 },
+  { id: 'ink_scroll', name: '먹 그림 족자', frame: 170, buy: 380 },
+  { id: 'piano', name: '작은 피아노', frame: 171, buy: 1600 },
+  { id: 'gramophone', name: '축음기', frame: 172, sell: 150 },
+  { id: 'rocking_horse', name: '흔들 목마', frame: 173, sell: 60 },
+  { id: 'toy_chest', name: '장난감 상자', frame: 174, buy: 420 },
+  { id: 'star_mobile', name: '별 모빌', frame: 175, sell: 120 },
 ];
 const FURNITURE_ITEMS: ItemDef[] = FURNITURE_DEFS.map((d) => ({
   id: d.id,

@@ -3,8 +3,20 @@ import { describe, expect, it } from 'vitest';
 import {
   FURNITURE,
   FURNITURE_CATALOG,
+  FURNITURE_BOOK_STYLES,
   FURNITURE_SETS,
+  FURNITURE_TITLE,
   RECIPES,
+  SKILL_TITLES,
+  allSetsRecorded,
+  applyHouseStyle,
+  bookStylesDue,
+  cleanHouseStyle,
+  emptyHouseStyle,
+  emptySkills,
+  furnitureCount,
+  houseStyleById,
+  playerTitle,
   WARMTH_PART_OF,
   WARMTH_ROOM_MAX,
   WARMTH_SET_BONUS,
@@ -23,6 +35,14 @@ import {
 } from '../src/index.ts';
 
 const NEW: DecorKind[] = [
+  'paper_lantern',
+  'floor_cushion',
+  'ink_scroll',
+  'piano',
+  'gramophone',
+  'rocking_horse',
+  'toy_chest',
+  'star_mobile',
   'stump_stool',
   'mushroom_lamp',
   'wave_painting',
@@ -35,8 +55,8 @@ const NEW: DecorKind[] = [
 ];
 
 describe('세트 가구', () => {
-  it('세트 여섯, 가구는 한 세트에만, 모두 집 안에 놓을 수 있고 온기 쓰임이 있음', () => {
-    expect(FURNITURE_SETS).toHaveLength(6);
+  it('세트 아홉, 가구는 한 세트에만, 모두 집 안에 놓을 수 있고 온기 쓰임이 있음', () => {
+    expect(FURNITURE_SETS).toHaveLength(9);
     const all = FURNITURE_SETS.flatMap((s) => s.pieces);
     expect(new Set(all).size).toBe(all.length);
     for (const k of all) {
@@ -46,7 +66,7 @@ describe('세트 가구', () => {
     }
   });
 
-  it('새 가구 아홉: 집 안 가구, 벽걸이 둘, 잡화점이 아니면 작업대에서 만들고 판매가는 재료값보다 낮음', () => {
+  it('새 가구 열일곱: 집 안 가구, 벽걸이 넷, 목공방이 아니면 작업대에서 만들고 판매가는 재료값보다 낮음', () => {
     for (const k of NEW) {
       expect(FURNITURE).toContain(k);
       const item = itemById(k)!;
@@ -65,6 +85,8 @@ describe('세트 가구', () => {
     }
     expect(WALL_DECOR).toContain('wave_painting');
     expect(WALL_DECOR).toContain('star_chart');
+    expect(WALL_DECOR).toContain('ink_scroll');
+    expect(WALL_DECOR).toContain('star_mobile');
   });
 
   it('세트를 다 모았는지 (큰 어항은 어항 자리를 채움)', () => {
@@ -121,5 +143,48 @@ describe('세트 가구', () => {
     });
     expect(c.furniture).toEqual({ bed: 3, study_desk: 7 });
     expect(cleanCollection({ found: {} }).furniture).toBeUndefined();
+  });
+
+  it('가구 도감 보상: 모은 수마다 한정 벽지·바닥 (산 목록에 없는 것만), 세트를 다 모으면 칭호', () => {
+    const book = (n: number) =>
+      Object.fromEntries(FURNITURE_CATALOG.slice(0, n).map((id, i) => [id, i]));
+    expect(FURNITURE_BOOK_STYLES.map((b) => b.count)).toEqual([12, 24, 36]);
+    expect(FURNITURE_CATALOG.length).toBeGreaterThanOrEqual(36);
+    expect(bookStylesDue(book(11), [])).toEqual([]);
+    expect(bookStylesDue(book(12), [])).toEqual(['wall_acorn']);
+    expect(bookStylesDue(book(30), ['wall_acorn'])).toEqual(['floor_petal']);
+    expect(bookStylesDue(book(36), [])).toEqual(['wall_acorn', 'floor_petal', 'wall_starry']);
+    // 도감에 실리지 않는 값은 세지 않음
+    expect(furnitureCount({ ...book(11), fence: 1, wood: 2 })).toBe(11);
+    // 상 받은 벽지는 살 수 없고, 받으면 바꿔 쓸 수 있음. DB 정리에서 지워지지 않음
+    for (const b of FURNITURE_BOOK_STYLES) expect(houseStyleById(b.style)?.reward).toBe(b.count);
+    const h = emptyHouseStyle();
+    const no = applyHouseStyle(h, 'wall_acorn', 1_000_000);
+    expect(no.ok).toBe(false);
+    if (!no.ok) expect(no.error).toContain('가구 도감을 12종');
+    const yes = applyHouseStyle({ ...h, owned: ['wall_acorn'] }, 'wall_acorn', 0);
+    expect(yes.ok && yes.cost).toBe(0);
+    expect(
+      cleanHouseStyle({ owned: ['wall_acorn'], wall: 'wall_acorn', floor: 'floor_wood' }),
+    ).toMatchObject({
+      owned: ['wall_acorn'],
+      wall: 'wall_acorn',
+    });
+    expect(cleanHouseStyle({ owned: [], wall: 'wall_acorn', floor: 'floor_petal' })).toMatchObject({
+      wall: 'wall_cream',
+      floor: 'floor_wood',
+    });
+    // 칭호: 모든 세트의 가구를 기록 (큰 어항은 어항 자리), 숙련도 Lv10 칭호가 먼저
+    const all = Object.fromEntries(
+      FURNITURE_SETS.flatMap((s) => s.pieces)
+        .map((id) => (id === 'fish_tank' ? 'big_tank' : id))
+        .map((id) => [id, 1]),
+    );
+    expect(allSetsRecorded(all)).toBe(true);
+    const noPiano = Object.fromEntries(Object.entries(all).filter(([id]) => id !== 'piano'));
+    expect(allSetsRecorded(noPiano)).toBe(false);
+    expect(playerTitle(emptySkills(), all)).toBe(FURNITURE_TITLE);
+    expect(playerTitle(emptySkills(), noPiano)).toBe('');
+    expect(playerTitle({ ...emptySkills(), fishing: 999_999 }, all)).toBe(SKILL_TITLES.fishing);
   });
 });

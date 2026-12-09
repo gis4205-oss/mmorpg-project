@@ -10,6 +10,11 @@ import {
   emptyCollection,
   foundCount,
   FURNITURE_CATALOG,
+  bookStylesDue,
+  emptyHouseStyle,
+  houseStyleById,
+  josa,
+  playerTitle,
 } from '@mmo/shared';
 import type {
   ContributionSave,
@@ -21,6 +26,7 @@ import type {
 import { type Sim } from '../roomTypes.ts';
 import { notice } from './guestbook.ts';
 import { sendUpdate } from './safety.ts';
+import { houseStyleOf } from './houseStyle.ts';
 import type { RoomCore } from '../MapRoom.ts';
 
 // ── 도감 (shared/src/collection.ts) ──────────────────
@@ -57,8 +63,44 @@ export function ownedItemIds(room: RoomCore, sim: Sim): string[] {
   return ids;
 }
 
+/** 이름 아래 칭호를 지금 숙련도·가구 도감으로 다시 정함 (바뀌면 알림) */
+export function refreshTitle(room: RoomCore, sim: Sim, announce = true) {
+  const title = playerTitle(sim.eco.skills, sim.eco.collection?.furniture);
+  const p = room.state.players.get(sim.client.sessionId);
+  if (!p || p.title === title) return;
+  p.title = title;
+  if (title && announce)
+    notice(room, sim.client, `새 칭호: "${title}"! 이름 아래에 보여요.`, 'town');
+}
+
 /**
- * 가구 도감 (furnitureSets.ts): 처음 가진 가구를 기록 (보상 없음). 도감 아이템은 건드리지 않음 —
+ * 가구 도감 보상 (furnitureSets.ts FURNITURE_BOOK_STYLES): 모은 수가 닿은 한정 벽지·바닥을 집 고치기 산 목록에 넣음.
+ * 골드가 아님 (부캐로 가구를 넘겨 받아도 팔거나 넘길 것이 없음). 집 고치기와 같은 경제 저장에 실림
+ */
+export function grantBookStyles(room: RoomCore, sim: Sim): string[] {
+  // 화면이 알림을 받을 준비가 된 뒤에 (접속할 때는 hello에서 다시 부름)
+  if (!sim.helloed) return [];
+  const due = bookStylesDue(sim.eco.collection?.furniture, sim.eco.house?.owned ?? []);
+  if (!due.length) return due;
+  const h = (sim.eco.house ??= emptyHouseStyle());
+  h.owned = [...h.owned, ...due];
+  sim.ecoDirty = true;
+  for (const id of due) {
+    const def = houseStyleById(id);
+    const name = def?.name ?? id;
+    notice(
+      room,
+      sim.client,
+      `가구 도감 ${def?.reward ?? ''}종! 한정 ${def?.part === 'floor' ? '바닥' : '벽지'} '${name}'${josa(name, '을')} 받았어요. 목공방 "집 고치기"에서 바꿔요.`,
+      'town',
+    );
+  }
+  sim.client.send(MESSAGE.houseStyle, houseStyleOf(room, sim));
+  return due;
+}
+
+/**
+ * 가구 도감 (furnitureSets.ts): 처음 가진 가구를 기록 (모은 수 보상은 한정 벽지·바닥·칭호뿐). 도감 아이템은 건드리지 않음 —
  * 접속할 때 가진·놓은 가구를 채우는 데도 씀 (선물 받은 도감 아이템이 여기서 기록되지 않게)
  */
 export function noteFurniture(
@@ -70,7 +112,11 @@ export function noteFurniture(
   const c = (sim.eco.collection ??= emptyCollection());
   const book = (c.furniture ??= {});
   const added = discoverFurniture(book, itemIds, Date.now());
-  if (!added.length) return added;
+  // 보상은 기록이 없어도 확인 (기능이 생기기 전에 이미 모은 수)
+  if (!added.length) {
+    grantBookStyles(room, sim);
+    return added;
+  }
   sim.ecoDirty = true;
   if (!quiet)
     for (const id of added)
@@ -80,6 +126,8 @@ export function noteFurniture(
         `가구 도감에 새로 기록: ${itemById(id)?.name ?? id} (${Object.keys(book).length}/${FURNITURE_CATALOG.length})`,
         'harvest',
       );
+  grantBookStyles(room, sim);
+  refreshTitle(room, sim, !quiet);
   return added;
 }
 

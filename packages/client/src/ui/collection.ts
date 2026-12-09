@@ -35,6 +35,11 @@ import {
   FURNITURE_SETS,
   setOfKind,
   setProgress,
+  FURNITURE_BOOK_STYLES,
+  FURNITURE_TITLE,
+  allSetsRecorded,
+  furnitureCount,
+  houseStyleById,
 } from '@mmo/shared';
 import { drawSky } from './stargaze.ts';
 import { itemIcon } from './inventory.ts';
@@ -255,7 +260,7 @@ export class CollectionPanel {
   private renderFurniture() {
     const r = this.root;
     const book = this.state?.furniture ?? {};
-    const n = Object.keys(book).length;
+    const n = furnitureCount(book);
     r.append(
       el(
         'div',
@@ -263,6 +268,16 @@ export class CollectionPanel {
         `한 번이라도 가진 가구를 기록해요 ${n}/${FURNITURE_CATALOG.length}. 세트 가구를 한 방에 다 놓으면 그 방에 효과가 생기고 집 온기가 올라요.`,
       ),
     );
+    // 모은 수 보상 (furnitureSets.ts — 한정 벽지·바닥, 세트 가구를 모두 모으면 칭호)
+    const rewards = FURNITURE_BOOK_STYLES.map((b) => {
+      const name = houseStyleById(b.style)?.name ?? b.style;
+      return `${n >= b.count ? '✓' : '○'} ${b.count}종 ${name}`;
+    });
+    const setsDone = FURNITURE_SETS.filter((s) => setProgress(s, book) >= s.pieces.length).length;
+    rewards.push(
+      `${allSetsRecorded(book) ? '✓' : '○'} 세트 ${setsDone}/${FURNITURE_SETS.length} 모두 → 칭호 "${FURNITURE_TITLE}"`,
+    );
+    r.append(el('div', 'collection-next', `모은 수 보상: ${rewards.join(' / ')}`));
     const cell = (id: string) => {
       const item = itemById(id);
       const has = id in book;

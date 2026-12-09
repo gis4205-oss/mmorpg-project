@@ -935,6 +935,231 @@ function knitArmchair(p) {
   p.rect(1, 23, 14, 1, SHADOW);
 }
 
+// ── 세트 가구 둘째 묶음 (솔바람 다실·달빛 음악실·도토리 아이방) ──
+
+/** 종이 등 (솔바람 다실): 나무 받침 위 둥근 한지 등, 가는 살 사이로 불빛 */
+function paperLantern(p) {
+  // 받침 기둥
+  p.rect(7, 16, 2, 6, WOOD_D);
+  p.rect(4, 21, 8, 2, WOOD);
+  p.rect(4, 21, 8, 1, WOOD_L);
+  // 등 (둥근 한지)
+  p.rect(3, 4, 10, 12, '#f3e2b8');
+  p.rect(2, 6, 12, 8, '#f3e2b8');
+  p.rect(5, 3, 6, 1, '#e9d3a0');
+  p.rect(5, 16, 6, 1, '#e9d3a0');
+  // 안쪽 불빛
+  p.rect(5, 7, 6, 6, '#ffe7a0');
+  p.rect(6, 8, 4, 4, '#fff3c0');
+  // 살 (가로)
+  for (const y of [6, 10, 14]) p.rect(2, y, 12, 1, '#c9a46c');
+  // 위·아래 테
+  p.rect(4, 2, 8, 1, WOOD_D);
+  p.rect(4, 17, 8, 1, WOOD_D);
+  p.set(8, 1, WOOD_D);
+  p.rect(3, 23, 10, 1, SHADOW);
+}
+
+/** 방석 (솔바람 다실): 낮은 쪽빛 방석 둘을 포갬, 모서리 술 */
+function floorCushion(p) {
+  // 낮은 방석: 그림 높이는 한 칸(16), 아래 12줄에 그림
+  // 아래 방석
+  p.rect(1, 10, 14, 5, '#3f5a8f');
+  p.rect(1, 10, 14, 1, '#5a7fb8');
+  p.rect(2, 14, 12, 1, '#2f3f68');
+  // 위 방석 (조금 작게)
+  p.rect(2, 6, 12, 5, '#5a7fb8');
+  p.rect(2, 6, 12, 1, '#8aaad6');
+  p.rect(7, 7, 2, 2, '#f0d070');
+  // 술
+  for (const [x, y] of [
+    [0, 10],
+    [15, 10],
+    [0, 14],
+    [15, 14],
+  ])
+    p.set(x, y, '#f0d070');
+  p.rect(1, 15, 14, 1, SHADOW);
+}
+
+/** 먹 그림 족자 (솔바람 다실, 벽걸이): 위아래 막대, 먹으로 그린 산과 소나무, 붉은 도장 */
+function inkScroll(p) {
+  p.rect(3, 0, 10, 1, WOOD_D);
+  p.set(8, 0, '#2b2233');
+  p.rect(2, 1, 12, 1, WOOD_D);
+  // 종이
+  p.rect(3, 2, 10, 12, '#f4eedd');
+  p.rect(3, 2, 1, 12, '#e6dcc4');
+  // 먼 산 (옅은 먹)
+  p.rect(5, 8, 2, 1, '#a8a4a0');
+  p.rect(4, 9, 4, 1, '#a8a4a0');
+  p.rect(8, 7, 2, 1, '#8a8682');
+  p.rect(7, 8, 4, 1, '#8a8682');
+  p.rect(6, 9, 7, 1, '#8a8682');
+  // 소나무 (짙은 먹)
+  p.rect(10, 4, 1, 6, '#3a3632');
+  p.rect(8, 4, 4, 1, '#3a3632');
+  p.rect(9, 5, 3, 1, '#4a4642');
+  p.rect(11, 6, 2, 1, '#3a3632');
+  // 붉은 도장
+  p.rect(4, 11, 2, 2, '#c8553d');
+  // 아래 막대
+  p.rect(2, 14, 12, 1, WOOD_D);
+  p.set(1, 14, WOOD);
+  p.set(14, 14, WOOD);
+  p.rect(3, 15, 10, 1, '#00000022');
+}
+
+/** 작은 피아노 (달빛 음악실): 2×1, 짙은 나무 업라이트, 건반 줄, 악보 */
+function piano(p) {
+  const BODY = '#4a2e22';
+  const BODY_L = '#6a4430';
+  // 몸통
+  p.rect(1, 2, 30, 20, BODY);
+  p.rect(1, 2, 30, 2, BODY_L);
+  p.rect(2, 5, 28, 8, '#3a2218');
+  // 앞판 장식 (가는 금빛 줄)
+  p.rect(4, 7, 24, 1, '#c8a050');
+  p.rect(4, 11, 24, 1, '#c8a050');
+  // 악보
+  p.rect(12, 0, 8, 6, '#fbf6ea');
+  for (const y of [1, 3]) p.rect(13, y, 6, 1, '#8a8aa0');
+  p.set(14, 2, '#2b2233');
+  p.set(17, 4, '#2b2233');
+  // 촛대 (위 오른쪽)
+  p.rect(26, 0, 2, 2, '#ffe38a');
+  // 건반 덮개 + 건반
+  p.rect(0, 13, 32, 2, BODY_L);
+  p.rect(1, 15, 30, 4, '#fbf6ea');
+  for (let x = 2; x < 31; x += 2) p.rect(x, 15, 1, 4, '#d8d0c0');
+  for (const x of [3, 5, 9, 11, 13, 17, 19, 23, 25, 27]) p.rect(x, 15, 1, 2, '#2b2233');
+  p.rect(0, 19, 32, 2, BODY);
+  // 다리·페달
+  p.rect(2, 21, 3, 9, BODY);
+  p.rect(27, 21, 3, 9, BODY);
+  p.rect(14, 28, 4, 1, '#c8a050');
+  p.rect(1, 31, 30, 1, SHADOW);
+  p.rect(5, 30, 22, 1, SHADOW);
+}
+
+/** 축음기 (달빛 음악실): 나무 상자 위 판, 놋쇠 나팔 꽃 */
+function gramophone(p) {
+  // 나팔 (꽃 모양으로 벌어진 놋쇠 종)
+  p.circle(10, 5, 5, '#b8883a');
+  p.circle(10, 5, 4, '#f0c860');
+  p.circle(10, 5, 2, '#d9a84a');
+  p.circle(10, 5, 1, '#5a4418');
+  for (const [x, y] of [
+    [10, 0],
+    [15, 5],
+    [10, 10],
+    [5, 5],
+  ])
+    p.set(x, y, '#8a6a2a');
+  // 목 (종에서 상자로 휘어 내려옴)
+  p.rect(6, 9, 2, 3, '#b8883a');
+  p.rect(5, 11, 2, 4, '#b8883a');
+  p.rect(5, 11, 1, 4, '#d9a84a');
+  // 상자
+  p.rect(1, 15, 14, 11, WOOD_D);
+  p.rect(2, 16, 12, 9, WOOD);
+  p.rect(1, 15, 14, 1, WOOD_L);
+  // 판 (검은 레코드)
+  p.rect(3, 13, 10, 2, '#2b2233');
+  p.rect(7, 13, 2, 1, '#cf6b5c');
+  // 손잡이
+  p.rect(14, 19, 2, 1, '#b8883a');
+  p.set(15, 20, '#b8883a');
+  p.rect(4, 19, 8, 3, WOOD_L);
+  p.rect(1, 27, 14, 1, SHADOW);
+}
+
+/** 흔들 목마 (도토리 아이방): 둥근 흔들 다리 위 나무 말, 털 갈기 */
+function rockingHorse(p) {
+  // 흔들 다리 (둥근 판)
+  p.rect(1, 16, 14, 2, WOOD_D);
+  p.set(0, 15, WOOD_D);
+  p.set(15, 15, WOOD_D);
+  p.rect(2, 16, 12, 1, WOOD_L);
+  // 다리 넷
+  for (const x of [3, 5, 10, 12]) p.rect(x, 11, 1, 5, WOOD);
+  // 몸
+  p.rect(3, 7, 10, 5, '#e8c898');
+  p.rect(3, 7, 10, 1, '#f4dcb4');
+  // 안장
+  p.rect(6, 6, 4, 2, '#cf6b5c');
+  // 머리·목
+  p.rect(11, 2, 3, 6, '#e8c898');
+  p.rect(12, 1, 3, 3, '#e8c898');
+  p.set(14, 2, '#2b2233');
+  // 갈기·꼬리
+  p.rect(10, 1, 2, 5, '#8a5a3a');
+  p.rect(1, 7, 2, 3, '#8a5a3a');
+  p.rect(1, 19, 14, 1, SHADOW);
+}
+
+/** 장난감 상자 (도토리 아이방): 파스텔 칠 나무 상자, 열린 뚜껑 사이로 공·곰 귀 */
+function toyChest(p) {
+  // 열린 뚜껑 (뒤)
+  p.rect(1, 0, 14, 5, '#8ab4e8');
+  p.rect(1, 0, 14, 1, '#b4d0f0');
+  // 안에서 보이는 장난감
+  p.rect(3, 4, 4, 4, '#cf6b5c');
+  p.rect(3, 4, 2, 1, '#f08a8a');
+  p.rect(9, 3, 2, 2, '#b8844f');
+  p.rect(12, 3, 2, 2, '#b8844f');
+  p.rect(9, 5, 5, 3, '#b8844f');
+  p.set(10, 6, '#2b2233');
+  p.set(12, 6, '#2b2233');
+  // 상자
+  p.rect(0, 8, 16, 10, '#f4dcb4');
+  p.rect(0, 8, 16, 1, '#fbf6ea');
+  p.rect(0, 12, 16, 2, '#8fc0a0');
+  // 별 무늬
+  p.set(4, 15, '#f0d070');
+  p.set(8, 10, '#f0d070');
+  p.set(12, 15, '#f0d070');
+  p.rect(0, 17, 16, 1, '#d4b88a');
+  p.rect(1, 18, 2, 1, WOOD_D);
+  p.rect(13, 18, 2, 1, WOOD_D);
+  p.rect(1, 19, 14, 1, SHADOW);
+}
+
+/** 별 모빌 (도토리 아이방, 벽걸이): 나뭇가지 막대에 실로 단 별·달·구름 */
+function starMobile(p) {
+  p.rect(7, 0, 2, 1, WOOD_D);
+  p.set(8, 1, '#d8d0c0');
+  // 막대
+  p.rect(1, 2, 14, 1, WOOD);
+  p.rect(1, 2, 14, 1, WOOD_L);
+  p.set(0, 2, WOOD_D);
+  p.set(15, 2, WOOD_D);
+  // 실
+  for (const [x, len] of [
+    [2, 4],
+    [6, 7],
+    [10, 5],
+    [13, 8],
+  ])
+    p.rect(x, 3, 1, len, '#d8d0c0');
+  // 별 (노랑)
+  const star = (cx, cy, c) => {
+    p.set(cx, cy - 1, c);
+    p.rect(cx - 1, cy, 3, 1, c);
+    p.set(cx, cy + 1, c);
+  };
+  star(2, 8, '#ffe38a');
+  star(10, 9, '#ffe38a');
+  // 달 (초승)
+  p.rect(5, 10, 2, 3, '#f0d070');
+  p.set(7, 10, '#f0d070');
+  p.set(7, 12, '#f0d070');
+  // 구름
+  p.rect(12, 11, 3, 2, '#fbf6ea');
+  p.set(13, 10, '#fbf6ea');
+  p.rect(1, 14, 14, 1, '#00000022');
+}
+
 /** 집 안 가구. foot = 차지하는 칸, flat = 바닥에 깔림, wall = 벽에 걺 */
 export const BIG_FURNITURE = {
   bed: { w: 32, h: 40, foot: [2, 2], draw: bigBed },
@@ -971,6 +1196,14 @@ export const BIG_FURNITURE = {
   study_desk: { w: 32, h: 24, foot: [2, 1], draw: studyDesk },
   flower_stand: { w: 16, h: 24, foot: [1, 1], draw: flowerStand },
   knit_armchair: { w: 16, h: 24, foot: [1, 1], draw: knitArmchair },
+  paper_lantern: { w: 16, h: 24, foot: [1, 1], draw: paperLantern },
+  floor_cushion: { w: 16, h: 16, foot: [1, 1], draw: floorCushion },
+  ink_scroll: { w: 16, h: 16, foot: [1, 1], draw: inkScroll, wall: true },
+  piano: { w: 32, h: 32, foot: [2, 1], draw: piano },
+  gramophone: { w: 16, h: 28, foot: [1, 1], draw: gramophone },
+  rocking_horse: { w: 16, h: 20, foot: [1, 1], draw: rockingHorse },
+  toy_chest: { w: 16, h: 20, foot: [1, 1], draw: toyChest },
+  star_mobile: { w: 16, h: 16, foot: [1, 1], draw: starMobile, wall: true },
 };
 
 /**

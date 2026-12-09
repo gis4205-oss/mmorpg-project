@@ -297,6 +297,8 @@ export function sendUpdate(
     bag?: boolean;
     /** false: 늘어난 아이템을 도감에 기록하지 않음 (거래·선물·편지·상자에서 꺼냄) */
     collect?: boolean;
+    /** false: 가구 도감에도 기록하지 않음 (우편 받기 — 저장이 확정된 뒤에 따로 기록) */
+    furniture?: boolean;
   },
 ) {
   const msg: InventoryUpdateMessage = {};
@@ -319,7 +321,7 @@ export function sendUpdate(
       if (room.sims.get(sim.client.sessionId) === sim) noteFound(room, sim, gained);
     });
   // 가구 도감은 보상이 없어서 거래·선물·편지·상자로 받은 가구도 기록 (도감 아이템은 위에서 빠짐)
-  else if (gained.length)
+  else if (gained.length && what.furniture !== false)
     queueMicrotask(() => {
       if (room.sims.get(sim.client.sessionId) !== sim) return;
       const added = noteFurniture(room, sim, gained);

@@ -1,5 +1,5 @@
 // 세트 가구 장면 효과 (shared furnitureSets.ts): 세트 하나를 한 방에 다 놓으면 그 가구들 둘레에
-// 반딧불·물빛·김·천장 별·꽃잎·눈솜이 떠다님. 그림만 (판정·온기는 shared houseWarmth.ts). 집 안에서만
+// 반딧불·물빛·김·천장 별·꽃잎·눈솜·솔잎·음표·비눗방울이 떠다님. 그림만 (판정·온기는 shared houseWarmth.ts). 집 안에서만
 import Phaser from 'phaser';
 import {
   TILE_SIZE,
@@ -34,6 +34,9 @@ const LOOKS: Record<SetEffect, Look> = {
   stars: { colors: [0xfff3a0, 0xe8f6ff], w: 2, h: 2, add: false },
   petals: { colors: [0xf4a6c0, 0xffd0dc], w: 2, h: 2, add: false },
   fluff: { colors: [0xffffff, 0xdcecf8], w: 2, h: 2, add: false },
+  needles: { colors: [0x6aa84f, 0x9ad07a], w: 3, h: 1, add: false },
+  notes: { colors: [0xffe38a, 0xf4b6c8, 0xa8dcea], w: 2, h: 3, add: false },
+  bubbles: { colors: [0xe0f4ff, 0xf4e0ff], w: 3, h: 3, add: false },
 };
 
 interface Box {
@@ -171,6 +174,27 @@ export class SetGlow {
             ease: 'Sine.easeInOut',
           });
           break;
+        case 'notes':
+        case 'bubbles':
+          // 음표·비눗방울: 아래에서 천천히 오르며 좌우로 흔들림
+          this.scene.tweens.add({
+            targets: r,
+            y: { from: box.y + box.h - rnd(0, 10), to: box.y + rnd(0, 14) },
+            alpha: { from: 0.95, to: 0 },
+            duration: dur * (effect === 'bubbles' ? 2 : 1.6),
+            delay,
+            repeat: -1,
+          });
+          this.scene.tweens.add({
+            targets: r,
+            x: x + rnd(3, 6) * (n % 2 ? 1 : -1),
+            duration: dur * 0.5,
+            delay,
+            yoyo: true,
+            repeat: -1,
+            ease: 'Sine.easeInOut',
+          });
+          break;
         case 'steam':
           // 아래에서 위로 오르며 사라짐
           this.scene.tweens.add({
@@ -185,6 +209,7 @@ export class SetGlow {
           break;
         case 'petals':
         case 'fluff':
+        case 'needles':
           // 위에서 아래로 흔들리며 내려옴
           this.scene.tweens.add({
             targets: r,

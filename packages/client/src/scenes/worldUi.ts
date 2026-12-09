@@ -306,7 +306,13 @@ export function createUi(scene: WorldScene) {
   scene.spots = [];
   // 마을 상점: 가게 주인 여섯 (world/shopView.ts — 분류마다 따로 사고팜, shared shops.ts)
   if (scene.mapId === 'shops') {
-    for (const k of addShopView(scene, scene.mapData, scene.info, (t, c) => scene.nameLabel(t, c)))
+    for (const k of addShopView(
+      scene,
+      scene.mapData,
+      scene.info,
+      (t, c) => scene.nameLabel(t, c),
+      scene.gameTime().season,
+    ))
       scene.spots.push({
         mode: 'shop',
         keeper: k.id,
