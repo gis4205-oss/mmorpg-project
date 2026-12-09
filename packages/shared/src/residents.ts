@@ -598,8 +598,11 @@ export function cleanResidentBonds(raw: unknown): ResidentBonds {
       ...(Number.isInteger(o.replied) && (o.replied as number) > 0
         ? { replied: o.replied as number }
         : {}),
-      ...(o.replyPick === 0 || o.replyPick === 1 || o.replyPick === 2
-        ? { replyPick: o.replyPick }
+      // 답장 번호 0~3 (residentLetters.ts REPLY_PICKS — 서로 불러 쓰지 않게 수만 적음)
+      ...(Number.isInteger(o.replyPick) &&
+      (o.replyPick as number) >= 0 &&
+      (o.replyPick as number) < 4
+        ? { replyPick: o.replyPick as number }
         : {}),
       ...(errands ? { errands } : {}),
     };

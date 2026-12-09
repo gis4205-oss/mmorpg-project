@@ -216,6 +216,7 @@ export function createUi(scene: WorldScene) {
     remove: (id) => scene.room?.send(MESSAGE.mailDelete, { id }),
     reply: (id, pick) =>
       scene.room?.send(MESSAGE.residentReply, { id, pick } satisfies ResidentReplyMessage),
+    season: () => (scene.seasonKnown() ? scene.gameTime().season : null),
     giveProblem: () => giveProblem(scene.skills.xp),
   });
   scene.guestbook =

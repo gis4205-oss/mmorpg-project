@@ -85,6 +85,8 @@ import {
   letterResident,
   letterText,
   canReply,
+  isReplyPick,
+  replyGiftFor,
   REPLY_POINTS,
   type ResidentReplyMessage,
   LETTER_ROOM,
@@ -858,6 +860,8 @@ export async function sendResidentLetter(room: RoomCore, sim: Sim, sessionId: st
   // 지난 편지에 보낸 답장 (이 편지 첫머리에 답함)
   const usedPick = sim.eco.residents?.[from]?.replyPick;
   const usedReply = sim.eco.residents?.[from]?.replied;
+  // 하트 5 주민은 답장을 받았으면 작은 선물을 같이 (편지마다 한 번 — 편지 열쇠 letter:<캐릭터>:<날>와 한 트랜잭션)
+  const gift = replyGiftFor(from, residentHearts(sim.eco.residents?.[from]?.points ?? 0), usedPick);
   const text = letterText(
     from,
     day,
@@ -870,6 +874,7 @@ export async function sendResidentLetter(room: RoomCore, sim: Sim, sessionId: st
       ).length,
     },
     usedPick,
+    gift,
   );
   if (!def || !text) return;
   lettering.add(sim);
@@ -887,7 +892,7 @@ export async function sendResidentLetter(room: RoomCore, sim: Sim, sessionId: st
         fromCharacterId: letterSender(from),
         fromName: def.name,
         text,
-        quantity: 0,
+        ...(gift ? { itemId: gift.itemId, quantity: gift.quantity } : { quantity: 0 }),
         gold: 0,
       },
     ]);
@@ -923,7 +928,7 @@ const replying = new WeakSet<Sim>();
 export function handleResidentReply(room: RoomCore, client: Client, msg: unknown) {
   const sim = room.sims.get(client.sessionId);
   const m = (msg ?? {}) as Partial<ResidentReplyMessage>;
-  if (!sim || !Number.isInteger(m.id) || ![0, 1, 2].includes(m.pick as number)) return;
+  if (!sim || !Number.isInteger(m.id) || !isReplyPick(m.pick)) return;
   if (!atMailbox(room, client) || replying.has(sim)) return;
   return mailWork(sim, replyNow(room, client, sim, m.id!, m.pick!));
 }

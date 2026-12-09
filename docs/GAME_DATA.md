@@ -695,7 +695,7 @@ M8-2 구현값 (`packages/shared/src/fishing.ts`, `data/fish.json`):
 
 **주민 편지** (`packages/shared/src/residentLetters.ts`, 2026-12-09): 게임 날짜가 3의 배수인 날(`LETTER_EVERY_DAYS`) 하트 3 이상(`LETTER_HEARTS`)인 주민이 차례로 한 통씩 우편함에 안부 편지(하루 한 통까지, 06시나 접속할 때). 글은 주민마다 인사 + 이야기 하나 + 끝인사 — 이야기는 계절(늘)·그날 날씨(맑으면 없음)·집(1단계 이상)·물고기(도감 5종 이상) 중 날짜로 고름. 물건·골드 없음, 우편함에 남아 다시 읽음. 한 통만 가게 ServerState `letter:<캐릭터>:<날>`. 우편함이 25통 이상(`MAIL_INBOX_MAX` − `LETTER_ROOM` 5)이면 그날은 쉼 (방문 기념품·사람 편지 자리). 보낸 사람 칸은 `resident:<주민>`(`letterSender`).
 
-**주민 답장** (2026-12-09): 우편함 앞에서 주민 편지 아래 고르는 말 셋(`REPLY_CHOICES` — 고마워요·놀러 갈게요·지쳤어요) 중 하나로 답장. 편지마다 한 번(답장한 가장 최근 편지 번호 `ResidentBond.replied`보다 뒤 편지만), 친밀도 +5(`REPLY_POINTS`). 그 주민의 다음 편지 첫머리에 답(`RESIDENT_LETTERS[주민].echo`, 고른 말은 `replyPick` — 편지를 보내면 지움). 물건·골드 없음 (`MESSAGE.residentReply`).
+**주민 답장** (2026-12-09): 우편함 앞에서 주민 편지 아래 고르는 말 넷(`REPLY_CHOICES` — 고마워요·놀러 갈게요·지쳤어요, 넷째는 답장하는 때의 계절 인사 `REPLY_SEASON`) 중 하나로 답장. 편지마다 한 번(답장한 가장 최근 편지 번호 `ResidentBond.replied`보다 뒤 편지만), 친밀도 +5(`REPLY_POINTS`). 그 주민의 다음 편지 첫머리에 답(`RESIDENT_LETTERS[주민].echo`, 고른 말은 `replyPick` — 편지를 보내면 지움). 답장 자체는 물건·골드 없음 (`MESSAGE.residentReply`). 하트 5 주민은 답장을 받은 다음 편지에 작은 선물을 넣음(`REPLY_GIFTS` — 솔잎 숲버섯 2·물결 미끼 5·보리 산딸기 3·모락 해초국 1·너울 동백꽃차 1, 모두 60G 이하, 편지 끝인사 앞에 한 줄, 우편함에서 받기 — 편지와 같은 `letter:<캐릭터>:<날>` 한 번).
 
 ## 20. 마을 축제 (`packages/shared/src/festival.ts`)
 

@@ -4,6 +4,8 @@ import { Client, type Room } from '@colyseus/sdk';
 import {
   LETTER_EVERY_DAYS,
   REPLY_POINTS,
+  REPLY_PICKS,
+  REPLY_GIFTS,
   letterSender,
   tileCenter,
   type MailInfo,
@@ -168,5 +170,56 @@ describe('주민 편지', () => {
     eco = await t.store.loadEconomy(u.character.id);
     expect(eco.residents?.bori?.replyPick).toBeUndefined();
     expect(eco.residents?.bori?.replied).toBe(mail!.id);
+  });
+
+  it('계절 인사 답장, 하트 5 주민은 다음 편지에 작은 선물 (우편함에서 받음)', async () => {
+    const skip = (LETTER_EVERY_DAYS - (clock.today() % LETTER_EVERY_DAYS)) % LETTER_EVERY_DAYS;
+    if (skip) clock.addDays(skip);
+    const u = await t.makeUser('lt5', { map: 'town', ...tileCenter({ tileX: 25, tileY: 17 }) });
+    await setBonds(u.character.id, { bori: { points: 500, talkDay: -1, gifted: 5 } });
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const room: Room = await sdk.joinOrCreate('town', {});
+    const notices: string[] = [];
+    room.onMessage('*', () => {});
+    room.onMessage(MESSAGE.notice, (m: { text: string }) => notices.push(m.text));
+    room.send(MESSAGE.hello, {});
+    await vi.waitFor(() => expect(notices.some((n) => n.includes('편지가 왔어요'))).toBe(true));
+    const [mail] = await t.store.listMail(u.character.id);
+    // 답장을 받기 전 편지엔 선물이 없음
+    expect(mail!.itemId).toBeUndefined();
+    room.send(MESSAGE.residentReply, { id: mail!.id, pick: REPLY_PICKS });
+    room.send(MESSAGE.residentReply, { id: mail!.id, pick: 3 });
+    await vi.waitFor(() => expect(notices.some((n) => n.includes('답장을 보냈어요'))).toBe(true));
+    await room.leave();
+    await new Promise((r) => setTimeout(r, 300));
+    expect((await t.store.loadEconomy(u.character.id)).residents?.bori?.replyPick).toBe(3);
+
+    clock.addDays(LETTER_EVERY_DAYS);
+    const again: Room = await sdk.joinOrCreate('town', {});
+    const notices2: string[] = [];
+    again.onMessage('*', () => {});
+    again.onMessage(MESSAGE.notice, (m: { text: string }) => notices2.push(m.text));
+    again.send(MESSAGE.hello, {});
+    await vi.waitFor(async () => expect(await t.store.listMail(u.character.id)).toHaveLength(2));
+    const newest = (await t.store.listMail(u.character.id)).find((m) => m.id !== mail!.id)!;
+    expect(newest.text).toContain(RESIDENT_LETTERS.bori!.echo[3]!);
+    expect(newest.text).toContain(REPLY_GIFTS.bori!.line);
+    expect(newest).toMatchObject({
+      itemId: REPLY_GIFTS.bori!.itemId,
+      quantity: REPLY_GIFTS.bori!.quantity,
+      gold: 0,
+    });
+    // 우편함에서 받기
+    again.send(MESSAGE.mailClaim, { req: 'gift1', id: newest.id });
+    await vi.waitFor(() => expect(notices2.some((n) => n.includes('받았어요'))).toBe(true));
+    await again.leave();
+    await new Promise((r) => setTimeout(r, 300));
+    const eco = await t.store.loadEconomy(u.character.id);
+    expect(
+      eco.inventory.some(
+        (x) => x?.itemId === REPLY_GIFTS.bori!.itemId && x.quantity === REPLY_GIFTS.bori!.quantity,
+      ),
+    ).toBe(true);
   });
 });
