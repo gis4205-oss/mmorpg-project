@@ -88,6 +88,7 @@ import {
   BOUQUET,
   BOUQUET_MAX,
   canPickBouquet,
+  recordPaint,
 } from '@mmo/shared';
 import type { Player } from '../schema.ts';
 import { Decor } from '../schema.ts';
@@ -490,7 +491,18 @@ export function paintDecor(
   else delete d.paint;
   decorChanged(room, sim);
   const name = itemById(d.kind)?.name ?? d.kind;
-  notice(room, client, `${name}: ${FURNITURE_PAINTS[paint]}`, 'info');
+  // 처음 칠해 본 색은 도감에 (가구 탭)
+  const first = recordPaint((sim.eco.collection ??= emptyCollection()), paint, Date.now());
+  if (first) {
+    sendCollection(room, sim);
+    void queueEconomySave(room, sim, []);
+  }
+  notice(
+    room,
+    client,
+    `${name}: ${FURNITURE_PAINTS[paint]}${first ? ' (처음 칠한 색 · 도감에 기록)' : ''}`,
+    'info',
+  );
 }
 
 /** 내 집 가구 돌리기: 앞모습 → 옆으로 → (좌우가 다르면) 반대쪽 옆 → 앞모습 */

@@ -3,6 +3,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
+  FURNITURE_PAINTS,
   MESSAGE,
   type PhotoLikeMessage,
   PHOTO_H,
@@ -518,10 +519,10 @@ describe('집 안 꾸미기', () => {
     await wait(300);
     const saved = await t.store.loadEconomy(u.character.id);
     expect(saved.decor.find((d) => d.kind === 'chair')?.paint).toBe(2);
-    // 다시 들어와 세 번 더: 4 → 본래 색(0)
+    // 다시 들어와 여섯 번 더: 2 → 본래 색(0)
     const s2 = await join(u.token, 'house', u.account.id);
     expect(state(s2).decor.get('6,4')?.paint).toBe(2);
-    for (let i = 0; i < 3; i++) await tool(s2, 'paint_brush', 6, 4);
+    for (let i = 0; i < FURNITURE_PAINTS.length - 2; i++) await tool(s2, 'paint_brush', 6, 4);
     expect(state(s2).decor.get('6,4')?.paint).toBe(0);
     expect(s2.notices.at(-1)).toContain('본래 색');
     await s2.room.leave();

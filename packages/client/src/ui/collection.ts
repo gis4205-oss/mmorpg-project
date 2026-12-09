@@ -55,6 +55,7 @@ import {
   houseStyleById,
   BASE_FLOWERS,
   FLOWER_COLORS,
+  FURNITURE_PAINTS,
 } from '@mmo/shared';
 import { drawSky } from './stargaze.ts';
 import { itemIcon } from './inventory.ts';
@@ -317,6 +318,18 @@ export class CollectionPanel {
       `${allSetsRecorded(book) ? '✓' : '○'} 세트 ${setsDone}/${FURNITURE_SETS.length} 모두 → 칭호 "${FURNITURE_TITLE}"`,
     );
     r.append(el('div', 'collection-next', `모은 수 보상: ${rewards.join(' / ')}`));
+    // 칠해 본 색 (furniturePaint.ts — 목공방 칠 붓)
+    const paints = this.state?.paints ?? {};
+    const colors = FURNITURE_PAINTS.slice(1).map(
+      (name, i) => `${paints[String(i + 1)] !== undefined ? '✓' : '○'} ${name}`,
+    );
+    r.append(
+      el(
+        'div',
+        'collection-next',
+        `칠해 본 색 ${Object.keys(paints).length}/${FURNITURE_PAINTS.length - 1}: ${colors.join(' · ')}`,
+      ),
+    );
     const cell = (id: string) => {
       const item = itemById(id);
       const has = id in book;

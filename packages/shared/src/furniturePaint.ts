@@ -1,5 +1,6 @@
 // 가구 칠하기 (docs/GAME_DATA.md 10장): 목공방에서 칠 붓(paint_brush, 300G)을 사서 들고
-// 내 집 가구를 바라보고 쓰면 다음 색 (본래 색 → 호두나무 → 자작나무 → 하늘빛 → 벚꽃빛 → 본래 색). 칠은 값이 없음.
+// 내 집 가구를 바라보고 쓰면 다음 색 (본래 색 → 호두나무 → 자작나무 → 하늘빛 → 벚꽃빛 → 이끼빛 → 먹색 → 노을빛 → 본래 색). 칠은 값이 없음.
+// 처음 칠해 본 색은 도감 '가구' 탭에 남음 (Collection.paints)
 // 색은 놓인 가구(DecorRecord.paint)에 저장, 거두면 본래 색으로. 그림은 화면이 furniture.png를 색 바꿔 만듦
 import { FURNITURE, isTank, type DecorKind } from './decor.ts';
 import { cleanFlower, isFlowerBed } from './flowerBreed.ts';
@@ -12,6 +13,9 @@ export const FURNITURE_PAINTS = [
   '자작나무 색',
   '하늘빛 칠',
   '벚꽃빛 칠',
+  '이끼빛 칠',
+  '먹색 칠',
+  '노을빛 칠',
 ] as const;
 
 /** 칠할 수 있는 가구: 집 안 가구 (어항은 물 색이 바뀌어 뺌) */

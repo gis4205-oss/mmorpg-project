@@ -31,6 +31,12 @@ export function paintPixel(
       return tint(0.82, 1.02, 1.28, 0.2);
     case 4: // 벚꽃빛 칠
       return tint(1.24, 0.9, 0.98, 0.2);
+    case 5: // 이끼빛 칠
+      return tint(0.86, 1.12, 0.74, 0.2);
+    case 6: // 먹색 칠: 어둡고 살짝 푸른 잿빛
+      return tint(0.5, 0.53, 0.6, 0.12);
+    case 7: // 노을빛 칠
+      return tint(1.3, 0.92, 0.66, 0.2);
     default:
       return [r, g, b];
   }
