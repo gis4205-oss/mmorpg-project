@@ -2,6 +2,7 @@
 // 내 집 가구를 바라보고 쓰면 다음 색 (본래 색 → 호두나무 → 자작나무 → 하늘빛 → 벚꽃빛 → 본래 색). 칠은 값이 없음.
 // 색은 놓인 가구(DecorRecord.paint)에 저장, 거두면 본래 색으로. 그림은 화면이 furniture.png를 색 바꿔 만듦
 import { FURNITURE, isTank, type DecorKind } from './decor.ts';
+import { cleanFlower, isFlowerBed } from './flowerBreed.ts';
 
 export const PAINT_BRUSH = 'paint_brush';
 
@@ -18,11 +19,13 @@ export const canPaint = (kind: DecorKind) => FURNITURE.includes(kind) && !isTank
 
 export const nextPaint = (paint = 0) => (paint + 1) % FURNITURE_PAINTS.length;
 
-/** DB·메시지 값 → 칠 (칠할 수 없는 것·모르는 값은 0) */
+/** DB·메시지 값 → 칠 (칠할 수 없는 것·모르는 값은 0). 꽃 화단은 같은 칸에 꽃 색 (flowerBreed.ts) */
 export const cleanPaint = (kind: DecorKind, raw: unknown): number =>
-  canPaint(kind) &&
-  Number.isInteger(raw) &&
-  (raw as number) > 0 &&
-  (raw as number) < FURNITURE_PAINTS.length
-    ? (raw as number)
-    : 0;
+  isFlowerBed(kind)
+    ? cleanFlower(raw)
+    : canPaint(kind) &&
+        Number.isInteger(raw) &&
+        (raw as number) > 0 &&
+        (raw as number) < FURNITURE_PAINTS.length
+      ? (raw as number)
+      : 0;

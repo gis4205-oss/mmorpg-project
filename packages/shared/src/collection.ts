@@ -1,5 +1,6 @@
 // 플레이어 도감 (docs/GAME_DATA.md 15장): 물고기·채집물·작물·요리를 처음 얻으면 기록.
 // 모은 수가 정해진 수에 닿으면 골드 보상 (서버가 한 번씩만 줌)
+import { BASE_FLOWERS, cleanFlower } from './flowerBreed.ts';
 import { ITEMS, type ItemDef, type ItemKind } from './items.ts';
 import { fishById } from './fishing.ts';
 import { CONSTELLATIONS, constellationById } from './stars.ts';
@@ -65,6 +66,8 @@ export interface Collection {
   teas?: Season[];
   /** 네 계절 도장을 다 모아 작은 찻상을 받았는지 */
   teaRewarded?: boolean;
+  /** 꽃 교배로 처음 피운 색: 색 번호(flowerBreed.ts FLOWER_COLORS) → 처음 피운 시각 (ms) */
+  blooms?: Record<string, number>;
 }
 
 export const emptyCollection = (): Collection => ({ found: {}, rewarded: 0, filled: false });
@@ -102,7 +105,25 @@ export function cleanCollection(raw: unknown): Collection {
     if (had.length) out.teas = had;
   }
   if ((raw as { teaRewarded?: unknown }).teaRewarded === true) out.teaRewarded = true;
+  const blooms = (raw as { blooms?: unknown }).blooms;
+  if (blooms && typeof blooms === 'object')
+    for (const [id, at] of Object.entries(blooms as Record<string, unknown>))
+      if (
+        Number(id) > BASE_FLOWERS.length &&
+        cleanFlower(Number(id)) === Number(id) &&
+        typeof at === 'number' &&
+        Number.isFinite(at)
+      )
+        (out.blooms ??= {})[id] = at;
   return out;
+}
+
+/** 꽃 교배로 피운 색을 처음이면 기록하고 true (c를 바꿈, 기본 색·섞어 심기는 기록하지 않음) */
+export function recordBloom(c: Collection, color: number, now: number): boolean {
+  if (color <= BASE_FLOWERS.length || cleanFlower(color) !== color) return false;
+  if (c.blooms?.[String(color)] !== undefined) return false;
+  (c.blooms ??= {})[String(color)] = now;
+  return true;
 }
 
 /** 별자리를 처음 보면 기록하고 true (c를 바꿈) */

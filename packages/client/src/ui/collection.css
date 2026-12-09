@@ -120,3 +120,28 @@
   font-size: 14px;
   letter-spacing: 1px;
 }
+
+/* 꽃 교배 탭: 색 견본 + 이름 + 피는 법 */
+.flower-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px;
+}
+.flower-card {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  column-gap: 6px;
+  align-items: center;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.12);
+}
+.flower-card .collection-meta {
+  grid-column: 1 / -1;
+}
+.flower-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.25);
+}

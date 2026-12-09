@@ -7,6 +7,7 @@ import {
   type DecorTurnMessage,
   type DecorPushMessage,
   canTurn,
+  isFlowerBed,
   decorDistance,
   decorFoot,
   INTERACT_RANGE,
@@ -71,7 +72,7 @@ export function furnitureTarget(scene: WorldScene) {
 /** 바로 앞의 돌릴 수 있는 가구 */
 export function turnTarget(scene: WorldScene) {
   const d = scene.furnitureTarget();
-  return d && canTurn(d.kind) ? d : undefined;
+  return d && (canTurn(d.kind) || isFlowerBed(d.kind)) ? d : undefined;
 }
 
 /** 바라보는 가구를 그쪽으로 한 칸 밀기 (서버가 자리를 보고 옮겨 줌) */
@@ -263,7 +264,7 @@ export function updateSpots(scene: WorldScene) {
     !!scene.guestbook?.open;
   // 바라보는 내 가구·꾸미기: "E 돌리기 · Q 밀기" (침대 "E 자기", 상자 "E 열기", 휴대폰은 밀기 버튼)
   const furn = scene.ready && !busy ? scene.furnitureTarget() : undefined;
-  const turn = furn && canTurn(furn.kind) ? furn : undefined;
+  const turn = furn && (canTurn(furn.kind) || isFlowerBed(furn.kind)) ? furn : undefined;
   // 벽의 물고기 탁본 "E 물고기 바꾸기" (E가 탁본에 먼저 감 → 상자·침대 안내는 숨김), 물고기를 들고 어항 "Space 넣기"
   const print = scene.ready && !busy && !furn ? printTarget(scene) : undefined;
   const tank = furn && tankTarget(scene) ? furn : undefined;
@@ -284,7 +285,7 @@ export function updateSpots(scene: WorldScene) {
     : [
         tank ? `${scene.touch ? '사용' : promptLabel('use')} 넣기` : '',
         turn
-          ? `${talk} ${turn.kind === 'snowman' ? '꾸미기' : '돌리기'}`
+          ? `${talk} ${turn.kind === 'snowman' ? '꾸미기' : isFlowerBed(turn.kind) ? '꽃 색' : '돌리기'}`
           : bedInFront
             ? `${talk} 자기`
             : chestInFront

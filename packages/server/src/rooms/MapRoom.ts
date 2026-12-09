@@ -129,6 +129,7 @@ import {
   isTank,
   toolPose,
   sellerOf,
+  isFlowerBed,
 } from '@mmo/shared';
 import type { TokenClaims } from '../auth/token.ts';
 import { AUTO_SNAPSHOT_MS } from '../snapshot.ts';
@@ -183,6 +184,7 @@ import {
   pickUpDecor,
   putFishInTank,
   paintDecor,
+  waterFlowerBed,
   gatherSnow,
   shakeTree,
   placeDecor,
@@ -1414,6 +1416,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         return pickUpDecor(this, client, sim, decorHere, guest);
       // 칠 붓: 내 집 가구 색 바꾸기 (주인만)
       if (decorHere && item?.brush) return paintDecor(this, client, sim, decorHere, guest);
+      // 물뿌리개로 꽃 화단: 물 주기 (꽃 교배, 주인만)
+      if (decorHere && isFlowerBed(decorHere.kind) && item?.tool === 'water')
+        return waterFlowerBed(this, client, sim, decorHere, guest);
       // 어린 나무: 다 자랐으면 흔들어 열매 (낫이 아닌 무엇을 들고 있어도)
       if (decorHere && isFruitTree(decorHere.kind))
         return shakeTree(this, client, sim, decorHere, guest);

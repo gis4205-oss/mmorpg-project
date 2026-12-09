@@ -42,6 +42,7 @@ export function sendCollection(room: RoomCore, sim: Sim, added?: string[]) {
     ...(c.furniture ? { furniture: { ...c.furniture } } : {}),
     ...(c.teas ? { teas: [...c.teas] } : {}),
     ...(c.teaRewarded ? { teaRewarded: true } : {}),
+    ...(c.blooms ? { blooms: { ...c.blooms } } : {}),
   } satisfies CollectionMessage);
 }
 

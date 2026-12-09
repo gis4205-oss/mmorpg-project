@@ -1650,7 +1650,7 @@ node(22, (p) => {
 // ── 꾸미기·보관 상자 ──
 // 그림: decor.png (16×16, 8열 × 6줄) 0~15 울타리 (이어진 방향: 위 1, 오른쪽 2, 아래 4, 왼쪽 8),
 // 16 돌길, 17 화분, 18 보관 상자. 아이콘: items.png 37 울타리, 38 돌길, 39 화분, 40 상자
-const decor = new Pixels(S * 8, S * 6);
+const decor = new Pixels(S * 8, S * 7);
 const decorAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -1818,6 +1818,34 @@ const wellArt = (p) => {
   p.rect(2, 15, 12, 1, '#00000033');
 };
 decorAt(22, flowerBedArt);
+// 44~50 한 색 꽃 화단 (꽃 교배 — shared flowerBreed.ts FLOWER_COLORS 1~7 차례, decorView flowerBedFrame).
+// 꽃 네 송이를 같은 색의 밝은·짙은 두 겹으로 번갈아, 가운데 꽃술 한 점
+const flowerBedColorArt = (light, dark, eye) => (p) => {
+  p.rect(1, 8, 14, 7, '#8a5a3a');
+  p.rect(1, 8, 14, 1, '#b07a4f');
+  p.rect(1, 14, 14, 1, '#5a3a26');
+  p.rect(2, 9, 12, 4, '#6a4a32');
+  for (const [i, x] of [3, 6, 9, 12].entries()) {
+    // 키를 조금씩 달리 (가운데 둘은 한 칸 높게)
+    const top = i === 1 || i === 2 ? 3 : 4;
+    p.rect(x, top + 2, 1, 9 - top - 2 + 1, '#4f8f4d');
+    p.set(x + (i % 2 ? -1 : 1), 7, '#6aae5c');
+    p.rect(x - 1, top, 3, 2, i % 2 ? dark : light);
+    p.set(x, top - 1, i % 2 ? dark : light);
+    p.set(x, top, eye);
+  }
+  p.rect(1, 15, 14, 1, '#00000033');
+};
+for (const [i, [light, dark, eye]] of [
+  ['#e8796a', '#d95b4b', '#ffe38a'], // 1 빨강
+  ['#ffe38a', '#f2c64a', '#c8803a'], // 2 노랑
+  ['#fbf6ea', '#e8e2d4', '#f2c64a'], // 3 하양
+  ['#f4b6c8', '#e88aa6', '#fbf6ea'], // 4 분홍
+  ['#f5b066', '#e8803a', '#fbf6ea'], // 5 주황
+  ['#c8a8f0', '#a07ad8', '#fbf6ea'], // 6 보라
+  ['#a8d8f4', '#6ab0e0', '#fbf6ea'], // 7 하늘
+].entries())
+  decorAt(44 + i, flowerBedColorArt(light, dark, eye));
 decorAt(23, youngTreeArt);
 decorAt(24, signpostArt);
 decorAt(25, birdBathArt);

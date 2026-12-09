@@ -679,6 +679,8 @@ export interface CollectionMessage {
   teas?: Season[];
   /** 네 도장으로 작은 찻상을 받았는지 */
   teaRewarded?: boolean;
+  /** 꽃 교배로 처음 피운 색 번호 → 시각 (flowerBreed.ts) */
+  blooms?: Record<string, number>;
 }
 
 /** 별 보기 결과 (S→C, MESSAGE.stargaze — C→S는 내용 없음): 오늘 밤의 별자리, 처음 봤는지 */

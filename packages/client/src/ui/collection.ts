@@ -53,6 +53,8 @@ import {
   allSetsRecorded,
   furnitureCount,
   houseStyleById,
+  BASE_FLOWERS,
+  FLOWER_COLORS,
 } from '@mmo/shared';
 import { drawSky } from './stargaze.ts';
 import { itemIcon } from './inventory.ts';
@@ -62,7 +64,20 @@ import { outfitPreview } from './wardrobe.ts';
 import './collection.css';
 import { registerPanel } from './panelStack.ts';
 
-type Tab = 'all' | CollectionTab | 'furniture' | 'critters' | 'residents' | 'stories' | 'stars';
+/** 꽃 화단 색 견본 (gen-art.mjs flowerBedColorArt의 밝은 색) */
+const FLOWER_HEX = [
+  '',
+  '#e8796a',
+  '#ffe38a',
+  '#fbf6ea',
+  '#f4b6c8',
+  '#f5b066',
+  '#c8a8f0',
+  '#a8d8f4',
+];
+
+type Tab =
+  'all' | CollectionTab | 'furniture' | 'critters' | 'residents' | 'stories' | 'stars' | 'flowers';
 
 export class CollectionPanel {
   private root: HTMLElement;
@@ -188,6 +203,7 @@ export class CollectionPanel {
           { id: 'residents' as Tab, label: '주민' },
           { id: 'stories' as Tab, label: '이야기' },
           { id: 'stars' as Tab, label: '별자리' },
+          { id: 'flowers' as Tab, label: '꽃' },
         ],
         this.tab,
         (id) => {
@@ -200,6 +216,7 @@ export class CollectionPanel {
     if (this.tab === 'residents') return this.renderResidents();
     if (this.tab === 'stories') return this.renderStories();
     if (this.tab === 'stars') return this.renderStars();
+    if (this.tab === 'flowers') return this.renderFlowers();
     if (this.tab === 'furniture') return this.renderFurniture();
 
     const list = COLLECTIBLES.filter((i) => this.tab === 'all' || collectionTab(i) === this.tab);
@@ -396,6 +413,40 @@ export class CollectionPanel {
       );
       grid.append(card);
     }
+    r.append(grid);
+  }
+
+  /** 꽃 교배 (flowerBreed.ts): 화단 색마다 피워 봤는지, 어떻게 피는지 */
+  private renderFlowers() {
+    const r = this.root;
+    const blooms = this.state?.blooms ?? {};
+    const bred = FLOWER_COLORS.length - 1 - BASE_FLOWERS.length;
+    const n = Object.keys(blooms).length;
+    r.append(
+      el(
+        'div',
+        'collection-next',
+        `섬의 꽃 화단에 물뿌리개로 물을 주면(화단마다 하루 한 번) 바로 옆 화단과 어울려 새 색이 피기도 해요. 화단 앞에서 E로 색을 골라요. 새 색 ${n}/${bred}`,
+      ),
+    );
+    const grid = el('div', 'flower-grid');
+    FLOWER_COLORS.forEach((c, i) => {
+      if (i === 0) return;
+      const known = i <= BASE_FLOWERS.length || blooms[String(i)] !== undefined;
+      const card = el('div', 'flower-card');
+      const dot = el('div', 'flower-dot');
+      dot.style.background = known ? FLOWER_HEX[i]! : '#5a5048';
+      card.append(dot, el('div', 'collection-name', known ? c.name : '???'));
+      const at = blooms[String(i)];
+      card.append(
+        el(
+          'div',
+          'collection-meta',
+          at !== undefined ? `${c.note} (${new Date(at).toLocaleDateString('ko-KR')})` : c.note,
+        ),
+      );
+      grid.append(card);
+    });
     r.append(grid);
   }
 
