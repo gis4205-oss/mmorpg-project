@@ -487,6 +487,7 @@ function town() {
 
   // 잡화점(서북)과 마을회관(동북)
   m.building(14, 6, 7, 3, [1, 5]);
+  m.d(17, 10, T.DOOR_OPEN); // 마을 상점(가게 거리 건물 안 — shops)으로 들어가는 문
   m.fillGround(17, 11, 1, 8, T.PATH);
   m.building(39, 6, 7, 3, [1, 5]);
   m.fillGround(42, 11, 1, 8, T.PATH);
@@ -541,7 +542,7 @@ function town() {
   m.d(10, 26, T.ROCK);
 
   m.spawn(29, 22);
-  m.point('npc_shop', 18, 11); // 잡화점 문 옆에 선 주인
+  m.point('shop_door', 17, 10); // 마을 상점 문 (지도 표시 — 가게 주인들은 shops 맵 안)
   m.point('npc_board', 26, 13); // 게시판 옆에 선 게시판지기 (마을 의뢰)
   m.point('market', 42, 22); // 빈 장터 자리 (의뢰 1 달성 후 노점)
   m.point('npc_merchant', 42, 23); // 떠돌이 상인 (장터 해금 후 주말)
@@ -551,6 +552,7 @@ function town() {
   m.portal('to_forest', 29, 0, 2, 1, 'forest', 24, 36);
   m.portal('to_beach', 29, 39, 2, 1, 'beach', 29, 3);
   m.portal('to_hill', 59, 19, 1, 2, 'hill', 2, 20);
+  m.portal('to_shops', 17, 10, 1, 1, 'shops', 16, 10);
 
   // ── 꽉 찬 마을 (큰 소품·나무 — 그림은 client src/world/propView.ts) ──
   // 주민 일과 자리(shared residentSchedule.ts)·수확제 바구니(harvest.ts HARVEST_SPOT)·별빛 나무(starlight.ts)·
@@ -1092,6 +1094,65 @@ function house() {
   return m;
 }
 
+// ── 마을 상점 shops (34 × 13): 마을 잡화점 건물 안, 가게 여섯이 위쪽 벽을 따라 한 줄로 (shared shops.ts).
+// 가게마다 주인(맵 점 npc_<id>)이 3줄에 서고, 앞 4줄은 계산대(보이지 않는 막힘 — 그림은 client world/shopView.ts).
+// 주인 사이는 5칸 이상 (가까이 판정 INTERACT_RANGE 2 — 한 자리에서 두 주인이 닿지 않게). 아래 가운데 문(16~17열 12줄)으로 마을에
+// 그 밖의 막힌 꾸밈(나무통·상자·화분·의자)은 deco_<종류> 점으로 두고 그림은 화면이 그림
+function shops() {
+  const W = 34;
+  const H = 13;
+  const m = new MapBuilder(W, H);
+  m.fillGround(0, 0, W, H, T.FLOOR);
+  for (let x = 0; x < W; x++) {
+    m.d(x, 0, T.IN_TOP);
+    m.d(x, 1, x === 16 || x === 17 ? T.IN_WINDOW : T.IN_WALL);
+    m.d(x, 2, T.IN_WALL);
+    m.d(x, H - 1, T.IN_TOP);
+  }
+  for (let y = 0; y < H; y++) {
+    m.d(0, y, T.IN_TOP);
+    m.d(W - 1, y, T.IN_TOP);
+  }
+  // 문 (밟으면 마을로)
+  for (const x of [16, 17]) {
+    m.clearDecor(x, H - 1);
+    m.g(x, H - 1, T.DOORMAT);
+  }
+  m.spawn(16, 10);
+  m.portal('to_town', 16, H - 1, 2, 1, 'town', 17, 12);
+  // 가게 주인과 계산대 (주인 줄·계산대 줄 3칸씩 막음)
+  for (const [id, x] of [
+    ['produce', 3],
+    ['fish', 8],
+    ['smith', 13],
+    ['carpenter', 20],
+    ['tailor', 25],
+    ['grocer', 30],
+  ]) {
+    m.point(`npc_${id}`, x, 3);
+    for (let dx = -1; dx <= 1; dx++) {
+      m.d(x + dx, 3, T.HIDDEN_BLOCK);
+      m.d(x + dx, 4, T.HIDDEN_BLOCK);
+    }
+  }
+  // 막힌 꾸밈 (구석·벽가)
+  for (const [kind, x, y] of [
+    ['barrel', 1, 10],
+    ['barrel', 1, 11],
+    ['crates', 2, 11],
+    ['plant', 32, 11],
+    ['crates', 32, 10],
+    ['plant', 15, 3],
+    ['plant', 18, 3],
+    ['bench', 10, 9],
+    ['bench', 23, 9],
+  ]) {
+    m.point(`deco_${kind}`, x, y);
+    m.d(x, y, T.HIDDEN_BLOCK);
+  }
+  return m;
+}
+
 // ── 황금섬 golden (28 × 20): 내 섬에 아주 드물게 열리는 워프로 혼자 가는 작은 섬 (golden.ts).
 // 포털 없음 — 10분이 지나거나 선착장(golden_dock)에서 E를 누르면 내 섬으로 돌아감. 금빛은 화면이 덧칠함
 function golden() {
@@ -1134,6 +1195,7 @@ for (const [id, build] of Object.entries({
   marsh,
   cave,
   house,
+  shops,
   golden,
 })) {
   const m = build();

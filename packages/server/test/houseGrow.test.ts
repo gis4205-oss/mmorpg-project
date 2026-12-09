@@ -21,11 +21,11 @@ import {
   type NoticeMessage,
 } from '@mmo/shared';
 import { WorldClock } from '../src/worldClock.ts';
-import { bootTestServer } from './helpers.ts';
+import { atKeeper, bootTestServer } from './helpers.ts';
 
 const PORT = 2658;
-/** 잡화점 주인(18,11) 바로 아래 길 */
-const AT_SHOP = { map: 'town', ...tileCenter({ tileX: 17, tileY: 12 }) };
+/** 마을 상점 목수 앞 (집 늘리기) */
+const AT_SHOP = atKeeper('carpenter');
 const FAR = { map: 'town', ...tileCenter({ tileX: 30, tileY: 20 }) };
 
 interface Session {
@@ -62,13 +62,16 @@ describe('집 넓히기', () => {
 
   async function join(
     u: Awaited<ReturnType<typeof t.makeUser>>,
-    map: 'town' | 'house' | 'farm' = 'town',
+    map: 'town' | 'shops' | 'house' | 'farm' = 'shops',
     /** 실제 화면처럼 들어오자마자 hello (false면 테스트가 직접) */
     hello = true,
   ): Promise<Session> {
     const sdk = new Client(`http://localhost:${PORT}`);
     sdk.auth.token = u.token;
-    const room = await sdk.joinOrCreate(map, map === 'town' ? {} : { owner: u.account.id });
+    const room = await sdk.joinOrCreate(
+      map,
+      map === 'house' || map === 'farm' ? { owner: u.account.id } : {},
+    );
     const s: Session = { room, gold: -1, style: null, notices: [] };
     room.onMessage('*', () => {});
     room.onMessage(MESSAGE.notice, (m: NoticeMessage) => s.notices.push(m.text));
@@ -143,12 +146,12 @@ describe('집 넓히기', () => {
     await s.room.leave();
   });
 
-  it('잡화점에서 멀면 못 넣음', async () => {
+  it('목수에게서 멀면 못 넣음', async () => {
     const u = await t.makeUser(`grow${++n}`, FAR);
     await setup(u, 10_000, 0);
-    const s = await join(u);
+    const s = await join(u, 'town');
     await fund(s, 'put', 1000);
-    expect(last(s)).toContain('잡화점 주인 가까이');
+    expect(last(s)).toContain('목수 가까이');
     expect(s.gold).toBe(10_000);
     await s.room.leave();
   });
@@ -247,7 +250,7 @@ describe('집 넓히기', () => {
       build: { level: 1, readyDay: today },
     };
     await t.store.saveEconomy(c.id, eco, []);
-    const s = await join(u, 'town', false);
+    const s = await join(u, 'shops', false);
     expect(s.notices.some((x) => x.includes('집 공사가 끝났어요'))).toBe(false);
     s.room.send(MESSAGE.hello);
     await vi.waitFor(() =>

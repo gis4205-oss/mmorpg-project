@@ -577,7 +577,7 @@ export function needTool(room: RoomCore, sim: Sim, tool: 'axe' | 'pickaxe') {
     sim.client,
     has
       ? `${need}${josa(need, '이')} 필요해요. 툴바에서 ${need}${josa(need, '을')} 고르세요.`
-      : `${need}${josa(need, '이')} 필요해요. 마을 잡화점에서 살 수 있어요${shop?.buyPrice ? ` (${shop.buyPrice}G)` : ''}.`,
+      : `${need}${josa(need, '이')} 필요해요. 마을 상점 대장간에서 살 수 있어요${shop?.buyPrice ? ` (${shop.buyPrice}G)` : ''}.`,
     'error',
   );
 }

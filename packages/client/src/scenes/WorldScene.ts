@@ -39,6 +39,7 @@ import {
   type HouseFloor,
   CLASSIC_ISLAND,
   type Season,
+  type ShopKeeperId,
   type TiledMap,
   itemById,
   mapInfo,
@@ -135,7 +136,7 @@ import { PropView, UNPROPPED_MAPS } from '../world/propView.ts';
 import { SunShadows, shadowCasters, sunCast } from '../world/sunShadow.ts';
 import { ScatterView } from '../world/scatter.ts';
 import { SpawnView } from '../world/spawnView.ts';
-import { DARK_MAPS, lightLevel, type LightSource } from '../world/ambience.ts';
+import { DARK_MAPS, INDOOR_MAPS, lightLevel, type LightSource } from '../world/ambience.ts';
 import { setEscFallback, topPanel, typingInField, worldInputBlocked } from '../ui/panelStack.ts';
 import { ResidentChatPanel } from '../ui/residentChat.ts';
 import type { TeaPanel } from '../ui/teaPanel.ts';
@@ -403,6 +404,8 @@ export class WorldScene extends Phaser.Scene {
   goldenSentAt = 0;
   spots: {
     mode: TradeMode | 'board' | Station | 'mailbox' | 'guestbook' | 'dock' | 'airport' | 'tea';
+    /** 마을 상점의 가게 주인 (mode 'shop') */
+    keeper?: ShopKeeperId;
     tileX: number;
     tileY: number;
     hint: Phaser.GameObjects.Text;
@@ -558,13 +561,12 @@ export class WorldScene extends Phaser.Scene {
       : new PropView(this, this.mapData, TILE_SIZE);
     this.scatterView = new ScatterView(this, this.mapData, data.map, TILE_SIZE);
     // 해 그림자: 나무·큰 소품 (집 안·동굴은 없음)
-    this.sunShadows =
-      data.map === 'house' || DARK_MAPS.includes(data.map)
-        ? null
-        : new SunShadows(
-            this,
-            shadowCasters(this.treeView.spots, this.propView?.spots ?? [], TILE_SIZE),
-          );
+    this.sunShadows = INDOOR_MAPS.includes(data.map)
+      ? null
+      : new SunShadows(
+          this,
+          shadowCasters(this.treeView.spots, this.propView?.spots ?? [], TILE_SIZE),
+        );
     // 풀 가장자리·물가·그림자·물 반짝임 (바닥 위, 장식 아래). 큰 나무 그늘도 같이 굽기
     // 동굴은 물가를 바닥 그림(caveArt)이 칠하므로 물가 조각을 붙이지 않음
     const sparkles = drawDressing(
@@ -575,10 +577,9 @@ export class WorldScene extends Phaser.Scene {
       this.treeView.spots,
     );
     // 눈 오는 날: 지붕·나무·땅의 눈과 얼어붙은 연못 (집 안·동굴은 없음)
-    this.winterView =
-      data.map === 'house' || data.map === 'cave'
-        ? null
-        : new WinterView(this, this.mapData, TILE_SIZE, FREEZING_MAPS.includes(data.map), sparkles);
+    this.winterView = INDOOR_MAPS.includes(data.map)
+      ? null
+      : new WinterView(this, this.mapData, TILE_SIZE, FREEZING_MAPS.includes(data.map), sparkles);
     this.snowSteps = this.winterView ? new SnowSteps(this) : null;
     this.staticLights = mapLights(this.mapData, TILE_SIZE);
     // 반짝이는 희귀 채집물·큰 나무 (서버 상태로 그림)
@@ -631,7 +632,7 @@ export class WorldScene extends Phaser.Scene {
       ? null
       : new NightWindows(this, windowSpots(this.mapData, data.map, TILE_SIZE));
     this.nightGlow = null;
-    if (!DARK_MAPS.includes(data.map) && data.map !== 'house') {
+    if (!INDOOR_MAPS.includes(data.map)) {
       const glow = glowLayout(this.mapData, TILE_SIZE);
       this.nightGlow = new NightGlow(this, glow);
       this.staticLights.push(...lanternLights(glow));
@@ -655,8 +656,8 @@ export class WorldScene extends Phaser.Scene {
     addShadow(this, start.x, start.y, this.sprite);
     attachSteps(this, this.sprite, {
       sound: true,
-      dust: () => this.mapId !== 'house',
-      floor: () => (this.mapId === 'house' ? 'stepWood' : 'step'),
+      dust: () => this.mapId !== 'house' && this.mapId !== 'shops',
+      floor: () => (this.mapId === 'house' || this.mapId === 'shops' ? 'stepWood' : 'step'),
     });
     // 도구가 닿을 때 부스러기 (world/toolFx.ts)
     attachToolFx(this, this.sprite);

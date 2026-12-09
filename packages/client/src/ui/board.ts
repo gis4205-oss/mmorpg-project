@@ -224,7 +224,7 @@ export class BoardPanel {
       return r.append(note('오늘 시세를 아직 못 받았어요. 잠시 뒤 다시 열어 보세요.'));
     r.append(
       note(
-        `오늘 아침 6시부터 내일 아침 6시까지 잡화점·출하함에서 더 받아요. 하루에 귀한 값은 ${m.bonusCap.toLocaleString()}G까지 (남은 것 ${m.bonusLeft.toLocaleString()}G) — 넘는 것은 원래 값이에요.`,
+        `오늘 아침 6시부터 내일 아침 6시까지 마을 상점·출하함에서 더 받아요. 하루에 귀한 값은 ${m.bonusCap.toLocaleString()}G까지 (남은 것 ${m.bonusLeft.toLocaleString()}G) — 넘는 것은 원래 값이에요.`,
       ),
     );
     for (const p of m.picks) {

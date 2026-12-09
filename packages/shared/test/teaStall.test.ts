@@ -145,7 +145,7 @@ describe('처마 밑 빈 의자·계절 차', () => {
 
   it('찻집 앞에서만 앉으러 감 (잡화점 벽 뒤 9줄은 안 됨)', () => {
     expect(canSitFrom({ x: TEA_STALL.tileX, y: TEA_STALL.tileY + 2 })).toBe(true);
-    expect(canSitFrom({ x: 17, y: 11 })).toBe(true);
+    expect(canSitFrom({ x: 18, y: 11 })).toBe(true);
     expect(canSitFrom({ x: TEA_STALL.tileX, y: TEA_STALL.tileY - 2 })).toBe(false);
     expect(canSitFrom({ x: TEA_STALL.tileX + 1, y: TEA_STALL.tileY - 1 })).toBe(false);
   });
@@ -153,8 +153,8 @@ describe('처마 밑 빈 의자·계절 차', () => {
   it('가장 가까운 빈 의자부터, 다 차면 없음', () => {
     const from = { x: TEA_STALL.tileX, y: TEA_STALL.tileY + 1 };
     expect(freeEavesBench(from, [])).toEqual({ x: 19, y: 11 });
-    expect(freeEavesBench(from, [{ x: 19, y: 11 }])).toEqual({ x: 17, y: 11 });
-    expect(freeEavesBench({ x: 16, y: 12 }, [])).toEqual({ x: 17, y: 11 });
+    expect(freeEavesBench(from, [{ x: 19, y: 11 }])).toEqual({ x: 18, y: 11 });
+    expect(freeEavesBench({ x: 16, y: 12 }, [])).toEqual({ x: 18, y: 11 });
     expect(freeEavesBench(from, EAVES_BENCH)).toBeNull();
   });
 

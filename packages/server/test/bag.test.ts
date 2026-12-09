@@ -16,10 +16,11 @@ import {
   type SkillXp,
 } from '@mmo/shared';
 import { WorldClock } from '../src/worldClock.ts';
-import { bootTestServer } from './helpers.ts';
+import { atKeeper, bootTestServer } from './helpers.ts';
 
 const PORT = 2611;
-const AT_SHOP = { map: 'town', ...tileCenter({ tileX: 17, tileY: 12 }) };
+/** 가방 특수 의뢰는 마을 상점 옷가게 주인 */
+const AT_SHOP = atKeeper('tailor');
 
 type Booted = Awaited<ReturnType<typeof bootTestServer>>;
 type User = Awaited<ReturnType<Booted['makeUser']>>;
@@ -71,10 +72,10 @@ describe('가방 확장', () => {
     return u;
   }
 
-  async function join(u: User): Promise<Session> {
+  async function join(u: User, map = 'shops'): Promise<Session> {
     const sdk = new Client(`http://localhost:${PORT}`);
     sdk.auth.token = u.token;
-    const room = await sdk.joinOrCreate('town', {});
+    const room = await sdk.joinOrCreate(map, {});
     const s: Session = { room, slots: [], bag: null, notices: [] };
     for (const type of [MESSAGE.clock, MESSAGE.skills, MESSAGE.gathered, MESSAGE.projects])
       room.onMessage(type, () => {});
@@ -182,15 +183,15 @@ describe('가방 확장', () => {
     await again.room.leave();
   });
 
-  it('잡화점 주인에게서 멀면 낼 수 없음', async () => {
+  it('옷가게 주인에게서 멀면 낼 수 없음', async () => {
     const u = await t.makeUser(`bg${++n}`, {
       map: 'town',
       ...tileCenter({ tileX: 40, tileY: 30 }),
     });
-    const s = await join(u);
+    const s = await join(u, 'town');
     s.room.send(MESSAGE.bagQuest, { req: `q${++req}`, itemId: 'wood' });
     await wait();
-    expect(lastNotice(s)).toContain('잡화점 주인');
+    expect(lastNotice(s)).toContain('옷가게 주인');
     await s.room.leave();
   });
 });

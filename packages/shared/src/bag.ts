@@ -97,7 +97,7 @@ export const nextTicketLevel = (tickets: number): number | null =>
 /** 확장권을 쓸 수 없는 이유 (쓸 수 있으면 null) */
 export function ticketProblem(bag: BagState): string | null {
   if (bag.size >= BAG_TICKET_MAX)
-    return '확장권으로는 더 넓힐 수 없어요. 잡화점 주인의 특수 의뢰를 확인해 보세요.';
+    return '확장권으로는 더 넓힐 수 없어요. 마을 상점 옷가게 주인의 특수 의뢰를 확인해 보세요.';
   return null;
 }
 

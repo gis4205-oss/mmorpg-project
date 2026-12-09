@@ -15,7 +15,7 @@ export const SNOWBALL_MIN_REACH = 4;
 /** 맞은 사람 얼굴에 눈이 묻어 있는 시간 */
 export const SNOWBALL_FACE_MS = 2500;
 /** 눈싸움 안 되는 맵 (집 안) */
-export const SNOWBALL_INDOOR_MAPS: readonly string[] = ['house'];
+export const SNOWBALL_INDOOR_MAPS: readonly string[] = ['house', 'shops'];
 
 type Facing = 'up' | 'down' | 'left' | 'right';
 const DIRS: Record<Facing, readonly [number, number]> = {

@@ -1,4 +1,4 @@
-// 집 고치기: 잡화점에서 벽지·바닥 사기·바꾸기, 골드 기록, 집 안 상태 (docs/GAME_DATA.md 10장)
+// 집 고치기: 마을 상점 목공방에서 벽지·바닥 사기·바꾸기, 골드 기록, 집 안 상태 (docs/GAME_DATA.md 10장)
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
@@ -12,11 +12,11 @@ import {
 } from '@mmo/shared';
 import type { MapState } from '../src/rooms/MapRoom.ts';
 import { FarmEvents } from '../src/farms.ts';
-import { bootTestServer } from './helpers.ts';
+import { atKeeper, bootTestServer } from './helpers.ts';
 
 const PORT = 2638;
-/** 잡화점 주인(18,11) 바로 아래 길 */
-const AT_SHOP = { map: 'town', ...tileCenter({ tileX: 17, tileY: 12 }) };
+/** 마을 상점 목수 앞 (집 고치기) */
+const AT_SHOP = atKeeper('carpenter');
 const FAR = { map: 'town', ...tileCenter({ tileX: 30, tileY: 20 }) };
 const IN_HOUSE = { map: 'house', ...tileCenter({ tileX: 5, tileY: 6 }) };
 
@@ -53,11 +53,14 @@ describe('집 고치기', () => {
 
   async function join(
     u: Awaited<ReturnType<typeof t.makeUser>>,
-    map: 'town' | 'house' | 'farm' = 'town',
+    map: 'town' | 'shops' | 'house' | 'farm' = 'shops',
   ): Promise<Session> {
     const sdk = new Client(`http://localhost:${PORT}`);
     sdk.auth.token = u.token;
-    const room = await sdk.joinOrCreate(map, map !== 'town' ? { owner: u.account.id } : {});
+    const room = await sdk.joinOrCreate(
+      map,
+      map === 'house' || map === 'farm' ? { owner: u.account.id } : {},
+    );
     const s: Session = { room, gold: -1, style: null, notices: [] };
     room.onMessage('*', () => {});
     room.onMessage(MESSAGE.notice, (m: NoticeMessage) => s.notices.push(m.text));
@@ -188,12 +191,12 @@ describe('집 고치기', () => {
     expect(got).toEqual(['roof_red,siding_peach,mailbox_none']);
   });
 
-  it('잡화점에서 멀면 못 삼', async () => {
+  it('목수에게서 멀면 못 삼', async () => {
     const u = await t.makeUser(`home${++n}`, FAR);
     await rich(u, 10_000);
-    const s = await join(u);
+    const s = await join(u, 'town');
     await send(s, { req: `h${++req}`, id: 'wall_sky' });
-    expect(last(s)).toContain('잡화점 주인 가까이');
+    expect(last(s)).toContain('목수 가까이');
     expect(s.gold).toBe(10_000);
     await s.room.leave();
   });

@@ -25,14 +25,16 @@ import {
 } from '@mmo/shared';
 import type { MapState } from '../src/rooms/MapRoom.ts';
 import { WorldClock } from '../src/worldClock.ts';
-import { bootTestServer } from './helpers.ts';
+import { atKeeper, bootTestServer } from './helpers.ts';
 
 const PORT = 2607;
 /** 농장 연못(32~35, 21~23) 바로 왼쪽 / 집 앞 화덕(11,9) 아래 / 광장 작업대(34,16) 아래 / 잡화점 앞 */
 const AT_POND = { map: 'farm', ...tileCenter({ tileX: 31, tileY: 22 }) };
 const AT_STOVE = { map: 'farm', ...tileCenter({ tileX: 11, tileY: 10 }) };
 const AT_BENCH = { map: 'town', ...tileCenter({ tileX: 34, tileY: 17 }) };
-const AT_SHOP = { map: 'town', ...tileCenter({ tileX: 17, tileY: 12 }) };
+/** 마을 상점 대장간 (도구 업그레이드) · 씨앗 가게 (농장 넓히기) */
+const AT_SHOP = atKeeper('smith');
+const AT_PRODUCE = atKeeper('produce');
 
 type Booted = Awaited<ReturnType<typeof bootTestServer>>;
 type User = Awaited<ReturnType<Booted['makeUser']>>;
@@ -271,7 +273,7 @@ describe('낚시·요리·제작·업그레이드·확장', () => {
         {},
         4000,
       ),
-      'town',
+      'shops',
     );
     s.room.send(MESSAGE.upgrade, { req: `u${++req}`, from: 'watering_can' });
     await wait();
@@ -295,7 +297,7 @@ describe('낚시·요리·제작·업그레이드·확장', () => {
         {},
         3000,
       ),
-      'town',
+      'shops',
     );
     low.room.send(MESSAGE.upgrade, { req: `u${++req}`, from: 'copper_axe' });
     await wait();
@@ -313,7 +315,7 @@ describe('낚시·요리·제작·업그레이드·확장', () => {
         { foraging: 450 },
         3000,
       ),
-      'town',
+      'shops',
     );
     s.room.send(MESSAGE.upgrade, { req: `u${++req}`, from: 'copper_axe' });
     await wait();
@@ -375,7 +377,7 @@ describe('낚시·요리·제작·업그레이드·확장', () => {
         ],
         {},
       ),
-      'town',
+      'shops',
     );
     far.room.send(MESSAGE.smelt, { req: `s${++req}`, recipeId: 'iron_bar', quantity: 1 });
     await wait();
@@ -401,7 +403,7 @@ describe('낚시·요리·제작·업그레이드·확장', () => {
 
   it('농장 확장 → 새 땅을 구리 괭이로 앞 3칸 한 번에, 스프링클러 옆은 물 안 줘도 자람', async () => {
     const u = await user(
-      AT_SHOP,
+      AT_PRODUCE,
       [
         ['copper_hoe', 1],
         ['wood', 50],
@@ -411,7 +413,7 @@ describe('낚시·요리·제작·업그레이드·확장', () => {
       {},
       3000,
     );
-    const town = await join(u, 'town');
+    const town = await join(u, 'shops');
     town.room.send(MESSAGE.expand, { req: `e${++req}` });
     await wait();
     expect(lastNotice(town)).toContain('넓혔어요');

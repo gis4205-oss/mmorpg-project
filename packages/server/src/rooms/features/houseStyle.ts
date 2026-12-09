@@ -25,6 +25,7 @@ import { notice } from './guestbook.ts';
 import { wardrobeOf } from './outfit.ts';
 import { sendUpdate } from './safety.ts';
 import type { RoomCore } from '../MapRoom.ts';
+import { atKeeper } from './shopKeepers.ts';
 
 // ── 집 고치기 (houseStyle.ts, docs/GAME_DATA.md 10장) ──
 export function setHouseStyle(room: RoomCore, style: HouseStyle) {
@@ -59,8 +60,7 @@ export function handleHouseStyle(room: RoomCore, client: Client, msg: unknown) {
   }
   if (!isReq(m.req) || typeof m.id !== 'string') return;
   if (room.seen(sim, m.req)) return;
-  if (!room.near(client, 'npc_shop'))
-    return notice(room, client, '잡화점 주인 가까이에서 할 수 있어요.', 'error');
+  if (!atKeeper(room, client, 'carpenter')) return;
   const res = applyHouseStyle(sim.eco.house ?? emptyHouseStyle(), m.id, sim.eco.gold);
   if (!res.ok) return notice(room, client, res.error, 'error');
   sim.eco.house = res.style;

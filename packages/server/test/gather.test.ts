@@ -20,14 +20,15 @@ import {
 } from '@mmo/shared';
 import type { MapState } from '../src/rooms/MapRoom.ts';
 import { WorldClock } from '../src/worldClock.ts';
-import { bootTestServer } from './helpers.ts';
+import { atKeeper, bootTestServer } from './helpers.ts';
 
 const PORT = 2605;
 const tree = mapInfo('forest').gather.find((p) => p.kind === 'tree')!;
 const bush = mapInfo('forest').gather.find((p) => p.kind === 'bush')!;
 const AT_TREE = { map: 'forest', ...tileCenter(tree) };
 const AT_BUSH = { map: 'forest', ...tileCenter(bush) };
-const AT_SHOP = { map: 'town', ...tileCenter({ tileX: 17, tileY: 12 }) };
+/** 마을 상점 씨앗 가게 주인 앞 */
+const AT_SHOP = atKeeper('produce');
 
 type Booted = Awaited<ReturnType<typeof bootTestServer>>;
 type User = Awaited<ReturnType<Booted['makeUser']>>;
@@ -182,7 +183,7 @@ describe('채집·숙련도', () => {
 
   it('레벨이 오르면 보상이 바로: 농사 Lv2 → 잡화점에 딸기 씨앗', async () => {
     const u = await user(AT_SHOP, [], { farming: 90 });
-    const town = await join(u, 'town');
+    const town = await join(u, 'shops');
     const buy = async (itemId: string) => {
       town.room.send(MESSAGE.buy, { req: `b${++req}`, itemId, quantity: 1 });
       await wait();
@@ -205,8 +206,8 @@ describe('채집·숙련도', () => {
     expect(farm.notices.some((x) => x.text.includes('농사 숙련도 Lv2'))).toBe(true);
     await farm.room.leave();
 
-    Object.assign(c, { currentMap: 'town', ...tileCenter({ tileX: 17, tileY: 12 }) });
-    const again = await join(u, 'town');
+    Object.assign(c, { currentMap: 'shops', x: AT_SHOP.x, y: AT_SHOP.y });
+    const again = await join(u, 'shops');
     again.room.send(MESSAGE.buy, { req: `b${++req}`, itemId: 'strawberry_seed', quantity: 1 });
     await wait();
     expect(countItem(again.slots, 'strawberry_seed')).toBe(1);

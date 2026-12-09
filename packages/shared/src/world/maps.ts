@@ -8,6 +8,7 @@ import hill from '../../maps/hill.json' with { type: 'json' };
 import marsh from '../../maps/marsh.json' with { type: 'json' };
 import cave from '../../maps/cave.json' with { type: 'json' };
 import house from '../../maps/house.json' with { type: 'json' };
+import shops from '../../maps/shops.json' with { type: 'json' };
 import golden from '../../maps/golden.json' with { type: 'json' };
 import type { MapId } from '../constants.ts';
 import type { TiledObject } from './tiled.ts';
@@ -37,6 +38,7 @@ export const MAP_DATA: Record<MapId, TiledMap> = {
   marsh: marsh as TiledMap,
   cave: cave as TiledMap,
   house: house as TiledMap,
+  shops: shops as TiledMap,
   golden: golden as TiledMap,
 };
 

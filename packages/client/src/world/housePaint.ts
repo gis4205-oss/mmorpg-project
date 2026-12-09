@@ -68,15 +68,16 @@ export class HousePaint {
     this.scene = scene;
   }
 
-  /** 지금 벽지·바닥으로 (같은 그림이면 텍스처를 다시 만들지 않음). map = 그린 단계의 집 안 지도 (houseLevel.ts) */
-  paint(wallId: string, floorId: string, map: TiledMap = houseMapFor(0)) {
+  /** 지금 벽지·바닥으로 (같은 그림이면 텍스처를 다시 만들지 않음). map = 그린 단계의 집 안 지도 (houseLevel.ts).
+   *  tag = 텍스처 이름 앞머리 (마을 상점은 'shops' — 같은 너비의 집 그림과 섞이지 않게) */
+  paint(wallId: string, floorId: string, map: TiledMap = houseMapFor(0), tag = 'house') {
     const w = knownWall(wallId) ? wallId : 'wall_cream';
     const f = knownFloor(floorId) ? floorId : 'floor_wood';
     const layout = houseWallLayout(map);
-    const wallKey = `house-wall:${w}:${map.width}`;
+    const wallKey = `${tag}-wall:${w}:${map.width}`;
     if (!this.scene.textures.exists(wallKey))
       put(this.scene, wallKey, drawWallBand(w, map.width, layout.cols, layout.windows));
-    const floorKey = `house-floor:${f}:${map.width}x${map.height}`;
+    const floorKey = `${tag}-floor:${f}:${map.width}x${map.height}`;
     if (!this.scene.textures.exists(floorKey))
       put(
         this.scene,

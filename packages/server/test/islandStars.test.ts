@@ -24,7 +24,7 @@ import {
   rebuyPrice,
 } from '@mmo/shared';
 import type { MapState, RoomCore } from '../src/rooms/MapRoom.ts';
-import { bootTestServer } from './helpers.ts';
+import { atKeeper, bootTestServer } from './helpers.ts';
 
 const PORT = 2646;
 
@@ -127,8 +127,8 @@ describe('섬 별점 (룸)', () => {
     await a.room.leave();
   });
 
-  it('잡화점에서 섬 꾸미기를 삼', async () => {
-    const u = await t.makeUser('star2', { map: 'town', ...tileCenter({ tileX: 17, tileY: 12 }) });
+  it('마을 상점 목공방에서 섬 꾸미기를 삼', async () => {
+    const u = await t.makeUser('star2', atKeeper('carpenter'));
     const eco = await t.store.loadEconomy(u.character.id);
     eco.inventoryReady = true;
     eco.gold = 2000;
@@ -137,7 +137,7 @@ describe('섬 별점 (룸)', () => {
     ]);
     const sdk = new Client(t.url);
     sdk.auth.token = u.token;
-    const room = await sdk.joinOrCreate('town', {});
+    const room = await sdk.joinOrCreate('shops', {});
     room.onMessage('*', () => {});
     room.send(MESSAGE.hello, {});
     room.send(MESSAGE.inventory);
@@ -154,10 +154,7 @@ describe('섬 별점 (룸)', () => {
   });
 
   it('이번 주 꾸미기는 이번 주 것만 1000G에, 다른 주 것은 안 팖', async () => {
-    const u = await t.makeUser('wkdecor1', {
-      map: 'town',
-      ...tileCenter({ tileX: 17, tileY: 12 }),
-    });
+    const u = await t.makeUser('wkdecor1', atKeeper('carpenter'));
     const eco = await t.store.loadEconomy(u.character.id);
     eco.inventoryReady = true;
     eco.gold = 2500;
@@ -166,7 +163,7 @@ describe('섬 별점 (룸)', () => {
     ]);
     const sdk = new Client(t.url);
     sdk.auth.token = u.token;
-    const room = await sdk.joinOrCreate('town', {});
+    const room = await sdk.joinOrCreate('shops', {});
     room.onMessage('*', () => {});
     room.send(MESSAGE.hello, {});
     room.send(MESSAGE.inventory);
@@ -189,10 +186,7 @@ describe('섬 별점 (룸)', () => {
   });
 
   it('오늘의 가구: 오늘 것은 그 값에, 화면이 본 값이 다르면 안 팖, 도감에 있는 것은 +20%로 다시 삼', async () => {
-    const u = await t.makeUser('daily1', {
-      map: 'town',
-      ...tileCenter({ tileX: 17, tileY: 12 }),
-    });
+    const u = await t.makeUser('daily1', atKeeper('carpenter'));
     const eco = await t.store.loadEconomy(u.character.id);
     eco.inventoryReady = true;
     eco.gold = 5000;
@@ -201,7 +195,7 @@ describe('섬 별점 (룸)', () => {
     ]);
     const sdk = new Client(t.url);
     sdk.auth.token = u.token;
-    const room = await sdk.joinOrCreate('town', {});
+    const room = await sdk.joinOrCreate('shops', {});
     const notices: string[] = [];
     let markets = 0;
     room.onMessage('*', () => {});

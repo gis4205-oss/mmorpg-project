@@ -19,6 +19,7 @@ import { queueEconomySave } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { sendInventory, sendUpdate } from './safety.ts';
 import type { RoomCore } from '../MapRoom.ts';
+import { atKeeper } from './shopKeepers.ts';
 
 // ── 가방 확장 ─────────────────────────────────────────
 /** 숙련도 합계가 8·12·16을 넘으면 가방 확장권 (가방이 차 있으면 자리가 생긴 뒤 다음 기회에) */
@@ -69,14 +70,13 @@ export function handleBagTicket(room: RoomCore, client: Client, msg: unknown) {
   notice(room, client, `가방이 ${w.bag.size}칸이 됐어요!`, 'harvest');
 }
 
-/** 잡화점 주인 특수 의뢰에 내기 (끝내면 +2칸) */
+/** 옷가게 주인(가방) 특수 의뢰에 내기 (끝내면 +2칸) */
 export function handleBagQuest(room: RoomCore, client: Client, msg: unknown) {
   const sim = room.sims.get(client.sessionId);
   const m = (msg ?? {}) as Partial<BagQuestMessage>;
   if (!sim || !isReq(m.req) || typeof m.itemId !== 'string') return;
   if (room.seen(sim, m.req)) return;
-  if (!room.near(client, 'npc_shop'))
-    return notice(room, client, '잡화점 주인에게 가까이 가세요.', 'error');
+  if (!atKeeper(room, client, 'tailor')) return;
   const before = sim.eco.bag.size;
   const r = giveToQuest(sim.eco.bag, sim.eco.skills, sim.eco.inventory, m.itemId);
   if (!r.ok) return notice(room, client, r.reason, 'error');

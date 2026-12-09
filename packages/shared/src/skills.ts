@@ -33,7 +33,7 @@ export function levelRange(xp: number): [number, number] | null {
 /** 레벨마다 받는 보상 설명 (지금 구현된 것만) */
 export const LEVEL_REWARDS: Partial<Record<Skill, Record<number, string>>> = {
   farming: {
-    2: '딸기·수박·호박·브로콜리 같은 고급 씨앗을 잡화점에서 살 수 있어요',
+    2: '딸기·수박·호박·브로콜리 같은 고급 씨앗을 씨앗 가게에서 살 수 있어요',
     3: '물뿌리개를 구리 물뿌리개로 업그레이드할 수 있어요',
     4: '수확할 때 3% 확률로 2개',
     5: '수확할 때 5% 확률로 2개 · 구리 괭이를 철 괭이로 업그레이드할 수 있어요',

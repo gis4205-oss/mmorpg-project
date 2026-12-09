@@ -75,7 +75,10 @@ export function addRemote(scene: WorldScene, id: string, p: PlayerState) {
   addShadow(scene, p.x, p.y, sprite);
   attachSteps(scene, sprite, {
     sound: false,
-    dust: () => scene.mapId !== 'house' && feetOnScreen(scene.cameras.main.worldView, sprite),
+    dust: () =>
+      scene.mapId !== 'house' &&
+      scene.mapId !== 'shops' &&
+      feetOnScreen(scene.cameras.main.worldView, sprite),
     floor: () => 'step',
   });
   attachToolFx(scene, sprite, () => feetOnScreen(scene.cameras.main.worldView, sprite));

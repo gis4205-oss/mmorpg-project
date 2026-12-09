@@ -17,6 +17,7 @@ import { queueEconomySave } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { sendUpdate } from './safety.ts';
 import type { RoomCore } from '../MapRoom.ts';
+import { atKeeper } from './shopKeepers.ts';
 
 // ── 캐릭터 옷 (docs/GAME_DATA.md 10장) ──
 /** 옷장 (처음 옷 포함) + 입은 옷. 저장된 옷이 깨졌거나 옷장에 없으면 외형 프리셋 */
@@ -32,8 +33,7 @@ export function handleOutfitBuy(room: RoomCore, client: Client, msg: unknown) {
   const m = (msg ?? {}) as Partial<OutfitBuyMessage>;
   if (!sim || !isReq(m.req) || typeof m.itemId !== 'string') return;
   if (room.seen(sim, m.req)) return;
-  if (!room.near(client, 'npc_shop'))
-    return notice(room, client, '잡화점 주인 가까이에서 살 수 있어요.', 'error');
+  if (!atKeeper(room, client, 'tailor', '살 수 있어요')) return;
   const item = outfitStock(room.worldClock.time().season).find((i) => i.id === m.itemId);
   if (!item) return notice(room, client, '이번 계절에는 팔지 않는 옷이에요.', 'error');
   const owned = cleanWardrobe(sim.eco.wardrobe, sim.look);

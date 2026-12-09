@@ -16,6 +16,7 @@ import { returnLogs, takeLogs } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { sendUpdate } from './safety.ts';
 import type { RoomCore } from '../MapRoom.ts';
+import { atKeeper } from './shopKeepers.ts';
 
 /** 이사 중인 계정 (확인하는 동안 두 번 내지 않게) */
 const moving = new Set<string>();
@@ -25,8 +26,7 @@ export async function handleIslandMove(room: RoomCore, client: Client, msg: unkn
   const m = (msg ?? {}) as Partial<IslandMoveMessage>;
   if (!sim || !isReq(m.req) || typeof m.seed !== 'string') return;
   if (room.seen(sim, m.req)) return;
-  if (!room.near(client, 'npc_shop'))
-    return notice(room, client, '잡화점 주인 가까이에서 할 수 있어요.', 'error');
+  if (!atKeeper(room, client, 'carpenter')) return;
   const { store, farms } = room.ctx;
   if (moving.has(sim.accountId)) return;
   moving.add(sim.accountId);

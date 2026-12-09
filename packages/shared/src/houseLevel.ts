@@ -501,7 +501,7 @@ export function houseGoalText(h: HouseStyle, gold: number, today: number): strin
   const fund = h.fund ?? 0;
   const left = Math.max(0, next.gold - fund);
   if (left === 0)
-    return `🏠 ${next.name} 저금통이 다 찼어요! 잡화점 "집 늘리기"에서 공사를 시작해요`;
+    return `🏠 ${next.name} 저금통이 다 찼어요! 마을 상점 목공방 "집 늘리기"에서 공사를 시작해요`;
   const pocket = gold >= left ? ' · 지금 골드로 채울 수 있어요' : '';
   return `🏠 ${next.name}까지 ${left.toLocaleString('ko-KR')}G 더 (저금통 ${fund.toLocaleString('ko-KR')} / ${next.gold.toLocaleString('ko-KR')}G)${pocket}`;
 }
@@ -553,7 +553,7 @@ export function carpenterLine(h: HouseStyle | undefined, today: number): string 
   if (!next) return undefined;
   const fund = h.fund ?? 0;
   if (fund >= next.gold)
-    return `저금통이 다 찼다고요? 잡화점에서 공사를 시작하면 연장 챙겨서 바로 갈게요.`;
+    return `저금통이 다 찼다고요? 목공방에서 공사를 시작하면 연장 챙겨서 바로 갈게요.`;
   if (fund > 0 && today % 2 === 0) {
     const mats = next.items.map((i) => MAT_NAMES[i.itemId] ?? '재료').join('·');
     return `${next.name} 지을 저금통이 차오르고 있네요. ${mats}는 미리 넉넉히 모아 두세요.`;

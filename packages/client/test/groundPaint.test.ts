@@ -163,13 +163,13 @@ describe('땅 칠하기', () => {
     expect(painted.some((q) => q.frame === EDGE.blobShadow)).toBe(true);
   });
 
-  it('집 안·동굴만 칠하지 않음', () => {
-    expect([...UNPAINTED_MAPS].sort()).toEqual(['cave', 'house']);
+  it('집 안·동굴·마을 상점만 칠하지 않음', () => {
+    expect([...UNPAINTED_MAPS].sort()).toEqual(['cave', 'house', 'shops']);
   });
 
   it('바깥 맵은 모두 칠하고 바닥 칸이 있는 곳은 빈틈 없음, 물 픽셀에는 물 색만', () => {
     const outdoor = ['beach', 'deep_forest', 'farm', 'forest', 'golden', 'hill', 'marsh', 'town'];
-    expect(MAP_IDS.filter((id) => !['cave', 'house'].includes(id)).sort()).toEqual(outdoor);
+    expect(MAP_IDS.filter((id) => !UNPAINTED_MAPS.includes(id)).sort()).toEqual(outdoor);
     const waterColors = new Set(GROUND_HEX.water.map((h) => parseInt(h.slice(1), 16)));
     for (const id of outdoor) {
       const map = MAP_DATA[id as keyof typeof MAP_DATA];

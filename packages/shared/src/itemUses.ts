@@ -1,5 +1,6 @@
 // 아이템을 어디에 쓰는지 (가방에서 누르면 보이는 설명 카드, client/ui/itemInfo.ts). 규칙·데이터에서 계산
 import { RECIPES, UPGRADES, type Ingredient } from './crafting.ts';
+import { buyerOf, shopKeeperById } from './shops.ts';
 import { cropById } from './data/crops.ts';
 import { DECOR_POINTS, DECOR_POINT_DEFAULT } from './islandRating.ts';
 import {
@@ -119,7 +120,9 @@ export function itemUses(itemId: string): string[] {
   if (smelts.length) out.push(`화로에 넣어 ${smelts.map((s) => nameOf(s.id)).join('·')}`);
 
   if (item.sellPrice && !item.bound)
-    out.push(`잡화점·출하함에 팔기 ${item.sellPrice.toLocaleString('ko-KR')}G`);
+    out.push(
+      `${shopKeeperById(buyerOf(item))?.shop ?? '마을 상점'}·출하함에 팔기 ${item.sellPrice.toLocaleString('ko-KR')}G`,
+    );
   if (item.bound) out.push('귀속: 거래·선물·판매할 수 없어요');
   if (item.kind === 'crop' || item.kind === 'fish' || item.kind === 'forage')
     out.push('마을 게시판 의뢰·주민 부탁에 낼 수도 있어요');

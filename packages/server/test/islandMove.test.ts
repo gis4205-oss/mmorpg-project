@@ -8,11 +8,12 @@ import {
   type AdminMoveMessage,
   type NoticeMessage,
 } from '@mmo/shared';
-import { bootTestServer } from './helpers.ts';
+import { atKeeper, bootTestServer } from './helpers.ts';
 
 const PORT = 2645;
 /** 잡화점 주인(18,11) 바로 아래 길 */
-const AT_SHOP = { map: 'town', ...tileCenter({ tileX: 17, tileY: 12 }) };
+/** 섬 이사는 마을 상점 목수 */
+const AT_SHOP = atKeeper('carpenter');
 const SEED = 'abc12345';
 
 describe('섬 이사', () => {
@@ -68,7 +69,7 @@ describe('섬 이사', () => {
     await t.store.saveFarm(u.account.id, [
       { x: 15, y: 19, crop: null, growth: 0, wateredDay: -1, withered: false, day: 0 },
     ]);
-    const s = await join(u, 'town');
+    const s = await join(u, 'shops');
     s.move('classic');
     await vi.waitFor(() => expect(s.notices).toContain('고를 수 없는 섬이에요.'));
     s.move(SEED);
@@ -90,7 +91,7 @@ describe('섬 이사', () => {
       { x: 15, y: 19, crop: null, growth: 0, wateredDay: -1, withered: false, day: 0 },
     ];
     await t.store.saveFarm(u.account.id, tilled);
-    const s = await join(u, 'town');
+    const s = await join(u, 'shops');
     const save = vi
       .spyOn(t.store, 'saveEconomy')
       .mockRejectedValueOnce(new Error('이사 저장 실패'));
@@ -111,14 +112,14 @@ describe('섬 이사', () => {
   it('골드가 모자라거나, 꾸미기·작물이 남아 있으면 안 됨', async () => {
     const poor = await t.makeUser(`move${++n}`, AT_SHOP);
     await rich(poor, 100);
-    const a = await join(poor, 'town');
+    const a = await join(poor, 'shops');
     a.move(SEED);
     await vi.waitFor(() => expect(a.notices.at(-1)).toContain('골드가 모자라요'));
     await a.room.leave();
 
     const deco = await t.makeUser(`move${++n}`, AT_SHOP);
     await rich(deco, ISLAND_MOVE_PRICE, [{ x: 20, y: 9 }]);
-    const b = await join(deco, 'town');
+    const b = await join(deco, 'shops');
     b.move(SEED);
     await vi.waitFor(() => expect(b.notices.at(-1)).toContain('꾸미기'));
     await b.room.leave();
@@ -128,7 +129,7 @@ describe('섬 이사', () => {
     await t.store.saveFarm(crop.account.id, [
       { x: 15, y: 19, crop: 'potato', growth: 1, wateredDay: -1, withered: false, day: 0 },
     ]);
-    const c = await join(crop, 'town');
+    const c = await join(crop, 'shops');
     c.move(SEED);
     await vi.waitFor(() => expect(c.notices.at(-1)).toContain('작물'));
     await c.room.leave();
@@ -143,7 +144,7 @@ describe('섬 이사', () => {
     });
     await rich(owner, ISLAND_MOVE_PRICE);
     await t.store.addFriend(owner.character.id, guest.character.id);
-    const o = await join(owner, 'town');
+    const o = await join(owner, 'shops');
     const g = await join(guest, 'farm', { owner: owner.account.id });
     o.move(SEED);
     await vi.waitFor(() => expect(g.moved()?.map).toBe('town'));

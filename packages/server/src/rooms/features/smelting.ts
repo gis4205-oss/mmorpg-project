@@ -36,6 +36,7 @@ import { notice } from './guestbook.ts';
 import { gainXp } from './residents.ts';
 import { sendUpdate } from './safety.ts';
 import type { RoomCore } from '../MapRoom.ts';
+import { atKeeper } from './shopKeepers.ts';
 
 // ── 화로 제련 (shared/src/smelting.ts) ─────────────────
 export function sendSmelting(room: RoomCore, sim: Sim) {
@@ -177,14 +178,13 @@ export function handleEat(room: RoomCore, client: Client, msg: unknown) {
   );
 }
 
-/** 잡화점에서 도구 업그레이드: 그 칸의 도구가 구리 도구로 바뀜 */
+/** 마을 상점 대장간에서 도구 업그레이드: 그 칸의 도구가 구리 도구로 바뀜 */
 export function handleUpgrade(room: RoomCore, client: Client, msg: unknown) {
   const sim = room.sims.get(client.sessionId);
   const m = (msg ?? {}) as Partial<UpgradeMessage>;
   if (!sim || !isReq(m.req) || typeof m.from !== 'string') return;
   if (room.seen(sim, m.req)) return;
-  if (!room.near(client, 'npc_shop'))
-    return notice(room, client, '잡화점 주인 가까이에서 할 수 있어요.', 'error');
+  if (!atKeeper(room, client, 'smith')) return;
   const up = UPGRADES.find((u) => u.from === m.from);
   if (!up) return;
   const slot = sim.eco.inventory.findIndex((s) => s?.itemId === up.from);
@@ -220,14 +220,13 @@ export function handleUpgrade(room: RoomCore, client: Client, msg: unknown) {
   );
 }
 
-/** 잡화점에서 농장 확장 (내 농장) */
+/** 마을 상점 씨앗 가게에서 농장 확장 (내 농장) */
 export function handleExpand(room: RoomCore, client: Client, msg: unknown) {
   const sim = room.sims.get(client.sessionId);
   const m = (msg ?? {}) as Partial<ExpandMessage>;
   if (!sim || !isReq(m.req)) return;
   if (room.seen(sim, m.req)) return;
-  if (!room.near(client, 'npc_shop'))
-    return notice(room, client, '잡화점 주인 가까이에서 할 수 있어요.', 'error');
+  if (!atKeeper(room, client, 'produce')) return;
   const next = FARM_EXPANSIONS.find((e) => e.level === sim.eco.farmLevel + 1);
   if (!next) return notice(room, client, '농장을 끝까지 넓혔어요.', 'info');
   const short = canPay(sim.eco.inventory, sim.eco.gold, next);

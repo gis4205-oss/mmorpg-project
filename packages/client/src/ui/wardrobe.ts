@@ -175,7 +175,11 @@ export class WardrobePanel {
     );
     r.append(acts);
     r.append(
-      el('div', 'trade-empty', '옷은 잡화점에서 살 수 있어요. 계절마다 파는 옷이 바뀌어요.'),
+      el(
+        'div',
+        'trade-empty',
+        '옷은 마을 상점 옷가게에서 살 수 있어요. 계절마다 파는 옷이 바뀌어요.',
+      ),
     );
   }
 }

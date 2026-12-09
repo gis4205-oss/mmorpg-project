@@ -1,8 +1,14 @@
 import { ColyseusTestServer } from '@colyseus/testing';
-import { mapInfo, tileCenter, type Vec } from '@mmo/shared';
+import { mapInfo, shopKeeperById, tileCenter, type ShopKeeperId, type Vec } from '@mmo/shared';
 import { createGameServer, type AppOptions } from '../src/app.ts';
 import { LoginLimiter } from '../src/auth/limiter.ts';
 import { MemoryStore } from '../src/store.ts';
+
+/** 마을 상점 가게 주인 앞 손님 자리 (주인 두 줄 아래 — shared shops.ts) */
+export function atKeeper(id: ShopKeeperId) {
+  const p = mapInfo('shops').points[shopKeeperById(id)!.point]!;
+  return { map: 'shops' as string, ...tileCenter({ tileX: p.tileX, tileY: p.tileY + 2 }) };
+}
 
 export const TEST_SECRET = 'test-secret-that-is-long-enough-for-hs256!';
 
