@@ -17,7 +17,7 @@ import {
   type KeeperStory,
 } from '@mmo/shared';
 import { type Sim, isReq } from '../roomTypes.ts';
-import { queueEconomySave } from './collection.ts';
+import { queueEconomySave, refreshTitle } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { addResidentPoints, sendResidents } from './residents.ts';
 import { sendUpdate } from './safety.ts';
@@ -92,6 +92,8 @@ export function handleErrand(room: RoomCore, client: Client, msg: unknown) {
         'town',
       );
     setErrand(sim, story, { ch: state.ch + 1, day });
+    // 여섯 이야기를 다 마쳤으면 칭호 (keeperStories.ts STORY_TITLE)
+    if (last) refreshTitle(room, sim);
     // 친밀도는 마지막에 (하트가 오르면 알림과 함께 residents를 보냄)
     addResidentPoints(room, sim, story.resident, STORY_POINTS);
   }

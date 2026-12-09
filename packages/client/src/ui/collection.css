@@ -78,6 +78,15 @@
   color: var(--muted);
 }
 
+/* 심부름 이야기 다시 읽기 (마친 장 한 줄씩) */
+.story-line {
+  font-size: 13px;
+  margin-top: 3px;
+  padding: 2px 6px;
+  border-left: 3px solid #b8986a;
+  color: var(--ink-soft);
+}
+
 .collection-sources {
   margin: 0;
   padding-left: 16px;

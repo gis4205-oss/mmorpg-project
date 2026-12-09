@@ -191,6 +191,17 @@ export const KEEPER_STORIES: readonly KeeperStory[] = [
   },
 ];
 
+/** 여섯 이야기를 다 마치면 이름 아래 칭호 (숙련도·가구 수집가 칭호가 없을 때) */
+export const STORY_TITLE = '마을 심부름꾼';
+
+/** 마친 장 수 (이야기마다) */
+export const storyChapters = (story: KeeperStory, bonds: ResidentBonds | undefined): number =>
+  Math.min(story.chapters.length, errandOf(bonds?.[story.resident], story.keeper).ch);
+
+/** 여섯 이야기를 다 마쳤는지 */
+export const allStoriesDone = (bonds: ResidentBonds | undefined): boolean =>
+  KEEPER_STORIES.every((s) => storyChapters(s, bonds) >= s.chapters.length);
+
 export const storyOfKeeper = (keeper: unknown): KeeperStory | undefined =>
   KEEPER_STORIES.find((s) => s.keeper === keeper);
 

@@ -1003,7 +1003,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (this.owner && claims.sub === this.owner)
         sim.eco.decor = withRoomDecor(this, sim.eco.decor);
       this.sims.set(client.sessionId, sim);
-      player.title = playerTitle(sim.eco.skills, sim.eco.collection?.furniture);
+      player.title = playerTitle(sim.eco.skills, sim.eco.collection?.furniture, sim.eco.residents);
       // 남의 섬: 이번 주 방문·여행 수첩 도장 / 주가 바뀌었으면 지난주 예쁜 섬 정산
       if (isOwnedMap(mapId)) void recordIslandVisit(this, sim);
       void settlePrettyWeek(this);

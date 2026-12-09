@@ -3,6 +3,13 @@
 import {
   COLLECTIBLES,
   COLLECTION_MILESTONES,
+  KEEPER_STORIES,
+  STORY_MIN_HEARTS,
+  STORY_TITLE,
+  errandState,
+  shopKeeperById,
+  storyChapters,
+  residentById,
   CRITTERS,
   MAP_NAMES,
   MAX_HEARTS,
@@ -11,6 +18,7 @@ import {
   type CritterBonds,
   type Outfit,
   type ResidentsMessage,
+  type ResidentBonds,
   type Season,
   RESIDENTS,
   birthdayLabel,
@@ -49,7 +57,7 @@ import { outfitPreview } from './wardrobe.ts';
 import './collection.css';
 import { registerPanel } from './panelStack.ts';
 
-type Tab = 'all' | CollectionTab | 'furniture' | 'critters' | 'residents' | 'stars';
+type Tab = 'all' | CollectionTab | 'furniture' | 'critters' | 'residents' | 'stories' | 'stars';
 
 export class CollectionPanel {
   private root: HTMLElement;
@@ -102,7 +110,7 @@ export class CollectionPanel {
 
   setResidents(m: ResidentsMessage) {
     this.residents = m;
-    if (this.open && this.tab === 'residents') this.render();
+    if (this.open && (this.tab === 'residents' || this.tab === 'stories')) this.render();
   }
 
   setBonds(bonds: CritterBonds) {
@@ -166,6 +174,7 @@ export class CollectionPanel {
           { id: 'furniture' as Tab, label: '가구' },
           { id: 'critters' as Tab, label: '동물 친구' },
           { id: 'residents' as Tab, label: '주민' },
+          { id: 'stories' as Tab, label: '이야기' },
           { id: 'stars' as Tab, label: '별자리' },
         ],
         this.tab,
@@ -177,6 +186,7 @@ export class CollectionPanel {
     );
     if (this.tab === 'critters') return this.renderCritters();
     if (this.tab === 'residents') return this.renderResidents();
+    if (this.tab === 'stories') return this.renderStories();
     if (this.tab === 'stars') return this.renderStars();
     if (this.tab === 'furniture') return this.renderFurniture();
 
@@ -375,6 +385,67 @@ export class CollectionPanel {
       grid.append(card);
     }
     r.append(grid);
+  }
+
+  /** 가게 주인 심부름 이야기 (keeperStories.ts): 이야기마다 마친 장 수·지금 할 일, 마친 장은 다시 읽기 */
+  private renderStories() {
+    const r = this.root;
+    const bonds = this.residents?.bonds as ResidentBonds | undefined;
+    const done = KEEPER_STORIES.filter((s) => storyChapters(s, bonds) >= s.chapters.length).length;
+    r.append(
+      el(
+        'div',
+        'collection-next',
+        `마을 상점 가게 주인의 심부름을 맡아 주민에게 소식을 전해요. 하루 한 장, 둘째 장은 그 주민 ♥${STORY_MIN_HEARTS[1]}, 셋째 장은 ♥${STORY_MIN_HEARTS[2]}부터. 마친 이야기 ${done}/${KEEPER_STORIES.length}${done >= KEEPER_STORIES.length ? ` — 칭호 "${STORY_TITLE}"` : ` · 다 마치면 칭호 "${STORY_TITLE}"`}`,
+      ),
+    );
+    for (const story of KEEPER_STORIES) {
+      const keeper = shopKeeperById(story.keeper);
+      const resident = residentById(story.resident);
+      const n = storyChapters(story, bonds);
+      const total = story.chapters.length;
+      const st = this.residents ? errandState(story, bonds, this.residents.day) : null;
+      const who = resident?.name.split(' ').pop() ?? '';
+      const row = el('div', 'critter-row');
+      const text = el('div', 'critter-text');
+      text.append(el('div', 'collection-name', n > 0 ? story.title : '???'));
+      text.append(
+        el(
+          'div',
+          'collection-meta',
+          `${keeper?.shop ?? ''} → ${resident?.name ?? ''} · ${n}/${total}장`,
+        ),
+      );
+      const now =
+        st?.kind === 'deliver'
+          ? `지금: ${story.chapters[st.ch]!.carry}`
+          : st?.kind === 'return'
+            ? `지금: ${keeper?.shop ?? ''}에 ${who}의 대답 전하기`
+            : st?.kind === 'locked'
+              ? `다음 장은 ${who} ♥${st.hearts}부터`
+              : st?.kind === 'tomorrow'
+                ? '다음 장은 내일 아침 6시부터'
+                : st?.kind === 'offer'
+                  ? `${keeper?.shop ?? ''}에서 맡을 수 있어요`
+                  : st?.kind === 'done'
+                    ? `다 마쳤어요 · 받은 선물: ${itemById(story.gift.itemId)?.name ?? ''} ×${story.gift.quantity}`
+                    : '';
+      if (now) text.append(el('div', 'collection-meta', now));
+      // 마친 장은 다시 읽기 (부탁 → 대답 → 인사)
+      for (let i = 0; i < n; i++) {
+        const c = story.chapters[i]!;
+        text.append(
+          el(
+            'div',
+            'story-line',
+            `${i + 1}장 · ${keeper?.name ?? ''}: “${c.ask}” ${who}: “${c.reply}” ${keeper?.name ?? ''}: “${c.thanks}”`,
+          ),
+        );
+      }
+      if (resident) row.append(residentIcon(resident.outfit));
+      row.append(text);
+      r.append(row);
+    }
   }
 
   private renderResidents() {

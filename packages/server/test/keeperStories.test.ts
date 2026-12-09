@@ -4,6 +4,9 @@ import { Client, type Room } from '@colyseus/sdk';
 import {
   MESSAGE,
   STORY_POINTS,
+  STORY_TITLE,
+  KEEPER_STORIES,
+  type ResidentBonds,
   TALK_POINTS,
   countItem,
   emptyBag,
@@ -183,18 +186,42 @@ describe('가게 주인 심부름 이야기', () => {
         farmLevel: 0,
         decor: [],
         bag: { ...emptyBag(), size: full.length },
+        // 다른 다섯 이야기는 다 마침 → 이것까지 마치면 칭호
         residents: {
+          ...Object.fromEntries(
+            KEEPER_STORIES.filter((o) => o.resident !== story.resident).map((o) => [
+              o.resident,
+              {
+                points: 0,
+                talkDay: -1,
+                gifted: 0,
+                errands: Object.fromEntries(
+                  KEEPER_STORIES.filter((x) => x.resident === o.resident).map((x) => [
+                    x.keeper,
+                    { ch: 3, day: 1 },
+                  ]),
+                ),
+              },
+            ]),
+          ),
           [story.resident]: {
             points: 250,
             talkDay: -1,
             gifted: 2,
             errands: { produce: { ch: 2, step: 'return', day: requestDay(Date.now()) - 1 } },
           },
-        },
+        } as ResidentBonds,
       },
       [],
     );
     const s = await join(u.token, 'shops');
+    const title = () =>
+      (
+        t.colyseus.getRoomById(s.room.roomId) as unknown as {
+          state: { players: Map<string, { title: string }> };
+        }
+      ).state.players.get(s.room.sessionId)?.title;
+    expect(title()).toBe('');
     errand(s, 'finish');
     await vi.waitFor(() => expect(s.notices.some((n) => n.includes('가방을 비우고'))).toBe(true));
     expect(mine(s)?.step).toBe('return');
@@ -208,6 +235,8 @@ describe('가게 주인 심부름 이야기', () => {
     await vi.waitFor(() => expect(countItem(s.slots, story.gift.itemId)).toBe(story.gift.quantity));
     await vi.waitFor(() => expect(mine(s)?.ch).toBe(3));
     expect(s.notices.some((n) => n.includes(`"${story.title}" 이야기를 마쳤어요`))).toBe(true);
+    // 여섯 이야기를 다 마쳤으니 칭호
+    await vi.waitFor(() => expect(title()).toBe(STORY_TITLE));
     errand(s, 'take');
     await new Promise((r) => setTimeout(r, 200));
     expect(mine(s)?.step).toBeUndefined();
