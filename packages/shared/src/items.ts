@@ -499,6 +499,14 @@ const FORAGE: [id: string, name: string, sellPrice: number, frame?: number][] = 
   ['shell_fossil', '조개 화석', 160, 79],
   // 섬 꽃 화단에서 꺾은 꽃다발 (flowerBreed.ts — 주민에게 주면 친밀도)
   ['bouquet', '꽃다발', 10, 178],
+  // 색 꽃다발 (화단 색 그대로 — flowerBreed.ts BOUQUET_IDS, 드문 색일수록 조금 비쌈)
+  ['bouquet_red', '빨간 꽃다발', 10, 179],
+  ['bouquet_yellow', '노란 꽃다발', 10, 180],
+  ['bouquet_white', '하얀 꽃다발', 10, 181],
+  ['bouquet_pink', '분홍 꽃다발', 14, 182],
+  ['bouquet_orange', '주황 꽃다발', 14, 183],
+  ['bouquet_purple', '보라 꽃다발', 20, 184],
+  ['bouquet_sky', '하늘색 꽃다발', 28, 185],
   // 섬의 열매나무에서 (decor.ts FRUIT_TREES)
   ['apple', '사과', 40, 133],
   ['peach', '복숭아', 50, 134],
@@ -601,7 +609,7 @@ export const ICON_SHEETS: Record<
   ui: { file: 'ui.png', cols: 9, rows: 1 },
   // 0줄 = 흙·덩굴, 그 아래로 작물마다 한 줄
   crops: { file: 'crops.png', cols: 4, rows: CROPS.length + 1 },
-  items: { file: 'items.png', cols: 8, rows: 23 },
+  items: { file: 'items.png', cols: 8, rows: 24 },
   // 수확한 작물 (crops.json 순서)
   produce: { file: 'produce.png', cols: 8, rows: Math.ceil(CROPS.length / 8) },
 };

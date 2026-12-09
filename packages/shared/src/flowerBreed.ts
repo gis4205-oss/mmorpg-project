@@ -3,6 +3,7 @@
 // 물뿌리개로 화단에 물을 주면(화단마다 하루 한 번) 바로 옆(위아래·좌우) 화단과 색이 짝이 맞을 때 가끔 새 색이 핌
 // → 그 화단이 새 색으로 바뀌고 도감(Collection.blooms)에 남음. 물건·골드 보상 없음.
 // 색이 있는 화단에서 Space로 꽃다발을 꺾음 (화단마다 하루 한 번, 섬 하루 BOUQUET_MAX개) → 주민에게 주면 친밀도 (주민마다 하루 한 번)
+// 꽃다발은 화단 색을 그대로 가짐 (빨간 꽃다발 …). 주민마다 좋아하는 꽃 색이 있어 그 색이면 친밀도를 더 받음
 import type { DecorKind } from './decor.ts';
 
 export const FLOWER_BED = 'flower_bed';
@@ -95,8 +96,26 @@ export function rollBloom(crosses: readonly FlowerCross[], roll: () => number): 
   return null;
 }
 
-/** 꽃다발 (채집물, 매입 10G) */
+/** 예전 꽃다발 (색 없음 — 색 꽃다발이 생기기 전에 꺾은 것, 채집물 10G) */
 export const BOUQUET = 'bouquet';
+/** 색 꽃다발 (번호 = 화단 색 - 1): 빨강·노랑·하양·분홍·주황·보라·하늘 */
+export const BOUQUET_IDS = [
+  'bouquet_red',
+  'bouquet_yellow',
+  'bouquet_white',
+  'bouquet_pink',
+  'bouquet_orange',
+  'bouquet_purple',
+  'bouquet_sky',
+] as const;
+/** 이 화단 색에서 꺾은 꽃다발 */
+export const bouquetFor = (paint: number): string => BOUQUET_IDS[paint - 1] ?? BOUQUET;
+/** 꽃다발인지 (예전 것 포함) */
+export const isBouquet = (id: string | null | undefined): boolean =>
+  id === BOUQUET || (BOUQUET_IDS as readonly string[]).includes(id ?? '');
+/** 꽃다발의 화단 색 (예전 꽃다발은 0) */
+export const bouquetColor = (id: string | null | undefined): number =>
+  (BOUQUET_IDS as readonly string[]).indexOf(id ?? '') + 1;
 /** 섬에서 하루에 꺾을 수 있는 꽃다발 수 (화단을 많이 놓아 골드를 쌓지 못하게) */
 export const BOUQUET_MAX = 3;
 /** 꽃다발을 받은 주민 친밀도 (주민마다 하루 한 번) */
@@ -114,3 +133,44 @@ export const BOUQUET_THANKS: Readonly<Record<string, string>> = {
   neoul: '등대에는 꽃이 귀해요. 불빛 옆에 두면 밤새 같이 있어 줄 거예요.',
 };
 export const BOUQUET_THANKS_DEFAULT = '고마워요. 오래 보고 싶은 꽃이에요.';
+
+/** 좋아하는 꽃 색이면 더 받는 친밀도 (BOUQUET_POINTS에 더함) */
+export const BOUQUET_FAV_BONUS = 10;
+
+export interface FavFlower {
+  /** 좋아하는 화단 색 (FLOWER_COLORS 번호) */
+  color: number;
+  /** 다른 색 꽃다발을 받았을 때 덧붙이는 귀띔 (아직 좋아하는 색을 모를 때) */
+  hint: string;
+  /** 좋아하는 색 꽃다발을 받았을 때 */
+  thanks: string;
+}
+
+/** 주민마다 좋아하는 꽃 색 */
+export const FAV_FLOWERS: Readonly<Record<string, FavFlower>> = {
+  solip: {
+    color: 3,
+    hint: '숲속에서는 하얀 꽃이 제일 먼저 눈에 들어오더라고요.',
+    thanks: '하얀 꽃! 제가 제일 좋아하는 색이에요. 어떻게 알았어요? 오두막 창가가 환해지겠어요.',
+  },
+  mulgyeol: {
+    color: 7,
+    hint: '바다 같은 색 꽃이 있다면 좋겠는데… 그런 꽃도 피울 수 있을까요?',
+    thanks: '바다랑 똑같은 색이에요! 이런 꽃이 정말 있었네요. 배 키에 꼭 묶어 둘게요.',
+  },
+  bori: {
+    color: 2,
+    hint: '갓 구운 빵 껍질 같은 노란 꽃을 보면 괜히 기분이 좋아져요.',
+    thanks: '노란 꽃! 갓 구운 빵 색이랑 꼭 닮았어요. 오늘 빵이 더 맛있게 구워지겠어요.',
+  },
+  morak: {
+    color: 5,
+    hint: '저녁 아궁이 불빛 같은 색을 좋아해요. 그런 꽃도 있으려나요.',
+    thanks: '주황 꽃이네요. 아궁이 불빛 같아서 보기만 해도 따뜻해요. 정말 고마워요.',
+  },
+  neoul: {
+    color: 6,
+    hint: '해 지고 등불 켜기 전, 하늘이 보랏빛일 때가 제일 좋아요.',
+    thanks: '보라 꽃… 해 질 녘 하늘 색이에요. 등대 창가에 두고 저녁마다 볼게요.',
+  },
+};

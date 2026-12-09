@@ -448,6 +448,8 @@ export interface ResidentBond {
   relayDone?: number;
   /** 마지막으로 꽃다발을 받은 게임 날짜 (flowerBreed.ts — 하루 한 번) */
   bouquetDay?: number;
+  /** 좋아하는 꽃 색 꽃다발을 준 적이 있음 (도감 주민 탭에 좋아하는 꽃이 보임) */
+  favKnown?: boolean;
   /** 답장한 가장 최근 주민 편지 번호 (residentLetters.ts canReply) */
   replied?: number;
   /** 다음 편지에서 답할 내 답장 (REPLY_CHOICES 번호) — 편지를 보내면 지움 */
@@ -592,6 +594,7 @@ export function cleanResidentBonds(raw: unknown): ResidentBonds {
       ...(Number.isInteger(o.relay) ? { relay: o.relay as number } : {}),
       ...(Number.isInteger(o.relayDone) ? { relayDone: o.relayDone as number } : {}),
       ...(Number.isInteger(o.bouquetDay) ? { bouquetDay: o.bouquetDay as number } : {}),
+      ...(o.favKnown === true ? { favKnown: true } : {}),
       ...(Number.isInteger(o.replied) && (o.replied as number) > 0
         ? { replied: o.replied as number }
         : {}),

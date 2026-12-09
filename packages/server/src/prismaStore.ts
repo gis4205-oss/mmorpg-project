@@ -468,6 +468,7 @@ export class PrismaStore implements Store {
                       ...(v.relayDone !== undefined ? { relayDone: v.relayDone } : {}),
                       // 꽃다발 받은 날: 빠지면 같은 날 또 줄 수 있음
                       ...(v.bouquetDay !== undefined ? { bouquetDay: v.bouquetDay } : {}),
+                      ...(v.favKnown ? { favKnown: true } : {}),
                       // 주민 편지 답장: 빠지면 같은 편지에 또 답장해 친밀도를 받을 수 있음
                       ...(v.replied !== undefined ? { replied: v.replied } : {}),
                       ...(v.replyPick !== undefined ? { replyPick: v.replyPick } : {}),

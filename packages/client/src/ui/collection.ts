@@ -28,6 +28,7 @@ import {
   RESIDENTS,
   birthdayLabel,
   isBirthday,
+  FAV_FLOWERS,
   likesLabel,
   RESIDENT_MAX_HEARTS,
   POINTS_PER_HEART,
@@ -589,6 +590,16 @@ export class CollectionPanel {
             : `생일: ${birthdayLabel(def)}`,
         ),
       );
+      // 좋아하는 꽃 색 (그 색 꽃다발을 준 뒤에 보임 — flowerBreed.ts FAV_FLOWERS)
+      const fav = FAV_FLOWERS[def.id];
+      if (fav)
+        text.append(
+          el(
+            'div',
+            'collection-meta',
+            `좋아하는 꽃: ${b?.favKnown ? FLOWER_COLORS[fav.color]?.name : '? (꽃다발을 주면 귀띔해 줘요)'}`,
+          ),
+        );
       const due = b ? giftDue(def, b) : null;
       if (due)
         text.append(

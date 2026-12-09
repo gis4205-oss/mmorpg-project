@@ -85,7 +85,7 @@ import {
   SNOWMAN_STYLES,
   type SnowGatheredMessage,
   type PhotoLikeMessage,
-  BOUQUET,
+  bouquetFor,
   BOUQUET_MAX,
   canPickBouquet,
   recordPaint,
@@ -429,14 +429,13 @@ export function pickBouquet(
   while (count < BOUQUET_MAX && sim.eco.gathered[`bouquet#${count + 1}`] === today) count++;
   if (count >= BOUQUET_MAX)
     return notice(room, client, '오늘은 꽃을 충분히 꺾었어요. 화단도 쉬어야죠.', 'info');
-  const added = addItem(sim.eco.inventory, BOUQUET, 1);
+  const added = addItem(sim.eco.inventory, bouquetFor(d.paint!), 1);
   if (!added.ok) return notice(room, client, '가방이 가득 찼어요.', 'error');
   sim.eco.inventory = added.inventory;
   sim.eco.gathered = { ...sim.eco.gathered, [key]: today, [`bouquet#${count + 1}`]: today };
   sendUpdate(room, sim, { slots: added.changed });
   void queueEconomySave(room, sim, []);
-  const color = FLOWER_COLORS[d.paint ?? 0]?.name ?? '꽃';
-  notice(room, client, `+1 꽃다발 (${color})`, 'harvest');
+  notice(room, client, `+1 ${itemById(bouquetFor(d.paint!))?.name ?? '꽃다발'}`, 'harvest');
 }
 
 const liking = new WeakSet<Sim>();

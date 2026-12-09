@@ -74,7 +74,10 @@ import {
   josa,
   marketEvening,
   letterDue,
-  BOUQUET,
+  isBouquet,
+  bouquetColor,
+  FAV_FLOWERS,
+  BOUQUET_FAV_BONUS,
   BOUQUET_POINTS,
   BOUQUET_THANKS,
   BOUQUET_THANKS_DEFAULT,
@@ -351,21 +354,33 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn,
     return;
   }
   // 꽃다발: 주민마다 하루 한 번 친밀도 +BOUQUET_POINTS (flowerBreed.ts)
-  if (held?.itemId === BOUQUET) {
+  if (isBouquet(held?.itemId)) {
     if (bonds[def.id]?.bouquetDay === gameDay) {
       notice(room, sim.client, `오늘은 ${def.name}에게 꽃다발을 줬어요. 내일 또 줘요.`, 'info');
     } else {
+      // 좋아하는 꽃 색이면 더 (FAV_FLOWERS), 아직 모르면 다른 색일 때 귀띔
+      const fav = FAV_FLOWERS[def.id];
+      const loved = !!fav && bouquetColor(held!.itemId) === fav.color;
+      const points = BOUQUET_POINTS + (loved ? BOUQUET_FAV_BONUS : 0);
+      const known = bonds[def.id]?.favKnown;
       sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
-      addResidentPoints(room, sim, def.id, BOUQUET_POINTS);
-      bonds[def.id] = { ...bonds[def.id]!, bouquetDay: gameDay };
+      addResidentPoints(room, sim, def.id, points);
+      bonds[def.id] = {
+        ...bonds[def.id]!,
+        bouquetDay: gameDay,
+        ...(loved ? { favKnown: true } : {}),
+      };
+      const thanks = BOUQUET_THANKS[def.id] ?? BOUQUET_THANKS_DEFAULT;
       sim.client.send(MESSAGE.residentTalk, {
         id,
-        text: `${def.name}: ${BOUQUET_THANKS[def.id] ?? BOUQUET_THANKS_DEFAULT}`,
+        text: `${def.name}: ${loved ? fav!.thanks : fav && !known ? `${thanks} ${fav.hint}` : thanks}`,
       } satisfies ResidentTalkMessage);
       notice(
         room,
         sim.client,
-        `${def.name}에게 꽃다발을 줬어요! 친밀도 +${BOUQUET_POINTS}`,
+        loved
+          ? `${def.name}${josa(def.name, '이')} 좋아하는 꽃이에요! 친밀도 +${points}`
+          : `${def.name}에게 꽃다발을 줬어요! 친밀도 +${points}`,
         'harvest',
       );
       void queueEconomySave(room, sim, []);

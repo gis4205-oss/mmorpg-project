@@ -611,6 +611,8 @@ export interface ResidentsMessage {
       bday?: number;
       /** 주민끼리 심부름 맡은 날·전한 날 (residentRelay.ts) */
       relay?: number;
+      /** 좋아하는 꽃 색을 알아냄 (flowerBreed.ts FAV_FLOWERS) */
+      favKnown?: boolean;
       relayDone?: number;
       /** 가게 주인 심부름 진행 (keeperStories.ts) */
       errands?: Partial<Record<string, { ch: number; step?: 'deliver' | 'return'; day: number }>>;

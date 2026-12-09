@@ -1,5 +1,5 @@
 // 아이템을 어디에 쓰는지 (가방에서 누르면 보이는 설명 카드, client/ui/itemInfo.ts). 규칙·데이터에서 계산
-import { BOUQUET, BOUQUET_POINTS } from './flowerBreed.ts';
+import { BOUQUET_FAV_BONUS, BOUQUET_POINTS, isBouquet } from './flowerBreed.ts';
 import { RECIPES, UPGRADES, type Ingredient } from './crafting.ts';
 import { buyerOf, shopKeeperById } from './shops.ts';
 import { cropById } from './data/crops.ts';
@@ -57,9 +57,9 @@ export function itemUses(itemId: string): string[] {
   if (item.gatherTool === 'pickaxe') out.push('곡괭이: 바위·광맥을 깨서 돌·광석을 얻어요');
   if (item.rod) out.push('낚싯대: 물가를 바라보고 던져 물고기를 낚아요');
   if (item.brush) out.push('칠 붓: 내 집 가구를 바라보고 쓰면 색이 바뀌어요');
-  if (item.id === BOUQUET)
+  if (isBouquet(item.id))
     out.push(
-      `꽃다발: 들고 주민에게 말을 걸면 선물 (주민마다 하루 한 번, 친밀도 +${BOUQUET_POINTS})`,
+      `꽃다발: 들고 주민에게 말을 걸면 선물 (주민마다 하루 한 번, 친밀도 +${BOUQUET_POINTS}, 좋아하는 꽃 색이면 +${BOUQUET_FAV_BONUS} 더)`,
     );
   if (item.area && item.area > 1) out.push(`한 번에 ${item.area}칸`);
   if (item.capacity) out.push(`물 ${item.capacity}번 담음`);

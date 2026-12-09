@@ -21,7 +21,7 @@ import { mapInfo } from './world/collision.ts';
 import { SEASON_NAMES, type Season } from './gameClock.ts';
 import { smeltRecipeById } from './smelting.ts';
 import { FRUIT_TREES } from './decor.ts';
-import { BOUQUET, BOUQUET_MAX } from './flowerBreed.ts';
+import { BOUQUET, BOUQUET_MAX, FLOWER_COLORS, bouquetColor, isBouquet } from './flowerBreed.ts';
 import { WEEKLY_DECOR, WEEKLY_DECOR_PRICE } from './weeklyDecor.ts';
 import { CONSTELLATIONS, STAR_REWARD } from './stars.ts';
 import { TEA_STAMP_REWARD } from './teaStall.ts';
@@ -89,9 +89,10 @@ export function itemSources(itemId: string): string[] {
       );
   }
   // 섬 꽃 화단 (flowerBreed.ts)
-  if (itemId === BOUQUET)
+  if (itemId === BOUQUET) out.push('색 꽃다발이 생기기 전에 꺾은 꽃다발');
+  else if (isBouquet(itemId))
     out.push(
-      `내 섬의 색 있는 꽃 화단에서 맨손으로 꺾기 (화단마다 하루 한 번, 하루 ${BOUQUET_MAX}개)`,
+      `내 섬의 ${FLOWER_COLORS[bouquetColor(itemId)]?.name ?? '꽃'} 화단에서 맨손으로 꺾기 (화단마다 하루 한 번, 하루 ${BOUQUET_MAX}개)`,
     );
   const merchant = MERCHANT_DECOR.find((d) => d.itemId === itemId);
   if (merchant) out.push(`떠돌이 상인 한정 꾸미기 ${merchant.price}G (주마다 2종)`);
