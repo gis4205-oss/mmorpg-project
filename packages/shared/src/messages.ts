@@ -114,6 +114,7 @@ export const MESSAGE = {
   decorTurn: 'decorTurn',
   /** C→S: 내 집 사진 액자에 사진 걸기 (PhotoFrameMessage) */
   photoFrame: 'photoFrame',
+  /** 양방향: 손님이 사진이 걸린 액자에 ♥ (PhotoLikeMessage — C→S 액자 칸, S→C 방 모두에게 칸·누른 사람) */
   photoLike: 'photoLike',
   /** C→S: 내 집 가구를 바라보는 쪽으로 한 칸 밀기 (DecorPushMessage) */
   decorPush: 'decorPush',
@@ -237,6 +238,7 @@ export const MESSAGE = {
   mailClaim: 'mailClaim',
   /** C→S: 편지 지우기 (MailDeleteMessage, 받을 것이 남았으면 거부) */
   mailDelete: 'mailDelete',
+  /** C→S: 주민 편지에 고르는 말로 답장 (ResidentReplyMessage, 편지마다 한 번) */
   residentReply: 'residentReply',
   /** S→C: 받은 편지 목록 (MailMessage) */
   mail: 'mail',
