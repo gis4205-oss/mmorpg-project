@@ -6,7 +6,7 @@ import { MAP_IDS, TILE_SIZE } from './constants.ts';
 import { addItem, itemById, type Inventory } from './items.ts';
 import { arrivalTile, mapInfo, tileBlocked, type CollisionGrid } from './world/collision.ts';
 import { tileKey } from './farm.ts';
-import { cleanChat, filterBadWords } from './social.ts';
+import { cleanChat, filterBadWords, takeChars } from './social.ts';
 import { FISH, fishById, sizeLabel } from './fishing.ts';
 
 export const DECOR_KINDS = [
@@ -389,7 +389,11 @@ export const CHEST_LABEL_MAX = 8;
 /** 상자 이름표 정리: 한 줄, 금칙어 가림, 길이 제한 (빈 글 = 이름표 떼기) */
 export function cleanChestLabel(text: unknown): string {
   if (typeof text !== 'string') return '';
-  return filterBadWords(cleanChat(text.slice(0, CHEST_LABEL_MAX * 2))).slice(0, CHEST_LABEL_MAX);
+  // 글자 단위로 자름 (이모지 반쪽이 남으면 jsonb 저장이 실패함 — social.ts takeChars)
+  return takeChars(
+    filterBadWords(cleanChat(takeChars(text, CHEST_LABEL_MAX * 2))),
+    CHEST_LABEL_MAX,
+  );
 }
 // ── 물고기 탁본·어항 (GAME_DATA.md 21장): label 칸에 물고기를 적음 ──
 // 탁본 "crucian:23.4" = 주인 도감의 크기 기록을 그 순간 그대로 (E로 다음 물고기), 어항 "crucian" = 물고기를 들고 Space로 넣음

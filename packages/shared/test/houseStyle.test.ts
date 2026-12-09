@@ -151,6 +151,12 @@ describe('바깥 꾸밈 (섬의 집 지붕·벽 색·우체통·문패)', () => 
     expect(cleanPlateText('  솔바람\n집 ')).toBe('솔바람 집');
     expect(cleanPlateText('가나다라마바사아').length).toBe(PLATE_TEXT_MAX);
     expect(cleanPlateText(42)).toBe('');
+    // 이모지는 글자 하나로 세고 반쪽으로 자르지 않음 (jsonb 저장 실패 막기), 짝 잃은 서로게이트는 버림
+    expect(cleanPlateText('별빛집🌙🌙🌙🌙')).toBe('별빛집🌙🌙🌙');
+    expect(cleanPlateText('집\ud83d')).toBe('집');
+    // 전각 영문·풀어 쓴 한글도 보통 글자로 (금칙어가 같은 글자로 걸리게)
+    expect(cleanPlateText('ＨＯＭＥ')).toBe('HOME');
+    expect(cleanPlateText('\u1100\u1161')).toBe('가');
     expect(cleanPlateText('   ')).toBe('');
     expect(cleanHouseStyle({ owned: [], plateText: '별빛집' }).plateText).toBe('별빛집');
     expect(cleanHouseStyle({ owned: [], plateText: '' }).plateText).toBeUndefined();

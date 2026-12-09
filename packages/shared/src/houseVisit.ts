@@ -1,6 +1,6 @@
 // 집 구경: 친구 집에 놀러 가서 방명록에 ♥와 한마디를 남김 (docs/GAME_DATA.md 23장).
 // 판정은 서버, 이 파일은 양쪽이 같이 쓰는 규칙
-import { cleanChat, filterBadWords } from './social.ts';
+import { cleanChat, filterBadWords, takeChars } from './social.ts';
 import { SendLimiter } from './feedback.ts';
 
 /** 방명록 한마디 길이 */
@@ -22,7 +22,8 @@ export class GuestNoteLimiter extends SendLimiter {
 /** 한마디 정리: 한 줄, 금칙어 가림, 길이 제한. 빈 글 = 한마디 지우기 */
 export function cleanGuestNote(text: unknown): string {
   if (typeof text !== 'string') return '';
-  return filterBadWords(cleanChat(text.slice(0, GUEST_NOTE_MAX * 2))).slice(0, GUEST_NOTE_MAX);
+  // 글자 단위로 자름 (이모지 반쪽이 남으면 DB 저장이 실패함 — social.ts takeChars)
+  return takeChars(filterBadWords(cleanChat(takeChars(text, GUEST_NOTE_MAX * 2))), GUEST_NOTE_MAX);
 }
 
 /** 방명록에 남길 수 없으면 이유 */

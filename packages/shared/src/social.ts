@@ -22,6 +22,20 @@ export const isNear = (a: { x: number; y: number }, b: { x: number; y: number })
 const isHidden = (c: number) =>
   c < 32 || c === 127 || (c >= 0x200b && c <= 0x200f) || (c >= 0x2028 && c <= 0x202e);
 
+/**
+ * 글자(코드 포인트) 단위로 n자까지 — UTF-16으로 자르면 이모지 반쪽(짝 잃은 서로게이트)이 남아
+ * PostgreSQL jsonb 저장이 통째로 실패함. 짝 잃은 서로게이트는 버림
+ */
+export function takeChars(text: string, n: number): string {
+  return [...text]
+    .filter((ch) => {
+      const c = ch.charCodeAt(0);
+      return ch.length === 2 || c < 0xd800 || c > 0xdfff;
+    })
+    .slice(0, n)
+    .join('');
+}
+
 /** 앞뒤 공백·제어 문자를 없애고 공백을 하나로, 길이 제한. 빈 문자열이면 보내지 않음 */
 export function cleanChat(text: string): string {
   const visible = [...text].map((ch) => (isHidden(ch.codePointAt(0)!) ? ' ' : ch)).join('');

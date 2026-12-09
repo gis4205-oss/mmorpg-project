@@ -80,7 +80,11 @@ export class CollectionPanel {
   /** 창 목록(panelStack) 등록 풀기 — destroy에서 */
   private offPanel: () => void = () => {};
 
-  constructor(private today: () => number = () => -1) {
+  constructor(
+    private today: () => number = () => -1,
+    /** 열 때마다 (주민 친밀도를 새로 받음 — 오전 6시가 지나 오늘의 부탁·다음 장이 바뀌었을 수 있음) */
+    private onOpen: () => void = () => {},
+  ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel collection-panel';
     this.offPanel = registerPanel(this.root, () => this.close());
@@ -125,7 +129,10 @@ export class CollectionPanel {
 
   toggle(open = this.root.hidden) {
     this.root.hidden = !open;
-    if (open) this.render();
+    if (open) {
+      this.onOpen();
+      this.render();
+    }
   }
 
   close() {

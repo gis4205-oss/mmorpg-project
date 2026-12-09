@@ -365,6 +365,8 @@ export class TradePanel {
     // 글을 쓰는 동안 게임 키(이동·E)가 먹지 않게
     input.addEventListener('keydown', (e) => {
       e.stopPropagation();
+      // 한글 조합을 끝내는 Enter는 건너뜀 (덜 쓴 글이 새겨지지 않게 — chat.ts와 같음)
+      if (e.isComposing || e.keyCode === 229) return;
       if (e.key === 'Enter') this.actions.plateText(input.value);
     });
     box.append(
