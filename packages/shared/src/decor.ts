@@ -505,6 +505,8 @@ export interface DecorRecord {
   label?: string;
   /** 어린 나무를 심은 게임 날짜 (자라는 나무, TREE_GROW_DAYS) */
   planted?: number;
+  /** 가구 칠 (furniturePaint.ts FURNITURE_PAINTS, 없으면 본래 색) */
+  paint?: number;
 }
 
 // ── 자라는 나무 (GAME_DATA.md 10장): 어린 나무·열매나무 묘목을 놓고 TREE_GROW_DAYS일이 지나면 다 자람,

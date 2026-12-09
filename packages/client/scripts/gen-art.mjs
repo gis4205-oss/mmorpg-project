@@ -1118,9 +1118,9 @@ const props = new Pixels(48, 32);
   p.outline(0, 0, 48, 32, '#1b2430');
 }
 
-// ── 아이콘: items.png (16×16, 8열 × 22줄) ──
+// ── 아이콘: items.png (16×16, 8열 × 23줄) ──
 // 순서 = packages/shared/src/items.ts의 FORAGE 순서, 13 도끼, 14 곡괭이
-const items = new Pixels(S * 8, S * 22);
+const items = new Pixels(S * 8, S * 23);
 const itemIconAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -2835,6 +2835,32 @@ const teaTableArt = (p) => {
 };
 decorAt(43, teaTableArt);
 itemIconAt(167, teaTableArt);
+
+// 176 칠 붓 (목공방, 가구 칠하기 — shared furniturePaint.ts): 비스듬한 나무 자루 + 놋쇠 띠 + 하늘빛 칠이 묻은 털
+itemIconAt(176, (p) => {
+  // 자루 (오른쪽 아래 → 가운데)
+  for (let i = 0; i < 6; i++) {
+    p.set(13 - i, 14 - i, WOOD_D);
+    p.set(12 - i, 14 - i, WOOD);
+    p.set(13 - i, 13 - i, '#b8834e');
+  }
+  // 놋쇠 띠
+  p.rect(6, 6, 3, 3, '#c9a44a');
+  p.set(6, 6, '#e8cf7a');
+  p.set(8, 8, '#8f7230');
+  // 털 (왼쪽 위로 넓게)
+  p.rect(3, 3, 4, 4, '#e8dcc4');
+  p.rect(2, 2, 3, 3, '#e8dcc4');
+  p.set(5, 3, '#cfc0a2');
+  p.set(3, 5, '#cfc0a2');
+  // 털끝에 묻은 칠
+  p.rect(1, 1, 3, 2, '#7fb6e0');
+  p.rect(1, 3, 2, 1, '#7fb6e0');
+  p.set(1, 1, '#a9d2f0');
+  p.set(2, 4, '#5a93c4');
+  // 떨어지는 칠 한 방울
+  p.set(1, 6, '#7fb6e0');
+});
 
 // 새해 떡국 (items.png 150, shared newYear.ts): 남색 사기 그릇에 뽀얀 국물, 흰 떡·노란 지단·파·김
 itemIconAt(150, (p) => {

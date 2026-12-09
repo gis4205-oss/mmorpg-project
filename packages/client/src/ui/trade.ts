@@ -690,6 +690,13 @@ export class TradePanel {
         for (const item of stock)
           r.append(this.buyRow(item, item.buyPrice ?? 0, `${item.buyPrice ?? 0}G`, false));
       }
+      // 목공방 칠 붓 (furniturePaint.ts — 가구 탭 위에)
+      const brushes = stock.filter((i) => i.brush);
+      if (show('furniture') && brushes.length) {
+        r.append(section('칠 붓 (들고 내 집 가구를 바라보고 쓰면 색이 바뀌어요)'));
+        for (const item of brushes)
+          r.append(this.buyRow(item, item.buyPrice ?? 0, `${item.buyPrice ?? 0}G`, false));
+      }
       if (show('furniture')) {
         r.append(section('가구 (내 집 안에 놓기 · 농장 집 문으로 들어가요)'));
         const stock = furnitureStock(this.season);

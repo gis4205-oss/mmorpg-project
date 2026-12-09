@@ -67,6 +67,8 @@ export const Decor = schema(
     planted: t.int32(),
     /** 열매나무를 마지막으로 흔든 게임 날짜 (-1 = 없음): 바람 부는 날 떨어진 열매 그림 */
     shaken: t.int32(),
+    /** 가구 칠 (shared furniturePaint.ts, 0 = 본래 색) */
+    paint: t.uint8(),
   },
   'Decor',
 );

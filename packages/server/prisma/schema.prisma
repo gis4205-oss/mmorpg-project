@@ -309,6 +309,8 @@ model FarmDecor {
   label       String    @default("")
   /// 어린 나무를 심은 게임 날짜 (-1 = 모름, 자라는 나무)
   planted     Int       @default(-1)
+  /// 가구 칠 (shared furniturePaint.ts, 0 = 본래 색)
+  paint       Int       @default(0)
 
   /// 러그 위에 가구를 놓으면 같은 칸에 둘 (종류가 다름)
   @@id([characterId, map, x, y, kind])

@@ -182,6 +182,7 @@ import {
   handleDecorTurn,
   pickUpDecor,
   putFishInTank,
+  paintDecor,
   gatherSnow,
   shakeTree,
   placeDecor,
@@ -1411,6 +1412,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const decorHere = decorAt(this, msg.x, msg.y);
       if (decorHere && item?.tool === 'sickle')
         return pickUpDecor(this, client, sim, decorHere, guest);
+      // 칠 붓: 내 집 가구 색 바꾸기 (주인만)
+      if (decorHere && item?.brush) return paintDecor(this, client, sim, decorHere, guest);
       // 어린 나무: 다 자랐으면 흔들어 열매 (낫이 아닌 무엇을 들고 있어도)
       if (decorHere && isFruitTree(decorHere.kind))
         return shakeTree(this, client, sim, decorHere, guest);

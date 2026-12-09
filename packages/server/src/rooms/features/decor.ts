@@ -9,6 +9,9 @@ import {
   isPushDir,
   pushedDecor,
   canTurn,
+  canPaint,
+  nextPaint,
+  FURNITURE_PAINTS,
   nextRot,
   CHEST_SIZE,
   DECOR_BLOCKS,
@@ -92,6 +95,7 @@ export function syncDecor(room: RoomCore) {
       if (cur.rot !== (d.rot ?? 0)) cur.rot = d.rot ?? 0;
       if (cur.label !== (d.label ?? '')) cur.label = d.label ?? '';
       if (cur.planted !== (d.planted ?? -1)) cur.planted = d.planted ?? -1;
+      if (cur.paint !== (d.paint ?? 0)) cur.paint = d.paint ?? 0;
       continue;
     }
     const v = new Decor();
@@ -101,6 +105,7 @@ export function syncDecor(room: RoomCore) {
     v.rot = d.rot ?? 0;
     v.label = d.label ?? '';
     v.planted = d.planted ?? -1;
+    v.paint = d.paint ?? 0;
     v.shaken = -1;
     room.state.decor.set(key, v);
   }
@@ -295,6 +300,25 @@ export function putFishInTank(
       : '';
   const tank = itemById(d.kind)?.name ?? '어항';
   notice(room, client, `${tank}에 ${name}${josa(name, '을')} 넣었어요${freed}`, 'info');
+}
+
+/** 칠 붓을 들고 내 집 가구를 바라보고 Space: 다음 색 (shared furniturePaint.ts, 값 없음) */
+export function paintDecor(
+  room: RoomCore,
+  client: Client,
+  sim: Sim,
+  d: DecorRecord,
+  guest: boolean,
+) {
+  if (guest) return notice(room, client, '친구 집 가구는 칠할 수 없어요.', 'error');
+  if (!canPaint(d.kind))
+    return notice(room, client, '칠 붓으로는 집 안 가구만 칠할 수 있어요.', 'error');
+  const paint = nextPaint(d.paint);
+  if (paint) d.paint = paint;
+  else delete d.paint;
+  decorChanged(room, sim);
+  const name = itemById(d.kind)?.name ?? d.kind;
+  notice(room, client, `${name}: ${FURNITURE_PAINTS[paint]}`, 'info');
 }
 
 /** 내 집 가구 돌리기: 앞모습 → 옆으로 → (좌우가 다르면) 반대쪽 옆 → 앞모습 */

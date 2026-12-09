@@ -35,7 +35,9 @@ import {
   isTank,
   tankFishes,
   tankFishScale,
+  cleanPaint,
 } from '@mmo/shared';
+import { paintedFurniture } from '../art/paintSheet.ts';
 import { WORLD_FONT, WORLD_STROKE, worldTextSize, textResolution } from './worldText.ts';
 
 /** 어항 속 물고기 하나 */
@@ -58,6 +60,8 @@ export interface DecorState {
   planted?: number;
   /** 열매나무를 마지막으로 흔든 게임 날짜 (-1 = 없음) */
   shaken?: number;
+  /** 가구 칠 (shared furniturePaint.ts, 0 = 본래 색) */
+  paint?: number;
 }
 
 /** furniture.png: 앞모습 FURNITURE 순서, 그 뒤에 옆모습 TURN_FRAMES 순서 (gen-art.mjs와 같음) */
@@ -282,6 +286,7 @@ export class DecorView {
       ...(rot ? { rot } : {}),
       ...(label ? { label } : {}),
       ...(isFruitTree(d.kind) && (d.planted ?? -1) >= 0 ? { planted: d.planted } : {}),
+      ...(cleanPaint(d.kind, d.paint) ? { paint: cleanPaint(d.kind, d.paint) } : {}),
     };
     const key = decorKey(rec);
     // 다 자란 나무 = 열매나무 (nodes.png FRUIT_TREES.grownFrame, 두 칸 높이)
@@ -304,7 +309,12 @@ export class DecorView {
           .setOrigin(0.5, 1)
       : furniture
         ? this.scene.add
-            .image((d.x + fw / 2) * TILE_SIZE, bottom, 'furniture', furniture.frame)
+            .image(
+              (d.x + fw / 2) * TILE_SIZE,
+              bottom,
+              paintedFurniture(this.scene, rec.paint ?? 0),
+              furniture.frame,
+            )
             .setOrigin(0.5, 1)
             .setFlipX(furniture.flip)
         : this.scene.add.image(
@@ -354,6 +364,7 @@ export class DecorView {
     const turned = (prev?.rot ?? 0) !== cleanRot(d.kind, d.rot);
     const relabeled = (prev?.label ?? '') !== cleanDecorLabel(d.kind, d.label ?? '');
     const replanted = isFruitTree(d.kind) && (prev?.planted ?? -1) !== (d.planted ?? -1);
+    const repainted = (prev?.paint ?? 0) !== cleanPaint(d.kind, d.paint);
     // 흔든 날만 바뀜: 그림은 그대로, 떨어진 열매만 다시
     const key = decorKey({ x: d.x, y: d.y, kind: d.kind });
     const cur = this.items.get(key);
@@ -361,10 +372,10 @@ export class DecorView {
       cur.shaken = d.shaken ?? -1;
       this.refreshFallen(key);
     }
-    if (!turned && !relabeled && !replanted) return;
+    if (!turned && !relabeled && !replanted && !repainted) return;
     this.set(d, false);
     const it = this.items.get(decorKey({ x: d.x, y: d.y, kind: d.kind }));
-    if (it && this.live && turned) {
+    if (it && this.live && (turned || repainted)) {
       pop(this.scene, it.img);
       audio.play('pop');
     }

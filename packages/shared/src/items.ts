@@ -38,6 +38,8 @@ export interface ItemDef {
   capacity?: number;
   /** 구리·철 도끼·곡괭이: 덜 쳐도 되는 횟수 (큰 나무·바위는 한 번에 1 + power) */
   power?: number;
+  /** 칠 붓: 내 집 가구를 바라보고 Space로 다음 색 (furniturePaint.ts) */
+  brush?: boolean;
   /** 낚싯대 게이지 보너스 (0.1 = +10%) */
   gauge?: number;
   /** 물고기 등급 */
@@ -119,6 +121,19 @@ const GATHER_TOOL_ITEMS: ItemDef[] = [
     buyPrice: 400,
     stack: 1,
     icon: { sheet: 'items', frame: 15 },
+  },
+];
+
+/** 칠 붓 (목공방, 가구 칠하기 — furniturePaint.ts). items.png 176 */
+const PAINT_TOOLS: ItemDef[] = [
+  {
+    id: 'paint_brush',
+    name: '칠 붓',
+    kind: 'tool',
+    brush: true,
+    buyPrice: 300,
+    stack: 1,
+    icon: { sheet: 'items', frame: 176 },
   },
 ];
 
@@ -525,6 +540,7 @@ const CROP_ITEMS: ItemDef[] = CROPS.map((c, i) => ({
 export const ITEMS: readonly ItemDef[] = [
   ...TOOL_ITEMS,
   ...GATHER_TOOL_ITEMS,
+  ...PAINT_TOOLS,
   ...SEED_ITEMS,
   ...CROP_ITEMS,
   ...FORAGE_ITEMS,
@@ -566,6 +582,7 @@ export const shopStock = (season: Season, farmingXp = 0): ItemDef[] => [
   ...GATHER_TOOL_ITEMS,
   itemById('fertilizer')!,
   ...TOOL_ITEMS,
+  ...PAINT_TOOLS,
 ];
 
 /** 이번 계절 씨앗 중 아직 잠긴 고급 씨앗 (상점에 "농사 Lv2" 안내) */
@@ -580,7 +597,7 @@ export const ICON_SHEETS: Record<
   ui: { file: 'ui.png', cols: 9, rows: 1 },
   // 0줄 = 흙·덩굴, 그 아래로 작물마다 한 줄
   crops: { file: 'crops.png', cols: 4, rows: CROPS.length + 1 },
-  items: { file: 'items.png', cols: 8, rows: 22 },
+  items: { file: 'items.png', cols: 8, rows: 23 },
   // 수확한 작물 (crops.json 순서)
   produce: { file: 'produce.png', cols: 8, rows: Math.ceil(CROPS.length / 8) },
 };
