@@ -147,4 +147,5 @@ export const FURNITURE_LIGHTS: readonly [DecorKind, number, number][] = [
   ['shell_lamp', 18, 0.9],
   ['pumpkin_lamp', 7, 0.9],
   ['fireplace', 9, 1.6],
+  ['paper_lantern', 14, 0.9],
 ];

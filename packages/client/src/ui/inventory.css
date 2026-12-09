@@ -636,6 +636,16 @@ body.reduce-motion .inv-gold-delta {
   }
 }
 
+/* 가게 주인 인사 (shops.ts keeperGreeting) */
+.trade-greet {
+  font-size: 14px;
+  padding: 4px 8px;
+  margin: 2px 0 4px;
+  border: 2px dashed #b8986a;
+  background: var(--paper-hi);
+  color: var(--ink-soft);
+}
+
 /* 오늘의 귀한 것 (market.ts): 안내 한 줄·초록 "+40%" */
 .trade-market {
   font-size: 14px;

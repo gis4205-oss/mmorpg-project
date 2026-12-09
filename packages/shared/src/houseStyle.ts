@@ -11,8 +11,10 @@ export interface HouseStyleDef {
   id: string;
   part: HousePart;
   name: string;
-  /** 0이면 처음부터 있음 */
+  /** 0이면 처음부터 있음 (reward가 있으면 살 수 없고 가구 도감 보상으로만) */
   price: number;
+  /** 가구 도감을 이만큼 모으면 받는 한정 벽지·바닥 (furnitureSets.ts FURNITURE_BOOK_STYLES) */
+  reward?: number;
   /** tiles.png 타일 번호 (client/scripts/lib/tiles.mjs와 같아야 함). 벽지는 [벽, 창문], 바깥 꾸밈은 없음 */
   tiles: readonly number[];
   /**
@@ -28,11 +30,22 @@ export const HOUSE_STYLES: readonly HouseStyleDef[] = [
   { id: 'wall_sky', part: 'wall', name: '하늘 물방울 벽지', price: 4_000, tiles: [43, 44] },
   { id: 'wall_rose', part: 'wall', name: '장미 꽃무늬 벽지', price: 5_000, tiles: [45, 46] },
   { id: 'wall_panel', part: 'wall', name: '나무 판벽', price: 7_000, tiles: [47, 48] },
+  // 가구 도감 한정 (타일은 비슷한 벽지 것 — 집 안 화면은 client art/houseArt.ts 그림으로 덮음)
+  {
+    id: 'wall_acorn',
+    part: 'wall',
+    name: '도토리 무늬 벽지',
+    price: 0,
+    reward: 12,
+    tiles: [47, 48],
+  },
+  { id: 'wall_starry', part: 'wall', name: '별밤 벽지', price: 0, reward: 36, tiles: [43, 44] },
   { id: 'floor_wood', part: 'floor', name: '밝은 마룻바닥', price: 0, tiles: [33] },
   { id: 'floor_check', part: 'floor', name: '체크무늬 타일', price: 3_000, tiles: [49] },
   { id: 'floor_dark', part: 'floor', name: '짙은 마룻바닥', price: 4_000, tiles: [50] },
   { id: 'floor_stone', part: 'floor', name: '돌바닥', price: 5_000, tiles: [51] },
   { id: 'floor_carpet', part: 'floor', name: '보랏빛 카펫', price: 8_000, tiles: [52] },
+  { id: 'floor_petal', part: 'floor', name: '꽃잎 쪽마루', price: 0, reward: 24, tiles: [50] },
   // 바깥 꾸밈: 지붕 (처음 것 색 = client scripts/lib/palette.mjs TREE.roof)
   {
     id: 'roof_red',
@@ -173,10 +186,13 @@ export const houseStyleById = (id: string): HouseStyleDef | undefined =>
 
 export const emptyHouseStyle = (): HouseStyle => ({ owned: [], ...DEFAULT_HOUSE_STYLE });
 
-/** 가지고 있는지 (값이 0인 처음 것은 늘 있음) */
+/** 처음부터 있는 것 (값 0, 도감 보상이 아님) */
+export const isStarterStyle = (def: HouseStyleDef): boolean => def.price === 0 && !def.reward;
+
+/** 가지고 있는지 (처음 것은 늘 있음) */
 export const ownsStyle = (h: HouseStyle, id: string): boolean => {
   const def = houseStyleById(id);
-  return !!def && (def.price === 0 || h.owned.includes(id));
+  return !!def && (isStarterStyle(def) || h.owned.includes(id));
 };
 
 /** DB에서 읽은 값 정리: 모르는 id는 빼고, 쓰는 것이 없거나 안 가진 것이면 처음 것 */
@@ -187,7 +203,10 @@ export function cleanHouseStyle(raw: unknown): HouseStyle {
   const owned = Array.isArray(r.owned)
     ? [...new Set(r.owned.filter((v): v is string => typeof v === 'string'))].filter(
         // 처음 것(값 0)은 빼고, 모르는 id는 그대로 둠 (새 버전에서 산 꾸밈을 서버를 되돌려도 지우지 않게)
-        (id) => (houseStyleById(id)?.price ?? 1) > 0,
+        (id) => {
+          const def = houseStyleById(id);
+          return !def || !isStarterStyle(def);
+        },
       )
     : [];
   const h: HouseStyle = { owned, ...DEFAULT_HOUSE_STYLE };
@@ -217,9 +236,9 @@ export function cleanHouseStyle(raw: unknown): HouseStyle {
 
 /** 맵에 그려진 처음 벽지·창문·바닥 타일 (집 안 화면에서 이것만 바꿔 그림) */
 export const HOUSE_BASE_TILES: ReadonlySet<number> = new Set(
-  HOUSE_STYLES.filter((s) => s.price === 0 && (s.part === 'wall' || s.part === 'floor')).flatMap(
-    (s) => s.tiles,
-  ),
+  HOUSE_STYLES.filter(
+    (s) => isStarterStyle(s) && (s.part === 'wall' || s.part === 'floor'),
+  ).flatMap((s) => s.tiles),
 );
 
 /** 집 안 화면에서 바꿔 그릴 타일: 원래 타일 번호 → 새 타일 번호 */
@@ -244,6 +263,8 @@ export function applyHouseStyle(h: HouseStyle, id: string, gold: number): HouseS
   if (!def) return { ok: false, error: '없는 벽지·바닥이에요.' };
   if (styleIn(h, def.part) === id) return { ok: false, error: '이미 쓰고 있어요.' };
   const have = ownsStyle(h, id);
+  if (!have && def.reward)
+    return { ok: false, error: `가구 도감을 ${def.reward}종 모으면 받아요.` };
   if (!have && gold < def.price)
     return { ok: false, error: `골드가 모자라요. (${def.price.toLocaleString('ko-KR')}G 필요)` };
   return {

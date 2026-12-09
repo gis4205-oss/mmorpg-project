@@ -86,6 +86,15 @@ export const DECOR_KINDS = [
   'study_desk',
   'flower_stand',
   'knit_armchair',
+  // 세트 가구 둘째 묶음 (솔바람 다실·달빛 음악실·도토리 아이방)
+  'paper_lantern',
+  'floor_cushion',
+  'ink_scroll',
+  'piano',
+  'gramophone',
+  'rocking_horse',
+  'toy_chest',
+  'star_mobile',
 ] as const;
 export type DecorKind = (typeof DECOR_KINDS)[number];
 export const isDecorKind = (v: unknown): v is DecorKind => DECOR_KINDS.includes(v as DecorKind);
@@ -152,6 +161,14 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   study_desk: true,
   flower_stand: true,
   knit_armchair: true,
+  paper_lantern: true,
+  floor_cushion: true,
+  ink_scroll: false,
+  piano: true,
+  gramophone: true,
+  rocking_horse: true,
+  toy_chest: true,
+  star_mobile: false,
 };
 
 /** 꾸미기를 놓는 맵 */
@@ -194,6 +211,14 @@ export const FURNITURE: readonly DecorKind[] = [
   'study_desk',
   'flower_stand',
   'knit_armchair',
+  'paper_lantern',
+  'floor_cushion',
+  'ink_scroll',
+  'piano',
+  'gramophone',
+  'rocking_horse',
+  'toy_chest',
+  'star_mobile',
 ];
 /** 벽에 거는 것: 집 안 벽(벽지 칸)에만, 벽을 바라보고 걸음 */
 export const WALL_DECOR: readonly DecorKind[] = [
@@ -203,6 +228,8 @@ export const WALL_DECOR: readonly DecorKind[] = [
   'fish_print',
   'wave_painting',
   'star_chart',
+  'ink_scroll',
+  'star_mobile',
 ];
 export const isWallDecor = (kind: DecorKind) => WALL_DECOR.includes(kind);
 /** 밖에만 놓는 꾸미기 (나머지 화분·상자·등불·벤치는 어디든) */
@@ -255,6 +282,7 @@ export const DECOR_FOOT: Partial<Record<DecorKind, readonly [number, number]>> =
   fireplace: [2, 1],
   cupboard: [2, 1],
   study_desk: [2, 1],
+  piano: [2, 1],
 };
 export const decorFoot = (kind: DecorKind, rot = 0): readonly [number, number] => {
   const [w, h] = DECOR_FOOT[kind] ?? [1, 1];

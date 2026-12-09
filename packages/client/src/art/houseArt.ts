@@ -119,6 +119,45 @@ const WALLS: Record<string, WallLook> = {
     curtain: '#7cb86a',
     wainscot: '#9a734f',
   },
+  // 도토리 무늬 (가구 도감 12종 보상): 엇갈린 칸마다 도토리(갈색 모자 + 둥근 알) 하나와 잎
+  wall_acorn: {
+    base: '#ecdcb8',
+    pattern: (x, y) => {
+      const row = Math.floor((y - 3) / 9);
+      const ox = row % 2 ? 7 : 0;
+      const mx = (x + ox) % 14;
+      const my = (y - 3) % 9;
+      if (my === 2 && mx >= 4 && mx <= 7) return '#7a5236';
+      if (my === 1 && (mx === 5 || mx === 6)) return '#5a3a24';
+      if (my >= 3 && my <= 5 && mx >= 4 && mx <= 7) {
+        if (my === 5 && (mx === 4 || mx === 7)) return null;
+        return mx === 4 ? '#d4a06a' : '#b8844f';
+      }
+      if ((mx === 9 && my === 3) || (mx === 10 && my === 2)) return '#9ab878';
+      return null;
+    },
+    curtain: '#c87a4a',
+    wainscot: '#a8805a',
+  },
+  // 별밤 (가구 도감 36종 보상): 짙은 남색에 흩어진 작은 별, 칸마다 십자 별 하나
+  wall_starry: {
+    base: '#2f3a66',
+    pattern: (x, y) => {
+      // 18px 칸마다 십자 별 하나 (칸마다 자리가 다름)
+      const cx = Math.floor(x / 18);
+      const cy = Math.floor((y - 3) / 9);
+      const sx = cx * 18 + 3 + Math.floor(hash01(cx, cy, 29) * 12);
+      const sy = 3 + cy * 9 + 2 + Math.floor(hash01(cx, cy, 31) * 5);
+      if (x === sx && y === sy) return '#fff3c0';
+      if (Math.abs(x - sx) + Math.abs(y - sy) === 1) return '#f0d070';
+      const r = hash01(x, y, 23);
+      if (r < 0.012) return '#d8e4ff';
+      if (r < 0.02) return '#5a6aa0';
+      return null;
+    },
+    curtain: '#f0d070',
+    wainscot: '#3a3050',
+  },
 };
 
 /** 이 벽지의 커튼 색 (테스트·다른 그림에서 씀) */
@@ -249,6 +288,11 @@ function planks(c: { light: string; base: string; dark: string; line: string }, 
   };
 }
 
+const PETAL_PLANKS = planks(
+  { light: '#e6c4a8', base: '#d8b294', dark: '#c99f82', line: '#a87c62' },
+  41,
+);
+
 const FLOORS: Record<string, FloorLook> = {
   floor_wood: {
     at: planks({ light: '#cba076', base: '#b9895e', dark: '#a87a52', line: '#86603f' }, 3),
@@ -286,6 +330,15 @@ const FLOORS: Record<string, FloorLook> = {
       if (yy === 4 || bx === w - 1) return shade(base, 0.93);
       if (hash01(x, y, 17) < 0.05) return shade(base, 0.9);
       return base;
+    },
+  },
+  // 꽃잎 쪽마루 (가구 도감 24종 보상): 연한 분홍빛 나무 마루에 드문드문 꽃잎
+  floor_petal: {
+    at: (x, y) => {
+      const r = hash01(x, y, 43);
+      if (r < 0.006) return '#f4a6c0';
+      if (r < 0.009) return '#ffd0dc';
+      return PETAL_PLANKS(x, y);
     },
   },
   // 보랏빛 카펫: 이어지는 마름모 + 가운데 점, 털 결 얼룩

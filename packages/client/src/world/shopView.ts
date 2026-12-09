@@ -4,6 +4,7 @@
 import type Phaser from 'phaser';
 import {
   SHOP_KEEPERS,
+  type Season,
   TILE_SIZE,
   encodeOutfit,
   tileCenter,
@@ -23,6 +24,54 @@ import { ensureOutfit, idle, playIdle } from '../art/outfitSprites.ts';
 import { HousePaint } from './housePaint.ts';
 import { addShadow } from './footFx.ts';
 import { nearLabel } from './labelFade.ts';
+import { WORLD_FONT, textResolution, worldTextSize } from './worldText.ts';
+
+/** 주인 말풍선이 떠 있는 시간 (ms) */
+const SAY_MS = 4000;
+/** 장면마다 주인 머리 위 자리와 떠 있는 말풍선 */
+const heads = new WeakMap<
+  Phaser.Scene,
+  Map<ShopKeeperId, { x: number; y: number; bubble?: Phaser.GameObjects.Text }>
+>();
+
+/** 장면마다 선반 그림과 지금 계절 (setShopSeason이 바꿈) */
+const shelves = new WeakMap<
+  Phaser.Scene,
+  { season: Season; list: { id: ShopKeeperId; img: Phaser.GameObjects.Image }[] }
+>();
+
+/** 계절이 바뀌었으면 선반 계절 장식을 다시 그림 (같은 계절이면 아무것도 안 함) */
+export function setShopSeason(scene: Phaser.Scene, season: Season) {
+  const s = shelves.get(scene);
+  if (!s || s.season === season) return;
+  s.season = season;
+  for (const { id, img } of s.list)
+    img.setTexture(texture(scene, `shop-shelf:${id}:${season}`, () => drawShopShelf(id, season)));
+}
+
+/** 가게 주인이 머리 위로 한마디 (가게 창을 열 때 — shops.ts keeperGreeting) */
+export function keeperSay(scene: Phaser.Scene, id: ShopKeeperId, text: string) {
+  const h = heads.get(scene)?.get(id);
+  if (!h) return;
+  h.bubble?.destroy();
+  const t = scene.add
+    .text(h.x, h.y, text.length > 40 ? text.slice(0, 39) + '…' : text, {
+      fontFamily: WORLD_FONT,
+      fontSize: worldTextSize('small'),
+      color: '#2b2233',
+      backgroundColor: '#fffaf0',
+      padding: { x: 3, y: 2 },
+      wordWrap: { width: 120, useAdvancedWrap: true },
+      resolution: textResolution(scene.cameras.main.zoom),
+    })
+    .setOrigin(0.5, 1)
+    .setDepth(200000);
+  h.bubble = t;
+  scene.time.delayedCall(SAY_MS, () => {
+    if (h.bubble === t) h.bubble = undefined;
+    t.destroy();
+  });
+}
 
 /** 가게 안 벽지·바닥 (집 꾸미기 그림을 그대로 씀) */
 const SHOP_WALL = 'wall_panel';
@@ -58,23 +107,30 @@ export function addShopView(
   map: TiledMap,
   info: MapInfo,
   nameLabel: (text: string, color: string) => Phaser.GameObjects.Text,
+  /** 선반 계절 장식 */
+  season: Season = 'spring',
 ): ShopKeeperSpot[] {
   new HousePaint(scene).paint(SHOP_WALL, SHOP_FLOOR, map, 'shops');
   const out: ShopKeeperSpot[] = [];
+  const sayAt = new Map<ShopKeeperId, { x: number; y: number }>();
+  heads.set(scene, sayAt);
+  const shelfList: { id: ShopKeeperId; img: Phaser.GameObjects.Image }[] = [];
+  shelves.set(scene, { season, list: shelfList });
   for (const k of SHOP_KEEPERS) {
     const p = info.points[k.point];
     if (!p) continue;
     const c = tileCenter(p);
     const left = (p.tileX - 1) * TILE_SIZE;
     // 벽 선반: 벽 두 줄(1~2줄) 아래쪽에 붙임
-    scene.add
+    const shelf = scene.add
       .image(
         left,
         3 * TILE_SIZE - SHELF_H,
-        texture(scene, `shop-shelf:${k.id}`, () => drawShopShelf(k.id)),
+        texture(scene, `shop-shelf:${k.id}:${season}`, () => drawShopShelf(k.id, season)),
       )
       .setOrigin(0, 0)
       .setDepth(0.1);
+    shelfList.push({ id: k.id, img: shelf });
     // 주인: 계산대 뒤 (발밑 = 칸 아래 끝)
     const feet = c.y + TILE_SIZE / 2;
     const skin = ensureOutfit(scene, encodeOutfit(k.outfit));
@@ -99,6 +155,8 @@ export function addShopView(
     nearLabel(scene, nameLabel(k.name, '#ffe38a'), 31 - TILE_SIZE / 2)
       .setPosition(c.x, feet - 31)
       .setDepth(100000);
+    // 말풍선: 이름 위
+    sayAt.set(k.id, { x: c.x, y: feet - 31 - 12 });
     out.push({
       id: k.id,
       tileX: p.tileX,

@@ -59,6 +59,8 @@ import {
   buyerOf,
   sellerOf,
   shopKeeperById,
+  keeperGreeting,
+  type Weather,
   type ShopKeeper,
   type ShopKeeperId,
   type ShopSection,
@@ -66,6 +68,7 @@ import {
 import { itemIcon, type InventoryUI } from './inventory.ts';
 import { attachItemTip } from './itemInfo.ts';
 import { outfitIcon } from '../art/outfitIcons.ts';
+import { drawFloor, drawWallBand } from '../art/houseArt.ts';
 import { tabBar, type Tab } from './tabs.ts';
 import { registerPanel } from './panelStack.ts';
 import { keyHint } from './touch.ts';
@@ -126,6 +129,12 @@ export class TradePanel {
   mode: TradeMode | null = null;
   /** 마을 상점에서 연 가게 (mode가 'shop'일 때) */
   keeper: ShopKeeper | null = null;
+  /** 가게 주인 인사 한마디 (shops.ts keeperGreeting — 창 위 한 줄, 머리 위 말풍선) */
+  greeting = '';
+  /** 가게를 연 수 (열 때마다 다른 인사) */
+  private opens = 0;
+  private greetN = 0;
+  private greetWeather: Weather | undefined;
   readonly root: HTMLElement;
   private season: Season = 'spring';
   /** 떠돌이 상인 목록용 (이번 주 한정 꾸미기) */
@@ -159,11 +168,14 @@ export class TradePanel {
     document.body.append(this.root);
   }
 
-  open(mode: TradeMode, time: GameTime, keeper?: ShopKeeperId) {
+  open(mode: TradeMode, time: GameTime, keeper?: ShopKeeperId, weather?: Weather) {
     const season = time.season;
     const k = mode === 'shop' ? (shopKeeperById(keeper) ?? shopKeeperById('produce')!) : null;
     if (mode !== this.mode || k !== this.keeper) this.tab = 'all';
+    this.greetWeather = weather;
+    this.greetN = this.opens++;
     this.keeper = k;
+    this.greeting = this.makeGreeting(time);
     this.time = time;
     this.mode = mode;
     this.season = season;
@@ -217,14 +229,22 @@ export class TradePanel {
       for (const s of HOUSE_STYLES.filter((x) => x.part === part)) {
         const using = h[part] === s.id;
         const have = ownsStyle(h, s.id);
-        const el = row(s.id, s.name, s.price ? `${s.price.toLocaleString()}G` : '처음부터', [
+        // 가구 도감 한정 (furnitureSets.ts FURNITURE_BOOK_STYLES): 살 수 없고 모은 수로만 받음
+        const price = s.reward
+          ? `가구 도감 ${s.reward}종 보상`
+          : s.price
+            ? `${s.price.toLocaleString()}G`
+            : '처음부터';
+        const el = row(s.id, s.name, price, [
           using
             ? button('쓰는 중', () => {}, true)
             : have
               ? button('바꾸기', () => this.actions.houseStyle(s.id))
-              : button('사기', () => this.actions.houseStyle(s.id), this.inv.gold < s.price),
+              : s.reward
+                ? button('아직', () => {}, true)
+                : button('사기', () => this.actions.houseStyle(s.id), this.inv.gold < s.price),
         ]);
-        el.querySelector('.item-icon')?.replaceWith(styleIcon(s));
+        el.querySelector('.item-icon')?.replaceWith(s.reward ? paintedStyleIcon(s) : styleIcon(s));
         r.append(el);
       }
     }
@@ -467,7 +487,28 @@ export class TradePanel {
   private market: MarketMessage | null = null;
   setMarket(m: MarketMessage) {
     this.market = m;
+    // 웃돈을 다 받았거나 06시에 바뀌었으면 "더 쳐 줄게요" 인사도 다시
+    if (this.mode === 'shop' && this.time) this.greeting = this.makeGreeting(this.time);
     this.refresh();
+  }
+
+  /** 가게 주인 인사 (shops.ts keeperGreeting): 오늘의 귀한 것 중 이 가게가 사 주는 것은 웃돈이 남았을 때만 */
+  private makeGreeting(time: GameTime): string {
+    const k = this.keeper;
+    if (!k) return '';
+    const bonusNames =
+      this.market && this.market.bonusLeft > 0
+        ? this.market.picks
+            .filter((p) => buyerOf(p.itemId) === k.id)
+            .map((p) => itemById(p.itemId)?.name ?? p.itemId)
+        : [];
+    return keeperGreeting(k.id, {
+      season: time.season,
+      hour: time.hour,
+      weather: this.greetWeather,
+      bonusNames,
+      n: this.greetN,
+    });
   }
 
   /** 인벤토리가 바뀌면 다시 그림 */
@@ -498,6 +539,12 @@ export class TradePanel {
     const x = button(keyHint('닫기', 'E'), () => this.close());
     head.append(title, gold, x);
     r.append(head);
+    if (this.mode === 'shop' && this.keeper && this.greeting) {
+      const g = document.createElement('div');
+      g.className = 'trade-greet';
+      g.textContent = `${this.keeper.name}: “${this.greeting}”`;
+      r.append(g);
+    }
 
     const pickTab = (id: string) => {
       this.tab = id;
@@ -565,7 +612,7 @@ export class TradePanel {
         }
         r.append(
           empty(
-            '작업대에서 협탁·화분 선반·무쇠 난로·어항·그루터기 의자·버섯 등·빵 화덕·별 지도·꽃 받침대를 만들 수 있어요. 오늘의 가구로 산 가구는 가구 도감에 남아서 나중에 다시 살 수 있어요.',
+            '작업대에서 협탁·화분 선반·무쇠 난로·어항·그루터기 의자·버섯 등·빵 화덕·별 지도·꽃 받침대·종이 등·축음기·흔들 목마·별 모빌을 만들 수 있어요. 오늘의 가구로 산 가구는 가구 도감에 남아서 나중에 다시 살 수 있어요.',
           ),
         );
         r.append(section('섬 꾸미기 (내 농장 밖에 놓기 · 섬 별점이 올라요)'));
@@ -684,6 +731,32 @@ function styleIcon(s: HouseStyleDef): HTMLElement {
   el.style.backgroundImage = 'url(assets/tiles.png)';
   el.style.backgroundSize = `${8 * size}px ${7 * size}px`;
   el.style.backgroundPosition = `-${(frame % 8) * size}px -${Math.floor(frame / 8) * size}px`;
+  return el;
+}
+
+/** 가구 도감 한정 벽지·바닥 아이콘: 타일을 빌려 쓰므로 집 안 그림(houseArt)을 작게 그려 보임 */
+const paintedIcons = new Map<string, string>();
+function paintedStyleIcon(s: HouseStyleDef): HTMLElement {
+  const el = document.createElement('div');
+  el.className = 'item-icon';
+  let url = paintedIcons.get(s.id);
+  if (!url) {
+    const buf =
+      s.part === 'wall' ? drawWallBand(s.id, 2, [0, 1], []) : drawFloor(s.id, 2, 2, () => true);
+    const c = document.createElement('canvas');
+    c.width = buf.w;
+    c.height = buf.h;
+    c.getContext('2d')?.putImageData(
+      new ImageData(new Uint8ClampedArray(buf.data), buf.w, buf.h),
+      0,
+      0,
+    );
+    url = c.toDataURL();
+    paintedIcons.set(s.id, url);
+  }
+  el.style.backgroundImage = `url(${url})`;
+  el.style.backgroundSize = '100% 100%';
+  el.style.imageRendering = 'pixelated';
   return el;
 }
 

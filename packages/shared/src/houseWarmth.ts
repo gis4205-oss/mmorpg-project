@@ -76,6 +76,14 @@ export const WARMTH_PART_OF: Partial<Record<DecorKind, WarmthPart>> = {
   study_desk: 'life',
   flower_stand: 'green',
   knit_armchair: 'rest',
+  paper_lantern: 'light',
+  floor_cushion: 'rest',
+  ink_scroll: 'wall',
+  piano: 'life',
+  gramophone: 'life',
+  rocking_horse: 'life',
+  toy_chest: 'life',
+  star_mobile: 'wall',
 };
 
 /** 쓰임마다 가구 하나의 점수 */

@@ -74,7 +74,7 @@ import {
 import { Player, Spawn } from '../schema.ts';
 import { isLive, type Sim } from '../roomTypes.ts';
 import { grantTickets } from './bag.ts';
-import { queueEconomySave } from './collection.ts';
+import { queueEconomySave, refreshTitle } from './collection.ts';
 import { offerWalkTogether } from './walkTogether.ts';
 import { notice } from './guestbook.ts';
 import { marketHintFor } from './market.ts';
@@ -678,12 +678,7 @@ export function gainXp(room: RoomCore, sim: Sim, skill: Skill, amount: number, m
   if (r.levelUp) {
     notice(room, sim.client, `${SKILL_NAMES[skill]} 숙련도 Lv${r.levelUp}!`, 'town');
     grantTickets(room, sim);
-    const title = titleOf(sim.eco.skills);
-    const p = room.state.players.get(sim.client.sessionId);
-    if (p && p.title !== title) {
-      p.title = title;
-      if (title) notice(room, sim.client, `새 칭호: "${title}"! 이름 아래에 보여요.`, 'town');
-    }
+    refreshTitle(room, sim);
   }
 }
 

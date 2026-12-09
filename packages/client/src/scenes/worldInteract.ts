@@ -30,6 +30,7 @@ import { teaStallOpen } from '../world/teaStall.ts';
 import type { WorldScene } from './WorldScene.ts';
 import { talkPick } from './worldUse.ts';
 import { lightLevel } from '../world/ambience.ts';
+import { keeperSay } from '../world/shopView.ts';
 
 /** 지금 서 있는 곳에서 닿는 상호작용 지점: 바라보는 칸의 지점이 먼저, 그다음 가까운 순
  * (목록 앞 지점이 먼저 열려 출하함을 보고 E를 눌렀는데 화덕이 열리던 것) */
@@ -229,7 +230,12 @@ export function interact(scene: WorldScene) {
   } else if (spot.mode === 'dock') {
     scene.room.send(MESSAGE.golden, { action: 'leave' } satisfies GoldenMessage);
   } else {
-    scene.trade.open(spot.mode, scene.gameTime(), spot.keeper);
+    const weather =
+      (scene.room?.state as { weather?: Weather } | undefined)?.weather ??
+      (scene.registry.get('world') as { weather?: Weather } | undefined)?.weather;
+    scene.trade.open(spot.mode, scene.gameTime(), spot.keeper, weather);
+    // 가게 주인이 머리 위로도 한마디 (shopView.ts)
+    if (spot.keeper && scene.trade.greeting) keeperSay(scene, spot.keeper, scene.trade.greeting);
   }
 }
 

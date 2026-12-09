@@ -27,7 +27,7 @@ import {
 } from '@mmo/shared';
 import type { EconomySave, GoldLogEntry } from '../../store.ts';
 import { type Sim, isLive, isQty, isReq } from '../roomTypes.ts';
-import { holdFor } from './collection.ts';
+import { holdFor, noteFurniture, sendCollection } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { sendUpdate } from './safety.ts';
 import type { RoomCore } from '../MapRoom.ts';
@@ -302,13 +302,21 @@ async function claimNow(room: RoomCore, client: Client, sim: Sim, id: number) {
       slots: changedSlots(room, before, sim.eco.inventory),
       gold: true,
       collect: false,
+      furniture: false,
     });
     const claimed = sim.saveChain.then(() =>
       room.ctx.store.claimMail(id, sim.characterId, receiver),
     );
     sim.saveChain = claimed.then(
       (ok) => {
-        if (ok) return;
+        if (ok) {
+          // 받은 가구는 저장이 확정된 뒤에 가구 도감에 (실패해 되돌린 가구로 도감 보상을 받지 않게)
+          if (mail.itemId && room.sims.get(client.sessionId) === sim) {
+            const added = noteFurniture(room, sim, [mail.itemId]);
+            if (added.length) sendCollection(room, sim, added);
+          }
+          return;
+        }
         undo();
         notice(room, client, '이미 받은 편지예요.', 'error');
       },

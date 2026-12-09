@@ -6,6 +6,9 @@ import {
   GIVE_MIN_XP,
   COLLECTIBLES,
   COLLECTION_MILESTONES,
+  FURNITURE_CATALOG,
+  FURNITURE_SETS,
+  FURNITURE_TITLE,
   MESSAGE,
   addItem,
   emptyBag,
@@ -14,6 +17,7 @@ import {
   mapInfo,
   tileCenter,
   type CollectionMessage,
+  type HouseStyleMessage,
   type InventoryMessage,
   type InventoryUpdateMessage,
   type NoticeMessage,
@@ -214,5 +218,97 @@ describe('도감', () => {
       expect(eco.collection?.found['rainbow_feather']).toBeUndefined();
       expect(eco.gold).toBe(0);
     });
+  });
+
+  it('가구 도감 보상: 12종이 되면 hello 뒤에 한정 벽지를 산 목록에 넣고 알림, DB에 저장 / 세트를 다 모으면 칭호', async () => {
+    // 11종은 이미 기록, 가방에 12번째 가구
+    const have = FURNITURE_CATALOG.slice(0, 11);
+    const next = FURNITURE_CATALOG.find((id) => !have.includes(id) && id !== 'big_tank')!;
+    const u = await t.makeUser('book5', { map: 'forest', ...tileCenter(bush) });
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory: addItem(addItem(emptyInventory(), 'hoe', 1).inventory, next, 1).inventory,
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: [],
+        bag: emptyBag(),
+        collection: {
+          found: {},
+          rewarded: 0,
+          filled: true,
+          furniture: Object.fromEntries(have.map((id) => [id, 1])),
+        },
+      },
+      [],
+      true,
+    );
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const room: Room = await sdk.joinOrCreate('forest', {});
+    const notices: NoticeMessage[] = [];
+    let style: HouseStyleMessage | null = null;
+    room.onMessage('*', () => {});
+    room.onMessage(MESSAGE.notice, (m: NoticeMessage) => notices.push(m));
+    room.onMessage(MESSAGE.houseStyle, (m: HouseStyleMessage) => (style = m));
+    await new Promise((r) => setTimeout(r, 150));
+    // hello 전에는 알리지 않음 (화면이 받을 준비가 안 됨)
+    expect(notices.some((n) => n.text.includes('도토리 무늬 벽지'))).toBe(false);
+    room.send(MESSAGE.hello);
+    await vi.waitFor(() => expect(style?.owned).toContain('wall_acorn'));
+    expect(notices.filter((n) => n.text.includes('도토리 무늬 벽지')).length).toBe(1);
+    // 다시 hello를 보내도 두 번 주지 않음
+    room.send(MESSAGE.hello);
+    await new Promise((r) => setTimeout(r, 150));
+    expect(notices.filter((n) => n.text.includes('도토리 무늬 벽지')).length).toBe(1);
+    await room.leave();
+    await vi.waitFor(async () => {
+      const eco = await t.store.loadEconomy(u.character.id);
+      expect(eco.house?.owned).toEqual(['wall_acorn']);
+      expect(Object.keys(eco.collection?.furniture ?? {})).toHaveLength(12);
+      expect(eco.gold).toBe(0);
+    });
+
+    // 세트 가구를 모두 기록한 사람은 이름 아래 칭호 (숙련도 Lv10 칭호가 없을 때)
+    const v = await t.makeUser('book6', { map: 'forest', ...tileCenter(bush) });
+    await t.store.saveEconomy(
+      v.character.id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory: addItem(emptyInventory(), 'hoe', 1).inventory,
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: [],
+        bag: emptyBag(),
+        collection: {
+          found: {},
+          rewarded: 0,
+          filled: true,
+          furniture: Object.fromEntries(
+            FURNITURE_SETS.flatMap((s) => s.pieces).map((id) => [id, 1]),
+          ),
+        },
+      },
+      [],
+      true,
+    );
+    const sdk2 = new Client(`http://localhost:${PORT}`);
+    sdk2.auth.token = v.token;
+    const room2: Room = await sdk2.joinOrCreate('forest', {});
+    room2.onMessage('*', () => {});
+    await vi.waitFor(() => {
+      const me = (room2.state as { players: Map<string, { title: string }> }).players.get(
+        room2.sessionId,
+      );
+      expect(me?.title).toBe(FURNITURE_TITLE);
+    });
+    await room2.leave();
   });
 });

@@ -1131,6 +1131,98 @@
       }
     },
     {
+      "id": "paper_lantern",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "wood",
+            "quantity": 4
+          },
+          {
+            "itemId": "wildflower",
+            "quantity": 3
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "paper_lantern",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "gramophone",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "copper_bar",
+            "quantity": 2
+          },
+          {
+            "itemId": "wood",
+            "quantity": 6
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "gramophone",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "rocking_horse",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "wood",
+            "quantity": 12
+          },
+          {
+            "itemId": "pinecone",
+            "quantity": 2
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "rocking_horse",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "star_mobile",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "star_flower",
+            "quantity": 1
+          },
+          {
+            "itemId": "twig",
+            "quantity": 4
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "star_mobile",
+        "quantity": 1
+      }
+    },
+    {
       "id": "snowman",
       "station": "craft",
       "skill": "foraging",

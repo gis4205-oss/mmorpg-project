@@ -14,6 +14,10 @@ const NAMES: Record<string, string[]> = {
   floor_dark: ['FLOOR_DARK'],
   floor_stone: ['FLOOR_STONE'],
   floor_carpet: ['FLOOR_CARPET'],
+  // 가구 도감 한정: 타일은 비슷한 것을 빌려 씀 (집 안 화면은 houseArt 그림으로 덮음)
+  wall_acorn: ['WALL_PANEL', 'WINDOW_PANEL'],
+  wall_starry: ['WALL_SKY', 'WINDOW_SKY'],
+  floor_petal: ['FLOOR_DARK'],
 };
 
 describe('집 고치기 타일', () => {

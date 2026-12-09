@@ -3,6 +3,9 @@
 // 어떤 물건을 누가 파는지(sellerOf)·누가 사 주는지(buyerOf)는 여기 한 곳에서 정함 — 화면도 같은 함수로 목록을 나눔
 import { itemById, type ItemDef } from './items.ts';
 import type { Outfit } from './outfit.ts';
+import type { Season } from './gameClock.ts';
+import type { Weather } from './weather.ts';
+import { josa } from './josa.ts';
 
 export type ShopKeeperId = 'produce' | 'fish' | 'smith' | 'carpenter' | 'tailor' | 'grocer';
 
@@ -230,4 +233,123 @@ export function sellerOf(item: ItemDef | string | undefined): ShopKeeperId | nul
   if (def.rod) return 'fish';
   if (def.gatherTool) return 'smith';
   return 'produce';
+}
+
+// ── 가게 주인 인사 (가게 창 위 한 줄·머리 위 말풍선) ──
+
+interface KeeperLines {
+  hello: readonly string[];
+  seasons: Readonly<Record<Season, string>>;
+  rain: string;
+  snow: string;
+  /** 06~09시 */
+  morning: string;
+  /** 18시부터 */
+  evening: string;
+}
+
+const KEEPER_LINES: Readonly<Record<ShopKeeperId, KeeperLines>> = {
+  produce: {
+    hello: ['어서 와요. 오늘은 뭘 심어 볼까요?', '흙 냄새 좋은 날이에요. 천천히 골라요.'],
+    seasons: {
+      spring: '봄이에요! 새싹 보러 밭에 자주 들러요.',
+      summer: '여름 해가 길어요. 물 주는 거 잊지 마요.',
+      autumn: '가을 밭은 거둘 게 많아서 바쁘죠?',
+      winter: '겨울에 자라는 씨앗도 있어요. 둘러봐요.',
+    },
+    rain: '비 오는 날엔 밭 흙이 촉촉해 보여요.',
+    snow: '눈 덮인 밭도 봄을 기다리는 중이래요.',
+    morning: '일찍 왔네요! 아침 이슬 맞은 씨앗이에요.',
+    evening: '저녁이에요. 오늘 밭일 수고했어요.',
+  },
+  fish: {
+    hello: ['물때 잘 맞춰 왔네요.', '오늘 바다 기분이 좋아 보여요.'],
+    seasons: {
+      spring: '봄 바다는 아직 차가워도 손맛은 좋죠.',
+      summer: '여름엔 그늘에서 낚싯대 드리우기 딱이에요.',
+      autumn: '가을 물고기는 살이 올라 묵직해요.',
+      winter: '겨울 낚시는 손이 시려요. 따뜻하게 입어요.',
+    },
+    rain: '비 오는 날에만 올라오는 물고기도 있대요.',
+    snow: '눈 오는 바다는 조용해서 좋아요.',
+    morning: '새벽 바다 다녀왔어요? 바닷바람 냄새가 나요.',
+    evening: '노을 질 때 낚시가 제일 예뻐요.',
+  },
+  smith: {
+    hello: ['쇠는 뜨거울 때 두드려야죠! 뭐 필요해요?', '도구가 손에 잘 맞아야 일이 즐거워요.'],
+    seasons: {
+      spring: '봄엔 괭이 손보러 오는 사람이 많아요.',
+      summer: '여름 화덕 앞은 정말 덥다니까요.',
+      autumn: '가을엔 도끼 날 세우러들 와요.',
+      winter: '겨울엔 화덕 옆이 마을에서 제일 따뜻해요.',
+    },
+    rain: '비 오면 쇠가 녹슬기 쉬워요. 도구 잘 말려요.',
+    snow: '눈 오는 날엔 망치 소리가 더 멀리 가요.',
+    morning: '아침부터 불 지펴 놨어요.',
+    evening: '오늘 두드린 쇠만 서른 개예요. 휴.',
+  },
+  carpenter: {
+    hello: ['결 좋은 나무가 들어왔어요. 구경해요.', '집이 예뻐지면 저도 기뻐요.'],
+    seasons: {
+      spring: '봄엔 창가에 둘 가구가 잘 나가요.',
+      summer: '여름엔 시원한 나무 의자가 최고죠.',
+      autumn: '가을엔 집 안을 아늑하게 꾸밀 때예요.',
+      winter: '겨울밤엔 따뜻한 가구 하나가 큰 힘이 돼요.',
+    },
+    rain: '비 오는 날엔 나무 냄새가 더 짙어요.',
+    snow: '눈 쌓인 지붕을 보니 집 고칠 사람이 많겠어요.',
+    morning: '대패질 소리에 잠 깼어요? 미안해요.',
+    evening: '하루 끝엔 흔들의자에 앉고 싶어요.',
+  },
+  tailor: {
+    hello: ['오늘 옷 정말 잘 어울려요!', '새 옷감이 들어왔어요. 만져 봐요.'],
+    seasons: {
+      spring: '봄엔 꽃물 들인 옷이 예뻐요.',
+      summer: '여름엔 가볍고 시원한 옷이죠.',
+      autumn: '가을 색이 옷감에 제일 잘 어울려요.',
+      winter: '겨울엔 포근한 털실 옷이 최고예요.',
+    },
+    rain: '비 오는 날엔 우산 색도 옷이랑 맞춰 봐요.',
+    snow: '눈 오는 날엔 목도리 꼭 해요.',
+    morning: '아침 햇살에 실 색이 제일 잘 보여요.',
+    evening: '저녁엔 바느질이 잘돼요. 조용해서요.',
+  },
+  grocer: {
+    hello: ['배고프죠? 맛있게 만든 거 있으면 가져와요.', '좋은 냄새 나는 거 들고 왔어요?'],
+    seasons: {
+      spring: '봄나물 들어오는 철이에요.',
+      summer: '여름엔 시원한 요리가 잘 나가요.',
+      autumn: '가을은 뭘 먹어도 맛있어요.',
+      winter: '겨울엔 따뜻한 국물 요리가 최고죠.',
+    },
+    rain: '비 오는 날엔 부침개 생각이 나요.',
+    snow: '눈 오는 날엔 따끈한 요리가 생각나요.',
+    morning: '아침 먹었어요? 든든히 먹어야 해요.',
+    evening: '오늘도 들러 줘서 고마워요.',
+  },
+};
+
+export interface GreetingContext {
+  season: Season;
+  hour: number;
+  weather?: Weather | string;
+  /** 오늘의 귀한 것 중 이 가게가 사 주는 것 (이름) */
+  bonusNames?: readonly string[];
+  /** 몇 번째로 여는지 (열 때마다 다른 말) */
+  n: number;
+}
+
+/** 가게 주인 인사 한마디: 오늘의 귀한 것·날씨·시간·계절·평소 말 중 열 때마다 돌아가며 */
+export function keeperGreeting(id: ShopKeeperId, ctx: GreetingContext): string {
+  const l = KEEPER_LINES[id];
+  const lines: string[] = [];
+  const bonus = ctx.bonusNames?.[0];
+  if (bonus)
+    lines.push(`오늘은 ${bonus}${josa(bonus, '이')} 귀한 날이에요. 가져오면 더 쳐 줄게요!`);
+  if (ctx.weather === 'rain') lines.push(l.rain);
+  if (ctx.weather === 'snow') lines.push(l.snow);
+  if (ctx.hour >= 6 && ctx.hour < 9) lines.push(l.morning);
+  if (ctx.hour >= 18) lines.push(l.evening);
+  lines.push(l.seasons[ctx.season], ...l.hello);
+  return lines[((ctx.n % lines.length) + lines.length) % lines.length]!;
 }

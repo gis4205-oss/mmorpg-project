@@ -1,6 +1,6 @@
 // 마을 상점 그림 (docs/ART_STYLE.md 6장 — 빽빽한 도트): 가게마다 벽 선반·계산대·작은 무늬, 구석 꾸밈.
 // 모두 코드로 칠하고(world/shopView.ts가 텍스처로 놓음), 빛은 왼쪽 위·그늘은 오른쪽 아래.
-import type { ShopKeeperId } from '@mmo/shared';
+import type { Season, ShopKeeperId } from '@mmo/shared';
 import { PixelBuf } from './character.ts';
 
 const WOOD = {
@@ -156,8 +156,49 @@ function box(p: PixelBuf, x: number, by: number, w: number, h: number, c: string
   p.rect(x, by - h, w, 1, shade(c, 1.2));
 }
 
-/** 가게마다 선반 위 물건 */
-export function drawShopShelf(id: ShopKeeperId): PixelBuf {
+/** 계절 장식: 선반 위 덮개를 따라 봄 꽃·여름 깃발·가을 단풍·겨울 눈과 열매 */
+function seasonTrim(p: PixelBuf, season: Season) {
+  for (let x = 3; x < SHELF_W - 3; x += 6) {
+    const i = Math.floor(x / 6);
+    switch (season) {
+      case 'spring': {
+        const c = i % 2 ? '#f4a6c0' : '#fbd0dc';
+        p.rect(x, 2, 3, 1, c);
+        p.rect(x + 1, 1, 1, 3, c);
+        p.set(x + 1, 2, '#f0d070');
+        p.set(x + 3, 3, '#7fb069');
+        break;
+      }
+      case 'summer': {
+        // 줄에 매단 삼각 깃발
+        p.rect(x, 2, 6, 1, '#d8d0b8');
+        const c = ['#5aaad0', '#fbf6ea', '#f0c860'][i % 3]!;
+        p.rect(x + 1, 3, 4, 1, c);
+        p.rect(x + 2, 4, 2, 1, c);
+        break;
+      }
+      case 'autumn': {
+        const c = ['#d9653a', '#e8a040', '#b8432e'][i % 3]!;
+        p.rect(x + 1, 1, 1, 3, c);
+        p.rect(x, 2, 3, 1, c);
+        p.set(x + 1, 4, '#7a5236');
+        break;
+      }
+      case 'winter': {
+        p.rect(x, 0, 6, 2, '#fbfdff');
+        p.set(x + 2, 2, '#fbfdff');
+        if (i % 2) {
+          p.set(x + 3, 2, '#c8433e');
+          p.set(x + 4, 2, '#5b8f57');
+        }
+        break;
+      }
+    }
+  }
+}
+
+/** 가게마다 선반 위 물건 (계절마다 장식과 씨앗 봉투 색이 바뀜) */
+export function drawShopShelf(id: ShopKeeperId, season: Season = 'spring'): PixelBuf {
   const p = new PixelBuf(SHELF_W, SHELF_H);
   shelfFrame(p);
   const top = 12; // 위 칸 바닥
@@ -168,8 +209,10 @@ export function drawShopShelf(id: ShopKeeperId): PixelBuf {
     case 'produce': {
       // 씨앗 봉투 (흰 이름표) · 아래는 자루와 화분
       const packs = ['#e0a050', '#d95b4b', '#8fbf6a', '#b9a6e8', '#f2d488', '#e88aa8'];
+      // 계절마다 앞에 내놓는 봉투가 달라짐
+      const shift = ['spring', 'summer', 'autumn', 'winter'].indexOf(season);
       put(top, [4, 11, 18, 25, 32, 39], (x, by, i) => {
-        box(p, x, by, 6, 8, packs[i]!);
+        box(p, x, by, 6, 8, packs[(i + shift * 2) % packs.length]!);
         p.rect(x + 1, by - 5, 4, 2, '#fbf6ea');
       });
       for (const x of [5, 18]) {
@@ -283,6 +326,7 @@ export function drawShopShelf(id: ShopKeeperId): PixelBuf {
       break;
     }
   }
+  seasonTrim(p, season);
   return p;
 }
 
