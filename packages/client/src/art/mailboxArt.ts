@@ -86,10 +86,67 @@ function shell(p: PixelBuf) {
   p.set(cx + 4, cy - 1, '#ffffff'); // 진주
 }
 
+/** 우유통 우체통: 은빛 우유통 모양 통 + 파란 띠 + 둥근 뚜껑 손잡이 */
+function milk(p: PixelBuf) {
+  const M = { light: '#f1f4f6', base: '#c9d1d8', dark: '#97a3ad', deep: '#5f6b75' };
+  const BLUE = { base: '#5a86c4', dark: '#3d6299' };
+  post(p, BASE_Y - 4);
+  const x0 = BASE_X - 3;
+  const y0 = BASE_Y - 16;
+  // 뚜껑 손잡이 + 뚜껑
+  p.rect(x0 + 3, y0, 3, 1, M.deep);
+  p.rect(x0 + 2, y0 + 1, 5, 2, M.dark);
+  p.rect(x0 + 2, y0 + 1, 5, 1, M.base);
+  // 목 (좁음) → 어깨 → 통
+  p.rect(x0 + 2, y0 + 3, 5, 2, M.base);
+  p.rect(x0 + 1, y0 + 5, 7, 1, M.dark);
+  p.rect(x0, y0 + 6, 9, 7, M.base);
+  p.rect(x0, y0 + 6, 2, 7, M.light);
+  p.rect(x0 + 7, y0 + 6, 2, 7, M.dark);
+  p.rect(x0 - 1, y0 + 6, 1, 7, M.deep);
+  p.rect(x0 + 9, y0 + 6, 1, 7, M.deep);
+  p.rect(x0, y0 + 13, 9, 1, M.deep);
+  // 파란 띠 + 투입구
+  p.rect(x0, y0 + 9, 9, 2, BLUE.base);
+  p.rect(x0 + 7, y0 + 9, 2, 2, BLUE.dark);
+  p.rect(x0 + 2, y0 + 7, 5, 1, M.deep);
+}
+
+/** 별빛 우체통 (가구 도감 한정): 남색 통 + 노란 별 + 작은 별 둘 */
+function star(p: PixelBuf) {
+  const N = { light: '#4a5a96', base: '#2f3d73', dark: '#212b55', deep: '#151b38' };
+  const Y = { base: '#ffd65c', light: '#fff2b0', dark: '#e0a83a' };
+  post(p, BASE_Y - 6);
+  const x0 = BASE_X - 4;
+  const y0 = BASE_Y - 16;
+  p.rect(x0 + 1, y0, 9, 1, N.deep);
+  p.rect(x0, y0 + 1, 11, 10, N.base);
+  p.rect(x0, y0 + 1, 1, 10, N.deep);
+  p.rect(x0 + 10, y0 + 1, 1, 10, N.deep);
+  p.rect(x0, y0 + 10, 11, 1, N.deep);
+  p.rect(x0 + 1, y0 + 1, 2, 9, N.light);
+  p.rect(x0 + 8, y0 + 2, 2, 8, N.dark);
+  p.rect(x0 + 3, y0 + 2, 5, 1, N.deep); // 투입구
+  // 큰 별 (가운데)
+  const cx = x0 + 5;
+  const cy = y0 + 6;
+  p.set(cx, cy - 2, Y.light);
+  p.rect(cx - 2, cy - 1, 5, 1, Y.base);
+  p.set(cx, cy - 1, Y.light);
+  p.rect(cx - 1, cy, 3, 1, Y.base);
+  p.set(cx - 1, cy + 1, Y.dark);
+  p.set(cx + 1, cy + 1, Y.dark);
+  // 작은 별
+  p.set(x0 + 2, y0 + 8, Y.light);
+  p.set(x0 + 8, y0 + 3, Y.light);
+}
+
 const DRAW: Record<string, (p: PixelBuf) => void> = {
   mailbox_red: red,
   mailbox_bird: bird,
   mailbox_shell: shell,
+  mailbox_milk: milk,
+  mailbox_star: star,
 };
 
 /** 우체통 그림 (없는 id·우체통 없음이면 null) */

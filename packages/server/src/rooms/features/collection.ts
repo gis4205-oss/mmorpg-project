@@ -13,6 +13,7 @@ import {
   bookStylesDue,
   emptyHouseStyle,
   houseStyleById,
+  type HousePart,
   josa,
   playerTitle,
 } from '@mmo/shared';
@@ -74,9 +75,18 @@ export function refreshTitle(room: RoomCore, sim: Sim, announce = true) {
 }
 
 /**
- * 가구 도감 보상 (furnitureSets.ts FURNITURE_BOOK_STYLES): 모은 수가 닿은 한정 벽지·바닥을 집 고치기 산 목록에 넣음.
+ * 가구 도감 보상 (furnitureSets.ts FURNITURE_BOOK_STYLES): 모은 수가 닿은 한정 꾸밈을 집 고치기 산 목록에 넣음.
  * 골드가 아님 (부캐로 가구를 넘겨 받아도 팔거나 넘길 것이 없음). 집 고치기와 같은 경제 저장에 실림
  */
+const PART_NAME: Record<HousePart, string> = {
+  wall: '벽지',
+  floor: '바닥',
+  roof: '지붕',
+  siding: '벽 색',
+  mailbox: '우체통',
+  nameplate: '문패',
+};
+
 export function grantBookStyles(room: RoomCore, sim: Sim): string[] {
   // 화면이 알림을 받을 준비가 된 뒤에 (접속할 때는 hello에서 다시 부름)
   if (!sim.helloed) return [];
@@ -91,7 +101,7 @@ export function grantBookStyles(room: RoomCore, sim: Sim): string[] {
     notice(
       room,
       sim.client,
-      `가구 도감 ${def?.reward ?? ''}종! 한정 ${def?.part === 'floor' ? '바닥' : '벽지'} '${name}'${josa(name, '을')} 받았어요. 목공방 "집 고치기"에서 바꿔요.`,
+      `가구 도감 ${def?.reward ?? ''}종! 한정 ${PART_NAME[def?.part ?? 'wall']} '${name}'${josa(name, '을')} 받았어요. 목공방 "집 고치기"에서 바꿔요.`,
       'town',
     );
   }

@@ -680,6 +680,7 @@ export interface HouseStyleMessage {
   roof: string;
   siding: string;
   mailbox: string;
+  nameplate: string;
 }
 
 /** 집 저금통: put 넣기 · take 꺼내기 (amount G) · build 공사 시작 */

@@ -611,7 +611,10 @@ export class WorldScene extends Phaser.Scene {
       : null;
     // 장면을 다시 열면(맵 이동) 앞 장면의 집 그림은 이미 치워졌으므로 새로
     this.housePaint = null;
-    this.houseExterior = data.map === 'farm' ? new HouseExterior(this, this.mapData) : null;
+    this.houseExterior =
+      data.map === 'farm'
+        ? new HouseExterior(this, this.mapData, (t) => this.nameLabel(t, '#ffe38a'))
+        : null;
     this.houseBeam = data.map === 'house' ? new HouseBeam(this) : null;
     // 다락 (집 3단계): 계단·다락 벽·바닥 문 그림 (world/atticView.ts)
     this.atticVeil = null;

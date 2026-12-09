@@ -463,10 +463,11 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
           fund: 300,
           raised: 41,
           // 바깥 꾸밈: 산 것은 저장, 처음 것(크림 회벽)은 저장하지 않음
-          owned: ['roof_plum', 'mailbox_shell'],
+          owned: ['roof_plum', 'mailbox_shell', 'nameplate_log'],
           roof: 'roof_plum',
           siding: 'siding_cream',
           mailbox: 'mailbox_shell',
+          nameplate: 'nameplate_log',
         },
         market: { day: 20800, bonus: 120 },
         shipping: [{ itemId: 'potato', quantity: 4, day: 7, value: 480 }],
@@ -478,9 +479,10 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
       level: 2,
       fund: 300,
       raised: 41,
-      owned: ['roof_plum', 'mailbox_shell'],
+      owned: ['roof_plum', 'mailbox_shell', 'nameplate_log'],
       roof: 'roof_plum',
       mailbox: 'mailbox_shell',
+      nameplate: 'nameplate_log',
     });
     expect(after.house?.siding).toBeUndefined();
     expect(after.market).toEqual({ day: 20800, bonus: 120 });

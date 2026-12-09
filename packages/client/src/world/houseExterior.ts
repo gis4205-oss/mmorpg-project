@@ -1,6 +1,6 @@
 // 섬의 집 겉모습 (집 넓히기 — shared houseLevel.ts, 바깥 꾸밈 — shared houseStyle.ts): 공사 중이면 비계,
-// 넓힌 집은 굴뚝·꽃 상자·문 위 등, 산 지붕·벽 색은 집 타일 색을 바꾼 덧그림, 우체통.
-// 그림은 art/houseGrowArt.ts·art/mailboxArt.ts, 자리는 어느 섬이든 같은 집 칸 (타일 6~12 × 3~7). 맵 타일·충돌은 그대로
+// 넓힌 집은 굴뚝·꽃 상자·문 위 등, 산 지붕·벽 색은 집 타일 색을 바꾼 덧그림, 우체통, 문패(가까이 가면 "○○네 집" 이름판).
+// 그림은 art/houseGrowArt.ts·art/mailboxArt.ts·art/nameplateArt.ts, 자리는 어느 섬이든 같은 집 칸 (타일 6~12 × 3~7). 맵 타일·충돌은 그대로
 import type Phaser from 'phaser';
 import {
   DEFAULT_EXTERIOR,
@@ -21,6 +21,8 @@ import {
   EXTERIOR_W,
 } from '../art/houseGrowArt.ts';
 import { drawMailbox } from '../art/mailboxArt.ts';
+import { drawNameplate, PLATE_W, PLATE_X, PLATE_Y } from '../art/nameplateArt.ts';
+import { nearLabel } from './labelFade.ts';
 
 /** 집 타일·밤 창문(0.06) 바로 위, 집 앞을 걷는 사람(깊이 = 발 y)보다 아래 */
 const DEPTH = 0.07;
@@ -31,6 +33,8 @@ const KEYS = {
   scaffold: 'house-scaffold',
   grow1: 'house-grow-1',
   grow2: 'house-grow-2',
+  /** 바깥 꾸밈 문패를 단 집: 기본 나무 문패 없는 2단계 그림 */
+  grow2Bare: 'house-grow-2-bare',
   grow3: 'house-grow-3',
 } as const;
 
@@ -44,22 +48,31 @@ export class HouseExterior {
   private scaffold: Phaser.GameObjects.Image | null = null;
   private recolor: Phaser.GameObjects.Image | null = null;
   private mailbox: Phaser.GameObjects.Image | null = null;
+  private plate: Phaser.GameObjects.Image | null = null;
+  private plateLabel: Phaser.GameObjects.Text | null = null;
   private look = '';
+  private owner = '';
 
   constructor(
     private scene: Phaser.Scene,
     /** 이 섬 지도 (집 칸의 장식 타일을 읽음) */
     private map: TiledMap,
+    /** 문패 위 이름판 글 (WorldScene.nameLabel) */
+    private makeLabel: (text: string) => Phaser.GameObjects.Text,
   ) {}
 
-  /** 주인 집 단계·공사 중·바깥 꾸밈 "지붕,벽,우체통" (룸 상태가 바뀔 때마다 불러도 됨) */
-  update(level: number, building: boolean, look = '') {
+  /** 주인 집 단계·공사 중·바깥 꾸밈 "지붕,벽,우체통,문패"·주인 이름 (룸 상태가 바뀔 때마다 불러도 됨) */
+  update(level: number, building: boolean, look = '', owner = '') {
+    const plated = parseExteriorLook(look).nameplate !== DEFAULT_EXTERIOR.nameplate;
     this.grow = this.toggle(this.grow, KEYS.grow1, level >= 1, drawGrowth1);
-    this.grow2 = this.toggle(this.grow2, KEYS.grow2, level >= 2, drawGrowth2);
+    this.grow2 = this.toggle(this.grow2, plated ? KEYS.grow2Bare : KEYS.grow2, level >= 2, () =>
+      drawGrowth2(!plated),
+    );
     this.grow3 = this.toggle(this.grow3, KEYS.grow3, level >= 3, drawGrowth3);
     this.scaffold = this.toggle(this.scaffold, KEYS.scaffold, building, drawScaffold);
-    if (look !== this.look) {
+    if (look !== this.look || owner !== this.owner) {
       this.look = look;
+      this.owner = owner;
       this.applyLook(look);
     }
   }
@@ -82,6 +95,27 @@ export class HouseExterior {
       ensureTexture(this.scene, key, () => drawMailbox(ext.mailbox))
     )
       this.mailbox = this.place(key, DEPTH);
+    // 문패 + 가까이 가면 "○○네 집" 이름판 (labelFade.ts — 3칸 안 또렷, 6칸 밖 숨김)
+    this.plate?.destroy();
+    this.plate = null;
+    this.plateLabel?.destroy();
+    this.plateLabel = null;
+    const plateKey = `house-${ext.nameplate}`;
+    if (
+      this.scene.textures.exists(plateKey) ||
+      ensureTexture(this.scene, plateKey, () => drawNameplate(ext.nameplate))
+    ) {
+      this.plate = this.place(plateKey, DEPTH);
+      if (this.owner) {
+        const x = EXTERIOR_TILE.x * TILE_SIZE + PLATE_X + PLATE_W / 2;
+        const y = EXTERIOR_TILE.y * TILE_SIZE + PLATE_Y - 2;
+        // 거리는 문 앞(8줄 위 끝)에서 잼
+        const doorY = 8 * TILE_SIZE;
+        this.plateLabel = nearLabel(this.scene, this.makeLabel(`${this.owner}네 집`), doorY - y)
+          .setPosition(x, y)
+          .setDepth(100000);
+      }
+    }
   }
 
   /** 집 칸의 장식 타일을 tilesheet에서 옮겨 그리고, 처음 지붕·벽 색만 산 색으로 (나머지 픽셀은 투명) */
@@ -165,8 +199,9 @@ export class HouseExterior {
       img?.setVisible(false);
       return img;
     }
-    if (img) return img.setVisible(true);
     ensureTexture(this.scene, key, draw);
+    if (img)
+      return img.texture.key === key ? img.setVisible(true) : img.setTexture(key).setVisible(true);
     return this.place(key, DEPTH);
   }
 }
