@@ -451,8 +451,8 @@ export interface Store {
   ): Promise<GuestbookEntry>;
   /** 주인이 한 줄 지우기 */
   deleteHouseGuest(ownerId: string, guestId: string): Promise<void>;
-  /** 손님이 사진 액자에 ♥ 하나 (방명록 줄이 없으면 만듦) */
-  addPhotoLike(ownerId: string, guestId: string): Promise<void>;
+  /** 손님이 사진 액자에 ♥ 하나 (방명록 줄이 없으면 만듦). 그 게임 날짜에 이미 남겼으면 false (수도 그대로) */
+  addPhotoLike(ownerId: string, guestId: string, day: number): Promise<boolean>;
   /** 내가(손님) 여러 집 방명록에 남긴 것 전부 */
   listGuestVisits(guestId: string): Promise<GuestVisit[]>;
   /** 섬 초대장 보내기 (같은 사람에게 이미 있으면 보낸 시각·끝나는 시각을 새로) */
@@ -531,7 +531,12 @@ export interface Store {
    * 키가 아직 없을 때만 저장하고 편지도 (한 트랜잭션). 처음 넣었으면 true, 이미 있으면 false (편지 없음).
    * 접속이 겹쳐도 한 번만 주는 보상 (주민 생일 감사 편지)
    */
-  claimServerState(key: string, value: unknown, mails?: MailNew[]): Promise<boolean>;
+  /** 키(여럿이면 모두)를 처음 넣는 트랜잭션에서만 편지까지 넣고 true. 하나라도 이미 있으면 아무것도 넣지 않고 false */
+  claimServerState(
+    key: string | readonly string[],
+    value: unknown,
+    mails?: MailNew[],
+  ): Promise<boolean>;
   /** 마을 의뢰 달성 기록 (운영자 /의뢰완료) */
   completeTownProject(id: string, mails?: MailNew[]): Promise<void>;
   economySummary(since: Date): Promise<EconomySummary>;
@@ -843,9 +848,10 @@ export class MemoryStore implements Store {
     for (const m of mails) await this.sendSystemMail(m);
   }
 
-  async claimServerState(key: string, value: unknown, mails: MailNew[] = []) {
-    if (this.serverState.has(key)) return false;
-    this.serverState.set(key, structuredClone(value));
+  async claimServerState(key: string | readonly string[], value: unknown, mails: MailNew[] = []) {
+    const keys = typeof key === 'string' ? [key] : key;
+    if (keys.some((k) => this.serverState.has(k))) return false;
+    for (const k of keys) this.serverState.set(k, structuredClone(value));
     for (const m of mails) await this.sendSystemMail(m);
     return true;
   }
@@ -1138,7 +1144,14 @@ export class MemoryStore implements Store {
 
   houseGuests = new Map<
     string,
-    { liked: boolean; note: string; reply: string; at: number; photoLikes?: number }
+    {
+      liked: boolean;
+      note: string;
+      reply: string;
+      at: number;
+      photoLikes?: number;
+      photoLikeDay?: number;
+    }
   >();
 
   async listHouseGuests(ownerId: string): Promise<GuestbookEntry[]> {
@@ -1163,10 +1176,17 @@ export class MemoryStore implements Store {
     return { characterId: guestId, name: this.characters.get(guestId)?.name ?? '?', ...next };
   }
 
-  async addPhotoLike(ownerId: string, guestId: string) {
+  async addPhotoLike(ownerId: string, guestId: string, day: number) {
     const key = `${ownerId}→${guestId}`;
     const prev = this.houseGuests.get(key) ?? { liked: false, note: '', reply: '', at: 0 };
-    this.houseGuests.set(key, { ...prev, photoLikes: (prev.photoLikes ?? 0) + 1, at: Date.now() });
+    if ((prev.photoLikeDay ?? -1) >= day) return false;
+    this.houseGuests.set(key, {
+      ...prev,
+      photoLikes: (prev.photoLikes ?? 0) + 1,
+      photoLikeDay: day,
+      at: Date.now(),
+    });
+    return true;
   }
 
   async deleteHouseGuest(ownerId: string, guestId: string) {

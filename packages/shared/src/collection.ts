@@ -27,7 +27,10 @@ const KIND_TAB: Partial<Record<ItemKind, CollectionTab>> = {
 
 /** 이 아이템이 도감의 어느 쪽에 들어가는지 (도구·씨앗·꾸미기, 귀속 물건(새해 떡국 등 한 해 한 번 받는 것)은 없음) */
 export const collectionTab = (item: ItemDef | undefined): CollectionTab | null =>
-  item && !item.bound ? (KIND_TAB[item.kind] ?? null) : null;
+  item && !item.bound && !RETIRED.has(item.id) ? (KIND_TAB[item.kind] ?? null) : null;
+
+/** 더 구할 수 없는 아이템 — 갖고 있으면 쓰고 팔 수 있지만 도감에는 없음 (예전 꽃다발: 이제 색 꽃다발이 나옴) */
+const RETIRED: ReadonlySet<string> = new Set(['bouquet']);
 
 /** 도감에 실리는 아이템 (아이템 목록 순서) */
 export const COLLECTIBLES: readonly ItemDef[] = ITEMS.filter((i) => collectionTab(i) !== null);
@@ -171,7 +174,7 @@ export function recordSize(c: Collection, fishId: string, cm: number): boolean {
   return true;
 }
 
-export const foundCount = (c: Collection) => Object.keys(c.found).length;
+export const foundCount = (c: Collection) => Object.keys(c.found).filter(isCollectible).length;
 
 /** 새로 얻은 아이템을 기록. 처음 보는 도감 아이템 id만 돌려줌 (c를 바꿈) */
 export function discover(c: Collection, itemIds: Iterable<string>, now: number): string[] {

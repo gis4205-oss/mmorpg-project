@@ -644,12 +644,28 @@ export class PrismaStore implements Store {
     await this.db.houseGuest.deleteMany({ where: { ownerId, guestId } });
   }
 
-  async addPhotoLike(ownerId: string, guestId: string) {
-    await this.db.houseGuest.upsert({
-      where: { ownerId_guestId: { ownerId, guestId } },
-      create: { ownerId, guestId, photoLikes: 1 },
-      update: { photoLikes: { increment: 1 } },
+  async addPhotoLike(ownerId: string, guestId: string, day: number) {
+    // 그날 처음일 때만 (수와 날짜를 한 문장으로 — 두 접속이 같이 눌러도 하나만)
+    const r = await this.db.houseGuest.updateMany({
+      where: { ownerId, guestId, photoLikeDay: { lt: day } },
+      data: { photoLikes: { increment: 1 }, photoLikeDay: day },
     });
+    if (r.count) return true;
+    const row = await this.db.houseGuest.findUnique({
+      where: { ownerId_guestId: { ownerId, guestId } },
+      select: { photoLikeDay: true },
+    });
+    if (row) return false;
+    try {
+      await this.db.houseGuest.create({
+        data: { ownerId, guestId, photoLikes: 1, photoLikeDay: day },
+      });
+      return true;
+    } catch (err) {
+      // 다른 접속이 먼저 줄을 만듦 → 그 접속이 셈
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return false;
+      throw err;
+    }
   }
 
   async recordIslandVisit(
@@ -1098,10 +1114,13 @@ export class PrismaStore implements Store {
     ]);
   }
 
-  async claimServerState(key: string, value: unknown, mails?: MailNew[]) {
+  async claimServerState(key: string | readonly string[], value: unknown, mails?: MailNew[]) {
+    const keys = typeof key === 'string' ? [key] : key;
     try {
       await this.db.$transaction([
-        this.db.serverState.create({ data: { key, value: value as Prisma.InputJsonValue } }),
+        ...keys.map((k) =>
+          this.db.serverState.create({ data: { key: k, value: value as Prisma.InputJsonValue } }),
+        ),
         ...this.systemMailOps(mails),
       ]);
       return true;

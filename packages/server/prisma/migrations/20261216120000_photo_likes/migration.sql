@@ -1,2 +1,3 @@
 -- AlterTable
-ALTER TABLE "HouseGuest" ADD COLUMN     "photoLikes" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "HouseGuest" ADD COLUMN     "photoLikeDay" INTEGER NOT NULL DEFAULT -1,
+ADD COLUMN     "photoLikes" INTEGER NOT NULL DEFAULT 0;

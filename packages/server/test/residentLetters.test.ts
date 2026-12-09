@@ -221,5 +221,22 @@ describe('주민 편지', () => {
         (x) => x?.itemId === REPLY_GIFTS.bori!.itemId && x.quantity === REPLY_GIFTS.bori!.quantity,
       ),
     ).toBe(true);
+
+    // 같은 답장(편지 번호)으로는 선물을 다시 주지 않음 — 접속 인계로 replyPick이 지워지지 않고 남았어도
+    expect(eco.residents?.bori?.replyPick).toBeUndefined();
+    await t.store.saveEconomy(
+      u.character.id,
+      { ...eco, residents: { ...eco.residents, bori: { ...eco.residents!.bori!, replyPick: 3 } } },
+      [],
+    );
+    clock.addDays(LETTER_EVERY_DAYS);
+    const third: Room = await sdk.joinOrCreate('town', {});
+    third.onMessage('*', () => {});
+    third.send(MESSAGE.hello, {});
+    await vi.waitFor(async () => expect(await t.store.listMail(u.character.id)).toHaveLength(3));
+    const last = (await t.store.listMail(u.character.id)).sort((a, b) => b.id - a.id)[0]!;
+    expect(last.itemId).toBeUndefined();
+    expect(last.text).not.toContain(REPLY_GIFTS.bori!.line);
+    await third.leave();
   });
 });

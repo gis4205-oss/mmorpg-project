@@ -460,24 +460,28 @@ export async function handlePhotoLike(room: RoomCore, client: Client, msg: unkno
   const key = `photo-like:${owner}`;
   if (sim.eco.gathered[key] === today)
     return notice(room, client, '오늘은 이 집 사진에 ♥를 남겼어요. 내일 또 와요.', 'info');
-  // 차단 확인을 기다리는 동안 또 눌러도 한 번만 (기록은 확인이 끝난 뒤에 — 다른 저장에 미리 실리지 않게)
+  // 확인을 기다리는 동안 또 눌러도 한 번만
   if (liking.has(sim)) return;
   liking.add(sim);
-  let blocked: boolean;
+  let counted: boolean;
   try {
-    blocked = await room.ctx.social.blocksAsync(owner, sim.characterId);
+    if (await room.ctx.social.blocksAsync(owner, sim.characterId))
+      return notice(room, client, '이 집 사진에는 ♥를 남길 수 없어요.', 'error');
+    // 기다리는 사이 나갔거나·밀려났거나·내보내졌으면 하지 않음
+    if (!isLive(room.ctx, sim, client.sessionId) || sim.evicted) return;
+    // 하루 한 번과 방명록 수는 DB 한 줄이 함께 정함 (HouseGuest.photoLikeDay·photoLikes) — gathered는 빠른 확인용
+    counted = await room.ctx.store.addPhotoLike(owner, sim.characterId, today);
   } catch (err) {
-    console.error('[house] 사진 ♥ 차단 확인 실패', err);
+    console.error('[house] 사진 ♥ 실패', err);
     return notice(room, client, '♥를 남기지 못했어요. 잠시 뒤 다시 해 주세요.', 'error');
   } finally {
     liking.delete(sim);
   }
-  if (blocked) return notice(room, client, '이 집 사진에는 ♥를 남길 수 없어요.', 'error');
-  // 기다리는 사이 나갔거나·밀려났거나·내보내졌으면 하지 않음
-  if (!isLive(room.ctx, sim, client.sessionId) || sim.evicted) return;
-  if (sim.eco.gathered[key] === today) return;
   sim.eco.gathered = { ...sim.eco.gathered, [key]: today };
   void queueEconomySave(room, sim, []);
+  if (!counted)
+    return notice(room, client, '오늘은 이 집 사진에 ♥를 남겼어요. 내일 또 와요.', 'info');
+  if (!isLive(room.ctx, sim, client.sessionId)) return;
   // 방의 사람마다: 누른 사람을 차단한 사람에게는 보내지 않음 (이모트와 같음)
   const out = { x: d.x, y: d.y, name: sim.name } satisfies PhotoLikeMessage;
   for (const other of room.sims.values())
@@ -485,11 +489,9 @@ export async function handlePhotoLike(room: RoomCore, client: Client, msg: unkno
       other.client.send(MESSAGE.photoLike, out);
   notice(room, client, '사진에 ♥를 남겼어요!', 'info');
   room.ctx.social.notice(owner, `${sim.name}님이 내 사진 액자에 ♥를 남겼어요.`);
-  // 방명록에 쌓음 (주인이 방명록에서 손님마다 사진 ♥ 수를 봄 — 보상 없음, 실패하면 하나 빠질 뿐)
-  void room.ctx.store
-    .addPhotoLike(owner, sim.characterId)
-    .then(() => broadcastGuestbook(room))
-    .catch((err: unknown) => console.error('[house] 사진 ♥ 방명록 저장 실패', err));
+  void broadcastGuestbook(room).catch((err: unknown) =>
+    console.error('[house] 방명록 보내기 실패', err),
+  );
 }
 
 /** 칠 붓을 들고 내 집 가구를 바라보고 Space: 다음 색 (shared furniturePaint.ts, 값 없음) */

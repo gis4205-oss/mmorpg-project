@@ -860,8 +860,22 @@ export async function sendResidentLetter(room: RoomCore, sim: Sim, sessionId: st
   // 지난 편지에 보낸 답장 (이 편지 첫머리에 답함)
   const usedPick = sim.eco.residents?.[from]?.replyPick;
   const usedReply = sim.eco.residents?.[from]?.replied;
-  // 하트 5 주민은 답장을 받았으면 작은 선물을 같이 (편지마다 한 번 — 편지 열쇠 letter:<캐릭터>:<날>와 한 트랜잭션)
-  const gift = replyGiftFor(from, residentHearts(sim.eco.residents?.[from]?.points ?? 0), usedPick);
+  // 하트 5 주민은 답장을 받았으면 작은 선물을 같이 — 답장(편지 번호 replied)마다 한 번:
+  // 선물 기록 reply-gift:<캐릭터>:<편지 번호>를 편지와 한 트랜잭션에 (접속 인계로 replyPick이 남아도 다시 주지 않음)
+  let gift = replyGiftFor(from, residentHearts(sim.eco.residents?.[from]?.points ?? 0), usedPick);
+  const giftKey = `reply-gift:${sim.characterId}:${usedReply ?? 0}`;
+  if (gift) {
+    lettering.add(sim);
+    try {
+      if ((await room.ctx.store.getServerState(giftKey)) !== null) gift = null;
+    } catch (err) {
+      console.error('[residents] 답장 선물 확인 실패', err);
+      return;
+    } finally {
+      lettering.delete(sim);
+    }
+    if (!isLive(room.ctx, sim, sessionId) || letterDay.get(sim.characterId) === day) return;
+  }
   const text = letterText(
     from,
     day,
@@ -886,7 +900,8 @@ export async function sendResidentLetter(room: RoomCore, sim: Sim, sessionId: st
       return;
     }
     if (!isLive(room.ctx, sim, sessionId)) return;
-    const fresh = await store.claimServerState(`letter:${sim.characterId}:${day}`, true, [
+    const letterKey = `letter:${sim.characterId}:${day}`;
+    const fresh = await store.claimServerState(gift ? [letterKey, giftKey] : letterKey, true, [
       {
         toCharacterId: sim.characterId,
         fromCharacterId: letterSender(from),

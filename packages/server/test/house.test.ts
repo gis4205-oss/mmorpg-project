@@ -631,6 +631,17 @@ describe('집 안 꾸미기', () => {
     await wait();
     expect(g.notices.at(-1)).toContain('오늘은 이 집 사진에');
     expect(likes).toHaveLength(1);
+    // 손님 쪽 기록(gathered)이 없어져도 DB가 하루 한 번을 지킴 (수와 날짜를 한 줄에)
+    const guestSim = (
+      t.colyseus.getRoomById(g.room.roomId) as unknown as {
+        sims: Map<string, { eco: { gathered: Record<string, number> } }>;
+      }
+    ).sims.get(g.room.sessionId)!;
+    guestSim.eco.gathered = {};
+    g.room.send(MESSAGE.photoLike, { x: 6, y: 2 });
+    await wait();
+    expect(g.notices.at(-1)).toContain('오늘은 이 집 사진에');
+    expect(likes).toHaveLength(1);
     expect(s.notices.at(-1)).toContain('사진 액자에 ♥');
     // 방명록에 쌓임: 손님마다 사진 ♥ 수, 모두 몇 개 (♥·한마디가 없어도 줄이 보임)
     const book = await new Promise<GuestbookMessage>((resolve) => {
