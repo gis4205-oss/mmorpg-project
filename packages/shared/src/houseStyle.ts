@@ -16,6 +16,8 @@ export interface HouseStyleDef {
   price: number;
   /** 가구 도감을 이만큼 모으면 받는 한정 꾸밈 (furnitureSets.ts FURNITURE_BOOK_STYLES) */
   reward?: number;
+  /** 보상 조건 글 (없으면 "가구 도감 N종") — 칠 견본 벽지처럼 가구 수가 아닌 보상 */
+  rewardText?: string;
   /** tiles.png 타일 번호 (client/scripts/lib/tiles.mjs와 같아야 함). 벽지는 [벽, 창문], 바깥 꾸밈은 없음 */
   tiles: readonly number[];
   /**
@@ -41,6 +43,16 @@ export const HOUSE_STYLES: readonly HouseStyleDef[] = [
     tiles: [47, 48],
   },
   { id: 'wall_starry', part: 'wall', name: '별밤 벽지', price: 0, reward: 36, tiles: [43, 44] },
+  // 칠해 본 색을 모두 모으면 (furniturePaint.ts PAINT_BOOK_STYLE)
+  {
+    id: 'wall_swatch',
+    part: 'wall',
+    name: '칠 견본 벽지',
+    price: 0,
+    reward: 7,
+    rewardText: '칠해 본 색 7가지',
+    tiles: [34, 35],
+  },
   { id: 'floor_wood', part: 'floor', name: '밝은 마룻바닥', price: 0, tiles: [33] },
   { id: 'floor_check', part: 'floor', name: '체크무늬 타일', price: 3_000, tiles: [49] },
   { id: 'floor_dark', part: 'floor', name: '짙은 마룻바닥', price: 4_000, tiles: [50] },
@@ -229,6 +241,10 @@ export const emptyHouseStyle = (): HouseStyle => ({ owned: [], ...DEFAULT_HOUSE_
 /** 처음부터 있는 것 (값 0, 도감 보상이 아님) */
 export const isStarterStyle = (def: HouseStyleDef): boolean => def.price === 0 && !def.reward;
 
+/** 한정 꾸밈을 받는 조건 ("가구 도감 12종", "칠해 본 색 7가지") */
+export const styleRewardLabel = (def: HouseStyleDef): string =>
+  def.rewardText ?? `가구 도감 ${def.reward}종`;
+
 /** 가지고 있는지 (처음 것은 늘 있음) */
 export const ownsStyle = (h: HouseStyle, id: string): boolean => {
   const def = houseStyleById(id);
@@ -306,7 +322,12 @@ export function applyHouseStyle(h: HouseStyle, id: string, gold: number): HouseS
   if (styleIn(h, def.part) === id) return { ok: false, error: '이미 쓰고 있어요.' };
   const have = ownsStyle(h, id);
   if (!have && def.reward)
-    return { ok: false, error: `가구 도감을 ${def.reward}종 모으면 받아요.` };
+    return {
+      ok: false,
+      error: def.rewardText
+        ? `${def.rewardText}를 모으면 받아요.`
+        : `가구 도감을 ${def.reward}종 모으면 받아요.`,
+    };
   if (!have && gold < def.price)
     return { ok: false, error: `골드가 모자라요. (${def.price.toLocaleString('ko-KR')}G 필요)` };
   return {

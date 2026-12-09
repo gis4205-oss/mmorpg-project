@@ -17,6 +17,7 @@ const NAMES: Record<string, string[]> = {
   // 가구 도감 한정: 타일은 비슷한 것을 빌려 씀 (집 안 화면은 houseArt 그림으로 덮음)
   wall_acorn: ['WALL_PANEL', 'WINDOW_PANEL'],
   wall_starry: ['WALL_SKY', 'WINDOW_SKY'],
+  wall_swatch: ['IN_WALL', 'IN_WINDOW'],
   floor_petal: ['FLOOR_DARK'],
 };
 

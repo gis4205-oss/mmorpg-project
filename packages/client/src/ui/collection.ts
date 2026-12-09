@@ -57,6 +57,7 @@ import {
   BASE_FLOWERS,
   FLOWER_COLORS,
   FURNITURE_PAINTS,
+  PAINT_TITLE,
 } from '@mmo/shared';
 import { drawSky } from './stargaze.ts';
 import { itemIcon } from './inventory.ts';
@@ -328,7 +329,7 @@ export class CollectionPanel {
       el(
         'div',
         'collection-next',
-        `칠해 본 색 ${Object.keys(paints).length}/${FURNITURE_PAINTS.length - 1}: ${colors.join(' · ')}`,
+        `칠해 본 색 ${Object.keys(paints).length}/${FURNITURE_PAINTS.length - 1}: ${colors.join(' · ')} — 모두 칠해 보면 한정 벽지 "칠 견본 벽지"·칭호 "${PAINT_TITLE}"`,
       ),
     );
     const cell = (id: string) => {

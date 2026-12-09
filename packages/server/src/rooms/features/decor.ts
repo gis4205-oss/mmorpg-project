@@ -93,7 +93,7 @@ import {
 import type { Player } from '../schema.ts';
 import { Decor } from '../schema.ts';
 import { isLive, type Sim } from '../roomTypes.ts';
-import { queueEconomySave, sendCollection } from './collection.ts';
+import { grantBookStyles, queueEconomySave, refreshTitle, sendCollection } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { sendUpdate } from './safety.ts';
 import type { RoomCore } from '../MapRoom.ts';
@@ -504,8 +504,15 @@ export function paintDecor(
   // 처음 칠해 본 색은 도감에 (가구 탭) — 먼저 적어 가구 색과 한 저장(decorChanged)에
   const first = recordPaint((sim.eco.collection ??= emptyCollection()), paint, Date.now());
   decorChanged(room, sim);
-  if (first) sendCollection(room, sim);
   const name = itemById(d.kind)?.name ?? d.kind;
+  if (first) {
+    sendCollection(room, sim);
+    // 일곱 색을 다 칠해 봤으면 한정 벽지·칭호 (알림은 칠 알림 뒤에)
+    queueMicrotask(() => {
+      grantBookStyles(room, sim);
+      refreshTitle(room, sim);
+    });
+  }
   notice(
     room,
     client,

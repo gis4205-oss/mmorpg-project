@@ -4,6 +4,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
   FURNITURE_PAINTS,
+  PAINT_BOOK_STYLE,
+  PAINT_TITLE,
   MESSAGE,
   type PhotoLikeMessage,
   PHOTO_H,
@@ -522,10 +524,20 @@ describe('집 안 꾸미기', () => {
     // 다시 들어와 여섯 번 더: 2 → 본래 색(0)
     const s2 = await join(u.token, 'house', u.account.id);
     expect(state(s2).decor.get('6,4')?.paint).toBe(2);
+    s2.room.send(MESSAGE.hello); // 보상 알림은 hello 뒤에
+    await wait();
     for (let i = 0; i < FURNITURE_PAINTS.length - 2; i++) await tool(s2, 'paint_brush', 6, 4);
     expect(state(s2).decor.get('6,4')?.paint).toBe(0);
-    expect(s2.notices.at(-1)).toContain('본래 색');
+    expect(s2.notices.some((n) => n.includes('본래 색'))).toBe(true);
+    // 일곱 색을 다 칠해 봤으니 한정 벽지·칭호
+    await wait();
+    expect(s2.notices.some((n) => n.includes("칠해 본 색 7가지! 한정 벽지 '칠 견본 벽지'"))).toBe(
+      true,
+    );
+    expect(state(s2).players.get(s2.room.sessionId)?.title).toBe(PAINT_TITLE);
     await s2.room.leave();
+    await wait(300);
+    expect((await t.store.loadEconomy(u.character.id)).house?.owned).toContain(PAINT_BOOK_STYLE);
   });
   it('사진 액자: 벽에 2칸, 주인이 E로 사진을 걸고 바꿈, 이상한 사진은 안 됨, 저장', async () => {
     const u = await t.makeUser('hs11', { map: 'house', ...tileCenter({ tileX: 6, tileY: 3 }) });

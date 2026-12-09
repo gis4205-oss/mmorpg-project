@@ -5,6 +5,15 @@ import {
   cleanCollection,
   emptyCollection,
   recordPaint,
+  allPaintsTried,
+  PAINT_BOOK_STYLE,
+  PAINT_TITLE,
+  playerTitle,
+  emptySkills,
+  houseStyleById,
+  styleRewardLabel,
+  applyHouseStyle,
+  emptyHouseStyle,
   cleanPaint,
   itemById,
   nextPaint,
@@ -37,6 +46,23 @@ describe('가구 칠하기', () => {
     expect(brush.sellPrice).toBeUndefined();
     expect(sellerOf(brush)).toBe('carpenter');
     expect(shopStock('spring').some((i) => i.id === 'paint_brush')).toBe(true);
+  });
+
+  it('칠해 본 색을 모두 모으면 칠 견본 벽지·칭호 (다른 칭호가 먼저)', () => {
+    const all = Object.fromEntries(FURNITURE_PAINTS.slice(1).map((_, i) => [String(i + 1), 1]));
+    expect(allPaintsTried(undefined)).toBe(false);
+    const six = { ...all };
+    delete six['7'];
+    expect(allPaintsTried(six)).toBe(false);
+    expect(allPaintsTried(all)).toBe(true);
+    expect(playerTitle(emptySkills(), undefined, undefined, all)).toBe(PAINT_TITLE);
+    expect(playerTitle(emptySkills(), undefined, undefined, { '1': 1 })).toBe('');
+    const swatch = houseStyleById(PAINT_BOOK_STYLE)!;
+    expect(styleRewardLabel(swatch)).toBe('칠해 본 색 7가지');
+    expect(applyHouseStyle(emptyHouseStyle(), PAINT_BOOK_STYLE, 99_999)).toEqual({
+      ok: false,
+      error: '칠해 본 색 7가지를 모으면 받아요.',
+    });
   });
 
   it('처음 칠해 본 색은 도감에 한 번 (본래 색·모르는 번호는 안 됨), 읽을 때 이상한 값은 버림', () => {

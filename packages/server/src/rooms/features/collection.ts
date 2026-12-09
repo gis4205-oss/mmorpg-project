@@ -16,6 +16,9 @@ import {
   type HousePart,
   josa,
   playerTitle,
+  allPaintsTried,
+  PAINT_BOOK_STYLE,
+  styleRewardLabel,
 } from '@mmo/shared';
 import type {
   ContributionSave,
@@ -68,7 +71,12 @@ export function ownedItemIds(room: RoomCore, sim: Sim): string[] {
 
 /** 이름 아래 칭호를 지금 숙련도·가구 도감·심부름 이야기로 다시 정함 (바뀌면 알림) */
 export function refreshTitle(room: RoomCore, sim: Sim, announce = true) {
-  const title = playerTitle(sim.eco.skills, sim.eco.collection?.furniture, sim.eco.residents);
+  const title = playerTitle(
+    sim.eco.skills,
+    sim.eco.collection?.furniture,
+    sim.eco.residents,
+    sim.eco.collection?.paints,
+  );
   const p = room.state.players.get(sim.client.sessionId);
   if (!p || p.title === title) return;
   p.title = title;
@@ -92,7 +100,11 @@ const PART_NAME: Record<HousePart, string> = {
 export function grantBookStyles(room: RoomCore, sim: Sim): string[] {
   // 화면이 알림을 받을 준비가 된 뒤에 (접속할 때는 hello에서 다시 부름)
   if (!sim.helloed) return [];
-  const due = bookStylesDue(sim.eco.collection?.furniture, sim.eco.house?.owned ?? []);
+  const owned = sim.eco.house?.owned ?? [];
+  const due = bookStylesDue(sim.eco.collection?.furniture, owned);
+  // 칠해 본 색을 모두 모으면 칠 견본 벽지 (furniturePaint.ts)
+  if (allPaintsTried(sim.eco.collection?.paints) && !owned.includes(PAINT_BOOK_STYLE))
+    due.push(PAINT_BOOK_STYLE);
   if (!due.length) return due;
   const h = (sim.eco.house ??= emptyHouseStyle());
   h.owned = [...h.owned, ...due];
@@ -103,7 +115,7 @@ export function grantBookStyles(room: RoomCore, sim: Sim): string[] {
     notice(
       room,
       sim.client,
-      `가구 도감 ${def?.reward ?? ''}종! 한정 ${PART_NAME[def?.part ?? 'wall']} '${name}'${josa(name, '을')} 받았어요. 목공방 "집 고치기"에서 바꿔요.`,
+      `${def ? styleRewardLabel(def) : '가구 도감'}! 한정 ${PART_NAME[def?.part ?? 'wall']} '${name}'${josa(name, '을')} 받았어요. 목공방 "집 고치기"에서 바꿔요.`,
       'town',
     );
   }
