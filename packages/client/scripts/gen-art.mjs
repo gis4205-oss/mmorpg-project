@@ -1118,9 +1118,9 @@ const props = new Pixels(48, 32);
   p.outline(0, 0, 48, 32, '#1b2430');
 }
 
-// ── 아이콘: items.png (16×16, 8열 × 23줄) ──
+// ── 아이콘: items.png (16×16, 8열 × 24줄) ──
 // 순서 = packages/shared/src/items.ts의 FORAGE 순서, 13 도끼, 14 곡괭이
-const items = new Pixels(S * 8, S * 23);
+const items = new Pixels(S * 8, S * 24);
 const itemIconAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -2890,8 +2890,17 @@ itemIconAt(176, (p) => {
   p.set(1, 6, '#7fb6e0');
 });
 
-// 178 꽃다발 (섬 꽃 화단에서 꺾음 — shared flowerBreed.ts): 누런 종이 고깔에 싼 줄기 + 분홍 리본, 위로 여러 색 꽃송이
-itemIconAt(178, (p) => {
+// 178 꽃다발 (섬 꽃 화단에서 꺾음 — shared flowerBreed.ts): 누런 종이 고깔에 싼 줄기 + 분홍 리본, 위로 꽃송이
+// flowers: [x, y, 색, 밝은 점] — 178은 여러 색(예전 꽃다발), 179~185는 화단 한 색 (BOUQUET_IDS 순서)
+const BOUQUET_SPOTS = [
+  [4, 3],
+  [7, 2],
+  [10, 3],
+  [5, 5],
+  [9, 5],
+  [7, 5],
+];
+const drawBouquet = (p, flowers) => {
   // 줄기 (고깔 아래로 조금)
   p.set(7, 14, '#4f8a3c');
   p.set(8, 14, '#3e6f30');
@@ -2911,20 +2920,39 @@ itemIconAt(178, (p) => {
   p.set(12, 7, '#5aa04a');
   p.set(4, 6, '#4f8a3c');
   p.set(11, 6, '#4f8a3c');
-  // 꽃송이 (빨강·노랑·하양·분홍·하늘)
-  for (const [x, y, c, hi] of [
+  for (const [x, y, c, hi] of flowers) {
+    p.rect(x, y, 2, 2, c);
+    p.set(x, y, hi);
+  }
+  p.set(8, 3, '#c9a030');
+};
+// 예전 꽃다발: 여러 색 (빨강·노랑·하양·분홍·하늘)
+itemIconAt(178, (p) =>
+  drawBouquet(p, [
     [4, 3, '#d9534a', '#f08070'],
     [7, 2, '#f2c84a', '#fbe38a'],
     [10, 3, '#f0eee6', '#ffffff'],
     [5, 5, '#f09ab8', '#fbc4d6'],
     [9, 5, '#8cc8f0', '#c4e4fa'],
     [7, 5, '#d9534a', '#f08070'],
-  ]) {
-    p.rect(x, y, 2, 2, c);
-    p.set(x, y, hi);
-  }
-  p.set(8, 3, '#c9a030');
-});
+  ]),
+);
+// 색 꽃다발: 한 색 꽃송이, 뒤쪽(아래 줄) 송이는 한 단계 어둡게
+for (const [i, [c, hi, dark]] of [
+  ['#d9534a', '#f08070', '#b23a34'],
+  ['#f2c84a', '#fbe38a', '#d0a42c'],
+  ['#e8e6de', '#ffffff', '#c4c2ba'],
+  ['#f09ab8', '#fbc4d6', '#d07898'],
+  ['#ec8a3a', '#f8b070', '#c86c24'],
+  ['#9a6ad0', '#c4a0ea', '#7a4cb0'],
+  ['#8cc8f0', '#c4e4fa', '#5ea4d4'],
+].entries())
+  itemIconAt(179 + i, (p) =>
+    drawBouquet(
+      p,
+      BOUQUET_SPOTS.map(([x, y], k) => [x, y, k >= 3 ? dark : c, k >= 3 ? c : hi]),
+    ),
+  );
 
 // 새해 떡국 (items.png 150, shared newYear.ts): 남색 사기 그릇에 뽀얀 국물, 흰 떡·노란 지단·파·김
 itemIconAt(150, (p) => {

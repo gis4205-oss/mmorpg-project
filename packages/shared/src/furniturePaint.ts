@@ -33,3 +33,12 @@ export const cleanPaint = (kind: DecorKind, raw: unknown): number =>
         (raw as number) < FURNITURE_PAINTS.length
       ? (raw as number)
       : 0;
+
+/** 칠해 본 색을 모두 모으면 받는 한정 벽지 (houseStyle.ts — 집 고치기 산 목록에 넣음, 골드 아님) */
+export const PAINT_BOOK_STYLE = 'wall_swatch';
+/** 칠해 본 색을 모두 모으면 받는 칭호 (숙련도·가구 수집가·심부름꾼 칭호가 없을 때) */
+export const PAINT_TITLE = '색칠 장인';
+
+/** 칠해 본 색(Collection.paints)이 본래 색 말고 모두 있는지 */
+export const allPaintsTried = (paints: Readonly<Record<string, number>> | undefined): boolean =>
+  !!paints && FURNITURE_PAINTS.every((_, i) => i === 0 || paints[String(i)] !== undefined);

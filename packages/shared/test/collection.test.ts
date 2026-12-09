@@ -8,11 +8,20 @@ import {
   discover,
   emptyCollection,
   isCollectible,
+  foundCount,
   itemById,
   nextMilestone,
 } from '../src/index.ts';
 
 describe('도감', () => {
+  it('예전 꽃다발(더 구할 수 없음)은 도감에 없고, 모은 수에도 세지 않음', () => {
+    expect(isCollectible('bouquet')).toBe(false);
+    expect(isCollectible('bouquet_red')).toBe(true);
+    const c = emptyCollection();
+    c.found = { bouquet: 1, bouquet_red: 1 };
+    expect(foundCount(c)).toBe(1);
+  });
+
   it('물고기·채집물·작물·요리만 실림 (도구·씨앗·꾸미기는 없음)', () => {
     expect(isCollectible('wild_berry')).toBe(true);
     expect(isCollectible('rainbow_feather')).toBe(true);

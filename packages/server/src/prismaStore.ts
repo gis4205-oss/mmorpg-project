@@ -468,6 +468,7 @@ export class PrismaStore implements Store {
                       ...(v.relayDone !== undefined ? { relayDone: v.relayDone } : {}),
                       // 꽃다발 받은 날: 빠지면 같은 날 또 줄 수 있음
                       ...(v.bouquetDay !== undefined ? { bouquetDay: v.bouquetDay } : {}),
+                      ...(v.favKnown ? { favKnown: true } : {}),
                       // 주민 편지 답장: 빠지면 같은 편지에 또 답장해 친밀도를 받을 수 있음
                       ...(v.replied !== undefined ? { replied: v.replied } : {}),
                       ...(v.replyPick !== undefined ? { replyPick: v.replyPick } : {}),
@@ -614,6 +615,7 @@ export class PrismaStore implements Store {
       note: r.note,
       reply: r.reply,
       at: r.updatedAt.getTime(),
+      photoLikes: r.photoLikes,
     }));
   }
 
@@ -640,6 +642,29 @@ export class PrismaStore implements Store {
 
   async deleteHouseGuest(ownerId: string, guestId: string) {
     await this.db.houseGuest.deleteMany({ where: { ownerId, guestId } });
+  }
+
+  async addPhotoLike(ownerId: string, guestId: string, day: number) {
+    // 그날 처음일 때만 (수와 날짜를 한 문장으로 — 두 접속이 같이 눌러도 하나만)
+    const r = await this.db.houseGuest.updateMany({
+      where: { ownerId, guestId, photoLikeDay: { lt: day } },
+      data: { photoLikes: { increment: 1 }, photoLikeDay: day },
+    });
+    if (r.count) return true;
+    try {
+      await this.db.houseGuest.create({
+        data: { ownerId, guestId, photoLikes: 1, photoLikeDay: day },
+      });
+      return true;
+    } catch (err) {
+      if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')) throw err;
+    }
+    // 줄이 이미 있음 (오늘 남겼거나, 그사이 방명록 ♥·한마디로 줄이 생김) → 날짜로 한 번 더
+    const again = await this.db.houseGuest.updateMany({
+      where: { ownerId, guestId, photoLikeDay: { lt: day } },
+      data: { photoLikes: { increment: 1 }, photoLikeDay: day },
+    });
+    return again.count > 0;
   }
 
   async recordIslandVisit(
@@ -1088,10 +1113,13 @@ export class PrismaStore implements Store {
     ]);
   }
 
-  async claimServerState(key: string, value: unknown, mails?: MailNew[]) {
+  async claimServerState(key: string | readonly string[], value: unknown, mails?: MailNew[]) {
+    const keys = typeof key === 'string' ? [key] : key;
     try {
       await this.db.$transaction([
-        this.db.serverState.create({ data: { key, value: value as Prisma.InputJsonValue } }),
+        ...keys.map((k) =>
+          this.db.serverState.create({ data: { key: k, value: value as Prisma.InputJsonValue } }),
+        ),
         ...this.systemMailOps(mails),
       ]);
       return true;

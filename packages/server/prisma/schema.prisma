@@ -248,6 +248,10 @@ model HouseGuest {
   note      String    @default("")
   /// 주인의 답글 (40자까지, 빈 글 = 없음). 손님이 한마디를 고치면 지워짐
   reply     String    @default("")
+  /// 이 손님이 내 집 사진 액자에 남긴 ♥ 수 (집마다 하루 한 번 — 쌓기만, 보상 없음)
+  photoLikes Int      @default(0)
+  /// 마지막으로 사진 ♥를 남긴 게임 날짜 (집마다 하루 한 번 — photoLikes와 한 번에 바꿈, -1 = 없음)
+  photoLikeDay Int    @default(-1)
   updatedAt DateTime  @updatedAt
 
   @@id([ownerId, guestId])

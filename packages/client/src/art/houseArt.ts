@@ -160,6 +160,29 @@ const WALLS: Record<string, WallLook> = {
   },
 };
 
+/** 칠 견본 벽지 (칠해 본 색 7가지 보상): 크림색 종이에 칠 일곱 색 네모 견본이 줄지어 (furniturePaint.ts 순서) */
+const SWATCHES = ['#7a5236', '#e8d4a8', '#9cc4e4', '#f0b8c8', '#8fb070', '#4a4e5a', '#f0a070'];
+WALLS.wall_swatch = {
+  base: '#f3ead6',
+  pattern: (x, y) => {
+    // 줄마다 견본 네모(4×4) — 9px 칸, 줄마다 색이 하나씩 밀림
+    const row = Math.floor((y - 3) / 8);
+    const my = (y - 3) % 8;
+    const cell = Math.floor((x + row * 4) / 9);
+    const mx = (x + row * 4) % 9;
+    if (my >= 2 && my <= 5 && mx >= 2 && mx <= 5) {
+      const c = SWATCHES[(cell + row * 3) % SWATCHES.length]!;
+      if (my === 5 || mx === 5) return shade(c, 0.82);
+      if (my === 2 && mx === 2) return shade(c, 1.12);
+      return c;
+    }
+    if (my === 6 && mx >= 3 && mx <= 5) return '#e2d6bc';
+    return null;
+  },
+  curtain: '#8fb070',
+  wainscot: '#b89a72',
+};
+
 /** 이 벽지의 커튼 색 (테스트·다른 그림에서 씀) */
 export const wallCurtain = (style: string): string => (WALLS[style] ?? WALLS.wall_cream!).curtain;
 

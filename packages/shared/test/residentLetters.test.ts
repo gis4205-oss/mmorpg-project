@@ -14,6 +14,14 @@ import {
   canReply,
   letterResident,
   letterSender,
+  REPLY_PICKS,
+  REPLY_SEASON,
+  REPLY_GIFTS,
+  replyChoices,
+  replyGiftFor,
+  isReplyPick,
+  cleanResidentBonds,
+  itemById,
 } from '../src/index.ts';
 
 const bond = (points: number) => ({ points, talkDay: -1, gifted: 0 });
@@ -27,6 +35,19 @@ describe('주민 편지', () => {
           for (let day = 0; day < 12; day++) {
             const t = letterText(r.id, day, { season, weather, houseLevel: 2, fishKinds: 9 })!;
             expect(t.length).toBeLessThanOrEqual(MAIL_TEXT_MAX);
+            // 답과 선물 줄이 붙어도 한도 안
+            for (let pick = 0; pick < REPLY_PICKS; pick++) {
+              const g = letterText(
+                r.id,
+                day,
+                { season, weather, houseLevel: 2, fishKinds: 9 },
+                pick,
+                REPLY_GIFTS[r.id],
+              )!;
+              expect(g.length, `${r.id} ${season} ${weather} ${pick}`).toBeLessThanOrEqual(
+                MAIL_TEXT_MAX,
+              );
+            }
             expect(t.startsWith(RESIDENT_LETTERS[r.id]!.open)).toBe(true);
           }
     expect(
@@ -75,14 +96,49 @@ describe('주민 편지', () => {
     expect(canReply(7, 8)).toBe(true);
     const ctx = { season: 'spring', weather: 'sunny', houseLevel: 0, fishKinds: 0 } as const;
     const plain = letterText('morak', 3, ctx)!;
-    REPLY_CHOICES.forEach((_, pick) => {
+    replyChoices('spring').forEach((_, pick) => {
       const echo = RESIDENT_LETTERS.morak!.echo[pick]!;
       const t = letterText('morak', 3, ctx, pick)!;
       expect(t.startsWith(`${RESIDENT_LETTERS.morak!.open} ${echo} `)).toBe(true);
       expect(plain).not.toContain(echo);
     });
-    // 주민마다 답이 셋 (REPLY_CHOICES와 같은 수)
-    for (const l of Object.values(RESIDENT_LETTERS))
-      expect(l.echo).toHaveLength(REPLY_CHOICES.length);
+    // 주민마다 답이 넷 (REPLY_CHOICES + 계절 인사)
+    for (const l of Object.values(RESIDENT_LETTERS)) expect(l.echo).toHaveLength(REPLY_PICKS);
+  });
+
+  it('넷째 답장은 계절 인사, 계절을 모르면 셋만', () => {
+    expect(replyChoices(null)).toEqual([...REPLY_CHOICES]);
+    expect(replyChoices('winter')).toEqual([...REPLY_CHOICES, REPLY_SEASON.winter]);
+    for (const season of SEASONS) expect(replyChoices(season)).toHaveLength(REPLY_PICKS);
+    expect(isReplyPick(0)).toBe(true);
+    expect(isReplyPick(REPLY_PICKS - 1)).toBe(true);
+    expect(isReplyPick(REPLY_PICKS)).toBe(false);
+    expect(isReplyPick(-1)).toBe(false);
+    expect(isReplyPick(1.5)).toBe(false);
+    expect(isReplyPick('1')).toBe(false);
+    // 답장 번호는 읽을 때도 그 범위만
+    expect(cleanResidentBonds({ bori: { ...bond(10), replyPick: 3 } }).bori?.replyPick).toBe(3);
+    expect(
+      cleanResidentBonds({ bori: { ...bond(10), replyPick: 4 } }).bori?.replyPick,
+    ).toBeUndefined();
+  });
+
+  it('하트 5 주민은 답장을 받은 다음 편지에 작은 선물 (값싼 것, 하트가 모자라거나 답장이 없으면 없음)', () => {
+    for (const r of RESIDENTS) {
+      const g = REPLY_GIFTS[r.id]!;
+      expect(g, r.id).toBeTruthy();
+      const item = itemById(g.itemId)!;
+      expect(item, g.itemId).toBeTruthy();
+      expect((item.sellPrice ?? 0) * g.quantity).toBeLessThanOrEqual(60);
+      expect(g.quantity).toBeLessThanOrEqual(item.stack);
+    }
+    expect(replyGiftFor('bori', 5, 0)).toBe(REPLY_GIFTS.bori);
+    expect(replyGiftFor('bori', 4, 0)).toBeNull();
+    expect(replyGiftFor('bori', 5, undefined)).toBeNull();
+    expect(replyGiftFor('nobody', 5, 0)).toBeNull();
+    const ctx = { season: 'autumn', weather: 'sunny', houseLevel: 0, fishKinds: 0 } as const;
+    const t = letterText('bori', 6, ctx, 3, REPLY_GIFTS.bori)!;
+    expect(t).toContain(RESIDENT_LETTERS.bori!.echo[3]!);
+    expect(t.endsWith(`${REPLY_GIFTS.bori!.line} ${RESIDENT_LETTERS.bori!.close}`)).toBe(true);
   });
 });

@@ -50,6 +50,7 @@ import {
   outfitStock,
   gradeOf,
   HOUSE_STYLES,
+  styleRewardLabel,
   EXTERIOR_PARTS,
   styleIn,
   DEFAULT_EXTERIOR,
@@ -298,7 +299,7 @@ export class TradePanel {
         const have = ownsStyle(h, s.id);
         // 가구 도감 한정 (furnitureSets.ts FURNITURE_BOOK_STYLES): 살 수 없고 모은 수로만 받음
         const price = s.reward
-          ? `가구 도감 ${s.reward}종 보상`
+          ? `${styleRewardLabel(s)} 보상`
           : s.price
             ? `${s.price.toLocaleString()}G`
             : '처음부터';
@@ -324,7 +325,7 @@ export class TradePanel {
         const using = styleIn(h, part) === s.id;
         const have = ownsStyle(h, s.id);
         const price = s.reward
-          ? `가구 도감 ${s.reward}종 보상`
+          ? `${styleRewardLabel(s)} 보상`
           : s.price
             ? `${s.price.toLocaleString()}G`
             : '처음부터';

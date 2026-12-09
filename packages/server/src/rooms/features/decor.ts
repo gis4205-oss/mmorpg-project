@@ -85,7 +85,7 @@ import {
   SNOWMAN_STYLES,
   type SnowGatheredMessage,
   type PhotoLikeMessage,
-  BOUQUET,
+  bouquetFor,
   BOUQUET_MAX,
   canPickBouquet,
   recordPaint,
@@ -93,8 +93,8 @@ import {
 import type { Player } from '../schema.ts';
 import { Decor } from '../schema.ts';
 import { isLive, type Sim } from '../roomTypes.ts';
-import { queueEconomySave, sendCollection } from './collection.ts';
-import { notice } from './guestbook.ts';
+import { grantBookStyles, queueEconomySave, refreshTitle, sendCollection } from './collection.ts';
+import { broadcastGuestbook, notice } from './guestbook.ts';
 import { sendUpdate } from './safety.ts';
 import type { RoomCore } from '../MapRoom.ts';
 
@@ -429,14 +429,13 @@ export function pickBouquet(
   while (count < BOUQUET_MAX && sim.eco.gathered[`bouquet#${count + 1}`] === today) count++;
   if (count >= BOUQUET_MAX)
     return notice(room, client, '오늘은 꽃을 충분히 꺾었어요. 화단도 쉬어야죠.', 'info');
-  const added = addItem(sim.eco.inventory, BOUQUET, 1);
+  const added = addItem(sim.eco.inventory, bouquetFor(d.paint!), 1);
   if (!added.ok) return notice(room, client, '가방이 가득 찼어요.', 'error');
   sim.eco.inventory = added.inventory;
   sim.eco.gathered = { ...sim.eco.gathered, [key]: today, [`bouquet#${count + 1}`]: today };
   sendUpdate(room, sim, { slots: added.changed });
   void queueEconomySave(room, sim, []);
-  const color = FLOWER_COLORS[d.paint ?? 0]?.name ?? '꽃';
-  notice(room, client, `+1 꽃다발 (${color})`, 'harvest');
+  notice(room, client, `+1 ${itemById(bouquetFor(d.paint!))?.name ?? '꽃다발'}`, 'harvest');
 }
 
 const liking = new WeakSet<Sim>();
@@ -461,24 +460,29 @@ export async function handlePhotoLike(room: RoomCore, client: Client, msg: unkno
   const key = `photo-like:${owner}`;
   if (sim.eco.gathered[key] === today)
     return notice(room, client, '오늘은 이 집 사진에 ♥를 남겼어요. 내일 또 와요.', 'info');
-  // 차단 확인을 기다리는 동안 또 눌러도 한 번만 (기록은 확인이 끝난 뒤에 — 다른 저장에 미리 실리지 않게)
+  // 확인을 기다리는 동안 또 눌러도 한 번만
   if (liking.has(sim)) return;
   liking.add(sim);
-  let blocked: boolean;
+  let counted: boolean;
   try {
-    blocked = await room.ctx.social.blocksAsync(owner, sim.characterId);
+    if (await room.ctx.social.blocksAsync(owner, sim.characterId))
+      return notice(room, client, '이 집 사진에는 ♥를 남길 수 없어요.', 'error');
+    // 기다리는 사이 나갔거나·밀려났거나·내보내졌으면 하지 않음
+    if (!isLive(room.ctx, sim, client.sessionId) || sim.evicted) return;
+    // 하루 한 번과 방명록 수는 DB 한 줄이 함께 정함 (HouseGuest.photoLikeDay·photoLikes) — gathered는 빠른 확인용
+    counted = await room.ctx.store.addPhotoLike(owner, sim.characterId, today);
   } catch (err) {
-    console.error('[house] 사진 ♥ 차단 확인 실패', err);
+    console.error('[house] 사진 ♥ 실패', err);
     return notice(room, client, '♥를 남기지 못했어요. 잠시 뒤 다시 해 주세요.', 'error');
   } finally {
     liking.delete(sim);
   }
-  if (blocked) return notice(room, client, '이 집 사진에는 ♥를 남길 수 없어요.', 'error');
-  // 기다리는 사이 나갔거나·밀려났거나·내보내졌으면 하지 않음
-  if (!isLive(room.ctx, sim, client.sessionId) || sim.evicted) return;
-  if (sim.eco.gathered[key] === today) return;
+  // 기다리는 사이 나간 접속의 경제는 건드리지 않음 (새 접속의 저장을 덮지 않게 — 하루 한 번은 DB가 지킴)
+  if (!isLive(room.ctx, sim, client.sessionId) || sim.dead) return;
   sim.eco.gathered = { ...sim.eco.gathered, [key]: today };
-  void queueEconomySave(room, sim, []);
+  sim.ecoDirty = true;
+  if (!counted)
+    return notice(room, client, '오늘은 이 집 사진에 ♥를 남겼어요. 내일 또 와요.', 'info');
   // 방의 사람마다: 누른 사람을 차단한 사람에게는 보내지 않음 (이모트와 같음)
   const out = { x: d.x, y: d.y, name: sim.name } satisfies PhotoLikeMessage;
   for (const other of room.sims.values())
@@ -486,6 +490,9 @@ export async function handlePhotoLike(room: RoomCore, client: Client, msg: unkno
       other.client.send(MESSAGE.photoLike, out);
   notice(room, client, '사진에 ♥를 남겼어요!', 'info');
   room.ctx.social.notice(owner, `${sim.name}님이 내 사진 액자에 ♥를 남겼어요.`);
+  void broadcastGuestbook(room).catch((err: unknown) =>
+    console.error('[house] 방명록 보내기 실패', err),
+  );
 }
 
 /** 칠 붓을 들고 내 집 가구를 바라보고 Space: 다음 색 (shared furniturePaint.ts, 값 없음) */
@@ -505,8 +512,15 @@ export function paintDecor(
   // 처음 칠해 본 색은 도감에 (가구 탭) — 먼저 적어 가구 색과 한 저장(decorChanged)에
   const first = recordPaint((sim.eco.collection ??= emptyCollection()), paint, Date.now());
   decorChanged(room, sim);
-  if (first) sendCollection(room, sim);
   const name = itemById(d.kind)?.name ?? d.kind;
+  if (first) {
+    sendCollection(room, sim);
+    // 일곱 색을 다 칠해 봤으면 한정 벽지·칭호 (알림은 칠 알림 뒤에)
+    queueMicrotask(() => {
+      grantBookStyles(room, sim);
+      refreshTitle(room, sim);
+    });
+  }
   notice(
     room,
     client,

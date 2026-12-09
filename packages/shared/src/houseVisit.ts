@@ -43,6 +43,8 @@ export interface GuestbookEntry {
   reply: string;
   /** 마지막으로 남긴 때 (ms) */
   at: number;
+  /** 이 손님이 사진 액자에 남긴 ♥ 수 (photoFrame.ts — 없으면 0) */
+  photoLikes?: number;
 }
 
 /** 답글을 달 수 없으면 이유 (주인만, 한마디가 있는 줄에만) */
@@ -77,10 +79,14 @@ export function visitsView<T extends GuestVisit>(visits: T[]): T[] {
 /** 받은 ♥ 수 */
 export const countLikes = (entries: { liked: boolean }[]) => entries.filter((e) => e.liked).length;
 
-/** 보여 줄 줄: ♥도 한마디도 없는 줄은 빼고 최근 것부터 */
+/** 사진 액자에 받은 ♥ 모두 */
+export const countPhotoLikes = (entries: { photoLikes?: number }[]) =>
+  entries.reduce((n, e) => n + (e.photoLikes ?? 0), 0);
+
+/** 보여 줄 줄: ♥도 한마디도 사진 ♥도 없는 줄은 빼고 최근 것부터 */
 export function guestbookView<T extends GuestbookEntry>(entries: T[]): T[] {
   return entries
-    .filter((e) => e.liked || e.note)
+    .filter((e) => e.liked || e.note || (e.photoLikes ?? 0) > 0)
     .sort((a, b) => b.at - a.at)
     .slice(0, GUESTBOOK_SHOW);
 }

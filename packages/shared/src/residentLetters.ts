@@ -1,7 +1,8 @@
 // 주민 편지 (docs/GAME_DATA.md 19장): 하트 3 이상인 주민이 사흘에 한 번 우편함으로 짧은 안부 편지를 보냄.
 // 친한 주민이 여럿이면 차례로 돌아가며 (하루 한 통까지). 물건·골드 없음 — 우편함에 남아 다시 읽을 수 있음.
 // 글은 계절·그날 날씨·내 집·물고기 도감으로 고름 (같은 날·같은 상태면 늘 같은 글).
-// 받은 편지에 고르는 말로 답장하면 (편지마다 한 번, 친밀도 +5) 그 주민의 다음 편지 첫머리에 답이 옴
+// 받은 편지에 고르는 말로 답장하면 (편지마다 한 번, 친밀도 +5) 그 주민의 다음 편지 첫머리에 답이 옴.
+// 고르는 말 넷째는 계절 인사 (답장하는 때의 계절). 하트 5 주민은 답장을 받은 다음 편지에 작은 선물을 넣음 (REPLY_GIFTS)
 import type { Season } from './gameClock.ts';
 import { RESIDENTS, residentHearts, type ResidentBonds } from './residents.ts';
 import type { Weather } from './weather.ts';
@@ -14,12 +15,65 @@ export const LETTER_ROOM = 5;
 /** 답장 한 번에 오르는 친밀도 (편지마다 한 번) */
 export const REPLY_POINTS = 5;
 
-/** 답장으로 고를 수 있는 말 (RESIDENT_LETTERS echo와 같은 순서) */
+/** 답장으로 고를 수 있는 말 (RESIDENT_LETTERS echo와 같은 순서). 넷째는 계절 인사 (REPLY_SEASON) */
 export const REPLY_CHOICES = [
   '편지 고마워요. 잘 지내고 있어요.',
   '곧 놀러 갈게요. 기다려 주세요.',
   '요즘 조금 지쳤어요. 응원해 주세요.',
 ] as const;
+
+/** 넷째 고르는 말: 계절 인사 (답장하는 때의 계절) */
+export const REPLY_SEASON: Record<Season, string> = {
+  spring: '봄꽃이 피었어요. 나들이하기 좋은 날씨예요.',
+  summer: '더운데 시원한 것 챙겨 드세요.',
+  autumn: '바람이 선선해졌어요. 단풍 구경 같이 가요.',
+  winter: '날이 추워요. 따뜻하게 지내세요.',
+};
+
+/** 고를 수 있는 답장 수 (REPLY_CHOICES + 계절 인사) */
+export const REPLY_PICKS = REPLY_CHOICES.length + 1;
+
+/** 이 계절에 고를 수 있는 답장 (계절을 모르면 계절 인사는 빼고) */
+export const replyChoices = (season: Season | null | undefined): string[] =>
+  season ? [...REPLY_CHOICES, REPLY_SEASON[season]] : [...REPLY_CHOICES];
+
+/** 올바른 답장 번호인지 */
+export const isReplyPick = (pick: unknown): pick is number =>
+  Number.isInteger(pick) && (pick as number) >= 0 && (pick as number) < REPLY_PICKS;
+
+/** 하트 5 주민이 답장을 받은 다음 편지에 넣는 작은 선물 (편지마다 한 번 — 받기는 우편함에서) */
+export const REPLY_GIFT_HEARTS = 5;
+export interface ReplyGift {
+  itemId: string;
+  quantity: number;
+  /** 편지 끝에 붙는 말 */
+  line: string;
+}
+export const REPLY_GIFTS: Readonly<Record<string, ReplyGift>> = {
+  solip: { itemId: 'mushroom', quantity: 2, line: '답장 고마워서 숲버섯 두 송이 같이 넣었어요.' },
+  mulgyeol: { itemId: 'bait', quantity: 5, line: '미끼 좀 넣었어요! 이걸로 큰 녀석 낚아요.' },
+  bori: {
+    itemId: 'wild_berry',
+    quantity: 3,
+    line: '잼 만들고 남은 산딸기예요. 맛보라고 넣었어요.',
+  },
+  morak: { itemId: 'seaweed_soup', quantity: 1, line: '해초국 한 그릇 담아 보내요. 데워 먹어요.' },
+  neoul: {
+    itemId: 'camellia_tea',
+    quantity: 1,
+    line: '동백꽃차를 조금 넣었어요. 추운 밤에 마셔요.',
+  },
+};
+
+/** 이 편지에 선물을 넣는지: 하트 5이고 지난 편지에 답장했을 때 */
+export function replyGiftFor(
+  residentId: string,
+  hearts: number,
+  usedPick: number | undefined,
+): ReplyGift | null {
+  if (usedPick === undefined || hearts < REPLY_GIFT_HEARTS) return null;
+  return REPLY_GIFTS[residentId] ?? null;
+}
 
 /** 주민 편지의 보낸 사람 칸 (Mail.fromCharacterId — 사람 캐릭터 id와 겹치지 않음) */
 export const letterSender = (residentId: string) => `resident:${residentId}`;
@@ -53,8 +107,8 @@ interface LetterLines {
   house: string;
   fish: string;
   close: string;
-  /** 지난 편지에 내가 보낸 답장(REPLY_CHOICES 순서)에 주민이 다음 편지 첫머리에 하는 말 */
-  echo: readonly [string, string, string];
+  /** 지난 편지에 내가 보낸 답장(REPLY_CHOICES 순서, 넷째는 계절 인사)에 주민이 다음 편지 첫머리에 하는 말 */
+  echo: readonly [string, string, string, string];
 }
 
 /** 주민마다 편지 글 (말투는 그 주민의 대화와 같게) */
@@ -79,6 +133,7 @@ export const RESIDENT_LETTERS: Record<string, LetterLines> = {
       '편지 잘 받았다고 해서 기뻤어요. 숲에도 그 말 전해 줬어요.',
       '놀러 온다는 말에 오솔길 낙엽을 미리 쓸어 뒀어요.',
       '지쳤다는 말이 마음에 남았어요. 숲 그늘은 언제든 비어 있어요.',
+      '계절 인사 고마워요. 숲도 철마다 옷을 갈아입으며 인사해요.',
     ],
   },
   mulgyeol: {
@@ -101,6 +156,7 @@ export const RESIDENT_LETTERS: Record<string, LetterLines> = {
       '답장 받고 바다에 대고 소리쳤어요. 잘 지낸다니 다행이에요!',
       '온다고 했죠? 제일 좋은 낚시 자리 맡아 둘게요!',
       '힘들 땐 파도 소리 들으러 와요. 아무 말 안 해도 돼요.',
+      '계절 인사라니 멋져요! 바다도 철마다 색이 바뀌는 거 알아요?',
     ],
   },
   bori: {
@@ -123,6 +179,7 @@ export const RESIDENT_LETTERS: Record<string, LetterLines> = {
       '답장 고마워요. 읽으면서 반죽을 두 번이나 잊었어요.',
       '온다는 날엔 갓 구운 빵을 따로 남겨 둘게요.',
       '지칠 땐 단 게 최고예요. 꿀빵 하나 챙겨 둘게요.',
+      '계절 인사 받고 철 따라 새 빵을 구워 보기로 했어요.',
     ],
   },
   morak: {
@@ -145,6 +202,7 @@ export const RESIDENT_LETTERS: Record<string, LetterLines> = {
       '잘 지낸다니 됐어요. 밥은 꼭 챙겨 먹고요.',
       '온다는 소식에 국을 한 솥 더 끓여 놨어요.',
       '힘든 날엔 따뜻한 국물부터 먹어요. 자리 비워 둘게요.',
+      '철마다 인사해 주니 고마워요. 제철 나물로 반찬 하나 더 했어요.',
     ],
   },
   neoul: {
@@ -167,6 +225,7 @@ export const RESIDENT_LETTERS: Record<string, LetterLines> = {
       '답장은 등대 창가에 두고 몇 번이나 읽었어요.',
       '언덕길 등불은 내가 켜 둘게요. 천천히 와요.',
       '지친 밤엔 등대 불빛을 봐요. 늘 거기 켜져 있을 테니까.',
+      '계절 인사 고마워요. 등대에서 보는 하늘도 철마다 달라요.',
     ],
   },
 };
@@ -197,6 +256,8 @@ export function letterText(
   ctx: LetterContext,
   /** 지난 편지에 보낸 답장 (REPLY_CHOICES 번호) — 있으면 첫머리에 그 이야기 */
   reply?: number,
+  /** 함께 넣은 선물 (REPLY_GIFTS) — 있으면 끝인사 앞에 한 줄 */
+  gift?: ReplyGift | null,
 ): string | null {
   const l = RESIDENT_LETTERS[residentId];
   if (!l) return null;
@@ -211,5 +272,5 @@ export function letterText(
           ? l.fish
           : l.season[ctx.season];
   const echo = reply === undefined ? undefined : l.echo[reply];
-  return [l.open, echo, body, l.close].filter(Boolean).join(' ');
+  return [l.open, echo, body, gift?.line, l.close].filter(Boolean).join(' ');
 }

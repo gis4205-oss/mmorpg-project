@@ -55,9 +55,9 @@
   width: 22px;
   height: 12px;
   background-image: url('/assets/items.png');
-  /* items.png 8열 × 23줄(shared ICON_SHEETS — 줄이 늘면 여기도, iconSheets.test가 봄), 한 칸 16px → 22px.
+  /* items.png 8열 × 24줄(shared ICON_SHEETS — 줄이 늘면 여기도, iconSheets.test가 봄), 한 칸 16px → 22px.
      16번 칸(붕어, 2줄 0열)의 가운데 12px */
-  background-size: 176px 506px;
+  background-size: 176px 528px;
   background-position: 0 -49px;
   image-rendering: pixelated;
 }

@@ -10,7 +10,8 @@ import {
   hasAttachment,
   itemById,
   mailCost,
-  REPLY_CHOICES,
+  replyChoices,
+  type Season,
   type MailInfo,
 } from '@mmo/shared';
 import { itemIcon, type InventoryUI } from './inventory.ts';
@@ -27,8 +28,10 @@ export interface MailActions {
   ): void;
   claim(id: number): void;
   remove(id: number): void;
-  /** 주민 편지에 답장 (REPLY_CHOICES 번호) */
+  /** 주민 편지에 답장 (REPLY_CHOICES 번호, 넷째는 계절 인사) */
   reply?(id: number, pick: number): void;
+  /** 지금 게임 계절 (답장 넷째 계절 인사 — 모르면 null) */
+  season?(): Season | null;
   /** 물건·골드를 줄 수 없는 까닭 (갓 만든 캐릭터), 줄 수 있으면 null */
   giveProblem?(): string | null;
 }
@@ -179,7 +182,7 @@ export class MailPanel {
         label.className = 'mail-reply-label';
         label.textContent = '답장 보내기';
         box.append(label);
-        REPLY_CHOICES.forEach((text, pick) =>
+        replyChoices(this.actions.season?.()).forEach((text, pick) =>
           box.append(button(text, () => this.actions.reply?.(m.id, pick))),
         );
         el.append(box);

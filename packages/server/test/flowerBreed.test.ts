@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
-  BOUQUET,
+  bouquetFor,
   MESSAGE,
   addItem,
   emptyBag,
@@ -220,13 +220,13 @@ describe('꽃 교배', () => {
     await pick(17, 11);
     expect(s.notices.at(-1)).toContain('섞어 심은 화단');
     await pick(18, 11);
-    expect(s.notices.some((n) => n.includes('+1 꽃다발 (분홍 꽃)'))).toBe(true);
+    expect(s.notices.some((n) => n.includes('+1 분홍 꽃다발'))).toBe(true);
     await pick(18, 11);
     expect(s.notices.at(-1)).toContain('오늘은 이 화단 꽃을 꺾었어요');
     await s.room.leave();
     await wait(300);
     const saved = await t.store.loadEconomy(u.character.id);
-    expect(saved.inventory.some((x) => x?.itemId === BOUQUET && x.quantity === 1)).toBe(true);
+    expect(saved.inventory.some((x) => x?.itemId === bouquetFor(4) && x.quantity === 1)).toBe(true);
     // 오늘 이미 3개 꺾었으면 더 못 꺾음
     const full = { ...saved.gathered, 'bouquet#2': day, 'bouquet#3': day };
     await t.store.saveEconomy(u.character.id, { ...saved, gathered: full }, [], true);

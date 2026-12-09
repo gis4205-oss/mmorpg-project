@@ -1,5 +1,6 @@
 // MapRoom 기능: 주민과 친해지기 (shared/src/residents.ts) ────────── (MapRoom.ts에서 나눔)
 import { type Client } from 'colyseus';
+import type { MailNew } from '../../store.ts';
 import {
   RELAY_POINTS,
   relayOfDay,
@@ -74,7 +75,10 @@ import {
   josa,
   marketEvening,
   letterDue,
-  BOUQUET,
+  isBouquet,
+  bouquetColor,
+  FAV_FLOWERS,
+  BOUQUET_FAV_BONUS,
   BOUQUET_POINTS,
   BOUQUET_THANKS,
   BOUQUET_THANKS_DEFAULT,
@@ -82,6 +86,8 @@ import {
   letterResident,
   letterText,
   canReply,
+  isReplyPick,
+  replyGiftFor,
   REPLY_POINTS,
   type ResidentReplyMessage,
   LETTER_ROOM,
@@ -351,21 +357,33 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn,
     return;
   }
   // 꽃다발: 주민마다 하루 한 번 친밀도 +BOUQUET_POINTS (flowerBreed.ts)
-  if (held?.itemId === BOUQUET) {
+  if (isBouquet(held?.itemId)) {
     if (bonds[def.id]?.bouquetDay === gameDay) {
       notice(room, sim.client, `오늘은 ${def.name}에게 꽃다발을 줬어요. 내일 또 줘요.`, 'info');
     } else {
+      // 좋아하는 꽃 색이면 더 (FAV_FLOWERS), 아직 모르면 다른 색일 때 귀띔
+      const fav = FAV_FLOWERS[def.id];
+      const loved = !!fav && bouquetColor(held!.itemId) === fav.color;
+      const points = BOUQUET_POINTS + (loved ? BOUQUET_FAV_BONUS : 0);
+      const known = bonds[def.id]?.favKnown;
       sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
-      addResidentPoints(room, sim, def.id, BOUQUET_POINTS);
-      bonds[def.id] = { ...bonds[def.id]!, bouquetDay: gameDay };
+      addResidentPoints(room, sim, def.id, points);
+      bonds[def.id] = {
+        ...bonds[def.id]!,
+        bouquetDay: gameDay,
+        ...(loved ? { favKnown: true } : {}),
+      };
+      const thanks = BOUQUET_THANKS[def.id] ?? BOUQUET_THANKS_DEFAULT;
       sim.client.send(MESSAGE.residentTalk, {
         id,
-        text: `${def.name}: ${BOUQUET_THANKS[def.id] ?? BOUQUET_THANKS_DEFAULT}`,
+        text: `${def.name}: ${loved ? fav!.thanks : fav && !known ? `${thanks} ${fav.hint}` : thanks}`,
       } satisfies ResidentTalkMessage);
       notice(
         room,
         sim.client,
-        `${def.name}에게 꽃다발을 줬어요! 친밀도 +${BOUQUET_POINTS}`,
+        loved
+          ? `${def.name}${josa(def.name, '이')} 좋아하는 꽃이에요! 친밀도 +${points}`
+          : `${def.name}에게 꽃다발을 줬어요! 친밀도 +${points}`,
         'harvest',
       );
       void queueEconomySave(room, sim, []);
@@ -843,20 +861,40 @@ export async function sendResidentLetter(room: RoomCore, sim: Sim, sessionId: st
   // 지난 편지에 보낸 답장 (이 편지 첫머리에 답함)
   const usedPick = sim.eco.residents?.[from]?.replyPick;
   const usedReply = sim.eco.residents?.[from]?.replied;
-  const text = letterText(
-    from,
-    day,
-    {
-      season: room.worldClock.time().season,
-      weather: room.worldClock.weather(day),
-      houseLevel: sim.eco.house?.level ?? 0,
-      fishKinds: Object.keys(sim.eco.collection?.found ?? {}).filter(
-        (id) => itemById(id)?.kind === 'fish',
-      ).length,
-    },
-    usedPick,
-  );
+  // 하트 5 주민은 답장을 받았으면 작은 선물을 같이 — 답장(편지 번호 replied)마다 한 번:
+  // 선물 기록 reply-gift:<캐릭터>:<편지 번호>를 편지와 한 트랜잭션에 (접속 인계로 replyPick이 남아도 다시 주지 않음)
+  let gift = replyGiftFor(from, residentHearts(sim.eco.residents?.[from]?.points ?? 0), usedPick);
+  const giftKey = `reply-gift:${sim.characterId}:${usedReply ?? 0}`;
+  if (gift) {
+    lettering.add(sim);
+    try {
+      if ((await room.ctx.store.getServerState(giftKey)) !== null) gift = null;
+    } catch (err) {
+      console.error('[residents] 답장 선물 확인 실패', err);
+      return;
+    } finally {
+      lettering.delete(sim);
+    }
+    if (!isLive(room.ctx, sim, sessionId) || letterDay.get(sim.characterId) === day) return;
+  }
+  const ctx = {
+    season: room.worldClock.time().season,
+    weather: room.worldClock.weather(day),
+    houseLevel: sim.eco.house?.level ?? 0,
+    fishKinds: Object.keys(sim.eco.collection?.found ?? {}).filter(
+      (id) => itemById(id)?.kind === 'fish',
+    ).length,
+  };
+  const text = letterText(from, day, ctx, usedPick, gift);
   if (!def || !text) return;
+  const letterMail = (body: string, g: typeof gift): MailNew => ({
+    toCharacterId: sim.characterId,
+    fromCharacterId: letterSender(from),
+    fromName: def.name,
+    text: body,
+    ...(g ? { itemId: g.itemId, quantity: g.quantity } : { quantity: 0 }),
+    gold: 0,
+  });
   lettering.add(sim);
   const { store } = room.ctx;
   try {
@@ -866,16 +904,15 @@ export async function sendResidentLetter(room: RoomCore, sim: Sim, sessionId: st
       return;
     }
     if (!isLive(room.ctx, sim, sessionId)) return;
-    const fresh = await store.claimServerState(`letter:${sim.characterId}:${day}`, true, [
-      {
-        toCharacterId: sim.characterId,
-        fromCharacterId: letterSender(from),
-        fromName: def.name,
-        text,
-        quantity: 0,
-        gold: 0,
-      },
+    const letterKey = `letter:${sim.characterId}:${day}`;
+    let fresh = await store.claimServerState(gift ? [letterKey, giftKey] : letterKey, true, [
+      letterMail(text, gift),
     ]);
+    // 선물 키만 먼저 잡혔으면 (다른 날 편지가 같은 답장으로 선물을 줌) 이 날 편지는 선물 없이
+    if (!fresh && gift && (await store.getServerState(letterKey)) === null)
+      fresh = await store.claimServerState(letterKey, true, [
+        letterMail(letterText(from, day, ctx, usedPick, null) ?? text, null),
+      ]);
     letterDay.set(sim.characterId, day);
     if (!fresh || !isLive(room.ctx, sim, sessionId)) return;
     // 편지에 쓴 답장이면 지움 (다음 편지에서 또 말하지 않게). 편지를 쓰는 사이 새로 온 답장은 남김.
@@ -908,7 +945,7 @@ const replying = new WeakSet<Sim>();
 export function handleResidentReply(room: RoomCore, client: Client, msg: unknown) {
   const sim = room.sims.get(client.sessionId);
   const m = (msg ?? {}) as Partial<ResidentReplyMessage>;
-  if (!sim || !Number.isInteger(m.id) || ![0, 1, 2].includes(m.pick as number)) return;
+  if (!sim || !Number.isInteger(m.id) || !isReplyPick(m.pick)) return;
   if (!atMailbox(room, client) || replying.has(sim)) return;
   return mailWork(sim, replyNow(room, client, sim, m.id!, m.pick!));
 }

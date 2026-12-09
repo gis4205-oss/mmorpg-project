@@ -28,6 +28,7 @@ import {
   RESIDENTS,
   birthdayLabel,
   isBirthday,
+  FAV_FLOWERS,
   likesLabel,
   RESIDENT_MAX_HEARTS,
   POINTS_PER_HEART,
@@ -56,6 +57,7 @@ import {
   BASE_FLOWERS,
   FLOWER_COLORS,
   FURNITURE_PAINTS,
+  PAINT_TITLE,
 } from '@mmo/shared';
 import { drawSky } from './stargaze.ts';
 import { itemIcon } from './inventory.ts';
@@ -327,7 +329,7 @@ export class CollectionPanel {
       el(
         'div',
         'collection-next',
-        `칠해 본 색 ${Object.keys(paints).length}/${FURNITURE_PAINTS.length - 1}: ${colors.join(' · ')}`,
+        `칠해 본 색 ${Object.keys(paints).length}/${FURNITURE_PAINTS.length - 1}: ${colors.join(' · ')} — 모두 칠해 보면 한정 벽지 "칠 견본 벽지"·칭호 "${PAINT_TITLE}"`,
       ),
     );
     const cell = (id: string) => {
@@ -589,6 +591,16 @@ export class CollectionPanel {
             : `생일: ${birthdayLabel(def)}`,
         ),
       );
+      // 좋아하는 꽃 색 (그 색 꽃다발을 준 뒤에 보임 — flowerBreed.ts FAV_FLOWERS)
+      const fav = FAV_FLOWERS[def.id];
+      if (fav)
+        text.append(
+          el(
+            'div',
+            'collection-meta',
+            `좋아하는 꽃: ${b?.favKnown ? FLOWER_COLORS[fav.color]?.name : '? (꽃다발을 주면 귀띔해 줘요)'}`,
+          ),
+        );
       const due = b ? giftDue(def, b) : null;
       if (due)
         text.append(
