@@ -35,6 +35,10 @@ import {
   outdoorDecorStock,
   weeklyDecorStock,
   dailyFurnitureStock,
+  dailyFurnitureDay,
+  dailyFurnitureSeason,
+  setHelperPick,
+  setHelperStock,
   rebuyStock,
   DAILY_REBUY_MULT,
   nextMarketChange,
@@ -612,6 +616,22 @@ export class TradePanel {
         r.append(section(`오늘의 가구 (아침 6시에 바뀌어요 · ${dailyTimeLeft(today)} 남음)`));
         for (const item of dailyFurnitureStock(today, epoch).filter((i) => !live.has(i.id)))
           r.append(this.buyRow(item, item.buyPrice ?? 0, `${item.buyPrice ?? 0}G`, false));
+        // 세트 맞추기 도움: 모으기 시작한 세트에 빠진 가구 하나 (나에게만, 매일 바뀜)
+        const helper = setHelperPick(
+          this.furnitureBook(),
+          dailyFurnitureDay(today),
+          dailyFurnitureSeason(today, epoch),
+        );
+        const help = setHelperStock(this.furnitureBook(), today, epoch).filter(
+          (i) => !live.has(i.id),
+        );
+        if (helper && help.length) {
+          r.append(
+            section(`세트 맞추기 도움 (${helper.setName}에 빠진 가구 · 나에게만, 매일 바뀜)`),
+          );
+          for (const item of help)
+            r.append(this.buyRow(item, item.buyPrice ?? 0, `${item.buyPrice ?? 0}G`, false));
+        }
         const rebuy = rebuyStock(this.furnitureBook(), today, epoch).filter((i) => !live.has(i.id));
         if (rebuy.length) {
           r.append(

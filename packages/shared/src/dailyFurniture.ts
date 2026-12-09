@@ -1,6 +1,8 @@
 // 오늘의 가구 (docs/GAME_DATA.md 21장, 기획 docs/HOUSE_ECONOMY.md 5장): 잡화점이 시세판과 같은 때(한국 시간 06시)
 // 평소 못 사는 가구 셋을 팖 — 다른 계절 가구, 작업대 가구. 가구 도감에 있는 것은 언제든 +20%로 다시 삼 (놓쳐도 괜찮게).
-// 되팔면 평소 판매가(반값 이하) 그대로 — 사서 팔아 골드를 벌 수 없음
+// 되팔면 평소 판매가(반값 이하) 그대로 — 사서 팔아 골드를 벌 수 없음.
+// 세트 맞추기 도움: 모으기 시작한 세트에 빠진 가구 하나를 그 사람에게만 한 칸 더 (setHelper — 매일 바뀜)
+import { FURNITURE_SETS, setProgress } from './furnitureSets.ts';
 import { toGameTime, type Season } from './gameClock.ts';
 import { furnitureSeason, itemById, type ItemDef } from './items.ts';
 import { marketDay, marketDayStart } from './market.ts';
@@ -27,6 +29,11 @@ export const DAILY_FURNITURE_PRICE: Readonly<Record<string, number>> = {
   bread_oven: 240,
   star_chart: 360,
   flower_stand: 120,
+  // 작업대 가구 (2026-12-09 둘째 묶음)
+  paper_lantern: 120,
+  gramophone: 400,
+  rocking_horse: 160,
+  star_mobile: 320,
 };
 export const DAILY_FURNITURE_IDS: readonly string[] = Object.keys(DAILY_FURNITURE_PRICE);
 
@@ -81,6 +88,53 @@ export function dailyFurnitureStock(now: number, epochMs: number): ItemDef[] {
   return dailyFurnitureIds(dailyFurnitureDay(now), season).flatMap((id) =>
     priced(id, DAILY_FURNITURE_PRICE[id]!),
   );
+}
+
+/**
+ * 세트 맞추기 도움 (그 사람에게만 한 칸): 하나라도 모은 세트에 빠진 가구 중 오늘의 가구로 나올 수 있는 것 하나.
+ * 가장 많이 모은 세트를 먼저, 같으면 날짜로 섞어 고름. 오늘의 가구 셋·그날 06시 계절 잡화점 가구는 빠짐 (이미 팖).
+ * 값은 오늘의 가구와 같음. 고를 것이 없으면 null
+ */
+export function setHelperPick(
+  book: Readonly<Record<string, number>> | undefined,
+  day: number,
+  season: Season,
+): { id: string; setName: string } | null {
+  if (!book) return null;
+  const today = dailyFurnitureIds(day, season);
+  let best = 0;
+  let picks: { id: string; setName: string }[] = [];
+  for (const set of FURNITURE_SETS) {
+    const have = setProgress(set, book);
+    if (have === 0 || have < best) continue;
+    const missing = set.pieces.filter(
+      (id) =>
+        id in DAILY_FURNITURE_PRICE &&
+        !(id in book) &&
+        !(id === 'fish_tank' && 'big_tank' in book) &&
+        !today.includes(id) &&
+        !inSeasonShop(id, season),
+    );
+    if (!missing.length) continue;
+    if (have > best) {
+      best = have;
+      picks = [];
+    }
+    for (const id of missing)
+      if (!picks.some((p) => p.id === id)) picks.push({ id, setName: set.name });
+  }
+  if (!picks.length) return null;
+  return picks[dayHash(day, 99) % picks.length]!;
+}
+
+/** 잡화점: 세트 맞추기 도움 한 칸 (값을 붙여서, 없으면 빈 목록) */
+export function setHelperStock(
+  book: Readonly<Record<string, number>> | undefined,
+  now: number,
+  epochMs: number,
+): ItemDef[] {
+  const pick = setHelperPick(book, dailyFurnitureDay(now), dailyFurnitureSeason(now, epochMs));
+  return pick ? priced(pick.id, DAILY_FURNITURE_PRICE[pick.id]!) : [];
 }
 
 /** 도감에서 다시 사는 값 (10G 단위로 올림) */

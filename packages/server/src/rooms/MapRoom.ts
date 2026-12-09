@@ -80,6 +80,7 @@ import {
   outdoorDecorStock,
   weeklyDecorStock,
   dailyFurnitureStock,
+  setHelperStock,
   rebuyStock,
   merchantStock,
   stepSlide,
@@ -1639,6 +1640,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
             ...outdoorDecorStock(),
             ...weeklyDecorStock(clock.now()),
             ...dailyFurnitureStock(clock.now(), clock.epochMs),
+            ...setHelperStock(sim.eco.collection?.furniture, clock.now(), clock.epochMs),
             ...rebuyStock(sim.eco.collection?.furniture, clock.now(), clock.epochMs),
           ].find((i) => i.id === m.itemId);
       const item = offer?.item ?? shopItem;
