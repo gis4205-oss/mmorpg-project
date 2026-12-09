@@ -185,6 +185,7 @@ import {
   putFishInTank,
   paintDecor,
   handlePhotoFrame,
+  handlePhotoLike,
   waterFlowerBed,
   gatherSnow,
   shakeTree,
@@ -588,6 +589,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         );
         this.onLive(MESSAGE.photoFrame, (client, msg: unknown) =>
           handlePhotoFrame(this, client, msg),
+        );
+        this.onLive(
+          MESSAGE.photoLike,
+          (client, msg: unknown) => void handlePhotoLike(this, client, msg),
         );
       }
       // 가을 수확제: 상태 요청·바구니에 내기 (내기는 마을에서만)

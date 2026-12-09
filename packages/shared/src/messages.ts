@@ -114,6 +114,7 @@ export const MESSAGE = {
   decorTurn: 'decorTurn',
   /** C→S: 내 집 사진 액자에 사진 걸기 (PhotoFrameMessage) */
   photoFrame: 'photoFrame',
+  photoLike: 'photoLike',
   /** C→S: 내 집 가구를 바라보는 쪽으로 한 칸 밀기 (DecorPushMessage) */
   decorPush: 'decorPush',
 
@@ -559,6 +560,13 @@ export interface GuestReplyMessage {
 }
 
 /** 사진 액자에 거는 작은 사진 (photoFrame.ts encodePhoto). (x, y) = 액자가 차지한 칸 하나 */
+/** 손님이 사진이 걸린 액자에 ♥ (C→S: 액자 칸, S→C: 방 모두에게 액자 칸과 누른 사람) */
+export interface PhotoLikeMessage {
+  x: number;
+  y: number;
+  name?: string;
+}
+
 export interface PhotoFrameMessage {
   x: number;
   y: number;

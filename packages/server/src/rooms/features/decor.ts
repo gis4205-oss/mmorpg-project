@@ -84,10 +84,11 @@ import {
   SNOWBALL_ENERGY,
   SNOWMAN_STYLES,
   type SnowGatheredMessage,
+  type PhotoLikeMessage,
 } from '@mmo/shared';
 import type { Player } from '../schema.ts';
 import { Decor } from '../schema.ts';
-import { type Sim } from '../roomTypes.ts';
+import { isLive, type Sim } from '../roomTypes.ts';
 import { queueEconomySave, sendCollection } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { sendUpdate } from './safety.ts';
@@ -398,6 +399,42 @@ export function handlePhotoFrame(room: RoomCore, client: Client, msg: unknown) {
   room.broadcastAct(client, player);
   decorChanged(room, sim);
   notice(room, client, '사진 액자에 사진을 걸었어요.', 'info');
+}
+
+/** 손님이 사진이 걸린 액자에 ♥: 이 집에 게임 하루 한 번 (손님 gathered `photo-like:<주인>`), 주인에게 알림, 방 모두에게 ♥ */
+export async function handlePhotoLike(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  const player = room.state.players.get(client.sessionId);
+  if (!sim || !player) return;
+  const m = msg as Partial<PhotoLikeMessage> | null;
+  if (!Number.isInteger(m?.x) || !Number.isInteger(m?.y)) return;
+  const owner = room.ownerCharacterId;
+  if (room.mapId !== 'house' || !owner || sim.accountId === room.owner)
+    return notice(room, client, '♥는 놀러 간 집의 사진 액자에 남겨요.', 'error');
+  const d = objectAt(room, m!.x!, m!.y!);
+  if (!d || d.kind !== PHOTO_FRAME || !isPhoto(d.label)) return;
+  const px = Math.floor(player.x / TILE_SIZE);
+  const py = Math.floor(player.y / TILE_SIZE);
+  if (decorDistance(px, py, d) > TOOL_RANGE)
+    return notice(room, client, '너무 멀어요. 2칸 안으로 다가가세요.', 'error');
+  const today = room.state.day;
+  const key = `photo-like:${owner}`;
+  if (sim.eco.gathered[key] === today)
+    return notice(room, client, '오늘은 이 집 사진에 ♥를 남겼어요. 내일 또 와요.', 'info');
+  // 먼저 적어 둠 (차단 확인을 기다리는 사이 또 눌러도 한 번만)
+  sim.eco.gathered = { ...sim.eco.gathered, [key]: today };
+  if (await room.ctx.social.blocksAsync(owner, sim.characterId)) {
+    const rest = { ...sim.eco.gathered };
+    delete rest[key];
+    sim.eco.gathered = rest;
+    return notice(room, client, '이 집 사진에는 ♥를 남길 수 없어요.', 'error');
+  }
+  // 기다리는 사이 나갔거나 다른 접속에 밀려났으면 저장하지 않음
+  if (!isLive(room.ctx, sim, client.sessionId)) return;
+  void queueEconomySave(room, sim, []);
+  room.broadcast(MESSAGE.photoLike, { x: d.x, y: d.y, name: sim.name } satisfies PhotoLikeMessage);
+  notice(room, client, '사진에 ♥를 남겼어요!', 'info');
+  room.ctx.social.notice(owner, `${sim.name}님이 내 사진 액자에 ♥를 남겼어요.`);
 }
 
 /** 칠 붓을 들고 내 집 가구를 바라보고 Space: 다음 색 (shared furniturePaint.ts, 값 없음) */
