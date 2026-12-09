@@ -1,5 +1,6 @@
 // 플레이어 도감 (docs/GAME_DATA.md 15장): 물고기·채집물·작물·요리를 처음 얻으면 기록.
 // 모은 수가 정해진 수에 닿으면 골드 보상 (서버가 한 번씩만 줌)
+import { cleanLetterNotes, type LetterNote } from './residentLetters.ts';
 import { FURNITURE_PAINTS } from './furniturePaint.ts';
 import { BASE_FLOWERS, cleanFlower } from './flowerBreed.ts';
 import { ITEMS, type ItemDef, type ItemKind } from './items.ts';
@@ -74,6 +75,8 @@ export interface Collection {
   blooms?: Record<string, number>;
   /** 처음 칠해 본 가구 색: 칠 번호(furniturePaint.ts FURNITURE_PAINTS) → 시각 (ms) */
   paints?: Record<string, number>;
+  /** 편지 모음첩: 받은 주민 편지의 재료 (residentLetters.ts LetterNote, 날짜 차례 최근 60통) */
+  letters?: LetterNote[];
 }
 
 export const emptyCollection = (): Collection => ({ found: {}, rewarded: 0, filled: false });
@@ -132,6 +135,8 @@ export function cleanCollection(raw: unknown): Collection {
         Number.isFinite(at)
       )
         (out.paints ??= {})[id] = at;
+  const letters = cleanLetterNotes((raw as { letters?: unknown }).letters);
+  if (letters) out.letters = letters;
   return out;
 }
 

@@ -1,3 +1,4 @@
+import type { LetterNote } from './residentLetters.ts';
 import type { PhotoAlbumEntry } from './photoFrame.ts';
 import type { MapId } from './constants.ts';
 import type { Slot } from './items.ts';
@@ -713,6 +714,8 @@ export interface CollectionMessage {
   blooms?: Record<string, number>;
   /** 처음 칠해 본 가구 색 번호 → 시각 (furniturePaint.ts) */
   paints?: Record<string, number>;
+  /** 편지 모음첩 (residentLetters.ts LetterNote) */
+  letters?: LetterNote[];
 }
 
 /** 별 보기 결과 (S→C, MESSAGE.stargaze — C→S는 내용 없음): 오늘 밤의 별자리, 처음 봤는지 */

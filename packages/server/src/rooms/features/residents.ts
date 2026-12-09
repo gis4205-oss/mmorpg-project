@@ -88,6 +88,9 @@ import {
   letterSender,
   letterResident,
   letterText,
+  letterNote,
+  addLetterNote,
+  emptyCollection,
   canReply,
   isReplyPick,
   replyGiftFor,
@@ -99,7 +102,7 @@ import {
 import { Player, Spawn } from '../schema.ts';
 import { isLive, type Sim } from '../roomTypes.ts';
 import { grantTickets } from './bag.ts';
-import { queueEconomySave, refreshTitle } from './collection.ts';
+import { queueEconomySave, refreshTitle, sendCollection } from './collection.ts';
 import { offerWalkTogether } from './walkTogether.ts';
 import { deliverErrand } from './keeperStories.ts';
 import { notice } from './guestbook.ts';
@@ -967,14 +970,17 @@ export async function sendResidentLetter(room: RoomCore, sim: Sim, sessionId: st
     }
     if (!isLive(room.ctx, sim, sessionId)) return;
     const letterKey = `letter:${sim.characterId}:${day}`;
+    let sentGift = gift;
     let fresh = await store.claimServerState(gift ? [letterKey, giftKey] : letterKey, true, [
       letterMail(text, gift),
     ]);
     // 선물 키만 먼저 잡혔으면 (다른 날 편지가 같은 답장으로 선물을 줌) 이 날 편지는 선물 없이
-    if (!fresh && gift && (await store.getServerState(letterKey)) === null)
+    if (!fresh && gift && (await store.getServerState(letterKey)) === null) {
+      sentGift = null;
       fresh = await store.claimServerState(letterKey, true, [
         letterMail(letterText(from, day, ctx, usedPick, null) ?? text, null),
       ]);
+    }
     letterDay.set(sim.characterId, day);
     if (!fresh || !isLive(room.ctx, sim, sessionId)) return;
     // 편지에 쓴 답장이면 지움 (다음 편지에서 또 말하지 않게). 편지를 쓰는 사이 새로 온 답장은 남김.
@@ -986,6 +992,11 @@ export async function sendResidentLetter(room: RoomCore, sim: Sim, sessionId: st
       sim.eco.residents = { ...sim.eco.residents, [from]: rest };
       sim.ecoDirty = true;
     }
+    // 편지 모음첩 (도감 '편지' 탭): 재료만 남김 — 우편함에서 지워도 다시 읽음
+    const col = (sim.eco.collection ??= emptyCollection());
+    col.letters = addLetterNote(col.letters, letterNote(from, day, ctx, usedPick, sentGift));
+    sim.ecoDirty = true;
+    sendCollection(room, sim);
     notice(room, sim.client, `${def.name}에게서 편지가 왔어요 (우편함).`, 'town');
     const { unread } = await store.countMail(sim.characterId);
     if (isLive(room.ctx, sim, sessionId))

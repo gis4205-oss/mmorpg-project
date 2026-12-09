@@ -2,6 +2,7 @@ import { Prisma } from './generated/prisma/client.ts';
 import {
   cleanBag,
   cleanCollection,
+  type Collection,
   cleanBonds,
   cleanRequestProgress,
   cleanResidentBonds,
@@ -152,6 +153,12 @@ function rethrowDuplicate(err: unknown, field: DuplicateError['field']): never {
     throw new DuplicateError(field);
   }
   throw err;
+}
+
+/** 도감 → DB Json (편지 모음첩은 인터페이스라 보통 객체로) */
+function collectionJson(c: Collection) {
+  const { letters, ...rest } = c;
+  return { ...rest, ...(letters ? { letters: letters.map((n) => ({ ...n })) } : {}) };
 }
 
 export class PrismaStore implements Store {
@@ -413,7 +420,7 @@ export class PrismaStore implements Store {
           bagProgress: e.bag.progress,
           ...(e.wardrobe ? { wardrobe: e.wardrobe } : {}),
           ...(e.outfit !== undefined ? { outfit: e.outfit } : {}),
-          ...(e.collection ? { collection: { ...e.collection } } : {}),
+          ...(e.collection ? { collection: collectionJson(e.collection) } : {}),
           ...(e.islandStars !== undefined ? { islandStars: e.islandStars } : {}),
           ...(e.market ? { marketDay: e.market.day, marketBonus: e.market.bonus } : {}),
           ...(e.house
