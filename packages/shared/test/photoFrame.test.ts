@@ -9,6 +9,10 @@ import {
   isPhoto,
   nearestPhotoColor,
   photoFromPixels,
+  photoAlbum,
+  photoKey,
+  ribbonFrame,
+  PHOTO_ALBUM_MAX,
 } from '../src/index.ts';
 
 const hex = (h: string) => [
@@ -67,5 +71,43 @@ describe('사진 액자', () => {
     expect(photoFromPixels(new Uint8ClampedArray(10 * 10 * 4), 10, 10)).toHaveLength(
       PHOTO_W * PHOTO_H,
     );
+  });
+});
+
+describe('사진 모음', () => {
+  const pic = (c: number) => encodePhoto(Array.from({ length: PHOTO_W * PHOTO_H }, () => c));
+  it('같은 사진은 같은 키, 다른 사진은 다른 키', () => {
+    expect(photoKey(pic(1))).toBe(photoKey(pic(1)));
+    expect(photoKey(pic(1))).not.toBe(photoKey(pic(2)));
+  });
+  it('♥ 많은 차례, 같은 사진은 한 번, 빈 액자는 뺌, 최대 PHOTO_ALBUM_MAX장', () => {
+    const hearts: Record<string, number> = { [photoKey(pic(2))]: 3, [photoKey(pic(3))]: 1 };
+    const album = photoAlbum(
+      [
+        { x: 1, y: 1, label: pic(1) },
+        { x: 5, y: 1, label: pic(2) },
+        { x: 9, y: 1, label: pic(2) },
+        { x: 3, y: 4, label: pic(3) },
+        { x: 7, y: 4, label: '' },
+      ],
+      (k) => hearts[k] ?? 0,
+    );
+    expect(album).toEqual([
+      { photo: pic(2), hearts: 3 },
+      { photo: pic(3), hearts: 1 },
+      { photo: pic(1), hearts: 0 },
+    ]);
+    const many = Array.from({ length: 20 }, (_, i) => ({ x: i, y: 0, label: pic(i % 16) }));
+    expect(photoAlbum(many, () => 0).length).toBeLessThanOrEqual(PHOTO_ALBUM_MAX);
+  });
+  it('리본은 ♥ 1 이상 중 가장 많은 액자 하나 (같으면 위·왼쪽)', () => {
+    expect(ribbonFrame([{ x: 1, y: 1, hearts: 0 }])).toBeNull();
+    expect(
+      ribbonFrame([
+        { x: 5, y: 2, hearts: 2 },
+        { x: 1, y: 2, hearts: 2 },
+        { x: 9, y: 1, hearts: 1 },
+      ]),
+    ).toEqual({ x: 1, y: 2, hearts: 2 });
   });
 });

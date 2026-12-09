@@ -351,6 +351,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     /** 맵 충돌 + 지나갈 수 없는 꾸미기 */
     grid: CollisionGrid = this.info.grid;
     farmReady: Promise<void> = Promise.resolve();
+    /** 집 안: 사진마다 받은 ♥ (photoKey → 수, PhotoHeart 표) */
+    photoHearts = new Map<string, number>();
     farmDirty = false;
     stopClock: (() => void) | null = null;
     stopUnlock: (() => void) | null = null;
@@ -1367,6 +1369,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           applyOwnerHouse(this, eco.house, clock.today());
         }
         const here = mapId === 'house' ? 'house' : 'farm';
+        if (mapId === 'house')
+          this.photoHearts = new Map(Object.entries(await ctx.store.photoHearts(ownerChar.id)));
         for (const d of eco.decor) if (decorMapOf(d) === here) this.decor.set(decorKey(d), d);
         syncDecor(this);
         syncTreeShaken(this, eco.gathered);

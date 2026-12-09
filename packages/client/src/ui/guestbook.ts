@@ -1,7 +1,14 @@
 // 집 방명록 창 (HTML). 집 문 옆 방명록 받침대 앞에서 E.
 // 손님: ♥ 누르기/거두기, 한마디 남기기. 주인: 받은 ♥ 수와 손님들의 한마디, 답글 달기, 한 줄 지우기.
 // 원본은 서버: 서버가 보낸 guestbook 메시지를 그대로 보여 주고, 요청만 보냄
-import { GUEST_NOTE_MAX, type GuestbookMessage } from '@mmo/shared';
+import {
+  GUEST_NOTE_MAX,
+  PHOTO_H,
+  PHOTO_PALETTE,
+  PHOTO_W,
+  decodePhoto,
+  type GuestbookMessage,
+} from '@mmo/shared';
 import './board.css';
 import { registerPanel } from './panelStack.ts';
 import { keyHint } from './touch.ts';
@@ -103,6 +110,7 @@ export class GuestbookPanel {
     likes.className = 'guestbook-likes';
     likes.textContent = `♥ ${book.likes}${book.photoLikes ? ` · 사진 ♥ ${book.photoLikes}` : ''}`;
     r.append(likes);
+    if (book.photos?.length) r.append(photoAlbumEl(book.photos));
 
     if (this.owner) {
       r.append(note('친구들이 놀러 와서 ♥와 한마디를 남겨 줄 거예요.'));
@@ -241,4 +249,35 @@ function note(text: string) {
   p.className = 'trade-empty';
   p.textContent = text;
   return p;
+}
+
+/** 사진 모음: 이 집 액자에 걸린 사진들 (♥ 많은 차례, 가장 사랑받은 사진에 리본) */
+function photoAlbumEl(photos: NonNullable<GuestbookMessage['photos']>) {
+  const box = document.createElement('div');
+  box.className = 'guestbook-album';
+  const title = document.createElement('div');
+  title.className = 'guestbook-album-title';
+  title.textContent = '사진 모음';
+  const grid = document.createElement('div');
+  grid.className = 'guestbook-album-grid';
+  photos.forEach((p, i) => {
+    const colors = decodePhoto(p.photo);
+    if (!colors) return;
+    const cell = document.createElement('figure');
+    cell.className = i === 0 && p.hearts > 0 ? 'guestbook-photo best' : 'guestbook-photo';
+    const canvas = document.createElement('canvas');
+    canvas.width = PHOTO_W;
+    canvas.height = PHOTO_H;
+    const g = canvas.getContext('2d')!;
+    colors.forEach((c, k) => {
+      g.fillStyle = PHOTO_PALETTE[c]!;
+      g.fillRect(k % PHOTO_W, Math.floor(k / PHOTO_W), 1, 1);
+    });
+    const cap = document.createElement('figcaption');
+    cap.textContent = i === 0 && p.hearts > 0 ? `리본 · ♥ ${p.hearts}` : `♥ ${p.hearts}`;
+    cell.append(canvas, cap);
+    grid.append(cell);
+  });
+  box.append(title, grid);
+  return box;
 }

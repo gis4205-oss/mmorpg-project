@@ -1,3 +1,4 @@
+import type { PhotoAlbumEntry } from './photoFrame.ts';
 import type { MapId } from './constants.ts';
 import type { Slot } from './items.ts';
 import type { GameTime, Season } from './gameClock.ts';
@@ -539,6 +540,8 @@ export interface GuestbookMessage {
   /** 사진 액자에 받은 ♥ 모두 (손님마다는 entries의 photoLikes) */
   photoLikes?: number;
   entries: GuestbookEntry[];
+  /** 이 집 액자에 걸린 사진 모음 (photoFrame.ts photoAlbum — ♥ 많은 차례) */
+  photos?: PhotoAlbumEntry[];
 }
 
 export interface GuestLikeMessage {

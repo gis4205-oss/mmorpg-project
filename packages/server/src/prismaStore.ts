@@ -647,7 +647,36 @@ export class PrismaStore implements Store {
     await this.db.houseGuest.deleteMany({ where: { ownerId, guestId } });
   }
 
-  async addPhotoLike(ownerId: string, guestId: string, day: number) {
+  async addPhotoLike(ownerId: string, guestId: string, day: number, photo?: string) {
+    const counted = await this.claimPhotoLike(ownerId, guestId, day);
+    if (counted && photo) await this.bumpPhotoHeart(ownerId, photo);
+    return counted;
+  }
+
+  /** 사진마다 ♥ 하나 (줄이 없으면 만듦 — 두 접속이 같이 만들면 한 번 더 고쳐 씀) */
+  private async bumpPhotoHeart(ownerId: string, photo: string) {
+    const where = { ownerId_photo: { ownerId, photo } };
+    try {
+      await this.db.photoHeart.upsert({
+        where,
+        create: { ownerId, photo, likes: 1 },
+        update: { likes: { increment: 1 } },
+      });
+    } catch (err) {
+      if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')) throw err;
+      await this.db.photoHeart.update({ where, data: { likes: { increment: 1 } } });
+    }
+  }
+
+  async photoHearts(ownerId: string) {
+    const rows = await this.db.photoHeart.findMany({
+      where: { ownerId },
+      select: { photo: true, likes: true },
+    });
+    return Object.fromEntries(rows.map((r) => [r.photo, r.likes]));
+  }
+
+  private async claimPhotoLike(ownerId: string, guestId: string, day: number) {
     // 그날 처음일 때만 (수와 날짜를 한 문장으로 — 두 접속이 같이 눌러도 하나만)
     const r = await this.db.houseGuest.updateMany({
       where: { ownerId, guestId, photoLikeDay: { lt: day } },

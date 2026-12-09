@@ -1,6 +1,6 @@
 // 집 안 꾸미기 (docs/GAME_DATA.md 21장): 농장 집 문 → 집 안. 가구는 집 안에만, 울타리 등은 밖에만.
 // 같은 칸이라도 농장과 집 안의 꾸미기는 따로 저장
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
   FURNITURE_PAINTS,
@@ -13,6 +13,7 @@ import {
   PHOTO_W,
   addItem,
   encodePhoto,
+  photoKey,
   countItem,
   emptyBag,
   emptyInventory,
@@ -652,7 +653,17 @@ describe('집 안 꾸미기', () => {
     expect(book.entries).toEqual([
       expect.objectContaining({ name: f.character.name, photoLikes: 1, liked: false }),
     ]);
+    // 사진마다 ♥: 액자 상태에 ♥ 1 (리본), 방명록 사진 모음에 그 사진 (빈 액자는 없음)
+    expect(state(s).decor.get('6,2')?.hearts).toBe(1);
+    expect(state(s).decor.get('9,2')?.hearts).toBe(0);
+    expect(book.photos).toEqual([{ photo, hearts: 1 }]);
+    expect(await t.store.photoHearts(u.character.id)).toEqual({ [photoKey(photo)]: 1 });
     await g.room.leave();
     await s.room.leave();
+    // 다시 들어와도 (룸을 새로 만들어도) 사진의 ♥가 이어짐
+    await wait(300);
+    const s2 = await join(u.token, 'house', u.account.id);
+    await vi.waitFor(() => expect(state(s2).decor.get('6,2')?.hearts).toBe(1));
+    await s2.room.leave();
   });
 });
