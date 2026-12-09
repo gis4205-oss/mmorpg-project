@@ -107,8 +107,8 @@ function flowerBox(p: PixelBuf, x0: number, y0: number, seed: number) {
   p.set(x0 + 14, y0 + 3, LEAF.dark);
 }
 
-/** 작은 방(2단계): 지붕 가운데(9열) 작은 지붕창 · 문(9열) 오른쪽 나무 문패 */
-export function drawGrowth2(): PixelBuf {
+/** 작은 방(2단계): 지붕 가운데(9열) 작은 지붕창 · 문(9열) 오른쪽 나무 문패 (바깥 꾸밈 문패를 달면 plate=false) */
+export function drawGrowth2(plate = true): PixelBuf {
   const p = new PixelBuf(EXTERIOR_W, EXTERIOR_H);
   // 지붕창: 세모 지붕 + 네모 유리 (지붕 줄 3~4 사이)
   const wx = px(9) + 2;
@@ -121,6 +121,7 @@ export function drawGrowth2(): PixelBuf {
   p.rect(wx + 2, wy + 7, 8, 2, '#e8f6fb');
   p.rect(wx + 5, wy + 7, 2, 7, WOOD.base);
   p.rect(wx + 2, wy + 10, 8, 1, WOOD.base);
+  if (!plate) return p;
   // 문패: 문 오른쪽 벽 (10열, 5~6줄 사이)
   const nx = px(10) + 3;
   const ny = py(6) - 2;

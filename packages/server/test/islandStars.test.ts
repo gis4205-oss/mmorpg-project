@@ -22,6 +22,7 @@ import {
   dailyFurnitureIds,
   furnitureSeason,
   rebuyPrice,
+  setHelperPick,
 } from '@mmo/shared';
 import type { MapState, RoomCore } from '../src/rooms/MapRoom.ts';
 import { atKeeper, bootTestServer } from './helpers.ts';
@@ -223,28 +224,51 @@ describe('섬 별점 (룸)', () => {
     await vi.waitFor(() => expect(markets).toBeGreaterThan(before));
     room.send(MESSAGE.buy, { req: 'd1', itemId: first, quantity: 1, price });
     await vi.waitFor(() => expect(sim().eco.gold).toBe(5000 - price));
-    // 오늘 것이 아니고 도감에도 없으면 안 팖
+    // 산 오늘의 가구는 가구 도감에 남음
+    await vi.waitFor(() => expect(sim().eco.collection?.furniture?.[first]).toBeDefined());
+    // 세트 맞추기 도움: 그 가구의 세트를 (어제까지) 모으기 시작했으니 빠진 조각 하나를 오늘의 가구 값으로 (나에게만).
+    // 도움 칸은 그날 06시의 도감으로 고르니 산 시각을 어제로
+    sim().eco.collection!.furniture![first] = 1;
+    const helper = setHelperPick(sim().eco.collection?.furniture, dailyFurnitureDay(now), season);
+    let spent = price;
+    if (helper && furnitureSeason(helper.id) !== live) {
+      const hp = DAILY_FURNITURE_PRICE[helper.id]!;
+      room.send(MESSAGE.buy, { req: 'd1h', itemId: helper.id, quantity: 1, price: hp });
+      spent += hp;
+      await vi.waitFor(() => expect(sim().eco.gold).toBe(5000 - spent));
+      await vi.waitFor(() => expect(sim().eco.collection?.furniture?.[helper.id]).toBeDefined());
+      // 산 뒤엔 그날의 도움 칸이 끝남 (다른 조각으로 바뀌지 않음)
+      expect(
+        setHelperPick(sim().eco.collection?.furniture, dailyFurnitureDay(now), season),
+      ).toBeNull();
+    }
+    // 오늘 것이 아니고 도감에도 없고 세트 도움도 아니면 안 팖
+    const helperNow = setHelperPick(
+      sim().eco.collection?.furniture,
+      dailyFurnitureDay(now),
+      season,
+    );
     const other = DAILY_FURNITURE_IDS.find(
       (id) =>
         !dailyFurnitureIds(dailyFurnitureDay(now), season).includes(id) &&
         furnitureSeason(id) !== season &&
-        furnitureSeason(id) !== live,
+        furnitureSeason(id) !== live &&
+        id !== helperNow?.id &&
+        !(id in (sim().eco.collection?.furniture ?? {})),
     )!;
     room.send(MESSAGE.buy, { req: 'd2', itemId: other, quantity: 1 });
     await vi.waitFor(() =>
       expect(notices.some((n) => n.includes('지금은 팔지 않는 물건'))).toBe(true),
     );
-    expect(sim().eco.gold).toBe(5000 - price);
+    expect(sim().eco.gold).toBe(5000 - spent);
     // 도감에 있으면 +20%
     sim().eco.collection = {
       ...(sim().eco.collection ?? { found: {}, rewarded: 0, filled: true }),
       furniture: { ...(sim().eco.collection?.furniture ?? {}), [other]: 1 },
     };
     room.send(MESSAGE.buy, { req: 'd3', itemId: other, quantity: 1, price: rebuyPrice(other) });
-    await vi.waitFor(() => expect(sim().eco.gold).toBe(5000 - price - rebuyPrice(other)));
+    await vi.waitFor(() => expect(sim().eco.gold).toBe(5000 - spent - rebuyPrice(other)));
     expect(sim().eco.inventory.some((s) => s?.itemId === other)).toBe(true);
-    // 산 오늘의 가구는 가구 도감에 남음
-    await vi.waitFor(() => expect(sim().eco.collection?.furniture?.[first]).toBeDefined());
     await room.leave();
   });
 

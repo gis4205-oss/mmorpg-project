@@ -17,6 +17,8 @@ import {
   marketDayStart,
   rebuyPrice,
   rebuyStock,
+  setHelperPick,
+  setHelperStock,
 } from '../src/index.ts';
 
 describe('오늘의 가구', () => {
@@ -106,5 +108,55 @@ describe('오늘의 가구', () => {
     );
     // 다음 06시에는 여름으로
     expect(dailyFurnitureSeason(marketDayStart(20_101), epoch)).toBe('summer');
+  });
+
+  it('세트 맞추기 도움: 모으기 시작한 세트에 빠진 가구 하나, 가장 많이 모은 세트 먼저, 매일 바뀜', () => {
+    // 아무것도 안 모았으면 없음
+    expect(setHelperPick(undefined, 20_100, 'winter')).toBeNull();
+    expect(setHelperPick({}, 20_100, 'winter')).toBeNull();
+    // 도토리 아이방 2개(장난감 상자·파스텔 러그) vs 이끼숲 오두막 1개(협탁): 아이방에 빠진 흔들 목마·별 모빌 중 하나
+    const book = { toy_chest: 1, pastel_rug: 1, nightstand: 1 };
+    const seen = new Set<string>();
+    for (let day = 20_000; day < 20_040; day++) {
+      const pick = setHelperPick(book, day, 'winter');
+      const today = dailyFurnitureIds(day, 'winter');
+      const kids = ['rocking_horse', 'star_mobile'].filter((id) => !today.includes(id));
+      // 오늘의 가구 셋과 겹치지 않음 — 아이방 조각이 둘 다 오늘의 가구면 그다음 세트(이끼숲)에서
+      if (kids.length) {
+        expect(pick?.setName).toBe('도토리 아이방');
+        expect(kids).toContain(pick?.id);
+        seen.add(pick!.id);
+      } else expect(pick?.setName).toBe('이끼숲 오두막');
+      if (pick) expect(today).not.toContain(pick.id);
+    }
+    expect(seen).toEqual(new Set(['rocking_horse', 'star_mobile']));
+    // 오늘의 가구로 나올 수 없는 조각(늘 파는 가구·귀한 보상)은 고르지 않음: 별바라기 서재는 별 지도만
+    for (let day = 20_000; day < 20_020; day++) {
+      const pick = setHelperPick({ bookshelf: 1, telescope: 1 }, day, 'winter');
+      if (pick) expect(pick.id).toBe('star_chart');
+    }
+    // 큰 어항이 있으면 어항 조각은 채운 것
+    for (let day = 20_000; day < 20_020; day++)
+      expect(setHelperPick({ big_tank: 1, shell_lamp: 1 }, day, 'winter')?.id).not.toBe(
+        'fish_tank',
+      );
+    // 그날 06시의 도감으로 고름: 오늘 처음 가진 가구는 아직 없는 것으로 보고, 도움 가구를 샀으면 그날은 칸이 끝남
+    for (let day = 20_000; day < 20_040; day++) {
+      const start = marketDayStart(day);
+      const pick = setHelperPick(book, day, 'winter');
+      if (!pick) continue;
+      expect(setHelperPick({ ...book, [pick.id]: start + 60_000 }, day, 'winter')).toBeNull();
+      expect(setHelperPick({ ...book, [pick.id]: start - 1 }, day, 'winter')?.id).not.toBe(pick.id);
+      // 오늘 처음 모으기 시작한 세트는 내일부터
+      expect(setHelperPick({ telescope: start + 1 }, day, 'winter')).toBeNull();
+    }
+    // 이번 계절 잡화점 가구(겨울 벽난로)는 빠짐
+    for (let day = 20_000; day < 20_020; day++)
+      expect(setHelperPick({ snowman_doll: 1 }, day, 'winter')?.id).not.toBe('fireplace');
+    // 잡화점 값은 오늘의 가구와 같음
+    const now = marketDayStart(20_100) + 1000;
+    const epoch = now - REAL_MS_PER_GAME_DAY * 3;
+    for (const i of setHelperStock(book, now, epoch))
+      expect(i.buyPrice).toBe(DAILY_FURNITURE_PRICE[i.id]);
   });
 });

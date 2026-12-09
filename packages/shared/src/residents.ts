@@ -8,6 +8,8 @@ import type { RequestKind } from './requests.ts';
 import type { Weather } from './weather.ts';
 import type { SkyEvent } from './sky.ts';
 import { residentPeriod, type ResidentPeriod } from './residentSchedule.ts';
+import { cleanErrands, type Errand } from './keeperStories.ts';
+import type { ShopKeeperId } from './shops.ts';
 
 export interface ResidentGift {
   itemId: string;
@@ -440,6 +442,8 @@ export interface ResidentBond {
   thanked?: number;
   /** 마지막으로 우산 산책을 함께 걸은 게임 날짜 (rainWalk.ts — 하루 한 번) */
   walkDay?: number;
+  /** 가게 주인 심부름 이야기 진행 (keeperStories.ts, 가게 주인 id마다) */
+  errands?: Partial<Record<ShopKeeperId, Errand>>;
 }
 
 export type ResidentBonds = Record<string, ResidentBond>;
@@ -561,6 +565,7 @@ export function cleanResidentBonds(raw: unknown): ResidentBonds {
     const chats = Array.isArray(o.chats)
       ? [...new Set(o.chats.filter((h): h is number => CHAT_HEARTS.includes(h as number)))]
       : [];
+    const errands = cleanErrands(o.errands);
     out[id] = {
       points,
       talkDay: int(o.talkDay, -1),
@@ -574,6 +579,7 @@ export function cleanResidentBonds(raw: unknown): ResidentBonds {
       ...(typeof o.walkDay === 'number' && Number.isInteger(o.walkDay)
         ? { walkDay: o.walkDay }
         : {}),
+      ...(errands ? { errands } : {}),
     };
   }
   return out;

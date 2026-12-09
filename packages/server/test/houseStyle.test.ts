@@ -100,6 +100,7 @@ describe('집 고치기', () => {
       roof: 'roof_red',
       siding: 'siding_cream',
       mailbox: 'mailbox_none',
+      nameplate: 'nameplate_none',
     });
 
     await send(s, { req: `h${++req}`, id: 'wall_mint' });
@@ -113,6 +114,7 @@ describe('집 고치기', () => {
       roof: 'roof_red',
       siding: 'siding_cream',
       mailbox: 'mailbox_none',
+      nameplate: 'nameplate_none',
     });
     // 처음 벽지로 되돌렸다가 다시 민트: 골드 그대로
     await send(s, { req: `h${++req}`, id: 'wall_cream' });
@@ -142,21 +144,28 @@ describe('집 고치기', () => {
     await s.room.leave();
   });
 
-  it('바깥 꾸밈: 지붕·우체통을 사면 저장되고, 섬 룸 상태의 집 겉모습에 실림', async () => {
+  it('바깥 꾸밈: 지붕·우체통·문패를 사면 저장되고, 섬 룸 상태의 집 겉모습에 실림', async () => {
     const u = await t.makeUser(`home${++n}`, AT_SHOP);
-    await rich(u, 10_000);
+    await rich(u, 12_800);
     const s = await join(u);
+    expect(s.style?.nameplate).toBe('nameplate_none');
     await send(s, { req: `h${++req}`, id: 'roof_blue' });
     await send(s, { req: `h${++req}`, id: 'mailbox_bird' });
-    expect(s.gold).toBe(10_000 - 2_500 - 2_500);
+    await send(s, { req: `h${++req}`, id: 'nameplate_brass' });
+    expect(s.gold).toBe(12_800 - 2_500 - 2_500 - 2_800);
     expect(s.style).toMatchObject({
-      owned: ['roof_blue', 'mailbox_bird'],
+      owned: ['roof_blue', 'mailbox_bird', 'nameplate_brass'],
       roof: 'roof_blue',
       siding: 'siding_cream',
       mailbox: 'mailbox_bird',
+      nameplate: 'nameplate_brass',
       wall: 'wall_cream',
     });
     expect(last(s)).toContain('섬의 집');
+    // 가구 도감 한정 문패는 살 수 없음
+    await send(s, { req: `h${++req}`, id: 'nameplate_acorn' });
+    expect(last(s)).toContain('가구 도감을 30종');
+    expect(s.style?.nameplate).toBe('nameplate_brass');
     // 처음 지붕으로 되돌렸다가 다시: 무료
     await send(s, { req: `h${++req}`, id: 'roof_red' });
     expect(s.style?.roof).toBe('roof_red');
@@ -165,15 +174,21 @@ describe('집 고치기', () => {
     const c = charOf(u);
     await vi.waitFor(async () => {
       const eco = await t.store.loadEconomy(c.id);
-      expect(eco.house).toMatchObject({ roof: 'roof_blue', mailbox: 'mailbox_bird' });
+      expect(eco.house).toMatchObject({
+        roof: 'roof_blue',
+        mailbox: 'mailbox_bird',
+        nameplate: 'nameplate_brass',
+      });
       const logs = await t.store.goldLogs(c.id);
       expect(logs.reduce((sum, l) => sum + l.delta, 0)).toBe(eco.gold);
     });
     await s.room.leave();
-    // 내 섬: 룸 상태에 "지붕,벽,우체통" (손님 화면도 이것으로 그림)
+    // 내 섬: 룸 상태에 "지붕,벽,우체통,문패" (손님 화면도 이것으로 그림)
     const farm = await join(u, 'farm');
     const look = () => (farm.room.state as unknown as MapState).houseLook;
-    await vi.waitFor(() => expect(look()).toBe('roof_blue,siding_cream,mailbox_bird'));
+    await vi.waitFor(() =>
+      expect(look()).toBe('roof_blue,siding_cream,mailbox_bird,nameplate_brass'),
+    );
     await farm.room.leave();
   });
 
@@ -188,7 +203,7 @@ describe('집 고치기', () => {
       siding: 'siding_peach',
     });
     stop();
-    expect(got).toEqual(['roof_red,siding_peach,mailbox_none']);
+    expect(got).toEqual(['roof_red,siding_peach,mailbox_none,nameplate_none']);
   });
 
   it('목수에게서 멀면 못 삼', async () => {

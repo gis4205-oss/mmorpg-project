@@ -156,16 +156,18 @@ export const furnitureCount = (book: Record<string, number> | undefined): number
   book ? Object.keys(book).filter(isCatalogFurniture).length : 0;
 
 /**
- * 가구 도감 보상 (docs/GAME_DATA.md 21장): 모은 수가 닿으면 한정 벽지·바닥 (houseStyle.ts의 reward와 같은 수).
+ * 가구 도감 보상 (docs/GAME_DATA.md 21장): 모은 수가 닿으면 한정 벽지·바닥·우체통·문패 (houseStyle.ts의 reward와 같은 수).
  * 집 고치기 산 목록(house.owned)에 넣어 둠 — 골드가 아니라서 부캐로 가구를 넘겨 받아도 팔거나 넘길 것이 없음
  */
 export const FURNITURE_BOOK_STYLES: readonly { count: number; style: string }[] = [
   { count: 12, style: 'wall_acorn' },
+  { count: 18, style: 'mailbox_star' },
   { count: 24, style: 'floor_petal' },
+  { count: 30, style: 'nameplate_acorn' },
   { count: 36, style: 'wall_starry' },
 ];
 
-/** 모은 수로 받을 한정 벽지·바닥 중 아직 산 목록에 없는 것 */
+/** 모은 수로 받을 한정 꾸밈 중 아직 산 목록에 없는 것 */
 export function bookStylesDue(
   book: Record<string, number> | undefined,
   owned: readonly string[],

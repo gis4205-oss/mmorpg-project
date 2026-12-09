@@ -646,6 +646,25 @@ body.reduce-motion .inv-gold-delta {
   color: var(--ink-soft);
 }
 
+/* 가게 주인 심부름 이야기 (keeperStories.ts): 인사 아래 한 칸 + 맡기·전하기 단추 */
+.trade-errand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  padding: 4px 8px;
+  margin: 0 0 4px;
+  border: 2px solid #b8986a;
+  background: var(--paper-hi);
+  color: var(--ink);
+}
+.trade-errand span {
+  flex: 1;
+}
+.trade-errand button {
+  flex: none;
+}
+
 /* 오늘의 귀한 것 (market.ts): 안내 한 줄·초록 "+40%" */
 .trade-market {
   font-size: 14px;

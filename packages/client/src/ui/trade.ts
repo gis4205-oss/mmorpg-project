@@ -35,6 +35,10 @@ import {
   outdoorDecorStock,
   weeklyDecorStock,
   dailyFurnitureStock,
+  dailyFurnitureDay,
+  dailyFurnitureSeason,
+  setHelperPick,
+  setHelperStock,
   rebuyStock,
   DAILY_REBUY_MULT,
   nextMarketChange,
@@ -60,6 +64,11 @@ import {
   sellerOf,
   shopKeeperById,
   keeperGreeting,
+  storyOfKeeper,
+  errandState,
+  residentById,
+  type ResidentBonds,
+  type ResidentsMessage,
   type Weather,
   type ShopKeeper,
   type ShopKeeperId,
@@ -69,6 +78,9 @@ import { itemIcon, type InventoryUI } from './inventory.ts';
 import { attachItemTip } from './itemInfo.ts';
 import { outfitIcon } from '../art/outfitIcons.ts';
 import { drawFloor, drawWallBand } from '../art/houseArt.ts';
+import { drawMailbox } from '../art/mailboxArt.ts';
+import { drawNameplate } from '../art/nameplateArt.ts';
+import type { PixelBuf } from '../art/character.ts';
 import { tabBar, type Tab } from './tabs.ts';
 import { registerPanel } from './panelStack.ts';
 import { keyHint } from './touch.ts';
@@ -123,6 +135,8 @@ export interface TradeActions {
   islandMove(): void;
   /** 집 저금통: 넣기·꺼내기 (amount G) · 공사 시작 (houseLevel.ts) */
   houseFund(op: 'put' | 'take' | 'build', amount?: number): void;
+  /** 가게 주인 심부름 맡기·마치기 (keeperStories.ts) */
+  errand(keeper: string, op: 'take' | 'finish'): void;
 }
 
 export class TradePanel {
@@ -141,6 +155,8 @@ export class TradePanel {
   private time: GameTime | null = null;
   /** 고른 분류 (창을 새로 열면 전체) */
   private tab: string = 'all';
+  /** 주민 친밀도 (가게 주인 심부름 진행 — keeperStories.ts) */
+  private residents: ResidentsMessage | null = null;
 
   /** 창 목록(panelStack) 등록 풀기 — destroy에서 */
   private offPanel: () => void = () => {};
@@ -181,6 +197,53 @@ export class TradePanel {
     this.season = season;
     this.root.hidden = false;
     this.render();
+  }
+
+  /** 주민 친밀도가 오면 (심부름을 맡거나 마쳤을 때) 열린 가게 창을 다시 그림 */
+  setResidents(m: ResidentsMessage) {
+    this.residents = m;
+    if (this.mode === 'shop' && this.keeper) this.render();
+  }
+
+  /** 가게 주인 심부름 이야기 한 칸 (이 가게에 이야기가 있을 때) */
+  private errandBox(): HTMLElement | null {
+    const story = this.keeper ? storyOfKeeper(this.keeper.id) : undefined;
+    if (!story || !this.residents) return null;
+    const who = residentById(story.resident)?.name.split(' ').pop() ?? '';
+    const st = errandState(story, this.residents.bonds as ResidentBonds, this.residents.day);
+    const box = document.createElement('div');
+    box.className = 'trade-errand';
+    const head = `심부름 이야기 "${story.title}"`;
+    const total = story.chapters.length;
+    let text = '';
+    let btn: HTMLButtonElement | null = null;
+    switch (st.kind) {
+      case 'offer':
+        text = `${head} ${st.ch + 1}/${total} — “${story.chapters[st.ch]!.ask}”`;
+        btn = button('맡을게요', () => this.actions.errand(story.keeper, 'take'));
+        break;
+      case 'deliver':
+        text = `${head} ${st.ch + 1}/${total} — ${story.chapters[st.ch]!.carry} (${who}${josa(who, '을')} 찾아가 말을 걸어요)`;
+        break;
+      case 'return':
+        text = `${head} ${st.ch + 1}/${total} — ${who}의 대답을 전해 줘요`;
+        btn = button('전했어요', () => this.actions.errand(story.keeper, 'finish'));
+        break;
+      case 'tomorrow':
+        text = `${head} ${st.ch}/${total} — “${story.chapters[st.ch - 1]?.thanks ?? ''}” 다음 이야기는 내일 아침 6시부터`;
+        break;
+      case 'locked':
+        text = `${head} ${st.ch}/${total} — ${who}${josa(who, '와')} 조금 더 친해지면(♥${st.hearts}) 다음 부탁을 할게요`;
+        break;
+      case 'done':
+        text = `${head} — 다 마친 이야기예요. 고마워요!`;
+        break;
+    }
+    const p = document.createElement('span');
+    p.textContent = text;
+    box.append(p);
+    if (btn) box.append(btn);
+    return box;
   }
 
   close() {
@@ -249,17 +312,26 @@ export class TradePanel {
       }
     }
     // 바깥 꾸밈: 섬의 집 지붕·벽 색·우체통 (houseStyle.ts EXTERIOR_PARTS — 손님에게도 보임)
-    r.append(section('바깥 꾸밈 (섬의 집 지붕·벽 색·우체통, 산 것은 언제든 다시 바꿀 수 있어요)'));
+    r.append(
+      section('바깥 꾸밈 (섬의 집 지붕·벽 색·우체통·문패, 산 것은 언제든 다시 바꿀 수 있어요)'),
+    );
     for (const part of EXTERIOR_PARTS) {
       for (const s of HOUSE_STYLES.filter((x) => x.part === part)) {
         const using = styleIn(h, part) === s.id;
         const have = ownsStyle(h, s.id);
-        const el = row(s.id, s.name, s.price ? `${s.price.toLocaleString()}G` : '처음부터', [
+        const price = s.reward
+          ? `가구 도감 ${s.reward}종 보상`
+          : s.price
+            ? `${s.price.toLocaleString()}G`
+            : '처음부터';
+        const el = row(s.id, s.name, price, [
           using
             ? button('쓰는 중', () => {}, true)
             : have
               ? button('바꾸기', () => this.actions.houseStyle(s.id))
-              : button('사기', () => this.actions.houseStyle(s.id), this.inv.gold < s.price),
+              : s.reward
+                ? button('아직', () => {}, true)
+                : button('사기', () => this.actions.houseStyle(s.id), this.inv.gold < s.price),
         ]);
         el.querySelector('.item-icon')?.replaceWith(exteriorIcon(s));
         r.append(el);
@@ -545,6 +617,10 @@ export class TradePanel {
       g.textContent = `${this.keeper.name}: “${this.greeting}”`;
       r.append(g);
     }
+    if (this.mode === 'shop') {
+      const errand = this.errandBox();
+      if (errand) r.append(errand);
+    }
 
     const pickTab = (id: string) => {
       this.tab = id;
@@ -600,6 +676,22 @@ export class TradePanel {
         r.append(section(`오늘의 가구 (아침 6시에 바뀌어요 · ${dailyTimeLeft(today)} 남음)`));
         for (const item of dailyFurnitureStock(today, epoch).filter((i) => !live.has(i.id)))
           r.append(this.buyRow(item, item.buyPrice ?? 0, `${item.buyPrice ?? 0}G`, false));
+        // 세트 맞추기 도움: 모으기 시작한 세트에 빠진 가구 하나 (나에게만, 매일 바뀜)
+        const helper = setHelperPick(
+          this.furnitureBook(),
+          dailyFurnitureDay(today),
+          dailyFurnitureSeason(today, epoch),
+        );
+        const help = setHelperStock(this.furnitureBook(), today, epoch).filter(
+          (i) => !live.has(i.id),
+        );
+        if (helper && help.length) {
+          r.append(
+            section(`세트 맞추기 도움 (${helper.setName}에 빠진 가구 · 나에게만, 매일 바뀜)`),
+          );
+          for (const item of help)
+            r.append(this.buyRow(item, item.buyPrice ?? 0, `${item.buyPrice ?? 0}G`, false));
+        }
         const rebuy = rebuyStock(this.furnitureBook(), today, epoch).filter((i) => !live.has(i.id));
         if (rebuy.length) {
           r.append(
@@ -760,23 +852,56 @@ function paintedStyleIcon(s: HouseStyleDef): HTMLElement {
   return el;
 }
 
-/** 바깥 꾸밈 아이콘: 지붕·벽은 색 띠, 우체통은 글자 대신 작은 색 상자 */
+/** 바깥 꾸밈 아이콘: 지붕·벽은 색 띠, 우체통·문패는 그 그림 부분을 잘라 크게 */
 function exteriorIcon(s: HouseStyleDef): HTMLElement {
+  const c = s.colors;
+  if (s.part === 'mailbox' || s.part === 'nameplate') {
+    const img = s.part === 'mailbox' ? drawMailbox(s.id) : drawNameplate(s.id);
+    if (img) return croppedIcon(img);
+  }
   const el = document.createElement('div');
   el.className = 'item-icon exterior-icon';
-  const c = s.colors;
   if (s.part === 'roof' && c)
     el.style.background = `linear-gradient(${c[4]} 0 25%, ${c[3]} 25% 50%, ${c[2]} 50% 75%, ${c[1]} 75%)`;
   else if (s.part === 'siding' && c)
     el.style.background = `linear-gradient(${c[0]} 0 70%, ${c[1]} 70%)`;
-  else
-    el.style.background =
-      (
-        { mailbox_red: '#d9533f', mailbox_bird: '#5b8f57', mailbox_shell: '#f4b9a6' } as Record<
-          string,
-          string
-        >
-      )[s.id] ?? 'transparent';
+  else el.style.background = 'transparent';
+  return el;
+}
+
+/** 집 덧그림 한 장에서 그려진 부분만 정사각형으로 잘라 아이콘으로 (우체통·문패) */
+function croppedIcon(buf: PixelBuf): HTMLElement {
+  let x0 = buf.w;
+  let y0 = buf.h;
+  let x1 = -1;
+  let y1 = -1;
+  for (let y = 0; y < buf.h; y++)
+    for (let x = 0; x < buf.w; x++)
+      if (buf.alpha(x, y) > 0) {
+        x0 = Math.min(x0, x);
+        y0 = Math.min(y0, y);
+        x1 = Math.max(x1, x);
+        y1 = Math.max(y1, y);
+      }
+  const size = Math.max(x1 - x0, y1 - y0) + 3;
+  const cv = document.createElement('canvas');
+  cv.width = size;
+  cv.height = size;
+  const ctx = cv.getContext('2d')!;
+  const full = new ImageData(new Uint8ClampedArray(buf.data), buf.w, buf.h);
+  ctx.putImageData(
+    full,
+    Math.floor((size - (x1 - x0 + 1)) / 2) - x0,
+    Math.floor((size - (y1 - y0 + 1)) / 2) - y0,
+    x0,
+    y0,
+    x1 - x0 + 1,
+    y1 - y0 + 1,
+  );
+  const el = document.createElement('img');
+  el.className = 'item-icon exterior-icon';
+  el.src = cv.toDataURL();
+  el.style.imageRendering = 'pixelated';
   return el;
 }
 

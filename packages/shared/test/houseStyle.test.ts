@@ -77,18 +77,21 @@ describe('집 고치기', () => {
   });
 });
 
-describe('바깥 꾸밈 (섬의 집 지붕·벽 색·우체통)', () => {
-  it('처음엔 붉은 기와·크림 회벽·우체통 없음, 부분마다 처음 것 하나와 살 것 여럿', () => {
+describe('바깥 꾸밈 (섬의 집 지붕·벽 색·우체통·문패)', () => {
+  it('처음엔 붉은 기와·크림 회벽·우체통 없음·문패 없음, 부분마다 처음 것 하나와 살 것 여럿', () => {
     const h = emptyHouseStyle();
     expect(EXTERIOR_PARTS.map((p) => styleIn(h, p))).toEqual([
       'roof_red',
       'siding_cream',
       'mailbox_none',
+      'nameplate_none',
     ]);
-    expect(exteriorLook(h)).toBe('roof_red,siding_cream,mailbox_none');
+    expect(exteriorLook(h)).toBe('roof_red,siding_cream,mailbox_none,nameplate_none');
     for (const part of EXTERIOR_PARTS) {
       const defs = HOUSE_STYLES.filter((d) => d.part === part);
-      expect(defs.filter((d) => d.price === 0).map((d) => d.id)).toEqual([DEFAULT_EXTERIOR[part]]);
+      expect(defs.filter((d) => d.price === 0 && !d.reward).map((d) => d.id)).toEqual([
+        DEFAULT_EXTERIOR[part],
+      ]);
       expect(defs.length).toBeGreaterThanOrEqual(4);
     }
     // 지붕은 5단계, 벽은 2색 (화면이 처음 색을 이 색으로 바꿈)
@@ -126,7 +129,7 @@ describe('바깥 꾸밈 (섬의 집 지붕·벽 색·우체통)', () => {
     expect(h.roof).toBe('roof_plum');
     expect(h.siding).toBeUndefined();
     expect(h.mailbox).toBeUndefined();
-    expect(exteriorLook(h)).toBe('roof_plum,siding_cream,mailbox_none');
+    expect(exteriorLook(h)).toBe('roof_plum,siding_cream,mailbox_none,nameplate_none');
     expect(cleanHouseStyle({ roof: 'roof_red' }).roof).toBeUndefined();
     // 모르는 산 것 id는 지우지 않음 (새 버전에서 산 것 — 이 버전에선 쓸 수 없음)
     const future = cleanHouseStyle({
@@ -143,11 +146,14 @@ describe('바깥 꾸밈 (섬의 집 지붕·벽 색·우체통)', () => {
   });
 
   it('겉모습 한 줄 읽기: 모르는 값·빈 값은 처음 것', () => {
-    expect(parseExteriorLook('roof_moss,siding_sky,mailbox_bird')).toEqual({
+    expect(parseExteriorLook('roof_moss,siding_sky,mailbox_bird,nameplate_brass')).toEqual({
       roof: 'roof_moss',
       siding: 'siding_sky',
       mailbox: 'mailbox_bird',
+      nameplate: 'nameplate_brass',
     });
+    // 문패가 없던 예전 한 줄은 문패 없음으로
+    expect(parseExteriorLook('roof_moss,siding_sky,mailbox_bird').nameplate).toBe('nameplate_none');
     expect(parseExteriorLook('')).toEqual(DEFAULT_EXTERIOR);
     expect(parseExteriorLook('siding_sky,roof_moss,x')).toEqual(DEFAULT_EXTERIOR);
     expect(parseExteriorLook(undefined)).toEqual(DEFAULT_EXTERIOR);

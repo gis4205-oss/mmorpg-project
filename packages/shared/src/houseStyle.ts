@@ -1,10 +1,10 @@
 // 집 고치기: 잡화점에서 벽지·바닥을 사서 내 집 안을 바꿈 (docs/GAME_DATA.md 10장)
-// 바깥 꾸밈: 섬의 집 지붕·벽 색·우체통도 같은 방식 (화면은 집 그림 위 덧그림만 — 섬 지도·충돌은 그대로)
+// 바깥 꾸밈: 섬의 집 지붕·벽 색·우체통·문패도 같은 방식 (화면은 집 그림 위 덧그림만 — 섬 지도·충돌은 그대로)
 // 한 번 산 것은 언제든 다시 바꿔 쓸 수 있음 (잡화점 "집 고치기" 탭). 큰 골드 소모처
 
-export type HousePart = 'wall' | 'floor' | 'roof' | 'siding' | 'mailbox';
+export type HousePart = 'wall' | 'floor' | 'roof' | 'siding' | 'mailbox' | 'nameplate';
 /** 섬의 집 바깥 꾸밈 부분 */
-export const EXTERIOR_PARTS = ['roof', 'siding', 'mailbox'] as const;
+export const EXTERIOR_PARTS = ['roof', 'siding', 'mailbox', 'nameplate'] as const;
 export type ExteriorPart = (typeof EXTERIOR_PARTS)[number];
 
 export interface HouseStyleDef {
@@ -13,7 +13,7 @@ export interface HouseStyleDef {
   name: string;
   /** 0이면 처음부터 있음 (reward가 있으면 살 수 없고 가구 도감 보상으로만) */
   price: number;
-  /** 가구 도감을 이만큼 모으면 받는 한정 벽지·바닥 (furnitureSets.ts FURNITURE_BOOK_STYLES) */
+  /** 가구 도감을 이만큼 모으면 받는 한정 꾸밈 (furnitureSets.ts FURNITURE_BOOK_STYLES) */
   reward?: number;
   /** tiles.png 타일 번호 (client/scripts/lib/tiles.mjs와 같아야 함). 벽지는 [벽, 창문], 바깥 꾸밈은 없음 */
   tiles: readonly number[];
@@ -133,6 +133,30 @@ export const HOUSE_STYLES: readonly HouseStyleDef[] = [
   { id: 'mailbox_red', part: 'mailbox', name: '빨간 우체통', price: 1_500, tiles: [] },
   { id: 'mailbox_bird', part: 'mailbox', name: '새집 우체통', price: 2_500, tiles: [] },
   { id: 'mailbox_shell', part: 'mailbox', name: '조개 우체통', price: 3_000, tiles: [] },
+  { id: 'mailbox_milk', part: 'mailbox', name: '우유통 우체통', price: 2_000, tiles: [] },
+  // 가구 도감 한정 우체통
+  {
+    id: 'mailbox_star',
+    part: 'mailbox',
+    name: '별빛 우체통',
+    price: 0,
+    reward: 18,
+    tiles: [],
+  },
+  // 바깥 꾸밈: 문패 (문 오른쪽 벽 — 가까이 가면 위에 "○○네 집" 이름판)
+  { id: 'nameplate_none', part: 'nameplate', name: '문패 없음', price: 0, tiles: [] },
+  { id: 'nameplate_log', part: 'nameplate', name: '통나무 문패', price: 1_200, tiles: [] },
+  { id: 'nameplate_tile', part: 'nameplate', name: '도자기 문패', price: 2_000, tiles: [] },
+  { id: 'nameplate_brass', part: 'nameplate', name: '놋쇠 문패', price: 2_800, tiles: [] },
+  // 가구 도감 한정 문패
+  {
+    id: 'nameplate_acorn',
+    part: 'nameplate',
+    name: '도토리 문패',
+    price: 0,
+    reward: 30,
+    tiles: [],
+  },
 ];
 
 export const DEFAULT_HOUSE_STYLE = { wall: 'wall_cream', floor: 'floor_wood' } as const;
@@ -141,6 +165,7 @@ export const DEFAULT_EXTERIOR: Readonly<Record<ExteriorPart, string>> = {
   roof: 'roof_red',
   siding: 'siding_cream',
   mailbox: 'mailbox_none',
+  nameplate: 'nameplate_none',
 };
 
 /** 저장하는 것: 산 것 목록(처음 것은 빼고) + 지금 쓰는 벽지·바닥 + 집 넓히기 (houseLevel.ts) */
@@ -160,13 +185,14 @@ export interface HouseStyle {
   roof?: string;
   siding?: string;
   mailbox?: string;
+  nameplate?: string;
 }
 
 /** 지금 쓰는 것 (바깥 꾸밈은 없으면 처음 것) */
 export const styleIn = (h: HouseStyle, part: HousePart): string =>
   part === 'wall' || part === 'floor' ? h[part] : (h[part] ?? DEFAULT_EXTERIOR[part]);
 
-/** 섬의 집 겉모습 한 줄 "지붕,벽,우체통" (룸 상태 houseLook — 손님 화면도 같은 그림) */
+/** 섬의 집 겉모습 한 줄 "지붕,벽,우체통,문패" (룸 상태 houseLook — 손님 화면도 같은 그림) */
 export const exteriorLook = (h: HouseStyle): string =>
   EXTERIOR_PARTS.map((p) => styleIn(h, p)).join(',');
 
@@ -260,7 +286,7 @@ export type HouseStyleResult =
 /** 사기(안 가진 것) 또는 바꾸기(가진 것). 골드는 부르는 쪽에서 cost만큼 뺌 */
 export function applyHouseStyle(h: HouseStyle, id: string, gold: number): HouseStyleResult {
   const def = houseStyleById(id);
-  if (!def) return { ok: false, error: '없는 벽지·바닥이에요.' };
+  if (!def) return { ok: false, error: '없는 꾸밈이에요.' };
   if (styleIn(h, def.part) === id) return { ok: false, error: '이미 쓰고 있어요.' };
   const have = ownsStyle(h, id);
   if (!have && def.reward)

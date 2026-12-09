@@ -28,6 +28,7 @@ import {
   type OutfitBuyMessage,
   type HouseStyleBuyMessage,
   type HouseFundMessage,
+  type ErrandMessage,
   type OutfitWearMessage,
   type FestivalEnterMessage,
   type RequestTurnInMessage,
@@ -128,6 +129,8 @@ export function createUi(scene: WorldScene) {
           op,
           ...(amount !== undefined ? { amount } : {}),
         } satisfies HouseFundMessage),
+      errand: (keeper, op) =>
+        scene.room?.send(MESSAGE.errand, { req: req(), keeper, op } satisfies ErrandMessage),
       islandMove: () =>
         openIslandMove((seed) =>
           scene.room?.send(MESSAGE.islandMove, { req: req(), seed } satisfies IslandMoveMessage),

@@ -46,6 +46,7 @@ export function houseStyleOf(room: RoomCore, sim: Sim): HouseStyleMessage {
     roof: styleIn(h, 'roof'),
     siding: styleIn(h, 'siding'),
     mailbox: styleIn(h, 'mailbox'),
+    nameplate: styleIn(h, 'nameplate'),
   };
 }
 

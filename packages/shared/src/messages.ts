@@ -122,6 +122,8 @@ export const MESSAGE = {
   residentTalk: 'residentTalk',
   /** C→S: 고르기 대화에서 대답 고르기 (ResidentChoiceMessage) */
   residentChoice: 'residentChoice',
+  /** C→S: 가게 주인 심부름 맡기·마치기 (ErrandMessage, keeperStories.ts) — 진행은 residents 메시지의 errands */
+  errand: 'errand',
 
   // ── 주민 부탁 (requests.ts, docs/GAME_DATA.md 18장) ──
   /** 양방향: C→S 오늘의 부탁 요청(내용 없음), S→C RequestsMessage */
@@ -578,7 +580,17 @@ export interface SleptMessage {
 
 /** 내 주민 친밀도 (주민 id → 친밀도·마지막으로 말 건 날·받은 선물 수) */
 export interface ResidentsMessage {
-  bonds: Record<string, { points: number; talkDay: number; gifted: number; bday?: number }>;
+  bonds: Record<
+    string,
+    {
+      points: number;
+      talkDay: number;
+      gifted: number;
+      bday?: number;
+      /** 가게 주인 심부름 진행 (keeperStories.ts) */
+      errands?: Partial<Record<string, { ch: number; step?: 'deliver' | 'return'; day: number }>>;
+    }
+  >;
   /** 오늘 날짜 (requestDay, 오늘 말을 걸었는지 보려고) */
   day: number;
 }
@@ -589,6 +601,13 @@ export interface ResidentTalkMessage {
   text: string;
   /** 하트 1~5 고르기 대화: 질문은 text, 대답 중 하나를 골라 residentChoice로 */
   chat?: { residentId: string; heart: number; options: string[] };
+}
+
+/** 가게 주인 심부름: take = 맡기, finish = 주민의 대답을 전하고 마치기 (그 가게 주인 곁에서) */
+export interface ErrandMessage {
+  req: string;
+  keeper: string;
+  op: 'take' | 'finish';
 }
 
 export interface ResidentChoiceMessage {
@@ -680,6 +699,7 @@ export interface HouseStyleMessage {
   roof: string;
   siding: string;
   mailbox: string;
+  nameplate: string;
 }
 
 /** 집 저금통: put 넣기 · take 꺼내기 (amount G) · build 공사 시작 */

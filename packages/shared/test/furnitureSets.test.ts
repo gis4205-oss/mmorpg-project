@@ -145,15 +145,29 @@ describe('세트 가구', () => {
     expect(cleanCollection({ found: {} }).furniture).toBeUndefined();
   });
 
-  it('가구 도감 보상: 모은 수마다 한정 벽지·바닥 (산 목록에 없는 것만), 세트를 다 모으면 칭호', () => {
+  it('가구 도감 보상: 모은 수마다 한정 벽지·바닥·우체통·문패 (산 목록에 없는 것만), 세트를 다 모으면 칭호', () => {
     const book = (n: number) =>
       Object.fromEntries(FURNITURE_CATALOG.slice(0, n).map((id, i) => [id, i]));
-    expect(FURNITURE_BOOK_STYLES.map((b) => b.count)).toEqual([12, 24, 36]);
+    expect(FURNITURE_BOOK_STYLES.map((b) => b.count)).toEqual([12, 18, 24, 30, 36]);
     expect(FURNITURE_CATALOG.length).toBeGreaterThanOrEqual(36);
     expect(bookStylesDue(book(11), [])).toEqual([]);
     expect(bookStylesDue(book(12), [])).toEqual(['wall_acorn']);
-    expect(bookStylesDue(book(30), ['wall_acorn'])).toEqual(['floor_petal']);
-    expect(bookStylesDue(book(36), [])).toEqual(['wall_acorn', 'floor_petal', 'wall_starry']);
+    expect(bookStylesDue(book(30), ['wall_acorn', 'mailbox_star'])).toEqual([
+      'floor_petal',
+      'nameplate_acorn',
+    ]);
+    expect(bookStylesDue(book(36), [])).toEqual([
+      'wall_acorn',
+      'mailbox_star',
+      'floor_petal',
+      'nameplate_acorn',
+      'wall_starry',
+    ]);
+    // 한정 우체통·문패도 살 수 없고 받으면 바꿔 쓸 수 있음
+    expect(applyHouseStyle(emptyHouseStyle(), 'nameplate_acorn', 1_000_000).ok).toBe(false);
+    expect(
+      applyHouseStyle({ ...emptyHouseStyle(), owned: ['nameplate_acorn'] }, 'nameplate_acorn', 0),
+    ).toMatchObject({ ok: true, cost: 0, style: { nameplate: 'nameplate_acorn' } });
     // 도감에 실리지 않는 값은 세지 않음
     expect(furnitureCount({ ...book(11), fence: 1, wood: 2 })).toBe(11);
     // 상 받은 벽지는 살 수 없고, 받으면 바꿔 쓸 수 있음. DB 정리에서 지워지지 않음

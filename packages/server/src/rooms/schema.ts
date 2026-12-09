@@ -121,7 +121,7 @@ export const MapState = schema(
     houseLevel: t.uint8(),
     /** 주인 집 공사 중 (farm·house, 섬의 집에 비계) */
     houseBuilding: t.boolean(),
-    /** 섬의 집 바깥 꾸밈 "지붕,벽,우체통" (farm·house, houseStyle.ts exteriorLook) */
+    /** 섬의 집 바깥 꾸밈 "지붕,벽,우체통,문패" (farm·house, houseStyle.ts exteriorLook) */
     houseLook: t.string(),
     /** 상량한 게임 날짜 + 1 (0이면 아직 — 작은 방 대들보 글씨, houseLevel.ts houseRaisedDay) */
     houseRaised: t.int32(),

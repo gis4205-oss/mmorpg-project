@@ -252,12 +252,23 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
   // 섬: 주인 집 겉모습 (공사 비계·넓힌 집)
   if (scene.mapId === 'farm') {
     const exterior = () => {
-      const st = room.state as { houseLevel?: number; houseBuilding?: boolean; houseLook?: string };
-      scene.houseExterior?.update(st.houseLevel ?? 0, !!st.houseBuilding, st.houseLook ?? '');
+      const st = room.state as {
+        houseLevel?: number;
+        houseBuilding?: boolean;
+        houseLook?: string;
+        ownerName?: string;
+      };
+      scene.houseExterior?.update(
+        st.houseLevel ?? 0,
+        !!st.houseBuilding,
+        st.houseLook ?? '',
+        st.ownerName ?? '',
+      );
     };
     $.listen('houseLevel', exterior, true);
     $.listen('houseBuilding', exterior, true);
     $.listen('houseLook', exterior, true);
+    $.listen('ownerName', exterior, true);
   }
   // 집 안: 룸이 알려 준 집 단계가 그린 것과 다르면 그 너비로 다시 (친구 집에 처음 들어옴·공사가 막 끝남)
   if (scene.mapId === 'house')
@@ -401,6 +412,7 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
   });
   on(MESSAGE.residents, (m: ResidentsMessage) => {
     scene.collection.setResidents(m);
+    scene.trade.setResidents(m);
     scene.firstSteps?.residents(m.bonds);
   });
   // 마을 축제: HUD 남은 시간, 광장 장식(마을에서만), 게시판 축제 탭
@@ -467,7 +479,11 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
     scene.trade.refresh();
   });
   room.send(MESSAGE.gathered);
-  on(MESSAGE.collection, (m: CollectionMessage) => scene.collection.set(m));
+  on(MESSAGE.collection, (m: CollectionMessage) => {
+    scene.collection.set(m);
+    // 가구 도감이 바뀌면 열린 가게의 세트 맞추기 도움·다시 사기 값도 바뀜 (가방 갱신이 먼저 와서 옛 도감으로 그렸을 수 있음)
+    scene.trade.refresh();
+  });
   on(MESSAGE.stargaze, (m: StargazeMessage) => scene.stargazeUi.show(m));
   // 운영자 이벤트: HUD에 남은 시간 (맵을 옮겨도 registry에 남음)
   on(MESSAGE.event, (m: EventMessage) => scene.registry.set('event', m));
