@@ -29,6 +29,7 @@ import {
   type HouseStyleBuyMessage,
   type HouseFundMessage,
   type ErrandMessage,
+  type PlateTextMessage,
   type OutfitWearMessage,
   type FestivalEnterMessage,
   type RequestTurnInMessage,
@@ -129,6 +130,8 @@ export function createUi(scene: WorldScene) {
           op,
           ...(amount !== undefined ? { amount } : {}),
         } satisfies HouseFundMessage),
+      plateText: (text) =>
+        scene.room?.send(MESSAGE.plateText, { req: req(), text } satisfies PlateTextMessage),
       errand: (keeper, op) =>
         scene.room?.send(MESSAGE.errand, { req: req(), keeper, op } satisfies ErrandMessage),
       islandMove: () =>

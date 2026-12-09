@@ -18,6 +18,9 @@ import {
   encodeOutfit,
   wearProblem,
   josa,
+  DEFAULT_EXTERIOR,
+  cleanPlateText,
+  type PlateTextMessage,
 } from '@mmo/shared';
 import { type Sim, isReq } from '../roomTypes.ts';
 import { queueEconomySave } from './collection.ts';
@@ -47,7 +50,45 @@ export function houseStyleOf(room: RoomCore, sim: Sim): HouseStyleMessage {
     siding: styleIn(h, 'siding'),
     mailbox: styleIn(h, 'mailbox'),
     nameplate: styleIn(h, 'nameplate'),
+    plateText: h.plateText ?? '',
   };
+}
+
+/** 문패 글을 바꾼 때 (계정마다 — 잦은 바꾸기로 섬 화면을 흔들지 않게) */
+const plateAt = new Map<string, number>();
+export const PLATE_TEXT_GAP_MS = 5_000;
+
+/** 문패에 글 새기기 (목공방 목수 곁, 문패를 단 집만). 빈 글이면 지워서 "○○네 집" */
+export function handlePlateText(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  if (!sim) return;
+  const m = (msg ?? {}) as Partial<PlateTextMessage>;
+  if (!isReq(m.req) || typeof m.text !== 'string') return;
+  if (room.seen(sim, m.req)) return;
+  if (!atKeeper(room, client, 'carpenter', '문패에 글을 새길 수 있어요')) return;
+  const h = sim.eco.house ?? emptyHouseStyle();
+  if (styleIn(h, 'nameplate') === DEFAULT_EXTERIOR.nameplate)
+    return notice(room, client, '문패를 먼저 달아 주세요.', 'error');
+  const now = Date.now();
+  if (now - (plateAt.get(sim.accountId) ?? 0) < PLATE_TEXT_GAP_MS)
+    return notice(room, client, '조금 뒤에 다시 새겨 주세요.', 'error');
+  const text = cleanPlateText(m.text);
+  if (text === (h.plateText ?? '')) return;
+  plateAt.set(sim.accountId, now);
+  const style: HouseStyle = { ...h };
+  if (text) style.plateText = text;
+  else delete style.plateText;
+  sim.eco.house = style;
+  sim.ecoDirty = true;
+  void queueEconomySave(room, sim, []);
+  client.send(MESSAGE.houseStyle, houseStyleOf(room, sim) satisfies HouseStyleMessage);
+  room.ctx.farms.setStyle(sim.accountId, style);
+  notice(
+    room,
+    client,
+    text ? `문패에 "${text}"${josa(text, '을')} 새겼어요.` : '문패 글을 지웠어요.',
+    'info',
+  );
 }
 
 /** 내용 없이 오면 상태만, id가 오면 잡화점에서 사기·바꾸기 */

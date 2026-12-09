@@ -257,18 +257,21 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
         houseBuilding?: boolean;
         houseLook?: string;
         ownerName?: string;
+        plateText?: string;
       };
       scene.houseExterior?.update(
         st.houseLevel ?? 0,
         !!st.houseBuilding,
         st.houseLook ?? '',
         st.ownerName ?? '',
+        st.plateText ?? '',
       );
     };
     $.listen('houseLevel', exterior, true);
     $.listen('houseBuilding', exterior, true);
     $.listen('houseLook', exterior, true);
     $.listen('ownerName', exterior, true);
+    $.listen('plateText', exterior, true);
   }
   // 집 안: 룸이 알려 준 집 단계가 그린 것과 다르면 그 너비로 다시 (친구 집에 처음 들어옴·공사가 막 끝남)
   if (scene.mapId === 'house')

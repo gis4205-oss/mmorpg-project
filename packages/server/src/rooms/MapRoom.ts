@@ -287,6 +287,7 @@ import { handleContribute } from './features/townProjects.ts';
 import { handleSitFire, warmSitters } from './features/campfireSit.ts';
 import { handleDrinkTea, handleSitEaves, restUnderEaves } from './features/teaStall.ts';
 import { handleErrand } from './features/keeperStories.ts';
+import { handlePlateText } from './features/houseStyle.ts';
 import { atKeeper } from './features/shopKeepers.ts';
 import { cancelWalk, tickWalkTogether } from './features/walkTogether.ts';
 import {
@@ -740,6 +741,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         handleResidentChoice(this, client, msg),
       );
       this.onLive(MESSAGE.errand, (client, msg: unknown) => handleErrand(this, client, msg));
+      this.onLive(MESSAGE.plateText, (client, msg: unknown) => handlePlateText(this, client, msg));
       this.onLive(MESSAGE.smelting, (client) => {
         const sim = this.sims.get(client.sessionId);
         if (sim) sendSmelting(this, sim);

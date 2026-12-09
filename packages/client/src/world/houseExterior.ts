@@ -52,6 +52,8 @@ export class HouseExterior {
   private plateLabel: Phaser.GameObjects.Text | null = null;
   private look = '';
   private owner = '';
+  /** 문패에 새긴 글 (없으면 "○○네 집") */
+  private plateText = '';
 
   constructor(
     private scene: Phaser.Scene,
@@ -62,7 +64,7 @@ export class HouseExterior {
   ) {}
 
   /** 주인 집 단계·공사 중·바깥 꾸밈 "지붕,벽,우체통,문패"·주인 이름 (룸 상태가 바뀔 때마다 불러도 됨) */
-  update(level: number, building: boolean, look = '', owner = '') {
+  update(level: number, building: boolean, look = '', owner = '', plateText = '') {
     const plated = parseExteriorLook(look).nameplate !== DEFAULT_EXTERIOR.nameplate;
     this.grow = this.toggle(this.grow, KEYS.grow1, level >= 1, drawGrowth1);
     this.grow2 = this.toggle(this.grow2, plated ? KEYS.grow2Bare : KEYS.grow2, level >= 2, () =>
@@ -70,9 +72,10 @@ export class HouseExterior {
     );
     this.grow3 = this.toggle(this.grow3, KEYS.grow3, level >= 3, drawGrowth3);
     this.scaffold = this.toggle(this.scaffold, KEYS.scaffold, building, drawScaffold);
-    if (look !== this.look || owner !== this.owner) {
+    if (look !== this.look || owner !== this.owner || plateText !== this.plateText) {
       this.look = look;
       this.owner = owner;
+      this.plateText = plateText;
       this.applyLook(look);
     }
   }
@@ -111,7 +114,11 @@ export class HouseExterior {
         const y = EXTERIOR_TILE.y * TILE_SIZE + PLATE_Y - 2;
         // 거리는 문 앞(8줄 위 끝)에서 잼
         const doorY = 8 * TILE_SIZE;
-        this.plateLabel = nearLabel(this.scene, this.makeLabel(`${this.owner}네 집`), doorY - y)
+        this.plateLabel = nearLabel(
+          this.scene,
+          this.makeLabel(this.plateText || `${this.owner}네 집`),
+          doorY - y,
+        )
           .setPosition(x, y)
           .setDepth(100000);
       }

@@ -123,6 +123,8 @@ export const MapState = schema(
     houseBuilding: t.boolean(),
     /** 섬의 집 바깥 꾸밈 "지붕,벽,우체통,문패" (farm·house, houseStyle.ts exteriorLook) */
     houseLook: t.string(),
+    /** 문패 글 (없으면 "○○네 집", houseStyle.ts cleanPlateText) */
+    plateText: t.string(),
     /** 상량한 게임 날짜 + 1 (0이면 아직 — 작은 방 대들보 글씨, houseLevel.ts houseRaisedDay) */
     houseRaised: t.int32(),
     /** 꾸미기·보관 상자 (town은 비어 있음). 키 "x,y" */

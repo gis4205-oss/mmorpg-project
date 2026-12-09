@@ -101,6 +101,7 @@ describe('집 고치기', () => {
       siding: 'siding_cream',
       mailbox: 'mailbox_none',
       nameplate: 'nameplate_none',
+      plateText: '',
     });
 
     await send(s, { req: `h${++req}`, id: 'wall_mint' });
@@ -115,6 +116,7 @@ describe('집 고치기', () => {
       siding: 'siding_cream',
       mailbox: 'mailbox_none',
       nameplate: 'nameplate_none',
+      plateText: '',
     });
     // 처음 벽지로 되돌렸다가 다시 민트: 골드 그대로
     await send(s, { req: `h${++req}`, id: 'wall_cream' });
@@ -171,6 +173,14 @@ describe('집 고치기', () => {
     expect(s.style?.roof).toBe('roof_red');
     await send(s, { req: `h${++req}`, id: 'roof_blue' });
     expect(s.gold).toBe(5_000);
+    // 문패 글: 6자까지 (넘치면 자름), 섬 룸 상태에 실림
+    s.room.send(MESSAGE.plateText, { req: `h${++req}`, text: '햇살 가득한 집이에요' });
+    await vi.waitFor(() => expect(s.style?.plateText).toBe('햇살 가득한'));
+    expect(last(s)).toContain('새겼어요');
+    // 바로 또 바꾸면 잠시 뒤에
+    s.room.send(MESSAGE.plateText, { req: `h${++req}`, text: '' });
+    await vi.waitFor(() => expect(last(s)).toContain('조금 뒤에'));
+    expect(s.style?.plateText).toBe('햇살 가득한');
     const c = charOf(u);
     await vi.waitFor(async () => {
       const eco = await t.store.loadEconomy(c.id);
@@ -178,6 +188,7 @@ describe('집 고치기', () => {
         roof: 'roof_blue',
         mailbox: 'mailbox_bird',
         nameplate: 'nameplate_brass',
+        plateText: '햇살 가득한',
       });
       const logs = await t.store.goldLogs(c.id);
       expect(logs.reduce((sum, l) => sum + l.delta, 0)).toBe(eco.gold);
@@ -189,6 +200,7 @@ describe('집 고치기', () => {
     await vi.waitFor(() =>
       expect(look()).toBe('roof_blue,siding_cream,mailbox_bird,nameplate_brass'),
     );
+    expect((farm.room.state as unknown as MapState).plateText).toBe('햇살 가득한');
     await farm.room.leave();
   });
 

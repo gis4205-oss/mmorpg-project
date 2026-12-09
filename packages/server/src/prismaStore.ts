@@ -426,6 +426,8 @@ export class PrismaStore implements Store {
                   ...(e.house.build ? { build: { ...e.house.build } } : {}),
                   // 상량한 날 (작은 방 대들보 글씨)
                   ...(e.house.raised !== undefined ? { raised: e.house.raised } : {}),
+                  // 문패 글 (houseStyle.ts cleanPlateText)
+                  ...(e.house.plateText ? { plateText: e.house.plateText } : {}),
                   // 바깥 꾸밈 (houseStyle.ts): 처음 것이면 저장하지 않음
                   ...Object.fromEntries(
                     EXTERIOR_PARTS.filter(

@@ -1,6 +1,7 @@
 // 집 고치기: 잡화점에서 벽지·바닥을 사서 내 집 안을 바꿈 (docs/GAME_DATA.md 10장)
 // 바깥 꾸밈: 섬의 집 지붕·벽 색·우체통·문패도 같은 방식 (화면은 집 그림 위 덧그림만 — 섬 지도·충돌은 그대로)
 // 한 번 산 것은 언제든 다시 바꿔 쓸 수 있음 (잡화점 "집 고치기" 탭). 큰 골드 소모처
+import { cleanChat, filterBadWords } from './social.ts';
 
 export type HousePart = 'wall' | 'floor' | 'roof' | 'siding' | 'mailbox' | 'nameplate';
 /** 섬의 집 바깥 꾸밈 부분 */
@@ -186,6 +187,19 @@ export interface HouseStyle {
   siding?: string;
   mailbox?: string;
   nameplate?: string;
+  /** 문패에 새긴 글 (없으면 "○○네 집" — PLATE_TEXT_MAX자, 금칙어 가림) */
+  plateText?: string;
+}
+
+/** 문패 글 길이 */
+export const PLATE_TEXT_MAX = 6;
+
+/** 문패 글 정리: 한 줄, 금칙어 가림, 길이 제한 (빈 글 = 지우기 → "○○네 집") */
+export function cleanPlateText(text: unknown): string {
+  if (typeof text !== 'string') return '';
+  return filterBadWords(cleanChat(text.slice(0, PLATE_TEXT_MAX * 2)))
+    .slice(0, PLATE_TEXT_MAX)
+    .trim();
 }
 
 /** 지금 쓰는 것 (바깥 꾸밈은 없으면 처음 것) */
@@ -249,6 +263,8 @@ export function cleanHouseStyle(raw: unknown): HouseStyle {
     // 아는 것: 그 부분이고 가진 것만. 모르는 것(새 버전에서 산 것): 산 목록에 있으면 지우지 않음 (화면은 처음 것으로 그림)
     if (def ? def.part === part && ownsStyle(h, id) : h.owned.includes(id)) h[part] = id;
   }
+  const plate = cleanPlateText(r.plateText);
+  if (plate) h.plateText = plate;
   // 집 넓히기: 0 이상 정수만 (모르는 값은 버림 — 단계 상한은 houseLevel.ts가 읽을 때 자름)
   const nat = (v: unknown) => (Number.isSafeInteger(v) && (v as number) >= 0 ? (v as number) : 0);
   if (nat(r.level) > 0) h.level = nat(r.level);

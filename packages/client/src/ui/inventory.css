@@ -646,6 +646,22 @@ body.reduce-motion .inv-gold-delta {
   color: var(--ink-soft);
 }
 
+/* 문패 글 새기기 (houseStyle.ts plateText): 이름 · 입력 칸 · 단추 */
+.trade-plate {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  padding: 4px 8px;
+  margin: 2px 0 6px;
+}
+.trade-plate input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  padding: 2px 6px;
+}
+
 /* 가게 주인 심부름 이야기 (keeperStories.ts): 인사 아래 한 칸 + 맡기·전하기 단추 */
 .trade-errand {
   display: flex;

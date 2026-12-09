@@ -50,6 +50,7 @@ export function applyOwnerHouse(room: RoomCore, style: HouseStyle | undefined, t
   room.state.houseLevel = level;
   room.state.houseRaised = houseRaisedDay(h, today) + 1;
   room.state.houseLook = exteriorLook(h);
+  room.state.plateText = h.plateText ?? '';
 }
 
 /** 집 저금통 넣기·꺼내기·공사 시작 (마을 상점 목수 앞에서만) */

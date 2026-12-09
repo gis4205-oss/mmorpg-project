@@ -131,7 +131,8 @@ export interface StateCallbacks {
       | 'houseLevel'
       | 'houseBuilding'
       | 'houseRaised'
-      | 'houseLook',
+      | 'houseLook'
+      | 'plateText',
     cb: () => void,
     immediate?: boolean,
   ): () => void;
