@@ -142,4 +142,49 @@ describe('꽃 교배', () => {
     expect(saved.collection?.blooms?.['4']).toBeTypeOf('number');
     expect(saved.gathered['bloom:19,11']).toBeTypeOf('number');
   });
+  it('섬 하루 횟수는 채집 정리에도 남고, 물 준 화단을 밀어도 그날 다시 못 줌', async () => {
+    const u = await t.makeUser('fb3', AT_LAWN);
+    const beds: DecorRecord[] = [
+      { x: 18, y: 11, kind: 'flower_bed', paint: 1 },
+      { x: 19, y: 11, kind: 'flower_bed', paint: 3 },
+    ];
+    const eco = {
+      gold: 0,
+      inventoryReady: true,
+      inventory: addItem(emptyInventory(), 'watering_can', 1).inventory,
+      shipping: [],
+      skills: emptySkills(),
+      gathered: {} as Record<string, number>,
+      farmLevel: 0,
+      decor: beds,
+      bag: emptyBag(),
+    };
+    await t.store.saveEconomy(u.character.id, eco, [], true);
+    let s = await join(u.token, u.account.id);
+    const day = (s.room.state as unknown as MapState).day;
+    roll = 0.99;
+    await s.water(18, 11);
+    expect(s.notices.at(-1)).toContain('물을 줬어요');
+    // 밀어서 옮긴 화단(18,11 → 17,11)도 오늘은 다시 못 줌
+    s.room.send(MESSAGE.decorPush, { x: 18, y: 11, dir: 'left' });
+    await wait(400);
+    expect((s.room.state as unknown as MapState).decor.get('17,11')?.kind).toBe('flower_bed');
+    await s.water(17, 11);
+    expect(s.notices.at(-1)).toContain('오늘은 이 화단에 물을 줬어요');
+    await s.room.leave();
+    await wait(300);
+    const saved = await t.store.loadEconomy(u.character.id);
+    expect(saved.gathered['bloom:17,11']).toBe(day);
+    expect(saved.gathered['bloom:18,11']).toBeUndefined();
+
+    // 오늘 이미 8번 줬으면 (값이 날짜라 채집할 때 지난 날 기록을 지워도 남음) 더 못 줌
+    const full = Object.fromEntries(
+      Array.from({ length: 8 }, (_, i) => [`bloom#${i + 1}`, day] as const),
+    );
+    await t.store.saveEconomy(u.character.id, { ...saved, gathered: full }, [], true);
+    s = await join(u.token, u.account.id);
+    await s.water(19, 11);
+    expect(s.notices.at(-1)).toContain('충분히');
+    await s.room.leave();
+  });
 });

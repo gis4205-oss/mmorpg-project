@@ -39,7 +39,7 @@ import {
   isFlowerBed,
   PHOTO_FRAME,
 } from '@mmo/shared';
-import { PHOTO_AT, PHOTO_FRAME_ART, photoTexture } from './photoFrameView.ts';
+import { PHOTO_AT, PHOTO_FRAME_ART, photoTexture, releasePhoto } from './photoFrameView.ts';
 import { paintedFurniture } from '../art/paintSheet.ts';
 import { WORLD_FONT, WORLD_STROKE, worldTextSize, textResolution } from './worldText.ts';
 
@@ -302,7 +302,7 @@ export class DecorView {
     const old = this.items.get(key);
     old?.img.destroy();
     old?.tag?.destroy();
-    old?.pic?.destroy();
+    this.dropPic(old?.pic);
     this.dropFish(old?.fish);
     const [fw, fh] = decorFoot(d.kind, rot);
     const bottom = (d.y + fh) * TILE_SIZE;
@@ -536,12 +536,19 @@ export class DecorView {
     if (!it) return;
     it.img.destroy();
     it.tag?.destroy();
-    it.pic?.destroy();
+    this.dropPic(it.pic);
     this.dropFish(it.fish);
     it.fallen?.forEach((f) => f.destroy());
     this.items.delete(key);
     this.redraw(d.x, d.y);
     this.onChange();
+  }
+
+  private dropPic(pic: Phaser.GameObjects.Image | undefined) {
+    if (!pic) return;
+    const key = pic.texture.key;
+    pic.destroy();
+    releasePhoto(this.scene, key);
   }
 
   /** 이 종류의 꾸미기가 놓인 곳들 */

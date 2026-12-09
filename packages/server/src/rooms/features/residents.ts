@@ -75,6 +75,8 @@ import {
   marketEvening,
   letterDue,
   letterText,
+  LETTER_ROOM,
+  MAIL_INBOX_MAX,
 } from '@mmo/shared';
 import { Player, Spawn } from '../schema.ts';
 import { isLive, type Sim } from '../roomTypes.ts';
@@ -816,6 +818,11 @@ export async function sendResidentLetter(room: RoomCore, sim: Sim, sessionId: st
   lettering.add(sim);
   const { store } = room.ctx;
   try {
+    // 우편함이 거의 차면 쉼 (안부 편지가 방문 기념품·사람 편지 자리를 차지하지 않게) — 오늘은 다시 보지 않음
+    if ((await store.countMail(sim.characterId)).total >= MAIL_INBOX_MAX - LETTER_ROOM) {
+      letterDay.set(sim.characterId, day);
+      return;
+    }
     if (!isLive(room.ctx, sim, sessionId)) return;
     const fresh = await store.claimServerState(`letter:${sim.characterId}:${day}`, true, [
       {

@@ -7,6 +7,8 @@ import type { Weather } from './weather.ts';
 
 export const LETTER_HEARTS = 3;
 export const LETTER_EVERY_DAYS = 3;
+/** 우편함에 이만큼 자리가 남지 않으면 안부 편지는 쉼 (방문 기념품·사람 편지 자리) */
+export const LETTER_ROOM = 5;
 
 export type LetterTopic = 'season' | 'weather' | 'house' | 'fish';
 

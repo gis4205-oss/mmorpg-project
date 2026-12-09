@@ -28,8 +28,12 @@ import {
   type NoticeMessage,
   type UseToolMessage,
   slidingOnIce,
+  PHOTO_FRAME,
+  decorTiles,
+  isPhoto,
 } from '@mmo/shared';
 import { audio } from '../audio/engine.ts';
+import { keepFramePhoto } from '../ui/photoText.ts';
 import { nodeTexture } from '../world/nodeArt.ts';
 import { ACT_BUFFER_MS, FISH_RESULT_TIMEOUT_MS, HEAD_DY } from './worldTypes.ts';
 import { bufferedActOk, type HeldSlot } from './worldUse.ts';
@@ -268,6 +272,13 @@ export function useTool(scene: WorldScene, x: number, y: number) {
   }
   scene.lastToolAt = now;
   scene.playAct(scene.sprite, scene.skin, scene.facing, scene.heldPose());
+  // 내 집 사진 액자를 낫으로 거둠: 걸려 있던 사진을 다음에 걸 사진으로 (옮겨 달 때 사진이 사라지지 않게)
+  if (held?.tool === 'sickle' && scene.mapId === 'house' && !scene.owner) {
+    const frame = scene.decorView
+      .ofKind(PHOTO_FRAME)
+      .find((f) => decorTiles(f).some(([tx, ty]) => tx === x && ty === y));
+    if (frame?.label && isPhoto(frame.label)) keepFramePhoto(frame.label);
+  }
   const msg: UseToolMessage = { slot: scene.inv.selected, x, y };
   scene.room.send(MESSAGE.useTool, msg);
 }

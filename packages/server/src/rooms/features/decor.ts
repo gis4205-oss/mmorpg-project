@@ -329,7 +329,9 @@ export function waterFlowerBed(
   const key = `bloom:${d.x},${d.y}`;
   if ((sim.eco.gathered[key] ?? -1) >= today)
     return notice(room, client, '오늘은 이 화단에 물을 줬어요. 내일 또 주세요.', 'info');
-  const count = sim.eco.gathered['bloom-day'] === today ? (sim.eco.gathered['bloom-n'] ?? 0) : 0;
+  // 섬 하루 횟수: bloom#1..N 칸에 날짜를 적음 (gathered 값은 날짜로만 다뤄짐 — 채집 정리가 지난 날 값을 지움)
+  let count = 0;
+  while (count < FLOWER_WATER_MAX && sim.eco.gathered[`bloom#${count + 1}`] === today) count++;
   if (count >= FLOWER_WATER_MAX)
     return notice(room, client, '오늘은 화단에 물을 충분히 줬어요. 내일 또 주세요.', 'info');
   const neighbors: number[] = [];
@@ -347,8 +349,7 @@ export function waterFlowerBed(
   sim.eco.gathered = {
     ...sim.eco.gathered,
     [key]: today,
-    'bloom-day': today,
-    'bloom-n': count + 1,
+    [`bloom#${count + 1}`]: today,
   };
   if (child === null) {
     void queueEconomySave(room, sim, []);
@@ -585,9 +586,11 @@ export function handleDecorPush(room: RoomCore, client: Client, msg: unknown) {
   room.decor.delete(decorKey(d));
   room.decor.set(decorKey(next), next);
   // 열매나무: 오늘 흔든 기록도 같이 옮김 (밀어서 같은 날 또 흔들지 못하게)
-  if (isFruitTree(d.kind)) {
-    const { [`tree:${d.x},${d.y}`]: was, ...rest } = sim.eco.gathered;
-    sim.eco.gathered = was === undefined ? rest : { ...rest, [`tree:${next.x},${next.y}`]: was };
+  // 꽃 화단: 오늘 물 준 기록도 같이 옮김 (밀어서 같은 날 또 굴리지 못하게)
+  const mark = isFruitTree(d.kind) ? 'tree' : isFlowerBed(d.kind) ? 'bloom' : null;
+  if (mark) {
+    const { [`${mark}:${d.x},${d.y}`]: was, ...rest } = sim.eco.gathered;
+    sim.eco.gathered = was === undefined ? rest : { ...rest, [`${mark}:${next.x},${next.y}`]: was };
   }
   room.broadcastAct(client, player);
   decorChanged(room, sim);

@@ -14,11 +14,23 @@ function hash(text: string): string {
   return (h >>> 0).toString(36);
 }
 
-/** 사진 텍스처 키 (사진 글이 아니면 null) */
+/** 텍스처마다 쓰는 액자 수 (0이 되면 지움 — 사진을 바꿀 때마다 쌓이지 않게) */
+const uses = new Map<string, number>();
+
+/** 액자 사진을 내릴 때 (photoTexture로 받은 키) */
+export function releasePhoto(scene: Phaser.Scene, key: string) {
+  const n = (uses.get(key) ?? 0) - 1;
+  if (n > 0) return void uses.set(key, n);
+  uses.delete(key);
+  if (scene.textures.exists(key)) scene.textures.remove(key);
+}
+
+/** 사진 텍스처 키 (사진 글이 아니면 null). 다 쓰면 releasePhoto */
 export function photoTexture(scene: Phaser.Scene, label: string | undefined): string | null {
   const colors = decodePhoto(label);
   if (!colors) return null;
   const key = `photo:${hash(label!)}`;
+  uses.set(key, (uses.get(key) ?? 0) + 1);
   if (scene.textures.exists(key)) return key;
   const canvas = document.createElement('canvas');
   canvas.width = PHOTO_W;

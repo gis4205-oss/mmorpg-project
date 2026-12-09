@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
   LETTER_EVERY_DAYS,
+  LETTER_ROOM,
+  MAIL_INBOX_MAX,
   MESSAGE,
   RESIDENT_LETTERS,
   emptyBag,
@@ -89,5 +91,28 @@ describe('주민 편지', () => {
     await new Promise((r) => setTimeout(r, 400));
     expect(await t.store.listMail(u.character.id)).toHaveLength(1);
     await d.room.leave();
+  });
+  it('우편함이 거의 차면(남은 자리 LETTER_ROOM 이하) 안부 편지는 쉼', async () => {
+    const skip = (LETTER_EVERY_DAYS - (clock.today() % LETTER_EVERY_DAYS)) % LETTER_EVERY_DAYS;
+    if (skip) clock.addDays(skip);
+    const u = await t.makeUser('lt3');
+    await setBonds(u.character.id, { bori: { points: 300, talkDay: -1, gifted: 3 } });
+    const filler = Array.from({ length: MAIL_INBOX_MAX - LETTER_ROOM }, (_, i) => ({
+      toCharacterId: u.character.id,
+      fromCharacterId: 'system',
+      fromName: '시험',
+      text: `채움 ${i}`,
+      quantity: 0,
+      gold: 0,
+    }));
+    await t.store.claimServerState(`fill:${u.character.id}`, true, filler);
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const room: Room = await sdk.joinOrCreate('town', {});
+    room.onMessage('*', () => {});
+    room.send(MESSAGE.hello, {});
+    await new Promise((r) => setTimeout(r, 500));
+    expect(await t.store.listMail(u.character.id)).toHaveLength(MAIL_INBOX_MAX - LETTER_ROOM);
+    await room.leave();
   });
 });
