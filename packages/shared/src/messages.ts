@@ -112,6 +112,8 @@ export const MESSAGE = {
   guestVisits: 'guestVisits',
   /** C→S: 내 집 가구 돌리기 (DecorTurnMessage, (x, y) = 가구가 차지한 칸 하나) */
   decorTurn: 'decorTurn',
+  /** C→S: 내 집 사진 액자에 사진 걸기 (PhotoFrameMessage) */
+  photoFrame: 'photoFrame',
   /** C→S: 내 집 가구를 바라보는 쪽으로 한 칸 밀기 (DecorPushMessage) */
   decorPush: 'decorPush',
 
@@ -553,6 +555,13 @@ export interface GuestReplyMessage {
   /** 답글을 달 손님 캐릭터 */
   characterId: string;
   text: string;
+}
+
+/** 사진 액자에 거는 작은 사진 (photoFrame.ts encodePhoto). (x, y) = 액자가 차지한 칸 하나 */
+export interface PhotoFrameMessage {
+  x: number;
+  y: number;
+  photo: string;
 }
 
 export interface DecorTurnMessage {

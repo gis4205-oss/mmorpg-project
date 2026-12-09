@@ -9,6 +9,9 @@ import {
   isPushDir,
   pushedDecor,
   canTurn,
+  PHOTO_FRAME,
+  isPhoto,
+  type PhotoFrameMessage,
   isFlowerBed,
   emptyCollection,
   nextFlower,
@@ -369,6 +372,31 @@ export function waterFlowerBed(
     `꽃 화단에 ${name}${josa(name, '이')} 피었어요!${first ? ' 처음 피운 색이에요 (도감).' : ''}`,
     'info',
   );
+}
+
+/** 내 집 사진 액자에 사진 걸기 (shared photoFrame.ts): 주인만, 2칸 안, 같은 사진도 다시 걸 수 있음 */
+export function handlePhotoFrame(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  const player = room.state.players.get(client.sessionId);
+  if (!sim || !player) return;
+  const m = msg as Partial<PhotoFrameMessage> | null;
+  if (!Number.isInteger(m?.x) || !Number.isInteger(m?.y)) return;
+  if (room.mapId !== 'house' || !room.owner || sim.accountId !== room.owner)
+    return notice(room, client, '사진은 내 집 액자에만 걸 수 있어요.', 'error');
+  if (!isPhoto(m!.photo)) return notice(room, client, '사진을 읽지 못했어요.', 'error');
+  const now = Date.now();
+  if (now - sim.lastToolAt < TOOL_COOLDOWN_MS) return;
+  sim.lastToolAt = now;
+  const d = objectAt(room, m!.x!, m!.y!);
+  if (!d || d.kind !== PHOTO_FRAME) return;
+  const px = Math.floor(player.x / TILE_SIZE);
+  const py = Math.floor(player.y / TILE_SIZE);
+  if (decorDistance(px, py, d) > TOOL_RANGE)
+    return notice(room, client, '너무 멀어요. 2칸 안으로 다가가세요.', 'error');
+  d.label = m!.photo!;
+  room.broadcastAct(client, player);
+  decorChanged(room, sim);
+  notice(room, client, '사진 액자에 사진을 걸었어요.', 'info');
 }
 
 /** 칠 붓을 들고 내 집 가구를 바라보고 Space: 다음 색 (shared furniturePaint.ts, 값 없음) */

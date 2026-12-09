@@ -37,7 +37,9 @@ import {
   tankFishScale,
   cleanPaint,
   isFlowerBed,
+  PHOTO_FRAME,
 } from '@mmo/shared';
+import { PHOTO_AT, PHOTO_FRAME_ART, photoTexture } from './photoFrameView.ts';
 import { paintedFurniture } from '../art/paintSheet.ts';
 import { WORLD_FONT, WORLD_STROKE, worldTextSize, textResolution } from './worldText.ts';
 
@@ -113,6 +115,8 @@ export class DecorView {
       rec: DecorRecord;
       img: Phaser.GameObjects.Image;
       tag?: Phaser.GameObjects.Text;
+      /** 사진 액자에 건 사진 (photoFrameView.ts) */
+      pic?: Phaser.GameObjects.Image;
       grown?: boolean;
       /** 마지막으로 흔든 날 (열매나무) */
       shaken?: number;
@@ -298,6 +302,7 @@ export class DecorView {
     const old = this.items.get(key);
     old?.img.destroy();
     old?.tag?.destroy();
+    old?.pic?.destroy();
     this.dropFish(old?.fish);
     const [fw, fh] = decorFoot(d.kind, rot);
     const bottom = (d.y + fh) * TILE_SIZE;
@@ -343,11 +348,24 @@ export class DecorView {
           return f ? [f] : [];
         })
       : [];
+    // 사진 액자: 틀(32×24, 원점 아래 가운데) 안 PHOTO_AT에 사진
+    const photo = d.kind === PHOTO_FRAME ? photoTexture(this.scene, label) : null;
+    const pic = photo
+      ? this.scene.add
+          .image(
+            img.x - PHOTO_FRAME_ART.w / 2 + PHOTO_AT.x,
+            img.y - PHOTO_FRAME_ART.h + PHOTO_AT.y,
+            photo,
+          )
+          .setOrigin(0, 0)
+          .setDepth(img.depth + 0.01)
+      : undefined;
     old?.fallen?.forEach((f) => f.destroy());
     this.items.set(key, {
       rec,
       img,
       tag,
+      ...(pic ? { pic } : {}),
       grown,
       shaken: d.shaken ?? old?.shaken ?? -1,
       ...(swimmers.length ? { fish: swimmers } : {}),
@@ -518,6 +536,7 @@ export class DecorView {
     if (!it) return;
     it.img.destroy();
     it.tag?.destroy();
+    it.pic?.destroy();
     this.dropFish(it.fish);
     it.fallen?.forEach((f) => f.destroy());
     this.items.delete(key);

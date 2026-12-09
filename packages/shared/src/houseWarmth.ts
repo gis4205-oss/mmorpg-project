@@ -84,6 +84,7 @@ export const WARMTH_PART_OF: Partial<Record<DecorKind, WarmthPart>> = {
   rocking_horse: 'life',
   toy_chest: 'life',
   star_mobile: 'wall',
+  photo_frame: 'wall',
 };
 
 /** 쓰임마다 가구 하나의 점수 */

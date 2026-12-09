@@ -420,6 +420,8 @@ const FURNITURE_DEFS: {
   { id: 'rocking_horse', name: '흔들 목마', frame: 173, sell: 60 },
   { id: 'toy_chest', name: '장난감 상자', frame: 174, buy: 420 },
   { id: 'star_mobile', name: '별 모빌', frame: 175, sell: 120 },
+  // 사진 액자 (photoFrame.ts — 찍은 사진을 E로 걺)
+  { id: 'photo_frame', name: '사진 액자', frame: 177, buy: 300 },
 ];
 const FURNITURE_ITEMS: ItemDef[] = FURNITURE_DEFS.map((d) => ({
   id: d.id,

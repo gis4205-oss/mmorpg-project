@@ -4,7 +4,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
   MESSAGE,
+  PHOTO_H,
+  PHOTO_W,
   addItem,
+  encodePhoto,
   countItem,
   emptyBag,
   emptyInventory,
@@ -521,5 +524,49 @@ describe('집 안 꾸미기', () => {
     expect(state(s2).decor.get('6,4')?.paint).toBe(0);
     expect(s2.notices.at(-1)).toContain('본래 색');
     await s2.room.leave();
+  });
+  it('사진 액자: 벽에 2칸, 주인이 E로 사진을 걸고 바꿈, 이상한 사진은 안 됨, 저장', async () => {
+    const u = await t.makeUser('hs11', { map: 'house', ...tileCenter({ tileX: 6, tileY: 3 }) });
+    const inv = addItem(emptyInventory(), 'photo_frame', 1).inventory;
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory: inv,
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: [],
+        bag: emptyBag(),
+      },
+      [],
+    );
+    const s = await join(u.token, 'house', u.account.id);
+    await tool(s, 'photo_frame', 6, 2);
+    expect(state(s).decor.get('6,2')?.kind).toBe('photo_frame');
+    expect(state(s).decor.get('6,2')?.label).toBe('');
+    const a = encodePhoto(Array.from({ length: PHOTO_W * PHOTO_H }, (_, i) => i % 16));
+    const b = encodePhoto(Array.from({ length: PHOTO_W * PHOTO_H }, () => 10));
+    // 액자 오른쪽 칸을 바라봐도 됨
+    s.room.send(MESSAGE.photoFrame, { x: 7, y: 2, photo: a });
+    await wait();
+    expect(state(s).decor.get('6,2')?.label).toBe(a);
+    expect(s.notices.at(-1)).toContain('사진을 걸었어요');
+    // 너무 짧거나 다른 글자는 안 됨
+    s.room.send(MESSAGE.photoFrame, { x: 6, y: 2, photo: 'p:00' });
+    await wait();
+    expect(s.notices.at(-1)).toContain('읽지 못했어요');
+    s.room.send(MESSAGE.photoFrame, { x: 6, y: 2, photo: a.replace(/.$/, 'g') });
+    await wait();
+    expect(state(s).decor.get('6,2')?.label).toBe(a);
+    s.room.send(MESSAGE.photoFrame, { x: 6, y: 2, photo: b });
+    await wait();
+    expect(state(s).decor.get('6,2')?.label).toBe(b);
+    await s.room.leave();
+    await wait(300);
+    const saved = await t.store.loadEconomy(u.character.id);
+    expect(saved.decor.find((d) => d.kind === 'photo_frame')?.label).toBe(b);
   });
 });

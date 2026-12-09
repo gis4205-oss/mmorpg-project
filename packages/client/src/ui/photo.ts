@@ -1,12 +1,14 @@
 // 사진 찍기 (P 키 · 휴대폰 ⋯ "사진"): 지금 게임 화면을 PNG로 저장. 글·지도·알림·"Space" 안내는 빼고,
-// 시간대 빛·날씨·이름표는 그대로. 오른쪽 아래에 작은 도장 (장소 · 게임 날짜). 이 기기에만 저장 (서버에 안 올림)
+// 시간대 빛·날씨·이름표는 그대로. 오른쪽 아래에 작은 도장 (장소 · 게임 날짜). 이 기기에만 저장 (서버에 안 올림).
+// 찍을 때마다 24×16 작은 판도 이 기기에 남김 → 내 집 사진 액자 앞에서 E로 걸면 그 작은 판만 서버로 (shared photoFrame.ts)
 import type Phaser from 'phaser';
 import { audio } from '../audio/engine.ts';
 import { motion } from './motion.ts';
 import { isTouchDevice } from './touch.ts';
 import { WORLD_FONT } from '../world/worldText.ts';
 import type { WorldScene } from '../scenes/WorldScene.ts';
-import { photoFileName, stampText } from './photoText.ts';
+import { keepFramePhoto, photoFileName, stampText } from './photoText.ts';
+import { encodePhoto, photoFromPixels } from '@mmo/shared';
 import './photo.css';
 
 /** Phaser.Core.Events.PRE_RENDER (phaser를 값으로 불러오지 않으려고 — touch.ts 테스트) */
@@ -103,6 +105,14 @@ async function save(img: HTMLImageElement, stamp: string) {
   if (!g) return notice('사진을 찍지 못했어요.', 'error');
   g.imageSmoothingEnabled = false;
   g.drawImage(img, 0, 0);
+  // 사진 액자에 걸 작은 판 (24×16, 16색 — 도장을 찍기 전 화면으로)
+  try {
+    keepFramePhoto(
+      encodePhoto(photoFromPixels(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height)),
+    );
+  } catch {
+    // 읽을 수 없는 화면: 액자 사진만 건너뜀
+  }
   if (stamp) drawStamp(g, c.width, c.height, `✿ ${stamp}`);
   const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/png'));
   if (!blob) return notice('사진을 찍지 못했어요.', 'error');

@@ -478,6 +478,35 @@ function snowmanDoll(p) {
 
 // ── 벽에 거는 것 (한 칸, 벽지 위) ───────────────────────
 
+// 사진 액자 (벽, 32×24 — 2칸): 나무 틀 + 안쪽 24×16 사진 자리 (4, 3)부터. 사진을 걸면 화면이 그 위에 사진을 그림
+// (client/src/world/photoFrameView.ts PHOTO_AT). 빈 액자는 크림색 바탕에 연필 선 산·해
+function photoFrame(p) {
+  // 걸이 끈
+  p.set(15, 0, WOOD_D);
+  p.set(16, 0, WOOD_D);
+  p.set(14, 1, WOOD_D);
+  p.set(17, 1, WOOD_D);
+  // 틀 (위·왼쪽 밝게, 아래·오른쪽 어둡게)
+  p.rect(2, 1, 28, 21, WOOD);
+  p.rect(2, 1, 28, 1, WOOD_L);
+  p.rect(2, 1, 1, 21, WOOD_L);
+  p.rect(2, 21, 28, 1, WOOD_D);
+  p.rect(29, 1, 1, 21, WOOD_D);
+  // 안쪽 매트 한 줄
+  p.rect(3, 2, 26, 18, '#e6dcc4');
+  // 사진 자리 (빈 액자)
+  p.rect(4, 3, 24, 16, '#f4eedd');
+  p.rect(9, 12, 5, 1, '#c8c0b0');
+  p.rect(8, 13, 7, 1, '#c8c0b0');
+  p.rect(14, 10, 3, 1, '#b8b0a0');
+  p.rect(13, 11, 5, 1, '#b8b0a0');
+  p.rect(12, 12, 8, 1, '#b8b0a0');
+  p.rect(6, 14, 20, 1, '#d0c8b8');
+  p.circle(22, 7, 1.5, '#e8d8a8');
+  // 그림자
+  p.rect(3, 22, 27, 1, '#00000022');
+}
+
 function painting(p) {
   p.rect(1, 2, 14, 11, '#d9a83a');
   p.rect(2, 3, 12, 9, '#a8dcea');
@@ -1204,6 +1233,7 @@ export const BIG_FURNITURE = {
   rocking_horse: { w: 16, h: 20, foot: [1, 1], draw: rockingHorse },
   toy_chest: { w: 16, h: 20, foot: [1, 1], draw: toyChest },
   star_mobile: { w: 16, h: 16, foot: [1, 1], draw: starMobile, wall: true },
+  photo_frame: { w: 32, h: 24, foot: [2, 1], draw: photoFrame, wall: true },
 };
 
 /**

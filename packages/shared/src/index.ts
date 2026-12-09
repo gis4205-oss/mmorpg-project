@@ -70,6 +70,7 @@ export * from './residentRelay.ts';
 export * from './residentLetters.ts';
 export * from './furniturePaint.ts';
 export * from './flowerBreed.ts';
+export * from './photoFrame.ts';
 export * from './campfireSit.ts';
 export * from './teaStall.ts';
 export * from './rainWalk.ts';
