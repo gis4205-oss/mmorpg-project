@@ -21,7 +21,17 @@ import { mapInfo } from './world/collision.ts';
 import { SEASON_NAMES, type Season } from './gameClock.ts';
 import { smeltRecipeById } from './smelting.ts';
 import { FRUIT_TREES } from './decor.ts';
-import { BOUQUET, BOUQUET_MAX, FLOWER_COLORS, bouquetColor, isBouquet } from './flowerBreed.ts';
+import {
+  BOUQUET,
+  BOUQUET_MAX,
+  FAV_FLOWERS,
+  FAV_VASES,
+  FAV_VASE_GIFTS,
+  FLOWER_COLORS,
+  bouquetColor,
+  isBouquet,
+} from './flowerBreed.ts';
+import { residentById } from './residents.ts';
 import { WEEKLY_DECOR, WEEKLY_DECOR_PRICE } from './weeklyDecor.ts';
 import { CONSTELLATIONS, STAR_REWARD } from './stars.ts';
 import { TEA_STAMP_REWARD } from './teaStall.ts';
@@ -208,6 +218,11 @@ export function itemSources(itemId: string): string[] {
     out.push(
       '처마 찻집 단골 수첩 (봄·여름·가을·겨울 계절 차를 한 번씩 마셔 도장 넷을 모으면 — 빵집 보리)',
     );
+  for (const [rid, v] of Object.entries(FAV_VASES))
+    if (itemId === v.item)
+      out.push(
+        `${residentById(rid)?.name ?? '주민'}에게 좋아하는 꽃(${FLOWER_COLORS[FAV_FLOWERS[rid]?.color ?? 0]?.name}) 꽃다발을 ${FAV_VASE_GIFTS}번 주면 다음 날 답례 편지로`,
+      );
   if (itemId === STAR_REWARD)
     out.push(`겨울 맑은 밤 등대언덕에서 별자리 ${CONSTELLATIONS.length}개를 다 보면`);
   if (WEEKLY_DECOR.includes(itemId))

@@ -78,7 +78,10 @@ import {
   isBouquet,
   bouquetColor,
   FAV_FLOWERS,
+  FAV_VASES,
+  flowerThanksDue,
   BOUQUET_FAV_BONUS,
+  FAV_VASE_GIFTS,
   BOUQUET_POINTS,
   BOUQUET_THANKS,
   BOUQUET_THANKS_DEFAULT,
@@ -257,6 +260,60 @@ export async function sendBirthdayThanks(room: RoomCore, sim: Sim, sessionId: st
   }
 }
 
+const vasing = new WeakSet<Sim>();
+
+/**
+ * 좋아하는 꽃 답례 편지 (flowerBreed.ts FAV_VASES): 좋아하는 꽃을 FAV_VASE_GIFTS번 준 다음 날부터, 주민마다 한 번.
+ * 편지는 ServerState 키 `fav-vase:<캐릭터>:<주민>`을 처음 넣은 트랜잭션에서만 → 접속이 겹쳐도 한 통.
+ * 꽃다발 횟수가 먼저 저장된 뒤에 보냄 (생일 감사 편지와 같음)
+ */
+export async function sendFlowerThanks(room: RoomCore, sim: Sim, sessionId: string) {
+  if (vasing.has(sim)) return;
+  const today = room.worldClock.today();
+  if (!RESIDENTS.some((d) => flowerThanksDue(sim.eco.residents?.[d.id], today))) return;
+  vasing.add(sim);
+  const { store } = room.ctx;
+  try {
+    if (sim.ecoDirty) void queueEconomySave(room, sim, []);
+    await sim.saveChain;
+    if (sim.ecoDirty || !isLive(room.ctx, sim, sessionId)) return;
+    let handled = 0;
+    for (const def of RESIDENTS) {
+      const vase = FAV_VASES[def.id];
+      if (!vase || !flowerThanksDue(sim.eco.residents?.[def.id], today)) continue;
+      if (!isLive(room.ctx, sim, sessionId)) return;
+      const fresh = await store.claimServerState(`fav-vase:${sim.characterId}:${def.id}`, true, [
+        {
+          toCharacterId: sim.characterId,
+          fromCharacterId: 'system',
+          fromName: def.name,
+          text: vase.letter,
+          itemId: vase.item,
+          quantity: 1,
+          gold: 0,
+        },
+      ]);
+      handled++;
+      if (!isLive(room.ctx, sim, sessionId)) return;
+      const cur = sim.eco.residents?.[def.id];
+      if (cur) sim.eco.residents![def.id] = { ...cur, vaseSent: true };
+      sim.ecoDirty = true;
+      if (fresh)
+        notice(room, sim.client, `${def.name}에게서 꽃 선물 답례 편지가 왔어요 (우편함).`, 'town');
+    }
+    if (handled) {
+      const { unread } = await store.countMail(sim.characterId);
+      if (isLive(room.ctx, sim, sessionId))
+        sim.client.send(MESSAGE.mailbox, { unread } satisfies MailboxMessage);
+      if (isLive(room.ctx, sim, sessionId)) sendResidents(room, sim);
+    }
+  } catch (err) {
+    console.error('[residents] 꽃 답례 편지 실패', err);
+  } finally {
+    vasing.delete(sim);
+  }
+}
+
 /** 고르기 대화 대답: 친밀도 +15(마음에 드는 대답) 또는 +5, 주민이 대답에 맞는 말 */
 export function handleResidentChoice(room: RoomCore, client: Client, msg: unknown) {
   const sim = room.sims.get(client.sessionId);
@@ -371,12 +428,17 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn,
       bonds[def.id] = {
         ...bonds[def.id]!,
         bouquetDay: gameDay,
-        ...(loved ? { favKnown: true } : {}),
+        ...(loved ? { favKnown: true, favGifts: (bonds[def.id]?.favGifts ?? 0) + 1 } : {}),
       };
       const thanks = BOUQUET_THANKS[def.id] ?? BOUQUET_THANKS_DEFAULT;
+      // 좋아하는 꽃 세 번째면 내일 답례 (sendFlowerThanks)
+      const promise =
+        loved && !bonds[def.id]!.vaseSent && bonds[def.id]!.favGifts === FAV_VASE_GIFTS
+          ? ' 이렇게 자주 받으니 저도 뭔가 드리고 싶어요. 내일 편지 확인해 봐요.'
+          : '';
       sim.client.send(MESSAGE.residentTalk, {
         id,
-        text: `${def.name}: ${loved ? fav!.thanks : fav && !known ? `${thanks} ${fav.hint}` : thanks}`,
+        text: `${def.name}: ${loved ? fav!.thanks + promise : fav && !known ? `${thanks} ${fav.hint}` : thanks}`,
       } satisfies ResidentTalkMessage);
       notice(
         room,

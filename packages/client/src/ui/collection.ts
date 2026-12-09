@@ -56,6 +56,7 @@ import {
   houseStyleById,
   BASE_FLOWERS,
   FLOWER_COLORS,
+  FAV_VASE_GIFTS,
   FURNITURE_PAINTS,
   PAINT_TITLE,
 } from '@mmo/shared';
@@ -598,7 +599,7 @@ export class CollectionPanel {
           el(
             'div',
             'collection-meta',
-            `좋아하는 꽃: ${b?.favKnown ? FLOWER_COLORS[fav.color]?.name : '? (꽃다발을 주면 귀띔해 줘요)'}`,
+            `좋아하는 꽃: ${b?.favKnown ? FLOWER_COLORS[fav.color]?.name : '? (꽃다발을 주면 귀띔해 줘요)'}${b?.favKnown ? (b.vaseSent ? ' · 답례 꽃병 받음' : ` · 꽃 선물 ${Math.min(b.favGifts ?? 0, FAV_VASE_GIFTS)}/${FAV_VASE_GIFTS}`) : ''}`,
           ),
         );
       const due = b ? giftDue(def, b) : null;

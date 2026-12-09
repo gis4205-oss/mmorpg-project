@@ -35,6 +35,8 @@ import {
   BOUQUET_FAV_BONUS,
   BOUQUET_POINTS,
   BOUQUET_THANKS,
+  FAV_VASES,
+  FAV_VASE_GIFTS,
 } from '@mmo/shared';
 import type { MapState } from '../src/rooms/MapRoom.ts';
 import type { RoomCore } from '../src/rooms/MapRoom.ts';
@@ -753,5 +755,125 @@ describe('주민과 친해지기', () => {
       expect(r?.points).toBeGreaterThanOrEqual(30 + BOUQUET_POINTS + BOUQUET_FAV_BONUS);
       expect(r?.favKnown).toBe(true);
     });
+  });
+
+  it('꽃 선물 답례: 좋아하는 꽃 세 번째에 귀띔, 다음 날 접속하면 꽃병 편지 (한 번)', async () => {
+    const today = clock.today();
+    const u = await t.makeUser('rs-favvase');
+    const inventory = emptyInventory();
+    inventory[0] = { itemId: bouquetFor(FAV_FLOWERS[solip.id]!.color), quantity: 1 };
+    const base = {
+      gold: 0,
+      inventoryReady: true,
+      shipping: [],
+      skills: emptySkills(),
+      gathered: {},
+      farmLevel: 0,
+      decor: [],
+      bag: emptyBag(),
+    };
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        ...base,
+        inventory,
+        residents: {
+          [solip.id]: {
+            points: 30,
+            talkDay: -1,
+            gifted: 0,
+            favKnown: true,
+            favGifts: FAV_VASE_GIFTS - 1,
+            bouquetDay: today - 1,
+          },
+        },
+      },
+      [],
+    );
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const room: Room = await sdk.joinOrCreate('town', {});
+    const talk: string[] = [];
+    room.onMessage('*', () => {});
+    room.onMessage(MESSAGE.residentTalk, (m: ResidentTalkMessage) => talk.push(m.text));
+    room.send(MESSAGE.hello, {});
+    const server = t.colyseus.getRoomById(room.roomId) as unknown as RoomCore;
+    let id = '';
+    await vi.waitFor(() => {
+      server.state.spawns.forEach((sp, sid) => {
+        if (sp.kind === 'resident' && sp.item === solip.id) {
+          id = sid;
+          sp.x = town.spawn.tileX;
+          sp.y = town.spawn.tileY - 1;
+        }
+      });
+      expect(id).not.toBe('');
+    });
+    room.send(MESSAGE.spawnHit, { id, slot: 0 });
+    await vi.waitFor(() => expect(talk.at(-1)).toContain('내일 편지'));
+    await room.leave();
+    await vi.waitFor(async () => {
+      const r = (await t.store.loadEconomy(u.character.id)).residents?.[solip.id];
+      expect(r?.favGifts).toBe(FAV_VASE_GIFTS);
+      expect(r?.bouquetDay).toBe(today);
+    });
+    // 같은 날에는 편지가 오지 않음
+    expect(await t.store.listMail(u.character.id)).toHaveLength(0);
+
+    // 다음 날: 꽃병 편지 (bouquetDay가 어제)
+    const bonds = (gifts: number, extra: object = {}) => ({
+      [solip.id]: {
+        points: 50,
+        talkDay: -1,
+        gifted: 0,
+        favKnown: true,
+        favGifts: gifts,
+        bouquetDay: today - 1,
+        ...extra,
+      },
+    });
+    await t.store.saveEconomy(
+      u.character.id,
+      { ...base, inventory: emptyInventory(), residents: bonds(FAV_VASE_GIFTS) },
+      [],
+    );
+    const join = async () => {
+      const c = new Client(`http://localhost:${PORT}`);
+      c.auth.token = u.token;
+      const r: Room = await c.joinOrCreate('town', {});
+      const notices: string[] = [];
+      r.onMessage('*', () => {});
+      r.onMessage(MESSAGE.notice, (m: { text: string }) => notices.push(m.text));
+      r.send(MESSAGE.hello, {});
+      return { room: r, notices };
+    };
+    const a = await join();
+    await vi.waitFor(() => expect(a.notices.some((n) => n.includes('답례 편지'))).toBe(true));
+    let mails = await t.store.listMail(u.character.id);
+    expect(mails).toHaveLength(1);
+    expect(mails[0]).toMatchObject({
+      fromName: solip.name,
+      text: FAV_VASES[solip.id]!.letter,
+      itemId: FAV_VASES[solip.id]!.item,
+      quantity: 1,
+    });
+    await a.room.leave();
+    await vi.waitFor(async () =>
+      expect((await t.store.loadEconomy(u.character.id)).residents?.[solip.id]?.vaseSent).toBe(
+        true,
+      ),
+    );
+    // vaseSent를 잃어도 (저장 실패) 편지 표시가 있어 한 번만
+    await t.store.saveEconomy(
+      u.character.id,
+      { ...base, inventory: emptyInventory(), residents: bonds(FAV_VASE_GIFTS + 1) },
+      [],
+    );
+    const b = await join();
+    await new Promise((r) => setTimeout(r, 500));
+    expect(b.notices.some((n) => n.includes('답례 편지'))).toBe(false);
+    mails = await t.store.listMail(u.character.id);
+    expect(mails).toHaveLength(1);
+    await b.room.leave();
   });
 });

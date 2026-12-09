@@ -347,6 +347,12 @@ const DECOR_ITEMS: ItemDef[] = (
     ['telescope', '작은 망원경', 0, 157],
     // 찻집 단골 수첩 네 계절 도장 (teaStall.ts TEA_STAMP_REWARD). 팔 수 없음
     ['tea_table', '작은 찻상', 0, 167],
+    // 좋아하는 꽃을 세 번 준 주민의 답례 꽃병 (flowerBreed.ts FAV_VASES, 편지로 받음). 팔 수 없음
+    ['fav_vase_white', '하얀 꽃병', 0, 186],
+    ['fav_vase_sky', '하늘색 꽃병', 0, 187],
+    ['fav_vase_yellow', '노란 꽃병', 0, 188],
+    ['fav_vase_orange', '주황 꽃병', 0, 189],
+    ['fav_vase_purple', '보라 꽃병', 0, 190],
   ] as const
 ).map(([id, name, sellPrice, frame, buy]: readonly [string, string, number, number, number?]) => ({
   id,

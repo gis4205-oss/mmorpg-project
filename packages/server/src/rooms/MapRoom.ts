@@ -255,6 +255,7 @@ import {
   handleResidentChoice,
   needTool,
   sendBirthdayThanks,
+  sendFlowerThanks,
   sendNewYear,
   sendResidentLetter,
   handleResidentReply,
@@ -488,6 +489,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         const sim = this.sims.get(client.sessionId);
         // 지난 생일에 선물을 줬으면 주민 감사 편지 (맵을 옮길 때도 — 06시가 이동 중에 지나갔을 수 있음)
         if (sim) void sendBirthdayThanks(this, sim, client.sessionId);
+        // 좋아하는 꽃을 세 번 준 주민의 답례 꽃병 (다음 날부터)
+        if (sim) void sendFlowerThanks(this, sim, client.sessionId);
         // 새해 첫날 인사 (봄 1~3일, 한 해에 한 번)
         if (sim) void sendNewYear(this, sim, client.sessionId);
         // 친한 주민의 안부 편지 (사흘에 한 번)
@@ -1292,6 +1295,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           const fest = seasonFestNotice(today, false);
           if (fest) notice(this, sim.client, fest, 'town');
           void sendBirthdayThanks(this, sim, id);
+          void sendFlowerThanks(this, sim, id);
           void sendNewYear(this, sim, id);
           void sendResidentLetter(this, sim, id);
           // 계절 첫날: 이번 계절 작물·시든 작물 안내 (seasonChange.ts)

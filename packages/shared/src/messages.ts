@@ -615,6 +615,9 @@ export interface ResidentsMessage {
       relay?: number;
       /** 좋아하는 꽃 색을 알아냄 (flowerBreed.ts FAV_FLOWERS) */
       favKnown?: boolean;
+      /** 좋아하는 꽃을 준 횟수·답례 꽃병을 받음 (flowerBreed.ts FAV_VASES) */
+      favGifts?: number;
+      vaseSent?: boolean;
       relayDone?: number;
       /** 가게 주인 심부름 진행 (keeperStories.ts) */
       errands?: Partial<Record<string, { ch: number; step?: 'deliver' | 'return'; day: number }>>;
