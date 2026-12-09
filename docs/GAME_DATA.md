@@ -317,11 +317,13 @@ M8-2 구현값 (`packages/shared/src/fishing.ts`, `data/fish.json`):
 
 **문패** (2026-12-09, 바깥 꾸밈 넷째 부분 `nameplate`): 문(9열) 오른쪽 벽(10열 6줄)에 다는 작은 판. 통나무 문패 1,200G · 도자기 문패 2,000G · 놋쇠 문패 2,800G, 가구 도감 30종 도토리 문패. 그림엔 글씨 대신 짧은 획만 — 문 앞 3칸 안에 가면 문패 위에 "○○네 집" 이름판(손님 화면도, `world/labelFade.ts`). 문패를 달면 집 2단계의 기본 나무 문패는 그리지 않음 (`client/src/art/nameplateArt.ts`, `houseGrowArt.ts` drawGrowth2(plate)). 룸 상태 `houseLook`은 "지붕,벽,우체통,문패" (예전 세 칸 줄은 문패 없음). 우체통 하나 더: 우유통 우체통 2,000G, 가구 도감 18종 별빛 우체통. 모두 사면 35,500G. 문패를 달면 마을 상점 목공방에서 **문패 글**을 새길 수 있음 (`plateText` — 6자까지, 금칙어 가림, 무료, 계정마다 5초에 한 번, 빈 글이면 지움): 이름판에 "○○네 집" 대신 그 글. 룸 상태 `plateText`, 저장은 `Character.house.plateText`.
 
-**가구 칠하기** (`packages/shared/src/furniturePaint.ts`, 2026-12-09): 마을 상점 목공방에서 칠 붓(`paint_brush`, 도구, 300G, 팔 수 없음)을 사서 들고 내 집 가구를 바라보고 쓰면 다음 색 — 본래 색 → 호두나무 색 → 자작나무 색 → 하늘빛 칠 → 벚꽃빛 칠 → 본래 색. 칠은 값이 없음, 주인만(손님은 못 칠함), 어항은 빼고 집 안 가구 모두. 색은 놓인 가구에 저장(`FarmDecor.paint`, 룸 상태 `Decor.paint`), 낫으로 거두면 본래 색. 그림은 화면이 furniture.png를 칠마다 색 바꾼 판으로 만듦 (`client/src/art/paintSheet.ts` — 밝기는 그대로 두고 색만).
+**가구 칠하기** (`packages/shared/src/furniturePaint.ts`, 2026-12-09): 마을 상점 목공방에서 칠 붓(`paint_brush`, 도구, 300G, 팔 수 없음)을 사서 들고 내 집 가구를 바라보고 쓰면 다음 색 — 본래 색 → 호두나무 색 → 자작나무 색 → 하늘빛 칠 → 벚꽃빛 칠 → 이끼빛 칠 → 먹색 칠 → 노을빛 칠 → 본래 색. 처음 칠해 본 색은 도감 '가구' 탭(`Collection.paints`, "칠해 본 색 n/7"). 칠은 값이 없음, 주인만(손님은 못 칠함), 어항은 빼고 집 안 가구 모두. 색은 놓인 가구에 저장(`FarmDecor.paint`, 룸 상태 `Decor.paint`), 낫으로 거두면 본래 색. 그림은 화면이 furniture.png를 칠마다 색 바꾼 판으로 만듦 (`client/src/art/paintSheet.ts` — 밝기는 그대로 두고 색만).
 
 **꽃 교배** (`packages/shared/src/flowerBreed.ts`, 2026-12-09): 섬 꾸미기 꽃 화단에 색 (가구 칠과 같은 칸 `paint`). 놓으면 섞어 심은 화단, 화단 앞에서 E로 섞어 심기 → 빨강 → 노랑 → 하양 → 피워 본 색 차례. 물뿌리개로 화단에 물을 주면(화단마다 하루 한 번 `gathered['bloom:x,y']`, 섬 하루 8번 `FLOWER_WATER_MAX` — `gathered['bloom#1..8']`에 날짜, 화단을 밀면 그날 기록도 따라감) 바로 옆(위아래·좌우) 화단과 색 짝이 맞을 때 굴려서 새 색이 피고 그 화단이 그 색으로 바뀜: 빨강+하양 → 분홍 35% · 빨강+노랑 → 주황 35% · 분홍+주황 → 보라 20% · 보라+하양 → 하늘색 15% (짝이 여럿이면 어려운 것부터 하나만). 처음 피운 색은 도감 '꽃' 탭(`Collection.blooms`). 주인만, 물건·골드·섬 별점 보상 없음. 그림 decor.png 44~50 (gen-art `flowerBedColorArt`).
 
-**사진 액자** (`packages/shared/src/photoFrame.ts`, 2026-12-09): 목공방 가구 '사진 액자'(300G, 벽에 거는 2칸, 온기 '벽'). P로 사진을 찍을 때마다 화면 가운데를 3:2로 잘라 24×16 칸·16색(`PHOTO_PALETTE`)으로 줄인 작은 판을 이 기기(localStorage `mmo.framePhoto`)에 남김 → 내 집 액자 앞에서 E로 마지막 사진을 걺. 사진은 액자 이름표 칸(`FarmDecor.label`)에 "p:" + 칸마다 색 번호 16진수 한 글자(384자) — 그림 파일을 올리지 않고 서버는 모양만 확인. 손님도 같은 사진을 봄, 주인만 걸고 바꿈(2칸 안). 낫으로 액자를 거두면 걸려 있던 사진이 다시 '걸 사진'이 됨(옮겨 달기). 화면은 `client/src/world/photoFrameView.ts`가 24×16 텍스처로.
+**꽃다발** (2026-12-09): 색이 있는 꽃 화단(섞어 심은 화단은 안 됨)을 맨손(도구·칠 붓·낚싯대가 아닌 것)으로 Space → 꽃다발(`bouquet`, 채집물, 매입 10G, items.png 178). 화단마다 하루 한 번(`gathered['pick:x,y']`, 밀면 따라감), 섬 하루 3개(`BOUQUET_MAX`, `bouquet#1..3`). 들고 주민에게 말을 걸면 선물 — 주민마다 하루 한 번(`ResidentBond.bouquetDay`) 친밀도 +10(`BOUQUET_POINTS`)과 주민마다 고맙다는 말(`BOUQUET_THANKS`). 같은 날 또 들고 가면 그날의 말만.
+
+**사진 액자** (`packages/shared/src/photoFrame.ts`, 2026-12-09): 목공방 가구 '사진 액자'(300G, 벽에 거는 2칸, 온기 '벽'). P로 사진을 찍을 때마다 화면 가운데를 3:2로 잘라 24×16 칸·16색(`PHOTO_PALETTE`)으로 줄인 작은 판을 이 기기(localStorage `mmo.framePhoto`)에 남김 → 내 집 액자 앞에서 E로 마지막 사진을 걺. 사진은 액자 이름표 칸(`FarmDecor.label`)에 "p:" + 칸마다 색 번호 16진수 한 글자(384자) — 그림 파일을 올리지 않고 서버는 모양만 확인. 손님도 같은 사진을 봄, 주인만 걸고 바꿈(2칸 안). 낫으로 액자를 거두면 걸려 있던 사진이 다시 '걸 사진'이 됨(옮겨 달기). 손님은 사진이 걸린 액자 앞에서 E로 ♥(`MESSAGE.photoLike`) — 그 집에 게임 하루 한 번(손님 `gathered['photo-like:<주인>']`), 방 모두에게 액자 위로 ♥, 주인에게 알림. 보상 없음, 차단한 사람은 못 남김. 화면은 `client/src/world/photoFrameView.ts`가 24×16 텍스처로.
 
 | 부분   | 처음 것   | 살 것 (값)                                                                    |
 | ------ | --------- | ----------------------------------------------------------------------------- |
@@ -691,7 +693,9 @@ M8-2 구현값 (`packages/shared/src/fishing.ts`, `data/fish.json`):
 
 **주민끼리 심부름** (`packages/shared/src/residentRelay.ts`, 2026-12-09): 하루에 한 번(06시에 바뀜, 모두 같은 부탁) 그날의 주민이 다른 주민에게 소식을 전해 달라고 부탁함. 부탁하는 주민과 ♥1 이상이면 말을 걸 때 그날의 말 대신 부탁(고르기 대화·생일·잔치·함께 걷기 말이 먼저) → 받을 주민에게 말을 걸면 대답, 두 주민 모두 친밀도 +15 (`RELAY_POINTS`). 물건은 들고 가지 않고 골드·아이템 보상 없음. 부탁 열 가지(주민마다 둘씩 부탁하고 둘씩 받음). 진행은 부탁한 주민 친밀도의 `relay`(맡은 날)·`relayDone`(전한 날). 도감 주민 탭 위에 오늘의 부탁 한 줄.
 
-**주민 편지** (`packages/shared/src/residentLetters.ts`, 2026-12-09): 게임 날짜가 3의 배수인 날(`LETTER_EVERY_DAYS`) 하트 3 이상(`LETTER_HEARTS`)인 주민이 차례로 한 통씩 우편함에 안부 편지(하루 한 통까지, 06시나 접속할 때). 글은 주민마다 인사 + 이야기 하나 + 끝인사 — 이야기는 계절(늘)·그날 날씨(맑으면 없음)·집(1단계 이상)·물고기(도감 5종 이상) 중 날짜로 고름. 물건·골드 없음, 우편함에 남아 다시 읽음. 한 통만 가게 ServerState `letter:<캐릭터>:<날>`. 우편함이 25통 이상(`MAIL_INBOX_MAX` − `LETTER_ROOM` 5)이면 그날은 쉼 (방문 기념품·사람 편지 자리).
+**주민 편지** (`packages/shared/src/residentLetters.ts`, 2026-12-09): 게임 날짜가 3의 배수인 날(`LETTER_EVERY_DAYS`) 하트 3 이상(`LETTER_HEARTS`)인 주민이 차례로 한 통씩 우편함에 안부 편지(하루 한 통까지, 06시나 접속할 때). 글은 주민마다 인사 + 이야기 하나 + 끝인사 — 이야기는 계절(늘)·그날 날씨(맑으면 없음)·집(1단계 이상)·물고기(도감 5종 이상) 중 날짜로 고름. 물건·골드 없음, 우편함에 남아 다시 읽음. 한 통만 가게 ServerState `letter:<캐릭터>:<날>`. 우편함이 25통 이상(`MAIL_INBOX_MAX` − `LETTER_ROOM` 5)이면 그날은 쉼 (방문 기념품·사람 편지 자리). 보낸 사람 칸은 `resident:<주민>`(`letterSender`).
+
+**주민 답장** (2026-12-09): 우편함 앞에서 주민 편지 아래 고르는 말 셋(`REPLY_CHOICES` — 고마워요·놀러 갈게요·지쳤어요) 중 하나로 답장. 편지마다 한 번(답장한 가장 최근 편지 번호 `ResidentBond.replied`보다 뒤 편지만), 친밀도 +5(`REPLY_POINTS`). 그 주민의 다음 편지 첫머리에 답(`RESIDENT_LETTERS[주민].echo`, 고른 말은 `replyPick` — 편지를 보내면 지움). 물건·골드 없음 (`MESSAGE.residentReply`).
 
 ## 20. 마을 축제 (`packages/shared/src/festival.ts`)
 

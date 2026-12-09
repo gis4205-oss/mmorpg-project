@@ -2890,6 +2890,42 @@ itemIconAt(176, (p) => {
   p.set(1, 6, '#7fb6e0');
 });
 
+// 178 꽃다발 (섬 꽃 화단에서 꺾음 — shared flowerBreed.ts): 누런 종이 고깔에 싼 줄기 + 분홍 리본, 위로 여러 색 꽃송이
+itemIconAt(178, (p) => {
+  // 줄기 (고깔 아래로 조금)
+  p.set(7, 14, '#4f8a3c');
+  p.set(8, 14, '#3e6f30');
+  // 종이 고깔 (아래로 좁아짐)
+  for (let y = 7; y <= 13; y++) {
+    const half = Math.max(1, Math.round((13 - y) * 0.6) + 1);
+    p.rect(8 - half, y, half * 2, 1, '#d9bf8c');
+    p.set(8 - half, y, '#b89a62');
+    p.set(7 + half, y, '#ecd9ae');
+  }
+  // 리본
+  p.rect(6, 10, 4, 1, '#e06a8c');
+  p.set(5, 11, '#e06a8c');
+  p.set(10, 11, '#c24f73');
+  // 잎
+  p.set(3, 7, '#5aa04a');
+  p.set(12, 7, '#5aa04a');
+  p.set(4, 6, '#4f8a3c');
+  p.set(11, 6, '#4f8a3c');
+  // 꽃송이 (빨강·노랑·하양·분홍·하늘)
+  for (const [x, y, c, hi] of [
+    [4, 3, '#d9534a', '#f08070'],
+    [7, 2, '#f2c84a', '#fbe38a'],
+    [10, 3, '#f0eee6', '#ffffff'],
+    [5, 5, '#f09ab8', '#fbc4d6'],
+    [9, 5, '#8cc8f0', '#c4e4fa'],
+    [7, 5, '#d9534a', '#f08070'],
+  ]) {
+    p.rect(x, y, 2, 2, c);
+    p.set(x, y, hi);
+  }
+  p.set(8, 3, '#c9a030');
+});
+
 // 새해 떡국 (items.png 150, shared newYear.ts): 남색 사기 그릇에 뽀얀 국물, 흰 떡·노란 지단·파·김
 itemIconAt(150, (p) => {
   p.rect(2, 8, 12, 5, '#3e5a8c');

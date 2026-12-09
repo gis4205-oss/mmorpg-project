@@ -25,7 +25,9 @@ import {
   isTank,
   type Weather,
   PHOTO_FRAME,
+  isPhoto,
   type PhotoFrameMessage,
+  type PhotoLikeMessage,
 } from '@mmo/shared';
 import { framePhoto } from '../ui/photoText.ts';
 import { flyPlane } from '../ui/plane.ts';
@@ -106,14 +108,17 @@ export function tankTarget(scene: WorldScene) {
   return d && isTank(d.kind) ? d : undefined;
 }
 
-/** 내 집에서 바라보는 벽의 사진 액자 (E로 마지막에 찍은 사진 걸기) */
+/** 바라보는 벽의 사진 액자: 내 집이면 E로 마지막에 찍은 사진 걸기, 남의 집이면 사진이 걸린 액자에 ♥ (guest) */
 export function photoFrameTarget(scene: WorldScene) {
-  if (scene.mapId !== 'house' || scene.owner) return undefined;
+  if (scene.mapId !== 'house') return undefined;
   const front = scene.facingTile();
   const d = scene.decorView
     .ofKind(PHOTO_FRAME)
     .find((f) => decorTiles(f).some(([x, y]) => x === front.x && y === front.y));
-  return d ? { ...d, front } : undefined;
+  if (!d) return undefined;
+  const guest = !!scene.owner;
+  if (guest && !isPhoto(d.label)) return undefined;
+  return { ...d, front, guest };
 }
 
 /** 바라보는 가구 돌리기·탁본 물고기 바꾸기·액자에 사진 걸기 (서버가 판정). 할 것이 없으면 false */
@@ -121,6 +126,13 @@ export function turnFurniture(scene: WorldScene): boolean {
   if (!scene.room) return false;
   const t = scene.turnTarget();
   const frame = t ? undefined : photoFrameTarget(scene);
+  if (frame?.guest) {
+    scene.room.send(MESSAGE.photoLike, {
+      x: frame.front.x,
+      y: frame.front.y,
+    } satisfies PhotoLikeMessage);
+    return true;
+  }
   if (frame) {
     const photo = framePhoto();
     if (!photo)
@@ -314,7 +326,7 @@ export function updateSpots(scene: WorldScene) {
   const label = print
     ? `${talk} 물고기 바꾸기`
     : frame
-      ? `${talk} 사진 걸기`
+      ? `${talk} ${frame.guest ? '♥ 남기기' : '사진 걸기'}`
       : [
           tank ? `${scene.touch ? '사용' : promptLabel('use')} 넣기` : '',
           turn

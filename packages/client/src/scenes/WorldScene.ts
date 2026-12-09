@@ -1340,6 +1340,8 @@ export class WorldScene extends Phaser.Scene {
       if (tree && isFruitTree(tree) && held?.kind !== 'decor') return front;
       // 물뿌리개로 꽃 화단: 그 화단에 물 주기 (꽃 교배)
       if (tree && isFlowerBed(tree) && held?.tool === 'water') return front;
+      // 맨손(도구가 아닌 것)으로 꽃 화단: 꽃다발 꺾기
+      if (tree && isFlowerBed(tree) && !held?.tool && !held?.brush && !held?.rod) return front;
       // 물고기를 들고 바라보는 어항: 어항 칸으로 (지나갈 수 없어 앞 칸에 있음)
       if (this.tankTarget()) return front;
     }

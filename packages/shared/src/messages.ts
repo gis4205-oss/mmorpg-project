@@ -114,6 +114,8 @@ export const MESSAGE = {
   decorTurn: 'decorTurn',
   /** C→S: 내 집 사진 액자에 사진 걸기 (PhotoFrameMessage) */
   photoFrame: 'photoFrame',
+  /** 양방향: 손님이 사진이 걸린 액자에 ♥ (PhotoLikeMessage — C→S 액자 칸, S→C 방 모두에게 칸·누른 사람) */
+  photoLike: 'photoLike',
   /** C→S: 내 집 가구를 바라보는 쪽으로 한 칸 밀기 (DecorPushMessage) */
   decorPush: 'decorPush',
 
@@ -236,6 +238,8 @@ export const MESSAGE = {
   mailClaim: 'mailClaim',
   /** C→S: 편지 지우기 (MailDeleteMessage, 받을 것이 남았으면 거부) */
   mailDelete: 'mailDelete',
+  /** C→S: 주민 편지에 고르는 말로 답장 (ResidentReplyMessage, 편지마다 한 번) */
+  residentReply: 'residentReply',
   /** S→C: 받은 편지 목록 (MailMessage) */
   mail: 'mail',
   /** S→C: 안 읽은 편지 수 (MailboxMessage). 접속할 때와 새 편지가 왔을 때. C→S: (내용 없음) 다시 요청 */
@@ -558,6 +562,13 @@ export interface GuestReplyMessage {
 }
 
 /** 사진 액자에 거는 작은 사진 (photoFrame.ts encodePhoto). (x, y) = 액자가 차지한 칸 하나 */
+/** 손님이 사진이 걸린 액자에 ♥ (C→S: 액자 칸, S→C: 방 모두에게 액자 칸과 누른 사람) */
+export interface PhotoLikeMessage {
+  x: number;
+  y: number;
+  name?: string;
+}
+
 export interface PhotoFrameMessage {
   x: number;
   y: number;
@@ -690,6 +701,8 @@ export interface CollectionMessage {
   teaRewarded?: boolean;
   /** 꽃 교배로 처음 피운 색 번호 → 시각 (flowerBreed.ts) */
   blooms?: Record<string, number>;
+  /** 처음 칠해 본 가구 색 번호 → 시각 (furniturePaint.ts) */
+  paints?: Record<string, number>;
 }
 
 /** 별 보기 결과 (S→C, MESSAGE.stargaze — C→S는 내용 없음): 오늘 밤의 별자리, 처음 봤는지 */
@@ -1055,6 +1068,14 @@ export interface MailInfo {
   sentAt: number;
   /** 물건·골드를 받았음 */
   claimed: boolean;
+  /** 주민 편지에 답장할 수 있음 (REPLY_CHOICES 중 하나) */
+  reply?: boolean;
+}
+
+/** 주민 편지에 답장 (shared residentLetters.ts REPLY_CHOICES 번호) */
+export interface ResidentReplyMessage {
+  id: number;
+  pick: number;
 }
 
 /** 편지 보내기. 물건은 가방 slot에서 quantity개, 골드는 gold (둘 다 없어도 됨) */

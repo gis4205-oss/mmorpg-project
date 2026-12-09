@@ -54,6 +54,7 @@ import {
   type Weather,
   TOOL_POSES,
   type ToolPose,
+  type PhotoLikeMessage,
 } from '@mmo/shared';
 import { ensureOutfit, lookCode } from '../art/outfitSprites.ts';
 import { type MapConnection } from '../network.ts';
@@ -150,6 +151,11 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
   on(MESSAGE.treeShaken, (m: TreeShakenMessage) => {
     scene.decorView.shake(m.x, m.y, m.itemId, m.quantity);
     if (m.itemId) rumble(0.2, 0.5, 120);
+  });
+  // 손님이 사진 액자에 남긴 ♥: 액자 위로 떠오름 (방 모두)
+  on(MESSAGE.photoLike, (m: PhotoLikeMessage) => {
+    const c = tileCenter({ tileX: m.x + 1, tileY: m.y });
+    floatText(scene, c.x - 8, c.y - 14, m.name ? `♥ ${m.name}` : '♥', '#ff8fb1');
   });
   // 눈 오는 날 맨손으로 뭉친 눈덩이: 눈 가루 + "+1 눈덩이"
   on(MESSAGE.snowGathered, (m: SnowGatheredMessage) => {

@@ -185,6 +185,8 @@ import {
   putFishInTank,
   paintDecor,
   handlePhotoFrame,
+  handlePhotoLike,
+  pickBouquet,
   waterFlowerBed,
   gatherSnow,
   shakeTree,
@@ -255,6 +257,7 @@ import {
   sendBirthdayThanks,
   sendNewYear,
   sendResidentLetter,
+  handleResidentReply,
   sendCritters,
   sendGathered,
   sendResidents,
@@ -588,6 +591,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         this.onLive(MESSAGE.photoFrame, (client, msg: unknown) =>
           handlePhotoFrame(this, client, msg),
         );
+        this.onLive(
+          MESSAGE.photoLike,
+          (client, msg: unknown) => void handlePhotoLike(this, client, msg),
+        );
       }
       // 가을 수확제: 상태 요청·바구니에 내기 (내기는 마을에서만)
       this.onLive(MESSAGE.harvest, (client, msg: unknown) => void handleHarvest(this, client, msg));
@@ -769,6 +776,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 우편 보내기·받기는 끝날 때(저장 확정)까지를 돌려줌: 그 뒤에 미룬 요청이 차례로 (onLive·sim.hold)
       this.onLive(MESSAGE.mailSend, (client, msg: unknown) => handleMailSend(this, client, msg));
       this.onLive(MESSAGE.mailClaim, (client, msg: unknown) => handleMailClaim(this, client, msg));
+      // 주민 답장도 우편과 같은 차례 (끝날 때까지 다른 요청은 미룸)
+      this.onLive(MESSAGE.residentReply, (client, msg: unknown) =>
+        handleResidentReply(this, client, msg),
+      );
       this.onLive(
         MESSAGE.mailDelete,
         (client, msg: unknown) => void handleMailDelete(this, client, msg),
@@ -1423,6 +1434,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 물뿌리개로 꽃 화단: 물 주기 (꽃 교배, 주인만)
       if (decorHere && isFlowerBed(decorHere.kind) && item?.tool === 'water')
         return waterFlowerBed(this, client, sim, decorHere, guest);
+      // 맨손·도구가 아닌 것을 들고 꽃 화단: 꽃다발 꺾기 (주인만)
+      if (decorHere && isFlowerBed(decorHere.kind) && !item?.tool && !item?.brush && !item?.rod)
+        return pickBouquet(this, client, sim, decorHere, guest);
       // 어린 나무: 다 자랐으면 흔들어 열매 (낫이 아닌 무엇을 들고 있어도)
       if (decorHere && isFruitTree(decorHere.kind))
         return shakeTree(this, client, sim, decorHere, guest);

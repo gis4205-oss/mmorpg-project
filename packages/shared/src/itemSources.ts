@@ -21,6 +21,7 @@ import { mapInfo } from './world/collision.ts';
 import { SEASON_NAMES, type Season } from './gameClock.ts';
 import { smeltRecipeById } from './smelting.ts';
 import { FRUIT_TREES } from './decor.ts';
+import { BOUQUET, BOUQUET_MAX } from './flowerBreed.ts';
 import { WEEKLY_DECOR, WEEKLY_DECOR_PRICE } from './weeklyDecor.ts';
 import { CONSTELLATIONS, STAR_REWARD } from './stars.ts';
 import { TEA_STAMP_REWARD } from './teaStall.ts';
@@ -87,6 +88,11 @@ export function itemSources(itemId: string): string[] {
         `내 섬의 ${itemById(kind)?.name ?? kind} (다 자라면 하루 한 번 흔들기, ${seasons.map((s) => SEASON_NAMES[s]).join('·')})`,
       );
   }
+  // 섬 꽃 화단 (flowerBreed.ts)
+  if (itemId === BOUQUET)
+    out.push(
+      `내 섬의 색 있는 꽃 화단에서 맨손으로 꺾기 (화단마다 하루 한 번, 하루 ${BOUQUET_MAX}개)`,
+    );
   const merchant = MERCHANT_DECOR.find((d) => d.itemId === itemId);
   if (merchant) out.push(`떠돌이 상인 한정 꾸미기 ${merchant.price}G (주마다 2종)`);
   const upgrade = UPGRADES.find((u) => u.to === itemId);

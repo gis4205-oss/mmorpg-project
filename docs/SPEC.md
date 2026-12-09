@@ -406,17 +406,18 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 
 #### 집 구경 방명록 (houseVisit.ts, docs/GAME_DATA.md 23장)
 
-| 방향 | 메시지        | 내용                                                                          |
-| ---- | ------------- | ----------------------------------------------------------------------------- |
-| C↔S  | `guestbook`   | C→S 방명록 요청(내용 없음), S→C GuestbookMessage (바뀔 때마다 집 안 모두에게) |
-| C→S  | `guestLike`   | ♥ 누르기/거두기 (GuestLikeMessage)                                            |
-| C→S  | `guestNote`   | 한마디 남기기 (GuestNoteMessage, 빈 글 = 지우기)                              |
-| C→S  | `guestErase`  | 집 주인이 한 줄 지우기 (GuestEraseMessage)                                    |
-| C→S  | `guestReply`  | 집 주인이 한 줄에 답글 달기 (GuestReplyMessage, 빈 글 = 답글 지우기)          |
-| C↔S  | `guestVisits` | C→S 내가 남긴 방명록 글 요청(내용 없음), S→C GuestVisitsMessage               |
-| C→S  | `decorTurn`   | 내 집 가구 돌리기 (DecorTurnMessage, (x, y) = 가구가 차지한 칸 하나)          |
-| C→S  | `photoFrame`  | 내 집 사진 액자에 사진 걸기 (PhotoFrameMessage)                               |
-| C→S  | `decorPush`   | 내 집 가구를 바라보는 쪽으로 한 칸 밀기 (DecorPushMessage)                    |
+| 방향 | 메시지        | 내용                                                                                       |
+| ---- | ------------- | ------------------------------------------------------------------------------------------ |
+| C↔S  | `guestbook`   | C→S 방명록 요청(내용 없음), S→C GuestbookMessage (바뀔 때마다 집 안 모두에게)              |
+| C→S  | `guestLike`   | ♥ 누르기/거두기 (GuestLikeMessage)                                                         |
+| C→S  | `guestNote`   | 한마디 남기기 (GuestNoteMessage, 빈 글 = 지우기)                                           |
+| C→S  | `guestErase`  | 집 주인이 한 줄 지우기 (GuestEraseMessage)                                                 |
+| C→S  | `guestReply`  | 집 주인이 한 줄에 답글 달기 (GuestReplyMessage, 빈 글 = 답글 지우기)                       |
+| C↔S  | `guestVisits` | C→S 내가 남긴 방명록 글 요청(내용 없음), S→C GuestVisitsMessage                            |
+| C→S  | `decorTurn`   | 내 집 가구 돌리기 (DecorTurnMessage, (x, y) = 가구가 차지한 칸 하나)                       |
+| C→S  | `photoFrame`  | 내 집 사진 액자에 사진 걸기 (PhotoFrameMessage)                                            |
+| C↔S  | `photoLike`   | 손님이 사진이 걸린 액자에 ♥ (PhotoLikeMessage — C→S 액자 칸, S→C 방 모두에게 칸·누른 사람) |
+| C→S  | `decorPush`   | 내 집 가구를 바라보는 쪽으로 한 칸 밀기 (DecorPushMessage)                                 |
 
 #### 주민과 친해지기 (residents.ts, docs/GAME_DATA.md 19장)
 
@@ -509,6 +510,7 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 | C→S  | `mailSend`      | 편지 보내기 (MailSendMessage)                                                                                                          |
 | C→S  | `mailClaim`     | 편지에 든 물건·골드 받기 (MailClaimMessage)                                                                                            |
 | C→S  | `mailDelete`    | 편지 지우기 (MailDeleteMessage, 받을 것이 남았으면 거부)                                                                               |
+| C→S  | `residentReply` | 주민 편지에 고르는 말로 답장 (ResidentReplyMessage, 편지마다 한 번)                                                                    |
 | S→C  | `mail`          | 받은 편지 목록 (MailMessage)                                                                                                           |
 | S→C  | `mailbox`       | 안 읽은 편지 수 (MailboxMessage). 접속할 때와 새 편지가 왔을 때. C→S: (내용 없음) 다시 요청                                            |
 | S→C  | `gmReply`       | 운영자 명령 결과 여러 줄 (GmReplyMessage). 채팅창에 시스템 줄로                                                                        |
@@ -537,7 +539,7 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 
 <!-- 메시지 표 끝 -->
 
-프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 115 — 모닥불 굽기·저녁 모임·함께 앉기·처마 모임·찻집·처마 밑 의자·우산 산책·눈 쓸기·함께 걷기·찻집 단골 수첩·마을 상점(가게 주인 여섯)·세트 가구 아홉·가구 도감 보상·문패·세트 맞추기 도움·가게 주인 심부름·문패 글·주민끼리 심부름·가구 칠·꽃 교배·사진 액자, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
+프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 116 — 모닥불 굽기·저녁 모임·함께 앉기·처마 모임·찻집·처마 밑 의자·우산 산책·눈 쓸기·함께 걷기·찻집 단골 수첩·마을 상점(가게 주인 여섯)·세트 가구 아홉·가구 도감 보상·문패·세트 맞추기 도움·가게 주인 심부름·문패 글·주민끼리 심부름·가구 칠·꽃 교배·사진 액자·주민 답장·사진 ♥·꽃다발·칠 색 여덟, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
 
 ---
 

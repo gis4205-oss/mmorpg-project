@@ -74,7 +74,16 @@ import {
   josa,
   marketEvening,
   letterDue,
+  BOUQUET,
+  BOUQUET_POINTS,
+  BOUQUET_THANKS,
+  BOUQUET_THANKS_DEFAULT,
+  letterSender,
+  letterResident,
   letterText,
+  canReply,
+  REPLY_POINTS,
+  type ResidentReplyMessage,
   LETTER_ROOM,
   MAIL_INBOX_MAX,
 } from '@mmo/shared';
@@ -87,6 +96,7 @@ import { deliverErrand } from './keeperStories.ts';
 import { notice } from './guestbook.ts';
 import { marketHintFor } from './market.ts';
 import { sendUpdate } from './safety.ts';
+import { atMailbox, mailWork, sendMail } from './mail.ts';
 import type { RoomCore } from '../MapRoom.ts';
 
 // ── 주민과 친해지기 (shared/src/residents.ts) ──────────
@@ -339,6 +349,30 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn,
     sendUpdate(room, sim, { slots: [slot] });
     sendResidents(room, sim);
     return;
+  }
+  // 꽃다발: 주민마다 하루 한 번 친밀도 +BOUQUET_POINTS (flowerBreed.ts)
+  if (held?.itemId === BOUQUET) {
+    if (bonds[def.id]?.bouquetDay === gameDay) {
+      notice(room, sim.client, `오늘은 ${def.name}에게 꽃다발을 줬어요. 내일 또 줘요.`, 'info');
+    } else {
+      sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
+      addResidentPoints(room, sim, def.id, BOUQUET_POINTS);
+      bonds[def.id] = { ...bonds[def.id]!, bouquetDay: gameDay };
+      sim.client.send(MESSAGE.residentTalk, {
+        id,
+        text: `${def.name}: ${BOUQUET_THANKS[def.id] ?? BOUQUET_THANKS_DEFAULT}`,
+      } satisfies ResidentTalkMessage);
+      notice(
+        room,
+        sim.client,
+        `${def.name}에게 꽃다발을 줬어요! 친밀도 +${BOUQUET_POINTS}`,
+        'harvest',
+      );
+      void queueEconomySave(room, sim, []);
+      sendUpdate(room, sim, { slots: [slot] });
+      sendResidents(room, sim);
+      return;
+    }
   }
   // 가게 주인 심부름(keeperStories.ts)을 전하러 왔으면 그 대답부터, 고르기 대화가 남았으면 그것, 아니면 그날의 말
   const errandReply = deliverErrand(room, sim, def.id) ?? deliverRelay(room, sim, def.id, day);
@@ -806,14 +840,22 @@ export async function sendResidentLetter(room: RoomCore, sim: Sim, sessionId: st
   const from = letterDue(sim.eco.residents, day);
   if (!from) return;
   const def = residentById(from);
-  const text = letterText(from, day, {
-    season: room.worldClock.time().season,
-    weather: room.worldClock.weather(day),
-    houseLevel: sim.eco.house?.level ?? 0,
-    fishKinds: Object.keys(sim.eco.collection?.found ?? {}).filter(
-      (id) => itemById(id)?.kind === 'fish',
-    ).length,
-  });
+  // 지난 편지에 보낸 답장 (이 편지 첫머리에 답함)
+  const usedPick = sim.eco.residents?.[from]?.replyPick;
+  const usedReply = sim.eco.residents?.[from]?.replied;
+  const text = letterText(
+    from,
+    day,
+    {
+      season: room.worldClock.time().season,
+      weather: room.worldClock.weather(day),
+      houseLevel: sim.eco.house?.level ?? 0,
+      fishKinds: Object.keys(sim.eco.collection?.found ?? {}).filter(
+        (id) => itemById(id)?.kind === 'fish',
+      ).length,
+    },
+    usedPick,
+  );
   if (!def || !text) return;
   lettering.add(sim);
   const { store } = room.ctx;
@@ -827,7 +869,7 @@ export async function sendResidentLetter(room: RoomCore, sim: Sim, sessionId: st
     const fresh = await store.claimServerState(`letter:${sim.characterId}:${day}`, true, [
       {
         toCharacterId: sim.characterId,
-        fromCharacterId: 'system',
+        fromCharacterId: letterSender(from),
         fromName: def.name,
         text,
         quantity: 0,
@@ -836,6 +878,15 @@ export async function sendResidentLetter(room: RoomCore, sim: Sim, sessionId: st
     ]);
     letterDay.set(sim.characterId, day);
     if (!fresh || !isLive(room.ctx, sim, sessionId)) return;
+    // 편지에 쓴 답장이면 지움 (다음 편지에서 또 말하지 않게). 편지를 쓰는 사이 새로 온 답장은 남김.
+    // 저장은 정기 저장(ecoDirty)으로 — 우편 받기·보내기가 확정되기 전의 가방이 실리지 않게
+    const bond = sim.eco.residents?.[from];
+    if (usedPick !== undefined && bond?.replyPick === usedPick && bond.replied === usedReply) {
+      const rest = { ...bond };
+      delete rest.replyPick;
+      sim.eco.residents = { ...sim.eco.residents, [from]: rest };
+      sim.ecoDirty = true;
+    }
     notice(room, sim.client, `${def.name}에게서 편지가 왔어요 (우편함).`, 'town');
     const { unread } = await store.countMail(sim.characterId);
     if (isLive(room.ctx, sim, sessionId))
@@ -845,5 +896,43 @@ export async function sendResidentLetter(room: RoomCore, sim: Sim, sessionId: st
     console.error('[residents] 주민 편지 실패', err);
   } finally {
     lettering.delete(sim);
+  }
+}
+
+const replying = new WeakSet<Sim>();
+
+/**
+ * 주민 편지에 답장 (residentLetters.ts): 편지마다 한 번, 친밀도 +REPLY_POINTS, 다음 편지 첫머리에 답이 옴.
+ * 우편 보내기·받기와 같은 차례(mailWork — sim.hold): 편지를 읽는 동안 다른 우편 일이 끼어 확정되지 않은 골드·물건이 이 저장에 실리지 않게
+ */
+export function handleResidentReply(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  const m = (msg ?? {}) as Partial<ResidentReplyMessage>;
+  if (!sim || !Number.isInteger(m.id) || ![0, 1, 2].includes(m.pick as number)) return;
+  if (!atMailbox(room, client) || replying.has(sim)) return;
+  return mailWork(sim, replyNow(room, client, sim, m.id!, m.pick!));
+}
+
+async function replyNow(room: RoomCore, client: Client, sim: Sim, id: number, pick: number) {
+  replying.add(sim);
+  try {
+    const mail = (await room.ctx.store.listMail(sim.characterId)).find((x) => x.id === id);
+    if (!isLive(room.ctx, sim, client.sessionId)) return;
+    const resident = mail ? letterResident(mail.fromCharacterId) : null;
+    const def = resident ? residentById(resident) : undefined;
+    if (!mail || !resident || !def) return;
+    if (!canReply(sim.eco.residents?.[resident]?.replied, mail.id))
+      return notice(room, client, '이 편지에는 벌써 답장했어요.', 'info');
+    addResidentPoints(room, sim, resident, REPLY_POINTS);
+    const bonds = sim.eco.residents!;
+    bonds[resident] = { ...bonds[resident]!, replied: mail.id, replyPick: pick };
+    await queueEconomySave(room, sim, []);
+    if (!isLive(room.ctx, sim, client.sessionId)) return;
+    notice(room, client, `${def.name}에게 답장을 보냈어요. 다음 편지에 답이 올 거예요.`, 'town');
+    await sendMail(room, sim);
+  } catch (err) {
+    console.error('[residents] 답장 실패', err);
+  } finally {
+    replying.delete(sim);
   }
 }

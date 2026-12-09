@@ -3,7 +3,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
+  FURNITURE_PAINTS,
   MESSAGE,
+  type PhotoLikeMessage,
   PHOTO_H,
   PHOTO_W,
   addItem,
@@ -517,10 +519,10 @@ describe('집 안 꾸미기', () => {
     await wait(300);
     const saved = await t.store.loadEconomy(u.character.id);
     expect(saved.decor.find((d) => d.kind === 'chair')?.paint).toBe(2);
-    // 다시 들어와 세 번 더: 4 → 본래 색(0)
+    // 다시 들어와 여섯 번 더: 2 → 본래 색(0)
     const s2 = await join(u.token, 'house', u.account.id);
     expect(state(s2).decor.get('6,4')?.paint).toBe(2);
-    for (let i = 0; i < 3; i++) await tool(s2, 'paint_brush', 6, 4);
+    for (let i = 0; i < FURNITURE_PAINTS.length - 2; i++) await tool(s2, 'paint_brush', 6, 4);
     expect(state(s2).decor.get('6,4')?.paint).toBe(0);
     expect(s2.notices.at(-1)).toContain('본래 색');
     await s2.room.leave();
@@ -568,5 +570,56 @@ describe('집 안 꾸미기', () => {
     await wait(300);
     const saved = await t.store.loadEconomy(u.character.id);
     expect(saved.decor.find((d) => d.kind === 'photo_frame')?.label).toBe(b);
+  });
+  it('사진 액자 ♥: 손님만, 사진이 걸린 액자에, 이 집에 하루 한 번, 방 모두에게 ♥', async () => {
+    const u = await t.makeUser('hs12', { map: 'house', ...tileCenter({ tileX: 6, tileY: 3 }) });
+    const f = await t.makeUser('hs13', { map: 'house', ...tileCenter({ tileX: 6, tileY: 3 }) });
+    await t.store.addFriend(u.character.id, f.character.id);
+    const photo = encodePhoto(Array.from({ length: PHOTO_W * PHOTO_H }, () => 4));
+    const eco = {
+      gold: 0,
+      inventoryReady: true,
+      inventory: emptyInventory(),
+      shipping: [],
+      skills: emptySkills(),
+      gathered: {},
+      farmLevel: 0,
+      decor: [
+        { x: 6, y: 2, kind: 'photo_frame' as const, map: 'house' as const, label: photo },
+        { x: 9, y: 2, kind: 'photo_frame' as const, map: 'house' as const },
+      ],
+      bag: emptyBag(),
+    };
+    await t.store.saveEconomy(u.character.id, eco, [], true);
+    await t.store.saveEconomy(f.character.id, { ...eco, decor: [] }, []);
+    const s = await join(u.token, 'house', u.account.id);
+    const likes: PhotoLikeMessage[] = [];
+    s.room.onMessage(MESSAGE.photoLike, (m: PhotoLikeMessage) => likes.push(m));
+    // 주인은 내 액자에 ♥를 못 남김
+    s.room.send(MESSAGE.photoLike, { x: 6, y: 2 });
+    await wait();
+    expect(s.notices.at(-1)).toContain('놀러 간 집');
+    const g = await join(f.token, 'house', u.account.id);
+    const server = t.colyseus.getRoomById(g.room.roomId) as unknown as { state: MapState };
+    const guest = server.state.players.get(g.room.sessionId)!;
+    guest.x = tileCenter({ tileX: 8, tileY: 3 }).x;
+    guest.y = tileCenter({ tileX: 8, tileY: 3 }).y;
+    // 빈 액자는 아무 일 없음
+    g.room.send(MESSAGE.photoLike, { x: 9, y: 2 });
+    await wait();
+    expect(likes).toHaveLength(0);
+    g.room.send(MESSAGE.photoLike, { x: 7, y: 2 });
+    g.room.send(MESSAGE.photoLike, { x: 6, y: 2 });
+    await wait(400);
+    expect(likes).toEqual([{ x: 6, y: 2, name: f.character.name }]);
+    expect(g.notices).toContain('사진에 ♥를 남겼어요!');
+    // 끝난 뒤 또 누르면 오늘은 끝
+    g.room.send(MESSAGE.photoLike, { x: 6, y: 2 });
+    await wait();
+    expect(g.notices.at(-1)).toContain('오늘은 이 집 사진에');
+    expect(likes).toHaveLength(1);
+    expect(s.notices.at(-1)).toContain('사진 액자에 ♥');
+    await g.room.leave();
+    await s.room.leave();
   });
 });

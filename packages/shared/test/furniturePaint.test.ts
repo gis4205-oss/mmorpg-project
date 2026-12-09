@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   FURNITURE_PAINTS,
   canPaint,
+  cleanCollection,
+  emptyCollection,
+  recordPaint,
   cleanPaint,
   itemById,
   nextPaint,
@@ -17,7 +20,7 @@ describe('가구 칠하기', () => {
     let p = 0;
     const seen: number[] = [];
     for (let i = 0; i < FURNITURE_PAINTS.length; i++) seen.push((p = nextPaint(p)));
-    expect(seen).toEqual([1, 2, 3, 4, 0]);
+    expect(seen).toEqual([1, 2, 3, 4, 5, 6, 7, 0]);
   });
 
   it('이상한 값·칠할 수 없는 것은 0', () => {
@@ -34,5 +37,19 @@ describe('가구 칠하기', () => {
     expect(brush.sellPrice).toBeUndefined();
     expect(sellerOf(brush)).toBe('carpenter');
     expect(shopStock('spring').some((i) => i.id === 'paint_brush')).toBe(true);
+  });
+
+  it('처음 칠해 본 색은 도감에 한 번 (본래 색·모르는 번호는 안 됨), 읽을 때 이상한 값은 버림', () => {
+    const c = emptyCollection();
+    expect(recordPaint(c, 0, 1)).toBe(false);
+    expect(recordPaint(c, FURNITURE_PAINTS.length, 1)).toBe(false);
+    expect(recordPaint(c, 5, 100)).toBe(true);
+    expect(recordPaint(c, 5, 200)).toBe(false);
+    expect(c.paints).toEqual({ '5': 100 });
+    expect(
+      cleanCollection({ ...c, paints: { '5': 100, '0': 1, '99': 1, '3': 'x' } }).paints,
+    ).toEqual({
+      '5': 100,
+    });
   });
 });

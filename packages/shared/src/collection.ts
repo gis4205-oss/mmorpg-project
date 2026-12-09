@@ -1,5 +1,6 @@
 // 플레이어 도감 (docs/GAME_DATA.md 15장): 물고기·채집물·작물·요리를 처음 얻으면 기록.
 // 모은 수가 정해진 수에 닿으면 골드 보상 (서버가 한 번씩만 줌)
+import { FURNITURE_PAINTS } from './furniturePaint.ts';
 import { BASE_FLOWERS, cleanFlower } from './flowerBreed.ts';
 import { ITEMS, type ItemDef, type ItemKind } from './items.ts';
 import { fishById } from './fishing.ts';
@@ -68,6 +69,8 @@ export interface Collection {
   teaRewarded?: boolean;
   /** 꽃 교배로 처음 피운 색: 색 번호(flowerBreed.ts FLOWER_COLORS) → 처음 피운 시각 (ms) */
   blooms?: Record<string, number>;
+  /** 처음 칠해 본 가구 색: 칠 번호(furniturePaint.ts FURNITURE_PAINTS) → 시각 (ms) */
+  paints?: Record<string, number>;
 }
 
 export const emptyCollection = (): Collection => ({ found: {}, rewarded: 0, filled: false });
@@ -115,7 +118,26 @@ export function cleanCollection(raw: unknown): Collection {
         Number.isFinite(at)
       )
         (out.blooms ??= {})[id] = at;
+  const paints = (raw as { paints?: unknown }).paints;
+  if (paints && typeof paints === 'object')
+    for (const [id, at] of Object.entries(paints as Record<string, unknown>))
+      if (
+        Number.isInteger(Number(id)) &&
+        Number(id) > 0 &&
+        Number(id) < FURNITURE_PAINTS.length &&
+        typeof at === 'number' &&
+        Number.isFinite(at)
+      )
+        (out.paints ??= {})[id] = at;
   return out;
+}
+
+/** 가구 칠 색을 처음이면 기록하고 true (c를 바꿈, 본래 색은 기록하지 않음) */
+export function recordPaint(c: Collection, paint: number, now: number): boolean {
+  if (!Number.isInteger(paint) || paint <= 0 || paint >= FURNITURE_PAINTS.length) return false;
+  if (c.paints?.[String(paint)] !== undefined) return false;
+  (c.paints ??= {})[String(paint)] = now;
+  return true;
 }
 
 /** 꽃 교배로 피운 색을 처음이면 기록하고 true (c를 바꿈, 기본 색·섞어 심기는 기록하지 않음) */

@@ -3,6 +3,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
   LETTER_EVERY_DAYS,
+  REPLY_POINTS,
+  letterSender,
+  tileCenter,
+  type MailInfo,
+  type MailMessage,
   LETTER_ROOM,
   MAIL_INBOX_MAX,
   MESSAGE,
@@ -114,5 +119,54 @@ describe('주민 편지', () => {
     await new Promise((r) => setTimeout(r, 500));
     expect(await t.store.listMail(u.character.id)).toHaveLength(MAIL_INBOX_MAX - LETTER_ROOM);
     await room.leave();
+  });
+  it('답장: 우편함 앞에서 주민 편지에 한 번, 친밀도 +5, 다음 편지 첫머리에 답이 오고 지워짐', async () => {
+    const skip = (LETTER_EVERY_DAYS - (clock.today() % LETTER_EVERY_DAYS)) % LETTER_EVERY_DAYS;
+    if (skip) clock.addDays(skip);
+    const u = await t.makeUser('lt4', { map: 'town', ...tileCenter({ tileX: 25, tileY: 17 }) });
+    await setBonds(u.character.id, { bori: { points: 300, talkDay: -1, gifted: 3 } });
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const room: Room = await sdk.joinOrCreate('town', {});
+    const notices: string[] = [];
+    let letters: MailInfo[] = [];
+    room.onMessage('*', () => {});
+    room.onMessage(MESSAGE.notice, (m: { text: string }) => notices.push(m.text));
+    room.onMessage(MESSAGE.mail, (m: MailMessage) => (letters = m.letters ?? letters));
+    room.send(MESSAGE.hello, {});
+    await vi.waitFor(() => expect(notices.some((n) => n.includes('편지가 왔어요'))).toBe(true));
+    const [mail] = await t.store.listMail(u.character.id);
+    expect(mail!.fromCharacterId).toBe(letterSender('bori'));
+    room.send(MESSAGE.mailOpen);
+    await vi.waitFor(() => expect(letters[0]?.reply).toBe(true));
+
+    // 이상한 번호는 무시, 바른 답장은 한 번만 (두 번 보내도)
+    room.send(MESSAGE.residentReply, { id: mail!.id, pick: 5 });
+    room.send(MESSAGE.residentReply, { id: mail!.id, pick: 1 });
+    room.send(MESSAGE.residentReply, { id: mail!.id, pick: 2 });
+    await vi.waitFor(() => expect(notices.some((n) => n.includes('답장을 보냈어요'))).toBe(true));
+    await new Promise((r) => setTimeout(r, 300));
+    expect(notices.filter((n) => n.includes('답장을 보냈어요'))).toHaveLength(1);
+    expect(letters[0]?.reply).toBeUndefined();
+    await room.leave();
+    await new Promise((r) => setTimeout(r, 300));
+    let eco = await t.store.loadEconomy(u.character.id);
+    expect(eco.residents?.bori).toMatchObject({ points: 300 + REPLY_POINTS, replied: mail!.id });
+    const pick = eco.residents!.bori!.replyPick!;
+    expect([1, 2]).toContain(pick);
+
+    // 다음 편지 날: 첫머리에 답, 보낸 뒤 replyPick 지움
+    clock.addDays(LETTER_EVERY_DAYS);
+    const again = await sdk.joinOrCreate('town', {});
+    again.onMessage('*', () => {});
+    again.send(MESSAGE.hello, {});
+    await vi.waitFor(async () => expect(await t.store.listMail(u.character.id)).toHaveLength(2));
+    const newest = (await t.store.listMail(u.character.id)).find((m) => m.id !== mail!.id)!;
+    expect(newest.text).toContain(RESIDENT_LETTERS.bori!.echo[pick]!);
+    await again.leave();
+    await new Promise((r) => setTimeout(r, 300));
+    eco = await t.store.loadEconomy(u.character.id);
+    expect(eco.residents?.bori?.replyPick).toBeUndefined();
+    expect(eco.residents?.bori?.replied).toBe(mail!.id);
   });
 });
