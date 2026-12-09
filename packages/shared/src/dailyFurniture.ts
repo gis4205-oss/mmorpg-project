@@ -101,6 +101,10 @@ export function setHelperPick(
   season: Season,
 ): { id: string; setName: string } | null {
   if (!book) return null;
+  // 그날 06시의 도감으로 고름 — 도움 가구를 사서 도감에 들어가도 같은 날 다른 가구로 바뀌지 않게 (산 뒤엔 그 칸이 끝남)
+  const start = marketDayStart(day);
+  const full = book;
+  book = Object.fromEntries(Object.entries(full).filter(([, at]) => at < start));
   const today = dailyFurnitureIds(day, season);
   let best = 0;
   let picks: { id: string; setName: string }[] = [];
@@ -124,7 +128,8 @@ export function setHelperPick(
       if (!picks.some((p) => p.id === id)) picks.push({ id, setName: set.name });
   }
   if (!picks.length) return null;
-  return picks[dayHash(day, 99) % picks.length]!;
+  const pick = picks[dayHash(day, 99) % picks.length]!;
+  return pick.id in full ? null : pick;
 }
 
 /** 잡화점: 세트 맞추기 도움 한 칸 (값을 붙여서, 없으면 빈 목록) */

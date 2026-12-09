@@ -226,7 +226,9 @@ describe('섬 별점 (룸)', () => {
     await vi.waitFor(() => expect(sim().eco.gold).toBe(5000 - price));
     // 산 오늘의 가구는 가구 도감에 남음
     await vi.waitFor(() => expect(sim().eco.collection?.furniture?.[first]).toBeDefined());
-    // 세트 맞추기 도움: 그 가구의 세트를 모으기 시작했으니 빠진 조각 하나를 오늘의 가구 값으로 (나에게만)
+    // 세트 맞추기 도움: 그 가구의 세트를 (어제까지) 모으기 시작했으니 빠진 조각 하나를 오늘의 가구 값으로 (나에게만).
+    // 도움 칸은 그날 06시의 도감으로 고르니 산 시각을 어제로
+    sim().eco.collection!.furniture![first] = 1;
     const helper = setHelperPick(sim().eco.collection?.furniture, dailyFurnitureDay(now), season);
     let spent = price;
     if (helper && furnitureSeason(helper.id) !== live) {
@@ -235,6 +237,10 @@ describe('섬 별점 (룸)', () => {
       spent += hp;
       await vi.waitFor(() => expect(sim().eco.gold).toBe(5000 - spent));
       await vi.waitFor(() => expect(sim().eco.collection?.furniture?.[helper.id]).toBeDefined());
+      // 산 뒤엔 그날의 도움 칸이 끝남 (다른 조각으로 바뀌지 않음)
+      expect(
+        setHelperPick(sim().eco.collection?.furniture, dailyFurnitureDay(now), season),
+      ).toBeNull();
     }
     // 오늘 것이 아니고 도감에도 없고 세트 도움도 아니면 안 팖
     const helperNow = setHelperPick(

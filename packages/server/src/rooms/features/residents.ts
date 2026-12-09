@@ -76,6 +76,7 @@ import { isLive, type Sim } from '../roomTypes.ts';
 import { grantTickets } from './bag.ts';
 import { queueEconomySave, refreshTitle } from './collection.ts';
 import { offerWalkTogether } from './walkTogether.ts';
+import { deliverErrand } from './keeperStories.ts';
 import { notice } from './guestbook.ts';
 import { marketHintFor } from './market.ts';
 import { sendUpdate } from './safety.ts';
@@ -300,9 +301,15 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn,
     sendResidents(room, sim);
     return;
   }
-  // 하트 1~5 고르기 대화가 남았으면 그것부터 (한 번씩), 아니면 그날의 말
-  const pending = pendingChat(def.id, bonds[def.id]);
-  if (pending) {
+  // 가게 주인 심부름(keeperStories.ts)을 전하러 왔으면 그 대답부터, 고르기 대화가 남았으면 그것, 아니면 그날의 말
+  const errandReply = deliverErrand(room, sim, def.id);
+  const pending = errandReply ? null : pendingChat(def.id, bonds[def.id]);
+  if (errandReply) {
+    sim.client.send(MESSAGE.residentTalk, {
+      id,
+      text: `${def.name}: ${errandReply}`,
+    } satisfies ResidentTalkMessage);
+  } else if (pending) {
     sim.openChat = { residentId: def.id, heart: pending.heart };
     sim.client.send(MESSAGE.residentTalk, {
       id,

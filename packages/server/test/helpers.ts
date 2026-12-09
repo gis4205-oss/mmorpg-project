@@ -1,5 +1,12 @@
 import { ColyseusTestServer } from '@colyseus/testing';
-import { mapInfo, shopKeeperById, tileCenter, type ShopKeeperId, type Vec } from '@mmo/shared';
+import {
+  mapInfo,
+  shopKeeperById,
+  tileCenter,
+  type MapId,
+  type ShopKeeperId,
+  type Vec,
+} from '@mmo/shared';
 import { createGameServer, type AppOptions } from '../src/app.ts';
 import { LoginLimiter } from '../src/auth/limiter.ts';
 import { MemoryStore } from '../src/store.ts';
@@ -94,6 +101,10 @@ export async function bootTestServer(port: number, overrides: Partial<AppOptions
      */
     visitAt(u: { account: { id: string } }, map: 'farm' | 'house', owner: string, pos: Vec) {
       adminHub.pendingMoves.set(u.account.id, { map, owner, x: pos.x, y: pos.y, at: Date.now() });
+    },
+    /** 다음 입장 한 번만 이 맵·자리에 세움 (운영자 이동처럼 — 함께 쓰는 맵 사이를 포털 없이 오갈 때) */
+    moveTo(u: { account: { id: string } }, map: MapId, pos: Vec) {
+      adminHub.pendingMoves.set(u.account.id, { map, x: pos.x, y: pos.y, at: Date.now() });
     },
     url: `http://localhost:${port}`,
   };

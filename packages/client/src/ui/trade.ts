@@ -64,6 +64,11 @@ import {
   sellerOf,
   shopKeeperById,
   keeperGreeting,
+  storyOfKeeper,
+  errandState,
+  residentById,
+  type ResidentBonds,
+  type ResidentsMessage,
   type Weather,
   type ShopKeeper,
   type ShopKeeperId,
@@ -130,6 +135,8 @@ export interface TradeActions {
   islandMove(): void;
   /** 집 저금통: 넣기·꺼내기 (amount G) · 공사 시작 (houseLevel.ts) */
   houseFund(op: 'put' | 'take' | 'build', amount?: number): void;
+  /** 가게 주인 심부름 맡기·마치기 (keeperStories.ts) */
+  errand(keeper: string, op: 'take' | 'finish'): void;
 }
 
 export class TradePanel {
@@ -148,6 +155,8 @@ export class TradePanel {
   private time: GameTime | null = null;
   /** 고른 분류 (창을 새로 열면 전체) */
   private tab: string = 'all';
+  /** 주민 친밀도 (가게 주인 심부름 진행 — keeperStories.ts) */
+  private residents: ResidentsMessage | null = null;
 
   /** 창 목록(panelStack) 등록 풀기 — destroy에서 */
   private offPanel: () => void = () => {};
@@ -188,6 +197,53 @@ export class TradePanel {
     this.season = season;
     this.root.hidden = false;
     this.render();
+  }
+
+  /** 주민 친밀도가 오면 (심부름을 맡거나 마쳤을 때) 열린 가게 창을 다시 그림 */
+  setResidents(m: ResidentsMessage) {
+    this.residents = m;
+    if (this.mode === 'shop' && this.keeper) this.render();
+  }
+
+  /** 가게 주인 심부름 이야기 한 칸 (이 가게에 이야기가 있을 때) */
+  private errandBox(): HTMLElement | null {
+    const story = this.keeper ? storyOfKeeper(this.keeper.id) : undefined;
+    if (!story || !this.residents) return null;
+    const who = residentById(story.resident)?.name.split(' ').pop() ?? '';
+    const st = errandState(story, this.residents.bonds as ResidentBonds, this.residents.day);
+    const box = document.createElement('div');
+    box.className = 'trade-errand';
+    const head = `심부름 이야기 "${story.title}"`;
+    const total = story.chapters.length;
+    let text = '';
+    let btn: HTMLButtonElement | null = null;
+    switch (st.kind) {
+      case 'offer':
+        text = `${head} ${st.ch + 1}/${total} — “${story.chapters[st.ch]!.ask}”`;
+        btn = button('맡을게요', () => this.actions.errand(story.keeper, 'take'));
+        break;
+      case 'deliver':
+        text = `${head} ${st.ch + 1}/${total} — ${story.chapters[st.ch]!.carry} (${who}${josa(who, '을')} 찾아가 말을 걸어요)`;
+        break;
+      case 'return':
+        text = `${head} ${st.ch + 1}/${total} — ${who}의 대답을 전해 줘요`;
+        btn = button('전했어요', () => this.actions.errand(story.keeper, 'finish'));
+        break;
+      case 'tomorrow':
+        text = `${head} ${st.ch}/${total} — “${story.chapters[st.ch - 1]?.thanks ?? ''}” 다음 이야기는 내일 아침 6시부터`;
+        break;
+      case 'locked':
+        text = `${head} ${st.ch}/${total} — ${who}${josa(who, '와')} 조금 더 친해지면(♥${st.hearts}) 다음 부탁을 할게요`;
+        break;
+      case 'done':
+        text = `${head} — 다 마친 이야기예요. 고마워요!`;
+        break;
+    }
+    const p = document.createElement('span');
+    p.textContent = text;
+    box.append(p);
+    if (btn) box.append(btn);
+    return box;
   }
 
   close() {
@@ -560,6 +616,10 @@ export class TradePanel {
       g.className = 'trade-greet';
       g.textContent = `${this.keeper.name}: “${this.greeting}”`;
       r.append(g);
+    }
+    if (this.mode === 'shop') {
+      const errand = this.errandBox();
+      if (errand) r.append(errand);
     }
 
     const pickTab = (id: string) => {

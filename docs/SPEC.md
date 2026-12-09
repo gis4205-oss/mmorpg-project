@@ -419,11 +419,12 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 
 #### 주민과 친해지기 (residents.ts, docs/GAME_DATA.md 19장)
 
-| 방향 | 메시지           | 내용                                                  |
-| ---- | ---------------- | ----------------------------------------------------- |
-| C↔S  | `residents`      | C→S 주민 친밀도 요청(내용 없음), S→C ResidentsMessage |
-| S→C  | `residentTalk`   | 주민이 한 말 (말풍선) ResidentTalkMessage             |
-| C→S  | `residentChoice` | 고르기 대화에서 대답 고르기 (ResidentChoiceMessage)   |
+| 방향 | 메시지           | 내용                                                                                               |
+| ---- | ---------------- | -------------------------------------------------------------------------------------------------- |
+| C↔S  | `residents`      | C→S 주민 친밀도 요청(내용 없음), S→C ResidentsMessage                                              |
+| S→C  | `residentTalk`   | 주민이 한 말 (말풍선) ResidentTalkMessage                                                          |
+| C→S  | `residentChoice` | 고르기 대화에서 대답 고르기 (ResidentChoiceMessage)                                                |
+| C→S  | `errand`         | 가게 주인 심부름 맡기·마치기 (ErrandMessage, keeperStories.ts) — 진행은 residents 메시지의 errands |
 
 #### 주민 부탁 (requests.ts, docs/GAME_DATA.md 18장)
 
@@ -534,7 +535,7 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 
 <!-- 메시지 표 끝 -->
 
-프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 111 — 모닥불 굽기·저녁 모임·함께 앉기·처마 모임·찻집·처마 밑 의자·우산 산책·눈 쓸기·함께 걷기·찻집 단골 수첩·마을 상점(가게 주인 여섯)·세트 가구 아홉·가구 도감 보상·문패·세트 맞추기 도움, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
+프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 112 — 모닥불 굽기·저녁 모임·함께 앉기·처마 모임·찻집·처마 밑 의자·우산 산책·눈 쓸기·함께 걷기·찻집 단골 수첩·마을 상점(가게 주인 여섯)·세트 가구 아홉·가구 도감 보상·문패·세트 맞추기 도움·가게 주인 심부름, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
 
 ---
 

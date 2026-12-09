@@ -140,6 +140,16 @@ describe('오늘의 가구', () => {
       expect(setHelperPick({ big_tank: 1, shell_lamp: 1 }, day, 'winter')?.id).not.toBe(
         'fish_tank',
       );
+    // 그날 06시의 도감으로 고름: 오늘 처음 가진 가구는 아직 없는 것으로 보고, 도움 가구를 샀으면 그날은 칸이 끝남
+    for (let day = 20_000; day < 20_040; day++) {
+      const start = marketDayStart(day);
+      const pick = setHelperPick(book, day, 'winter');
+      if (!pick) continue;
+      expect(setHelperPick({ ...book, [pick.id]: start + 60_000 }, day, 'winter')).toBeNull();
+      expect(setHelperPick({ ...book, [pick.id]: start - 1 }, day, 'winter')?.id).not.toBe(pick.id);
+      // 오늘 처음 모으기 시작한 세트는 내일부터
+      expect(setHelperPick({ telescope: start + 1 }, day, 'winter')).toBeNull();
+    }
     // 이번 계절 잡화점 가구(겨울 벽난로)는 빠짐
     for (let day = 20_000; day < 20_020; day++)
       expect(setHelperPick({ snowman_doll: 1 }, day, 'winter')?.id).not.toBe('fireplace');

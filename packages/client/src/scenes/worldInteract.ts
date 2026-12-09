@@ -236,6 +236,8 @@ export function interact(scene: WorldScene) {
     scene.trade.open(spot.mode, scene.gameTime(), spot.keeper, weather);
     // 가게 주인이 머리 위로도 한마디 (shopView.ts)
     if (spot.keeper && scene.trade.greeting) keeperSay(scene, spot.keeper, scene.trade.greeting);
+    // 심부름 이야기 칸은 주민 친밀도로 그림 — 열 때마다 새로 받음 (오전 6시가 지나 다음 장이 열렸을 수 있음)
+    if (spot.keeper) scene.room?.send(MESSAGE.residents);
   }
 }
 
