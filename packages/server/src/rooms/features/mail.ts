@@ -94,7 +94,7 @@ export async function handleMailOpen(room: RoomCore, client: Client) {
  * 확정되지 않은 골드·물건이 다른 저장(다른 편지·먹기 …)에 실리거나 써 버리면 실패했을 때 온전히 되돌릴 수 없음.
  * 그동안 남이 이 사람에게 선물·거래를 확정하지 못하게 mailPending도 셈
  */
-function mailWork(sim: Sim, run: Promise<unknown>) {
+export function mailWork(sim: Sim, run: Promise<unknown>) {
   sim.mailPending = (sim.mailPending ?? 0) + 1;
   const done = run.finally(() => {
     sim.mailPending = (sim.mailPending ?? 1) - 1;

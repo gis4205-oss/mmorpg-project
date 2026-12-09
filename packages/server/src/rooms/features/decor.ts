@@ -439,6 +439,8 @@ export function pickBouquet(
   notice(room, client, `+1 꽃다발 (${color})`, 'harvest');
 }
 
+const liking = new WeakSet<Sim>();
+
 /** 손님이 사진이 걸린 액자에 ♥: 이 집에 게임 하루 한 번 (손님 gathered `photo-like:<주인>`), 주인에게 알림, 방 모두에게 ♥ */
 export async function handlePhotoLike(room: RoomCore, client: Client, msg: unknown) {
   const sim = room.sims.get(client.sessionId);
@@ -459,18 +461,29 @@ export async function handlePhotoLike(room: RoomCore, client: Client, msg: unkno
   const key = `photo-like:${owner}`;
   if (sim.eco.gathered[key] === today)
     return notice(room, client, '오늘은 이 집 사진에 ♥를 남겼어요. 내일 또 와요.', 'info');
-  // 먼저 적어 둠 (차단 확인을 기다리는 사이 또 눌러도 한 번만)
-  sim.eco.gathered = { ...sim.eco.gathered, [key]: today };
-  if (await room.ctx.social.blocksAsync(owner, sim.characterId)) {
-    const rest = { ...sim.eco.gathered };
-    delete rest[key];
-    sim.eco.gathered = rest;
-    return notice(room, client, '이 집 사진에는 ♥를 남길 수 없어요.', 'error');
+  // 차단 확인을 기다리는 동안 또 눌러도 한 번만 (기록은 확인이 끝난 뒤에 — 다른 저장에 미리 실리지 않게)
+  if (liking.has(sim)) return;
+  liking.add(sim);
+  let blocked: boolean;
+  try {
+    blocked = await room.ctx.social.blocksAsync(owner, sim.characterId);
+  } catch (err) {
+    console.error('[house] 사진 ♥ 차단 확인 실패', err);
+    return notice(room, client, '♥를 남기지 못했어요. 잠시 뒤 다시 해 주세요.', 'error');
+  } finally {
+    liking.delete(sim);
   }
-  // 기다리는 사이 나갔거나 다른 접속에 밀려났으면 저장하지 않음
-  if (!isLive(room.ctx, sim, client.sessionId)) return;
+  if (blocked) return notice(room, client, '이 집 사진에는 ♥를 남길 수 없어요.', 'error');
+  // 기다리는 사이 나갔거나·밀려났거나·내보내졌으면 하지 않음
+  if (!isLive(room.ctx, sim, client.sessionId) || sim.evicted) return;
+  if (sim.eco.gathered[key] === today) return;
+  sim.eco.gathered = { ...sim.eco.gathered, [key]: today };
   void queueEconomySave(room, sim, []);
-  room.broadcast(MESSAGE.photoLike, { x: d.x, y: d.y, name: sim.name } satisfies PhotoLikeMessage);
+  // 방의 사람마다: 누른 사람을 차단한 사람에게는 보내지 않음 (이모트와 같음)
+  const out = { x: d.x, y: d.y, name: sim.name } satisfies PhotoLikeMessage;
+  for (const other of room.sims.values())
+    if (!room.ctx.social.blocks(other.characterId, sim.characterId))
+      other.client.send(MESSAGE.photoLike, out);
   notice(room, client, '사진에 ♥를 남겼어요!', 'info');
   room.ctx.social.notice(owner, `${sim.name}님이 내 사진 액자에 ♥를 남겼어요.`);
 }
@@ -489,14 +502,11 @@ export function paintDecor(
   const paint = nextPaint(d.paint);
   if (paint) d.paint = paint;
   else delete d.paint;
-  decorChanged(room, sim);
-  const name = itemById(d.kind)?.name ?? d.kind;
-  // 처음 칠해 본 색은 도감에 (가구 탭)
+  // 처음 칠해 본 색은 도감에 (가구 탭) — 먼저 적어 가구 색과 한 저장(decorChanged)에
   const first = recordPaint((sim.eco.collection ??= emptyCollection()), paint, Date.now());
-  if (first) {
-    sendCollection(room, sim);
-    void queueEconomySave(room, sim, []);
-  }
+  decorChanged(room, sim);
+  if (first) sendCollection(room, sim);
+  const name = itemById(d.kind)?.name ?? d.kind;
   notice(
     room,
     client,

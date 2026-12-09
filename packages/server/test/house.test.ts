@@ -613,7 +613,11 @@ describe('집 안 꾸미기', () => {
     await wait(400);
     expect(likes).toEqual([{ x: 6, y: 2, name: f.character.name }]);
     expect(g.notices).toContain('사진에 ♥를 남겼어요!');
-    expect(g.notices.some((n) => n.includes('오늘은 이 집 사진에'))).toBe(true);
+    // 끝난 뒤 또 누르면 오늘은 끝
+    g.room.send(MESSAGE.photoLike, { x: 6, y: 2 });
+    await wait();
+    expect(g.notices.at(-1)).toContain('오늘은 이 집 사진에');
+    expect(likes).toHaveLength(1);
     expect(s.notices.at(-1)).toContain('사진 액자에 ♥');
     await g.room.leave();
     await s.room.leave();

@@ -96,7 +96,7 @@ import { deliverErrand } from './keeperStories.ts';
 import { notice } from './guestbook.ts';
 import { marketHintFor } from './market.ts';
 import { sendUpdate } from './safety.ts';
-import { atMailbox, sendMail } from './mail.ts';
+import { atMailbox, mailWork, sendMail } from './mail.ts';
 import type { RoomCore } from '../MapRoom.ts';
 
 // ── 주민과 친해지기 (shared/src/residents.ts) ──────────
@@ -840,6 +840,9 @@ export async function sendResidentLetter(room: RoomCore, sim: Sim, sessionId: st
   const from = letterDue(sim.eco.residents, day);
   if (!from) return;
   const def = residentById(from);
+  // 지난 편지에 보낸 답장 (이 편지 첫머리에 답함)
+  const usedPick = sim.eco.residents?.[from]?.replyPick;
+  const usedReply = sim.eco.residents?.[from]?.replied;
   const text = letterText(
     from,
     day,
@@ -851,7 +854,7 @@ export async function sendResidentLetter(room: RoomCore, sim: Sim, sessionId: st
         (id) => itemById(id)?.kind === 'fish',
       ).length,
     },
-    sim.eco.residents?.[from]?.replyPick,
+    usedPick,
   );
   if (!def || !text) return;
   lettering.add(sim);
@@ -875,13 +878,14 @@ export async function sendResidentLetter(room: RoomCore, sim: Sim, sessionId: st
     ]);
     letterDay.set(sim.characterId, day);
     if (!fresh || !isLive(room.ctx, sim, sessionId)) return;
-    // 답장에 답했으니 지움 (다음 편지에서 또 말하지 않게)
+    // 편지에 쓴 답장이면 지움 (다음 편지에서 또 말하지 않게). 편지를 쓰는 사이 새로 온 답장은 남김.
+    // 저장은 정기 저장(ecoDirty)으로 — 우편 받기·보내기가 확정되기 전의 가방이 실리지 않게
     const bond = sim.eco.residents?.[from];
-    if (bond?.replyPick !== undefined) {
+    if (usedPick !== undefined && bond?.replyPick === usedPick && bond.replied === usedReply) {
       const rest = { ...bond };
       delete rest.replyPick;
       sim.eco.residents = { ...sim.eco.residents, [from]: rest };
-      void queueEconomySave(room, sim, []);
+      sim.ecoDirty = true;
     }
     notice(room, sim.client, `${def.name}에게서 편지가 왔어요 (우편함).`, 'town');
     const { unread } = await store.countMail(sim.characterId);
@@ -897,15 +901,22 @@ export async function sendResidentLetter(room: RoomCore, sim: Sim, sessionId: st
 
 const replying = new WeakSet<Sim>();
 
-/** 주민 편지에 답장 (residentLetters.ts): 편지마다 한 번, 친밀도 +REPLY_POINTS, 다음 편지 첫머리에 답이 옴 */
-export async function handleResidentReply(room: RoomCore, client: Client, msg: unknown) {
+/**
+ * 주민 편지에 답장 (residentLetters.ts): 편지마다 한 번, 친밀도 +REPLY_POINTS, 다음 편지 첫머리에 답이 옴.
+ * 우편 보내기·받기와 같은 차례(mailWork — sim.hold): 편지를 읽는 동안 다른 우편 일이 끼어 확정되지 않은 골드·물건이 이 저장에 실리지 않게
+ */
+export function handleResidentReply(room: RoomCore, client: Client, msg: unknown) {
   const sim = room.sims.get(client.sessionId);
   const m = (msg ?? {}) as Partial<ResidentReplyMessage>;
   if (!sim || !Number.isInteger(m.id) || ![0, 1, 2].includes(m.pick as number)) return;
   if (!atMailbox(room, client) || replying.has(sim)) return;
+  return mailWork(sim, replyNow(room, client, sim, m.id!, m.pick!));
+}
+
+async function replyNow(room: RoomCore, client: Client, sim: Sim, id: number, pick: number) {
   replying.add(sim);
   try {
-    const mail = (await room.ctx.store.listMail(sim.characterId)).find((x) => x.id === m.id);
+    const mail = (await room.ctx.store.listMail(sim.characterId)).find((x) => x.id === id);
     if (!isLive(room.ctx, sim, client.sessionId)) return;
     const resident = mail ? letterResident(mail.fromCharacterId) : null;
     const def = resident ? residentById(resident) : undefined;
@@ -914,8 +925,9 @@ export async function handleResidentReply(room: RoomCore, client: Client, msg: u
       return notice(room, client, '이 편지에는 벌써 답장했어요.', 'info');
     addResidentPoints(room, sim, resident, REPLY_POINTS);
     const bonds = sim.eco.residents!;
-    bonds[resident] = { ...bonds[resident]!, replied: mail.id, replyPick: m.pick! };
-    void queueEconomySave(room, sim, []);
+    bonds[resident] = { ...bonds[resident]!, replied: mail.id, replyPick: pick };
+    await queueEconomySave(room, sim, []);
+    if (!isLive(room.ctx, sim, client.sessionId)) return;
     notice(room, client, `${def.name}에게 답장을 보냈어요. 다음 편지에 답이 올 거예요.`, 'town');
     await sendMail(room, sim);
   } catch (err) {
