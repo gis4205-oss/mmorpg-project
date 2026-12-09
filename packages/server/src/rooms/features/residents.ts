@@ -1,5 +1,6 @@
 // MapRoom 기능: 주민과 친해지기 (shared/src/residents.ts) ────────── (MapRoom.ts에서 나눔)
 import { type Client } from 'colyseus';
+import type { MailNew } from '../../store.ts';
 import {
   RELAY_POINTS,
   relayOfDay,
@@ -876,21 +877,24 @@ export async function sendResidentLetter(room: RoomCore, sim: Sim, sessionId: st
     }
     if (!isLive(room.ctx, sim, sessionId) || letterDay.get(sim.characterId) === day) return;
   }
-  const text = letterText(
-    from,
-    day,
-    {
-      season: room.worldClock.time().season,
-      weather: room.worldClock.weather(day),
-      houseLevel: sim.eco.house?.level ?? 0,
-      fishKinds: Object.keys(sim.eco.collection?.found ?? {}).filter(
-        (id) => itemById(id)?.kind === 'fish',
-      ).length,
-    },
-    usedPick,
-    gift,
-  );
+  const ctx = {
+    season: room.worldClock.time().season,
+    weather: room.worldClock.weather(day),
+    houseLevel: sim.eco.house?.level ?? 0,
+    fishKinds: Object.keys(sim.eco.collection?.found ?? {}).filter(
+      (id) => itemById(id)?.kind === 'fish',
+    ).length,
+  };
+  const text = letterText(from, day, ctx, usedPick, gift);
   if (!def || !text) return;
+  const letterMail = (body: string, g: typeof gift): MailNew => ({
+    toCharacterId: sim.characterId,
+    fromCharacterId: letterSender(from),
+    fromName: def.name,
+    text: body,
+    ...(g ? { itemId: g.itemId, quantity: g.quantity } : { quantity: 0 }),
+    gold: 0,
+  });
   lettering.add(sim);
   const { store } = room.ctx;
   try {
@@ -901,16 +905,14 @@ export async function sendResidentLetter(room: RoomCore, sim: Sim, sessionId: st
     }
     if (!isLive(room.ctx, sim, sessionId)) return;
     const letterKey = `letter:${sim.characterId}:${day}`;
-    const fresh = await store.claimServerState(gift ? [letterKey, giftKey] : letterKey, true, [
-      {
-        toCharacterId: sim.characterId,
-        fromCharacterId: letterSender(from),
-        fromName: def.name,
-        text,
-        ...(gift ? { itemId: gift.itemId, quantity: gift.quantity } : { quantity: 0 }),
-        gold: 0,
-      },
+    let fresh = await store.claimServerState(gift ? [letterKey, giftKey] : letterKey, true, [
+      letterMail(text, gift),
     ]);
+    // 선물 키만 먼저 잡혔으면 (다른 날 편지가 같은 답장으로 선물을 줌) 이 날 편지는 선물 없이
+    if (!fresh && gift && (await store.getServerState(letterKey)) === null)
+      fresh = await store.claimServerState(letterKey, true, [
+        letterMail(letterText(from, day, ctx, usedPick, null) ?? text, null),
+      ]);
     letterDay.set(sim.characterId, day);
     if (!fresh || !isLive(room.ctx, sim, sessionId)) return;
     // 편지에 쓴 답장이면 지움 (다음 편지에서 또 말하지 않게). 편지를 쓰는 사이 새로 온 답장은 남김.

@@ -651,21 +651,20 @@ export class PrismaStore implements Store {
       data: { photoLikes: { increment: 1 }, photoLikeDay: day },
     });
     if (r.count) return true;
-    const row = await this.db.houseGuest.findUnique({
-      where: { ownerId_guestId: { ownerId, guestId } },
-      select: { photoLikeDay: true },
-    });
-    if (row) return false;
     try {
       await this.db.houseGuest.create({
         data: { ownerId, guestId, photoLikes: 1, photoLikeDay: day },
       });
       return true;
     } catch (err) {
-      // 다른 접속이 먼저 줄을 만듦 → 그 접속이 셈
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return false;
-      throw err;
+      if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')) throw err;
     }
+    // 줄이 이미 있음 (오늘 남겼거나, 그사이 방명록 ♥·한마디로 줄이 생김) → 날짜로 한 번 더
+    const again = await this.db.houseGuest.updateMany({
+      where: { ownerId, guestId, photoLikeDay: { lt: day } },
+      data: { photoLikes: { increment: 1 }, photoLikeDay: day },
+    });
+    return again.count > 0;
   }
 
   async recordIslandVisit(
