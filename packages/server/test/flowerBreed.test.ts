@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
+  BOUQUET,
   MESSAGE,
   addItem,
   emptyBag,
@@ -184,6 +185,53 @@ describe('꽃 교배', () => {
     await t.store.saveEconomy(u.character.id, { ...saved, gathered: full }, [], true);
     s = await join(u.token, u.account.id);
     await s.water(19, 11);
+    expect(s.notices.at(-1)).toContain('충분히');
+    await s.room.leave();
+  });
+  it('꽃다발: 색 있는 화단에서 맨손으로, 화단마다 하루 한 번, 섬 하루 3개, 섞어 심은 화단은 안 됨', async () => {
+    const u = await t.makeUser('fb4', AT_LAWN);
+    const beds: DecorRecord[] = [
+      { x: 17, y: 11, kind: 'flower_bed' },
+      { x: 18, y: 11, kind: 'flower_bed', paint: 4 },
+      { x: 19, y: 11, kind: 'flower_bed', paint: 2 },
+    ];
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory: addItem(emptyInventory(), 'watering_can', 1).inventory,
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: beds,
+        bag: emptyBag(),
+      },
+      [],
+      true,
+    );
+    let s = await join(u.token, u.account.id);
+    const day = (s.room.state as unknown as MapState).day;
+    const pick = async (x: number, y: number) => {
+      s.room.send(MESSAGE.useTool, { slot: 5, x, y }); // 빈 칸 = 맨손
+      await wait();
+    };
+    await pick(17, 11);
+    expect(s.notices.at(-1)).toContain('섞어 심은 화단');
+    await pick(18, 11);
+    expect(s.notices.some((n) => n.includes('+1 꽃다발 (분홍 꽃)'))).toBe(true);
+    await pick(18, 11);
+    expect(s.notices.at(-1)).toContain('오늘은 이 화단 꽃을 꺾었어요');
+    await s.room.leave();
+    await wait(300);
+    const saved = await t.store.loadEconomy(u.character.id);
+    expect(saved.inventory.some((x) => x?.itemId === BOUQUET && x.quantity === 1)).toBe(true);
+    // 오늘 이미 3개 꺾었으면 더 못 꺾음
+    const full = { ...saved.gathered, 'bouquet#2': day, 'bouquet#3': day };
+    await t.store.saveEconomy(u.character.id, { ...saved, gathered: full }, [], true);
+    s = await join(u.token, u.account.id);
+    await pick(19, 11);
     expect(s.notices.at(-1)).toContain('충분히');
     await s.room.leave();
   });

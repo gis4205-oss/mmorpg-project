@@ -497,6 +497,8 @@ const FORAGE: [id: string, name: string, sellPrice: number, frame?: number][] = 
   ['arrowhead', '돌 화살촉', 45, 77],
   ['old_coin', '옛 동전', 80, 78],
   ['shell_fossil', '조개 화석', 160, 79],
+  // 섬 꽃 화단에서 꺾은 꽃다발 (flowerBreed.ts — 주민에게 주면 친밀도)
+  ['bouquet', '꽃다발', 10, 178],
   // 섬의 열매나무에서 (decor.ts FRUIT_TREES)
   ['apple', '사과', 40, 133],
   ['peach', '복숭아', 50, 134],

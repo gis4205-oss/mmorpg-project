@@ -74,6 +74,10 @@ import {
   josa,
   marketEvening,
   letterDue,
+  BOUQUET,
+  BOUQUET_POINTS,
+  BOUQUET_THANKS,
+  BOUQUET_THANKS_DEFAULT,
   letterSender,
   letterResident,
   letterText,
@@ -345,6 +349,30 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn,
     sendUpdate(room, sim, { slots: [slot] });
     sendResidents(room, sim);
     return;
+  }
+  // 꽃다발: 주민마다 하루 한 번 친밀도 +BOUQUET_POINTS (flowerBreed.ts)
+  if (held?.itemId === BOUQUET) {
+    if (bonds[def.id]?.bouquetDay === gameDay) {
+      notice(room, sim.client, `오늘은 ${def.name}에게 꽃다발을 줬어요. 내일 또 줘요.`, 'info');
+    } else {
+      sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
+      addResidentPoints(room, sim, def.id, BOUQUET_POINTS);
+      bonds[def.id] = { ...bonds[def.id]!, bouquetDay: gameDay };
+      sim.client.send(MESSAGE.residentTalk, {
+        id,
+        text: `${def.name}: ${BOUQUET_THANKS[def.id] ?? BOUQUET_THANKS_DEFAULT}`,
+      } satisfies ResidentTalkMessage);
+      notice(
+        room,
+        sim.client,
+        `${def.name}에게 꽃다발을 줬어요! 친밀도 +${BOUQUET_POINTS}`,
+        'harvest',
+      );
+      void queueEconomySave(room, sim, []);
+      sendUpdate(room, sim, { slots: [slot] });
+      sendResidents(room, sim);
+      return;
+    }
   }
   // 가게 주인 심부름(keeperStories.ts)을 전하러 왔으면 그 대답부터, 고르기 대화가 남았으면 그것, 아니면 그날의 말
   const errandReply = deliverErrand(room, sim, def.id) ?? deliverRelay(room, sim, def.id, day);

@@ -186,6 +186,7 @@ import {
   paintDecor,
   handlePhotoFrame,
   handlePhotoLike,
+  pickBouquet,
   waterFlowerBed,
   gatherSnow,
   shakeTree,
@@ -1433,6 +1434,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 물뿌리개로 꽃 화단: 물 주기 (꽃 교배, 주인만)
       if (decorHere && isFlowerBed(decorHere.kind) && item?.tool === 'water')
         return waterFlowerBed(this, client, sim, decorHere, guest);
+      // 맨손·도구가 아닌 것을 들고 꽃 화단: 꽃다발 꺾기 (주인만)
+      if (decorHere && isFlowerBed(decorHere.kind) && !item?.tool && !item?.brush && !item?.rod)
+        return pickBouquet(this, client, sim, decorHere, guest);
       // 어린 나무: 다 자랐으면 흔들어 열매 (낫이 아닌 무엇을 들고 있어도)
       if (decorHere && isFruitTree(decorHere.kind))
         return shakeTree(this, client, sim, decorHere, guest);

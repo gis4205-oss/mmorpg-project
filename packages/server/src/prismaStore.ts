@@ -466,6 +466,8 @@ export class PrismaStore implements Store {
                       // 주민끼리 심부름 (residentRelay.ts): 빠지면 같은 날 또 전할 수 있음
                       ...(v.relay !== undefined ? { relay: v.relay } : {}),
                       ...(v.relayDone !== undefined ? { relayDone: v.relayDone } : {}),
+                      // 꽃다발 받은 날: 빠지면 같은 날 또 줄 수 있음
+                      ...(v.bouquetDay !== undefined ? { bouquetDay: v.bouquetDay } : {}),
                       // 주민 편지 답장: 빠지면 같은 편지에 또 답장해 친밀도를 받을 수 있음
                       ...(v.replied !== undefined ? { replied: v.replied } : {}),
                       ...(v.replyPick !== undefined ? { replyPick: v.replyPick } : {}),

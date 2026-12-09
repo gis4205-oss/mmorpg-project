@@ -85,6 +85,9 @@ import {
   SNOWMAN_STYLES,
   type SnowGatheredMessage,
   type PhotoLikeMessage,
+  BOUQUET,
+  BOUQUET_MAX,
+  canPickBouquet,
 } from '@mmo/shared';
 import type { Player } from '../schema.ts';
 import { Decor } from '../schema.ts';
@@ -401,6 +404,40 @@ export function handlePhotoFrame(room: RoomCore, client: Client, msg: unknown) {
   notice(room, client, '사진 액자에 사진을 걸었어요.', 'info');
 }
 
+/** 색이 있는 꽃 화단에서 Space: 꽃다발 (화단마다 하루 한 번 `pick:x,y`, 섬 하루 BOUQUET_MAX개 `bouquet#n`) */
+export function pickBouquet(
+  room: RoomCore,
+  client: Client,
+  sim: Sim,
+  d: DecorRecord,
+  guest: boolean,
+) {
+  if (guest) return notice(room, client, '섬 주인만 꽃을 꺾을 수 있어요.', 'error');
+  if (!canPickBouquet(d.paint))
+    return notice(
+      room,
+      client,
+      '섞어 심은 화단은 꽃다발로 꺾기 어려워요. E로 색을 골라 주세요.',
+      'info',
+    );
+  const today = room.state.day;
+  const key = `pick:${d.x},${d.y}`;
+  if ((sim.eco.gathered[key] ?? -1) >= today)
+    return notice(room, client, '오늘은 이 화단 꽃을 꺾었어요. 내일 또 펴요.', 'info');
+  let count = 0;
+  while (count < BOUQUET_MAX && sim.eco.gathered[`bouquet#${count + 1}`] === today) count++;
+  if (count >= BOUQUET_MAX)
+    return notice(room, client, '오늘은 꽃을 충분히 꺾었어요. 화단도 쉬어야죠.', 'info');
+  const added = addItem(sim.eco.inventory, BOUQUET, 1);
+  if (!added.ok) return notice(room, client, '가방이 가득 찼어요.', 'error');
+  sim.eco.inventory = added.inventory;
+  sim.eco.gathered = { ...sim.eco.gathered, [key]: today, [`bouquet#${count + 1}`]: today };
+  sendUpdate(room, sim, { slots: added.changed });
+  void queueEconomySave(room, sim, []);
+  const color = FLOWER_COLORS[d.paint ?? 0]?.name ?? '꽃';
+  notice(room, client, `+1 꽃다발 (${color})`, 'harvest');
+}
+
 /** 손님이 사진이 걸린 액자에 ♥: 이 집에 게임 하루 한 번 (손님 gathered `photo-like:<주인>`), 주인에게 알림, 방 모두에게 ♥ */
 export async function handlePhotoLike(room: RoomCore, client: Client, msg: unknown) {
   const sim = room.sims.get(client.sessionId);
@@ -623,9 +660,9 @@ export function handleDecorPush(room: RoomCore, client: Client, msg: unknown) {
   room.decor.delete(decorKey(d));
   room.decor.set(decorKey(next), next);
   // 열매나무: 오늘 흔든 기록도 같이 옮김 (밀어서 같은 날 또 흔들지 못하게)
-  // 꽃 화단: 오늘 물 준 기록도 같이 옮김 (밀어서 같은 날 또 굴리지 못하게)
-  const mark = isFruitTree(d.kind) ? 'tree' : isFlowerBed(d.kind) ? 'bloom' : null;
-  if (mark) {
+  // 꽃 화단: 오늘 물 준·꺾은 기록도 같이 옮김 (밀어서 같은 날 또 하지 못하게)
+  const marks = isFruitTree(d.kind) ? ['tree'] : isFlowerBed(d.kind) ? ['bloom', 'pick'] : [];
+  for (const mark of marks) {
     const { [`${mark}:${d.x},${d.y}`]: was, ...rest } = sim.eco.gathered;
     sim.eco.gathered = was === undefined ? rest : { ...rest, [`${mark}:${next.x},${next.y}`]: was };
   }

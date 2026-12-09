@@ -30,6 +30,9 @@ import {
   type ResidentTalkMessage,
   rainWalkStop,
   residentActivity,
+  BOUQUET,
+  BOUQUET_POINTS,
+  BOUQUET_THANKS,
 } from '@mmo/shared';
 import type { MapState } from '../src/rooms/MapRoom.ts';
 import type { RoomCore } from '../src/rooms/MapRoom.ts';
@@ -622,5 +625,70 @@ describe('주민과 친해지기', () => {
     await vi.waitFor(async () =>
       expect((await t.store.loadEconomy(u.character.id)).residents?.[solip.id]?.thanked).toBe(bday),
     );
+  });
+  it('꽃다발: 주민마다 하루 한 번 친밀도 +10, 같은 날 또 주면 그대로', async () => {
+    clock.setTime(12, 0);
+    clock.setWeather('sunny');
+    const u = await t.makeUser('rs-bouquet');
+    const inventory = emptyInventory();
+    inventory[0] = { itemId: BOUQUET, quantity: 2 };
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory,
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: [],
+        bag: emptyBag(),
+        residents: { [solip.id]: { points: 30, talkDay: -1, gifted: 0 } },
+      },
+      [],
+    );
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const room: Room = await sdk.joinOrCreate('town', {});
+    const talk: string[] = [];
+    const notices: string[] = [];
+    let slots: Inventory = [];
+    room.onMessage('*', () => {});
+    room.onMessage(MESSAGE.residentTalk, (m: ResidentTalkMessage) => talk.push(m.text));
+    room.onMessage(MESSAGE.notice, (m: { text: string }) => notices.push(m.text));
+    room.onMessage(MESSAGE.inventoryUpdate, (m: InventoryUpdateMessage) => {
+      for (const [i, slot] of m.slots ?? []) slots[i] = slot;
+    });
+    await new Promise<void>((resolve) => {
+      room.onMessage(MESSAGE.inventory, (m: InventoryMessage) => {
+        slots = m.slots;
+        resolve();
+      });
+      room.send(MESSAGE.inventory);
+    });
+    const server = t.colyseus.getRoomById(room.roomId) as unknown as RoomCore;
+    let id = '';
+    server.state.spawns.forEach((sp, sid) => {
+      if (sp.kind === 'resident' && sp.item === solip.id) {
+        id = sid;
+        sp.x = town.spawn.tileX;
+        sp.y = town.spawn.tileY - 1;
+      }
+    });
+    room.send(MESSAGE.spawnHit, { id, slot: 0 });
+    await vi.waitFor(() => expect(talk.at(-1)).toContain(BOUQUET_THANKS[solip.id]!));
+    await vi.waitFor(() => expect(slots[0]?.quantity).toBe(1));
+    await new Promise((r) => setTimeout(r, 400));
+    room.send(MESSAGE.spawnHit, { id, slot: 0 });
+    await vi.waitFor(() => expect(notices.at(-1)).toContain('오늘은'));
+    expect(slots[0]?.quantity).toBe(1);
+    await room.leave();
+    await vi.waitFor(async () => {
+      const r = (await t.store.loadEconomy(u.character.id)).residents?.[solip.id];
+      // 두 번째는 꽃다발 없이 그날의 말 (하루 한 번 말 친밀도는 따로)
+      expect(r?.points).toBeGreaterThanOrEqual(30 + BOUQUET_POINTS);
+      expect(r?.bouquetDay).toBe(clock.today());
+    });
   });
 });
