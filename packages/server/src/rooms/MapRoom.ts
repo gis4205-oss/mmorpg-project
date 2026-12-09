@@ -250,6 +250,7 @@ import {
   needTool,
   sendBirthdayThanks,
   sendNewYear,
+  sendResidentLetter,
   sendCritters,
   sendGathered,
   sendResidents,
@@ -482,6 +483,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (sim) void sendBirthdayThanks(this, sim, client.sessionId);
         // 새해 첫날 인사 (봄 1~3일, 한 해에 한 번)
         if (sim) void sendNewYear(this, sim, client.sessionId);
+        // 친한 주민의 안부 편지 (사흘에 한 번)
+        if (sim) void sendResidentLetter(this, sim, client.sessionId);
         // 오늘의 귀한 것 (market.ts) — 팔기 창·게시판이 쓸 값
         if (sim) sendMarket(this, sim);
         if (sim) sim.helloed = true;
@@ -1267,6 +1270,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           if (fest) notice(this, sim.client, fest, 'town');
           void sendBirthdayThanks(this, sim, id);
           void sendNewYear(this, sim, id);
+          void sendResidentLetter(this, sim, id);
           // 계절 첫날: 이번 계절 작물·시든 작물 안내 (seasonChange.ts)
           if (isSeasonStart(today))
             notice(this, sim.client, seasonNotice(clock.time().season), 'town');

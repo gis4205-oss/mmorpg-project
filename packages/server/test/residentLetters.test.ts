@@ -1,0 +1,93 @@
+// 주민 편지 (shared residentLetters.ts): 하트 3 이상 주민이 사흘에 한 번 우편함으로 안부 편지, 하루 한 통
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { Client, type Room } from '@colyseus/sdk';
+import {
+  LETTER_EVERY_DAYS,
+  MESSAGE,
+  RESIDENT_LETTERS,
+  emptyBag,
+  emptyInventory,
+  emptySkills,
+  residentById,
+  type ResidentBonds,
+} from '@mmo/shared';
+import { WorldClock } from '../src/worldClock.ts';
+import { bootTestServer } from './helpers.ts';
+
+const PORT = 2666;
+
+describe('주민 편지', () => {
+  let t: Awaited<ReturnType<typeof bootTestServer>>;
+  const clock = new WorldClock(Date.now() - 60 * 5000);
+
+  beforeAll(async () => {
+    t = await bootTestServer(PORT, { clock, saveIntervalMs: 60_000 });
+  });
+  afterAll(async () => {
+    await t.colyseus.shutdown();
+  });
+
+  const setBonds = async (characterId: string, residents: ResidentBonds) =>
+    t.store.saveEconomy(
+      characterId,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory: emptyInventory(),
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: [],
+        bag: emptyBag(),
+        residents,
+      },
+      [],
+    );
+
+  it('편지 날 친한 주민의 편지 한 통, 다시 들어와도 같은 날은 또 없음, 하트가 모자라면 없음', async () => {
+    // 편지 날로 (사흘에 한 번)
+    const skip = (LETTER_EVERY_DAYS - (clock.today() % LETTER_EVERY_DAYS)) % LETTER_EVERY_DAYS;
+    if (skip) clock.addDays(skip);
+    const u = await t.makeUser('lt1');
+    const far = await t.makeUser('lt2');
+    await setBonds(u.character.id, { bori: { points: 300, talkDay: -1, gifted: 3 } });
+    await setBonds(far.character.id, { bori: { points: 299, talkDay: -1, gifted: 2 } });
+    const join = async (token: string) => {
+      const sdk = new Client(`http://localhost:${PORT}`);
+      sdk.auth.token = token;
+      const room: Room = await sdk.joinOrCreate('town', {});
+      const notices: string[] = [];
+      room.onMessage('*', () => {});
+      room.onMessage(MESSAGE.notice, (m: { text: string }) => notices.push(m.text));
+      room.send(MESSAGE.hello, {});
+      return { room, notices };
+    };
+    const a = await join(u.token);
+    await vi.waitFor(() => expect(a.notices.some((n) => n.includes('편지가 왔어요'))).toBe(true));
+    const mails = await t.store.listMail(u.character.id);
+    expect(mails).toHaveLength(1);
+    expect(mails[0]).toMatchObject({ fromName: residentById('bori')!.name, gold: 0, quantity: 0 });
+    expect(mails[0]!.text.startsWith(RESIDENT_LETTERS.bori!.open)).toBe(true);
+    await a.room.leave();
+
+    const b = await join(u.token);
+    await new Promise((r) => setTimeout(r, 400));
+    expect(b.notices.some((n) => n.includes('편지가 왔어요'))).toBe(false);
+    expect(await t.store.listMail(u.character.id)).toHaveLength(1);
+    await b.room.leave();
+
+    const c = await join(far.token);
+    await new Promise((r) => setTimeout(r, 400));
+    expect(c.notices.some((n) => n.includes('편지가 왔어요'))).toBe(false);
+    expect(await t.store.listMail(far.character.id)).toHaveLength(0);
+    await c.room.leave();
+
+    // 다음 날은 편지 날이 아님
+    clock.addDays(1);
+    const d = await join(u.token);
+    await new Promise((r) => setTimeout(r, 400));
+    expect(await t.store.listMail(u.character.id)).toHaveLength(1);
+    await d.room.leave();
+  });
+});
