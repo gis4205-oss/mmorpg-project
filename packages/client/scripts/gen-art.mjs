@@ -1118,9 +1118,9 @@ const props = new Pixels(48, 32);
   p.outline(0, 0, 48, 32, '#1b2430');
 }
 
-// ── 아이콘: items.png (16×16, 8열 × 22줄) ──
+// ── 아이콘: items.png (16×16, 8열 × 23줄) ──
 // 순서 = packages/shared/src/items.ts의 FORAGE 순서, 13 도끼, 14 곡괭이
-const items = new Pixels(S * 8, S * 22);
+const items = new Pixels(S * 8, S * 23);
 const itemIconAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -1650,7 +1650,7 @@ node(22, (p) => {
 // ── 꾸미기·보관 상자 ──
 // 그림: decor.png (16×16, 8열 × 6줄) 0~15 울타리 (이어진 방향: 위 1, 오른쪽 2, 아래 4, 왼쪽 8),
 // 16 돌길, 17 화분, 18 보관 상자. 아이콘: items.png 37 울타리, 38 돌길, 39 화분, 40 상자
-const decor = new Pixels(S * 8, S * 6);
+const decor = new Pixels(S * 8, S * 7);
 const decorAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -1818,6 +1818,34 @@ const wellArt = (p) => {
   p.rect(2, 15, 12, 1, '#00000033');
 };
 decorAt(22, flowerBedArt);
+// 44~50 한 색 꽃 화단 (꽃 교배 — shared flowerBreed.ts FLOWER_COLORS 1~7 차례, decorView flowerBedFrame).
+// 꽃 네 송이를 같은 색의 밝은·짙은 두 겹으로 번갈아, 가운데 꽃술 한 점
+const flowerBedColorArt = (light, dark, eye) => (p) => {
+  p.rect(1, 8, 14, 7, '#8a5a3a');
+  p.rect(1, 8, 14, 1, '#b07a4f');
+  p.rect(1, 14, 14, 1, '#5a3a26');
+  p.rect(2, 9, 12, 4, '#6a4a32');
+  for (const [i, x] of [3, 6, 9, 12].entries()) {
+    // 키를 조금씩 달리 (가운데 둘은 한 칸 높게)
+    const top = i === 1 || i === 2 ? 3 : 4;
+    p.rect(x, top + 2, 1, 9 - top - 2 + 1, '#4f8f4d');
+    p.set(x + (i % 2 ? -1 : 1), 7, '#6aae5c');
+    p.rect(x - 1, top, 3, 2, i % 2 ? dark : light);
+    p.set(x, top - 1, i % 2 ? dark : light);
+    p.set(x, top, eye);
+  }
+  p.rect(1, 15, 14, 1, '#00000033');
+};
+for (const [i, [light, dark, eye]] of [
+  ['#e8796a', '#d95b4b', '#ffe38a'], // 1 빨강
+  ['#ffe38a', '#f2c64a', '#c8803a'], // 2 노랑
+  ['#fbf6ea', '#e8e2d4', '#f2c64a'], // 3 하양
+  ['#f4b6c8', '#e88aa6', '#fbf6ea'], // 4 분홍
+  ['#f5b066', '#e8803a', '#fbf6ea'], // 5 주황
+  ['#c8a8f0', '#a07ad8', '#fbf6ea'], // 6 보라
+  ['#a8d8f4', '#6ab0e0', '#fbf6ea'], // 7 하늘
+].entries())
+  decorAt(44 + i, flowerBedColorArt(light, dark, eye));
 decorAt(23, youngTreeArt);
 decorAt(24, signpostArt);
 decorAt(25, birdBathArt);
@@ -2835,6 +2863,32 @@ const teaTableArt = (p) => {
 };
 decorAt(43, teaTableArt);
 itemIconAt(167, teaTableArt);
+
+// 176 칠 붓 (목공방, 가구 칠하기 — shared furniturePaint.ts): 비스듬한 나무 자루 + 놋쇠 띠 + 하늘빛 칠이 묻은 털
+itemIconAt(176, (p) => {
+  // 자루 (오른쪽 아래 → 가운데)
+  for (let i = 0; i < 6; i++) {
+    p.set(13 - i, 14 - i, WOOD_D);
+    p.set(12 - i, 14 - i, WOOD);
+    p.set(13 - i, 13 - i, '#b8834e');
+  }
+  // 놋쇠 띠
+  p.rect(6, 6, 3, 3, '#c9a44a');
+  p.set(6, 6, '#e8cf7a');
+  p.set(8, 8, '#8f7230');
+  // 털 (왼쪽 위로 넓게)
+  p.rect(3, 3, 4, 4, '#e8dcc4');
+  p.rect(2, 2, 3, 3, '#e8dcc4');
+  p.set(5, 3, '#cfc0a2');
+  p.set(3, 5, '#cfc0a2');
+  // 털끝에 묻은 칠
+  p.rect(1, 1, 3, 2, '#7fb6e0');
+  p.rect(1, 3, 2, 1, '#7fb6e0');
+  p.set(1, 1, '#a9d2f0');
+  p.set(2, 4, '#5a93c4');
+  // 떨어지는 칠 한 방울
+  p.set(1, 6, '#7fb6e0');
+});
 
 // 새해 떡국 (items.png 150, shared newYear.ts): 남색 사기 그릇에 뽀얀 국물, 흰 떡·노란 지단·파·김
 itemIconAt(150, (p) => {

@@ -73,6 +73,10 @@ import {
   type NoticeMessage,
   josa,
   marketEvening,
+  letterDue,
+  letterText,
+  LETTER_ROOM,
+  MAIL_INBOX_MAX,
 } from '@mmo/shared';
 import { Player, Spawn } from '../schema.ts';
 import { isLive, type Sim } from '../roomTypes.ts';
@@ -785,5 +789,61 @@ export async function sendNewYear(
       );
   } finally {
     greeting.delete(sim);
+  }
+}
+
+/** 캐릭터마다 편지를 처리한 마지막 날 (맵을 옮길 때마다 DB를 부르지 않게) */
+const letterDay = new Map<string, number>();
+const lettering = new WeakSet<Sim>();
+
+/**
+ * 주민 편지 (shared residentLetters.ts): 사흘에 한 번, 하트 3 이상 주민이 차례로 안부 편지를 우편함으로.
+ * 물건·골드가 없어 경제 저장을 기다리지 않음. ServerState 키(letter:<캐릭터>:<날>)를 처음 넣은 트랜잭션에서만 → 하루 한 통
+ */
+export async function sendResidentLetter(room: RoomCore, sim: Sim, sessionId: string) {
+  const day = room.worldClock.today();
+  if (letterDay.get(sim.characterId) === day || lettering.has(sim)) return;
+  const from = letterDue(sim.eco.residents, day);
+  if (!from) return;
+  const def = residentById(from);
+  const text = letterText(from, day, {
+    season: room.worldClock.time().season,
+    weather: room.worldClock.weather(day),
+    houseLevel: sim.eco.house?.level ?? 0,
+    fishKinds: Object.keys(sim.eco.collection?.found ?? {}).filter(
+      (id) => itemById(id)?.kind === 'fish',
+    ).length,
+  });
+  if (!def || !text) return;
+  lettering.add(sim);
+  const { store } = room.ctx;
+  try {
+    // 우편함이 거의 차면 쉼 (안부 편지가 방문 기념품·사람 편지 자리를 차지하지 않게) — 오늘은 다시 보지 않음
+    if ((await store.countMail(sim.characterId)).total >= MAIL_INBOX_MAX - LETTER_ROOM) {
+      letterDay.set(sim.characterId, day);
+      return;
+    }
+    if (!isLive(room.ctx, sim, sessionId)) return;
+    const fresh = await store.claimServerState(`letter:${sim.characterId}:${day}`, true, [
+      {
+        toCharacterId: sim.characterId,
+        fromCharacterId: 'system',
+        fromName: def.name,
+        text,
+        quantity: 0,
+        gold: 0,
+      },
+    ]);
+    letterDay.set(sim.characterId, day);
+    if (!fresh || !isLive(room.ctx, sim, sessionId)) return;
+    notice(room, sim.client, `${def.name}에게서 편지가 왔어요 (우편함).`, 'town');
+    const { unread } = await store.countMail(sim.characterId);
+    if (isLive(room.ctx, sim, sessionId))
+      sim.client.send(MESSAGE.mailbox, { unread } satisfies MailboxMessage);
+  } catch (err) {
+    // 저장이 잠깐 안 되면 다음 접속·맵 이동 때 다시 (letterDay를 적지 않음)
+    console.error('[residents] 주민 편지 실패', err);
+  } finally {
+    lettering.delete(sim);
   }
 }

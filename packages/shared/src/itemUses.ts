@@ -55,6 +55,7 @@ export function itemUses(itemId: string): string[] {
   if (item.gatherTool === 'axe') out.push('도끼: 나무·큰 나무를 쳐서 나무를 얻어요');
   if (item.gatherTool === 'pickaxe') out.push('곡괭이: 바위·광맥을 깨서 돌·광석을 얻어요');
   if (item.rod) out.push('낚싯대: 물가를 바라보고 던져 물고기를 낚아요');
+  if (item.brush) out.push('칠 붓: 내 집 가구를 바라보고 쓰면 색이 바뀌어요');
   if (item.area && item.area > 1) out.push(`한 번에 ${item.area}칸`);
   if (item.capacity) out.push(`물 ${item.capacity}번 담음`);
   if (item.id === 'snowball')

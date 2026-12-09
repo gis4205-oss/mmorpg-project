@@ -9,6 +9,20 @@ import {
   isPushDir,
   pushedDecor,
   canTurn,
+  PHOTO_FRAME,
+  isPhoto,
+  type PhotoFrameMessage,
+  isFlowerBed,
+  emptyCollection,
+  nextFlower,
+  FLOWER_COLORS,
+  FLOWER_WATER_MAX,
+  crossesAround,
+  rollBloom,
+  recordBloom,
+  canPaint,
+  nextPaint,
+  FURNITURE_PAINTS,
   nextRot,
   CHEST_SIZE,
   DECOR_BLOCKS,
@@ -74,7 +88,7 @@ import {
 import type { Player } from '../schema.ts';
 import { Decor } from '../schema.ts';
 import { type Sim } from '../roomTypes.ts';
-import { queueEconomySave } from './collection.ts';
+import { queueEconomySave, sendCollection } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { sendUpdate } from './safety.ts';
 import type { RoomCore } from '../MapRoom.ts';
@@ -92,6 +106,7 @@ export function syncDecor(room: RoomCore) {
       if (cur.rot !== (d.rot ?? 0)) cur.rot = d.rot ?? 0;
       if (cur.label !== (d.label ?? '')) cur.label = d.label ?? '';
       if (cur.planted !== (d.planted ?? -1)) cur.planted = d.planted ?? -1;
+      if (cur.paint !== (d.paint ?? 0)) cur.paint = d.paint ?? 0;
       continue;
     }
     const v = new Decor();
@@ -101,6 +116,7 @@ export function syncDecor(room: RoomCore) {
     v.rot = d.rot ?? 0;
     v.label = d.label ?? '';
     v.planted = d.planted ?? -1;
+    v.paint = d.paint ?? 0;
     v.shaken = -1;
     room.state.decor.set(key, v);
   }
@@ -297,6 +313,112 @@ export function putFishInTank(
   notice(room, client, `${tank}에 ${name}${josa(name, '을')} 넣었어요${freed}`, 'info');
 }
 
+/**
+ * 물뿌리개로 꽃 화단에 물 주기 (shared flowerBreed.ts): 화단마다 하루 한 번, 섬 하루 FLOWER_WATER_MAX번.
+ * 바로 옆 화단과 색 짝이 맞으면 가끔 새 색이 피어 이 화단이 그 색으로 바뀜 (처음 피운 색은 도감)
+ */
+export function waterFlowerBed(
+  room: RoomCore,
+  client: Client,
+  sim: Sim,
+  d: DecorRecord,
+  guest: boolean,
+) {
+  if (guest) return notice(room, client, '섬 주인만 화단을 돌볼 수 있어요.', 'error');
+  const today = room.state.day;
+  const key = `bloom:${d.x},${d.y}`;
+  if ((sim.eco.gathered[key] ?? -1) >= today)
+    return notice(room, client, '오늘은 이 화단에 물을 줬어요. 내일 또 주세요.', 'info');
+  // 섬 하루 횟수: bloom#1..N 칸에 날짜를 적음 (gathered 값은 날짜로만 다뤄짐 — 채집 정리가 지난 날 값을 지움)
+  let count = 0;
+  while (count < FLOWER_WATER_MAX && sim.eco.gathered[`bloom#${count + 1}`] === today) count++;
+  if (count >= FLOWER_WATER_MAX)
+    return notice(room, client, '오늘은 화단에 물을 충분히 줬어요. 내일 또 주세요.', 'info');
+  const neighbors: number[] = [];
+  for (const [dx, dy] of [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ] as const) {
+    const n = objectAt(room, d.x + dx, d.y + dy);
+    if (n && isFlowerBed(n.kind)) neighbors.push(n.paint ?? 0);
+  }
+  const crosses = crossesAround(d.paint ?? 0, neighbors);
+  const child = rollBloom(crosses, room.ctx.rand);
+  sim.eco.gathered = {
+    ...sim.eco.gathered,
+    [key]: today,
+    [`bloom#${count + 1}`]: today,
+  };
+  if (child === null) {
+    void queueEconomySave(room, sim, []);
+    return notice(
+      room,
+      client,
+      crosses.length
+        ? '꽃 화단에 물을 줬어요. 옆 화단과 어울려 새 색이 필지도 몰라요.'
+        : '꽃 화단에 물을 줬어요. 색이 다른 화단을 바로 옆에 두면 새 색이 필 수도 있어요.',
+      'info',
+    );
+  }
+  d.paint = child;
+  const first = recordBloom((sim.eco.collection ??= emptyCollection()), child, Date.now());
+  decorChanged(room, sim);
+  if (first) sendCollection(room, sim);
+  const name = FLOWER_COLORS[child]!.name;
+  notice(
+    room,
+    client,
+    `꽃 화단에 ${name}${josa(name, '이')} 피었어요!${first ? ' 처음 피운 색이에요 (도감).' : ''}`,
+    'info',
+  );
+}
+
+/** 내 집 사진 액자에 사진 걸기 (shared photoFrame.ts): 주인만, 2칸 안, 같은 사진도 다시 걸 수 있음 */
+export function handlePhotoFrame(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  const player = room.state.players.get(client.sessionId);
+  if (!sim || !player) return;
+  const m = msg as Partial<PhotoFrameMessage> | null;
+  if (!Number.isInteger(m?.x) || !Number.isInteger(m?.y)) return;
+  if (room.mapId !== 'house' || !room.owner || sim.accountId !== room.owner)
+    return notice(room, client, '사진은 내 집 액자에만 걸 수 있어요.', 'error');
+  if (!isPhoto(m!.photo)) return notice(room, client, '사진을 읽지 못했어요.', 'error');
+  const now = Date.now();
+  if (now - sim.lastToolAt < TOOL_COOLDOWN_MS) return;
+  sim.lastToolAt = now;
+  const d = objectAt(room, m!.x!, m!.y!);
+  if (!d || d.kind !== PHOTO_FRAME) return;
+  const px = Math.floor(player.x / TILE_SIZE);
+  const py = Math.floor(player.y / TILE_SIZE);
+  if (decorDistance(px, py, d) > TOOL_RANGE)
+    return notice(room, client, '너무 멀어요. 2칸 안으로 다가가세요.', 'error');
+  d.label = m!.photo!;
+  room.broadcastAct(client, player);
+  decorChanged(room, sim);
+  notice(room, client, '사진 액자에 사진을 걸었어요.', 'info');
+}
+
+/** 칠 붓을 들고 내 집 가구를 바라보고 Space: 다음 색 (shared furniturePaint.ts, 값 없음) */
+export function paintDecor(
+  room: RoomCore,
+  client: Client,
+  sim: Sim,
+  d: DecorRecord,
+  guest: boolean,
+) {
+  if (guest) return notice(room, client, '친구 집 가구는 칠할 수 없어요.', 'error');
+  if (!canPaint(d.kind))
+    return notice(room, client, '칠 붓으로는 집 안 가구만 칠할 수 있어요.', 'error');
+  const paint = nextPaint(d.paint);
+  if (paint) d.paint = paint;
+  else delete d.paint;
+  decorChanged(room, sim);
+  const name = itemById(d.kind)?.name ?? d.kind;
+  notice(room, client, `${name}: ${FURNITURE_PAINTS[paint]}`, 'info');
+}
+
 /** 내 집 가구 돌리기: 앞모습 → 옆으로 → (좌우가 다르면) 반대쪽 옆 → 앞모습 */
 export function handleDecorTurn(room: RoomCore, client: Client, msg: unknown) {
   const sim = room.sims.get(client.sessionId);
@@ -316,6 +438,19 @@ export function handleDecorTurn(room: RoomCore, client: Client, msg: unknown) {
   sim.lastToolAt = now;
   const d = objectAt(room, m!.x!, m!.y!) ?? underAt(room, m!.x!, m!.y!);
   if (!d) return;
+  // 꽃 화단: E로 꽃 색 (섞어 심기 → 빨강·노랑·하양 → 피워 본 색)
+  if (isFlowerBed(d.kind)) {
+    const px = Math.floor(player.x / TILE_SIZE);
+    const py = Math.floor(player.y / TILE_SIZE);
+    if (decorDistance(px, py, d) > TOOL_RANGE)
+      return notice(room, client, '너무 멀어요. 2칸 안으로 다가가세요.', 'error');
+    const next = nextFlower(d.paint ?? 0, sim.eco.collection?.blooms);
+    if (next) d.paint = next;
+    else delete d.paint;
+    room.broadcastAct(client, player);
+    decorChanged(room, sim);
+    return notice(room, client, `꽃 화단: ${FLOWER_COLORS[next]!.name}`, 'info');
+  }
   if (!canTurn(d.kind) && d.kind !== 'fish_print')
     return notice(room, client, '이 가구는 돌릴 수 없어요.', 'error');
   const px = Math.floor(player.x / TILE_SIZE);
@@ -451,9 +586,11 @@ export function handleDecorPush(room: RoomCore, client: Client, msg: unknown) {
   room.decor.delete(decorKey(d));
   room.decor.set(decorKey(next), next);
   // 열매나무: 오늘 흔든 기록도 같이 옮김 (밀어서 같은 날 또 흔들지 못하게)
-  if (isFruitTree(d.kind)) {
-    const { [`tree:${d.x},${d.y}`]: was, ...rest } = sim.eco.gathered;
-    sim.eco.gathered = was === undefined ? rest : { ...rest, [`tree:${next.x},${next.y}`]: was };
+  // 꽃 화단: 오늘 물 준 기록도 같이 옮김 (밀어서 같은 날 또 굴리지 못하게)
+  const mark = isFruitTree(d.kind) ? 'tree' : isFlowerBed(d.kind) ? 'bloom' : null;
+  if (mark) {
+    const { [`${mark}:${d.x},${d.y}`]: was, ...rest } = sim.eco.gathered;
+    sim.eco.gathered = was === undefined ? rest : { ...rest, [`${mark}:${next.x},${next.y}`]: was };
   }
   room.broadcastAct(client, player);
   decorChanged(room, sim);

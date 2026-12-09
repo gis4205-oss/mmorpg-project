@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "FarmDecor" ADD COLUMN     "paint" INTEGER NOT NULL DEFAULT 0;

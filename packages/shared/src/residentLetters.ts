@@ -1,0 +1,157 @@
+// 주민 편지 (docs/GAME_DATA.md 19장): 하트 3 이상인 주민이 사흘에 한 번 우편함으로 짧은 안부 편지를 보냄.
+// 친한 주민이 여럿이면 차례로 돌아가며 (하루 한 통까지). 물건·골드 없음 — 우편함에 남아 다시 읽을 수 있음.
+// 글은 계절·그날 날씨·내 집·물고기 도감으로 고름 (같은 날·같은 상태면 늘 같은 글)
+import type { Season } from './gameClock.ts';
+import { RESIDENTS, residentHearts, type ResidentBonds } from './residents.ts';
+import type { Weather } from './weather.ts';
+
+export const LETTER_HEARTS = 3;
+export const LETTER_EVERY_DAYS = 3;
+/** 우편함에 이만큼 자리가 남지 않으면 안부 편지는 쉼 (방문 기념품·사람 편지 자리) */
+export const LETTER_ROOM = 5;
+
+export type LetterTopic = 'season' | 'weather' | 'house' | 'fish';
+
+export interface LetterContext {
+  season: Season;
+  weather: Weather;
+  /** 집 단계 (houseLevel.ts, 0 = 텐트) */
+  houseLevel: number;
+  /** 도감에 적은 물고기 종류 수 */
+  fishKinds: number;
+}
+
+interface LetterLines {
+  open: string;
+  season: Record<Season, string>;
+  /** 맑은 날은 계절 이야기 */
+  weather: Record<Exclude<Weather, 'sunny'>, string>;
+  house: string;
+  fish: string;
+  close: string;
+}
+
+/** 주민마다 편지 글 (말투는 그 주민의 대화와 같게) */
+export const RESIDENT_LETTERS: Record<string, LetterLines> = {
+  solip: {
+    open: '숲길에서 안부 전해요.',
+    season: {
+      spring: '양지바른 비탈에 쑥이 올라왔어요. 어린 잎이 제일 향긋하답니다.',
+      summer: '그늘진 계곡에 이끼가 폭신하게 깔렸어요. 더운 날엔 거기서 쉬어 가요.',
+      autumn: '도토리가 톡톡 떨어지는 소리에 아침마다 잠이 깨요. 다람쥐랑 나눠 줍는 중이에요.',
+      winter: '눈 밑에서도 겨우살이는 푸르러요. 숲은 자는 척만 하는 거예요.',
+    },
+    weather: {
+      rain: '비 오는 날 숲 냄새를 좋아해요. 흙이 숨 쉬는 냄새거든요.',
+      wind: '바람이 나뭇잎을 다 뒤집어 놨어요. 잎 뒷면이 이렇게 하얀 줄 몰랐죠?',
+      snow: '눈 위에 토끼 발자국이 길게 이어져 있었어요. 따라가 보니 덤불 속 굴이 있더라고요.',
+    },
+    house: '집이 점점 아늑해지는 것 같아요. 창가에 말린 꽃 한 다발 걸어 두면 잘 어울릴 거예요.',
+    fish: '물결 씨가 당신 이야기를 하더라고요. 물고기를 그렇게 많이 안다니, 숲에도 놀러 와요.',
+    close: '감기 조심하고요. — 솔잎',
+  },
+  mulgyeol: {
+    open: '바다에서 한 줄 적어요!',
+    season: {
+      spring: '봄 물때는 물이 맑아서 바닥까지 다 보여요. 고기 떼가 반짝반짝해요.',
+      summer: '여름 바다는 해가 길어서 좋아요. 해 질 녘에 같이 낚싯대 드리워요.',
+      autumn: '가을엔 고기들이 살이 올라요. 입질이 묵직하면 큰 녀석이에요!',
+      winter: '겨울 바다는 차갑지만 그만큼 귀한 녀석이 나와요. 장갑 꼭 끼고 와요.',
+    },
+    weather: {
+      rain: '비 오는 날은 고기들이 물 위로 올라와요. 우산 쓰고 낚시하는 맛이 있죠.',
+      wind: '바람이 세서 오늘은 배를 묶어 뒀어요. 대신 그물을 손질했어요.',
+      snow: '눈이 바다에 닿자마자 사라지는 걸 한참 봤어요. 조용해서 좋더라고요.',
+    },
+    house: '집 넓혔다면서요? 나중에 어항 하나 들여놔요. 제가 고르는 거 도와줄게요.',
+    fish: '도감에 물고기가 꽤 쌓였다면서요! 다음엔 누가 더 큰 걸 낚나 내기해요.',
+    close: '바다에서 봐요! — 물결',
+  },
+  bori: {
+    open: '빵 굽는 틈에 편지 써요.',
+    season: {
+      spring: '딸기잼을 새로 졸였어요. 봄빵에 듬뿍 발라 먹으면 얼마나 맛있게요.',
+      summer: '더워서 반죽이 금방 부풀어요. 요즘은 새벽에 일찍 구워 둬요.',
+      autumn: '햇밀이 들어왔어요! 고소한 냄새가 골목 끝까지 퍼져요.',
+      winter: '오븐 앞이 마을에서 제일 따뜻한 자리예요. 언 손 녹이러 들러요.',
+    },
+    weather: {
+      rain: '비가 오면 손님이 적어서 새 빵을 연습해요. 이번엔 쑥 넣은 빵이에요.',
+      wind: '바람에 간판이 덜컹거려서 끈으로 꽁꽁 묶었어요. 빵 냄새는 바람 타고 멀리 가겠죠?',
+      snow: '눈 오는 날엔 단팥빵이 제일 잘 팔려요. 따끈할 때 먹어야 해요.',
+    },
+    house: '집들이는 언제 해요? 저는 식빵 한 줄 들고 갈게요.',
+    fish: '물고기를 그렇게 많이 낚았으면 생선빵도 만들어 볼까 봐요. 농담이에요!',
+    close: '빵집에서 기다릴게요. — 보리',
+  },
+  morak: {
+    open: '식당 문 닫고 몇 자 적어요.',
+    season: {
+      spring: '봄나물 무침을 새로 올렸어요. 입맛 없을 때 딱이에요.',
+      summer: '여름엔 시원한 국수가 제일이죠. 육수는 밤새 식혀 둬요.',
+      autumn: '가을 무가 달아요. 국에 넣으면 그 맛이 그대로 우러나요.',
+      winter: '뜨끈한 국물이 생각나는 계절이에요. 추우면 언제든 들러요.',
+    },
+    weather: {
+      rain: '비 오는 날엔 다들 전이 생각나나 봐요. 오늘 기름 냄새가 끊이질 않았어요.',
+      wind: '바람 부는 날은 국물이 더 맛있게 느껴져요. 이상하죠?',
+      snow: '눈 오면 손님들이 오래 앉아 있다 가요. 창밖 보느라고요.',
+    },
+    house: '집 손봤다는 소식 들었어요. 부엌 자리는 넉넉하게 남겨 둬요. 요리는 거기서 시작이니까.',
+    fish: '잡은 물고기 중에 맛 좋은 게 있으면 가져와요. 제대로 손질해 줄게요.',
+    close: '밥 거르지 말고요. — 모락',
+  },
+  neoul: {
+    open: '등대 꼭대기에서 적어요.',
+    season: {
+      spring: '봄밤엔 바다 안개가 자주 껴요. 그럴수록 불을 더 오래 켜 둬요.',
+      summer: '여름밤 별이 바다에 비쳐서 하늘이 두 개 같아요.',
+      autumn: '가을엔 철새들이 등대를 지나가요. 밤마다 날개 소리가 들려요.',
+      winter: '겨울 밤은 길어서 등불 기름이 금방 줄어요. 그래도 이 일이 좋아요.',
+    },
+    weather: {
+      rain: '빗방울이 등대 유리에 부딪히는 소리가 꼭 노래 같아요.',
+      wind: '바람이 세면 등대가 낮게 울어요. 오래된 건물도 말을 하나 봐요.',
+      snow: '눈 내리는 바다를 비추면 빛줄기 안에서 눈송이가 반짝여요.',
+    },
+    house: '집 짓는 망치 소리가 여기까지 들리는 것 같았어요. 튼튼하게 지어졌을 거예요.',
+    fish: '밤바다에 물고기 떼가 지나가는 걸 자주 봐요. 다음엔 어디로 가는지 알려 줄게요.',
+    close: '밤길 조심해요. — 너울',
+  },
+};
+
+/** 이날 편지를 보낼 주민 (사흘에 한 번, 하트 3 이상 주민이 차례로). 없으면 null */
+export function letterDue(bonds: ResidentBonds | undefined, day: number): string | null {
+  if (!bonds || day < 0 || day % LETTER_EVERY_DAYS !== 0) return null;
+  const close = RESIDENTS.filter(
+    (r) => RESIDENT_LETTERS[r.id] && residentHearts(bonds[r.id]?.points ?? 0) >= LETTER_HEARTS,
+  );
+  if (!close.length) return null;
+  return close[Math.floor(day / LETTER_EVERY_DAYS) % close.length]!.id;
+}
+
+/** 이 편지에 쓸 수 있는 이야기 (계절은 늘) */
+export function letterTopics(ctx: LetterContext): LetterTopic[] {
+  const out: LetterTopic[] = ['season'];
+  if (ctx.weather !== 'sunny') out.push('weather');
+  if (ctx.houseLevel >= 1) out.push('house');
+  if (ctx.fishKinds >= 5) out.push('fish');
+  return out;
+}
+
+/** 편지 글 (날짜로 이야기를 고름 — 같은 날·같은 상태면 늘 같음). 모르는 주민은 null */
+export function letterText(residentId: string, day: number, ctx: LetterContext): string | null {
+  const l = RESIDENT_LETTERS[residentId];
+  if (!l) return null;
+  const topics = letterTopics(ctx);
+  const topic = topics[(Math.imul(day + 1, 2654435761) >>> 0) % topics.length]!;
+  const body =
+    topic === 'weather' && ctx.weather !== 'sunny'
+      ? l.weather[ctx.weather]
+      : topic === 'house'
+        ? l.house
+        : topic === 'fish'
+          ? l.fish
+          : l.season[ctx.season];
+  return `${l.open} ${body} ${l.close}`;
+}

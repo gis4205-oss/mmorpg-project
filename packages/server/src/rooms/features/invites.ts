@@ -37,6 +37,7 @@ export const LOOK_ONLY_BLOCKED: ReadonlySet<string> = new Set([
   MESSAGE.chestMove,
   MESSAGE.chestLabel,
   MESSAGE.decorTurn,
+  MESSAGE.photoFrame,
   MESSAGE.decorPush,
   MESSAGE.ship,
   MESSAGE.unship,

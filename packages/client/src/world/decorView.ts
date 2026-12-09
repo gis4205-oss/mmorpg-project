@@ -35,7 +35,12 @@ import {
   isTank,
   tankFishes,
   tankFishScale,
+  cleanPaint,
+  isFlowerBed,
+  PHOTO_FRAME,
 } from '@mmo/shared';
+import { PHOTO_AT, PHOTO_FRAME_ART, photoTexture, releasePhoto } from './photoFrameView.ts';
+import { paintedFurniture } from '../art/paintSheet.ts';
 import { WORLD_FONT, WORLD_STROKE, worldTextSize, textResolution } from './worldText.ts';
 
 /** 어항 속 물고기 하나 */
@@ -58,7 +63,12 @@ export interface DecorState {
   planted?: number;
   /** 열매나무를 마지막으로 흔든 게임 날짜 (-1 = 없음) */
   shaken?: number;
+  /** 가구 칠 (shared furniturePaint.ts, 0 = 본래 색) */
+  paint?: number;
 }
+
+/** 꽃 화단 그림: 0 섞어 심기는 22, 색 1~7은 decor.png 44~50 (gen-art.mjs flowerBedColorArt) */
+export const flowerBedFrame = (paint = 0) => (paint > 0 ? 43 + paint : 22);
 
 /** furniture.png: 앞모습 FURNITURE 순서, 그 뒤에 옆모습 TURN_FRAMES 순서 (gen-art.mjs와 같음) */
 const TURN_FRAMES = FURNITURE.filter(canTurn);
@@ -69,7 +79,7 @@ export function furnitureFrame(kind: DecorKind, rot = 0): { frame: number; flip:
 }
 
 // decor.png 프레임: 0~15 울타리(이어진 방향), 16 돌길, 17 화분, 18 상자, 19~21 상인 꾸미기, 22~26 섬 꾸미기,
-// 27~29 열매나무 묘목, 30~33 눈사람 (shared snowmanFrame — 계절·꾸밈마다, FRAME에는 겨울 모자 그림), 34 호박 허수아비, 35 작은 별빛 트리, 36 작은 꽃 아치, 37 조개 풍경, 38~41 이번 주 꾸미기, 42 작은 망원경
+// 27~29 열매나무 묘목, 30~33 눈사람 (shared snowmanFrame — 계절·꾸밈마다, FRAME에는 겨울 모자 그림), 34 호박 허수아비, 35 작은 별빛 트리, 36 작은 꽃 아치, 37 조개 풍경, 38~41 이번 주 꾸미기, 42 작은 망원경, 43 작은 찻상, 44~50 한 색 꽃 화단(flowerBedFrame)
 const FRAME: Partial<Record<DecorKind, number>> = {
   stone_path: 16,
   flower_pot: 17,
@@ -105,6 +115,8 @@ export class DecorView {
       rec: DecorRecord;
       img: Phaser.GameObjects.Image;
       tag?: Phaser.GameObjects.Text;
+      /** 사진 액자에 건 사진 (photoFrameView.ts) */
+      pic?: Phaser.GameObjects.Image;
       grown?: boolean;
       /** 마지막으로 흔든 날 (열매나무) */
       shaken?: number;
@@ -282,6 +294,7 @@ export class DecorView {
       ...(rot ? { rot } : {}),
       ...(label ? { label } : {}),
       ...(isFruitTree(d.kind) && (d.planted ?? -1) >= 0 ? { planted: d.planted } : {}),
+      ...(cleanPaint(d.kind, d.paint) ? { paint: cleanPaint(d.kind, d.paint) } : {}),
     };
     const key = decorKey(rec);
     // 다 자란 나무 = 열매나무 (nodes.png FRUIT_TREES.grownFrame, 두 칸 높이)
@@ -289,6 +302,7 @@ export class DecorView {
     const old = this.items.get(key);
     old?.img.destroy();
     old?.tag?.destroy();
+    this.dropPic(old?.pic);
     this.dropFish(old?.fish);
     const [fw, fh] = decorFoot(d.kind, rot);
     const bottom = (d.y + fh) * TILE_SIZE;
@@ -304,7 +318,12 @@ export class DecorView {
           .setOrigin(0.5, 1)
       : furniture
         ? this.scene.add
-            .image((d.x + fw / 2) * TILE_SIZE, bottom, 'furniture', furniture.frame)
+            .image(
+              (d.x + fw / 2) * TILE_SIZE,
+              bottom,
+              paintedFurniture(this.scene, rec.paint ?? 0),
+              furniture.frame,
+            )
             .setOrigin(0.5, 1)
             .setFlipX(furniture.flip)
         : this.scene.add.image(
@@ -329,11 +348,24 @@ export class DecorView {
           return f ? [f] : [];
         })
       : [];
+    // 사진 액자: 틀(32×24, 원점 아래 가운데) 안 PHOTO_AT에 사진
+    const photo = d.kind === PHOTO_FRAME ? photoTexture(this.scene, label) : null;
+    const pic = photo
+      ? this.scene.add
+          .image(
+            img.x - PHOTO_FRAME_ART.w / 2 + PHOTO_AT.x,
+            img.y - PHOTO_FRAME_ART.h + PHOTO_AT.y,
+            photo,
+          )
+          .setOrigin(0, 0)
+          .setDepth(img.depth + 0.01)
+      : undefined;
     old?.fallen?.forEach((f) => f.destroy());
     this.items.set(key, {
       rec,
       img,
       tag,
+      ...(pic ? { pic } : {}),
       grown,
       shaken: d.shaken ?? old?.shaken ?? -1,
       ...(swimmers.length ? { fish: swimmers } : {}),
@@ -354,6 +386,7 @@ export class DecorView {
     const turned = (prev?.rot ?? 0) !== cleanRot(d.kind, d.rot);
     const relabeled = (prev?.label ?? '') !== cleanDecorLabel(d.kind, d.label ?? '');
     const replanted = isFruitTree(d.kind) && (prev?.planted ?? -1) !== (d.planted ?? -1);
+    const repainted = (prev?.paint ?? 0) !== cleanPaint(d.kind, d.paint);
     // 흔든 날만 바뀜: 그림은 그대로, 떨어진 열매만 다시
     const key = decorKey({ x: d.x, y: d.y, kind: d.kind });
     const cur = this.items.get(key);
@@ -361,10 +394,10 @@ export class DecorView {
       cur.shaken = d.shaken ?? -1;
       this.refreshFallen(key);
     }
-    if (!turned && !relabeled && !replanted) return;
+    if (!turned && !relabeled && !replanted && !repainted) return;
     this.set(d, false);
     const it = this.items.get(decorKey({ x: d.x, y: d.y, kind: d.kind }));
-    if (it && this.live && turned) {
+    if (it && this.live && (turned || repainted)) {
       pop(this.scene, it.img);
       audio.play('pop');
     }
@@ -503,11 +536,19 @@ export class DecorView {
     if (!it) return;
     it.img.destroy();
     it.tag?.destroy();
+    this.dropPic(it.pic);
     this.dropFish(it.fish);
     it.fallen?.forEach((f) => f.destroy());
     this.items.delete(key);
     this.redraw(d.x, d.y);
     this.onChange();
+  }
+
+  private dropPic(pic: Phaser.GameObjects.Image | undefined) {
+    if (!pic) return;
+    const key = pic.texture.key;
+    pic.destroy();
+    releasePhoto(this.scene, key);
   }
 
   /** 이 종류의 꾸미기가 놓인 곳들 */
@@ -568,6 +609,7 @@ export class DecorView {
       // 눈사람: 겨울엔 꾸밈(rot)대로, 겨울이 지나면 녹은 모습
       else if (rec.kind === 'snowman')
         it.img.setFrame(snowmanFrame(rec.rot, seasonOfDay(this.day)));
+      else if (isFlowerBed(rec.kind)) it.img.setFrame(flowerBedFrame(rec.paint));
       else if (FRAME[rec.kind] !== undefined) it.img.setFrame(FRAME[rec.kind]!);
     }
   }

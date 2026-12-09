@@ -176,7 +176,7 @@ export function houseAction(scene: WorldScene): boolean {
   const front = scene.facingTile();
   return (
     held?.kind === 'decor' ||
-    (held?.tool === 'sickle' && !!scene.decorView.at(front.x, front.y)) ||
+    ((held?.tool === 'sickle' || !!held?.brush) && !!scene.decorView.at(front.x, front.y)) ||
     // 물고기를 들고 내 어항 앞: 넣기
     !!tankTarget(scene)
   );

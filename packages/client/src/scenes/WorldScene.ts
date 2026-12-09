@@ -8,6 +8,7 @@ import {
   type Weather,
   isDecorKind,
   isFruitTree,
+  isFlowerBed,
   isUnderlay,
   isWallDecor,
   decorOf,
@@ -1331,10 +1332,14 @@ export class WorldScene extends Phaser.Scene {
     if (isOwnedMap(this.mapId)) {
       if (held?.kind === 'decor' && isDecorKind(held.id))
         return placeAnchor(held.id, front, this.facing);
-      if (held?.tool === 'sickle' && this.decorView.at(front.x, front.y)) return front;
+      // 낫(거두기)·칠 붓(칠하기)을 들고 꾸미기를 바라보면 그 꾸미기
+      if ((held?.tool === 'sickle' || held?.brush) && this.decorView.at(front.x, front.y))
+        return front;
       // 열매나무는 지나갈 수 없는 칸이라 그 위에 설 수 없음 → 바라보는 나무를 흔듦 (낫·꾸미기가 아니면)
       const tree = this.decorView.at(front.x, front.y);
       if (tree && isFruitTree(tree) && held?.kind !== 'decor') return front;
+      // 물뿌리개로 꽃 화단: 그 화단에 물 주기 (꽃 교배)
+      if (tree && isFlowerBed(tree) && held?.tool === 'water') return front;
       // 물고기를 들고 바라보는 어항: 어항 칸으로 (지나갈 수 없어 앞 칸에 있음)
       if (this.tankTarget()) return front;
     }

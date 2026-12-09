@@ -112,6 +112,8 @@ export const MESSAGE = {
   guestVisits: 'guestVisits',
   /** C→S: 내 집 가구 돌리기 (DecorTurnMessage, (x, y) = 가구가 차지한 칸 하나) */
   decorTurn: 'decorTurn',
+  /** C→S: 내 집 사진 액자에 사진 걸기 (PhotoFrameMessage) */
+  photoFrame: 'photoFrame',
   /** C→S: 내 집 가구를 바라보는 쪽으로 한 칸 밀기 (DecorPushMessage) */
   decorPush: 'decorPush',
 
@@ -555,6 +557,13 @@ export interface GuestReplyMessage {
   text: string;
 }
 
+/** 사진 액자에 거는 작은 사진 (photoFrame.ts encodePhoto). (x, y) = 액자가 차지한 칸 하나 */
+export interface PhotoFrameMessage {
+  x: number;
+  y: number;
+  photo: string;
+}
+
 export interface DecorTurnMessage {
   x: number;
   y: number;
@@ -679,6 +688,8 @@ export interface CollectionMessage {
   teas?: Season[];
   /** 네 도장으로 작은 찻상을 받았는지 */
   teaRewarded?: boolean;
+  /** 꽃 교배로 처음 피운 색 번호 → 시각 (flowerBreed.ts) */
+  blooms?: Record<string, number>;
 }
 
 /** 별 보기 결과 (S→C, MESSAGE.stargaze — C→S는 내용 없음): 오늘 밤의 별자리, 처음 봤는지 */

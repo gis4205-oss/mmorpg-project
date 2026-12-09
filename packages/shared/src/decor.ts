@@ -1,5 +1,6 @@
 // 꾸미기(울타리·돌길·화분)와 보관 상자 (docs/GAME_DATA.md 9장), 집 안 가구 (21장).
 // 주인만 내 농장·내 집에 놓고 거둠. 서버가 판정하고 클라이언트는 그림·충돌 예측에 같은 함수를 씀
+import { PHOTO_FRAME, isPhoto } from './photoFrame.ts';
 import { renameItemId } from './saveData.ts';
 import type { Weather } from './weather.ts';
 import { MAP_IDS, TILE_SIZE } from './constants.ts';
@@ -95,6 +96,7 @@ export const DECOR_KINDS = [
   'rocking_horse',
   'toy_chest',
   'star_mobile',
+  'photo_frame',
 ] as const;
 export type DecorKind = (typeof DECOR_KINDS)[number];
 export const isDecorKind = (v: unknown): v is DecorKind => DECOR_KINDS.includes(v as DecorKind);
@@ -169,6 +171,7 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   rocking_horse: true,
   toy_chest: true,
   star_mobile: false,
+  photo_frame: false,
 };
 
 /** 꾸미기를 놓는 맵 */
@@ -219,6 +222,7 @@ export const FURNITURE: readonly DecorKind[] = [
   'rocking_horse',
   'toy_chest',
   'star_mobile',
+  'photo_frame',
 ];
 /** 벽에 거는 것: 집 안 벽(벽지 칸)에만, 벽을 바라보고 걸음 */
 export const WALL_DECOR: readonly DecorKind[] = [
@@ -230,6 +234,7 @@ export const WALL_DECOR: readonly DecorKind[] = [
   'star_chart',
   'ink_scroll',
   'star_mobile',
+  'photo_frame',
 ];
 export const isWallDecor = (kind: DecorKind) => WALL_DECOR.includes(kind);
 /** 밖에만 놓는 꾸미기 (나머지 화분·상자·등불·벤치는 어디든) */
@@ -283,6 +288,7 @@ export const DECOR_FOOT: Partial<Record<DecorKind, readonly [number, number]>> =
   cupboard: [2, 1],
   study_desk: [2, 1],
   piano: [2, 1],
+  photo_frame: [2, 1],
 };
 export const decorFoot = (kind: DecorKind, rot = 0): readonly [number, number] => {
   const [w, h] = DECOR_FOOT[kind] ?? [1, 1];
@@ -419,6 +425,8 @@ export const encodeDecorFish = (f: DecorFish) => (f.cm ? `${f.id}:${f.cm}` : f.i
 /** DB에서 읽은 label 정리 (상자는 이름표, 탁본·어항은 물고기, 나머지는 없음) */
 export function cleanDecorLabel(kind: string, label: unknown): string {
   if (kind === 'chest') return cleanChestLabel(label);
+  // 사진 액자: 작은 사진 글 (photoFrame.ts)
+  if (kind === PHOTO_FRAME) return isPhoto(label) ? label : '';
   if (typeof label !== 'string') return '';
   if (kind === 'big_tank') return tankFishes(kind, label).join(',');
   const f = decorFish(kind, label);
@@ -505,6 +513,8 @@ export interface DecorRecord {
   label?: string;
   /** 어린 나무를 심은 게임 날짜 (자라는 나무, TREE_GROW_DAYS) */
   planted?: number;
+  /** 가구 칠 (furniturePaint.ts FURNITURE_PAINTS, 없으면 본래 색) */
+  paint?: number;
 }
 
 // ── 자라는 나무 (GAME_DATA.md 10장): 어린 나무·열매나무 묘목을 놓고 TREE_GROW_DAYS일이 지나면 다 자람,

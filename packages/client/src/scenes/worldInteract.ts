@@ -7,6 +7,8 @@ import {
   type DecorTurnMessage,
   type DecorPushMessage,
   canTurn,
+  decorTiles,
+  isFlowerBed,
   decorDistance,
   decorFoot,
   INTERACT_RANGE,
@@ -22,7 +24,10 @@ import {
   fishById,
   isTank,
   type Weather,
+  PHOTO_FRAME,
+  type PhotoFrameMessage,
 } from '@mmo/shared';
+import { framePhoto } from '../ui/photoText.ts';
 import { flyPlane } from '../ui/plane.ts';
 import { audio } from '../audio/engine.ts';
 import { campfireLit } from '../world/campfire.ts';
@@ -71,7 +76,7 @@ export function furnitureTarget(scene: WorldScene) {
 /** 바로 앞의 돌릴 수 있는 가구 */
 export function turnTarget(scene: WorldScene) {
   const d = scene.furnitureTarget();
-  return d && canTurn(d.kind) ? d : undefined;
+  return d && (canTurn(d.kind) || isFlowerBed(d.kind)) ? d : undefined;
 }
 
 /** 바라보는 가구를 그쪽으로 한 칸 밀기 (서버가 자리를 보고 옮겨 줌) */
@@ -101,10 +106,36 @@ export function tankTarget(scene: WorldScene) {
   return d && isTank(d.kind) ? d : undefined;
 }
 
-/** 바라보는 가구 돌리기·탁본 물고기 바꾸기 (서버가 판정). 할 것이 없으면 false */
+/** 내 집에서 바라보는 벽의 사진 액자 (E로 마지막에 찍은 사진 걸기) */
+export function photoFrameTarget(scene: WorldScene) {
+  if (scene.mapId !== 'house' || scene.owner) return undefined;
+  const front = scene.facingTile();
+  const d = scene.decorView
+    .ofKind(PHOTO_FRAME)
+    .find((f) => decorTiles(f).some(([x, y]) => x === front.x && y === front.y));
+  return d ? { ...d, front } : undefined;
+}
+
+/** 바라보는 가구 돌리기·탁본 물고기 바꾸기·액자에 사진 걸기 (서버가 판정). 할 것이 없으면 false */
 export function turnFurniture(scene: WorldScene): boolean {
   if (!scene.room) return false;
   const t = scene.turnTarget();
+  const frame = t ? undefined : photoFrameTarget(scene);
+  if (frame) {
+    const photo = framePhoto();
+    if (!photo)
+      scene.game.events.emit('notice', {
+        text: '먼저 P로 사진을 찍어 주세요. 마지막에 찍은 사진이 액자에 걸려요.',
+        kind: 'info',
+      });
+    else
+      scene.room.send(MESSAGE.photoFrame, {
+        x: frame.front.x,
+        y: frame.front.y,
+        photo,
+      } satisfies PhotoFrameMessage);
+    return true;
+  }
   const print = t ? undefined : printTarget(scene);
   const at = t ? t.front : print;
   if (!at) return false;
@@ -263,9 +294,10 @@ export function updateSpots(scene: WorldScene) {
     !!scene.guestbook?.open;
   // 바라보는 내 가구·꾸미기: "E 돌리기 · Q 밀기" (침대 "E 자기", 상자 "E 열기", 휴대폰은 밀기 버튼)
   const furn = scene.ready && !busy ? scene.furnitureTarget() : undefined;
-  const turn = furn && canTurn(furn.kind) ? furn : undefined;
+  const turn = furn && (canTurn(furn.kind) || isFlowerBed(furn.kind)) ? furn : undefined;
   // 벽의 물고기 탁본 "E 물고기 바꾸기" (E가 탁본에 먼저 감 → 상자·침대 안내는 숨김), 물고기를 들고 어항 "Space 넣기"
   const print = scene.ready && !busy && !furn ? printTarget(scene) : undefined;
+  const frame = scene.ready && !busy && !furn && !print ? photoFrameTarget(scene) : undefined;
   const tank = furn && tankTarget(scene) ? furn : undefined;
   const chest = scene.ready && !turn && !print ? scene.nearChest() : undefined;
   const bed = scene.ready && !chest && !turn && !print ? scene.nearBed() : undefined;
@@ -281,20 +313,22 @@ export function updateSpots(scene: WorldScene) {
   scene.bedHint.setVisible(!!bed && !busy && !bedInFront);
   const label = print
     ? `${talk} 물고기 바꾸기`
-    : [
-        tank ? `${scene.touch ? '사용' : promptLabel('use')} 넣기` : '',
-        turn
-          ? `${talk} ${turn.kind === 'snowman' ? '꾸미기' : '돌리기'}`
-          : bedInFront
-            ? `${talk} 자기`
-            : chestInFront
-              ? `${talk} 열기`
-              : '',
-        scene.touch ? '' : `${promptLabel('push')} 밀기`,
-      ]
-        .filter(Boolean)
-        .join(' · ');
-  const hintAt = furn ?? print;
+    : frame
+      ? `${talk} 사진 걸기`
+      : [
+          tank ? `${scene.touch ? '사용' : promptLabel('use')} 넣기` : '',
+          turn
+            ? `${talk} ${turn.kind === 'snowman' ? '꾸미기' : isFlowerBed(turn.kind) ? '꽃 색' : '돌리기'}`
+            : bedInFront
+              ? `${talk} 자기`
+              : chestInFront
+                ? `${talk} 열기`
+                : '',
+          scene.touch ? '' : `${promptLabel('push')} 밀기`,
+        ]
+          .filter(Boolean)
+          .join(' · ');
+  const hintAt = furn ?? print ?? frame;
   scene.turnHint.setVisible(!!hintAt && label !== '');
   scene.touch?.setPush(!!furn);
   if (hintAt) {
