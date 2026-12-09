@@ -29,6 +29,7 @@ import {
   type HouseStyleBuyMessage,
   type HouseFundMessage,
   type ErrandMessage,
+  type PlateTextMessage,
   type OutfitWearMessage,
   type FestivalEnterMessage,
   type RequestTurnInMessage,
@@ -129,6 +130,8 @@ export function createUi(scene: WorldScene) {
           op,
           ...(amount !== undefined ? { amount } : {}),
         } satisfies HouseFundMessage),
+      plateText: (text) =>
+        scene.room?.send(MESSAGE.plateText, { req: req(), text } satisfies PlateTextMessage),
       errand: (keeper, op) =>
         scene.room?.send(MESSAGE.errand, { req: req(), keeper, op } satisfies ErrandMessage),
       islandMove: () =>
@@ -150,7 +153,10 @@ export function createUi(scene: WorldScene) {
     scene.room?.send(MESSAGE.outfitWear, { outfit } satisfies OutfitWearMessage),
   );
   // 게임 날짜는 월드 시작부터 센 날(absoluteDay) — 생일·먹이 준 날이 서버와 같은 기준
-  scene.collection = new CollectionPanel(() => scene.gameTime().absoluteDay);
+  scene.collection = new CollectionPanel(
+    () => scene.gameTime().absoluteDay,
+    () => scene.room?.send(MESSAGE.residents),
+  );
   scene.stargazeUi = new StargazeUI();
   scene.fishingUi = new FishingUI();
   scene.fishingFx = new FishingFx(scene);

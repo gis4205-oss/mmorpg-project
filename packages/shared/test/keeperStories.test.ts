@@ -5,6 +5,11 @@ import {
   SHOP_KEEPERS,
   STORY_MIN_HEARTS,
   cleanErrands,
+  allStoriesDone,
+  emptySkills,
+  playerTitle,
+  STORY_TITLE,
+  storyChapters,
   cleanResidentBonds,
   deliveryFor,
   errandState,
@@ -68,6 +73,27 @@ describe('가게 주인 심부름 이야기', () => {
     };
     expect(deliveryFor('neoul', neoul)?.keeper).toBe('tailor');
     expect(deliveryFor('solip', neoul)).toBeUndefined();
+  });
+
+  it('여섯 이야기를 다 마치면 칭호 (숙련도·가구 수집가 칭호가 먼저)', () => {
+    const bonds: ResidentBonds = {};
+    for (const s of KEEPER_STORIES) {
+      const b = (bonds[s.resident] ??= { points: 0, talkDay: -1, gifted: 0 });
+      b.errands = { ...b.errands, [s.keeper]: { ch: 3, day: 1 } };
+    }
+    expect(allStoriesDone(bonds)).toBe(true);
+    expect(playerTitle(emptySkills(), undefined, bonds)).toBe(STORY_TITLE);
+    expect(playerTitle(emptySkills(), undefined, undefined)).toBe('');
+    // 하나라도 덜 마쳤으면 없음 (너울은 대장간·옷가게 둘)
+    bonds.neoul!.errands!.tailor = { ch: 2, day: 1 };
+    expect(
+      storyChapters(
+        KEEPER_STORIES.find((s) => s.keeper === 'tailor')!,
+        bonds,
+      ),
+    ).toBe(2);
+    expect(allStoriesDone(bonds)).toBe(false);
+    expect(playerTitle(emptySkills(), undefined, bonds)).toBe('');
   });
 
   it('저장 정리: 모르는 가게·이상한 값은 버리고, 다 마친 이야기는 맡은 장이 없음', () => {

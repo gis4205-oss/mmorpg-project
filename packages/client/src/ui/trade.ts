@@ -52,6 +52,8 @@ import {
   HOUSE_STYLES,
   EXTERIOR_PARTS,
   styleIn,
+  DEFAULT_EXTERIOR,
+  PLATE_TEXT_MAX,
   ownsStyle,
   type HouseStyleDef,
   type HouseStyleMessage,
@@ -135,6 +137,8 @@ export interface TradeActions {
   islandMove(): void;
   /** 집 저금통: 넣기·꺼내기 (amount G) · 공사 시작 (houseLevel.ts) */
   houseFund(op: 'put' | 'take' | 'build', amount?: number): void;
+  /** 문패에 글 새기기 (빈 글이면 지움) */
+  plateText(text: string): void;
   /** 가게 주인 심부름 맡기·마치기 (keeperStories.ts) */
   errand(keeper: string, op: 'take' | 'finish'): void;
 }
@@ -336,6 +340,9 @@ export class TradePanel {
         el.querySelector('.item-icon')?.replaceWith(exteriorIcon(s));
         r.append(el);
       }
+      // 문패를 달았으면 글 새기기 (가까이 오면 이 글이 이름판에 — 없으면 "○○네 집")
+      if (part === 'nameplate' && styleIn(h, 'nameplate') !== DEFAULT_EXTERIOR.nameplate)
+        r.append(this.plateTextRow(h.plateText ?? ''));
     }
     // 섬 이사: 새 섬 후보 중에서 골라 내 농장 섬을 바꿈 (서버가 골드·농장 비었는지 확인)
     r.append(section('섬 이사 (내 농장 섬을 새 섬으로, 농장을 먼저 비워야 해요)'));
@@ -344,6 +351,30 @@ export class TradePanel {
         button('섬 고르기', () => this.actions.islandMove(), this.inv.gold < ISLAND_MOVE_PRICE),
       ]),
     );
+  }
+
+  /** 문패 글 새기기 한 줄: 입력 칸 + 새기기 (빈 글이면 지우기) */
+  private plateTextRow(current: string): HTMLElement {
+    const box = document.createElement('div');
+    box.className = 'trade-plate';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.maxLength = PLATE_TEXT_MAX;
+    input.value = current;
+    input.placeholder = `문패 글 (${PLATE_TEXT_MAX}자까지)`;
+    // 글을 쓰는 동안 게임 키(이동·E)가 먹지 않게
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      // 한글 조합을 끝내는 Enter는 건너뜀 (덜 쓴 글이 새겨지지 않게 — chat.ts와 같음)
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Enter') this.actions.plateText(input.value);
+    });
+    box.append(
+      Object.assign(document.createElement('span'), { textContent: '문패 글' }),
+      input,
+      button('새기기', () => this.actions.plateText(input.value)),
+    );
+    return box;
   }
 
   /** 집 늘리기: 집 저금통에 모아 다음 단계 공사 (houseLevel.ts, docs/HOUSE_ECONOMY.md 3장) */

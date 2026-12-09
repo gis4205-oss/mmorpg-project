@@ -64,9 +64,9 @@ export function ownedItemIds(room: RoomCore, sim: Sim): string[] {
   return ids;
 }
 
-/** 이름 아래 칭호를 지금 숙련도·가구 도감으로 다시 정함 (바뀌면 알림) */
+/** 이름 아래 칭호를 지금 숙련도·가구 도감·심부름 이야기로 다시 정함 (바뀌면 알림) */
 export function refreshTitle(room: RoomCore, sim: Sim, announce = true) {
-  const title = playerTitle(sim.eco.skills, sim.eco.collection?.furniture);
+  const title = playerTitle(sim.eco.skills, sim.eco.collection?.furniture, sim.eco.residents);
   const p = room.state.players.get(sim.client.sessionId);
   if (!p || p.title === title) return;
   p.title = title;

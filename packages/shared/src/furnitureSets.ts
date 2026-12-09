@@ -4,6 +4,8 @@
 // (한정 벽지·바닥, 칭호 — 부캐로 가구를 넘겨 받아도 팔거나 넘길 수 없는 것)
 import { FURNITURE, type DecorKind } from './decor.ts';
 import { titleOf, type SkillXp } from './skills.ts';
+import { allStoriesDone, STORY_TITLE } from './keeperStories.ts';
+import type { ResidentBonds } from './residents.ts';
 
 export type FurnitureSetId =
   | 'moss_cabin'
@@ -186,5 +188,11 @@ export const allSetsRecorded = (book: Record<string, number> | undefined): boole
   !!book && FURNITURE_SETS.every((s) => setProgress(s, book) === s.pieces.length);
 
 /** 이름 아래 칭호: 숙련도 Lv10 칭호가 먼저, 없으면 가구 수집가 (없으면 빈 글) */
-export const playerTitle = (xp: SkillXp, book: Record<string, number> | undefined): string =>
-  titleOf(xp) || (allSetsRecorded(book) ? FURNITURE_TITLE : '');
+export const playerTitle = (
+  xp: SkillXp,
+  book: Record<string, number> | undefined,
+  bonds?: ResidentBonds,
+): string =>
+  titleOf(xp) ||
+  (allSetsRecorded(book) ? FURNITURE_TITLE : '') ||
+  (allStoriesDone(bonds) ? STORY_TITLE : '');

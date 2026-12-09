@@ -122,6 +122,8 @@ export const MESSAGE = {
   residentTalk: 'residentTalk',
   /** C→S: 고르기 대화에서 대답 고르기 (ResidentChoiceMessage) */
   residentChoice: 'residentChoice',
+  /** C→S: 문패에 글 새기기 (PlateTextMessage, houseStyle.ts — 마을 상점 목공방에서, 빈 글이면 지움) */
+  plateText: 'plateText',
   /** C→S: 가게 주인 심부름 맡기·마치기 (ErrandMessage, keeperStories.ts) — 진행은 residents 메시지의 errands */
   errand: 'errand',
 
@@ -587,6 +589,9 @@ export interface ResidentsMessage {
       talkDay: number;
       gifted: number;
       bday?: number;
+      /** 주민끼리 심부름 맡은 날·전한 날 (residentRelay.ts) */
+      relay?: number;
+      relayDone?: number;
       /** 가게 주인 심부름 진행 (keeperStories.ts) */
       errands?: Partial<Record<string, { ch: number; step?: 'deliver' | 'return'; day: number }>>;
     }
@@ -601,6 +606,12 @@ export interface ResidentTalkMessage {
   text: string;
   /** 하트 1~5 고르기 대화: 질문은 text, 대답 중 하나를 골라 residentChoice로 */
   chat?: { residentId: string; heart: number; options: string[] };
+}
+
+/** 문패 글 (houseStyle.ts cleanPlateText로 정리) */
+export interface PlateTextMessage {
+  req: string;
+  text: string;
 }
 
 /** 가게 주인 심부름: take = 맡기, finish = 주민의 대답을 전하고 마치기 (그 가게 주인 곁에서) */
@@ -700,6 +711,8 @@ export interface HouseStyleMessage {
   siding: string;
   mailbox: string;
   nameplate: string;
+  /** 문패에 새긴 글 (없으면 빈 글) */
+  plateText: string;
 }
 
 /** 집 저금통: put 넣기 · take 꺼내기 (amount G) · build 공사 시작 */
