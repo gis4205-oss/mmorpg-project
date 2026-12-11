@@ -418,6 +418,12 @@ function deliverRelay(room: RoomCore, sim: Sim, residentId: string, day: number)
 
 /** 주민에게 말 걸기: 그날의 말 + 하루 한 번 친밀도, 하트가 올랐으면 선물 */
 export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slot = -1) {
+  talkResidentNow(room, sim, id, spawn, slot);
+  // 가방이 차서 못 받은 이웃별 병은 어느 주민에게 말을 걸든 — 대화(이야기 묘목·선물)가 가방을 쓴 뒤에
+  giveResidentStarReward(room, sim);
+}
+
+function talkResidentNow(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slot: number) {
   const def = residentById(spawn.item);
   if (!def) return;
   const day = requestDay(Date.now());
@@ -425,8 +431,6 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn,
   // 생일: 좋아하는 것을 들고 말을 걸면 생일 선물 (생일마다 한 번, 친밀도 +60)
   // 상태의 날짜는 1초마다 따라가서 06시 직후 잠깐 어제일 수 있음 → 시계로 바로 판정
   const gameDay = room.worldClock.today();
-  // 가방이 차서 못 받은 이웃별 병은 어느 주민에게 말을 걸든 (아래 대사와 상관없이)
-  giveResidentStarReward(room, sim);
   const held = isSlotIndex(slot) ? sim.eco.inventory[slot] : null;
   // 지금 이야기 장에 낼 물건(이끼꽃·꽃다발·부탁 물건)을 들고 왔으면 선물이 아니라 이야기로
   const forStory = !!held && storyWants(room, sim, def.id, held.itemId, day);

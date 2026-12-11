@@ -8,12 +8,15 @@ describe('등불 나무 수', () => {
     let keys = 8;
     let release!: () => void;
     const slow = new Promise<void>((r) => (release = r));
+    let started!: () => void;
+    const reading = new Promise<void>((r) => (started = r));
     let first = true;
     const store = {
       countServerState: async () => {
         if (first) {
           first = false;
           const n = keys;
+          started();
           await slow;
           return n;
         }
@@ -24,7 +27,8 @@ describe('등불 나무 수', () => {
     const seen: number[] = [];
     tree.onChange((n) => seen.push(n));
     const loading = tree.load();
-    // 읽는 사이에 한 사람이 마침 (기록이 들어간 뒤 add)
+    // 첫 셈이 8을 읽은 뒤에 한 사람이 마침 (기록이 들어간 뒤 add)
+    await reading;
     keys = 9;
     tree.add();
     release();

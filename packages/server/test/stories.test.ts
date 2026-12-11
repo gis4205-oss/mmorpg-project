@@ -522,6 +522,32 @@ describe('이야기', () => {
     });
   });
 
+  it('가방 마지막 한 칸: 2부 끝 장 묘목이 먼저, 못 받은 이웃별 병은 다음에', async () => {
+    const u = await t.makeUser('t2c');
+    const day = requestDay(Date.now());
+    const bonds = Object.fromEntries(TOWN_RESIDENTS.map((id) => [id, full(4)])) as ResidentBonds;
+    const fillers: [string, number][] = [];
+    for (let i = 0; i < 23; i++) fillers.push([i % 2 ? 'reed' : 'clam', 99]);
+    await setup(u.character.id, bonds, {
+      town: { ch: 8, day: day - 5, sent: true },
+      town2: { ch: 7, day: day - 1 },
+      stars: RESIDENT_CONSTELLATIONS.map((c) => c.id),
+      items: fillers,
+    });
+    clock.setTime(18, 0);
+    try {
+      const s = await join(u.token);
+      expect(await talkTo(s, 'morak')).toContain('첫 등불은 당신이');
+      await vi.waitFor(() => expect(s.col?.town2?.ch).toBe(8));
+      expect(countItem(s.slots, TOWN2_GIFT)).toBe(1);
+      expect(countItem(s.slots, RESIDENT_STAR_REWARD)).toBe(0);
+      await vi.waitFor(() => expect(s.notices.join()).toContain('한 칸을 비우고'));
+      await s.room.leave();
+    } finally {
+      clock.setTime(8, 0);
+    }
+  });
+
   // 마지막에 (등대를 켜면 이 파일의 다른 대화에 섞일 수 있어)
   it('등대 복구 뒤: 너울·물결·모락이 다음 대화에 한 번 등대 이야기, 다른 주민은 없음', async () => {
     const u = await t.makeUser('lh1');

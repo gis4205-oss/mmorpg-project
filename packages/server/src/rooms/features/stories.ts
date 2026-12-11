@@ -25,6 +25,7 @@ import {
   townBoxDue,
   townLetterDue,
   townStep,
+  pendingChat,
   TOWN2_CHAPTERS,
   TOWN2_GIFT,
   TOWN2_MOSS,
@@ -228,12 +229,17 @@ export function storyWants(
   itemId: string,
   day: number,
 ): boolean {
+  // talkResident의 이야기 차례 그대로: 고르기 대화 → 1부(귀띔 포함) → 2부 → 주민 이야기
+  if (pendingChat(residentId, sim.eco.residents?.[residentId])) return false;
   const col = sim.eco.collection;
-  const step = town2Step(col?.town, col?.town2, residentId, day, townFacts(room, sim));
-  if (step?.kind === 'done') {
+  const facts = townFacts(room, sim);
+  const one = townStep(col?.town, residentId, day, facts);
+  if (one) return one.kind === 'done' && one.ch === 6 && itemId === TOWN_KEY_ITEM;
+  const step = town2Step(col?.town, col?.town2, residentId, day, facts);
+  if (step) {
+    if (step.kind !== 'done') return false;
     const use = TOWN2_USES[step.ch];
-    if (use === 'moss' && itemId === TOWN2_MOSS) return true;
-    if (use === 'bouquet' && isBouquet(itemId)) return true;
+    return (use === 'moss' && itemId === TOWN2_MOSS) || (use === 'bouquet' && isBouquet(itemId));
   }
   const tale = taleStep(residentId, sim.eco.residents?.[residentId], day, (needs) =>
     hasNeeds(sim, needs),
