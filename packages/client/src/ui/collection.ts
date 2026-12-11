@@ -68,6 +68,11 @@ import {
   type CollectionTab,
   CONSTELLATIONS,
   STAR_REWARD,
+  RESIDENT_CONSTELLATIONS,
+  RESIDENT_STAR_HEARTS,
+  RESIDENT_STAR_REWARD,
+  pendingResidentStar,
+  residentStarCount,
   FURNITURE_CATALOG,
   FURNITURE_SETS,
   setOfKind,
@@ -180,6 +185,11 @@ export class CollectionPanel {
     this.state = state;
     for (const id of state.added ?? []) this.fresh.add(id);
     if (this.open) this.render();
+  }
+
+  /** 주민이 알려 준 못 본 별자리가 있는지 (등대 별 보기 안내를 겨울이 아니어도 띄움) */
+  residentStarPending() {
+    return !!pendingResidentStar(this.residents?.bonds, this.state?.stars);
   }
 
   setResidents(m: ResidentsMessage) {
@@ -450,7 +460,7 @@ export class CollectionPanel {
   private renderStars() {
     const r = this.root;
     const seen = this.state?.stars ?? {};
-    const n = Object.keys(seen).length;
+    const n = CONSTELLATIONS.filter((c) => seen[c.id] !== undefined).length;
     r.append(
       el(
         'div',
@@ -473,6 +483,47 @@ export class CollectionPanel {
           at !== undefined
             ? `${con.story} (${new Date(at).toLocaleDateString('ko-KR')})`
             : '아직 못 본 별자리',
+        ),
+      );
+      grid.append(card);
+    }
+    r.append(grid);
+    this.renderResidentStars(seen);
+  }
+
+  /** 이웃 별자리 (residentStars.ts): 하트 4 주민이 알려 주는 별자리 다섯 — 알려 받으면 어느 계절이든 맑은 밤에 봄 */
+  private renderResidentStars(seen: Record<string, number>) {
+    const r = this.root;
+    const bonds = this.residents?.bonds ?? {};
+    const n = residentStarCount(seen);
+    const total = RESIDENT_CONSTELLATIONS.length;
+    r.append(
+      el(
+        'div',
+        'collection-next',
+        `이웃 별자리 ${n}/${total} — 하트 ${RESIDENT_STAR_HEARTS} 주민이 말을 걸 때 자기 별자리를 알려 줘요. 알려 받은 별자리는 계절과 상관없이 맑은 밤 등대 옆에서 봐요.${n >= total ? ' 다 찾았어요!' : ` 다 보면 ${itemById(RESIDENT_STAR_REWARD)?.name ?? ''}`}`,
+      ),
+    );
+    const grid = el('div', 'star-grid');
+    for (const con of RESIDENT_CONSTELLATIONS) {
+      const at = seen[con.id];
+      const who = residentById(con.resident)?.name ?? '주민';
+      const told = bonds[con.resident]?.starTold !== undefined;
+      const card = el('div', 'star-card');
+      const canvas = document.createElement('canvas');
+      canvas.className = 'stargaze-sky';
+      drawSky(canvas, at !== undefined ? con : undefined, con.id);
+      card.append(
+        canvas,
+        el('div', 'collection-name', at !== undefined || told ? con.name : '???'),
+        el(
+          'div',
+          'collection-meta',
+          at !== undefined
+            ? `${con.story} — ${who} (${new Date(at).toLocaleDateString('ko-KR')})`
+            : told
+              ? `${who}${josa(who, '이')} 알려 준 별자리 — 맑은 밤 등대 옆에서 봐요`
+              : `${who}의 별자리 (하트 ${RESIDENT_STAR_HEARTS})`,
         ),
       );
       grid.append(card);

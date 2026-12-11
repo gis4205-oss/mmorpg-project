@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
   MESSAGE,
+  RESIDENT_CONSTELLATIONS,
+  RESIDENT_STAR_REWARD,
   RESIDENT_TALES,
   TALE_POINTS,
   TALE_TITLE,
@@ -27,8 +29,10 @@ import {
   type ResidentBonds,
   type ResidentsMessage,
   type ResidentTalkMessage,
+  type StargazeMessage,
   type TownStoryProgress,
 } from '@mmo/shared';
+import type { RoomCore } from '../src/rooms/MapRoom.ts';
 import type { MapState } from '../src/rooms/MapRoom.ts';
 import { WorldClock } from '../src/worldClock.ts';
 import { bootTestServer } from './helpers.ts';
@@ -321,5 +325,115 @@ describe('이야기', () => {
     await vi.waitFor(() => expect(s.col?.town).toEqual({ ch: 6, day }));
     expect(s.notices.some((n) => n.includes('작은 나무 상자'))).toBe(true);
     await s.room.leave();
+  });
+  describe('주민 별자리', () => {
+    const lh = mapInfo('hill').points.lighthouse!;
+    const NEAR = tileCenter({ tileX: lh.tileX, tileY: lh.tileY + 2 });
+    /** 이야기·마을 이야기를 다 마쳐 별 이야기만 남은 하트 4 주민 */
+    const done4 = (day: number) => ({
+      ...full(4),
+      tale: { n: 4, f: 2 as const, g: 1 as const, day },
+    });
+
+    async function gaze(u: { account: { id: string }; token: string }) {
+      t.moveTo(u, 'hill', NEAR);
+      const h = await join(u.token, 'hill');
+      const seen: StargazeMessage[] = [];
+      h.room.onMessage(MESSAGE.stargaze, (m: StargazeMessage) => seen.push(m));
+      const sim = () =>
+        [...(t.colyseus.getRoomById(h.room.roomId) as unknown as RoomCore).sims.values()].find(
+          (x) => x.client.sessionId === h.room.sessionId,
+        )!;
+      return { ...h, seen, sim };
+    }
+
+    it('하트 4면 별자리를 알려 주고, 맑은 밤 등대 옆에서 계절과 상관없이 봄, 본 뒤 반가운 말 한 번', async () => {
+      const u = await t.makeUser('rs1');
+      const day = requestDay(Date.now());
+      const con = RESIDENT_CONSTELLATIONS.find((c) => c.resident === 'bori')!;
+      await setup(
+        u.character.id,
+        { bori: done4(day) },
+        { town: { ch: 8, day: day - 5, sent: true } },
+      );
+      const s = await join(u.token);
+      expect(await talkTo(s, 'bori')).toContain(con.toldLine);
+      await vi.waitFor(() => expect(s.bonds!.bonds.bori!.starTold).toBe(day));
+      expect(s.notices.join()).toContain('알게 됐어요');
+      // 다시 말을 걸면 별 이야기는 없음 (아직 못 봄)
+      expect(await talkTo(s, 'bori')).not.toContain(con.toldLine);
+      await s.room.leave();
+      // 밤 22시 맑음, 겨울이 아니어도
+      clock.setTime(22, 0);
+      clock.setWeather('sunny');
+      try {
+        const h = await gaze(u);
+        h.room.send(MESSAGE.stargaze, {});
+        await vi.waitFor(() => expect(h.seen).toHaveLength(1));
+        expect(h.seen[0]).toEqual({ id: con.id, isNew: true, count: 1, resident: 'bori' });
+        expect(h.sim().eco.collection?.stars?.[con.id]).toBeTypeOf('number');
+        await h.room.leave();
+      } finally {
+        clock.setTime(8, 0);
+      }
+      await new Promise((r) => setTimeout(r, 300));
+      const saved = await t.store.loadEconomy(u.character.id);
+      expect(saved.collection?.stars?.[con.id]).toBeTypeOf('number');
+      expect(saved.residents?.bori?.starTold).toBe(day);
+      // 본 뒤 첫 대화: 반가운 말 한 번
+      t.moveTo(u, 'town', tileCenter(town.spawn));
+      const s2 = await join(u.token);
+      expect(await talkTo(s2, 'bori')).toContain(con.seenLines[0]);
+      await vi.waitFor(() => expect(s2.bonds!.bonds.bori!.starSaid).toBe(true));
+      expect(await talkTo(s2, 'bori')).not.toContain(con.seenLines[0]);
+      await s2.room.leave();
+    });
+
+    it('다섯째를 보면 이웃별 병 한 번 (가방이 차면 비운 뒤 주민에게 말을 걸 때)', async () => {
+      const u = await t.makeUser('rs2');
+      const day = requestDay(Date.now());
+      const bonds = Object.fromEntries(
+        RESIDENT_CONSTELLATIONS.map((c) => [c.resident, { ...done4(day), starTold: day - 1 }]),
+      ) as ResidentBonds;
+      const last = RESIDENT_CONSTELLATIONS.at(-1)!;
+      const fillers: [string, number][] = [];
+      for (let i = 0; i < 24; i++) fillers.push([i % 2 ? 'reed' : 'clam', 99]);
+      await setup(u.character.id, bonds, {
+        town: { ch: 8, day: day - 5, sent: true },
+        stars: RESIDENT_CONSTELLATIONS.slice(0, -1).map((c) => c.id),
+        items: fillers,
+      });
+      clock.setTime(22, 0);
+      clock.setWeather('sunny');
+      try {
+        const h = await gaze(u);
+        h.room.send(MESSAGE.stargaze, {});
+        await vi.waitFor(() => expect(h.seen).toHaveLength(1));
+        expect(h.seen[0]).toMatchObject({ id: last.id, count: RESIDENT_CONSTELLATIONS.length });
+        await vi.waitFor(() => expect(h.notices.join()).toContain('한 칸을 비우고'));
+        expect(h.sim().eco.collection?.residentStarsRewarded).toBeFalsy();
+        // 한 칸 비움 → 다음 주민 대화에서
+        h.sim().eco.inventory[0] = null;
+        h.sim().ecoDirty = true;
+        await h.room.leave();
+      } finally {
+        clock.setTime(8, 0);
+      }
+      await new Promise((r) => setTimeout(r, 300));
+      t.moveTo(u, 'town', tileCenter(town.spawn));
+      const s = await join(u.token);
+      await talkTo(s, 'solip');
+      await vi.waitFor(() => expect(s.notices.join()).toContain('선물로'));
+      expect(countItem(s.slots, RESIDENT_STAR_REWARD)).toBe(1);
+      // 또 말을 걸어도 다시 주지 않음
+      await talkTo(s, 'morak');
+      expect(countItem(s.slots, RESIDENT_STAR_REWARD)).toBe(1);
+      await s.room.leave();
+      await vi.waitFor(async () => {
+        const eco = await t.store.loadEconomy(u.character.id);
+        expect(eco.collection?.residentStarsRewarded).toBe(true);
+        expect(countItem(eco.inventory, RESIDENT_STAR_REWARD)).toBe(1);
+      });
+    });
   });
 });

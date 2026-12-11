@@ -190,9 +190,16 @@ export function tonightConstellation(
   return CONSTELLATIONS[mod(k, n)]!;
 }
 
-/** 지금 별을 볼 수 있으면 null, 아니면 이유 (맵·자리는 따로) */
-export function stargazeProblem(t: Pick<GameTime, 'season' | 'isNight'>, weather: Weather) {
-  if (t.season !== 'winter') return '별자리는 겨울 밤에 잘 보여요.';
+/**
+ * 지금 별을 볼 수 있으면 null, 아니면 이유 (맵·자리는 따로).
+ * 주민이 알려 준 별자리가 남았으면(residentPending) 겨울이 아니어도 봄
+ */
+export function stargazeProblem(
+  t: Pick<GameTime, 'season' | 'isNight'>,
+  weather: Weather,
+  residentPending = false,
+) {
+  if (t.season !== 'winter' && !residentPending) return '별자리는 겨울 밤에 잘 보여요.';
   if (!t.isNight) return '별은 밤(20시~6시)에 볼 수 있어요.';
   if (!clearSky(weather)) return '구름이 껴서 별이 안 보여요. 맑은 밤에 다시 와요.';
   return null;

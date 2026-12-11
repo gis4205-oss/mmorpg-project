@@ -34,6 +34,7 @@ import {
 import { residentById } from './residents.ts';
 import { WEEKLY_DECOR, WEEKLY_DECOR_PRICE } from './weeklyDecor.ts';
 import { CONSTELLATIONS, STAR_REWARD } from './stars.ts';
+import { RESIDENT_STAR_HEARTS, RESIDENT_STAR_REWARD } from './residentStars.ts';
 import { TEA_STAMP_REWARD } from './teaStall.ts';
 import { RESIDENT_TALES } from './residentTales.ts';
 
@@ -229,6 +230,10 @@ export function itemSources(itemId: string): string[] {
       out.push(
         `${residentById(rid)?.name ?? '주민'}의 이야기 「${tale.title}」를 마치면 (하트 2~5 이야기 조각을 다 듣고 부탁을 들어주면)`,
       );
+  if (itemId === RESIDENT_STAR_REWARD)
+    out.push(
+      `하트 ${RESIDENT_STAR_HEARTS} 주민 다섯이 알려 주는 별자리를 맑은 밤 등대언덕에서 다 보면`,
+    );
   if (itemId === STAR_REWARD)
     out.push(`겨울 맑은 밤 등대언덕에서 별자리 ${CONSTELLATIONS.length}개를 다 보면`);
   if (WEEKLY_DECOR.includes(itemId))

@@ -69,6 +69,7 @@ export * from './keeperStories.ts';
 export * from './residentRelay.ts';
 export * from './residentLetters.ts';
 export * from './residentTales.ts';
+export * from './residentStars.ts';
 export * from './townStory.ts';
 export * from './lanternTree.ts';
 export * from './furniturePaint.ts';

@@ -3078,6 +3078,53 @@ const miniLighthouseArt = (p) => {
 decorAt(60, miniLighthouseArt);
 itemIconAt(196, miniLighthouseArt);
 
+// 61 이웃별 병 (shared residentStars.ts RESIDENT_STAR_REWARD, 주민 별자리 다섯을 다 보면): decor.png 61, 아이콘 items.png 197
+// 옅은 하늘색 테의 둥근 유리병, 갈색 코르크, 안에 연노랑 별 다섯, 흰 반짝임
+const neighborStarJarArt = (p) => {
+  // 병 몸 (둥근 유리, 속은 밤빛)
+  p.rect(4, 6, 8, 8, '#2a3a6a');
+  p.rect(3, 7, 10, 6, '#2a3a6a');
+  p.rect(5, 5, 6, 1, '#2a3a6a');
+  // 테 (옅은 하늘색)
+  p.rect(5, 4, 6, 1, '#a8d8f0');
+  p.rect(4, 5, 1, 1, '#a8d8f0');
+  p.rect(11, 5, 1, 1, '#a8d8f0');
+  p.rect(3, 6, 1, 1, '#a8d8f0');
+  p.rect(12, 6, 1, 1, '#a8d8f0');
+  p.rect(2, 7, 1, 6, '#a8d8f0');
+  p.rect(13, 7, 1, 6, '#a8d8f0');
+  p.rect(3, 13, 1, 1, '#a8d8f0');
+  p.rect(12, 13, 1, 1, '#a8d8f0');
+  p.rect(4, 14, 8, 1, '#7ab0d0');
+  // 목 + 코르크
+  p.rect(6, 2, 4, 2, '#a8d8f0');
+  p.rect(6, 1, 4, 2, '#a8743a');
+  p.rect(6, 1, 4, 1, '#c89050');
+  p.set(9, 2, '#7a5028');
+  // 별 다섯 (연노랑, 가운데는 조금 크게)
+  for (const [x, y] of [
+    [5, 8],
+    [10, 7],
+    [7, 11],
+    [11, 11],
+    [4, 12],
+  ])
+    p.set(x, y, '#fff2a8');
+  p.set(8, 9, '#ffe070');
+  p.set(7, 9, '#fff2a855');
+  p.set(9, 9, '#fff2a855');
+  p.set(8, 8, '#fff2a855');
+  p.set(8, 10, '#fff2a855');
+  // 유리 반짝임 (흰)
+  p.set(4, 7, '#ffffff');
+  p.set(4, 8, '#ffffffaa');
+  p.set(5, 6, '#ffffffaa');
+  // 그림자
+  p.rect(3, 15, 10, 1, '#00000033');
+};
+decorAt(61, neighborStarJarArt);
+itemIconAt(197, neighborStarJarArt);
+
 // 176 칠 붓 (목공방, 가구 칠하기 — shared furniturePaint.ts): 비스듬한 나무 자루 + 놋쇠 띠 + 하늘빛 칠이 묻은 털
 itemIconAt(176, (p) => {
   // 자루 (오른쪽 아래 → 가운데)

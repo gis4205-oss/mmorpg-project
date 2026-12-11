@@ -411,6 +411,7 @@ export function updateSpots(scene: WorldScene) {
     t,
     (scene.room?.state as { weather?: Weather } | undefined)?.weather,
     useKey,
+    scene.collection.residentStarPending(),
   );
   scene.starlightView?.tick(scene.time.now, lightLevel(t.hour, t.minute));
   scene.lighthouse?.update(

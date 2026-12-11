@@ -463,6 +463,10 @@ export interface ResidentBond {
   errands?: Partial<Record<ShopKeeperId, Errand>>;
   /** 주민 이야기 진행 (residentTales.ts) */
   tale?: TaleProgress;
+  /** 이 주민이 자기 별자리를 알려 준 날 (residentStars.ts) */
+  starTold?: number;
+  /** 별자리를 본 뒤 반가운 말을 했음 */
+  starSaid?: boolean;
 }
 
 export type ResidentBonds = Record<string, ResidentBond>;
@@ -617,6 +621,8 @@ export function cleanResidentBonds(raw: unknown): ResidentBonds {
         : {}),
       ...(errands ? { errands } : {}),
       ...(cleanTale(o.tale) ? { tale: cleanTale(o.tale)! } : {}),
+      ...(Number.isInteger(o.starTold) ? { starTold: o.starTold as number } : {}),
+      ...(o.starSaid === true ? { starSaid: true } : {}),
     };
   }
   return out;

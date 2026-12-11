@@ -143,6 +143,7 @@ export function refreshTitle(room: RoomCore, sim: Sim, announce = true) {
     sim.eco.collection?.paints,
     sim.eco.collection?.letters,
     sim.eco.collection?.town,
+    sim.eco.collection?.stars,
   );
   const p = room.state.players.get(sim.client.sessionId);
   if (!p || p.title === title) return;

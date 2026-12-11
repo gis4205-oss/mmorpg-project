@@ -102,6 +102,7 @@ import {
   MAIL_INBOX_MAX,
   townLetterDue,
   lanternTreeLine,
+  residentStarTalk,
 } from '@mmo/shared';
 import { Player, Spawn } from '../schema.ts';
 import { isLive, type Sim } from '../roomTypes.ts';
@@ -110,6 +111,7 @@ import { queueEconomySave, refreshTitle, sendCollection } from './collection.ts'
 import { offerWalkTogether } from './walkTogether.ts';
 import { deliverErrand } from './keeperStories.ts';
 import { sendTownLetter, tellTale, tellTownStory } from './stories.ts';
+import { tellResidentStar } from './stargaze.ts';
 import { notice } from './guestbook.ts';
 import { marketHintFor } from './market.ts';
 import { sendUpdate } from './safety.ts';
@@ -189,6 +191,12 @@ export function talkContext(
     vaseTalk: favVaseLine(residentId, sim.eco.decor, room.worldClock.today()),
     // 광장 첫 등불 나무 (마을 이야기를 마친 사람 수)
     treeTalk: lanternTreeLine(residentId, room.ctx.lanterns.count, room.worldClock.time().hour),
+    // 이 주민 별자리를 본 뒤의 별 이야기
+    starTalk: residentStarTalk(
+      residentId,
+      sim.eco.residents?.[residentId],
+      sim.eco.collection?.stars,
+    ),
     // 바닷가 모닥불 저녁 모임 (그 시간에 바닷가에 있는 주민은 모닥불에 앉아 있음)
     campfire:
       room.mapId === 'beach' &&
@@ -475,7 +483,9 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn,
   const story =
     errandReply || pending
       ? null
-      : (tellTownStory(room, sim, def.id, day) ?? tellTale(room, sim, def.id, day));
+      : (tellTownStory(room, sim, def.id, day) ??
+        tellTale(room, sim, def.id, day) ??
+        tellResidentStar(room, sim, def.id, day));
   if (errandReply) {
     sim.client.send(MESSAGE.residentTalk, {
       id,

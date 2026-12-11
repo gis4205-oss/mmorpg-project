@@ -13,6 +13,7 @@ import { BASE_FLOWERS, cleanFlower } from './flowerBreed.ts';
 import { ITEMS, type ItemDef, type ItemKind } from './items.ts';
 import { fishById } from './fishing.ts';
 import { CONSTELLATIONS, constellationById } from './stars.ts';
+import { isResidentStar } from './residentStars.ts';
 import { isCatalogFurniture } from './furnitureSets.ts';
 import { SEASONS, type Season } from './gameClock.ts';
 
@@ -72,6 +73,8 @@ export interface Collection {
   stars?: Record<string, number>;
   /** 별자리를 다 보고 망원경을 받았는지 */
   starsRewarded?: boolean;
+  /** 주민 별자리 다섯을 다 보고 이웃별 병을 받았는지 (residentStars.ts) */
+  residentStarsRewarded?: boolean;
   /** 가구 도감: 가구 id → 처음 가진 시각 (ms, furnitureSets.ts — 골드 보상 없음) */
   furniture?: Record<string, number>;
   /** 찻집 단골 수첩: 계절 차를 마신 계절 (teaStall.ts recordTeaStamp, 계절 차례) */
@@ -113,9 +116,15 @@ export function cleanCollection(raw: unknown): Collection {
   const stars = (raw as { stars?: unknown }).stars;
   if (stars && typeof stars === 'object')
     for (const [id, at] of Object.entries(stars as Record<string, unknown>))
-      if (constellationById(id) && typeof at === 'number' && Number.isFinite(at))
+      if (
+        (constellationById(id) || isResidentStar(id)) &&
+        typeof at === 'number' &&
+        Number.isFinite(at)
+      )
         (out.stars ??= {})[id] = at;
   if ((raw as { starsRewarded?: unknown }).starsRewarded === true) out.starsRewarded = true;
+  if ((raw as { residentStarsRewarded?: unknown }).residentStarsRewarded === true)
+    out.residentStarsRewarded = true;
   const furniture = (raw as { furniture?: unknown }).furniture;
   if (furniture && typeof furniture === 'object')
     for (const [id, at] of Object.entries(furniture as Record<string, unknown>))
@@ -183,13 +192,15 @@ export function recordBloom(c: Collection, color: number, now: number): boolean 
 
 /** 별자리를 처음 보면 기록하고 true (c를 바꿈) */
 export function recordStar(c: Collection, id: string, now: number): boolean {
-  if (!constellationById(id) || c.stars?.[id] !== undefined) return false;
+  if (!(constellationById(id) || isResidentStar(id)) || c.stars?.[id] !== undefined) return false;
   (c.stars ??= {})[id] = now;
   return true;
 }
 
 /** 본 별자리 수 */
-export const starCount = (c: Pick<Collection, 'stars'>) => Object.keys(c.stars ?? {}).length;
+/** 본 겨울 별자리 수 (주민 별자리는 residentStarCount — 망원경은 겨울 별자리 여섯으로만) */
+export const starCount = (c: Pick<Collection, 'stars'>) =>
+  Object.keys(c.stars ?? {}).filter((id) => constellationById(id)).length;
 
 /** 별자리를 다 봤고 아직 망원경을 안 받았는지 */
 export const starRewardDue = (c: Collection) =>

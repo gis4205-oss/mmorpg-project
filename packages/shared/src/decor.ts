@@ -59,6 +59,8 @@ export const DECOR_KINDS = [
   'tale_bread',
   'tale_lamp',
   'tale_lighthouse',
+  // 주민 별자리 다섯을 다 보면 (residentStars.ts)
+  'neighbor_star_jar',
   // 집 안 가구 (잡화점)
   'bed',
   'table',
@@ -144,6 +146,7 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   tale_bread: true,
   tale_lamp: true,
   tale_lighthouse: true,
+  neighbor_star_jar: true,
   flower_bed: true,
   young_tree: true,
   signpost: true,

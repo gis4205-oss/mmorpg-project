@@ -10,6 +10,7 @@ import { allPaintsTried, PAINT_TITLE } from './furniturePaint.ts';
 import { allLettersFrom, LETTER_TITLE, type LetterNote } from './residentLetters.ts';
 import { allTalesDone, TALE_TITLE } from './residentTales.ts';
 import { townDone, TOWN_TITLE, type TownStoryProgress } from './townStory.ts';
+import { allResidentStars, RESIDENT_STAR_TITLE } from './residentStars.ts';
 
 export type FurnitureSetId =
   | 'moss_cabin'
@@ -199,6 +200,7 @@ export const playerTitle = (
   paints?: Readonly<Record<string, number>>,
   letters?: readonly LetterNote[],
   town?: TownStoryProgress,
+  stars?: Readonly<Record<string, number>>,
 ): string =>
   titleOf(xp) ||
   (townDone(town) ? TOWN_TITLE : '') ||
@@ -206,4 +208,5 @@ export const playerTitle = (
   (allSetsRecorded(book) ? FURNITURE_TITLE : '') ||
   (allStoriesDone(bonds) ? STORY_TITLE : '') ||
   (allPaintsTried(paints) ? PAINT_TITLE : '') ||
-  (allLettersFrom(letters) ? LETTER_TITLE : '');
+  (allLettersFrom(letters) ? LETTER_TITLE : '') ||
+  (allResidentStars(stars) ? RESIDENT_STAR_TITLE : '');

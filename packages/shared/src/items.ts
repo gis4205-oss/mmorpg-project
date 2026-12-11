@@ -359,6 +359,8 @@ const DECOR_ITEMS: ItemDef[] = (
     ['tale_bread', '섬 아침빵 바구니', 0, 194],
     ['tale_lamp', '식당 창가 등', 0, 195],
     ['tale_lighthouse', '작은 등대', 0, 196],
+    // 주민 별자리 다섯을 다 보면 (residentStars.ts RESIDENT_STAR_REWARD). 팔 수 없음
+    ['neighbor_star_jar', '이웃별 병', 0, 197],
   ] as const
 ).map(([id, name, sellPrice, frame, buy]: readonly [string, string, number, number, number?]) => ({
   id,

@@ -587,7 +587,8 @@ M8-2 구현값 (`packages/shared/src/fishing.ts`, `data/fish.json`):
 - 별자리 여섯 (이 게임 것): 등불 자리 · 고래 꼬리 자리 · 씨앗 주머니 자리 · 졸린 고양이 자리 · 종이배 자리 · 찻주전자 자리. **맑은 밤마다** 차례로 바뀜(`tonightConstellation` — 이 계절에 지나간 맑은 밤 수로, 눈·비 오는 날은 넘어가지 않음. 6시에 날짜가 바뀌니 20시~다음 날 6시가 같은 밤). 한 겨울에 맑은 밤이 여섯 번이면 다 봄
 - 처음 본 별자리는 도감 "별자리" 탭에 기록 (`Collection.stars`, DB 바꿈 없음 — 도감 JSON에). "별자리를 찾았어요: 등불 자리 (1/6)"
 - 여섯 개를 다 보면 **작은 망원경** `telescope` 한 번 (꾸미기, 집 안·밖 어디든, 팔 수 없음, 섬 점수 6). 가방에 넣고 `starsRewarded`를 같은 경제 저장에. 가방이 차 있으면 안내만 하고, 자리가 생긴 뒤 다시 별을 보면 받음
-- 판정은 서버 (맵·자리·계절·밤·날씨, 도구 쿨타임). 클라이언트는 결과(`MESSAGE.stargaze` {id, isNew, count})로 창을 엶
+- 판정은 서버 (맵·자리·계절·밤·날씨, 도구 쿨타임). 클라이언트는 결과(`MESSAGE.stargaze` {id, isNew, count, resident?})로 창을 엶
+- **이웃 별자리** (`residentStars.ts`, 2026-12-11): 주민 다섯마다 하나 — 첫 꽃 자리(솔잎)·다시 묶이는 매듭 자리(물결)·보리 이삭 자리(보리)·모락모락 국그릇 자리(모락)·펼친 일지 자리(너울). 하트 4(`RESIDENT_STAR_HEARTS`)인 주민에게 말을 걸면 다른 이야기(마을 이야기·주민 이야기)가 없을 때 자기 별자리를 한 번 알려 줌(`ResidentBond.starTold` = 날). 알려 받은 못 본 별자리가 있으면 **계절과 상관없이** 맑은 밤 등대 옆에서 Space로 그것부터 봄(`pendingResidentStar`, 주민 차례 — `stargazeProblem` 셋째 인자). 본 뒤 그 주민 첫 대화에 반가운 말 한 번(`starSaid`), 그 뒤로는 이야깃거리 모음에 별 이야기. 같은 `Collection.stars`에 기록하지만 망원경 수(`starCount`)는 겨울 별자리만. 다섯을 다 보면 **이웃별 병** `neighbor_star_jar`(꾸미기, 팔 수 없음, 섬 점수 6, 집 온기 불빛) 한 번(`residentStarsRewarded`, 가방이 차면 비운 뒤 아무 주민에게 말을 걸 때)과 칭호 "이웃별지기"(`playerTitle` 일곱째 인자 stars, 맨 뒤). 도감 '별자리' 탭 아래 '이웃 별자리' 다섯 칸
 
 ## 16. 친해지기 (`packages/shared/src/critters.ts`)
 
