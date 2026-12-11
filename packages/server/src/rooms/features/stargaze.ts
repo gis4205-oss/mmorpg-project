@@ -175,8 +175,6 @@ export function tellResidentStar(
   residentId: string,
   day: number,
 ): string | null {
-  // 가방이 차서 못 받은 이웃별 병은 주민에게 말을 걸 때 다시
-  giveResidentStarReward(room, sim);
   const bonds = (sim.eco.residents ??= {});
   const bond = bonds[residentId];
   const step = residentStarStep(residentId, bond, sim.eco.collection?.stars);

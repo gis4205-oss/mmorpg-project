@@ -217,6 +217,32 @@ function chapterDone(room: RoomCore, sim: Sim, ch: number) {
   // 옛 편지는 talkResident가 대화 처리를 모두 마친 뒤 sendTownLetter로 (접속할 때도 다시 봄)
 }
 
+/**
+ * 이 주민에게 지금 이 물건을 내는 이야기 장이 있는지 (주민 대화의 생일·꽃다발 선물보다 먼저 —
+ * 들고 온 이끼꽃·꽃다발·부탁 물건이 선물로 먼저 쓰여 장이 안 넘어가지 않게)
+ */
+export function storyWants(
+  room: RoomCore,
+  sim: Sim,
+  residentId: string,
+  itemId: string,
+  day: number,
+): boolean {
+  const col = sim.eco.collection;
+  const step = town2Step(col?.town, col?.town2, residentId, day, townFacts(room, sim));
+  if (step?.kind === 'done') {
+    const use = TOWN2_USES[step.ch];
+    if (use === 'moss' && itemId === TOWN2_MOSS) return true;
+    if (use === 'bouquet' && isBouquet(itemId)) return true;
+  }
+  const tale = taleStep(residentId, sim.eco.residents?.[residentId], day, (needs) =>
+    hasNeeds(sim, needs),
+  );
+  return (
+    tale?.kind === 'deliver' && !!RESIDENT_TALES[residentId]?.needs.some((n) => n.itemId === itemId)
+  );
+}
+
 /** 마을 이야기 2부 「등불나무 아래에서」: 이 주민에게 말을 걸 때 나아가면 그 말, 아니면 null */
 function tellTown2(
   room: RoomCore,

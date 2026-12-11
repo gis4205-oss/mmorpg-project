@@ -136,7 +136,7 @@ describe('이야기', () => {
     return s;
   }
 
-  async function talkTo(s: Awaited<ReturnType<typeof join>>, resident: string) {
+  async function talkTo(s: Awaited<ReturnType<typeof join>>, resident: string, slot = 23) {
     // 말 걸기 사이 잠깐 (서버가 너무 빠른 같은 요청을 거름)
     await new Promise((r) => setTimeout(r, 300));
     const server = t.colyseus.getRoomById(s.room.roomId) as unknown as { state: MapState };
@@ -153,8 +153,8 @@ describe('이야기', () => {
       expect(spawnId).not.toBe('');
     });
     const n = s.talk.length;
-    // 빈 칸을 든 채로 (꽃다발·생일 선물로 읽히지 않게)
-    s.room.send(MESSAGE.spawnHit, { id: spawnId, slot: 23 });
+    // 기본은 빈 칸을 든 채로 (꽃다발·생일 선물로 읽히지 않게)
+    s.room.send(MESSAGE.spawnHit, { id: spawnId, slot });
     await vi.waitFor(() => expect(s.talk.length).toBe(n + 1));
     return s.talk[n]!.text;
   }
@@ -309,8 +309,8 @@ describe('이야기', () => {
       const mail = await t.store.listMail(u.character.id);
       expect(mail.filter((m) => m.fromName === TOWN_LETTER_FROM)).toHaveLength(1);
     });
-    // 광장 첫 등불 나무에 등불 하나 (마을 룸 상태)
-    expect(townRoom.state.lanterns).toBe(before + 1);
+    // 광장 첫 등불 나무에 등불 하나 (마을 룸 상태 — DB에서 다시 셈)
+    await vi.waitFor(() => expect(townRoom.state.lanterns).toBe(before + 1));
     expect(await t.store.countServerState('town-story:')).toBeGreaterThanOrEqual(1);
     await s3.room.leave();
     await vi.waitFor(async () => {
@@ -497,6 +497,28 @@ describe('이야기', () => {
       expect(eco.collection?.town2?.ch).toBe(8);
       expect(eco.house?.owned).toContain(TOWN2_STYLE);
       expect(countItem(eco.inventory, TOWN2_GIFT)).toBe(1);
+    });
+  });
+
+  it('마을 이야기 2부 7장: 꽃다발을 손에 들고 보리에게 말을 걸어도 선물이 아니라 꽃 띠로', async () => {
+    const u = await t.makeUser('t2b');
+    const day = requestDay(Date.now());
+    const bonds = Object.fromEntries(TOWN_RESIDENTS.map((id) => [id, full(4)])) as ResidentBonds;
+    await setup(u.character.id, bonds, {
+      town: { ch: 8, day: day - 5, sent: true },
+      town2: { ch: 6, day: day - 1 },
+      items: [['bouquet_red', 1]],
+    });
+    const s = await join(u.token);
+    expect(await talkTo(s, 'bori', 0)).toContain('꽃 띠를 둘렀어요');
+    await vi.waitFor(() => expect(s.col?.town2).toEqual({ ch: 7, day }));
+    expect(countItem(s.slots, 'bouquet_red')).toBe(0);
+    await s.room.leave();
+    // 꽃다발 선물(하루 한 번 표시)로는 안 쓰임
+    await vi.waitFor(async () => {
+      const eco = await t.store.loadEconomy(u.character.id);
+      expect(eco.collection?.town2?.ch).toBe(7);
+      expect(eco.residents?.bori?.bouquetDay).toBeUndefined();
     });
   });
 

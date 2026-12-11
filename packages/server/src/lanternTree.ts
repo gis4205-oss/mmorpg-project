@@ -12,18 +12,41 @@ export class LanternTree {
 
   constructor(private readonly store: Store) {}
 
-  /** 서버가 켜질 때 한 번 (실패하면 0 그대로 — 그림만이라 게임은 계속) */
-  async load() {
-    const n = await this.store.countServerState(TOWN_LETTER_PREFIX);
-    // 읽는 사이에 마친 사람(add)이 있으면 더 큰 쪽
-    this.count = Math.max(this.count, n);
-    this.emit();
+  private chain: Promise<void> = Promise.resolve();
+  private retry: ReturnType<typeof setTimeout> | undefined;
+
+  /** 서버가 켜질 때 한 번 */
+  load() {
+    return this.refresh();
   }
 
-  /** 누군가 마을 이야기를 마쳤음 (끝 편지 기록을 처음 넣었을 때) */
+  /** 누군가 마을 이야기를 마쳤음 (끝 편지 기록을 처음 넣은 트랜잭션이 끝난 뒤) — DB에서 다시 셈 */
   add() {
-    this.count++;
-    this.emit();
+    void this.refresh();
+  }
+
+  /**
+   * 기록 키 수를 다시 셈. 차례대로 하나씩 (먼저 읽기 시작한 셈이 늦게 끝나 새 수를 덮지 않게),
+   * 실패하면 30초 뒤 다시 (그림·대사만이라 게임은 계속)
+   */
+  refresh(): Promise<void> {
+    this.chain = this.chain.then(async () => {
+      try {
+        const n = await this.store.countServerState(TOWN_LETTER_PREFIX);
+        if (n !== this.count) {
+          this.count = n;
+          this.emit();
+        }
+      } catch (err) {
+        console.error('[lanternTree] 등불 수 읽기 실패', err);
+        this.retry ??= setTimeout(() => {
+          this.retry = undefined;
+          void this.refresh();
+        }, 30_000);
+        this.retry.unref?.();
+      }
+    });
+    return this.chain;
   }
 
   onChange(fn: (n: number) => void): () => void {
