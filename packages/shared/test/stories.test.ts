@@ -88,12 +88,13 @@ describe('주민 이야기', () => {
     expect(cleanTale({ n: 9, f: 3, day: 2 })).toEqual({ n: 4, day: 2 });
     expect(cleanTale({ n: 'x', day: 2 })).toBeUndefined();
     expect(
-      cleanResidentBonds({ bori: { ...bond(3), tale: { n: 2, f: 1, day: 5 } } }).bori?.tale,
-    ).toEqual({
-      n: 2,
-      f: 1,
-      day: 5,
-    });
+      cleanResidentBonds({ bori: { ...bond(5), tale: { n: 4, f: 1, day: 5 } } }).bori?.tale,
+    ).toEqual({ n: 4, f: 1, day: 5 });
+    // 조각을 다 듣지 않았는데 부탁 표시가 있으면 버림 (부탁한 것을 빼 가지 않게)
+    expect(cleanTale({ n: 2, f: 1, day: 5 })).toEqual({ n: 2, day: 5 });
+    expect(
+      taleStep('bori', bond(5, { tale: { n: 2, f: 1, day: 5 } }), 9, () => true)?.kind,
+    ).not.toBe('deliver');
   });
 });
 

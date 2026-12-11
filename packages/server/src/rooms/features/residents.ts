@@ -100,6 +100,7 @@ import {
   type ResidentReplyMessage,
   LETTER_ROOM,
   MAIL_INBOX_MAX,
+  townLetterDue,
 } from '@mmo/shared';
 import { Player, Spawn } from '../schema.ts';
 import { isLive, type Sim } from '../roomTypes.ts';
@@ -107,7 +108,7 @@ import { grantTickets } from './bag.ts';
 import { queueEconomySave, refreshTitle, sendCollection } from './collection.ts';
 import { offerWalkTogether } from './walkTogether.ts';
 import { deliverErrand } from './keeperStories.ts';
-import { tellTale, tellTownStory } from './stories.ts';
+import { sendTownLetter, tellTale, tellTownStory } from './stories.ts';
 import { notice } from './guestbook.ts';
 import { marketHintFor } from './market.ts';
 import { sendUpdate } from './safety.ts';
@@ -575,6 +576,9 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn,
     sendUpdate(room, sim, { slots: added.changed });
   }
   sendResidents(room, sim);
+  // 마을 이야기를 방금 마쳤으면 옛 편지 (대화 처리를 모두 마친 뒤 — stories.ts)
+  if (story && townLetterDue(sim.eco.collection?.town))
+    void sendTownLetter(room, sim, sim.client.sessionId);
 }
 
 export function sendCritters(room: RoomCore, sim: Sim, fed?: string) {

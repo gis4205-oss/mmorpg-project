@@ -139,7 +139,10 @@ export function taleStep(
   if (!tale || !bond) return null;
   const p = bond.tale;
   if (p?.f === 2) return null;
-  if (p?.f === 1) return have(tale.needs) ? { kind: 'deliver', line: tale.thanks } : null;
+  if (p?.f === 1)
+    return p.n >= tale.pieces.length && have(tale.needs)
+      ? { kind: 'deliver', line: tale.thanks }
+      : null;
   if (p && p.day >= day) return null;
   const n = p?.n ?? 0;
   const hearts = residentHearts(bond.points);
@@ -164,5 +167,7 @@ export function cleanTale(raw: unknown): TaleProgress | undefined {
   if (!r || typeof r !== 'object' || !Number.isInteger(r.n) || !Number.isInteger(r.day))
     return undefined;
   const n = Math.max(0, Math.min(4, r.n as number));
-  return { n, ...(r.f === 1 || r.f === 2 ? { f: r.f } : {}), day: r.day as number };
+  // 부탁·마침은 조각 넷을 다 들은 뒤에만 (어긋난 값으로 부탁한 것을 빼 가지 않게)
+  const f = n === 4 && (r.f === 1 || r.f === 2) ? r.f : undefined;
+  return { n, ...(f ? { f } : {}), day: r.day as number };
 }

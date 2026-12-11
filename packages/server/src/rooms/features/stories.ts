@@ -71,13 +71,23 @@ export function tellTale(room: RoomCore, sim: Sim, residentId: string, day: numb
     }
     sim.eco.inventory = inv;
     bonds[residentId] = { ...bond, tale: { n: tale.pieces.length, f: 2, day } };
-    addResidentPoints(room, sim, residentId, TALE_POINTS);
-    if (tale.also) addResidentPoints(room, sim, tale.also.id, tale.also.points);
+    // 부탁은 하트 5(친밀도 가득)에서 나와 그 주민은 더 오르지 않을 수 있음 → 실제로 오른 만큼만 알림
+    const gain = (id: string, n: number) => {
+      const before = bonds[id]?.points ?? 0;
+      addResidentPoints(room, sim, id, n);
+      return (bonds[id]?.points ?? 0) - before;
+    };
+    const mine = gain(residentId, TALE_POINTS);
     const also = tale.also ? residentById(tale.also.id) : undefined;
+    const alsoGain = tale.also ? gain(tale.also.id, tale.also.points) : 0;
+    const parts = [
+      mine > 0 ? `친밀도 +${mine}` : '',
+      also && alsoGain > 0 ? `${also.name} +${alsoGain}` : '',
+    ].filter(Boolean);
     notice(
       room,
       sim.client,
-      `${def.name}의 이야기 「${tale.title}」를 마쳤어요! 친밀도 +${TALE_POINTS}${also ? ` (${also.name} +${tale.also!.points})` : ''}`,
+      `${def.name}의 이야기 「${tale.title}」를 마쳤어요!${parts.length ? ` ${parts.join(' · ')}` : ''}`,
       'harvest',
     );
     sendUpdate(room, sim, { slots: [...new Set(changed)] });
@@ -155,7 +165,7 @@ function chapterDone(room: RoomCore, sim: Sim, ch: number) {
   );
   refreshTitle(room, sim);
   grantBookStyles(room, sim);
-  void sendTownLetter(room, sim, sim.client.sessionId);
+  // 옛 편지는 talkResident가 대화 처리를 모두 마친 뒤 sendTownLetter로 (접속할 때도 다시 봄)
 }
 
 /** 6장: 바람골 동굴에 들어오면 (hello 때) 상자를 찾음 */
@@ -182,9 +192,13 @@ export async function sendTownLetter(room: RoomCore, sim: Sim, sessionId: string
   lettering.add(sim);
   const { store } = room.ctx;
   try {
-    while (sim.hold) await sim.hold;
-    if (sim.ecoDirty) void queueEconomySave(room, sim, []);
-    await sim.saveChain;
+    // 마친 진행이 저장된 뒤에 (대화 처리가 저장 표시를 다시 켤 수 있어 몇 번 기다림)
+    for (let i = 0; i < 5; i++) {
+      while (sim.hold) await sim.hold;
+      if (!sim.ecoDirty) break;
+      void queueEconomySave(room, sim, []);
+      await sim.saveChain;
+    }
     if (sim.ecoDirty || !isLive(room.ctx, sim, sessionId)) return;
     const fresh = await store.claimServerState(`town-story:${sim.characterId}`, true, [
       {
@@ -199,8 +213,8 @@ export async function sendTownLetter(room: RoomCore, sim: Sim, sessionId: string
     if (!isLive(room.ctx, sim, sessionId)) return;
     const town = sim.eco.collection?.town;
     if (town) sim.eco.collection!.town = { ...town, sent: true };
+    // 저장 표시만 (우편 처리 중이면 정기 저장이 미룸 — 그 사이의 가방을 지금 찍지 않게)
     sim.ecoDirty = true;
-    void queueEconomySave(room, sim, []);
     if (fresh) {
       notice(room, sim.client, `${TOWN_LETTER_FROM}의 옛 편지가 왔어요 (우편함).`, 'town');
       const { unread } = await store.countMail(sim.characterId);

@@ -688,6 +688,8 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
     await store.setPhotoPublic(owner.id, true);
     expect(await store.photoPublic(owner.id)).toBe(true);
     expect((await store.weeklyPhotos('w2', 3, g4.id, [])).map((r) => r.label)).toEqual(['p:c']);
+    // 오늘 나를 내보낸 집은 공개해도 뺌
+    expect(await store.weeklyPhotos('w2', 3, g4.id, [], [owner.id])).toEqual([]);
     await store.setBlock(owner.id, g4.id, true);
     expect(await store.weeklyPhotos('w2', 3, g4.id, [])).toEqual([]);
     await store.setBlock(owner.id, g4.id, false);

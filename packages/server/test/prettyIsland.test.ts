@@ -251,6 +251,10 @@ describe('예쁜 섬 (서버)', () => {
     t.visits.kick(viewer.account.id, owners[2]!.account.id);
     s.room.send(MESSAGE.prettyIslands);
     await vi.waitFor(() => expect(s.pretty()!.photos!.map((p) => p.hearts)).toEqual([5, 2, 1]));
+    // 모두에게 공개한 6번 집도 오늘 나를 내보내면 안 보임
+    t.visits.kick(viewer.account.id, owners[6]!.account.id);
+    s.room.send(MESSAGE.prettyIslands);
+    await vi.waitFor(() => expect(s.pretty()!.photos!.map((p) => p.hearts)).toEqual([2, 1]));
     // 내 사진 공개 켜기 → 게시판을 다시 받음, 너무 빨리 또 켜면 무시, 끄기는 바로 받음
     s.room.send(MESSAGE.photoPublic, { on: true });
     await vi.waitFor(() => expect(s.pretty()?.photoPublic).toBe(true));

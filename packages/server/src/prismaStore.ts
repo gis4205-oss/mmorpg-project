@@ -708,7 +708,13 @@ export class PrismaStore implements Store {
     });
   }
 
-  async weeklyPhotos(week: string, limit: number, viewer: string, owners: readonly string[]) {
+  async weeklyPhotos(
+    week: string,
+    limit: number,
+    viewer: string,
+    owners: readonly string[],
+    hide: readonly string[] = [],
+  ) {
     // 걸러 낸 뒤에 limit (차단·못 가는 집·내린 사진이 앞자리를 채워 볼 수 있는 사진이 빠지지 않게)
     const rows = await this.db.$queryRaw<
       { ownerId: string; name: string; label: string; weekLikes: number }[]
@@ -717,6 +723,7 @@ export class PrismaStore implements Store {
       FROM "PhotoHeart" p JOIN "Character" c ON c."id" = p."ownerId"
       WHERE p."week" = ${week} AND p."weekLikes" > 0
         AND (p."ownerId" = ANY(${[...owners]}::text[]) OR c."photoPublic")
+        AND NOT (p."ownerId" = ANY(${[...hide]}::text[]))
         AND NOT EXISTS (SELECT 1 FROM "Block" b
           WHERE (b."ownerId" = ${viewer} AND b."blockedId" = p."ownerId")
              OR (b."ownerId" = p."ownerId" AND b."blockedId" = ${viewer}))

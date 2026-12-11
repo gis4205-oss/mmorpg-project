@@ -477,13 +477,14 @@ export interface Store {
   /**
    * 이번 주 ♥가 많은 사진 — owners(보는 사람이 갈 수 있는 집)이거나 주인이 공개(photoPublic)한 것,
    * 보는 사람과 주인 사이에 차단이 있으면(어느 쪽이든) 뺌, 지금도 액자에 걸린 사진만
-   * (거둬 내거나 바꾼 사진은 게시판에서 바로 빠짐)
+   * (거둬 내거나 바꾼 사진은 게시판에서 바로 빠짐). hide(오늘 나를 내보낸 집 등)는 공개해도 뺌
    */
   weeklyPhotos(
     week: string,
     limit: number,
     viewer: string,
     owners: readonly string[],
+    hide?: readonly string[],
   ): Promise<WeeklyPhotoRow[]>;
   /** 내 사진을 게시판에 모두에게 보이는지 */
   photoPublic(characterId: string): Promise<boolean>;
@@ -1249,8 +1250,15 @@ export class MemoryStore implements Store {
 
   photoWeek = new Map<string, { ownerId: string; week: string; likes: number; label: string }>();
 
-  async weeklyPhotos(week: string, limit: number, viewer: string, owners: readonly string[]) {
+  async weeklyPhotos(
+    week: string,
+    limit: number,
+    viewer: string,
+    owners: readonly string[],
+    hide: readonly string[] = [],
+  ) {
     const allow = new Set(owners);
+    const hidden = new Set(hide);
     const hung = (w: { ownerId: string; label: string }) =>
       (this.economies.get(w.ownerId)?.decor ?? []).some((d) => d.label === w.label);
     const blocked = (o: string) =>
@@ -1261,6 +1269,7 @@ export class MemoryStore implements Store {
           w.week === week &&
           w.likes > 0 &&
           (allow.has(w.ownerId) || this.publicPhotos.has(w.ownerId)) &&
+          !hidden.has(w.ownerId) &&
           !blocked(w.ownerId) &&
           hung(w),
       )

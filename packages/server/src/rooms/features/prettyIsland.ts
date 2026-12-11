@@ -163,7 +163,7 @@ export async function handlePrettyIslands(room: RoomCore, client: Client) {
     const kickers = await Promise.all(
       room.ctx.visits.kickedBy(sim.accountId).map((a) => store.findCharacterByAccount(a)),
     );
-    const kicked = new Set(kickers.map((c) => c?.id));
+    const kicked = new Set(kickers.flatMap((c) => (c ? [c.id] : [])));
     const owners = new Set(
       [
         sim.characterId,
@@ -175,7 +175,7 @@ export async function handlePrettyIslands(room: RoomCore, client: Client) {
       store.prettyIslands(weekKey(now), PRETTY_TOP),
       store.prettyIslands(weekKey(now - WEEK_MS), 1),
       store.countStamps(sim.characterId),
-      store.weeklyPhotos(weekKey(now), PHOTO_WEEK_TOP, sim.characterId, [...owners]),
+      store.weeklyPhotos(weekKey(now), PHOTO_WEEK_TOP, sim.characterId, [...owners], [...kicked]),
       store.photoPublic(sim.characterId),
     ]);
     // 사진 글이 이상하면 뺌
@@ -199,6 +199,8 @@ export async function handlePrettyIslands(room: RoomCore, client: Client) {
 const photoPublicAt = new Map<string, number>();
 /** 캐릭터별 공개 설정 쓰기 차례 (켜기·끄기가 겹쳐도 누른 차례대로 저장) */
 const photoPublicChain = new Map<string, Promise<unknown>>();
+/** 차례에 마지막으로 넣은 값 (같은 값이 아직 차례에 있으면 또 넣지 않음) */
+const photoPublicQueued = new Map<string, boolean>();
 
 /** 내 사진 액자를 마을 게시판에서 모두에게 보이기 켜기·끄기 → 바뀐 게시판을 다시 보냄 */
 export async function handlePhotoPublic(room: RoomCore, client: Client, msg: unknown) {
@@ -213,10 +215,20 @@ export async function handlePhotoPublic(room: RoomCore, client: Client, msg: unk
     photoPublicAt.set(sim.characterId, now);
   }
   const id = sim.characterId;
+  if (photoPublicChain.has(id) && photoPublicQueued.get(id) === on) return;
+  photoPublicQueued.set(id, on);
   const write = (photoPublicChain.get(id) ?? Promise.resolve())
     .catch(() => {})
     .then(() => room.ctx.store.setPhotoPublic(id, on));
   photoPublicChain.set(id, write);
+  // 차례가 끝나면 (실패해도) 비움
+  void write
+    .catch(() => {})
+    .finally(() => {
+      if (photoPublicChain.get(id) !== write) return;
+      photoPublicChain.delete(id);
+      photoPublicQueued.delete(id);
+    });
   try {
     await write;
   } catch (err) {
@@ -232,6 +244,5 @@ export async function handlePhotoPublic(room: RoomCore, client: Client, msg: unk
       : '내 사진 액자는 내 집에 들어올 수 있는 사람에게만 보여요.',
     'info',
   );
-  if (photoPublicChain.get(id) === write) photoPublicChain.delete(id);
   await handlePrettyIslands(room, client);
 }

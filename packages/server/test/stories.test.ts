@@ -184,7 +184,10 @@ describe('이야기', () => {
     expect(countItem(s3.slots, 'clam')).toBe(1);
     expect(countItem(s3.slots, 'water_parsley')).toBe(0);
     expect(s3.bonds!.bonds.mulgyeol!.points).toBe(100 + tale.also!.points);
-    expect(s3.notices.some((n) => n.includes(`친밀도 +${TALE_POINTS}`))).toBe(true);
+    // 모락은 하트 5(가득)라 더 오르지 않음 → 알림엔 물결 몫만
+    const done = s3.notices.find((n) => n.includes(`「${tale.title}」를 마쳤어요`))!;
+    expect(done).toContain(`물결 +${tale.also!.points}`);
+    expect(done).not.toContain(`친밀도 +${TALE_POINTS}`);
     // 다시 걸어도 또 받지 않음
     expect(await talkTo(s3, 'morak')).not.toContain(tale.thanks);
     expect(countItem(s3.slots, 'clam')).toBe(1);

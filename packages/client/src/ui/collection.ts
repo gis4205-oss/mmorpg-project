@@ -166,7 +166,16 @@ export class CollectionPanel {
     return this.state?.furniture;
   }
 
+  /** 보낸 표지 고르기 중 아직 답이 안 온 수와 마지막 선택 (그 사이 온 도감이 마지막 선택을 덮지 않게) */
+  private coverPending: { choice: LetterCoverChoice; left: number } | null = null;
+
   set(state: CollectionMessage) {
+    if (this.coverPending) {
+      const p = this.coverPending;
+      p.left--;
+      if (p.left > 0) state = { ...state, cover: p.choice };
+      else this.coverPending = null;
+    }
     this.state = state;
     for (const id of state.added ?? []) this.fresh.add(id);
     if (this.open) this.render();
@@ -509,6 +518,7 @@ export class CollectionPanel {
   /** 표지·스티커 고르기: 화면에 먼저 반영 (응답 전에 또 눌러도 앞 선택을 이어 씀), 틀리면 서버가 도감을 다시 보냄 */
   private pickCover(choice: LetterCoverChoice) {
     if (this.state) this.state = { ...this.state, cover: choice };
+    this.coverPending = { choice, left: (this.coverPending?.left ?? 0) + 1 };
     this.onCover(choice);
     this.render();
   }
