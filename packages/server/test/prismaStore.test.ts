@@ -661,17 +661,17 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
     expect(await store.addPhotoLike(owner.id, g3.id, 8, 'k1', { week: 'w1', label: 'p:b' })).toBe(
       true,
     );
-    expect(await store.weeklyPhotos('w1', 3, mine)).toEqual([
+    expect(await store.weeklyPhotos('w1', 3, guest.id, mine)).toEqual([
       { ownerId: owner.id, name: owner.name, label: 'p:b', likes: 2 },
     ]);
     // 갈 수 없는 집(owners에 없음)은 안 보임
-    expect(await store.weeklyPhotos('w1', 3, [guest.id])).toEqual([]);
+    expect(await store.weeklyPhotos('w1', 3, guest.id, [guest.id])).toEqual([]);
     expect(await store.addPhotoLike(owner.id, g2.id, 9, 'k1', { week: 'w2', label: 'p:c' })).toBe(
       true,
     );
     expect(await store.addPhotoLike(owner.id, g3.id, 9, 'k1')).toBe(true);
-    expect(await store.weeklyPhotos('w1', 3, mine)).toEqual([]);
-    expect(await store.weeklyPhotos('w2', 3, mine)).toEqual([
+    expect(await store.weeklyPhotos('w1', 3, guest.id, mine)).toEqual([]);
+    expect(await store.weeklyPhotos('w2', 3, guest.id, mine)).toEqual([
       { ownerId: owner.id, name: owner.name, label: 'p:c', likes: 1 },
     ]);
     // 월요일 0시 무렵 지난주(w1) ♥가 늦게 와도 이번 주(w2) 수·사진은 그대로 (전체 수만 +1)
@@ -679,9 +679,20 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
     expect(await store.addPhotoLike(owner.id, g4.id, 10, 'k1', { week: 'w1', label: 'p:b' })).toBe(
       true,
     );
-    expect(await store.weeklyPhotos('w2', 3, mine)).toEqual([
+    expect(await store.weeklyPhotos('w2', 3, guest.id, mine)).toEqual([
       { ownerId: owner.id, name: owner.name, label: 'p:c', likes: 1 },
     ]);
+    // 주인이 공개하면 갈 수 없는 사람에게도 보이고, 어느 쪽이든 차단이 있으면 안 보임
+    expect(await store.weeklyPhotos('w2', 3, g4.id, [])).toEqual([]);
+    expect(await store.photoPublic(owner.id)).toBe(false);
+    await store.setPhotoPublic(owner.id, true);
+    expect(await store.photoPublic(owner.id)).toBe(true);
+    expect((await store.weeklyPhotos('w2', 3, g4.id, [])).map((r) => r.label)).toEqual(['p:c']);
+    await store.setBlock(owner.id, g4.id, true);
+    expect(await store.weeklyPhotos('w2', 3, g4.id, [])).toEqual([]);
+    await store.setBlock(owner.id, g4.id, false);
+    await store.setBlock(g4.id, owner.id, true);
+    expect(await store.weeklyPhotos('w2', 3, g4.id, [])).toEqual([]);
     // 액자에서 내린 사진은 게시판에서 빠짐
     await store.saveEconomy(
       owner.id,
@@ -689,7 +700,7 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
       [],
       true,
     );
-    expect(await store.weeklyPhotos('w2', 3, mine)).toEqual([]);
+    expect(await store.weeklyPhotos('w2', 3, guest.id, mine)).toEqual([]);
     // 앞의 2개 + 이번 주 다섯
     expect((await store.photoHearts(owner.id)).k1).toBe(7);
     // 줄 차례는 정해져 있지 않음 → 첫 손님 줄을 찾아서

@@ -34,7 +34,17 @@ export interface PrettyIslandsMessage {
   stamps: number;
   /** 이번 주 손님 ♥를 가장 많이 받은 사진 (photoFrame.ts 사진 글, 많은 차례) */
   photos?: { name: string; photo: string; hearts: number }[];
+  /** 내 사진 액자를 마을 게시판에서 모두에게 보이는지 (끄면 내 집에 들어올 수 있는 사람에게만) */
+  photoPublic?: boolean;
 }
+
+/** C→S 내 사진을 게시판에 모두에게 보이기 켜기·끄기 */
+export interface PhotoPublicMessage {
+  on: boolean;
+}
+
+/** 사진 공개를 바꾸는 간격 (눌러 대며 DB를 두드리지 않게) */
+export const PHOTO_PUBLIC_GAP_MS = 2000;
 
 const DAY = 24 * 60 * 60_000;
 const KST = 9 * 60 * 60_000;

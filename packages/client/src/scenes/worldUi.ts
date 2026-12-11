@@ -33,6 +33,7 @@ import {
   type OutfitWearMessage,
   type LetterKeepMessage,
   type FestivalEnterMessage,
+  type PhotoPublicMessage,
   type RequestTurnInMessage,
   type SellMessage,
   type IslandMoveMessage,
@@ -261,6 +262,7 @@ export function createUi(scene: WorldScene) {
       scene.room?.send(MESSAGE.festivalEnter, { req: req(), slot } satisfies FestivalEnterMessage),
     () => scene.room?.send(MESSAGE.prettyIslands),
     () => scene.room?.send(MESSAGE.market),
+    (on) => scene.room?.send(MESSAGE.photoPublic, { on } satisfies PhotoPublicMessage),
   );
   // 물건이 들어오면 머리 위로 "+N 이름" (등급 색). 여러 개면 조금씩 늦게 겹치지 않게
   scene.inv.onGain = (gains) => {

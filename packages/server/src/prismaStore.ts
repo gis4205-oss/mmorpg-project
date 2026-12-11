@@ -698,15 +698,18 @@ export class PrismaStore implements Store {
     });
   }
 
-  async weeklyPhotos(week: string, limit: number, owners: readonly string[]) {
-    if (!owners.length) return [];
+  async weeklyPhotos(week: string, limit: number, viewer: string, owners: readonly string[]) {
     // 걸러 낸 뒤에 limit (차단·못 가는 집·내린 사진이 앞자리를 채워 볼 수 있는 사진이 빠지지 않게)
     const rows = await this.db.$queryRaw<
       { ownerId: string; name: string; label: string; weekLikes: number }[]
     >`
       SELECT p."ownerId", c."name", p."label", p."weekLikes"
       FROM "PhotoHeart" p JOIN "Character" c ON c."id" = p."ownerId"
-      WHERE p."week" = ${week} AND p."weekLikes" > 0 AND p."ownerId" = ANY(${[...owners]}::text[])
+      WHERE p."week" = ${week} AND p."weekLikes" > 0
+        AND (p."ownerId" = ANY(${[...owners]}::text[]) OR c."photoPublic")
+        AND NOT EXISTS (SELECT 1 FROM "Block" b
+          WHERE (b."ownerId" = ${viewer} AND b."blockedId" = p."ownerId")
+             OR (b."ownerId" = p."ownerId" AND b."blockedId" = ${viewer}))
         AND EXISTS (SELECT 1 FROM "FarmDecor" d WHERE d."characterId" = p."ownerId" AND d."label" = p."label")
       ORDER BY p."weekLikes" DESC, p."ownerId" ASC
       LIMIT ${limit}`;
@@ -716,6 +719,18 @@ export class PrismaStore implements Store {
       label: r.label,
       likes: Number(r.weekLikes),
     }));
+  }
+
+  async photoPublic(characterId: string) {
+    const c = await this.db.character.findUnique({
+      where: { id: characterId },
+      select: { photoPublic: true },
+    });
+    return c?.photoPublic ?? false;
+  }
+
+  async setPhotoPublic(characterId: string, on: boolean) {
+    await this.db.character.update({ where: { id: characterId }, data: { photoPublic: on } });
   }
 
   async photoHearts(ownerId: string) {

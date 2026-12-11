@@ -212,6 +212,7 @@ import { handleIslandMove, onOwnerMoved } from './features/islandMove.ts';
 import { syncIslandStars } from './features/islandStars.ts';
 import {
   handlePrettyIslands,
+  handlePhotoPublic,
   recordIslandVisit,
   settlePrettyWeek,
 } from './features/prettyIsland.ts';
@@ -690,6 +691,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       });
       // 이번 주 예쁜 섬 (features/prettyIsland.ts)
       this.onLive(MESSAGE.prettyIslands, (client) => void handlePrettyIslands(this, client));
+      this.onLive(
+        MESSAGE.photoPublic,
+        (client, msg: unknown) => void handlePhotoPublic(this, client, msg),
+      );
       // 섬 이사 (features/islandMove.ts)
       this.onLive(
         MESSAGE.islandMove,

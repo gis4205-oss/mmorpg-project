@@ -278,6 +278,8 @@ export const MESSAGE = {
   islandVisit: 'islandVisit',
   /** 양방향: C→S 이번 주 예쁜 섬 요청(내용 없음), S→C PrettyIslandsMessage (prettyIsland.ts) */
   prettyIslands: 'prettyIslands',
+  /** C→S: 내 사진 액자를 마을 게시판에서 모두에게 보이기 켜기·끄기 (PhotoPublicMessage) → S→C prettyIslands 다시 */
+  photoPublic: 'photoPublic',
   /** S→C: 맵 모두에게 열매나무를 흔든 모습 (TreeShakenMessage) — 나무가 흔들리고 열매가 떨어짐 */
   treeShaken: 'treeShaken',
   /** S→C: 눈 오는 날 맨손으로 땅을 봐서 눈덩이를 하나 얻음 (SnowGatheredMessage) — 눈 가루 효과·"+1 눈덩이" */

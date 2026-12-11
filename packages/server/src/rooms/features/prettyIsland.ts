@@ -16,6 +16,8 @@ import {
   PHOTO_WEEK_TOP,
   isPhoto,
   josa,
+  PHOTO_PUBLIC_GAP_MS,
+  type PhotoPublicMessage,
 } from '@mmo/shared';
 import { isLive, type Sim } from '../roomTypes.ts';
 import { STAMP_MAIL_FROM } from '../../economyReport.ts';
@@ -155,19 +157,19 @@ export async function handlePrettyIslands(room: RoomCore, client: Client) {
   try {
     await settlePrettyWeek(room);
     const now = Date.now();
-    // 사진은 내가 갈 수 있는 집 것만 (내 집·나를 친구로 추가한 사람·섬 구경 공개 중인 섬 — 집 들어가기와 같은 범위),
-    // 내가 차단한 사람 것은 뺌. 거르는 것은 조회 안에서 (앞자리를 못 보는 사진이 채우지 않게)
+    // 사진은 내가 갈 수 있는 집 것(내 집·나를 친구로 추가한 사람·섬 구경 공개 중인 섬 — 집 들어가기와 같은 범위)과
+    // 주인이 모두에게 공개한 것. 나와 주인 사이에 차단이 있으면 뺌. 거르는 것은 조회 안에서 (앞자리를 못 보는 사진이 채우지 않게)
     const owners = new Set([
       sim.characterId,
       ...(await store.friendedBy(sim.characterId)),
       ...room.ctx.openIslands.list().map((o) => o.characterId),
     ]);
-    const visible = [...owners].filter((id) => !room.ctx.social.blocks(sim.characterId, id));
-    const [top, [last], stamps, photos] = await Promise.all([
+    const [top, [last], stamps, photos, photoPublic] = await Promise.all([
       store.prettyIslands(weekKey(now), PRETTY_TOP),
       store.prettyIslands(weekKey(now - WEEK_MS), 1),
       store.countStamps(sim.characterId),
-      store.weeklyPhotos(weekKey(now), PHOTO_WEEK_TOP, visible),
+      store.weeklyPhotos(weekKey(now), PHOTO_WEEK_TOP, sim.characterId, [...owners]),
+      store.photoPublic(sim.characterId),
     ]);
     // 사진 글이 이상하면 뺌
     const shown = photos.filter((p) => isPhoto(p.label));
@@ -179,8 +181,39 @@ export async function handlePrettyIslands(room: RoomCore, client: Client) {
       photos: shown
         .slice(0, PHOTO_WEEK_TOP)
         .map((p) => ({ name: p.name, photo: p.label, hearts: p.likes })),
+      photoPublic,
     } satisfies PrettyIslandsMessage);
   } catch (err) {
     console.error('[pretty] 목록 실패', err);
   }
+}
+
+/** 마지막으로 사진 공개를 바꾼 때 (캐릭터별) */
+const photoPublicAt = new Map<string, number>();
+
+/** 내 사진 액자를 마을 게시판에서 모두에게 보이기 켜기·끄기 → 바뀐 게시판을 다시 보냄 */
+export async function handlePhotoPublic(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  if (!sim) return;
+  const on = (msg as Partial<PhotoPublicMessage> | null)?.on;
+  if (typeof on !== 'boolean') return;
+  const now = Date.now();
+  if (now - (photoPublicAt.get(sim.characterId) ?? 0) < PHOTO_PUBLIC_GAP_MS) return;
+  photoPublicAt.set(sim.characterId, now);
+  try {
+    await room.ctx.store.setPhotoPublic(sim.characterId, on);
+  } catch (err) {
+    console.error('[pretty] 사진 공개 저장 실패', err);
+    return notice(room, client, '잠시 뒤에 다시 해 주세요.', 'error');
+  }
+  if (!isLive(room.ctx, sim, client.sessionId)) return;
+  notice(
+    room,
+    client,
+    on
+      ? '내 사진 액자를 마을 게시판에서 모두에게 보여요.'
+      : '내 사진 액자는 내 집에 들어올 수 있는 사람에게만 보여요.',
+    'info',
+  );
+  await handlePrettyIslands(room, client);
 }
