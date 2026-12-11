@@ -103,6 +103,9 @@ import {
   townLetterDue,
   lanternTreeLine,
   residentStarTalk,
+  LIGHTHOUSE_UNLOCK,
+  lighthouseOnceLine,
+  lighthouseTalk,
 } from '@mmo/shared';
 import { Player, Spawn } from '../schema.ts';
 import { isLive, type Sim } from '../roomTypes.ts';
@@ -196,6 +199,12 @@ export function talkContext(
       residentId,
       sim.eco.residents?.[residentId],
       sim.eco.collection?.stars,
+    ),
+    // 등대에 불이 다시 들어온 뒤의 등대 이야기
+    lightTalk: lighthouseTalk(
+      residentId,
+      sim.eco.residents?.[residentId],
+      room.ctx.board.isUnlocked(LIGHTHOUSE_UNLOCK),
     ),
     // 바닷가 모닥불 저녁 모임 (그 시간에 바닷가에 있는 주민은 모닥불에 앉아 있음)
     campfire:
@@ -485,7 +494,8 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn,
       ? null
       : (tellTownStory(room, sim, def.id, day) ??
         tellTale(room, sim, def.id, day) ??
-        tellResidentStar(room, sim, def.id, day));
+        tellResidentStar(room, sim, def.id, day) ??
+        tellLighthouse(room, sim, def.id));
   if (errandReply) {
     sim.client.send(MESSAGE.residentTalk, {
       id,
@@ -1104,4 +1114,17 @@ async function replyNow(room: RoomCore, client: Client, sim: Sim, id: number, pi
   } finally {
     replying.delete(sim);
   }
+}
+
+/** 등대 복구 뒤 한 번 하는 말 (talkResident가 다른 이야기 뒤에 부름). 말할 것이 있으면 그 말, 없으면 null */
+function tellLighthouse(room: RoomCore, sim: Sim, residentId: string): string | null {
+  const bonds = (sim.eco.residents ??= {});
+  const bond = bonds[residentId];
+  const line = lighthouseOnceLine(residentId, bond, room.ctx.board.isUnlocked(LIGHTHOUSE_UNLOCK));
+  if (!line || !bond) return null;
+  bonds[residentId] = { ...bond, lightSaid: true };
+  sim.ecoDirty = true;
+  void queueEconomySave(room, sim, []);
+  sendResidents(room, sim);
+  return line;
 }

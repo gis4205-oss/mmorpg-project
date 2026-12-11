@@ -39,6 +39,8 @@ export interface TalkContext {
   treeTalk?: string;
   /** 이 주민 별자리를 본 뒤의 별 이야기 (residentStars.ts residentStarTalk) */
   starTalk?: string;
+  /** 등대 복구 뒤 등대 이야기 (lighthouseTalk.ts) */
+  lightTalk?: string;
   /** 바닷가 모닥불 저녁 모임 중 (residentSchedule.ts campfireEvening) */
   campfire?: boolean;
   /** 비 오는 저녁 잡화점 처마 모임 중 (residentSchedule.ts eavesEvening) */
@@ -162,6 +164,7 @@ export function residentLineFor(
   if (ctx.sameField) extra.push(t.title);
   if (ctx.treeTalk) extra.push(ctx.treeTalk);
   if (ctx.starTalk) extra.push(ctx.starTalk);
+  if (ctx.lightTalk) extra.push(ctx.lightTalk);
   // 이야깃거리가 있으면 이틀에 하루쯤 그 이야기 (같은 날엔 같은 말)
   if (extra.length && (day + def.id.length) % 2 === 0) return extra[day % extra.length]!;
   return residentLine(def, bond, day, season, weather, ctx.hour, ctx.sky);

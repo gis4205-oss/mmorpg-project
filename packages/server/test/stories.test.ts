@@ -436,4 +436,29 @@ describe('이야기', () => {
       });
     });
   });
+  // 마지막에 (등대를 켜면 이 파일의 다른 대화에 섞일 수 있어)
+  it('등대 복구 뒤: 너울·물결·모락이 다음 대화에 한 번 등대 이야기, 다른 주민은 없음', async () => {
+    const u = await t.makeUser('lh1');
+    const day = requestDay(Date.now());
+    const done = (h: number) => ({ ...full(h), tale: { n: 4, f: 2 as const, g: 1 as const, day } });
+    await setup(
+      u.character.id,
+      { neoul: done(1), bori: done(1) },
+      { town: { ch: 8, day: day - 5, sent: true } },
+    );
+    const s = await join(u.token);
+    expect(await talkTo(s, 'neoul')).not.toContain('마을 모두가 켬');
+    await t.board.forceComplete('lighthouse');
+    expect(await talkTo(s, 'neoul')).toContain('마을 모두가 켬');
+    await vi.waitFor(() => expect(s.bonds!.bonds.neoul!.lightSaid).toBe(true));
+    expect(await talkTo(s, 'neoul')).not.toContain('마을 모두가 켬');
+    expect(s.bonds!.bonds.bori!.lightSaid).toBeUndefined();
+    await talkTo(s, 'bori');
+    expect(s.bonds!.bonds.bori!.lightSaid).toBeUndefined();
+    await s.room.leave();
+    await vi.waitFor(async () => {
+      const eco = await t.store.loadEconomy(u.character.id);
+      expect(eco.residents?.neoul?.lightSaid).toBe(true);
+    });
+  });
 });

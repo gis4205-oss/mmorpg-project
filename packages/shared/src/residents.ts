@@ -467,6 +467,8 @@ export interface ResidentBond {
   starTold?: number;
   /** 별자리를 본 뒤 반가운 말을 했음 */
   starSaid?: boolean;
+  /** 등대 복구 뒤 한 번 하는 말을 했음 (lighthouseTalk.ts) */
+  lightSaid?: boolean;
 }
 
 export type ResidentBonds = Record<string, ResidentBond>;
@@ -623,6 +625,7 @@ export function cleanResidentBonds(raw: unknown): ResidentBonds {
       ...(cleanTale(o.tale) ? { tale: cleanTale(o.tale)! } : {}),
       ...(Number.isInteger(o.starTold) ? { starTold: o.starTold as number } : {}),
       ...(o.starSaid === true ? { starSaid: true } : {}),
+      ...(o.lightSaid === true ? { lightSaid: true } : {}),
     };
   }
   return out;

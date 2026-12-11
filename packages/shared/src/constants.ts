@@ -1,5 +1,5 @@
 /** 클라이언트·서버가 같은 값을 쓰는 상수 */
-export const PROTOCOL_VERSION = 130;
+export const PROTOCOL_VERSION = 131;
 
 export const DEFAULT_SERVER_PORT = 2567;
 export const DEFAULT_CLIENT_PORT = 5173;

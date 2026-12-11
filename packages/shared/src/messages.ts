@@ -643,6 +643,8 @@ export interface ResidentsMessage {
       /** 자기 별자리를 알려 준 날·본 뒤 반가운 말 (residentStars.ts) */
       starTold?: number;
       starSaid?: boolean;
+      /** 등대 복구 뒤 한 번 하는 말을 했음 (lighthouseTalk.ts) */
+      lightSaid?: boolean;
     }
   >;
   /** 오늘 날짜 (requestDay, 오늘 말을 걸었는지 보려고) */

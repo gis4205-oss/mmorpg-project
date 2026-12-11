@@ -507,6 +507,8 @@ export class PrismaStore implements Store {
                       // 주민 별자리: 빠지면 알려 준 별자리를 잊거나 반가운 말을 또 함
                       ...(v.starTold !== undefined ? { starTold: v.starTold } : {}),
                       ...(v.starSaid ? { starSaid: true } : {}),
+                      // 등대 한마디: 빠지면 같은 말을 또 함
+                      ...(v.lightSaid ? { lightSaid: true } : {}),
                     },
                   ]),
                 ),
