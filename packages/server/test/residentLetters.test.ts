@@ -2,6 +2,10 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
+  LETTER_TITLE,
+  LETTER_WRITERS,
+  letterNote,
+  type CollectionMessage,
   LETTER_EVERY_DAYS,
   REPLY_POINTS,
   REPLY_PICKS,
@@ -245,5 +249,108 @@ describe('주민 편지', () => {
     expect(last.itemId).toBeUndefined();
     expect(last.text).not.toContain(REPLY_GIFTS.bori!.line);
     await third.leave();
+  });
+  it('편지 모음첩: 마지막 주민의 편지가 오면 칭호 "편지 친구", ★ 켜고 끄기·없는 편지는 안 됨, 저장', async () => {
+    const skip = (LETTER_EVERY_DAYS - (clock.today() % LETTER_EVERY_DAYS)) % LETTER_EVERY_DAYS;
+    if (skip) clock.addDays(skip);
+    const u = await t.makeUser('lt9');
+    const ctx = { season: 'spring', weather: 'sunny', houseLevel: 0, fishKinds: 0 } as const;
+    // bori 말고 다른 주민의 편지는 이미 모음첩에
+    const others = LETTER_WRITERS.filter((r) => r !== 'bori').map((r, i) =>
+      letterNote(r, i + 1, ctx),
+    );
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory: emptyInventory(),
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: [],
+        bag: emptyBag(),
+        residents: { bori: { points: 300, talkDay: -1, gifted: 3 } },
+        collection: { found: {}, rewarded: 0, filled: true, letters: others },
+      },
+      [],
+    );
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const room: Room = await sdk.joinOrCreate('town', {});
+    const notices: string[] = [];
+    let col: CollectionMessage | null = null;
+    room.onMessage('*', () => {});
+    room.onMessage(MESSAGE.notice, (m: { text: string }) => notices.push(m.text));
+    room.onMessage(MESSAGE.collection, (m: CollectionMessage) => (col = m));
+    room.send(MESSAGE.hello, {});
+    await vi.waitFor(() =>
+      expect(notices.some((n) => n.includes(`새 칭호: "${LETTER_TITLE}"`))).toBe(true),
+    );
+    const st = room.state as { players: Map<string, { title: string }> };
+    // 칭호는 방 상태로 (알림보다 조금 늦게 올 수 있음)
+    await vi.waitFor(() => expect(st.players.get(room.sessionId)?.title).toBe(LETTER_TITLE));
+    const today = clock.today();
+    // ★ 켜기 → 끄기 → 다시 켜기
+    room.send(MESSAGE.letterKeep, { d: today });
+    await vi.waitFor(() => expect(col?.letters?.find((n) => n.d === today)?.k).toBe(true));
+    room.send(MESSAGE.letterKeep, { d: 1 });
+    await vi.waitFor(() => expect(col?.letters?.find((n) => n.d === 1)?.k).toBe(true));
+    room.send(MESSAGE.letterKeep, { d: 1 });
+    await vi.waitFor(() => expect(col?.letters?.find((n) => n.d === 1)?.k).toBeUndefined());
+    room.send(MESSAGE.letterKeep, { d: 9999 });
+    await vi.waitFor(() => expect(notices.at(-1)).toContain('모음첩에 없는 편지'));
+    room.send(MESSAGE.letterKeep, { d: 'x' });
+    await room.leave();
+    await vi.waitFor(async () => {
+      const eco = await t.store.loadEconomy(u.character.id);
+      expect(eco.collection?.letters?.filter((n) => n.k).map((n) => n.d)).toEqual([today]);
+    });
+  });
+  it('편지를 보내는 사이 접속이 넘어가면 새 접속의 다음 인사 때 모음첩에 넣음', async () => {
+    const skip = (LETTER_EVERY_DAYS - (clock.today() % LETTER_EVERY_DAYS)) % LETTER_EVERY_DAYS;
+    if (skip) clock.addDays(skip);
+    const u = await t.makeUser('lt10');
+    await setBonds(u.character.id, { bori: { points: 300, talkDay: -1, gifted: 3 } });
+    const today = clock.today();
+    const orig = t.store.claimServerState.bind(t.store);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let held = false;
+    const spy = vi.spyOn(t.store, 'claimServerState').mockImplementation(async (...args) => {
+      const keys = typeof args[0] === 'string' ? [args[0]] : args[0];
+      if (!held && keys.includes(`letter:${u.character.id}:${today}`)) {
+        held = true;
+        await gate;
+      }
+      return orig(...args);
+    });
+    const open = async () => {
+      const sdk = new Client(`http://localhost:${PORT}`);
+      sdk.auth.token = u.token;
+      const room: Room = await sdk.joinOrCreate('town', {});
+      let col: CollectionMessage | null = null;
+      room.onMessage('*', () => {});
+      room.onMessage(MESSAGE.collection, (m: CollectionMessage) => (col = m));
+      return { room, col: () => col as CollectionMessage | null };
+    };
+    try {
+      const a = await open();
+      a.room.send(MESSAGE.hello, {});
+      await vi.waitFor(() => expect(held).toBe(true));
+      // 편지 저장이 끝나기 전에 다른 창으로 접속 (a는 밀려남)
+      const b = await open();
+      release();
+      await vi.waitFor(async () => expect(await t.store.listMail(u.character.id)).toHaveLength(1));
+      await new Promise((r) => setTimeout(r, 200));
+      b.room.send(MESSAGE.hello, {});
+      await vi.waitFor(() =>
+        expect(b.col()?.letters?.some((n) => n.r === 'bori' && n.d === today)).toBe(true),
+      );
+      await b.room.leave();
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

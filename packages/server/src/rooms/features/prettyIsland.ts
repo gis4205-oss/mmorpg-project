@@ -13,6 +13,8 @@ import {
   type NoticeMessage,
   weekKey,
   type PrettyIslandsMessage,
+  PHOTO_WEEK_TOP,
+  isPhoto,
   josa,
 } from '@mmo/shared';
 import { isLive, type Sim } from '../roomTypes.ts';
@@ -153,16 +155,30 @@ export async function handlePrettyIslands(room: RoomCore, client: Client) {
   try {
     await settlePrettyWeek(room);
     const now = Date.now();
-    const [top, [last], stamps] = await Promise.all([
+    // 사진은 내가 갈 수 있는 집 것만 (내 집·나를 친구로 추가한 사람·섬 구경 공개 중인 섬 — 집 들어가기와 같은 범위),
+    // 내가 차단한 사람 것은 뺌. 거르는 것은 조회 안에서 (앞자리를 못 보는 사진이 채우지 않게)
+    const owners = new Set([
+      sim.characterId,
+      ...(await store.friendedBy(sim.characterId)),
+      ...room.ctx.openIslands.list().map((o) => o.characterId),
+    ]);
+    const visible = [...owners].filter((id) => !room.ctx.social.blocks(sim.characterId, id));
+    const [top, [last], stamps, photos] = await Promise.all([
       store.prettyIslands(weekKey(now), PRETTY_TOP),
       store.prettyIslands(weekKey(now - WEEK_MS), 1),
       store.countStamps(sim.characterId),
+      store.weeklyPhotos(weekKey(now), PHOTO_WEEK_TOP, visible),
     ]);
+    // 사진 글이 이상하면 뺌
+    const shown = photos.filter((p) => isPhoto(p.label));
     client.send(MESSAGE.prettyIslands, {
       week: weekKey(now),
       top: top.map(({ name, stars, visitors }) => ({ name, stars, visitors })),
       last: last ? { name: last.name, visitors: last.visitors } : null,
       stamps,
+      photos: shown
+        .slice(0, PHOTO_WEEK_TOP)
+        .map((p) => ({ name: p.name, photo: p.label, hearts: p.likes })),
     } satisfies PrettyIslandsMessage);
   } catch (err) {
     console.error('[pretty] 목록 실패', err);

@@ -654,7 +654,13 @@ export class PrismaStore implements Store {
     await this.db.houseGuest.deleteMany({ where: { ownerId, guestId } });
   }
 
-  async addPhotoLike(ownerId: string, guestId: string, day: number, photo?: string) {
+  async addPhotoLike(
+    ownerId: string,
+    guestId: string,
+    day: number,
+    photo?: string,
+    weekly?: { week: string; label: string },
+  ) {
     // 하루 한 번(방명록 줄의 photoLikeDay)과 사진마다 수를 한 트랜잭션에 — 둘 중 하나만 남지 않게.
     // ON CONFLICT 한 문장씩이라 두 접속이 같이 눌러도 트랜잭션이 깨지지 않음 (줄이 없으면 만들고, 그날 처음일 때만 더함)
     return this.db.$transaction(async (tx) => {
@@ -667,13 +673,49 @@ export class PrismaStore implements Store {
               "updatedAt" = now()
           WHERE "HouseGuest"."photoLikeDay" < EXCLUDED."photoLikeDay"`;
       if (n === 0) return false;
+      // 이번 주 ♥: 같은 주면 더하고, 새 주면 1부터 (week·label은 이번에 누른 것으로).
+      // 월요일 0시 무렵 지난주 ♥가 늦게 오면 이번 주 수·사진은 그대로 (주 이름은 날짜라 글자 순서 = 시간 순서)
+      const week = weekly?.week ?? '';
+      const label = weekly?.label ?? '';
+      const first = weekly ? 1 : 0;
       if (photo)
         await tx.$executeRaw`
-          INSERT INTO "PhotoHeart" ("ownerId", "photo", "likes")
-          VALUES (${ownerId}, ${photo}, 1)
-          ON CONFLICT ("ownerId", "photo") DO UPDATE SET "likes" = "PhotoHeart"."likes" + 1`;
+          INSERT INTO "PhotoHeart" ("ownerId", "photo", "likes", "week", "weekLikes", "label")
+          VALUES (${ownerId}, ${photo}, 1, ${week}, ${first}, ${label})
+          ON CONFLICT ("ownerId", "photo") DO UPDATE
+            SET "likes" = "PhotoHeart"."likes" + 1,
+                "weekLikes" = CASE
+                  WHEN EXCLUDED."week" = '' OR EXCLUDED."week" < "PhotoHeart"."week" THEN "PhotoHeart"."weekLikes"
+                  WHEN "PhotoHeart"."week" = EXCLUDED."week" THEN "PhotoHeart"."weekLikes" + 1
+                  ELSE 1 END,
+                "week" = CASE
+                  WHEN EXCLUDED."week" = '' OR EXCLUDED."week" < "PhotoHeart"."week" THEN "PhotoHeart"."week"
+                  ELSE EXCLUDED."week" END,
+                "label" = CASE
+                  WHEN EXCLUDED."label" = '' OR EXCLUDED."week" < "PhotoHeart"."week" THEN "PhotoHeart"."label"
+                  ELSE EXCLUDED."label" END`;
       return true;
     });
+  }
+
+  async weeklyPhotos(week: string, limit: number, owners: readonly string[]) {
+    if (!owners.length) return [];
+    // 걸러 낸 뒤에 limit (차단·못 가는 집·내린 사진이 앞자리를 채워 볼 수 있는 사진이 빠지지 않게)
+    const rows = await this.db.$queryRaw<
+      { ownerId: string; name: string; label: string; weekLikes: number }[]
+    >`
+      SELECT p."ownerId", c."name", p."label", p."weekLikes"
+      FROM "PhotoHeart" p JOIN "Character" c ON c."id" = p."ownerId"
+      WHERE p."week" = ${week} AND p."weekLikes" > 0 AND p."ownerId" = ANY(${[...owners]}::text[])
+        AND EXISTS (SELECT 1 FROM "FarmDecor" d WHERE d."characterId" = p."ownerId" AND d."label" = p."label")
+      ORDER BY p."weekLikes" DESC, p."ownerId" ASC
+      LIMIT ${limit}`;
+    return rows.map((r) => ({
+      ownerId: r.ownerId,
+      name: r.name,
+      label: r.label,
+      likes: Number(r.weekLikes),
+    }));
   }
 
   async photoHearts(ownerId: string) {

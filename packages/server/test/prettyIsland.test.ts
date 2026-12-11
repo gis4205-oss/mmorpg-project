@@ -2,6 +2,11 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
+  PHOTO_H,
+  PHOTO_W,
+  PHOTO_WEEK_TOP,
+  encodePhoto,
+  photoKey,
   MESSAGE,
   PRETTY_PRIZE,
   stampRewards,
@@ -166,5 +171,75 @@ describe('예쁜 섬 (서버)', () => {
     await visit.room.leave();
     expect(await t.store.countStamps(guest.character.id)).toBe(0);
     expect(await t.store.listMail(alt.character.id)).toHaveLength(0);
+  });
+
+  it('이번 주 사랑받은 사진: 손님 ♥ 많은 차례로 셋, 지난주 ♥는 안 셈, 차단·못 가는 집·내린 사진은 뺌', async () => {
+    const viewer = await t.makeUser(`pr${++n}`);
+    const owners: User[] = [];
+    for (let i = 0; i < 7; i++) owners.push(await t.makeUser(`pr${++n}`));
+    const pic = (c: number) => encodePhoto(Array.from({ length: PHOTO_W * PHOTO_H }, () => c));
+    // 4번 집만 나를 친구로 추가하지 않음 (집에 못 감), 5번 집은 사진을 내림, 6번은 친구가 아님 + ♥ 가장 많음
+    for (const [i, o] of owners.entries()) {
+      if (i !== 4 && i !== 6) await t.store.addFriend(o.character.id, viewer.character.id);
+      if (i === 5) continue;
+      const eco = await t.store.loadEconomy(o.character.id);
+      await t.store.saveEconomy(
+        o.character.id,
+        {
+          ...eco,
+          decor: [{ x: 6, y: 2, kind: 'photo_frame', map: 'house', label: pic(i + 1) }],
+        },
+        [],
+        true,
+      );
+    }
+    const week = weekKey();
+    // owners[i]의 사진에 손님 (i+1)명이 ♥ — 3번 집이 가장 많음
+    for (let i = 0; i < 4; i++)
+      for (let g = 0; g <= i; g++) {
+        const guest = await t.makeUser(`pr${++n}`);
+        const label = pic(i + 1);
+        const ok = await t.store.addPhotoLike(
+          owners[i]!.character.id,
+          guest.character.id,
+          5,
+          photoKey(label),
+          { week, label },
+        );
+        expect(ok).toBe(true);
+      }
+    // 지난주 ♥는 이번 주 수에 안 들어감 (0번 집: 지난주 10개였다고 해도)
+    const old = await t.makeUser(`pr${++n}`);
+    await t.store.addPhotoLike(owners[0]!.character.id, old.character.id, 1, 'zz', {
+      week: weekKey(Date.now() - WEEK),
+      label: pic(9),
+    });
+    // 4·5·6번 집은 ♥가 더 많음
+    for (const i of [4, 5, 6])
+      for (let g = 0; g < 5; g++) {
+        const guest = await t.makeUser(`pr${++n}`);
+        const label = pic(i + 1);
+        await t.store.addPhotoLike(
+          owners[i]!.character.id,
+          guest.character.id,
+          5,
+          photoKey(label),
+          {
+            week,
+            label,
+          },
+        );
+      }
+    // 3번 집은 보는 사람이 차단함
+    await t.store.setBlock(viewer.character.id, owners[3]!.character.id, true);
+    const s = await join(viewer, 'town');
+    s.room.send(MESSAGE.prettyIslands);
+    await vi.waitFor(() => expect(s.pretty()?.photos?.length).toBe(PHOTO_WEEK_TOP));
+    const photos = s.pretty()!.photos!;
+    // 차단한 3번 집(♥4)·못 가는 4·6번·내린 5번은 빠지고 2번(3)·1번(2)·0번(1)
+    expect(photos.map((p) => p.name)).toEqual([2, 1, 0].map((i) => owners[i]!.character.name));
+    expect(photos.map((p) => p.hearts)).toEqual([3, 2, 1]);
+    expect(photos[0]!.photo).toBe(pic(3));
+    await s.room.leave();
   });
 });

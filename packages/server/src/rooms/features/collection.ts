@@ -1,7 +1,10 @@
 // MapRoom 기능: 도감 (shared/src/collection.ts) ────────────────── (MapRoom.ts에서 나눔)
+import { type Client } from 'colyseus';
 import {
   MESSAGE,
   itemById,
+  toggleLetterKeep,
+  type LetterKeepMessage,
   type CollectionMessage,
   COLLECTIBLES,
   claimMilestones,
@@ -51,6 +54,23 @@ export function sendCollection(room: RoomCore, sim: Sim, added?: string[]) {
   } satisfies CollectionMessage);
 }
 
+/** 편지 모음첩 ★ 켜고 끄기 (residentLetters.ts toggleLetterKeep) — 도감 JSON이라 다음 경제 저장에 실림 */
+export function handleLetterKeep(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  if (!sim) return;
+  const d = (msg as Partial<LetterKeepMessage> | null)?.d;
+  if (!Number.isInteger(d)) return;
+  const col = (sim.eco.collection ??= emptyCollection());
+  const r = toggleLetterKeep(col.letters, d as number);
+  if ('problem' in r) {
+    sendCollection(room, sim);
+    return notice(room, client, r.problem, 'error');
+  }
+  col.letters = r.list;
+  sim.ecoDirty = true;
+  sendCollection(room, sim);
+}
+
 /** 지난번보다 가방에서 개수가 늘어난 아이템 (기록을 지금 개수로 바꿈) */
 export function takeGains(room: RoomCore, sim: Sim): string[] {
   const now = new Map<string, number>();
@@ -77,6 +97,7 @@ export function refreshTitle(room: RoomCore, sim: Sim, announce = true) {
     sim.eco.collection?.furniture,
     sim.eco.residents,
     sim.eco.collection?.paints,
+    sim.eco.collection?.letters,
   );
   const p = room.state.players.get(sim.client.sessionId);
   if (!p || p.title === title) return;
@@ -231,7 +252,9 @@ export function queueEconomySave(
     return sim.saveChain;
   }
   const snapshot = structuredClone(sim.eco);
-  const withDecor = sim.decorDirty;
+  // 꾸미기도 실을지는 저장 차례가 왔을 때 다시 봄: 앞선 꾸미기 저장이 실패해 decorDirty가 돌아왔으면 이 저장
+  // (그 뒤의 가방·꾸미기 스냅샷)에 같이 — 가방만 저장되고 꾸미기가 빠지지 않게 (꽃병·어항에 쓴 것이 사라지는 것)
+  let withDecor = sim.decorDirty;
   const logs = takeLogs(room, sim, newLogs);
   const farm = takeFarm(room, sim);
   // 기여는 저장이 실제로 시작될 때 가져감: 앞선 축제·의뢰 저장이 실패해 돌려놓은 기여도 이 저장(가방에서 이미 빠진 스냅샷)에 같이
@@ -256,6 +279,10 @@ export function queueEconomySave(
   sim.saveChain = sim.saveChain
     .then(() => {
       contributions = sim.pendingContributions.splice(0);
+      if (!withDecor && sim.decorDirty) {
+        withDecor = true;
+        sim.decorDirty = false;
+      }
       return room.ctx.store.saveEconomy(sim.characterId, snapshot, logs, withDecor, {
         farm,
         contributions: contributions.length ? contributions : undefined,

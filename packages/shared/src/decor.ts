@@ -9,6 +9,7 @@ import { arrivalTile, mapInfo, tileBlocked, type CollisionGrid } from './world/c
 import { tileKey } from './farm.ts';
 import { cleanChat, filterBadWords, takeChars } from './social.ts';
 import { FISH, fishById, sizeLabel } from './fishing.ts';
+import { encodeVaseBloom, isFavVase, vaseBloom } from './flowerBreed.ts';
 
 export const DECOR_KINDS = [
   'fence',
@@ -439,6 +440,11 @@ export function cleanDecorLabel(kind: string, label: unknown): string {
   // 사진 액자: 작은 사진 글 (photoFrame.ts)
   if (kind === PHOTO_FRAME) return isPhoto(label) ? label : '';
   if (typeof label !== 'string') return '';
+  // 답례 꽃병: 꽂은 꽃 "색:날짜" (flowerBreed.ts vaseBloom)
+  if (isFavVase(kind)) {
+    const b = vaseBloom(kind, label);
+    return b ? encodeVaseBloom(b) : '';
+  }
   if (kind === 'big_tank') return tankFishes(kind, label).join(',');
   const f = decorFish(kind, label);
   return f ? encodeDecorFish(f) : '';

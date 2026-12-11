@@ -295,6 +295,8 @@ export interface LetterNote {
   p?: number;
   /** 작은 선물을 넣은 편지 (REPLY_GIFTS) */
   g?: true;
+  /** 아끼는 편지 ★ (LETTER_KEEP_MAX통까지 — 모음첩이 가득 차도 남음) */
+  k?: true;
 }
 
 /** 보낸 편지의 재료 */
@@ -328,15 +330,57 @@ export function letterNoteText(n: LetterNote): string | null {
   );
 }
 
-/** 모음첩에 한 통 더 (같은 날 편지는 하나 — 바꿔 씀, 날짜 차례, 최근 LETTER_ALBUM_MAX통) */
+/** 아끼는 편지 ★로 남길 수 있는 수 */
+export const LETTER_KEEP_MAX = 5;
+
+/**
+ * 모음첩에 한 통 더 (같은 날 편지는 하나 — 바꿔 씀, ★는 이어받음, 날짜 차례).
+ * LETTER_ALBUM_MAX통이 넘으면 ★가 없는 가장 오래된 편지부터 뺌
+ */
 export function addLetterNote(
   list: readonly LetterNote[] | undefined,
   n: LetterNote,
 ): LetterNote[] {
-  return [...(list ?? []).filter((o) => o.d !== n.d), n]
-    .sort((a, b) => a.d - b.d)
-    .slice(-LETTER_ALBUM_MAX);
+  const same = (list ?? []).find((o) => o.d === n.d);
+  const add: LetterNote = same?.k ? { ...n, k: true } : n;
+  const out = [...(list ?? []).filter((o) => o.d !== n.d), add].sort((a, b) => a.d - b.d);
+  while (out.length > LETTER_ALBUM_MAX) {
+    const i = out.findIndex((o) => !o.k);
+    out.splice(i < 0 ? 0 : i, 1);
+  }
+  return out;
 }
+
+/** 이 날 편지의 ★를 켜고 끔 (없는 편지·★가 가득이면 problem) */
+export function toggleLetterKeep(
+  list: readonly LetterNote[] | undefined,
+  day: number,
+): { list: LetterNote[]; kept: boolean } | { problem: string } {
+  const all = [...(list ?? [])];
+  const i = all.findIndex((o) => o.d === day);
+  const cur = all[i];
+  if (!cur) return { problem: '모음첩에 없는 편지예요.' };
+  if (cur.k) {
+    const rest = { ...cur };
+    delete rest.k;
+    all[i] = rest;
+    return { list: all, kept: false };
+  }
+  if (all.filter((o) => o.k).length >= LETTER_KEEP_MAX)
+    return {
+      problem: `아끼는 편지는 ${LETTER_KEEP_MAX}통까지예요. 다른 편지의 ★를 먼저 빼 주세요.`,
+    };
+  all[i] = { ...cur, k: true };
+  return { list: all, kept: true };
+}
+
+/** 편지를 쓰는 주민 모두에게서 편지를 한 통씩 받으면 받는 칭호 (모음첩에 남은 편지로 셈) */
+export const LETTER_TITLE = '편지 친구';
+/** 편지를 쓰는 주민 (RESIDENT_LETTERS 차례) */
+export const LETTER_WRITERS: readonly string[] = Object.keys(RESIDENT_LETTERS);
+/** 모음첩에 모든 주민의 편지가 있는지 */
+export const allLettersFrom = (letters: readonly LetterNote[] | undefined): boolean =>
+  !!letters && LETTER_WRITERS.every((r) => letters.some((n) => n.r === r));
 
 const intIn = (v: unknown, lo: number, hi: number) =>
   Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi;
@@ -359,6 +403,10 @@ export function cleanLetterNotes(raw: unknown): LetterNote[] | undefined {
       f: o.f as number,
       ...(isReplyPick(o.p) ? { p: o.p as number } : {}),
       ...(o.g === true ? { g: true as const } : {}),
+      // ★는 LETTER_KEEP_MAX통까지만 (그 밖은 그냥 편지)
+      ...(o.k === true && out.filter((n) => n.k).length < LETTER_KEEP_MAX
+        ? { k: true as const }
+        : {}),
     });
   }
   return out.length ? out : undefined;

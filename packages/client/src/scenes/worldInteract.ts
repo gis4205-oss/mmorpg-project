@@ -23,6 +23,8 @@ import {
   marketGrid,
   fishById,
   isTank,
+  isFavVase,
+  bouquetColor,
   type Weather,
   PHOTO_FRAME,
   isPhoto,
@@ -99,13 +101,19 @@ export function printTarget(scene: WorldScene) {
   return scene.decorView.ofKind('fish_print').find((d) => d.x === front.x && d.y === front.y);
 }
 
-/** 내 집에서 물고기를 들고 바라보는 어항 (Space로 넣기) */
+/**
+ * Space로 무언가를 넣는 내 꾸미기: 집에서 물고기를 들고 바라보는 어항, 집·섬에서 색 꽃다발을 들고
+ * 바라보는 답례 꽃병 (꽂기)
+ */
 export function tankTarget(scene: WorldScene) {
-  if (scene.mapId !== 'house' || scene.owner) return undefined;
-  if (!fishById(scene.inv.selectedItem()?.itemId ?? '')) return undefined;
+  if (!isOwnedMap(scene.mapId) || scene.owner) return undefined;
+  const held = scene.inv.selectedItem()?.itemId ?? '';
   const front = scene.facingTile();
   const d = scene.decorView.furnitureAt(front.x, front.y);
-  return d && isTank(d.kind) ? d : undefined;
+  if (!d) return undefined;
+  if (isFavVase(d.kind) && bouquetColor(held) > 0) return d;
+  if (scene.mapId !== 'house' || !fishById(held)) return undefined;
+  return isTank(d.kind) ? d : undefined;
 }
 
 /** 바라보는 벽의 사진 액자: 내 집이면 E로 마지막에 찍은 사진 걸기, 남의 집이면 사진이 걸린 액자에 ♥ (guest) */
@@ -328,7 +336,9 @@ export function updateSpots(scene: WorldScene) {
     : frame
       ? `${talk} ${frame.guest ? '♥ 남기기' : '사진 걸기'}`
       : [
-          tank ? `${scene.touch ? '사용' : promptLabel('use')} 넣기` : '',
+          tank
+            ? `${scene.touch ? '사용' : promptLabel('use')} ${isFavVase(tank.kind) ? '꽂기' : '넣기'}`
+            : '',
           turn
             ? `${talk} ${turn.kind === 'snowman' ? '꾸미기' : isFlowerBed(turn.kind) ? '꽃 색' : '돌리기'}`
             : bedInFront

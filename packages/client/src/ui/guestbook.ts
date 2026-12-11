@@ -251,6 +251,21 @@ function note(text: string) {
   return p;
 }
 
+/** 작은 사진 글 → 그림 (잘못된 글이면 null) — 방명록 사진 모음·게시판 이번 주 사진 */
+export function photoCanvas(photo: string): HTMLCanvasElement | null {
+  const colors = decodePhoto(photo);
+  if (!colors) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = PHOTO_W;
+  canvas.height = PHOTO_H;
+  const g = canvas.getContext('2d')!;
+  colors.forEach((c, k) => {
+    g.fillStyle = PHOTO_PALETTE[c]!;
+    g.fillRect(k % PHOTO_W, Math.floor(k / PHOTO_W), 1, 1);
+  });
+  return canvas;
+}
+
 /** 사진 모음: 이 집 액자에 걸린 사진들 (♥ 많은 차례, 가장 사랑받은 사진에 리본) */
 function photoAlbumEl(photos: NonNullable<GuestbookMessage['photos']>) {
   const box = document.createElement('div');
@@ -261,18 +276,10 @@ function photoAlbumEl(photos: NonNullable<GuestbookMessage['photos']>) {
   const grid = document.createElement('div');
   grid.className = 'guestbook-album-grid';
   photos.forEach((p, i) => {
-    const colors = decodePhoto(p.photo);
-    if (!colors) return;
+    const canvas = photoCanvas(p.photo);
+    if (!canvas) return;
     const cell = document.createElement('figure');
     cell.className = i === 0 && p.hearts > 0 ? 'guestbook-photo best' : 'guestbook-photo';
-    const canvas = document.createElement('canvas');
-    canvas.width = PHOTO_W;
-    canvas.height = PHOTO_H;
-    const g = canvas.getContext('2d')!;
-    colors.forEach((c, k) => {
-      g.fillStyle = PHOTO_PALETTE[c]!;
-      g.fillRect(k % PHOTO_W, Math.floor(k / PHOTO_W), 1, 1);
-    });
     const cap = document.createElement('figcaption');
     cap.textContent = i === 0 && p.hearts > 0 ? `리본 · ♥ ${p.hearts}` : `♥ ${p.hearts}`;
     cell.append(canvas, cap);

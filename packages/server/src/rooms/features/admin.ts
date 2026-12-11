@@ -248,10 +248,15 @@ export function handleSleep(room: RoomCore, client: Client, msg: unknown) {
   });
   if (problem) return notice(room, client, problem, 'error');
   // 집 온기 (houseWarmth.ts): 등불 3단계부터 잠 덤이 더
-  const warmth = houseWarmth([...room.decor.values()], room.state.houseLevel, {
-    wall: room.state.wall,
-    floor: room.state.floor,
-  });
+  const warmth = houseWarmth(
+    [...room.decor.values()],
+    room.state.houseLevel,
+    {
+      wall: room.state.wall,
+      floor: room.state.floor,
+    },
+    room.state.day,
+  );
   const extra = warmthSleepBonus(warmth.level);
   player.energy = player.energyMax + SLEEP_BONUS + extra;
   sim.energyDay = today + 1;

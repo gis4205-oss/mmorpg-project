@@ -637,7 +637,63 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
     expect(await store.addPhotoLike(owner.id, guest.id, 6, 'k1')).toBe(true);
     expect(await store.addPhotoLike(owner.id, guest.id, 7, 'k2')).toBe(true);
     expect(await store.photoHearts(owner.id)).toEqual({ k1: 2, k2: 1 });
-    const [row] = await store.listHouseGuests(owner.id);
+    // 이번 주 ♥: 같은 주면 더하고, 주가 바뀌면 1부터, 주를 안 주면 그대로
+    const g2 = await mk('pw');
+    const g3 = await mk('px');
+    // 게시판에는 지금도 걸린 사진만 (p:b·p:c를 액자에 걸어 둠)
+    const eco0 = await store.loadEconomy(owner.id);
+    await store.saveEconomy(
+      owner.id,
+      {
+        ...eco0,
+        decor: [
+          { x: 6, y: 2, kind: 'photo_frame', map: 'house', label: 'p:b' },
+          { x: 8, y: 2, kind: 'photo_frame', map: 'house', label: 'p:c' },
+        ],
+      },
+      [],
+      true,
+    );
+    const mine = [owner.id];
+    expect(await store.addPhotoLike(owner.id, g2.id, 8, 'k1', { week: 'w1', label: 'p:a' })).toBe(
+      true,
+    );
+    expect(await store.addPhotoLike(owner.id, g3.id, 8, 'k1', { week: 'w1', label: 'p:b' })).toBe(
+      true,
+    );
+    expect(await store.weeklyPhotos('w1', 3, mine)).toEqual([
+      { ownerId: owner.id, name: owner.name, label: 'p:b', likes: 2 },
+    ]);
+    // 갈 수 없는 집(owners에 없음)은 안 보임
+    expect(await store.weeklyPhotos('w1', 3, [guest.id])).toEqual([]);
+    expect(await store.addPhotoLike(owner.id, g2.id, 9, 'k1', { week: 'w2', label: 'p:c' })).toBe(
+      true,
+    );
+    expect(await store.addPhotoLike(owner.id, g3.id, 9, 'k1')).toBe(true);
+    expect(await store.weeklyPhotos('w1', 3, mine)).toEqual([]);
+    expect(await store.weeklyPhotos('w2', 3, mine)).toEqual([
+      { ownerId: owner.id, name: owner.name, label: 'p:c', likes: 1 },
+    ]);
+    // 월요일 0시 무렵 지난주(w1) ♥가 늦게 와도 이번 주(w2) 수·사진은 그대로 (전체 수만 +1)
+    const g4 = await mk('py');
+    expect(await store.addPhotoLike(owner.id, g4.id, 10, 'k1', { week: 'w1', label: 'p:b' })).toBe(
+      true,
+    );
+    expect(await store.weeklyPhotos('w2', 3, mine)).toEqual([
+      { ownerId: owner.id, name: owner.name, label: 'p:c', likes: 1 },
+    ]);
+    // 액자에서 내린 사진은 게시판에서 빠짐
+    await store.saveEconomy(
+      owner.id,
+      { ...(await store.loadEconomy(owner.id)), decor: [] },
+      [],
+      true,
+    );
+    expect(await store.weeklyPhotos('w2', 3, mine)).toEqual([]);
+    // 앞의 2개 + 이번 주 다섯
+    expect((await store.photoHearts(owner.id)).k1).toBe(7);
+    // 줄 차례는 정해져 있지 않음 → 첫 손님 줄을 찾아서
+    const row = (await store.listHouseGuests(owner.id)).find((r) => r.characterId === guest.id);
     expect(row).toMatchObject({ liked: true, note: '안녕', photoLikes: 3 });
 
     // 편지 모음첩(도감 JSON)과 좋아하는 꽃 답례 기록이 다시 읽힘

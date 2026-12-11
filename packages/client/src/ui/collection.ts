@@ -5,6 +5,10 @@ import {
   DAYS_PER_SEASON,
   DAYS_PER_YEAR,
   LETTER_ALBUM_MAX,
+  LETTER_KEEP_MAX,
+  LETTER_TITLE,
+  LETTER_WRITERS,
+  allLettersFrom,
   LETTER_HEARTS,
   SEASONS,
   SEASON_NAMES,
@@ -103,6 +107,8 @@ export class CollectionPanel {
   private state: CollectionMessage | null = null;
   private tab: Tab = 'all';
   private picked: string | null = null;
+  /** 편지 탭 거르기: '' 모두, '★' 아끼는 편지, 그 밖은 주민 id */
+  private letterFilter = '';
   /** 이번 접속에서 새로 기록된 것 (NEW 표시) */
   private fresh = new Set<string>();
   /** 동물 친구 (critters.ts) */
@@ -118,6 +124,8 @@ export class CollectionPanel {
     private today: () => number = () => -1,
     /** 열 때마다 (주민 친밀도를 새로 받음 — 오전 6시가 지나 오늘의 부탁·다음 장이 바뀌었을 수 있음) */
     private onOpen: () => void = () => {},
+    /** 편지 모음첩: 이 날 편지의 ★ 켜고 끄기 (서버가 새 도감으로 답함) */
+    private onKeep: (day: number) => void = () => {},
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel collection-panel';
@@ -487,20 +495,47 @@ export class CollectionPanel {
   /** 편지 모음첩: 받은 주민 편지 (새것부터, 해·계절마다 묶음, 눌러 펼쳐 읽기) */
   private renderLetters() {
     const r = this.root;
-    const notes = [...(this.state?.letters ?? [])].reverse();
+    const all = [...(this.state?.letters ?? [])].reverse();
+    const kept = all.filter((n) => n.k).length;
+    const from = new Set(all.map((n) => n.r));
+    const writers = LETTER_WRITERS.filter((id) => from.has(id));
+    const title = allLettersFrom(all)
+      ? ` — 칭호 "${LETTER_TITLE}"`
+      : ` · 주민 ${LETTER_WRITERS.length}명 모두에게 받으면 칭호 "${LETTER_TITLE}" (${writers.length}/${LETTER_WRITERS.length})`;
     r.append(
       el(
         'div',
         'collection-next',
-        `주민에게 받은 편지 ${notes.length}통 — 우편함에서 지워도 여기 남아요 (최근 ${LETTER_ALBUM_MAX}통까지). 하트 ${LETTER_HEARTS} 이상인 주민이 사흘에 한 번 보내요.`,
+        `주민에게 받은 편지 ${all.length}통 — 우편함에서 지워도 여기 남아요 (최근 ${LETTER_ALBUM_MAX}통까지, ★ 아끼는 편지 ${kept}/${LETTER_KEEP_MAX}는 늘 남음). 하트 ${LETTER_HEARTS} 이상인 주민이 사흘에 한 번 보내요.${title}`,
       ),
     );
-    if (!notes.length) {
+    if (!all.length) {
       r.append(
         el('div', 'collection-meta', '아직 모은 편지가 없어요. 이제부터 받는 편지가 여기 모여요.'),
       );
       return;
     }
+    // 거르기: 모두 · ★ · 주민마다
+    if (this.letterFilter && this.letterFilter !== '★' && !from.has(this.letterFilter))
+      this.letterFilter = '';
+    const chips = el('div', 'letter-filter');
+    const chip = (key: string, label: string) => {
+      const b = el('button', 'letter-chip', label) as HTMLButtonElement;
+      b.type = 'button';
+      if (this.letterFilter === key) b.classList.add('on');
+      b.onclick = () => {
+        this.letterFilter = key;
+        this.render();
+      };
+      chips.append(b);
+    };
+    chip('', '모두');
+    if (kept) chip('★', `★ ${kept}`);
+    for (const id of writers) chip(id, residentById(id)?.name.split(' ').pop() ?? id);
+    r.append(chips);
+    const notes = all.filter((n) =>
+      !this.letterFilter ? true : this.letterFilter === '★' ? n.k : n.r === this.letterFilter,
+    );
     let group = '';
     for (const n of notes) {
       const year = Math.floor(n.d / DAYS_PER_YEAR) + 1;
@@ -514,7 +549,26 @@ export class CollectionPanel {
       const box = document.createElement('details');
       box.className = 'letter-note';
       const head = document.createElement('summary');
-      head.textContent = `${SEASON_NAMES[season]} ${(ofYear % DAYS_PER_SEASON) + 1}일 · ${residentById(n.r)?.name ?? '주민'}${n.g ? ' · 작은 선물' : ''}`;
+      const star = el(
+        'button',
+        n.k ? 'letter-star on' : 'letter-star',
+        n.k ? '★' : '☆',
+      ) as HTMLButtonElement;
+      star.type = 'button';
+      star.title = n.k ? '아끼는 편지에서 빼기' : '아끼는 편지로 남기기';
+      star.setAttribute('aria-label', star.title);
+      star.onclick = (e) => {
+        // 편지를 펼치지 않고 ★만
+        e.preventDefault();
+        e.stopPropagation();
+        this.onKeep(n.d);
+      };
+      head.append(
+        star,
+        document.createTextNode(
+          ` ${SEASON_NAMES[season]} ${(ofYear % DAYS_PER_SEASON) + 1}일 · ${residentById(n.r)?.name ?? '주민'}${n.g ? ' · 작은 선물' : ''}`,
+        ),
+      );
       box.append(head, el('div', 'collection-meta letter-text', letterNoteText(n) ?? ''));
       r.append(box);
     }

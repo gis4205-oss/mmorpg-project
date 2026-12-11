@@ -39,6 +39,9 @@ import {
   isFlowerBed,
   PHOTO_FRAME,
   ribbonFrame,
+  isFavVase,
+  vaseBloom,
+  vaseFresh,
 } from '@mmo/shared';
 import { PHOTO_AT, PHOTO_FRAME_ART, photoTexture, releasePhoto } from './photoFrameView.ts';
 import { paintedFurniture } from '../art/paintSheet.ts';
@@ -116,6 +119,27 @@ const FRAME: Partial<Record<DecorKind, number>> = {
   fav_vase_purple: 55,
 };
 
+/** 꽃병 그림의 꽃송이 자리 (gen-art.mjs favVaseArt와 같음) */
+const VASE_BUDS: readonly (readonly [number, number])[] = [
+  [4, 2],
+  [7, 1],
+  [10, 2],
+  [5, 4],
+  [9, 4],
+];
+/** 꽃다발 색(화단 색 1~7)마다 꽃잎 [바탕, 밝은 점] */
+const VASE_PETALS: Record<number, readonly [number, number]> = {
+  1: [0xd95b4b, 0xf08a7a],
+  2: [0xf2c84a, 0xffe38a],
+  3: [0xe8e2d4, 0xffffff],
+  4: [0xe88aa8, 0xf4b6c8],
+  5: [0xe8904a, 0xf5b066],
+  6: [0x9a78d0, 0xc8a8f0],
+  7: [0x6aa8d8, 0xa8d8f4],
+};
+/** 시든 꽃 */
+const VASE_WILTED: readonly [number, number] = [0x9a7a5a, 0xb89a72];
+
 export class DecorView {
   private items = new Map<
     string,
@@ -134,6 +158,8 @@ export class DecorView {
       fallen?: Phaser.GameObjects.Image[];
       /** 어항 안에서 헤엄치는 물고기들과 왔다 갔다 하는 트윈 (움직임 줄이기면 멈춤) */
       fish?: Swimmer[];
+      /** 답례 꽃병에 꽂은 꽃 (꽃병 그림의 꽃송이 자리를 덮어 그림) */
+      bloom?: Phaser.GameObjects.Graphics;
     }
   >();
   /** 오늘 날씨 (바람 부는 날 떨어진 열매) */
@@ -183,6 +209,8 @@ export class DecorView {
     for (const it of [...this.items.values()]) {
       // 계절이 바뀌면 눈사람이 녹음 (겨울이 오면 다시 그대로)
       if (it.rec.kind === 'snowman') this.redraw(it.rec.x, it.rec.y);
+      // 꽃병에 꽂은 꽃: 날이 지나면 시듦
+      if (it.bloom) this.set({ ...it.rec }, false);
       if (!isFruitTree(it.rec.kind)) continue;
       const was = it.grown;
       this.set({ ...it.rec }, false);
@@ -314,6 +342,7 @@ export class DecorView {
     old?.tag?.destroy();
     this.dropPic(old?.pic);
     this.dropFish(old?.fish);
+    old?.bloom?.destroy();
     const [fw, fh] = decorFoot(d.kind, rot);
     const bottom = (d.y + fh) * TILE_SIZE;
     const furniture = FURNITURE.includes(d.kind) ? furnitureFrame(d.kind, rot) : null;
@@ -370,6 +399,7 @@ export class DecorView {
           .setOrigin(0, 0)
           .setDepth(img.depth + 0.01)
       : undefined;
+    const bloom = isFavVase(d.kind) ? this.vaseBloomArt(img, label) : undefined;
     old?.fallen?.forEach((f) => f.destroy());
     this.items.set(key, {
       rec,
@@ -379,6 +409,7 @@ export class DecorView {
       grown,
       shaken: d.shaken ?? old?.shaken ?? -1,
       ...(swimmers.length ? { fish: swimmers } : {}),
+      ...(bloom ? { bloom } : {}),
     });
     this.refreshFallen(key);
     this.refreshRibbon();
@@ -554,6 +585,7 @@ export class DecorView {
     it.tag?.destroy();
     this.dropPic(it.pic);
     this.dropFish(it.fish);
+    it.bloom?.destroy();
     it.fallen?.forEach((f) => f.destroy());
     this.items.delete(key);
     this.refreshRibbon();
@@ -584,6 +616,27 @@ export class DecorView {
       }),
     );
     this.ribbon = g;
+  }
+
+  /**
+   * 답례 꽃병에 꽂은 꽃: 꽃병 그림(gen-art favVaseArt, 16×16)의 꽃송이 다섯 자리를 그 색으로 덮음.
+   * 시들면 갈색으로, 꽃잎 한 점이 아래로 처짐
+   */
+  private vaseBloomArt(img: Phaser.GameObjects.Image, label: string) {
+    const b = vaseBloom('fav_vase_white', label);
+    if (!b) return undefined;
+    const fresh = vaseFresh(b, this.day);
+    const [main, hi] = fresh ? (VASE_PETALS[b.color] ?? VASE_PETALS[1]!) : VASE_WILTED;
+    const x0 = Math.round(img.x - 8);
+    const y0 = Math.round(img.y - 8);
+    const g = this.scene.add.graphics().setDepth(img.depth + 0.01);
+    for (const [x, y] of VASE_BUDS) {
+      g.fillStyle(main, 1).fillRect(x0 + x, y0 + y, 2, 2);
+      g.fillStyle(hi, 1).fillRect(x0 + x, y0 + y, 1, 1);
+      if (!fresh) g.fillStyle(main, 1).fillRect(x0 + x + 1, y0 + y + 2, 1, 1);
+    }
+    if (fresh) g.fillStyle(0xf2c84a, 1).fillRect(x0 + 8, y0 + 2, 1, 1);
+    return g;
   }
 
   private dropPic(pic: Phaser.GameObjects.Image | undefined) {

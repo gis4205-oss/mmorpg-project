@@ -127,6 +127,8 @@ import {
   marketGrid,
   fishById,
   isTank,
+  isFavVase,
+  isBouquet,
   toolPose,
   sellerOf,
   isFlowerBed,
@@ -172,6 +174,7 @@ import {
   ownsDirtyFarm,
   queueEconomySave,
   sendCollection,
+  handleLetterKeep,
 } from './features/collection.ts';
 import { handleCraft, handleFishCast, handleFishResult } from './features/crafting.ts';
 import {
@@ -183,6 +186,7 @@ import {
   handleDecorTurn,
   pickUpDecor,
   putFishInTank,
+  putBouquetInVase,
   paintDecor,
   handlePhotoFrame,
   handlePhotoLike,
@@ -630,6 +634,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         const sim = this.sims.get(client.sessionId);
         if (sim) sendCollection(this, sim);
       });
+      this.onLive(MESSAGE.letterKeep, (client, msg: unknown) =>
+        handleLetterKeep(this, client, msg),
+      );
       this.onLive(MESSAGE.outfitBuy, (client, msg: unknown) => handleOutfitBuy(this, client, msg));
       this.onLive(MESSAGE.houseFund, (client, msg: unknown) => handleHouseFund(this, client, msg));
       this.onLive(MESSAGE.market, (client) => handleMarket(this, client));
@@ -1036,6 +1043,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         sim.eco.collection?.furniture,
         sim.eco.residents,
         sim.eco.collection?.paints,
+        sim.eco.collection?.letters,
       );
       // 남의 섬: 이번 주 방문·여행 수첩 도장 / 주가 바뀌었으면 지난주 예쁜 섬 정산
       if (isOwnedMap(mapId)) void recordIslandVisit(this, sim);
@@ -1456,6 +1464,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 어항: 물고기를 들고 Space로 넣기 (주인만)
       if (decorHere && isTank(decorHere.kind) && item && fishById(item.id))
         return putFishInTank(this, client, sim, decorHere, msg.slot, guest);
+      // 답례 꽃병: 꽃다발을 들고 Space로 꽂기 (주인만)
+      if (decorHere && isFavVase(decorHere.kind) && item && isBouquet(item.id))
+        return putBouquetInVase(this, client, sim, decorHere, msg.slot, guest);
       // 눈 오는 날 맨손으로 빈 땅: 눈덩이 (친구 섬에서도)
       if (!item && gatherSnow(this, client, sim, player, msg.x, msg.y)) return;
       // 집 안에서는 가구 놓기·거두기만

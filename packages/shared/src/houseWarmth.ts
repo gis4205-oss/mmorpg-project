@@ -12,6 +12,7 @@ import {
   HOUSE_RAISE_LEVEL,
 } from './houseLevel.ts';
 import { josa } from './josa.ts';
+import { vaseBloom, vaseFresh } from './flowerBreed.ts';
 import { WARMTH_SET_BONUS, completeSets, type FurnitureSet } from './furnitureSets.ts';
 
 /** 가구의 쓰임 (방마다 쓰임이 고를수록 따뜻함) */
@@ -166,9 +167,11 @@ export const warmthRoomOf = (houseLevel: number, d: { x: number; y?: number }): 
   roomOf(warmthRoomNames(houseLevel).length, d);
 
 export function houseWarmth(
-  decor: readonly { kind: string; x: number; y?: number; map?: string }[],
+  decor: readonly { kind: string; x: number; y?: number; map?: string; label?: string }[],
   houseLevel: number,
   style: { wall?: string; floor?: string } = {},
+  /** 오늘 게임 날짜: 답례 꽃병에 싱싱한 꽃이 꽂혀 있으면 '초록'으로도 셈 (없으면 세지 않음) */
+  today?: number,
 ): HouseWarmth {
   const names = warmthRoomNames(houseLevel);
   const styleBonus =
@@ -191,6 +194,11 @@ export function houseWarmth(
       if (n > WARMTH_SAME_MAX) continue;
       points += WARMTH_PART_POINTS[part];
       parts.add(part);
+      // 꽃병에 꽂은 싱싱한 꽃: 초록 한 가지 더 (같은 꽃병 종류는 WARMTH_SAME_MAX까지라 위에서 걸러짐)
+      if (today !== undefined && vaseFresh(vaseBloom(d.kind, d.label), today)) {
+        points += WARMTH_PART_POINTS.green;
+        parts.add('green');
+      }
     }
     // 빈 방은 벽지 덤도 없음 (가구가 하나라도 있어야)
     if (parts.size) points += parts.size * WARMTH_VARIETY + styleBonus;

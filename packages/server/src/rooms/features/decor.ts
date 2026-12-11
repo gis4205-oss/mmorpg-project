@@ -12,8 +12,13 @@ import {
   PHOTO_FRAME,
   isPhoto,
   photoKey,
+  weekKey,
   type PhotoFrameMessage,
   isFlowerBed,
+  bouquetColor,
+  encodeVaseBloom,
+  vaseBloom,
+  vaseFresh,
   emptyCollection,
   nextFlower,
   FLOWER_COLORS,
@@ -336,6 +341,41 @@ export function putFishInTank(
 }
 
 /**
+ * 답례 꽃병에 색 꽃다발 꽂기 (shared flowerBreed.ts vaseBloom): 꽃다발 하나를 쓰고, 꽂은 날부터
+ * VASE_FRESH_DAYS일 싱싱함 (집 온기 '초록'). 이미 꽂힌 꽃은 새 꽃으로 바꿈. 주인만
+ */
+export function putBouquetInVase(
+  room: RoomCore,
+  client: Client,
+  sim: Sim,
+  d: DecorRecord,
+  slot: number,
+  guest: boolean,
+) {
+  if (guest) return notice(room, client, '친구 집 꽃병에는 꽂을 수 없어요.', 'error');
+  const held = sim.eco.inventory[slot];
+  if (!held) return;
+  const color = bouquetColor(held.itemId);
+  if (!color) return notice(room, client, '색이 있는 꽃다발만 꽂을 수 있어요.', 'error');
+  const today = room.state.day;
+  const before = vaseBloom(d.kind, d.label);
+  if (before && before.color === color && vaseFresh(before, today))
+    return notice(room, client, '같은 색 꽃이 아직 싱싱해요.', 'info');
+  sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
+  d.label = encodeVaseBloom({ color, day: today });
+  sendUpdate(room, sim, { slots: [slot] });
+  decorChanged(room, sim);
+  const vase = itemById(d.kind)?.name ?? '꽃병';
+  const name = FLOWER_COLORS[color]?.name ?? '꽃';
+  notice(
+    room,
+    client,
+    `${vase}에 ${name}${josa(name, '을')} 꽂았어요${before ? ' (전에 꽂은 꽃은 정리했어요)' : ''} — 일주일쯤 싱싱해요`,
+    'info',
+  );
+}
+
+/**
  * 물뿌리개로 꽃 화단에 물 주기 (shared flowerBreed.ts): 화단마다 하루 한 번, 섬 하루 FLOWER_WATER_MAX번.
  * 바로 옆 화단과 색 짝이 맞으면 가끔 새 색이 피어 이 화단이 그 색으로 바뀜 (처음 피운 색은 도감)
  */
@@ -481,6 +521,7 @@ export async function handlePhotoLike(room: RoomCore, client: Client, msg: unkno
   if (liking.has(sim)) return;
   // 이 사진의 ♥ (기다리는 사이 사진을 바꿔도 누른 사진에)
   const photo = photoKey(d.label!);
+  const label = d.label!;
   liking.add(sim);
   let counted: boolean;
   try {
@@ -489,7 +530,10 @@ export async function handlePhotoLike(room: RoomCore, client: Client, msg: unkno
     // 기다리는 사이 나갔거나·밀려났거나·내보내졌으면 하지 않음
     if (!isLive(room.ctx, sim, client.sessionId) || sim.evicted) return;
     // 하루 한 번과 방명록 수는 DB 한 줄이 함께 정함 (HouseGuest.photoLikeDay·photoLikes) — gathered는 빠른 확인용
-    counted = await room.ctx.store.addPhotoLike(owner, sim.characterId, today, photo);
+    counted = await room.ctx.store.addPhotoLike(owner, sim.characterId, today, photo, {
+      week: weekKey(),
+      label,
+    });
   } catch (err) {
     console.error('[house] 사진 ♥ 실패', err);
     return notice(room, client, '♥를 남기지 못했어요. 잠시 뒤 다시 해 주세요.', 'error');
