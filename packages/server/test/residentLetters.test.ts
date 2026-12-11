@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
   LETTER_TITLE,
+  LETTER_BOOK_STYLE,
   LETTER_WRITERS,
   letterNote,
   type CollectionMessage,
@@ -306,6 +307,74 @@ describe('주민 편지', () => {
     await vi.waitFor(async () => {
       const eco = await t.store.loadEconomy(u.character.id);
       expect(eco.collection?.letters?.filter((n) => n.k).map((n) => n.d)).toEqual([today]);
+    });
+  });
+  it('모음첩 꾸미기: 주민마다 ★를 처음 달면 스티커, 다섯 모두면 편지지 벽지, 표지·스티커 고르기 저장', async () => {
+    const u = await t.makeUser('lt11');
+    const ctx = { season: 'spring', weather: 'sunny', houseLevel: 0, fishKinds: 0 } as const;
+    // 편지 12통 (주민 다섯이 돌아가며) — 들꽃 무늬 표지(10통)까지
+    const notes = Array.from({ length: 12 }, (_, i) =>
+      letterNote(LETTER_WRITERS[i % LETTER_WRITERS.length]!, i + 1, ctx),
+    );
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory: emptyInventory(),
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: [],
+        bag: emptyBag(),
+        collection: { found: {}, rewarded: 0, filled: true, letters: notes },
+      },
+      [],
+    );
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const room: Room = await sdk.joinOrCreate('town', {});
+    const notices: string[] = [];
+    let col: CollectionMessage | null = null;
+    room.onMessage('*', () => {});
+    room.onMessage(MESSAGE.notice, (m: { text: string }) => notices.push(m.text));
+    room.onMessage(MESSAGE.collection, (m: CollectionMessage) => (col = m));
+    room.send(MESSAGE.hello, {});
+    room.send(MESSAGE.collection);
+    await vi.waitFor(() => expect(col?.letters).toHaveLength(12));
+    // 없는 스티커는 못 붙임
+    room.send(MESSAGE.letterCover, { c: 0, s: ['bori'] });
+    await vi.waitFor(() => expect(notices.at(-1)).toContain('없는 스티커'));
+    // 첫 다섯 통(주민 다섯)에 ★ → 스티커 다섯, 마지막에 벽지
+    for (let d = 1; d <= LETTER_WRITERS.length; d++) {
+      room.send(MESSAGE.letterKeep, { d });
+      await vi.waitFor(() => expect(col?.stickers).toHaveLength(d));
+    }
+    expect(notices.filter((n) => n.includes('스티커') && n.includes('얻었어요'))).toHaveLength(
+      LETTER_WRITERS.length,
+    );
+    await vi.waitFor(() => expect(notices.some((n) => n.includes('편지지 벽지'))).toBe(true));
+    // ★를 풀었다 다시 달아도 스티커 알림은 다시 없음
+    const before = notices.length;
+    room.send(MESSAGE.letterKeep, { d: 1 });
+    await vi.waitFor(() => expect(col?.letters?.find((n) => n.d === 1)?.k).toBeUndefined());
+    room.send(MESSAGE.letterKeep, { d: 1 });
+    await vi.waitFor(() => expect(col?.letters?.find((n) => n.d === 1)?.k).toBe(true));
+    expect(notices.length).toBe(before);
+    expect(col!.stickers).toHaveLength(LETTER_WRITERS.length);
+    // 표지: 별빛 무늬(30통)는 아직, 들꽃 무늬 + 스티커 셋은 됨
+    room.send(MESSAGE.letterCover, { c: 3, s: [] });
+    await vi.waitFor(() => expect(notices.at(-1)).toContain('30통'));
+    room.send(MESSAGE.letterCover, { c: 1, s: ['bori', 'neoul', 'solip'] });
+    await vi.waitFor(() => expect(col?.cover).toEqual({ c: 1, s: ['bori', 'neoul', 'solip'] }));
+    room.send(MESSAGE.letterCover, 'x');
+    await room.leave();
+    await vi.waitFor(async () => {
+      const eco = await t.store.loadEconomy(u.character.id);
+      expect(eco.collection?.cover).toEqual({ c: 1, s: ['bori', 'neoul', 'solip'] });
+      expect(eco.collection?.stickers).toHaveLength(LETTER_WRITERS.length);
+      expect(eco.house?.owned).toContain(LETTER_BOOK_STYLE);
     });
   });
   it('편지를 보내는 사이 접속이 넘어가면 새 접속의 다음 인사 때 모음첩에 넣음', async () => {

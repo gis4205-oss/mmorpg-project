@@ -6,6 +6,7 @@ import {
   relayOfDay,
   relayState,
   carpenterLine,
+  favVaseLine,
   SKILL_NAMES,
   MAP_NAMES,
   titleOf,
@@ -99,6 +100,7 @@ import {
   type ResidentReplyMessage,
   LETTER_ROOM,
   MAIL_INBOX_MAX,
+  townLetterDue,
 } from '@mmo/shared';
 import { Player, Spawn } from '../schema.ts';
 import { isLive, type Sim } from '../roomTypes.ts';
@@ -106,6 +108,7 @@ import { grantTickets } from './bag.ts';
 import { queueEconomySave, refreshTitle, sendCollection } from './collection.ts';
 import { offerWalkTogether } from './walkTogether.ts';
 import { deliverErrand } from './keeperStories.ts';
+import { sendTownLetter, tellTale, tellTownStory } from './stories.ts';
 import { notice } from './guestbook.ts';
 import { marketHintFor } from './market.ts';
 import { sendUpdate } from './safety.ts';
@@ -181,6 +184,8 @@ export function talkContext(
     // 목수 너울 (등대지기): 내 집 공사·저금통 이야기 (공사 날짜는 게임 날짜 — 위의 day는 부탁 날짜)
     houseTalk:
       kind === 'repair' ? carpenterLine(sim.eco.house, room.worldClock.today()) : undefined,
+    // 내 집·섬 꽃병에 이 주민이 좋아하는 색 꽃이 싱싱하면 그 이야기
+    vaseTalk: favVaseLine(residentId, sim.eco.decor, room.worldClock.today()),
     // 바닷가 모닥불 저녁 모임 (그 시간에 바닷가에 있는 주민은 모닥불에 앉아 있음)
     campfire:
       room.mapId === 'beach' &&
@@ -463,11 +468,24 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn,
   // 가게 주인 심부름(keeperStories.ts)을 전하러 왔으면 그 대답부터, 고르기 대화가 남았으면 그것, 아니면 그날의 말
   const errandReply = deliverErrand(room, sim, def.id) ?? deliverRelay(room, sim, def.id, day);
   const pending = errandReply ? null : pendingChat(def.id, bonds[def.id]);
+  // 이야기 (stories.ts): 마을 이야기 장이 먼저, 아니면 이 주민의 이야기 조각·부탁 (고르기 대화가 끝난 뒤)
+  const story =
+    errandReply || pending
+      ? null
+      : (tellTownStory(room, sim, def.id, day) ?? tellTale(room, sim, def.id, day));
   if (errandReply) {
     sim.client.send(MESSAGE.residentTalk, {
       id,
       text: `${def.name}: ${errandReply}`,
     } satisfies ResidentTalkMessage);
+  } else if (story) {
+    sim.client.send(MESSAGE.residentTalk, {
+      id,
+      text: `${def.name}: ${story}`,
+    } satisfies ResidentTalkMessage);
+    // 마을 이야기를 방금 마쳤으면 옛 편지 (stories.ts — 아래 친밀도·선물까지 저장된 뒤에 청구)
+    if (townLetterDue(sim.eco.collection?.town))
+      void sendTownLetter(room, sim, sim.client.sessionId);
   } else if (pending) {
     sim.openChat = { residentId: def.id, heart: pending.heart };
     sim.client.send(MESSAGE.residentTalk, {

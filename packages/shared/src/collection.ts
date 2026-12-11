@@ -1,6 +1,13 @@
 // 플레이어 도감 (docs/GAME_DATA.md 15장): 물고기·채집물·작물·요리를 처음 얻으면 기록.
 // 모은 수가 정해진 수에 닿으면 골드 보상 (서버가 한 번씩만 줌)
-import { cleanLetterNotes, type LetterNote } from './residentLetters.ts';
+import { cleanTownStory, type TownStoryProgress } from './townStory.ts';
+import {
+  cleanLetterNotes,
+  cleanStickers,
+  cleanCover,
+  type LetterCoverChoice,
+  type LetterNote,
+} from './residentLetters.ts';
 import { FURNITURE_PAINTS } from './furniturePaint.ts';
 import { BASE_FLOWERS, cleanFlower } from './flowerBreed.ts';
 import { ITEMS, type ItemDef, type ItemKind } from './items.ts';
@@ -77,6 +84,12 @@ export interface Collection {
   paints?: Record<string, number>;
   /** 편지 모음첩: 받은 주민 편지의 재료 (residentLetters.ts LetterNote, 날짜 차례 최근 60통) */
   letters?: LetterNote[];
+  /** 모음첩 스티커: 편지에 ★를 처음 달아 얻은 주민 id (residentLetters.ts LETTER_STICKERS) */
+  stickers?: string[];
+  /** 모음첩 표지·붙인 스티커 (residentLetters.ts LetterCoverChoice) */
+  cover?: LetterCoverChoice;
+  /** 마을 이야기 진행 (townStory.ts) */
+  town?: TownStoryProgress;
 }
 
 export const emptyCollection = (): Collection => ({ found: {}, rewarded: 0, filled: false });
@@ -137,6 +150,18 @@ export function cleanCollection(raw: unknown): Collection {
         (out.paints ??= {})[id] = at;
   const letters = cleanLetterNotes((raw as { letters?: unknown }).letters);
   if (letters) out.letters = letters;
+  // 스티커가 생기기 전에 ★를 단 편지의 주민 것도 채움
+  const stickers = cleanStickers([
+    ...(Array.isArray((raw as { stickers?: unknown }).stickers)
+      ? (raw as { stickers: unknown[] }).stickers
+      : []),
+    ...(letters ?? []).filter((n) => n.k).map((n) => n.r),
+  ]);
+  if (stickers) out.stickers = stickers;
+  const cover = cleanCover((raw as { cover?: unknown }).cover, stickers);
+  if (cover) out.cover = cover;
+  const town = cleanTownStory((raw as { town?: unknown }).town);
+  if (town) out.town = town;
   return out;
 }
 

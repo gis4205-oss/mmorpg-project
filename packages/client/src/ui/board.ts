@@ -60,6 +60,8 @@ export class BoardPanel {
     private loadPretty: () => void = () => {},
     /** 오늘 시세 요청 */
     private loadMarket: () => void = () => {},
+    /** 내 사진을 게시판에 모두에게 보이기 켜기·끄기 */
+    private setPhotoPublic: (on: boolean) => void = () => {},
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel board-panel';
@@ -304,6 +306,19 @@ export class BoardPanel {
         ),
       );
     }
+    // 내 사진 공개: 끄면 내 집에 들어올 수 있는 사람(나를 친구로 둔 사람 등)의 게시판에만
+    const pub = !!p.photoPublic;
+    const row = document.createElement('div');
+    row.className = 'board-photo-public';
+    const label = document.createElement('span');
+    label.textContent = pub
+      ? '내 사진 액자: 모두에게 보여요'
+      : '내 사진 액자: 내 집에 들어올 수 있는 사람에게만';
+    row.append(
+      label,
+      button(pub ? '친구에게만' : '모두에게 보이기', () => this.setPhotoPublic(!pub)),
+    );
+    r.append(row);
     r.append(section('내 섬 여행 수첩'));
     const goals = Object.entries(STAMP_REWARDS)
       .map(([n, g]) => `${n}곳 ${g.toLocaleString()}G`)

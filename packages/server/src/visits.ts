@@ -53,6 +53,15 @@ export class IslandVisits {
     this.onChange();
   }
 
+  /** 오늘 이 손님을 내보낸 주인 계정들 */
+  kickedBy(guest: string, now = Date.now()): string[] {
+    const day = kstDay(now);
+    const out: string[] = [];
+    for (const [k, d] of this.kicks)
+      if (d === day && k.startsWith(`${guest}>`)) out.push(k.slice(guest.length + 1));
+    return out;
+  }
+
   kicked(guest: string, owner: string, now = Date.now()): boolean {
     const day = this.kicks.get(key(guest, owner));
     if (day === undefined) return false;

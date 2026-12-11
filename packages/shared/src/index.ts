@@ -68,6 +68,8 @@ export * from './shops.ts';
 export * from './keeperStories.ts';
 export * from './residentRelay.ts';
 export * from './residentLetters.ts';
+export * from './residentTales.ts';
+export * from './townStory.ts';
 export * from './furniturePaint.ts';
 export * from './flowerBreed.ts';
 export * from './photoFrame.ts';

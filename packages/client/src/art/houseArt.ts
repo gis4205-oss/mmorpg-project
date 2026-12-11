@@ -183,6 +183,62 @@ WALLS.wall_swatch = {
   wainscot: '#b89a72',
 };
 
+/**
+ * 편지지 벽지 (모음첩 스티커 다섯 보상): 연한 크림 종이에 하늘색 줄, 엇갈린 칸마다 작은 봉투(빨간 봉인) 하나
+ */
+WALLS.wall_letters = {
+  base: '#f6efe0',
+  pattern: (x, y) => {
+    const ly = (y - 3) % 6;
+    // 엇갈린 칸(20×12)마다 봉투 하나: 6×5 네모 + V자 덮개 + 봉인 한 점 (칸 폭이 타일 16px와 달라 칸마다 무늬가 밀림)
+    const row = Math.floor((y - 3) / 12);
+    const ox = row % 2 ? 10 : 0;
+    const mx = (x + ox) % 20;
+    const my = (y - 3) % 12;
+    if (mx >= 5 && mx <= 10 && my >= 3 && my <= 7) {
+      if (my === 3 || my === 7 || mx === 5 || mx === 10) return '#b89a72';
+      if ((my === 4 && (mx === 6 || mx === 9)) || (my === 5 && (mx === 7 || mx === 8)))
+        return my === 5 ? '#d05050' : '#c8b08a';
+      return '#fffaf0';
+    }
+    if (ly === 5) return '#c4daea';
+    return null;
+  },
+  curtain: '#9cc4e4',
+  wainscot: '#b8a080',
+};
+
+/**
+ * 첫 등불 벽지 (마을 이야기 「첫 등불의 씨앗」 보상): 저녁빛 짙은 쪽빛에 엇갈린 칸(22×13)마다 작은 등불(고리·노란 불·나무 틀)과
+ * 그 아래 씨앗 한 톨, 사이사이 희미한 불빛 점
+ */
+WALLS.wall_lantern = {
+  base: '#3a4a6a',
+  pattern: (x, y) => {
+    const row = Math.floor((y - 3) / 13);
+    const ox = row % 2 ? 11 : 0;
+    const mx = (x + ox) % 22;
+    const my = (y - 3) % 13;
+    // 고리
+    if (mx === 9 && my === 1) return '#8a7a5a';
+    // 등불 틀 (4×5): 위·아래 나무, 가운데 노란 불
+    if (mx >= 8 && mx <= 10 && (my === 2 || my === 6)) return '#6a4a2e';
+    if (mx >= 7 && mx <= 11 && my >= 3 && my <= 5) {
+      if (mx === 7 || mx === 11) return '#6a4a2e';
+      return my === 3 && mx === 8 ? '#fff3c0' : '#f2c84a';
+    }
+    // 불빛 둘레
+    if ((mx === 6 || mx === 12) && my === 4) return '#5a6a8a';
+    // 씨앗 한 톨
+    if (mx === 9 && my === 9) return '#c8a060';
+    if (mx === 10 && my === 10) return '#8fb070';
+    if (hash01(x, y, 41) < 0.01) return '#f0d070';
+    return null;
+  },
+  curtain: '#f2c84a',
+  wainscot: '#4a3a2e',
+};
+
 /** 이 벽지의 커튼 색 (테스트·다른 그림에서 씀) */
 export const wallCurtain = (style: string): string => (WALLS[style] ?? WALLS.wall_cream!).curtain;
 

@@ -37,6 +37,7 @@ export async function bootTestServer(port: number, overrides: Partial<AppOptions
     adminService,
     adminHub,
     market,
+    visits,
   } = createGameServer({
     worldEpochMs: Date.now(),
     dbStatus: () => 'unavailable',
@@ -94,6 +95,7 @@ export async function bootTestServer(port: number, overrides: Partial<AppOptions
     golden,
     adminService,
     market,
+    visits,
     makeUser,
     /**
      * 남의 섬·집에 들어갈 때 설 자리를 정해 둠 (서버는 손님의 저장 위치를 믿지 않고 비행장에 세우니,

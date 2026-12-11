@@ -411,3 +411,108 @@ export function cleanLetterNotes(raw: unknown): LetterNote[] | undefined {
   }
   return out.length ? out : undefined;
 }
+
+// ── 모음첩 꾸미기 (GAME_DATA.md 19장): 표지는 모은 편지 수로, 스티커는 주민마다 편지에 ★를 처음 달면 ──
+export interface LetterCover {
+  name: string;
+  /** 모음첩에 편지가 이만큼 있으면 고를 수 있음 */
+  need: number;
+}
+
+/** 모음첩 표지 (번호 = 차례, 0은 처음부터) */
+export const LETTER_COVERS: readonly LetterCover[] = [
+  { name: '크림 종이', need: 0 },
+  { name: '들꽃 무늬', need: 10 },
+  { name: '물결 무늬', need: 20 },
+  { name: '별빛 무늬', need: 30 },
+  { name: '나뭇결', need: 45 },
+];
+
+export interface LetterSticker {
+  name: string;
+  /** 표지에 붙는 글자 그림 (글꼴 기호) */
+  glyph: string;
+}
+
+/** 주민마다 스티커 하나 — 그 주민의 편지에 ★를 처음 달면 생기고, ★를 풀어도 남음 */
+export const LETTER_STICKERS: Readonly<Record<string, LetterSticker>> = {
+  solip: { name: '들꽃 스티커', glyph: '✿' },
+  mulgyeol: { name: '물결 스티커', glyph: '≋' },
+  bori: { name: '아침 해 스티커', glyph: '☼' },
+  morak: { name: '모락 김 스티커', glyph: '♨' },
+  neoul: { name: '등대 별 스티커', glyph: '✦' },
+};
+
+/** 표지에 붙일 수 있는 스티커 수 */
+export const LETTER_STICKER_MAX = 3;
+
+/** 스티커를 모두 모으면 받는 한정 벽지 (houseStyle.ts) */
+export const LETTER_BOOK_STYLE = 'wall_letters';
+
+/** 표지·붙인 스티커 */
+// (Prisma JSON에 넣으려면 interface가 아닌 type)
+export type LetterCoverChoice = {
+  /** LETTER_COVERS 번호 */
+  c: number;
+  /** 붙인 스티커 (주민 id, LETTER_STICKER_MAX까지) */
+  s: string[];
+};
+
+/** C→S 표지 고르기 (q: 화면이 붙인 요청 번호 — 서버가 도감 답에 coverSeq로 돌려줌) */
+export type LetterCoverMessage = LetterCoverChoice & { q?: number };
+
+/** 이 주민의 스티커를 처음 얻으면 새 목록, 아니면 null (편지 쓰는 주민만) */
+export function unlockSticker(
+  stickers: readonly string[] | undefined,
+  residentId: string,
+): string[] | null {
+  if (!LETTER_STICKERS[residentId] || stickers?.includes(residentId)) return null;
+  return [...(stickers ?? []), residentId];
+}
+
+export const allStickers = (stickers: readonly string[] | undefined): boolean =>
+  Object.keys(LETTER_STICKERS).every((id) => stickers?.includes(id));
+
+/** 표지를 바꿀 수 없는 까닭 (되면 null) */
+export function coverProblem(
+  letters: readonly LetterNote[] | undefined,
+  stickers: readonly string[] | undefined,
+  choice: unknown,
+): string | null {
+  const ch = choice as Partial<LetterCoverChoice> | null;
+  if (!ch || !Number.isInteger(ch.c) || !Array.isArray(ch.s)) return '잘못된 표지예요.';
+  const cover = LETTER_COVERS[ch.c as number];
+  if (!cover) return '잘못된 표지예요.';
+  if ((letters?.length ?? 0) < cover.need)
+    return `'${cover.name}' 표지는 편지 ${cover.need}통을 모으면 골라요.`;
+  if (ch.s.length > LETTER_STICKER_MAX) return `스티커는 ${LETTER_STICKER_MAX}개까지 붙여요.`;
+  if (new Set(ch.s).size !== ch.s.length) return '같은 스티커는 하나만 붙여요.';
+  if (!ch.s.every((id) => typeof id === 'string' && stickers?.includes(id)))
+    return '아직 없는 스티커예요.';
+  return null;
+}
+
+/** DB 값 → 스티커 목록 (편지 쓰는 주민만, 겹치지 않게) */
+export function cleanStickers(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out = [
+    ...new Set(raw.filter((id): id is string => typeof id === 'string' && !!LETTER_STICKERS[id])),
+  ];
+  return out.length ? out : undefined;
+}
+
+/** DB 값 → 표지 (모양만 봄 — 가진 스티커 안에서만, 모양이 틀리면 버림) */
+export function cleanCover(
+  raw: unknown,
+  stickers: readonly string[] | undefined,
+): LetterCoverChoice | undefined {
+  const r = raw as Partial<LetterCoverChoice> | null;
+  if (!r || !Number.isInteger(r.c) || !LETTER_COVERS[r.c as number] || !Array.isArray(r.s))
+    return undefined;
+  const s = [
+    ...new Set(
+      r.s.filter((id): id is string => typeof id === 'string' && !!stickers?.includes(id)),
+    ),
+  ];
+  return { c: r.c as number, s: s.slice(0, LETTER_STICKER_MAX) };
+}

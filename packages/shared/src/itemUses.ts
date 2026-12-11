@@ -105,7 +105,7 @@ export function itemUses(itemId: string): string[] {
     if (item.id === 'chest') out.push('물건 36칸 보관');
     if (isFavVase(item.id))
       out.push(
-        `색 꽃다발을 들고 바라보고 사용하면 꽂아요 (${VASE_FRESH_DAYS}일 싱싱, 집 안이면 온기 초록)`,
+        `색 꽃다발을 들고 바라보고 사용하면 꽂아요 — 다른 색은 섞어 두 색까지 (${VASE_FRESH_DAYS}일 싱싱, 집 안이면 온기 초록)`,
       );
     const tree = FRUIT_TREES[item.id];
     if (tree) {

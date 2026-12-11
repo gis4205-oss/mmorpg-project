@@ -21,6 +21,14 @@ import {
   playerTitle,
   allPaintsTried,
   PAINT_BOOK_STYLE,
+  LETTER_BOOK_STYLE,
+  TOWN_STYLE,
+  townDone,
+  LETTER_STICKERS,
+  allStickers,
+  coverProblem,
+  unlockSticker,
+  type LetterCoverChoice,
   styleRewardLabel,
 } from '@mmo/shared';
 import type {
@@ -37,7 +45,7 @@ import { houseStyleOf } from './houseStyle.ts';
 import type { RoomCore } from '../MapRoom.ts';
 
 // ── 도감 (shared/src/collection.ts) ──────────────────
-export function sendCollection(room: RoomCore, sim: Sim, added?: string[]) {
+export function sendCollection(room: RoomCore, sim: Sim, added?: string[], coverSeq?: number) {
   const c = (sim.eco.collection ??= emptyCollection());
   sim.client.send(MESSAGE.collection, {
     found: { ...c.found },
@@ -51,6 +59,10 @@ export function sendCollection(room: RoomCore, sim: Sim, added?: string[]) {
     ...(c.blooms ? { blooms: { ...c.blooms } } : {}),
     ...(c.paints ? { paints: { ...c.paints } } : {}),
     ...(c.letters ? { letters: c.letters.map((n) => ({ ...n })) } : {}),
+    ...(c.stickers ? { stickers: [...c.stickers] } : {}),
+    ...(c.cover ? { cover: { c: c.cover.c, s: [...c.cover.s] } } : {}),
+    ...(c.town ? { town: { ...c.town, ...(c.town.met ? { met: [...c.town.met] } : {}) } } : {}),
+    ...(coverSeq !== undefined ? { coverSeq } : {}),
   } satisfies CollectionMessage);
 }
 
@@ -68,7 +80,39 @@ export function handleLetterKeep(room: RoomCore, client: Client, msg: unknown) {
   }
   col.letters = r.list;
   sim.ecoDirty = true;
+  // 그 주민 편지에 처음 ★를 달면 모음첩 스티커 (★를 풀어도 남음) — 모두 모으면 한정 벽지
+  const from = r.kept ? col.letters.find((n) => n.d === d)?.r : undefined;
+  const stickers = from ? unlockSticker(col.stickers, from) : null;
+  if (from && stickers) {
+    col.stickers = stickers;
+    const name = LETTER_STICKERS[from]!.name;
+    notice(
+      room,
+      client,
+      `모음첩에 붙일 '${name}'${josa(name, '을')} 얻었어요 (${stickers.length}/${Object.keys(LETTER_STICKERS).length}).`,
+      'town',
+    );
+    grantBookStyles(room, sim);
+  }
   sendCollection(room, sim);
+}
+
+/** 편지 모음첩 표지·스티커 고르기 (residentLetters.ts coverProblem) — 다음 경제 저장에 실림 */
+export function handleLetterCover(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  if (!sim) return;
+  const col = (sim.eco.collection ??= emptyCollection());
+  const q = (msg as { q?: unknown } | null)?.q;
+  const seq = Number.isInteger(q) ? (q as number) : undefined;
+  const problem = coverProblem(col.letters, col.stickers, msg);
+  if (problem) {
+    sendCollection(room, sim, undefined, seq);
+    return notice(room, client, problem, 'error');
+  }
+  const m = msg as LetterCoverChoice;
+  col.cover = { c: m.c, s: [...m.s] };
+  sim.ecoDirty = true;
+  sendCollection(room, sim, undefined, seq);
 }
 
 /** 지난번보다 가방에서 개수가 늘어난 아이템 (기록을 지금 개수로 바꿈) */
@@ -98,6 +142,7 @@ export function refreshTitle(room: RoomCore, sim: Sim, announce = true) {
     sim.eco.residents,
     sim.eco.collection?.paints,
     sim.eco.collection?.letters,
+    sim.eco.collection?.town,
   );
   const p = room.state.players.get(sim.client.sessionId);
   if (!p || p.title === title) return;
@@ -127,6 +172,11 @@ export function grantBookStyles(room: RoomCore, sim: Sim): string[] {
   // 칠해 본 색을 모두 모으면 칠 견본 벽지 (furniturePaint.ts)
   if (allPaintsTried(sim.eco.collection?.paints) && !owned.includes(PAINT_BOOK_STYLE))
     due.push(PAINT_BOOK_STYLE);
+  // 모음첩 스티커를 모두 모으면 편지지 벽지 (residentLetters.ts)
+  if (allStickers(sim.eco.collection?.stickers) && !owned.includes(LETTER_BOOK_STYLE))
+    due.push(LETTER_BOOK_STYLE);
+  // 마을 이야기를 마치면 첫 등불 벽지 (townStory.ts)
+  if (townDone(sim.eco.collection?.town) && !owned.includes(TOWN_STYLE)) due.push(TOWN_STYLE);
   if (!due.length) return due;
   const h = (sim.eco.house ??= emptyHouseStyle());
   h.owned = [...h.owned, ...due];

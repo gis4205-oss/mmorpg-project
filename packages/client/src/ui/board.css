@@ -343,3 +343,15 @@
   border-color: #d95b4b;
   box-shadow: 0 0 0 2px var(--accent);
 }
+
+/* 내 사진 공개 줄: 글 + 단추 */
+.board-photo-public {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+  font-size: 13px;
+}
+.board-photo-public span {
+  flex: 1;
+}

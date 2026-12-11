@@ -8,6 +8,18 @@ import {
   LETTER_KEEP_MAX,
   LETTER_TITLE,
   LETTER_WRITERS,
+  LETTER_COVERS,
+  RESIDENT_TALES,
+  TALE_FIRST_HEART,
+  TALE_TITLE,
+  taleNeedsText,
+  TOWN_CHAPTERS,
+  TOWN_STORY_NAME,
+  TOWN_TITLE,
+  LETTER_STICKERS,
+  LETTER_STICKER_MAX,
+  type LetterCoverChoice,
+  type LetterCoverMessage,
   allLettersFrom,
   LETTER_HEARTS,
   SEASONS,
@@ -126,6 +138,8 @@ export class CollectionPanel {
     private onOpen: () => void = () => {},
     /** 편지 모음첩: 이 날 편지의 ★ 켜고 끄기 (서버가 새 도감으로 답함) */
     private onKeep: (day: number) => void = () => {},
+    /** 편지 모음첩 표지·스티커 고르기 (서버가 새 도감으로 답함) */
+    private onCover: (choice: LetterCoverMessage) => void = () => {},
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel collection-panel';
@@ -153,7 +167,16 @@ export class CollectionPanel {
     return this.state?.furniture;
   }
 
+  /** 보낸 표지 고르기 중 아직 답이 안 온 수와 마지막 선택 (그 사이 온 도감이 마지막 선택을 덮지 않게) */
+  private coverPending: { choice: LetterCoverChoice; seq: number } | null = null;
+  private coverSeq = 0;
+
   set(state: CollectionMessage) {
+    // 마지막으로 보낸 표지 고르기의 답이 올 때까지는 화면의 선택을 지킴 (★ 답 등 다른 도감이 먼저 와도)
+    if (this.coverPending) {
+      if (state.coverSeq === this.coverPending.seq) this.coverPending = null;
+      else state = { ...state, cover: this.coverPending.choice };
+    }
     this.state = state;
     for (const id of state.added ?? []) this.fresh.add(id);
     if (this.open) this.render();
@@ -493,6 +516,76 @@ export class CollectionPanel {
 
   /** 가게 주인 심부름 이야기 (keeperStories.ts): 이야기마다 마친 장 수·지금 할 일, 마친 장은 다시 읽기 */
   /** 편지 모음첩: 받은 주민 편지 (새것부터, 해·계절마다 묶음, 눌러 펼쳐 읽기) */
+  /** 표지·스티커 고르기: 화면에 먼저 반영 (응답 전에 또 눌러도 앞 선택을 이어 씀), 틀리면 서버가 도감을 다시 보냄 */
+  private pickCover(choice: LetterCoverChoice) {
+    if (this.state) this.state = { ...this.state, cover: choice };
+    const seq = ++this.coverSeq;
+    this.coverPending = { choice, seq };
+    this.onCover({ ...choice, q: seq });
+    this.render();
+  }
+
+  /** 모음첩 표지: 미리보기(표지 무늬 + 붙인 스티커), 표지 고르기(모은 편지 수), 스티커 붙이기·떼기 (LETTER_STICKER_MAX까지) */
+  private renderCover(count: number) {
+    const st = this.state;
+    const cur: LetterCoverChoice = st?.cover ?? { c: 0, s: [] };
+    const owned = st?.stickers ?? [];
+    const box = el('div', 'letter-cover');
+    const preview = el('div', `letter-cover-preview cover-${cur.c}`);
+    preview.append(el('span', 'letter-cover-title', '편지 모음첩'));
+    const marks = el('span', 'letter-cover-stickers');
+    for (const id of cur.s) {
+      const k = LETTER_STICKERS[id];
+      if (k) marks.append(el('span', `letter-sticker sticker-${id}`, k.glyph));
+    }
+    preview.append(marks);
+    const side = el('div', 'letter-cover-side');
+    const covers = el('div', 'letter-filter');
+    LETTER_COVERS.forEach((cv, i) => {
+      const open = count >= cv.need;
+      const b = el(
+        'button',
+        'letter-chip',
+        open ? cv.name : `${cv.name} · ${cv.need}통`,
+      ) as HTMLButtonElement;
+      b.type = 'button';
+      b.disabled = !open;
+      if (cur.c === i) b.classList.add('on');
+      b.onclick = () => this.pickCover({ c: i, s: [...cur.s] });
+      covers.append(b);
+    });
+    const stickers = el('div', 'letter-filter');
+    for (const [id, k] of Object.entries(LETTER_STICKERS)) {
+      const has = owned.includes(id);
+      const on = cur.s.includes(id);
+      const b = el(
+        'button',
+        `letter-chip sticker-chip sticker-${id}`,
+        has ? k.glyph : '?',
+      ) as HTMLButtonElement;
+      b.type = 'button';
+      b.title = has ? k.name : `${residentById(id)?.name ?? id}의 편지에 ★를 달면 생겨요`;
+      b.disabled = !has || (!on && cur.s.length >= LETTER_STICKER_MAX);
+      if (on) b.classList.add('on');
+      b.onclick = () =>
+        this.pickCover({ c: cur.c, s: on ? cur.s.filter((x) => x !== id) : [...cur.s, id] });
+      stickers.append(b);
+    }
+    const total = Object.keys(LETTER_STICKERS).length;
+    side.append(
+      el('div', 'collection-meta', '표지 (편지를 모으면 무늬가 늘어요)'),
+      covers,
+      el(
+        'div',
+        'collection-meta',
+        `스티커 ${owned.length}/${total} — 주민 편지에 ★를 처음 달면 생겨요, ${LETTER_STICKER_MAX}개까지 붙임${owned.length >= total ? '' : ' · 모두 모으면 한정 벽지 "편지지 벽지"'}`,
+      ),
+      stickers,
+    );
+    box.append(preview, side);
+    this.root.append(box);
+  }
+
   private renderLetters() {
     const r = this.root;
     const all = [...(this.state?.letters ?? [])].reverse();
@@ -509,6 +602,7 @@ export class CollectionPanel {
         `주민에게 받은 편지 ${all.length}통 — 우편함에서 지워도 여기 남아요 (최근 ${LETTER_ALBUM_MAX}통까지, ★ 아끼는 편지 ${kept}/${LETTER_KEEP_MAX}는 늘 남음). 하트 ${LETTER_HEARTS} 이상인 주민이 사흘에 한 번 보내요.${title}`,
       ),
     );
+    this.renderCover(all.length);
     if (!all.length) {
       r.append(
         el('div', 'collection-meta', '아직 모은 편지가 없어요. 이제부터 받는 편지가 여기 모여요.'),
@@ -574,7 +668,92 @@ export class CollectionPanel {
     }
   }
 
+  /** 마을 이야기 「첫 등불의 씨앗」(townStory.ts): 마친 장은 다시 읽기, 다음 장은 할 일 */
+  private renderTownStory() {
+    const r = this.root;
+    const p = this.state?.town;
+    const ch = p?.ch ?? 0;
+    const total = TOWN_CHAPTERS.length;
+    r.append(
+      el(
+        'div',
+        'collection-next',
+        `마을 이야기 「${TOWN_STORY_NAME}」 ${ch}/${total}장 — 하루 한 장${ch >= total ? ` · 칭호 "${TOWN_TITLE}"·한정 벽지 "첫 등불 벽지"` : ` · 다 마치면 칭호 "${TOWN_TITLE}"·한정 벽지`}`,
+      ),
+    );
+    const row = el('div', 'critter-row');
+    const text = el('div', 'critter-text');
+    for (let i = 0; i < Math.min(ch, total); i++) {
+      const c = TOWN_CHAPTERS[i]!;
+      const who = c.who ? (residentById(c.who)?.name.split(' ').pop() ?? '') : '';
+      const said = c.line
+        ? `${who}: “${c.line}”`
+        : c.lines
+          ? Object.values(c.lines)
+              .map((l) => `“${l}”`)
+              .join(' ')
+          : c.notice;
+      text.append(el('div', 'story-line', `${i + 1}장 「${c.title}」 · ${said}`));
+    }
+    const next = TOWN_CHAPTERS[ch];
+    if (next) {
+      const met = next.each && p?.met?.length ? ` (${p.met.length}/${next.each.length})` : '';
+      const tomorrow = ch > 0 && p && this.residents && p.day >= this.residents.day;
+      text.append(
+        el(
+          'div',
+          'collection-meta',
+          `다음 ${ch + 1}장: ${tomorrow ? '내일 아침 6시부터' : next.todo + met}`,
+        ),
+      );
+    }
+    row.append(text);
+    r.append(row);
+  }
+
+  /** 주민 이야기 (residentTales.ts): 들은 조각, 부탁, 마친 이야기 */
+  private renderTales() {
+    const r = this.root;
+    const bonds = this.residents?.bonds as ResidentBonds | undefined;
+    const done = Object.keys(RESIDENT_TALES).filter((id) => bonds?.[id]?.tale?.f === 2).length;
+    const total = Object.keys(RESIDENT_TALES).length;
+    r.append(
+      el(
+        'div',
+        'collection-next',
+        `주민 이야기: 하트 ${TALE_FIRST_HEART}부터 하트가 오를 때마다 이야기 한 조각 (그 하트의 대화를 마친 뒤, 하루에 하나), 다 들으면 작은 부탁. 마친 이야기 ${done}/${total}${done >= total ? ` — 칭호 "${TALE_TITLE}"` : ` · 다 마치면 칭호 "${TALE_TITLE}"`}`,
+      ),
+    );
+    for (const [id, tale] of Object.entries(RESIDENT_TALES)) {
+      const resident = residentById(id);
+      const p = bonds?.[id]?.tale;
+      const n = p?.n ?? 0;
+      const row = el('div', 'critter-row');
+      const text = el('div', 'critter-text');
+      text.append(el('div', 'collection-name', n > 0 ? tale.title : '???'));
+      text.append(
+        el('div', 'collection-meta', `${resident?.name ?? ''} · 조각 ${n}/${tale.pieces.length}`),
+      );
+      for (let i = 0; i < n; i++) text.append(el('div', 'story-line', `“${tale.pieces[i]}”`));
+      const needs = taleNeedsText(tale.needs, (x) => itemById(x)?.name ?? x);
+      const now =
+        p?.f === 2
+          ? `다 마쳤어요 · ${tale.summary}`
+          : p?.f === 1
+            ? `부탁: ${needs} — 가지고 말을 걸면 건네요`
+            : n >= tale.pieces.length
+              ? '다음에 말을 걸면 부탁이 있대요'
+              : `다음 조각은 ♥${TALE_FIRST_HEART + n}부터`;
+      text.append(el('div', 'collection-meta', now));
+      if (resident) row.append(residentIcon(resident.outfit));
+      row.append(text);
+      r.append(row);
+    }
+  }
+
   private renderStories() {
+    this.renderTownStory();
+    this.renderTales();
     const r = this.root;
     const bonds = this.residents?.bonds as ResidentBonds | undefined;
     const done = KEEPER_STORIES.filter((s) => storyChapters(s, bonds) >= s.chapters.length).length;

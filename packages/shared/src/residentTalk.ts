@@ -33,6 +33,8 @@ export interface TalkContext {
   marketHint?: string;
   /** 목수 너울: 내 집 공사·저금통 이야기 (houseLevel.ts carpenterLine) */
   houseTalk?: string;
+  /** 내 꽃병에 이 주민이 좋아하는 색 꽃이 싱싱함 (flowerBreed.ts favVaseLine) */
+  vaseTalk?: string;
   /** 바닷가 모닥불 저녁 모임 중 (residentSchedule.ts campfireEvening) */
   campfire?: boolean;
   /** 비 오는 저녁 잡화점 처마 모임 중 (residentSchedule.ts eavesEvening) */
@@ -148,6 +150,8 @@ export function residentLineFor(
   if (ctx.marketHint) return ctx.marketHint;
   // 목수 너울: 내 집 공사 이야기
   if (ctx.houseTalk) return ctx.houseTalk;
+  // 내 꽃병의 좋아하는 색 꽃 소문: 이틀에 하루 (다른 이야깃거리와 번갈아)
+  if (ctx.vaseTalk && (day + def.id.length) % 2 === 1) return ctx.vaseTalk;
   const extra: string[] = [];
   if (ctx.festivalActive) extra.push(t.festival);
   if (ctx.projectName) extra.push(t.project(ctx.projectName));

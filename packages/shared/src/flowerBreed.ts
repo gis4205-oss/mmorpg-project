@@ -145,6 +145,8 @@ export interface FavFlower {
   hint: string;
   /** 좋아하는 색 꽃다발을 받았을 때 */
   thanks: string;
+  /** 내 집 꽃병에 좋아하는 색 꽃이 싱싱할 때 (주민 대화, 소문으로 들음) */
+  vase: string;
 }
 
 /** 주민마다 좋아하는 꽃 색 */
@@ -153,26 +155,31 @@ export const FAV_FLOWERS: Readonly<Record<string, FavFlower>> = {
     color: 3,
     hint: '숲속에서는 하얀 꽃이 제일 먼저 눈에 들어오더라고요.',
     thanks: '하얀 꽃! 제가 제일 좋아하는 색이에요. 어떻게 알았어요? 오두막 창가가 환해지겠어요.',
+    vase: '집 꽃병에 하얀 꽃을 꽂아 뒀다면서요? 지나가던 다람쥐가 알려 줬어요. 숲속 아침 같겠네요.',
   },
   mulgyeol: {
     color: 7,
     hint: '바다 같은 색 꽃이 있다면 좋겠는데… 그런 꽃도 피울 수 있을까요?',
     thanks: '바다랑 똑같은 색이에요! 이런 꽃이 정말 있었네요. 배 키에 꼭 묶어 둘게요.',
+    vase: '집에 하늘빛 꽃이 피어 있다는 소문 들었어요. 바다 한 조각을 들여놓은 거네요!',
   },
   bori: {
     color: 2,
     hint: '갓 구운 빵 껍질 같은 노란 꽃을 보면 괜히 기분이 좋아져요.',
     thanks: '노란 꽃! 갓 구운 빵 색이랑 꼭 닮았어요. 오늘 빵이 더 맛있게 구워지겠어요.',
+    vase: '집 꽃병에 노란 꽃이 있다면서요? 아침 빵 냄새랑 참 잘 어울릴 거예요.',
   },
   morak: {
     color: 5,
     hint: '저녁 아궁이 불빛 같은 색을 좋아해요. 그런 꽃도 있으려나요.',
     thanks: '주황 꽃이네요. 아궁이 불빛 같아서 보기만 해도 따뜻해요. 정말 고마워요.',
+    vase: '집 식탁에 주황 꽃을 꽂아 뒀다고요? 밥상이 한결 따뜻해 보이겠어요.',
   },
   neoul: {
     color: 6,
     hint: '해 지고 등불 켜기 전, 하늘이 보랏빛일 때가 제일 좋아요.',
     thanks: '보라 꽃… 해 질 녘 하늘 색이에요. 등대 창가에 두고 저녁마다 볼게요.',
+    vase: '등대에서 보니 그 집 창가가 보랏빛이던데요. 보라 꽃을 꽂아 둔 거죠?',
   },
 };
 
@@ -240,18 +247,73 @@ export const VASE_FRESH_DAYS = 7;
 /** 답례 꽃병인지 */
 export const isFavVase = (kind: string): boolean => FAV_VASE_IDS.includes(kind);
 export interface VaseBloom {
-  /** 꽂은 꽃다발 색 (화단 색 1~7) */
+  /** 꽂은 꽃다발 색 (화단 색 1~7) — 섞어 꽂았으면 먼저 꽂은 색 */
   color: number;
-  /** 꽂은 게임 날짜 */
+  /** 섞어 꽂은 둘째 색 (color와 다름) */
+  mix?: number;
+  /** 마지막으로 꽂은 게임 날짜 */
   day: number;
 }
-/** 꽃병 label("색:날짜") → 꽂은 꽃 (없거나 잘못된 값이면 undefined) */
+/** 꽃병 label("색:날짜" 또는 "색+색:날짜") → 꽂은 꽃 (없거나 잘못된 값이면 undefined) */
 export function vaseBloom(kind: string, label: unknown): VaseBloom | undefined {
   if (!isFavVase(kind) || typeof label !== 'string') return undefined;
-  const m = /^([1-7]):(\d{1,6})$/.exec(label);
-  return m ? { color: Number(m[1]), day: Number(m[2]) } : undefined;
+  const m = /^([1-7])(?:\+([1-7]))?:(\d{1,6})$/.exec(label);
+  if (!m) return undefined;
+  const color = Number(m[1]);
+  const mix = m[2] ? Number(m[2]) : undefined;
+  if (mix === color) return undefined;
+  return { color, ...(mix ? { mix } : {}), day: Number(m[3]) };
 }
-export const encodeVaseBloom = (b: VaseBloom): string => `${b.color}:${b.day}`;
+export const encodeVaseBloom = (b: VaseBloom): string =>
+  `${b.color}${b.mix ? `+${b.mix}` : ''}:${b.day}`;
+/** 꽂힌 색 (하나 또는 둘) */
+export const vaseColors = (b: VaseBloom): number[] => (b.mix ? [b.color, b.mix] : [b.color]);
 /** 오늘 꽂힌 꽃이 싱싱한지 (꽂은 날부터 VASE_FRESH_DAYS일) */
 export const vaseFresh = (b: VaseBloom | undefined, today: number): boolean =>
   !!b && today >= b.day && today - b.day < VASE_FRESH_DAYS;
+
+export type VasePut =
+  | {
+      bloom: VaseBloom;
+      /** 싱싱한 꽃 곁에 섞어 꽂음 */
+      mixed: boolean;
+      /** 정리한 색 (섞인 둘 중 먼저 꽂은 색, 또는 시든 꽃) */
+      dropped?: number;
+    }
+  | { problem: string };
+
+/**
+ * 꽃병에 색 꽃다발 하나를 꽂으면: 싱싱한 꽃이 한 색이면 섞어 두 색, 두 색이면 먼저 꽂은 색을 정리하고 섞음,
+ * 시들었거나 비었으면 새로. 같은 색이 싱싱하면 꽂지 않음. 꽂을 때마다 그날부터 다시 싱싱
+ */
+export function putInVase(before: VaseBloom | undefined, color: number, today: number): VasePut {
+  if (before && vaseFresh(before, today)) {
+    if (vaseColors(before).includes(color)) return { problem: '같은 색 꽃이 아직 싱싱해요.' };
+    if (!before.mix) return { bloom: { color: before.color, mix: color, day: today }, mixed: true };
+    return {
+      bloom: { color: before.mix, mix: color, day: today },
+      mixed: true,
+      dropped: before.color,
+    };
+  }
+  return {
+    bloom: { color, day: today },
+    mixed: false,
+    ...(before ? { dropped: before.color } : {}),
+  };
+}
+
+/** 주민이 좋아하는 색 꽃이 내 꾸미기의 꽃병 어디에든 싱싱하게 꽂혀 있으면 그 이야기 (주민 대화) */
+export function favVaseLine(
+  residentId: string,
+  decor: readonly { kind: string; label?: string }[],
+  today: number,
+): string | undefined {
+  const fav = FAV_FLOWERS[residentId];
+  if (!fav) return undefined;
+  const has = decor.some((d) => {
+    const b = vaseBloom(d.kind, d.label);
+    return !!b && vaseFresh(b, today) && vaseColors(b).includes(fav.color);
+  });
+  return has ? fav.vase : undefined;
+}

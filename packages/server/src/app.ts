@@ -206,5 +206,6 @@ export function createGameServer(options: AppOptions) {
     golden,
     islandState,
     market,
+    visits,
   };
 }

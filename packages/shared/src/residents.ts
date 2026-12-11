@@ -9,6 +9,7 @@ import type { Weather } from './weather.ts';
 import type { SkyEvent } from './sky.ts';
 import { residentPeriod, type ResidentPeriod } from './residentSchedule.ts';
 import { cleanErrands, type Errand } from './keeperStories.ts';
+import { cleanTale, type TaleProgress } from './residentTales.ts';
 import type { ShopKeeperId } from './shops.ts';
 
 export interface ResidentGift {
@@ -460,6 +461,8 @@ export interface ResidentBond {
   replyPick?: number;
   /** 가게 주인 심부름 이야기 진행 (keeperStories.ts, 가게 주인 id마다) */
   errands?: Partial<Record<ShopKeeperId, Errand>>;
+  /** 주민 이야기 진행 (residentTales.ts) */
+  tale?: TaleProgress;
 }
 
 export type ResidentBonds = Record<string, ResidentBond>;
@@ -613,6 +616,7 @@ export function cleanResidentBonds(raw: unknown): ResidentBonds {
         ? { replyPick: o.replyPick as number }
         : {}),
       ...(errands ? { errands } : {}),
+      ...(cleanTale(o.tale) ? { tale: cleanTale(o.tale)! } : {}),
     };
   }
   return out;

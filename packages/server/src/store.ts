@@ -475,10 +475,20 @@ export interface Store {
   photoHearts(ownerId: string): Promise<Record<string, number>>;
   /** 이 주에 ♥를 가장 많이 받은 사진 (많은 차례) */
   /**
-   * 이번 주 ♥가 많은 사진 — owners의 것만(보는 사람이 갈 수 있는 집·차단 뺌), 지금도 액자에 걸린 사진만
-   * (거둬 내거나 바꾼 사진은 게시판에서 바로 빠짐)
+   * 이번 주 ♥가 많은 사진 — owners(보는 사람이 갈 수 있는 집)이거나 주인이 공개(photoPublic)한 것,
+   * 보는 사람과 주인 사이에 차단이 있으면(어느 쪽이든) 뺌, 지금도 액자에 걸린 사진만
+   * (거둬 내거나 바꾼 사진은 게시판에서 바로 빠짐). hide(오늘 나를 내보낸 집 등)는 공개해도 뺌
    */
-  weeklyPhotos(week: string, limit: number, owners: readonly string[]): Promise<WeeklyPhotoRow[]>;
+  weeklyPhotos(
+    week: string,
+    limit: number,
+    viewer: string,
+    owners: readonly string[],
+    hide?: readonly string[],
+  ): Promise<WeeklyPhotoRow[]>;
+  /** 내 사진을 게시판에 모두에게 보이는지 */
+  photoPublic(characterId: string): Promise<boolean>;
+  setPhotoPublic(characterId: string, on: boolean): Promise<void>;
   /** 내가(손님) 여러 집 방명록에 남긴 것 전부 */
   listGuestVisits(guestId: string): Promise<GuestVisit[]>;
   /** 섬 초대장 보내기 (같은 사람에게 이미 있으면 보낸 시각·끝나는 시각을 새로) */
@@ -1240,12 +1250,29 @@ export class MemoryStore implements Store {
 
   photoWeek = new Map<string, { ownerId: string; week: string; likes: number; label: string }>();
 
-  async weeklyPhotos(week: string, limit: number, owners: readonly string[]) {
+  async weeklyPhotos(
+    week: string,
+    limit: number,
+    viewer: string,
+    owners: readonly string[],
+    hide: readonly string[] = [],
+  ) {
     const allow = new Set(owners);
+    const hidden = new Set(hide);
     const hung = (w: { ownerId: string; label: string }) =>
       (this.economies.get(w.ownerId)?.decor ?? []).some((d) => d.label === w.label);
+    const blocked = (o: string) =>
+      this.blockPairs.has(`${viewer}→${o}`) || this.blockPairs.has(`${o}→${viewer}`);
     return [...this.photoWeek.values()]
-      .filter((w) => w.week === week && w.likes > 0 && allow.has(w.ownerId) && hung(w))
+      .filter(
+        (w) =>
+          w.week === week &&
+          w.likes > 0 &&
+          (allow.has(w.ownerId) || this.publicPhotos.has(w.ownerId)) &&
+          !hidden.has(w.ownerId) &&
+          !blocked(w.ownerId) &&
+          hung(w),
+      )
       .sort((a, b) => b.likes - a.likes || a.ownerId.localeCompare(b.ownerId))
       .slice(0, limit)
       .map((w) => ({
@@ -1257,6 +1284,16 @@ export class MemoryStore implements Store {
   }
 
   photoHeartMap = new Map<string, Map<string, number>>();
+  publicPhotos = new Set<string>();
+
+  async photoPublic(characterId: string) {
+    return this.publicPhotos.has(characterId);
+  }
+
+  async setPhotoPublic(characterId: string, on: boolean) {
+    if (on) this.publicPhotos.add(characterId);
+    else this.publicPhotos.delete(characterId);
+  }
 
   async photoHearts(ownerId: string) {
     return Object.fromEntries(this.photoHeartMap.get(ownerId) ?? []);
