@@ -1,0 +1,275 @@
+// 이야기 (docs/STORY.md): 주민 이야기 조각·부탁·건네기, 마을 이야기 장 (구리 주괴·동굴 상자·끝 편지)
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { Client, type Room } from '@colyseus/sdk';
+import {
+  MESSAGE,
+  RESIDENT_TALES,
+  TALE_POINTS,
+  TALE_TITLE,
+  TOWN_LETTER_FROM,
+  TOWN_POINTS,
+  TOWN_RESIDENTS,
+  TOWN_STYLE,
+  TOWN_TITLE,
+  addItem,
+  countItem,
+  emptyBag,
+  emptyInventory,
+  emptySkills,
+  mapInfo,
+  requestDay,
+  tileCenter,
+  type CollectionMessage,
+  type Inventory,
+  type InventoryMessage,
+  type InventoryUpdateMessage,
+  type NoticeMessage,
+  type ResidentBonds,
+  type ResidentsMessage,
+  type ResidentTalkMessage,
+  type TownStoryProgress,
+} from '@mmo/shared';
+import type { MapState } from '../src/rooms/MapRoom.ts';
+import { WorldClock } from '../src/worldClock.ts';
+import { bootTestServer } from './helpers.ts';
+
+const PORT = 2668;
+const town = mapInfo('town');
+
+describe('이야기', () => {
+  let t: Awaited<ReturnType<typeof bootTestServer>>;
+  const clock = new WorldClock(Date.now() - 60 * 5000);
+
+  beforeAll(async () => {
+    t = await bootTestServer(PORT, { clock, saveIntervalMs: 60_000, rand: () => 0.99 });
+    // 아침 8시 (주민이 모두 마을에 있고 8장 아침 조건도 맞게)
+    clock.setTime(8, 0);
+  });
+  afterAll(async () => {
+    await t.colyseus.shutdown();
+  });
+
+  const full = (hearts: number) => ({
+    points: hearts * 100,
+    talkDay: -1,
+    gifted: hearts,
+    chats: [1, 2, 3, 4, 5].filter((h) => h <= hearts),
+  });
+
+  async function setup(
+    id: string,
+    residents: ResidentBonds,
+    opts: { items?: [string, number][]; town?: TownStoryProgress; stars?: string[] } = {},
+  ) {
+    let inv: Inventory = emptyInventory();
+    for (const [item, n] of opts.items ?? []) inv = addItem(inv, item, n).inventory;
+    await t.store.saveEconomy(
+      id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory: inv,
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: [],
+        bag: emptyBag(),
+        residents,
+        collection: {
+          found: {},
+          rewarded: 0,
+          filled: true,
+          ...(opts.town ? { town: opts.town } : {}),
+          ...(opts.stars ? { stars: Object.fromEntries(opts.stars.map((s) => [s, 1])) } : {}),
+        },
+      },
+      [],
+    );
+  }
+
+  async function join(token: string, map = 'town') {
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = token;
+    const room: Room = await sdk.joinOrCreate(map, {});
+    const s = {
+      room,
+      slots: [] as Inventory,
+      talk: [] as ResidentTalkMessage[],
+      notices: [] as string[],
+      bonds: null as ResidentsMessage | null,
+      col: null as CollectionMessage | null,
+    };
+    room.onMessage('*', () => {});
+    room.onMessage(MESSAGE.residentTalk, (m: ResidentTalkMessage) => s.talk.push(m));
+    room.onMessage(MESSAGE.residents, (m: ResidentsMessage) => (s.bonds = m));
+    room.onMessage(MESSAGE.collection, (m: CollectionMessage) => (s.col = m));
+    room.onMessage(MESSAGE.notice, (m: NoticeMessage) => s.notices.push(m.text));
+    room.onMessage(MESSAGE.inventoryUpdate, (m: InventoryUpdateMessage) => {
+      for (const [i, slot] of m.slots ?? []) s.slots[i] = slot;
+    });
+    await new Promise<void>((resolve) => {
+      room.onMessage(MESSAGE.inventory, (m: InventoryMessage) => {
+        s.slots = m.slots;
+        resolve();
+      });
+      room.send(MESSAGE.inventory);
+    });
+    room.send(MESSAGE.hello, {});
+    room.send(MESSAGE.residents);
+    room.send(MESSAGE.collection);
+    await vi.waitFor(() => expect(s.bonds && s.col).toBeTruthy());
+    return s;
+  }
+
+  async function talkTo(s: Awaited<ReturnType<typeof join>>, resident: string) {
+    // 말 걸기 사이 잠깐 (서버가 너무 빠른 같은 요청을 거름)
+    await new Promise((r) => setTimeout(r, 300));
+    const server = t.colyseus.getRoomById(s.room.roomId) as unknown as { state: MapState };
+    let spawnId = '';
+    server.state.spawns.forEach((sp, id) => {
+      if (sp.kind === 'resident' && sp.item === resident) {
+        spawnId = id;
+        sp.x = town.spawn.tileX;
+        sp.y = town.spawn.tileY - 1;
+      }
+    });
+    expect(spawnId).not.toBe('');
+    const n = s.talk.length;
+    // 빈 칸을 든 채로 (꽃다발·생일 선물로 읽히지 않게)
+    s.room.send(MESSAGE.spawnHit, { id: spawnId, slot: 23 });
+    await vi.waitFor(() => expect(s.talk.length).toBe(n + 1));
+    return s.talk[n]!.text;
+  }
+
+  it('주민 이야기: 조각은 하루에 하나, 다 들으면 부탁, 가방에 있으면 건네고 친밀도·모락은 물결도', async () => {
+    const u = await t.makeUser('st1');
+    const day = requestDay(Date.now());
+    const tale = RESIDENT_TALES.morak!;
+    await setup(u.character.id, { morak: full(2), mulgyeol: full(1) });
+    const s = await join(u.token);
+    expect(await talkTo(s, 'morak')).toContain(tale.pieces[0]);
+    await vi.waitFor(() => expect(s.bonds?.bonds.morak?.tale).toEqual({ n: 1, day }));
+    // 같은 날 다시 걸면 그냥 그날의 말
+    expect(await talkTo(s, 'morak')).not.toContain(tale.pieces[1]);
+    await s.room.leave();
+    // 조각을 다 들은 다음 날 (저장 값을 어제로) → 부탁, 물건이 없으면 그냥 말
+    await setup(
+      u.character.id,
+      { morak: { ...full(5), tale: { n: 4, day: day - 1 } }, mulgyeol: full(1) },
+      { items: [['clam', 1]] },
+    );
+    const s2 = await join(u.token);
+    expect(await talkTo(s2, 'morak')).toContain(tale.ask);
+    await vi.waitFor(() => expect(s2.notices.some((n) => n.includes('모락의 부탁'))).toBe(true));
+    expect(await talkTo(s2, 'morak')).not.toContain(tale.thanks);
+    await s2.room.leave();
+    // 조개 2·미나리 1을 가지고 오면 건넴
+    await setup(
+      u.character.id,
+      {
+        morak: { ...full(5), tale: { n: 4, f: 1, day } },
+        mulgyeol: { ...full(1), talkDay: day },
+      },
+      {
+        items: [
+          ['clam', 3],
+          ['water_parsley', 1],
+        ],
+      },
+    );
+    const s3 = await join(u.token);
+    expect(await talkTo(s3, 'morak')).toContain(tale.thanks);
+    await vi.waitFor(() => expect(s3.bonds?.bonds.morak?.tale?.f).toBe(2));
+    expect(countItem(s3.slots, 'clam')).toBe(1);
+    expect(countItem(s3.slots, 'water_parsley')).toBe(0);
+    expect(s3.bonds!.bonds.mulgyeol!.points).toBe(100 + tale.also!.points);
+    expect(s3.notices.some((n) => n.includes(`친밀도 +${TALE_POINTS}`))).toBe(true);
+    // 다시 걸어도 또 받지 않음
+    expect(await talkTo(s3, 'morak')).not.toContain(tale.thanks);
+    expect(countItem(s3.slots, 'clam')).toBe(1);
+    await s3.room.leave();
+    await vi.waitFor(async () => {
+      const eco = await t.store.loadEconomy(u.character.id);
+      expect(eco.residents?.morak?.tale).toEqual({ n: 4, f: 2, day });
+    });
+  });
+
+  it('주민 이야기 다섯을 모두 마치면 칭호', async () => {
+    const u = await t.makeUser('st2');
+    const day = requestDay(Date.now());
+    const bonds: ResidentBonds = {};
+    for (const id of Object.keys(RESIDENT_TALES))
+      bonds[id] = { ...full(5), tale: { n: 4, f: id === 'neoul' ? 1 : 2, day } };
+    // 마을 이야기는 오늘 2장(모락)을 기다리는 중 — 너울에게 말을 걸면 너울 이야기가 나옴
+    await setup(u.character.id, bonds, { items: [['crystal', 1]], town: { ch: 1, day } });
+    const s = await join(u.token);
+    await talkTo(s, 'neoul');
+    await vi.waitFor(() =>
+      expect(s.notices.some((n) => n.includes(`새 칭호: "${TALE_TITLE}"`))).toBe(true),
+    );
+    await s.room.leave();
+  });
+
+  it('마을 이야기: 7장 구리 주괴를 쓰고, 다음 날 8장 아침에 다섯 주민 +30·칭호·벽지·편지 한 통', async () => {
+    const u = await t.makeUser('st3');
+    const day = requestDay(Date.now());
+    const bonds = Object.fromEntries(TOWN_RESIDENTS.map((id) => [id, full(3)])) as ResidentBonds;
+    // 7장, 구리가 없으면 귀띔(이틀에 하루) 또는 그냥 말 — 장은 안 넘어감
+    await setup(u.character.id, bonds, { town: { ch: 6, day: day - 1 } });
+    const s = await join(u.token);
+    await talkTo(s, 'neoul');
+    expect(s.col?.town?.ch).toBe(6);
+    await s.room.leave();
+    await setup(u.character.id, bonds, {
+      town: { ch: 6, day: day - 1 },
+      items: [['copper_bar', 2]],
+    });
+    const s2 = await join(u.token);
+    expect(await talkTo(s2, 'neoul')).toContain('구리라면 열쇠를');
+    await vi.waitFor(() => expect(s2.col?.town).toEqual({ ch: 7, day }));
+    expect(countItem(s2.slots, 'copper_bar')).toBe(1);
+    // 같은 날 보리는 아직
+    await talkTo(s2, 'bori');
+    expect(s2.col?.town?.ch).toBe(7);
+    await s2.room.leave();
+    // 다음 날(저장 값을 어제로) 아침 보리 → 끝
+    await setup(u.character.id, bonds, { town: { ch: 7, day: day - 1 } });
+    const s3 = await join(u.token);
+    expect(await talkTo(s3, 'bori')).toContain('씨앗 다섯 봉지');
+    await vi.waitFor(() => expect(s3.col?.town?.ch).toBe(8));
+    await vi.waitFor(() =>
+      expect(s3.notices.some((n) => n.includes(`새 칭호: "${TOWN_TITLE}"`))).toBe(true),
+    );
+    for (const id of TOWN_RESIDENTS)
+      expect(s3.bonds!.bonds[id]!.points).toBeGreaterThanOrEqual(300 + TOWN_POINTS);
+    await vi.waitFor(async () => {
+      const mail = await t.store.listMail(u.character.id);
+      expect(mail.filter((m) => m.fromName === TOWN_LETTER_FROM)).toHaveLength(1);
+    });
+    await s3.room.leave();
+    await vi.waitFor(async () => {
+      const eco = await t.store.loadEconomy(u.character.id);
+      expect(eco.collection?.town?.sent).toBe(true);
+      expect(eco.house?.owned).toContain(TOWN_STYLE);
+    });
+    // 다시 접속해도 편지는 한 통
+    const s4 = await join(u.token);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(
+      (await t.store.listMail(u.character.id)).filter((m) => m.fromName === TOWN_LETTER_FROM),
+    ).toHaveLength(1);
+    await s4.room.leave();
+  });
+
+  it('마을 이야기 6장: 둥근 이끼 다음 날 바람골 동굴에 들어가면 상자를 찾음', async () => {
+    const cave = mapInfo('cave');
+    const u = await t.makeUser('st4', { map: 'cave', ...tileCenter(cave.spawn) });
+    const day = requestDay(Date.now());
+    await setup(u.character.id, {}, { town: { ch: 5, day: day - 1 } });
+    const s = await join(u.token, 'cave');
+    await vi.waitFor(() => expect(s.col?.town).toEqual({ ch: 6, day }));
+    expect(s.notices.some((n) => n.includes('작은 나무 상자'))).toBe(true);
+    await s.room.leave();
+  });
+});

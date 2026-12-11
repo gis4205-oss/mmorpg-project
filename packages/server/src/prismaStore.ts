@@ -493,6 +493,16 @@ export class PrismaStore implements Store {
                             ),
                           }
                         : {}),
+                      // 주민 이야기 진행: 빠지면 다시 접속해 같은 부탁을 또 마칠 수 있음
+                      ...(v.tale
+                        ? {
+                            tale: {
+                              n: v.tale.n,
+                              day: v.tale.day,
+                              ...(v.tale.f ? { f: v.tale.f } : {}),
+                            },
+                          }
+                        : {}),
                     },
                   ]),
                 ),

@@ -107,6 +107,7 @@ import { grantTickets } from './bag.ts';
 import { queueEconomySave, refreshTitle, sendCollection } from './collection.ts';
 import { offerWalkTogether } from './walkTogether.ts';
 import { deliverErrand } from './keeperStories.ts';
+import { tellTale, tellTownStory } from './stories.ts';
 import { notice } from './guestbook.ts';
 import { marketHintFor } from './market.ts';
 import { sendUpdate } from './safety.ts';
@@ -466,10 +467,20 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn,
   // 가게 주인 심부름(keeperStories.ts)을 전하러 왔으면 그 대답부터, 고르기 대화가 남았으면 그것, 아니면 그날의 말
   const errandReply = deliverErrand(room, sim, def.id) ?? deliverRelay(room, sim, def.id, day);
   const pending = errandReply ? null : pendingChat(def.id, bonds[def.id]);
+  // 이야기 (stories.ts): 마을 이야기 장이 먼저, 아니면 이 주민의 이야기 조각·부탁 (고르기 대화가 끝난 뒤)
+  const story =
+    errandReply || pending
+      ? null
+      : (tellTownStory(room, sim, def.id, day) ?? tellTale(room, sim, def.id, day));
   if (errandReply) {
     sim.client.send(MESSAGE.residentTalk, {
       id,
       text: `${def.name}: ${errandReply}`,
+    } satisfies ResidentTalkMessage);
+  } else if (story) {
+    sim.client.send(MESSAGE.residentTalk, {
+      id,
+      text: `${def.name}: ${story}`,
     } satisfies ResidentTalkMessage);
   } else if (pending) {
     sim.openChat = { residentId: def.id, heart: pending.heart };

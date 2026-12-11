@@ -177,6 +177,7 @@ import {
   handleLetterKeep,
   handleLetterCover,
 } from './features/collection.ts';
+import { findTownBox, sendTownLetter } from './features/stories.ts';
 import { handleCraft, handleFishCast, handleFishResult } from './features/crafting.ts';
 import {
   decorAt,
@@ -508,6 +509,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (sim) sim.helloed = true;
         // 가구 도감 모은 수 보상 (한정 벽지·바닥 — 접속할 때 채운 기록으로 닿았으면 여기서 알림과 함께)
         if (sim) grantBookStyles(this, sim);
+        // 마을 이야기 (stories.ts): 6장 동굴 속 상자, 다 마쳤으면 옛 편지 (한 번)
+        if (sim) findTownBox(this, sim);
+        if (sim) void sendTownLetter(this, sim, client.sessionId);
         // 접속하지 않은 동안·hello 전에 끝난 집 공사 (정산은 onJoin·checkDay, 알림만 여기서)
         if (sim?.houseNotice) {
           notice(this, client, sim.houseNotice, 'town');
@@ -1053,6 +1057,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         sim.eco.residents,
         sim.eco.collection?.paints,
         sim.eco.collection?.letters,
+        sim.eco.collection?.town,
       );
       // 남의 섬: 이번 주 방문·여행 수첩 도장 / 주가 바뀌었으면 지난주 예쁜 섬 정산
       if (isOwnedMap(mapId)) void recordIslandVisit(this, sim);

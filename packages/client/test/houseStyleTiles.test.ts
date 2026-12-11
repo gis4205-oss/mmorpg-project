@@ -19,6 +19,7 @@ const NAMES: Record<string, string[]> = {
   wall_starry: ['WALL_SKY', 'WINDOW_SKY'],
   wall_swatch: ['IN_WALL', 'IN_WINDOW'],
   wall_letters: ['IN_WALL', 'IN_WINDOW'],
+  wall_lantern: ['WALL_PANEL', 'WINDOW_PANEL'],
   floor_petal: ['FLOOR_DARK'],
 };
 

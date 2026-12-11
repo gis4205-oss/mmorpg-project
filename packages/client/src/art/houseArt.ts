@@ -208,6 +208,37 @@ WALLS.wall_letters = {
   wainscot: '#b8a080',
 };
 
+/**
+ * 첫 등불 벽지 (마을 이야기 「첫 등불의 씨앗」 보상): 저녁빛 짙은 쪽빛에 엇갈린 칸(22×13)마다 작은 등불(고리·노란 불·나무 틀)과
+ * 그 아래 씨앗 한 톨, 사이사이 희미한 불빛 점
+ */
+WALLS.wall_lantern = {
+  base: '#3a4a6a',
+  pattern: (x, y) => {
+    const row = Math.floor((y - 3) / 13);
+    const ox = row % 2 ? 11 : 0;
+    const mx = (x + ox) % 22;
+    const my = (y - 3) % 13;
+    // 고리
+    if (mx === 9 && my === 1) return '#8a7a5a';
+    // 등불 틀 (4×5): 위·아래 나무, 가운데 노란 불
+    if (mx >= 8 && mx <= 10 && (my === 2 || my === 6)) return '#6a4a2e';
+    if (mx >= 7 && mx <= 11 && my >= 3 && my <= 5) {
+      if (mx === 7 || mx === 11) return '#6a4a2e';
+      return my === 3 && mx === 8 ? '#fff3c0' : '#f2c84a';
+    }
+    // 불빛 둘레
+    if ((mx === 6 || mx === 12) && my === 4) return '#5a6a8a';
+    // 씨앗 한 톨
+    if (mx === 9 && my === 9) return '#c8a060';
+    if (mx === 10 && my === 10) return '#8fb070';
+    if (hash01(x, y, 41) < 0.01) return '#f0d070';
+    return null;
+  },
+  curtain: '#f2c84a',
+  wainscot: '#4a3a2e',
+};
+
 /** 이 벽지의 커튼 색 (테스트·다른 그림에서 씀) */
 export const wallCurtain = (style: string): string => (WALLS[style] ?? WALLS.wall_cream!).curtain;
 

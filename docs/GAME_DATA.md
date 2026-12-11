@@ -711,6 +711,12 @@ M8-2 구현값 (`packages/shared/src/fishing.ts`, `data/fish.json`):
 
 **모음첩 표지·스티커** (2026-12-11): 도감 '편지' 탭 맨 위에 작은 책 미리보기 — 표지 다섯(`LETTER_COVERS`: 크림 종이 0 · 들꽃 무늬 10통 · 물결 무늬 20통 · 별빛 무늬 30통 · 나뭇결 45통, 모음첩에 남은 편지 수로)과 주민 스티커(`LETTER_STICKERS` — 솔잎 ✿ · 물결 ≋ · 보리 ☼ · 모락 ♨ · 너울 ✦). 스티커는 그 주민의 편지에 ★를 **처음** 달면 생기고(★를 풀어도 남음, `unlockSticker`, `Collection.stickers`), 표지에 `LETTER_STICKER_MAX`(3)개까지 붙임. `MESSAGE.letterCover` `{c, s}` → 서버 `coverProblem`(편지 수·가진 스티커·셋까지·겹침) → `Collection.cover` (도감 JSON, 경제 저장, DB 바꿈 없음). 스티커 다섯을 모두 모으면 한정 벽지 **편지지 벽지**(`LETTER_BOOK_STYLE` `wall_letters` — 크림 종이에 하늘색 줄·작은 봉투, 집 고치기 산 목록에 넣음 `grantBookStyles`). 예전에 ★를 단 편지의 주민 스티커는 도감을 읽을 때 채움(`cleanCollection`). 보상은 꾸밈뿐(골드 없음).
 
+**이야기** (2026-12-11, 기획 `docs/STORY.md`): 둘 다 주민에게 말을 걸 때(`talkResident`) 가게 주인 심부름 대답·고르기 대화 다음, 그날의 말 대신 나옴 (서버 `rooms/features/stories.ts`). 골드 없음.
+
+- **마을 이야기 「첫 등불의 씨앗」** (`townStory.ts`, 진행은 도감 JSON `Collection.town {ch, day, met?, sent?}`, DB 바꿈 없음): 여덟 장, 하루 한 장(06시 `requestDay` — 앞 장을 마친 다음 날부터). 1 너울 ♥2 → 2 모락 ♥2 → 3 솔잎·물결·보리·너울에게 다섯 집 표시를 한 번씩(같은 날 여럿 됨) → 4 너울 (별자리 `seed_pouch`를 봤으면) → 5 솔잎 ♥3 → 6 바람골 동굴에 들어가면(hello, `findTownBox`) 상자 → 7 너울 ♥3 + 가방에 `copper_bar`(1개 씀) → 8 보리 (다섯 주민 모두 ♥3, 게임 시각 06~11시). 조건이 모자라면 그 주민이 이틀에 하루 귀띔(`hint`). 끝: 다섯 주민 친밀도 +30(`TOWN_POINTS`), 칭호 "등불을 이은 사람"(`playerTitle` 여섯째 인자 — 숙련도 칭호 다음 첫째), 한정 벽지 `wall_lantern` "첫 등불 벽지"(`grantBookStyles`), 다섯 집의 옛 편지 한 통(`claimServerState` `town-story:<캐릭터>`, 진행이 저장된 뒤 — `sendTownLetter`, 접속할 때도 다시 봄, 보내면 `sent`).
+- **주민 이야기** (`residentTales.ts`, 진행은 `ResidentBond.tale {n, f?, day}` — 주민 사이 JSON, prismaStore 저장 목록에 넣음): 하트 2·3·4·5에서 이야기 조각 하나씩(그 하트의 고르기 대화를 마친 뒤, 하루에 하나), 조각 넷을 들은 다음 날 부탁(`ask`, 알림에 부탁한 것) → 부탁한 것(`needs`)이 가방에 모두 있으면 말을 걸 때 건넴(`removeItem`, 모자라면 아무것도 안 뺌) → 친밀도 +30(`TALE_POINTS`, 모락은 물결도 +15). 솔잎 들꽃 1 · 물결 갈대 3 · 보리 딸기 1·해초 1 · 모락 조개 2·미나리 1 · 너울 수정 1. 다섯 모두 마치면 칭호 "마을 이야기 지기". 마을 이야기 장이 같은 주민 차례면 그것이 먼저.
+- 도감 '이야기' 탭 맨 위에 마을 이야기(마친 장 다시 읽기·다음 할 일)와 주민 이야기(들은 조각·부탁), 그 아래 가게 주인 심부름.
+
 ## 20. 마을 축제 (`packages/shared/src/festival.ts`)
 
 운영자 페이지 "이벤트" 탭의 "마을 축제"에서 이름·주제·기간(최대 3일)을 정해 엶. 한 번에 하나.

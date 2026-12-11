@@ -1,3 +1,5 @@
+import type { TownStoryProgress } from './townStory.ts';
+import type { TaleProgress } from './residentTales.ts';
 import type { LetterNote, LetterCoverChoice } from './residentLetters.ts';
 import type { PhotoAlbumEntry } from './photoFrame.ts';
 import type { MapId } from './constants.ts';
@@ -636,6 +638,8 @@ export interface ResidentsMessage {
       relayDone?: number;
       /** 가게 주인 심부름 진행 (keeperStories.ts) */
       errands?: Partial<Record<string, { ch: number; step?: 'deliver' | 'return'; day: number }>>;
+      /** 주민 이야기 진행 (residentTales.ts) */
+      tale?: TaleProgress;
     }
   >;
   /** 오늘 날짜 (requestDay, 오늘 말을 걸었는지 보려고) */
@@ -731,6 +735,8 @@ export interface CollectionMessage {
   stickers?: string[];
   /** 모음첩 표지·붙인 스티커 */
   cover?: LetterCoverChoice;
+  /** 마을 이야기 진행 (townStory.ts) */
+  town?: TownStoryProgress;
 }
 
 /** 별 보기 결과 (S→C, MESSAGE.stargaze — C→S는 내용 없음): 오늘 밤의 별자리, 처음 봤는지 */
