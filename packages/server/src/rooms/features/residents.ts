@@ -483,6 +483,9 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn,
       id,
       text: `${def.name}: ${story}`,
     } satisfies ResidentTalkMessage);
+    // 마을 이야기를 방금 마쳤으면 옛 편지 (stories.ts — 아래 친밀도·선물까지 저장된 뒤에 청구)
+    if (townLetterDue(sim.eco.collection?.town))
+      void sendTownLetter(room, sim, sim.client.sessionId);
   } else if (pending) {
     sim.openChat = { residentId: def.id, heart: pending.heart };
     sim.client.send(MESSAGE.residentTalk, {
@@ -576,9 +579,6 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn,
     sendUpdate(room, sim, { slots: added.changed });
   }
   sendResidents(room, sim);
-  // 마을 이야기를 방금 마쳤으면 옛 편지 (대화 처리를 모두 마친 뒤 — stories.ts)
-  if (story && townLetterDue(sim.eco.collection?.town))
-    void sendTownLetter(room, sim, sim.client.sessionId);
 }
 
 export function sendCritters(room: RoomCore, sim: Sim, fed?: string) {

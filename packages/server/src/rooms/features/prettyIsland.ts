@@ -215,7 +215,16 @@ export async function handlePhotoPublic(room: RoomCore, client: Client, msg: unk
     photoPublicAt.set(sim.characterId, now);
   }
   const id = sim.characterId;
-  if (photoPublicChain.has(id) && photoPublicQueued.get(id) === on) return;
+  // 같은 값이 아직 차례에 있으면 그 쓰기의 결과를 같이 받음 (실패면 다시 하라고 알림)
+  const same = photoPublicChain.get(id);
+  if (same && photoPublicQueued.get(id) === on) {
+    try {
+      await same;
+    } catch {
+      notice(room, client, '잠시 뒤에 다시 해 주세요.', 'error');
+    }
+    return;
+  }
   photoPublicQueued.set(id, on);
   const write = (photoPublicChain.get(id) ?? Promise.resolve())
     .catch(() => {})

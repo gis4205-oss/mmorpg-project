@@ -193,11 +193,12 @@ export async function sendTownLetter(room: RoomCore, sim: Sim, sessionId: string
   const { store } = room.ctx;
   try {
     // 마친 진행이 저장된 뒤에 (대화 처리가 저장 표시를 다시 켤 수 있어 몇 번 기다림)
+    // 저장 표시가 꺼져도 쓰는 중일 수 있어 지금 차례는 늘 기다림
     for (let i = 0; i < 5; i++) {
       while (sim.hold) await sim.hold;
-      if (!sim.ecoDirty) break;
-      void queueEconomySave(room, sim, []);
+      if (sim.ecoDirty) void queueEconomySave(room, sim, []);
       await sim.saveChain;
+      if (!sim.ecoDirty) break;
     }
     if (sim.ecoDirty || !isLive(room.ctx, sim, sessionId)) return;
     const fresh = await store.claimServerState(`town-story:${sim.characterId}`, true, [

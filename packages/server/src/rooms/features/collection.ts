@@ -45,7 +45,7 @@ import { houseStyleOf } from './houseStyle.ts';
 import type { RoomCore } from '../MapRoom.ts';
 
 // ── 도감 (shared/src/collection.ts) ──────────────────
-export function sendCollection(room: RoomCore, sim: Sim, added?: string[]) {
+export function sendCollection(room: RoomCore, sim: Sim, added?: string[], coverSeq?: number) {
   const c = (sim.eco.collection ??= emptyCollection());
   sim.client.send(MESSAGE.collection, {
     found: { ...c.found },
@@ -62,6 +62,7 @@ export function sendCollection(room: RoomCore, sim: Sim, added?: string[]) {
     ...(c.stickers ? { stickers: [...c.stickers] } : {}),
     ...(c.cover ? { cover: { c: c.cover.c, s: [...c.cover.s] } } : {}),
     ...(c.town ? { town: { ...c.town, ...(c.town.met ? { met: [...c.town.met] } : {}) } } : {}),
+    ...(coverSeq !== undefined ? { coverSeq } : {}),
   } satisfies CollectionMessage);
 }
 
@@ -101,15 +102,17 @@ export function handleLetterCover(room: RoomCore, client: Client, msg: unknown) 
   const sim = room.sims.get(client.sessionId);
   if (!sim) return;
   const col = (sim.eco.collection ??= emptyCollection());
+  const q = (msg as { q?: unknown } | null)?.q;
+  const seq = Number.isInteger(q) ? (q as number) : undefined;
   const problem = coverProblem(col.letters, col.stickers, msg);
   if (problem) {
-    sendCollection(room, sim);
+    sendCollection(room, sim, undefined, seq);
     return notice(room, client, problem, 'error');
   }
   const m = msg as LetterCoverChoice;
   col.cover = { c: m.c, s: [...m.s] };
   sim.ecoDirty = true;
-  sendCollection(room, sim);
+  sendCollection(room, sim, undefined, seq);
 }
 
 /** 지난번보다 가방에서 개수가 늘어난 아이템 (기록을 지금 개수로 바꿈) */

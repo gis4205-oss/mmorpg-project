@@ -458,6 +458,9 @@ export type LetterCoverChoice = {
   s: string[];
 };
 
+/** C→S 표지 고르기 (q: 화면이 붙인 요청 번호 — 서버가 도감 답에 coverSeq로 돌려줌) */
+export type LetterCoverMessage = LetterCoverChoice & { q?: number };
+
 /** 이 주민의 스티커를 처음 얻으면 새 목록, 아니면 null (편지 쓰는 주민만) */
 export function unlockSticker(
   stickers: readonly string[] | undefined,

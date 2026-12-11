@@ -75,7 +75,7 @@ export const TOWN_CHAPTERS: readonly TownChapter[] = [
     who: 'neoul',
     ok: (f) => hearts(f, 'neoul') >= 2,
     line: '등불 틀을 고치다 벽 틈에서 이게 나왔어요. 글씨가 너무 오래돼서 저는 못 읽겠어요. 모락 씨라면 옛 글씨를 잘 알 텐데요.',
-    todo: '등대지기 너울과 더 친해지면(♥2) 등대 이야기를 들려줘요.',
+    todo: '등대지기 너울에게 말을 걸어요 (너울 ♥2부터).',
     notice: '너울에게 낡은 종이를 받았어요. 식당 주인 모락에게 보여 줘요.',
   },
   {

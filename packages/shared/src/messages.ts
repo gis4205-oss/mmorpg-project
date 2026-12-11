@@ -737,6 +737,8 @@ export interface CollectionMessage {
   cover?: LetterCoverChoice;
   /** 마을 이야기 진행 (townStory.ts) */
   town?: TownStoryProgress;
+  /** 이 도감이 표지 고르기의 답이면 그 요청 번호 (LetterCoverMessage.q) */
+  coverSeq?: number;
 }
 
 /** 별 보기 결과 (S→C, MESSAGE.stargaze — C→S는 내용 없음): 오늘 밤의 별자리, 처음 봤는지 */
