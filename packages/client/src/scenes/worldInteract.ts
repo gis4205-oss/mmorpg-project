@@ -404,6 +404,7 @@ export function updateSpots(scene: WorldScene) {
   scene.starlightView?.update(scene.myTile(), heldId, useKey);
   scene.blossomView?.update(scene.myTile(), heldId, useKey);
   scene.seasideView?.update(scene.myTile(), heldId, useKey);
+  scene.lanternTree?.update(scene.myTile());
   const t = scene.gameTime();
   scene.stargazeView?.update(
     scene.myTile(),

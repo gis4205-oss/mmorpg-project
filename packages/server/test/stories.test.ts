@@ -279,6 +279,8 @@ describe('이야기', () => {
     // 다음 날(저장 값을 어제로) 아침 보리 → 끝
     await setup(u.character.id, bonds, { town: { ch: 7, day: day - 1 } });
     const s3 = await join(u.token);
+    const townRoom = t.colyseus.getRoomById(s3.room.roomId) as unknown as { state: MapState };
+    const before = townRoom.state.lanterns;
     expect(await talkTo(s3, 'bori')).toContain('씨앗 다섯 봉지');
     await vi.waitFor(() => expect(s3.col?.town?.ch).toBe(8));
     await vi.waitFor(() =>
@@ -290,6 +292,9 @@ describe('이야기', () => {
       const mail = await t.store.listMail(u.character.id);
       expect(mail.filter((m) => m.fromName === TOWN_LETTER_FROM)).toHaveLength(1);
     });
+    // 광장 첫 등불 나무에 등불 하나 (마을 룸 상태)
+    expect(townRoom.state.lanterns).toBe(before + 1);
+    expect(await t.store.countServerState('town-story:')).toBeGreaterThanOrEqual(1);
     await s3.room.leave();
     await vi.waitFor(async () => {
       const eco = await t.store.loadEconomy(u.character.id);
@@ -302,6 +307,8 @@ describe('이야기', () => {
     expect(
       (await t.store.listMail(u.character.id)).filter((m) => m.fromName === TOWN_LETTER_FROM),
     ).toHaveLength(1);
+    // 다시 접속해도 등불은 그대로
+    expect(townRoom.state.lanterns).toBe(before + 1);
     await s4.room.leave();
   });
 

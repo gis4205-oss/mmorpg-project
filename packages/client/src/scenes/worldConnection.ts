@@ -244,6 +244,13 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
   $.listen('day', onWorld, true);
   $.listen('weather', onWorld, true);
   $.listen('sky', onWorld, true);
+  // 광장 첫 등불 나무: 마을 이야기를 마친 사람 수
+  if (scene.lanternTree)
+    $.listen(
+      'lanterns',
+      () => scene.lanternTree?.set((room.state as { lanterns?: number }).lanterns ?? 0),
+      true,
+    );
   // 농장: 룸이 알려 준 섬이 그린 섬과 다르면 그 섬으로 다시 (시드를 모르고 들어온 친구 농장 등)
   if (scene.mapId === 'farm')
     $.listen(

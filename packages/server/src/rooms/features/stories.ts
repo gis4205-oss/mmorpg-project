@@ -30,6 +30,7 @@ import {
   type TownFacts,
 } from '@mmo/shared';
 import { isLive, type Sim } from '../roomTypes.ts';
+import { TOWN_LETTER_KEY } from '../../lanternTree.ts';
 import type { RoomCore } from '../MapRoom.ts';
 import { notice } from './guestbook.ts';
 import { sendUpdate } from './safety.ts';
@@ -233,7 +234,7 @@ export async function sendTownLetter(room: RoomCore, sim: Sim, sessionId: string
       if (!sim.ecoDirty) break;
     }
     if (sim.ecoDirty || !isLive(room.ctx, sim, sessionId)) return;
-    const fresh = await store.claimServerState(`town-story:${sim.characterId}`, true, [
+    const fresh = await store.claimServerState(TOWN_LETTER_KEY(sim.characterId), true, [
       {
         toCharacterId: sim.characterId,
         fromCharacterId: 'system',
@@ -243,6 +244,8 @@ export async function sendTownLetter(room: RoomCore, sim: Sim, sessionId: string
         gold: 0,
       },
     ]);
+    // 광장 첫 등불 나무에 등불 하나 (모두의 마을 룸에)
+    if (fresh) room.ctx.lanterns.add();
     if (!isLive(room.ctx, sim, sessionId)) return;
     const town = sim.eco.collection?.town;
     if (town) sim.eco.collection!.town = { ...town, sent: true };

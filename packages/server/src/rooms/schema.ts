@@ -131,6 +131,8 @@ export const MapState = schema(
     plateText: t.string(),
     /** 상량한 게임 날짜 + 1 (0이면 아직 — 작은 방 대들보 글씨, houseLevel.ts houseRaisedDay) */
     houseRaised: t.int32(),
+    /** 광장 첫 등불 나무: 마을 이야기를 마친 사람 수 (town만, shared lanternTree.ts) */
+    lanterns: t.uint16(),
     /** 꾸미기·보관 상자 (town은 비어 있음). 키 "x,y" */
     decor: t.map(Decor),
     /** 함께 채집물 (채집 맵만). 키 = id */

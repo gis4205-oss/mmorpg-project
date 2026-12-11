@@ -101,6 +101,7 @@ import {
   LETTER_ROOM,
   MAIL_INBOX_MAX,
   townLetterDue,
+  lanternTreeLine,
 } from '@mmo/shared';
 import { Player, Spawn } from '../schema.ts';
 import { isLive, type Sim } from '../roomTypes.ts';
@@ -186,6 +187,8 @@ export function talkContext(
       kind === 'repair' ? carpenterLine(sim.eco.house, room.worldClock.today()) : undefined,
     // 내 집·섬 꽃병에 이 주민이 좋아하는 색 꽃이 싱싱하면 그 이야기
     vaseTalk: favVaseLine(residentId, sim.eco.decor, room.worldClock.today()),
+    // 광장 첫 등불 나무 (마을 이야기를 마친 사람 수)
+    treeTalk: lanternTreeLine(residentId, room.ctx.lanterns.count, room.worldClock.time().hour),
     // 바닷가 모닥불 저녁 모임 (그 시간에 바닷가에 있는 주민은 모닥불에 앉아 있음)
     campfire:
       room.mapId === 'beach' &&

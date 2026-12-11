@@ -35,6 +35,8 @@ export interface TalkContext {
   houseTalk?: string;
   /** 내 꽃병에 이 주민이 좋아하는 색 꽃이 싱싱함 (flowerBreed.ts favVaseLine) */
   vaseTalk?: string;
+  /** 광장 첫 등불 나무 이야기 (lanternTree.ts lanternTreeLine) */
+  treeTalk?: string;
   /** 바닷가 모닥불 저녁 모임 중 (residentSchedule.ts campfireEvening) */
   campfire?: boolean;
   /** 비 오는 저녁 잡화점 처마 모임 중 (residentSchedule.ts eavesEvening) */
@@ -156,6 +158,7 @@ export function residentLineFor(
   if (ctx.festivalActive) extra.push(t.festival);
   if (ctx.projectName) extra.push(t.project(ctx.projectName));
   if (ctx.sameField) extra.push(t.title);
+  if (ctx.treeTalk) extra.push(ctx.treeTalk);
   // 이야깃거리가 있으면 이틀에 하루쯤 그 이야기 (같은 날엔 같은 말)
   if (extra.length && (day + def.id.length) % 2 === 0) return extra[day % extra.length]!;
   return residentLine(def, bond, day, season, weather, ctx.hour, ctx.sky);

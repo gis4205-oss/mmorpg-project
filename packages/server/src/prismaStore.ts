@@ -1205,6 +1205,10 @@ export class PrismaStore implements Store {
     ]);
   }
 
+  async countServerState(prefix: string) {
+    return this.db.serverState.count({ where: { key: { startsWith: prefix } } });
+  }
+
   async claimServerState(key: string | readonly string[], value: unknown, mails?: MailNew[]) {
     const keys = typeof key === 'string' ? [key] : key;
     try {

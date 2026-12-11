@@ -14,6 +14,7 @@ import { BlossomBoard, HarvestBoard, SeasideBoard, StarlightBoard } from './harv
 import { TownBoard } from './townBoard.ts';
 import { FarmEvents } from './farms.ts';
 import { MarketBoard } from './marketBoard.ts';
+import { LanternTree } from './lanternTree.ts';
 import type { Store } from './store.ts';
 import { AdminHub } from './admin/hub.ts';
 import { AdminService } from './admin/service.ts';
@@ -102,6 +103,9 @@ export function createGameServer(options: AppOptions) {
   const market = new MarketBoard(options.store, clock);
   if (options.loadMarket !== false)
     void market.load().catch((err) => console.error('[market] 씨앗을 읽지 못함', err));
+  /** 광장 첫 등불 나무 (마친 사람 수는 서버가 켜질 때 읽음) */
+  const lanterns = new LanternTree(options.store);
+  void lanterns.load().catch((err) => console.error('[lanterns] 수를 읽지 못함', err));
   const adminService = new AdminService({
     farms,
     golden,
@@ -132,6 +136,7 @@ export function createGameServer(options: AppOptions) {
     schedule,
     farms,
     market,
+    lanterns,
     rand: options.rand ?? Math.random,
     saveIntervalMs: options.saveIntervalMs,
     admin: adminHub,
@@ -207,5 +212,6 @@ export function createGameServer(options: AppOptions) {
     islandState,
     market,
     visits,
+    lanterns,
   };
 }

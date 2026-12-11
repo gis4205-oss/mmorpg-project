@@ -34,6 +34,7 @@ import type { BlossomBoard, HarvestBoard, SeasideBoard, StarlightBoard } from '.
 import type { TownBoard } from '../townBoard.ts';
 import type { FarmEvents } from '../farms.ts';
 import type { MarketBoard } from '../marketBoard.ts';
+import type { LanternTree } from '../lanternTree.ts';
 import type { ScheduleBoard } from '../schedule.ts';
 import type { CharacterRecord, Economy, ContributionSave, GoldLogEntry, Store } from '../store.ts';
 import type { WorldClock } from '../worldClock.ts';
@@ -62,6 +63,8 @@ export interface ServerContext {
   farms: FarmEvents;
   /** 오늘의 귀한 것 (market.ts) */
   market: MarketBoard;
+  /** 광장 첫 등불 나무: 마을 이야기를 마친 사람 수 (lanternTree.ts) */
+  lanterns: LanternTree;
   /** 0~1 난수 (채집 확률). 테스트에서 고정 */
   rand: () => number;
   /** /time 같은 개발 명령 허용 (운영에서는 false) */

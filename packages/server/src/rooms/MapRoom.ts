@@ -363,6 +363,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     farmDirty = false;
     stopClock: (() => void) | null = null;
     stopUnlock: (() => void) | null = null;
+    stopLanterns: (() => void) | null = null;
     stopFarm: (() => void) | null = null;
     stopStyle: (() => void) | null = null;
     /** 섬·집 룸: 주인의 집 고치기·넓히기 (houseLevel.ts — 06:00에 공사가 끝났는지 다시 봄) */
@@ -469,6 +470,13 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 마을 의뢰 해금: 꽃밭 → 모두 기력 최대치 +10 (바로 적용)
       // 장터: 노점 카운터는 지나갈 수 없음 (클라이언트도 같은 marketGrid)
       if (mapId === 'town') this.grid = marketGrid(this.info, ctx.board.isUnlocked('market'));
+      // 광장 첫 등불 나무: 마친 사람 수 (늘면 바로)
+      if (mapId === 'town') {
+        this.state.lanterns = Math.min(65535, ctx.lanterns.count);
+        this.stopLanterns = ctx.lanterns.onChange(
+          (n) => (this.state.lanterns = Math.min(65535, n)),
+        );
+      }
       this.stopUnlock = ctx.board.onUnlock((unlock) => {
         if (unlock === 'market' && mapId === 'town') {
           this.grid = marketGrid(this.info, true);
@@ -1214,6 +1222,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     override async onDispose() {
       this.stopClock?.();
       this.stopUnlock?.();
+      this.stopLanterns?.();
       this.stopFarm?.();
       this.stopStyle?.();
       this.stopIsland?.();
