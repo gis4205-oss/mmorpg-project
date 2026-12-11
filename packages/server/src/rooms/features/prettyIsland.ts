@@ -159,11 +159,18 @@ export async function handlePrettyIslands(room: RoomCore, client: Client) {
     const now = Date.now();
     // 사진은 내가 갈 수 있는 집 것(내 집·나를 친구로 추가한 사람·섬 구경 공개 중인 섬 — 집 들어가기와 같은 범위)과
     // 주인이 모두에게 공개한 것. 나와 주인 사이에 차단이 있으면 뺌. 거르는 것은 조회 안에서 (앞자리를 못 보는 사진이 채우지 않게)
-    const owners = new Set([
-      sim.characterId,
-      ...(await store.friendedBy(sim.characterId)),
-      ...room.ctx.openIslands.list().map((o) => o.characterId),
-    ]);
+    // 오늘 나를 내보낸 집은 뺌 (집 들어가기도 오늘은 막힘 — visits는 계정 id라 캐릭터로 바꿈)
+    const kickers = await Promise.all(
+      room.ctx.visits.kickedBy(sim.accountId).map((a) => store.findCharacterByAccount(a)),
+    );
+    const kicked = new Set(kickers.map((c) => c?.id));
+    const owners = new Set(
+      [
+        sim.characterId,
+        ...(await store.friendedBy(sim.characterId)),
+        ...room.ctx.openIslands.list().map((o) => o.characterId),
+      ].filter((o) => !kicked.has(o)),
+    );
     const [top, [last], stamps, photos, photoPublic] = await Promise.all([
       store.prettyIslands(weekKey(now), PRETTY_TOP),
       store.prettyIslands(weekKey(now - WEEK_MS), 1),
@@ -188,8 +195,10 @@ export async function handlePrettyIslands(room: RoomCore, client: Client) {
   }
 }
 
-/** 마지막으로 사진 공개를 바꾼 때 (캐릭터별) */
+/** 마지막으로 사진 공개를 켠 때 (캐릭터별 — 끄기는 언제든) */
 const photoPublicAt = new Map<string, number>();
+/** 캐릭터별 공개 설정 쓰기 차례 (켜기·끄기가 겹쳐도 누른 차례대로 저장) */
+const photoPublicChain = new Map<string, Promise<unknown>>();
 
 /** 내 사진 액자를 마을 게시판에서 모두에게 보이기 켜기·끄기 → 바뀐 게시판을 다시 보냄 */
 export async function handlePhotoPublic(room: RoomCore, client: Client, msg: unknown) {
@@ -197,11 +206,19 @@ export async function handlePhotoPublic(room: RoomCore, client: Client, msg: unk
   if (!sim) return;
   const on = (msg as Partial<PhotoPublicMessage> | null)?.on;
   if (typeof on !== 'boolean') return;
+  // 켜기만 간격 제한 (끄기는 보이는 범위를 줄이는 쪽이라 늘 받음)
   const now = Date.now();
-  if (now - (photoPublicAt.get(sim.characterId) ?? 0) < PHOTO_PUBLIC_GAP_MS) return;
-  photoPublicAt.set(sim.characterId, now);
+  if (on) {
+    if (now - (photoPublicAt.get(sim.characterId) ?? 0) < PHOTO_PUBLIC_GAP_MS) return;
+    photoPublicAt.set(sim.characterId, now);
+  }
+  const id = sim.characterId;
+  const write = (photoPublicChain.get(id) ?? Promise.resolve())
+    .catch(() => {})
+    .then(() => room.ctx.store.setPhotoPublic(id, on));
+  photoPublicChain.set(id, write);
   try {
-    await room.ctx.store.setPhotoPublic(sim.characterId, on);
+    await write;
   } catch (err) {
     console.error('[pretty] 사진 공개 저장 실패', err);
     return notice(room, client, '잠시 뒤에 다시 해 주세요.', 'error');
@@ -215,5 +232,6 @@ export async function handlePhotoPublic(room: RoomCore, client: Client, msg: unk
       : '내 사진 액자는 내 집에 들어올 수 있는 사람에게만 보여요.',
     'info',
   );
+  if (photoPublicChain.get(id) === write) photoPublicChain.delete(id);
   await handlePrettyIslands(room, client);
 }

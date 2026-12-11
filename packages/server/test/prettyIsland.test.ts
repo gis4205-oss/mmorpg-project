@@ -247,14 +247,21 @@ describe('예쁜 섬 (서버)', () => {
     s.room.send(MESSAGE.prettyIslands);
     await vi.waitFor(() => expect(s.pretty()?.photos?.[0]?.photo).toBe(pic(7)));
     expect(s.pretty()!.photos!.map((p) => p.hearts)).toEqual([5, 3, 2]);
-    // 내 사진 공개 켜기 → 게시판을 다시 받음, 너무 빨리 또 누르면 무시
+    // 2번 집 주인이 오늘 나를 내보내면 (친구여도) 그 집 사진은 안 보임
+    t.visits.kick(viewer.account.id, owners[2]!.account.id);
+    s.room.send(MESSAGE.prettyIslands);
+    await vi.waitFor(() => expect(s.pretty()!.photos!.map((p) => p.hearts)).toEqual([5, 2, 1]));
+    // 내 사진 공개 켜기 → 게시판을 다시 받음, 너무 빨리 또 켜면 무시, 끄기는 바로 받음
     s.room.send(MESSAGE.photoPublic, { on: true });
     await vi.waitFor(() => expect(s.pretty()?.photoPublic).toBe(true));
     expect(await t.store.photoPublic(viewer.character.id)).toBe(true);
     s.room.send(MESSAGE.photoPublic, { on: false });
     s.room.send(MESSAGE.photoPublic, { on: 'x' });
+    await vi.waitFor(() => expect(s.pretty()?.photoPublic).toBe(false));
+    expect(await t.store.photoPublic(viewer.character.id)).toBe(false);
+    s.room.send(MESSAGE.photoPublic, { on: true });
     await new Promise((r) => setTimeout(r, 300));
-    expect(await t.store.photoPublic(viewer.character.id)).toBe(true);
+    expect(await t.store.photoPublic(viewer.character.id)).toBe(false);
     await s.room.leave();
   });
 });
