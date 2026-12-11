@@ -479,6 +479,7 @@ describe('집 안 꾸미기', () => {
       ['fav_vase_white', 1],
       ['bouquet_red', 2],
       ['bouquet_sky', 1],
+      ['bouquet_yellow', 1],
       ['bouquet', 1],
     ] as const)
       inv = addItem(inv, id, q).inventory;
@@ -509,11 +510,15 @@ describe('집 안 꾸미기', () => {
     await tool(s, 'bouquet_red', 6, 4);
     expect(countItem(s.slots, 'bouquet_red')).toBe(1);
     expect(s.notices.at(-1)).toContain('아직 싱싱');
-    // 다른 색: 바꿈
+    // 다른 색: 곁에 섞어 꽂음 (두 색)
     await tool(s, 'bouquet_sky', 6, 4);
-    expect(state(s).decor.get('6,4')?.label).toBe(`7:${day}`);
+    expect(state(s).decor.get('6,4')?.label).toBe(`1+7:${day}`);
     expect(countItem(s.slots, 'bouquet_sky')).toBe(0);
-    expect(s.notices.at(-1)).toContain('전에 꽂은 꽃은 정리했어요');
+    expect(s.notices.at(-1)).toContain('빨간 꽃 곁에 하늘색 꽃을 섞어 꽂았어요');
+    // 셋째 색: 먼저 꽂은 빨간 꽃을 정리하고 섞음
+    await tool(s, 'bouquet_yellow', 6, 4);
+    expect(state(s).decor.get('6,4')?.label).toBe(`7+2:${day}`);
+    expect(s.notices.at(-1)).toContain('먼저 꽂은 빨간 꽃은 정리하고 노란 꽃을 섞어 꽂았어요');
     // 색이 없는 예전 꽃다발
     await tool(s, 'bouquet', 6, 4);
     expect(countItem(s.slots, 'bouquet')).toBe(1);
@@ -521,7 +526,7 @@ describe('집 안 꾸미기', () => {
     await s.room.leave();
     await wait(300);
     const saved = await t.store.loadEconomy(u.character.id);
-    expect(saved.decor.find((d) => d.kind === 'fav_vase_white')?.label).toBe(`7:${day}`);
+    expect(saved.decor.find((d) => d.kind === 'fav_vase_white')?.label).toBe(`7+2:${day}`);
   });
   it('꾸미기 저장이 실패하는 사이 줄 선 가방 저장에 꾸미기도 같이 (꽂은 꽃다발만 빠지고 꽃병은 옛 그대로 남지 않게)', async () => {
     const u = await t.makeUser('hs8w', { map: 'house', ...tileCenter({ tileX: 6, tileY: 3 }) });

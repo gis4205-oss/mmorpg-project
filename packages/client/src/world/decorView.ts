@@ -42,6 +42,7 @@ import {
   isFavVase,
   vaseBloom,
   vaseFresh,
+  vaseColors,
 } from '@mmo/shared';
 import { PHOTO_AT, PHOTO_FRAME_ART, photoTexture, releasePhoto } from './photoFrameView.ts';
 import { paintedFurniture } from '../art/paintSheet.ts';
@@ -626,11 +627,14 @@ export class DecorView {
     const b = vaseBloom('fav_vase_white', label);
     if (!b) return undefined;
     const fresh = vaseFresh(b, this.day);
-    const [main, hi] = fresh ? (VASE_PETALS[b.color] ?? VASE_PETALS[1]!) : VASE_WILTED;
+    // 섞어 꽂았으면 꽃송이 자리를 두 색이 번갈아 (먼저 꽂은 색이 가운데·위)
+    const colors = vaseColors(b);
     const x0 = Math.round(img.x - 8);
     const y0 = Math.round(img.y - 8);
     const g = this.scene.add.graphics().setDepth(img.depth + 0.01);
-    for (const [x, y] of VASE_BUDS) {
+    for (const [i, [x, y]] of VASE_BUDS.entries()) {
+      const c = colors[i % colors.length]!;
+      const [main, hi] = fresh ? (VASE_PETALS[c] ?? VASE_PETALS[1]!) : VASE_WILTED;
       g.fillStyle(main, 1).fillRect(x0 + x, y0 + y, 2, 2);
       g.fillStyle(hi, 1).fillRect(x0 + x, y0 + y, 1, 1);
       if (!fresh) g.fillStyle(main, 1).fillRect(x0 + x + 1, y0 + y + 2, 1, 1);

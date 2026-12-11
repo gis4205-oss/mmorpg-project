@@ -6,6 +6,7 @@ import {
   relayOfDay,
   relayState,
   carpenterLine,
+  favVaseLine,
   SKILL_NAMES,
   MAP_NAMES,
   titleOf,
@@ -181,6 +182,8 @@ export function talkContext(
     // 목수 너울 (등대지기): 내 집 공사·저금통 이야기 (공사 날짜는 게임 날짜 — 위의 day는 부탁 날짜)
     houseTalk:
       kind === 'repair' ? carpenterLine(sim.eco.house, room.worldClock.today()) : undefined,
+    // 내 집·섬 꽃병에 이 주민이 좋아하는 색 꽃이 싱싱하면 그 이야기
+    vaseTalk: favVaseLine(residentId, sim.eco.decor, room.worldClock.today()),
     // 바닷가 모닥불 저녁 모임 (그 시간에 바닷가에 있는 주민은 모닥불에 앉아 있음)
     campfire:
       room.mapId === 'beach' &&

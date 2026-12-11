@@ -18,7 +18,7 @@ import {
   bouquetColor,
   encodeVaseBloom,
   vaseBloom,
-  vaseFresh,
+  putInVase,
   emptyCollection,
   nextFlower,
   FLOWER_COLORS,
@@ -359,20 +359,21 @@ export function putBouquetInVase(
   if (!color) return notice(room, client, '색이 있는 꽃다발만 꽂을 수 있어요.', 'error');
   const today = room.state.day;
   const before = vaseBloom(d.kind, d.label);
-  if (before && before.color === color && vaseFresh(before, today))
-    return notice(room, client, '같은 색 꽃이 아직 싱싱해요.', 'info');
+  const put = putInVase(before, color, today);
+  if ('problem' in put) return notice(room, client, put.problem, 'info');
   sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
-  d.label = encodeVaseBloom({ color, day: today });
+  d.label = encodeVaseBloom(put.bloom);
   sendUpdate(room, sim, { slots: [slot] });
   decorChanged(room, sim);
   const vase = itemById(d.kind)?.name ?? '꽃병';
-  const name = FLOWER_COLORS[color]?.name ?? '꽃';
-  notice(
-    room,
-    client,
-    `${vase}에 ${name}${josa(name, '을')} 꽂았어요${before ? ' (전에 꽂은 꽃은 정리했어요)' : ''} — 일주일쯤 싱싱해요`,
-    'info',
-  );
+  const colorName = (c: number) => FLOWER_COLORS[c]?.name ?? '꽃';
+  const name = colorName(color);
+  const text = !put.mixed
+    ? `${vase}에 ${name}${josa(name, '을')} 꽂았어요${before ? ' (전에 꽂은 꽃은 정리했어요)' : ''}`
+    : put.dropped
+      ? `${vase}에서 먼저 꽂은 ${colorName(put.dropped)}${josa(colorName(put.dropped), '은')} 정리하고 ${name}${josa(name, '을')} 섞어 꽂았어요`
+      : `${vase}의 ${colorName(put.bloom.color)} 곁에 ${name}${josa(name, '을')} 섞어 꽂았어요`;
+  notice(room, client, `${text} — 일주일쯤 싱싱해요`, 'info');
 }
 
 /**

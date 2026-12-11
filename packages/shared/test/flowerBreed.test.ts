@@ -7,6 +7,11 @@ import {
   isFavVase,
   vaseBloom,
   vaseFresh,
+  vaseColors,
+  putInVase,
+  favVaseLine,
+  residentLineFor,
+  RESIDENTS,
   FAV_FLOWERS,
   FAV_VASES,
   FAV_VASE_GIFTS,
@@ -116,6 +121,58 @@ describe('꽃 선물 답례', () => {
     expect(vaseFresh(undefined, 20)).toBe(false);
     expect(cleanDecorLabel('fav_vase_sky', '4:20')).toBe('4:20');
     expect(cleanDecorLabel('fav_vase_sky', '<b>')).toBe('');
+    // 섞어 꽂은 두 색 "색+색:날짜" (같은 색 둘은 잘못된 값)
+    const m = vaseBloom('fav_vase_sky', '4+7:20');
+    expect(m).toEqual({ color: 4, mix: 7, day: 20 });
+    expect(vaseColors(m!)).toEqual([4, 7]);
+    expect(encodeVaseBloom(m!)).toBe('4+7:20');
+    expect(vaseBloom('fav_vase_sky', '4+4:20')).toBeUndefined();
+    expect(vaseBloom('fav_vase_sky', '4+9:20')).toBeUndefined();
+    expect(cleanDecorLabel('fav_vase_sky', '4+7:20')).toBe('4+7:20');
+  });
+  it('꽃병에 꽂기: 싱싱한 한 색 곁에 섞고, 두 색이면 먼저 꽂은 색을 정리, 같은 색은 안 됨, 시들면 새로', () => {
+    expect(putInVase(undefined, 1, 10)).toEqual({ bloom: { color: 1, day: 10 }, mixed: false });
+    expect(putInVase({ color: 1, day: 10 }, 1, 12)).toEqual({
+      problem: '같은 색 꽃이 아직 싱싱해요.',
+    });
+    expect(putInVase({ color: 1, day: 10 }, 7, 12)).toEqual({
+      bloom: { color: 1, mix: 7, day: 12 },
+      mixed: true,
+    });
+    expect(putInVase({ color: 1, mix: 7, day: 12 }, 7, 13)).toEqual({
+      problem: '같은 색 꽃이 아직 싱싱해요.',
+    });
+    expect(putInVase({ color: 1, mix: 7, day: 12 }, 2, 13)).toEqual({
+      bloom: { color: 7, mix: 2, day: 13 },
+      mixed: true,
+      dropped: 1,
+    });
+    // 시든 꽃: 같은 색이어도 새로 꽂음
+    expect(putInVase({ color: 1, mix: 7, day: 1 }, 1, 1 + VASE_FRESH_DAYS)).toEqual({
+      bloom: { color: 1, day: 1 + VASE_FRESH_DAYS },
+      mixed: false,
+      dropped: 1,
+    });
+  });
+  it('주민은 내 꽃병에 좋아하는 색 꽃이 싱싱하면 이틀에 하루 그 이야기', () => {
+    const bori = FAV_FLOWERS.bori!;
+    const decor = [{ kind: 'fav_vase_white', label: `1+${bori.color}:10` }];
+    expect(favVaseLine('bori', decor, 12)).toBe(bori.vase);
+    expect(favVaseLine('bori', decor, 10 + VASE_FRESH_DAYS)).toBeUndefined();
+    expect(favVaseLine('bori', [{ kind: 'fav_vase_white', label: '1:10' }], 12)).toBeUndefined();
+    expect(favVaseLine('nobody', decor, 12)).toBeUndefined();
+    const def = RESIDENTS.find((r) => r.id === 'bori')!;
+    const ctx = {
+      helpedToday: false,
+      festivalActive: false,
+      sameField: false,
+      vaseTalk: bori.vase,
+    };
+    const lines = [0, 1, 2, 3].map((d) =>
+      residentLineFor(def, undefined, d, 'spring', 'sunny', ctx),
+    );
+    expect(lines.filter((l) => l === bori.vase)).toHaveLength(2);
+    for (const f of Object.values(FAV_FLOWERS)) expect(f.vase.length).toBeGreaterThan(10);
   });
   it('싱싱한 꽃을 꽂은 꽃병은 집 온기 초록으로도 셈 (시들면 안 셈)', () => {
     const vase = { kind: 'fav_vase_white', x: 3, y: 3, label: '1:10' };
