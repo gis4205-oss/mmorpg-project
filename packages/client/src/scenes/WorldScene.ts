@@ -1342,7 +1342,7 @@ export class WorldScene extends Phaser.Scene {
       if (tree && isFlowerBed(tree) && held?.tool === 'water') return front;
       // 맨손(도구가 아닌 것)으로 꽃 화단: 꽃다발 꺾기
       if (tree && isFlowerBed(tree) && !held?.tool && !held?.brush && !held?.rod) return front;
-      // 물고기를 들고 바라보는 어항: 어항 칸으로 (지나갈 수 없어 앞 칸에 있음)
+      // 물고기를 들고 바라보는 어항·꽃다발을 들고 바라보는 꽃병: 그 칸으로 (지나갈 수 없어 앞 칸에 있음)
       if (this.tankTarget()) return front;
     }
     const water =
@@ -1743,10 +1743,12 @@ export class WorldScene extends Phaser.Scene {
     if (this.mapId !== 'house' || !this.decorView) return;
     const st = this.room?.state as { wall?: string; floor?: string } | undefined;
     const records = this.decorView.records();
-    const w = houseWarmth(records, this.houseLevel, {
-      wall: st?.wall,
-      floor: st?.floor,
-    });
+    const w = houseWarmth(
+      records,
+      this.houseLevel,
+      { wall: st?.wall, floor: st?.floor },
+      (this.room?.state as { day?: number } | undefined)?.day,
+    );
     this.registry.set('houseWarmth', { level: w.level, name: w.name, detail: warmthDetail(w) });
     if (!this.setGlow) {
       this.setGlow = new SetGlow(this);

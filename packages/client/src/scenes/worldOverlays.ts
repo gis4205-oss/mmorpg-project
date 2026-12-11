@@ -177,7 +177,7 @@ export function houseAction(scene: WorldScene): boolean {
   return (
     held?.kind === 'decor' ||
     ((held?.tool === 'sickle' || !!held?.brush) && !!scene.decorView.at(front.x, front.y)) ||
-    // 물고기를 들고 내 어항 앞: 넣기
+    // 물고기를 들고 내 어항 앞: 넣기 (꽃다발을 들고 답례 꽃병 앞: 꽂기)
     !!tankTarget(scene)
   );
 }

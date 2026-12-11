@@ -1,5 +1,11 @@
 // 아이템을 어디에 쓰는지 (가방에서 누르면 보이는 설명 카드, client/ui/itemInfo.ts). 규칙·데이터에서 계산
-import { BOUQUET_FAV_BONUS, BOUQUET_POINTS, isBouquet } from './flowerBreed.ts';
+import {
+  BOUQUET_FAV_BONUS,
+  BOUQUET_POINTS,
+  VASE_FRESH_DAYS,
+  isBouquet,
+  isFavVase,
+} from './flowerBreed.ts';
 import { RECIPES, UPGRADES, type Ingredient } from './crafting.ts';
 import { buyerOf, shopKeeperById } from './shops.ts';
 import { cropById } from './data/crops.ts';
@@ -97,6 +103,10 @@ export function itemUses(itemId: string): string[] {
       if (p > 0) out.push(`섬 별점 +${p}점 (처음 놓는 종류면 +4점 더)`);
     }
     if (item.id === 'chest') out.push('물건 36칸 보관');
+    if (isFavVase(item.id))
+      out.push(
+        `색 꽃다발을 들고 바라보고 사용하면 꽂아요 (${VASE_FRESH_DAYS}일 싱싱, 집 안이면 온기 초록)`,
+      );
     const tree = FRUIT_TREES[item.id];
     if (tree) {
       const seasons = (Object.keys(tree.fruit) as (keyof typeof tree.fruit)[])

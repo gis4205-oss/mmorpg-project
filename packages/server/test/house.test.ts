@@ -472,6 +472,57 @@ describe('집 안 꾸미기', () => {
     expect(countItem(s.slots, 'crucian')).toBe(2);
     await s.room.leave();
   });
+  it('답례 꽃병: 색 꽃다발을 들고 꽂음 (하나 씀), 같은 색이 싱싱하면 그대로, 다른 색은 바꿈, 예전 꽃다발은 안 됨, 저장', async () => {
+    const u = await t.makeUser('hs8v', { map: 'house', ...tileCenter({ tileX: 6, tileY: 3 }) });
+    let inv = emptyInventory();
+    for (const [id, q] of [
+      ['fav_vase_white', 1],
+      ['bouquet_red', 2],
+      ['bouquet_sky', 1],
+      ['bouquet', 1],
+    ] as const)
+      inv = addItem(inv, id, q).inventory;
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory: inv,
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: [],
+        bag: emptyBag(),
+      },
+      [],
+    );
+    const s = await join(u.token, 'house', u.account.id);
+    await tool(s, 'fav_vase_white', 6, 4);
+    expect(state(s).decor.get('6,4')?.kind).toBe('fav_vase_white');
+    const day = state(s).day;
+    await tool(s, 'bouquet_red', 6, 4);
+    expect(state(s).decor.get('6,4')?.label).toBe(`1:${day}`);
+    expect(countItem(s.slots, 'bouquet_red')).toBe(1);
+    expect(s.notices.at(-1)).toContain('빨간 꽃을 꽂았어요');
+    // 같은 색이 아직 싱싱함: 꽃다발을 쓰지 않음
+    await tool(s, 'bouquet_red', 6, 4);
+    expect(countItem(s.slots, 'bouquet_red')).toBe(1);
+    expect(s.notices.at(-1)).toContain('아직 싱싱');
+    // 다른 색: 바꿈
+    await tool(s, 'bouquet_sky', 6, 4);
+    expect(state(s).decor.get('6,4')?.label).toBe(`7:${day}`);
+    expect(countItem(s.slots, 'bouquet_sky')).toBe(0);
+    expect(s.notices.at(-1)).toContain('전에 꽂은 꽃은 정리했어요');
+    // 색이 없는 예전 꽃다발
+    await tool(s, 'bouquet', 6, 4);
+    expect(countItem(s.slots, 'bouquet')).toBe(1);
+    expect(s.notices.at(-1)).toContain('색이 있는 꽃다발만');
+    await s.room.leave();
+    await wait(300);
+    const saved = await t.store.loadEconomy(u.character.id);
+    expect(saved.decor.find((d) => d.kind === 'fav_vase_white')?.label).toBe(`7:${day}`);
+  });
   it('칠 붓: 내 집 가구를 바라보고 쓰면 다음 색, 다섯 번이면 본래 색, 친구는 못 칠함, 저장', async () => {
     const u = await t.makeUser('hs9', { map: 'house', ...tileCenter({ tileX: 6, tileY: 3 }) });
     const f = await t.makeUser('hs10', { map: 'house', ...tileCenter({ tileX: 6, tileY: 3 }) });

@@ -14,6 +14,10 @@ import {
   photoKey,
   type PhotoFrameMessage,
   isFlowerBed,
+  bouquetColor,
+  encodeVaseBloom,
+  vaseBloom,
+  vaseFresh,
   emptyCollection,
   nextFlower,
   FLOWER_COLORS,
@@ -333,6 +337,41 @@ export function putFishInTank(
       : '';
   const tank = itemById(d.kind)?.name ?? '어항';
   notice(room, client, `${tank}에 ${name}${josa(name, '을')} 넣었어요${freed}`, 'info');
+}
+
+/**
+ * 답례 꽃병에 색 꽃다발 꽂기 (shared flowerBreed.ts vaseBloom): 꽃다발 하나를 쓰고, 꽂은 날부터
+ * VASE_FRESH_DAYS일 싱싱함 (집 온기 '초록'). 이미 꽂힌 꽃은 새 꽃으로 바꿈. 주인만
+ */
+export function putBouquetInVase(
+  room: RoomCore,
+  client: Client,
+  sim: Sim,
+  d: DecorRecord,
+  slot: number,
+  guest: boolean,
+) {
+  if (guest) return notice(room, client, '친구 집 꽃병에는 꽂을 수 없어요.', 'error');
+  const held = sim.eco.inventory[slot];
+  if (!held) return;
+  const color = bouquetColor(held.itemId);
+  if (!color) return notice(room, client, '색이 있는 꽃다발만 꽂을 수 있어요.', 'error');
+  const today = room.state.day;
+  const before = vaseBloom(d.kind, d.label);
+  if (before && before.color === color && vaseFresh(before, today))
+    return notice(room, client, '같은 색 꽃이 아직 싱싱해요.', 'info');
+  sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
+  d.label = encodeVaseBloom({ color, day: today });
+  sendUpdate(room, sim, { slots: [slot] });
+  decorChanged(room, sim);
+  const vase = itemById(d.kind)?.name ?? '꽃병';
+  const name = FLOWER_COLORS[color]?.name ?? '꽃';
+  notice(
+    room,
+    client,
+    `${vase}에 ${name}${josa(name, '을')} 꽂았어요${before ? ' (전에 꽂은 꽃은 정리했어요)' : ''} — 일주일쯤 싱싱해요`,
+    'info',
+  );
 }
 
 /**

@@ -127,6 +127,8 @@ import {
   marketGrid,
   fishById,
   isTank,
+  isFavVase,
+  isBouquet,
   toolPose,
   sellerOf,
   isFlowerBed,
@@ -183,6 +185,7 @@ import {
   handleDecorTurn,
   pickUpDecor,
   putFishInTank,
+  putBouquetInVase,
   paintDecor,
   handlePhotoFrame,
   handlePhotoLike,
@@ -1456,6 +1459,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 어항: 물고기를 들고 Space로 넣기 (주인만)
       if (decorHere && isTank(decorHere.kind) && item && fishById(item.id))
         return putFishInTank(this, client, sim, decorHere, msg.slot, guest);
+      // 답례 꽃병: 꽃다발을 들고 Space로 꽂기 (주인만)
+      if (decorHere && isFavVase(decorHere.kind) && item && isBouquet(item.id))
+        return putBouquetInVase(this, client, sim, decorHere, msg.slot, guest);
       // 눈 오는 날 맨손으로 빈 땅: 눈덩이 (친구 섬에서도)
       if (!item && gatherSnow(this, client, sim, player, msg.x, msg.y)) return;
       // 집 안에서는 가구 놓기·거두기만

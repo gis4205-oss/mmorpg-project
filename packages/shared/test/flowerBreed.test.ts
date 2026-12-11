@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  VASE_FRESH_DAYS,
+  cleanDecorLabel,
+  encodeVaseBloom,
+  houseWarmth,
+  isFavVase,
+  vaseBloom,
+  vaseFresh,
   FAV_FLOWERS,
   FAV_VASES,
   FAV_VASE_GIFTS,
@@ -90,5 +97,34 @@ describe('꽃 선물 답례', () => {
       expect(decorAllowed(v.item as DecorKind, 'house')).toBe(true);
       expect(decorAllowed(v.item as DecorKind, 'farm')).toBe(true);
     }
+  });
+
+  it('답례 꽃병에 꽂은 꽃: label "색:날짜", 일주일 싱싱, 잘못된 값은 없음', () => {
+    expect(isFavVase('fav_vase_sky')).toBe(true);
+    expect(isFavVase('fish_tank')).toBe(false);
+    const b = vaseBloom('fav_vase_sky', '4:20');
+    expect(b).toEqual({ color: 4, day: 20 });
+    expect(encodeVaseBloom(b!)).toBe('4:20');
+    expect(vaseBloom('fav_vase_sky', '0:20')).toBeUndefined();
+    expect(vaseBloom('fav_vase_sky', '8:20')).toBeUndefined();
+    expect(vaseBloom('fav_vase_sky', 'red')).toBeUndefined();
+    expect(vaseBloom('chest', '4:20')).toBeUndefined();
+    expect(vaseFresh(b, 20)).toBe(true);
+    expect(vaseFresh(b, 20 + VASE_FRESH_DAYS - 1)).toBe(true);
+    expect(vaseFresh(b, 20 + VASE_FRESH_DAYS)).toBe(false);
+    expect(vaseFresh(b, 19)).toBe(false);
+    expect(vaseFresh(undefined, 20)).toBe(false);
+    expect(cleanDecorLabel('fav_vase_sky', '4:20')).toBe('4:20');
+    expect(cleanDecorLabel('fav_vase_sky', '<b>')).toBe('');
+  });
+  it('싱싱한 꽃을 꽂은 꽃병은 집 온기 초록으로도 셈 (시들면 안 셈)', () => {
+    const vase = { kind: 'fav_vase_white', x: 3, y: 3, label: '1:10' };
+    const fresh = houseWarmth([vase], 0, {}, 12);
+    const wilted = houseWarmth([vase], 0, {}, 10 + VASE_FRESH_DAYS);
+    const noDay = houseWarmth([vase], 0, {});
+    expect(fresh.rooms[0]!.missing).not.toContain('green');
+    expect(wilted.rooms[0]!.missing).toContain('green');
+    expect(fresh.total).toBeGreaterThan(wilted.total);
+    expect(noDay.total).toBe(wilted.total);
   });
 });

@@ -233,3 +233,25 @@ export function flowerThanksDue(
     (b.bouquetDay < today || (b.favGifts ?? 0) > FAV_VASE_GIFTS)
   );
 }
+
+// ── 답례 꽃병에 꽃 꽂기 (GAME_DATA.md 10장): 색 꽃다발을 들고 꽃병을 바라보고 Space ──
+/** 꽂은 꽃이 싱싱한 날 수 (이 날이 지나면 시듦 — 다시 꽂으면 됨) */
+export const VASE_FRESH_DAYS = 7;
+/** 답례 꽃병인지 */
+export const isFavVase = (kind: string): boolean => FAV_VASE_IDS.includes(kind);
+export interface VaseBloom {
+  /** 꽂은 꽃다발 색 (화단 색 1~7) */
+  color: number;
+  /** 꽂은 게임 날짜 */
+  day: number;
+}
+/** 꽃병 label("색:날짜") → 꽂은 꽃 (없거나 잘못된 값이면 undefined) */
+export function vaseBloom(kind: string, label: unknown): VaseBloom | undefined {
+  if (!isFavVase(kind) || typeof label !== 'string') return undefined;
+  const m = /^([1-7]):(\d{1,6})$/.exec(label);
+  return m ? { color: Number(m[1]), day: Number(m[2]) } : undefined;
+}
+export const encodeVaseBloom = (b: VaseBloom): string => `${b.color}:${b.day}`;
+/** 오늘 꽂힌 꽃이 싱싱한지 (꽂은 날부터 VASE_FRESH_DAYS일) */
+export const vaseFresh = (b: VaseBloom | undefined, today: number): boolean =>
+  !!b && today >= b.day && today - b.day < VASE_FRESH_DAYS;
