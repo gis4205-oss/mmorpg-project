@@ -655,24 +655,25 @@ export class PrismaStore implements Store {
   }
 
   async addPhotoLike(ownerId: string, guestId: string, day: number, photo?: string) {
-    const counted = await this.claimPhotoLike(ownerId, guestId, day);
-    if (counted && photo) await this.bumpPhotoHeart(ownerId, photo);
-    return counted;
-  }
-
-  /** 사진마다 ♥ 하나 (줄이 없으면 만듦 — 두 접속이 같이 만들면 한 번 더 고쳐 씀) */
-  private async bumpPhotoHeart(ownerId: string, photo: string) {
-    const where = { ownerId_photo: { ownerId, photo } };
-    try {
-      await this.db.photoHeart.upsert({
-        where,
-        create: { ownerId, photo, likes: 1 },
-        update: { likes: { increment: 1 } },
-      });
-    } catch (err) {
-      if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')) throw err;
-      await this.db.photoHeart.update({ where, data: { likes: { increment: 1 } } });
-    }
+    // 하루 한 번(방명록 줄의 photoLikeDay)과 사진마다 수를 한 트랜잭션에 — 둘 중 하나만 남지 않게.
+    // ON CONFLICT 한 문장씩이라 두 접속이 같이 눌러도 트랜잭션이 깨지지 않음 (줄이 없으면 만들고, 그날 처음일 때만 더함)
+    return this.db.$transaction(async (tx) => {
+      const n = await tx.$executeRaw`
+        INSERT INTO "HouseGuest" ("ownerId", "guestId", "photoLikes", "photoLikeDay", "updatedAt")
+        VALUES (${ownerId}, ${guestId}, 1, ${day}, now())
+        ON CONFLICT ("ownerId", "guestId") DO UPDATE
+          SET "photoLikes" = "HouseGuest"."photoLikes" + 1,
+              "photoLikeDay" = EXCLUDED."photoLikeDay",
+              "updatedAt" = now()
+          WHERE "HouseGuest"."photoLikeDay" < EXCLUDED."photoLikeDay"`;
+      if (n === 0) return false;
+      if (photo)
+        await tx.$executeRaw`
+          INSERT INTO "PhotoHeart" ("ownerId", "photo", "likes")
+          VALUES (${ownerId}, ${photo}, 1)
+          ON CONFLICT ("ownerId", "photo") DO UPDATE SET "likes" = "PhotoHeart"."likes" + 1`;
+      return true;
+    });
   }
 
   async photoHearts(ownerId: string) {
@@ -681,29 +682,6 @@ export class PrismaStore implements Store {
       select: { photo: true, likes: true },
     });
     return Object.fromEntries(rows.map((r) => [r.photo, r.likes]));
-  }
-
-  private async claimPhotoLike(ownerId: string, guestId: string, day: number) {
-    // 그날 처음일 때만 (수와 날짜를 한 문장으로 — 두 접속이 같이 눌러도 하나만)
-    const r = await this.db.houseGuest.updateMany({
-      where: { ownerId, guestId, photoLikeDay: { lt: day } },
-      data: { photoLikes: { increment: 1 }, photoLikeDay: day },
-    });
-    if (r.count) return true;
-    try {
-      await this.db.houseGuest.create({
-        data: { ownerId, guestId, photoLikes: 1, photoLikeDay: day },
-      });
-      return true;
-    } catch (err) {
-      if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')) throw err;
-    }
-    // 줄이 이미 있음 (오늘 남겼거나, 그사이 방명록 ♥·한마디로 줄이 생김) → 날짜로 한 번 더
-    const again = await this.db.houseGuest.updateMany({
-      where: { ownerId, guestId, photoLikeDay: { lt: day } },
-      data: { photoLikes: { increment: 1 }, photoLikeDay: day },
-    });
-    return again.count > 0;
   }
 
   async recordIslandVisit(

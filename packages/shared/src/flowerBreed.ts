@@ -229,6 +229,7 @@ export function flowerThanksDue(
     !b.vaseSent &&
     (b.favGifts ?? 0) >= FAV_VASE_GIFTS &&
     b.bouquetDay !== undefined &&
-    b.bouquetDay < today
+    // 세 번째 뒤에 또 줬으면 (꽃다발은 하루 한 번이라) 세 번째는 이미 지난날
+    (b.bouquetDay < today || (b.favGifts ?? 0) > FAV_VASE_GIFTS)
   );
 }

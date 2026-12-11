@@ -496,14 +496,17 @@ export async function handlePhotoLike(room: RoomCore, client: Client, msg: unkno
   } finally {
     liking.delete(sim);
   }
+  // DB가 셈한 ♥는 누른 손님이 그사이 나갔어도 이 집 사진 수에 (리본·사진 모음)
+  if (counted) {
+    room.photoHearts.set(photo, (room.photoHearts.get(photo) ?? 0) + 1);
+    syncPhotoHearts(room);
+  }
   // 기다리는 사이 나간 접속의 경제는 건드리지 않음 (새 접속의 저장을 덮지 않게 — 하루 한 번은 DB가 지킴)
   if (!isLive(room.ctx, sim, client.sessionId) || sim.dead) return;
   sim.eco.gathered = { ...sim.eco.gathered, [key]: today };
   sim.ecoDirty = true;
   if (!counted)
     return notice(room, client, '오늘은 이 집 사진에 ♥를 남겼어요. 내일 또 와요.', 'info');
-  room.photoHearts.set(photo, (room.photoHearts.get(photo) ?? 0) + 1);
-  syncPhotoHearts(room);
   // 방의 사람마다: 누른 사람을 차단한 사람에게는 보내지 않음 (이모트와 같음)
   const out = { x: d.x, y: d.y, name: sim.name } satisfies PhotoLikeMessage;
   for (const other of room.sims.values())

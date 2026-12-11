@@ -77,6 +77,8 @@ describe('꽃 선물 답례', () => {
     expect(flowerThanksDue({ favGifts: FAV_VASE_GIFTS, bouquetDay: 10 }, 10)).toBe(false);
     expect(flowerThanksDue({ favGifts: FAV_VASE_GIFTS, bouquetDay: 9 }, 10)).toBe(true);
     expect(flowerThanksDue({ favGifts: 9, bouquetDay: 9, vaseSent: true }, 10)).toBe(false);
+    // 세 번째 뒤에 또 줬으면 오늘 줬어도 (세 번째는 지난날) 답례는 늦추지 않음
+    expect(flowerThanksDue({ favGifts: FAV_VASE_GIFTS + 1, bouquetDay: 10 }, 10)).toBe(true);
   });
   it('주민마다 좋아하는 꽃이 있고 꽃병은 팔 수 없는 꾸미기', () => {
     for (const [rid, v] of Object.entries(FAV_VASES)) {

@@ -1974,7 +1974,12 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     /** 바뀐 골드·가방만 바로 저장 큐에 (위치는 saveAll 주기대로) */
     flushEconomies() {
       for (const [id, sim] of this.sims)
-        if ((sim.ecoDirty || ownsDirtyFarm(this, sim)) && ctx.sessions.isActive(sim.accountId, id))
+        if (
+          (sim.ecoDirty || ownsDirtyFarm(this, sim)) &&
+          // 우편 받기·보내기가 확정되기 전의 가방·골드는 싣지 않음 (실패해 되돌려도 사본이 저장되지 않게)
+          !sim.mailPending &&
+          ctx.sessions.isActive(sim.accountId, id)
+        )
           void queueEconomySave(this, sim, []);
     }
 
@@ -2012,7 +2017,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         const sim = this.sims.get(id);
         if (!sim || !this.state.players.get(id)) continue;
         if (!force && !ctx.sessions.isActive(sim.accountId, id)) continue;
-        if (sim.ecoDirty || ownsDirtyFarm(this, sim)) void queueEconomySave(this, sim, []);
+        if ((sim.ecoDirty || ownsDirtyFarm(this, sim)) && !sim.mailPending)
+          void queueEconomySave(this, sim, []);
         ids.push(id);
       }
       if (ids.length === 0) return;

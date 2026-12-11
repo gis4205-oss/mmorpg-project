@@ -277,6 +277,8 @@ export async function sendFlowerThanks(room: RoomCore, sim: Sim, sessionId: stri
   vasing.add(sim);
   const { store } = room.ctx;
   try {
+    // 우편 받기·보내기가 확정된 뒤에 (그 사이의 가방을 저장하지 않게)
+    while (sim.hold) await sim.hold;
     if (sim.ecoDirty) void queueEconomySave(room, sim, []);
     await sim.saveChain;
     if (sim.ecoDirty || !isLive(room.ctx, sim, sessionId)) return;
