@@ -160,6 +160,7 @@ export function createUi(scene: WorldScene) {
     () => scene.gameTime().absoluteDay,
     () => scene.room?.send(MESSAGE.residents),
     (d) => scene.room?.send(MESSAGE.letterKeep, { d } satisfies LetterKeepMessage),
+    (choice) => scene.room?.send(MESSAGE.letterCover, choice),
   );
   scene.stargazeUi = new StargazeUI();
   scene.fishingUi = new FishingUI();

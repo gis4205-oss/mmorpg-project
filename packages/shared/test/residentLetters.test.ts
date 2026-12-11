@@ -35,6 +35,15 @@ import {
   isReplyPick,
   cleanResidentBonds,
   itemById,
+  LETTER_STICKERS,
+  LETTER_STICKER_MAX,
+  LETTER_BOOK_STYLE,
+  unlockSticker,
+  allStickers,
+  coverProblem,
+  cleanStickers,
+  cleanCover,
+  houseStyleById,
 } from '../src/index.ts';
 
 const bond = (points: number) => ({ points, talkDay: -1, gifted: 0 });
@@ -232,5 +241,46 @@ describe('편지 모음첩', () => {
     expect(allLettersFrom(undefined)).toBe(false);
     expect(playerTitle(emptySkills(), undefined, undefined, undefined, notes)).toBe(LETTER_TITLE);
     expect(playerTitle(emptySkills(), undefined, undefined, undefined, notes.slice(1))).toBe('');
+  });
+  it('모음첩 꾸미기: 스티커는 편지 쓰는 주민마다 한 번, 표지는 모은 편지 수, 스티커는 가진 것 셋까지', () => {
+    expect(Object.keys(LETTER_STICKERS).sort()).toEqual([...LETTER_WRITERS].sort());
+    expect(unlockSticker(undefined, 'bori')).toEqual(['bori']);
+    expect(unlockSticker(['bori'], 'bori')).toBeNull();
+    expect(unlockSticker(['bori'], 'nobody')).toBeNull();
+    expect(allStickers(['bori'])).toBe(false);
+    expect(allStickers([...LETTER_WRITERS])).toBe(true);
+    const ctx = { season: 'spring', weather: 'sunny', houseLevel: 0, fishKinds: 0 } as const;
+    const notes = (n: number) =>
+      Array.from({ length: n }, (_, i) => letterNote('bori', i + 1, ctx));
+    const have = ['bori', 'solip', 'morak', 'neoul'];
+    expect(coverProblem(notes(0), have, { c: 0, s: [] })).toBeNull();
+    expect(coverProblem(notes(9), have, { c: 1, s: [] })).toContain('10통');
+    expect(coverProblem(notes(10), have, { c: 1, s: ['bori', 'solip', 'morak'] })).toBeNull();
+    expect(
+      coverProblem(notes(10), have, { c: 1, s: ['bori', 'solip', 'morak', 'neoul'] }),
+    ).toContain(`${LETTER_STICKER_MAX}개까지`);
+    expect(coverProblem(notes(10), have, { c: 0, s: ['bori', 'bori'] })).toContain('하나만');
+    expect(coverProblem(notes(10), have, { c: 0, s: ['mulgyeol'] })).toContain('없는 스티커');
+    expect(coverProblem(notes(10), have, { c: 9, s: [] })).toContain('잘못된');
+    expect(coverProblem(notes(10), have, { c: 0.5, s: [] })).toContain('잘못된');
+    expect(coverProblem(notes(10), have, null)).toContain('잘못된');
+    expect(coverProblem(notes(10), have, { c: 0, s: [1] })).toContain('없는 스티커');
+  });
+  it('모음첩 꾸미기 저장 값 고치기: 모르는 주민·가지지 않은 스티커는 버리고, 예전에 ★한 편지의 스티커는 채움', () => {
+    expect(cleanStickers(['bori', 'bori', 'x', 3])).toEqual(['bori']);
+    expect(cleanStickers('bori')).toBeUndefined();
+    expect(cleanCover({ c: 2, s: ['bori', 'solip'] }, ['bori'])).toEqual({ c: 2, s: ['bori'] });
+    expect(cleanCover({ c: 99, s: [] }, ['bori'])).toBeUndefined();
+    const ctx = { season: 'spring', weather: 'sunny', houseLevel: 0, fishKinds: 0 } as const;
+    const c = cleanCollection({
+      found: {},
+      rewarded: 0,
+      letters: [{ ...letterNote('morak', 1, ctx), k: true }, letterNote('bori', 2, ctx)],
+      stickers: ['solip'],
+      cover: { c: 0, s: ['solip', 'morak', 'bori'] },
+    });
+    expect(c.stickers).toEqual(['solip', 'morak']);
+    expect(c.cover).toEqual({ c: 0, s: ['solip', 'morak'] });
+    expect(houseStyleById(LETTER_BOOK_STYLE)?.part).toBe('wall');
   });
 });

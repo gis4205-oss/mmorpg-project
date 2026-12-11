@@ -1,4 +1,4 @@
-import type { LetterNote } from './residentLetters.ts';
+import type { LetterNote, LetterCoverChoice } from './residentLetters.ts';
 import type { PhotoAlbumEntry } from './photoFrame.ts';
 import type { MapId } from './constants.ts';
 import type { Slot } from './items.ts';
@@ -280,6 +280,8 @@ export const MESSAGE = {
   prettyIslands: 'prettyIslands',
   /** C→S: 내 사진 액자를 마을 게시판에서 모두에게 보이기 켜기·끄기 (PhotoPublicMessage) → S→C prettyIslands 다시 */
   photoPublic: 'photoPublic',
+  /** C→S: 편지 모음첩 표지·스티커 고르기 (residentLetters.ts LetterCoverChoice) → S→C collection */
+  letterCover: 'letterCover',
   /** S→C: 맵 모두에게 열매나무를 흔든 모습 (TreeShakenMessage) — 나무가 흔들리고 열매가 떨어짐 */
   treeShaken: 'treeShaken',
   /** S→C: 눈 오는 날 맨손으로 땅을 봐서 눈덩이를 하나 얻음 (SnowGatheredMessage) — 눈 가루 효과·"+1 눈덩이" */
@@ -725,6 +727,10 @@ export interface CollectionMessage {
   paints?: Record<string, number>;
   /** 편지 모음첩 (residentLetters.ts LetterNote) */
   letters?: LetterNote[];
+  /** 모음첩 스티커 (얻은 주민 id) */
+  stickers?: string[];
+  /** 모음첩 표지·붙인 스티커 */
+  cover?: LetterCoverChoice;
 }
 
 /** 별 보기 결과 (S→C, MESSAGE.stargaze — C→S는 내용 없음): 오늘 밤의 별자리, 처음 봤는지 */

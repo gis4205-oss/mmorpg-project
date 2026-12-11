@@ -530,6 +530,7 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 | C→S  | `islandVisit`   | 공개한 섬으로 놀러 가기 (InviteTargetMessage, 섬 주인) → S→C inviteGo                                                                  |
 | C↔S  | `prettyIslands` | C→S 이번 주 예쁜 섬 요청(내용 없음), S→C PrettyIslandsMessage (prettyIsland.ts)                                                        |
 | C→S  | `photoPublic`   | 내 사진 액자를 마을 게시판에서 모두에게 보이기 켜기·끄기 (PhotoPublicMessage) → S→C prettyIslands 다시                                 |
+| C→S  | `letterCover`   | 편지 모음첩 표지·스티커 고르기 (residentLetters.ts LetterCoverChoice) → S→C collection                                                 |
 | S→C  | `treeShaken`    | 맵 모두에게 열매나무를 흔든 모습 (TreeShakenMessage) — 나무가 흔들리고 열매가 떨어짐                                                   |
 | S→C  | `snowGathered`  | 눈 오는 날 맨손으로 땅을 봐서 눈덩이를 하나 얻음 (SnowGatheredMessage) — 눈 가루 효과·"+1 눈덩이"                                      |
 | C↔S  | `harvest`       | C→S 가을 수확제 상태 요청(내용 없음) 또는 바구니에 내기 (HarvestOfferMessage), S→C HarvestMessage (harvest.ts)                         |
@@ -541,7 +542,7 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 
 <!-- 메시지 표 끝 -->
 
-프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 125 — 모닥불 굽기·저녁 모임·함께 앉기·처마 모임·찻집·처마 밑 의자·우산 산책·눈 쓸기·함께 걷기·찻집 단골 수첩·마을 상점(가게 주인 여섯)·세트 가구 아홉·가구 도감 보상·문패·세트 맞추기 도움·가게 주인 심부름·문패 글·주민끼리 심부름·가구 칠·꽃 교배·사진 액자·주민 답장·사진 ♥·꽃다발·칠 색 여덟·좋아하는 꽃·칠 견본 벽지·방명록 사진 ♥·계절 답장·꽃 선물 답례·사진 모음·편지 모음첩·꽃병에 꽃 꽂기·편지 ★·편지 친구·이번 주 사랑받은 사진·사진 공개·꽃병 섞어 꽂기, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
+프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 126 — 모닥불 굽기·저녁 모임·함께 앉기·처마 모임·찻집·처마 밑 의자·우산 산책·눈 쓸기·함께 걷기·찻집 단골 수첩·마을 상점(가게 주인 여섯)·세트 가구 아홉·가구 도감 보상·문패·세트 맞추기 도움·가게 주인 심부름·문패 글·주민끼리 심부름·가구 칠·꽃 교배·사진 액자·주민 답장·사진 ♥·꽃다발·칠 색 여덟·좋아하는 꽃·칠 견본 벽지·방명록 사진 ♥·계절 답장·꽃 선물 답례·사진 모음·편지 모음첩·꽃병에 꽃 꽂기·편지 ★·편지 친구·이번 주 사랑받은 사진·사진 공개·꽃병 섞어 꽂기·편지 모음첩 표지·스티커, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
 
 ---
 

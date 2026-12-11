@@ -53,6 +53,16 @@ export const HOUSE_STYLES: readonly HouseStyleDef[] = [
     rewardText: '칠해 본 색 7가지',
     tiles: [34, 35],
   },
+  // 편지 모음첩 스티커를 모두 모으면 (residentLetters.ts LETTER_BOOK_STYLE)
+  {
+    id: 'wall_letters',
+    part: 'wall',
+    name: '편지지 벽지',
+    price: 0,
+    reward: 5,
+    rewardText: '모음첩 스티커 5개',
+    tiles: [34, 35],
+  },
   { id: 'floor_wood', part: 'floor', name: '밝은 마룻바닥', price: 0, tiles: [33] },
   { id: 'floor_check', part: 'floor', name: '체크무늬 타일', price: 3_000, tiles: [49] },
   { id: 'floor_dark', part: 'floor', name: '짙은 마룻바닥', price: 4_000, tiles: [50] },

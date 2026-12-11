@@ -8,6 +8,10 @@ import {
   LETTER_KEEP_MAX,
   LETTER_TITLE,
   LETTER_WRITERS,
+  LETTER_COVERS,
+  LETTER_STICKERS,
+  LETTER_STICKER_MAX,
+  type LetterCoverChoice,
   allLettersFrom,
   LETTER_HEARTS,
   SEASONS,
@@ -126,6 +130,8 @@ export class CollectionPanel {
     private onOpen: () => void = () => {},
     /** 편지 모음첩: 이 날 편지의 ★ 켜고 끄기 (서버가 새 도감으로 답함) */
     private onKeep: (day: number) => void = () => {},
+    /** 편지 모음첩 표지·스티커 고르기 (서버가 새 도감으로 답함) */
+    private onCover: (choice: LetterCoverChoice) => void = () => {},
   ) {
     this.root = document.createElement('div');
     this.root.className = 'trade-panel collection-panel';
@@ -493,6 +499,67 @@ export class CollectionPanel {
 
   /** 가게 주인 심부름 이야기 (keeperStories.ts): 이야기마다 마친 장 수·지금 할 일, 마친 장은 다시 읽기 */
   /** 편지 모음첩: 받은 주민 편지 (새것부터, 해·계절마다 묶음, 눌러 펼쳐 읽기) */
+  /** 모음첩 표지: 미리보기(표지 무늬 + 붙인 스티커), 표지 고르기(모은 편지 수), 스티커 붙이기·떼기 (LETTER_STICKER_MAX까지) */
+  private renderCover(count: number) {
+    const st = this.state;
+    const cur: LetterCoverChoice = st?.cover ?? { c: 0, s: [] };
+    const owned = st?.stickers ?? [];
+    const box = el('div', 'letter-cover');
+    const preview = el('div', `letter-cover-preview cover-${cur.c}`);
+    preview.append(el('span', 'letter-cover-title', '편지 모음첩'));
+    const marks = el('span', 'letter-cover-stickers');
+    for (const id of cur.s) {
+      const k = LETTER_STICKERS[id];
+      if (k) marks.append(el('span', `letter-sticker sticker-${id}`, k.glyph));
+    }
+    preview.append(marks);
+    const side = el('div', 'letter-cover-side');
+    const covers = el('div', 'letter-filter');
+    LETTER_COVERS.forEach((cv, i) => {
+      const open = count >= cv.need;
+      const b = el(
+        'button',
+        'letter-chip',
+        open ? cv.name : `${cv.name} · ${cv.need}통`,
+      ) as HTMLButtonElement;
+      b.type = 'button';
+      b.disabled = !open;
+      if (cur.c === i) b.classList.add('on');
+      b.onclick = () => this.onCover({ c: i, s: [...cur.s] });
+      covers.append(b);
+    });
+    const stickers = el('div', 'letter-filter');
+    for (const [id, k] of Object.entries(LETTER_STICKERS)) {
+      const has = owned.includes(id);
+      const on = cur.s.includes(id);
+      const b = el(
+        'button',
+        `letter-chip sticker-chip sticker-${id}`,
+        has ? k.glyph : '?',
+      ) as HTMLButtonElement;
+      b.type = 'button';
+      b.title = has ? k.name : `${residentById(id)?.name ?? id}의 편지에 ★를 달면 생겨요`;
+      b.disabled = !has || (!on && cur.s.length >= LETTER_STICKER_MAX);
+      if (on) b.classList.add('on');
+      b.onclick = () =>
+        this.onCover({ c: cur.c, s: on ? cur.s.filter((x) => x !== id) : [...cur.s, id] });
+      stickers.append(b);
+    }
+    const total = Object.keys(LETTER_STICKERS).length;
+    side.append(
+      el('div', 'collection-meta', '표지 (편지를 모으면 무늬가 늘어요)'),
+      covers,
+      el(
+        'div',
+        'collection-meta',
+        `스티커 ${owned.length}/${total} — 주민 편지에 ★를 처음 달면 생겨요, ${LETTER_STICKER_MAX}개까지 붙임${owned.length >= total ? '' : ' · 모두 모으면 한정 벽지 "편지지 벽지"'}`,
+      ),
+      stickers,
+    );
+    box.append(preview, side);
+    this.root.append(box);
+  }
+
   private renderLetters() {
     const r = this.root;
     const all = [...(this.state?.letters ?? [])].reverse();
@@ -509,6 +576,7 @@ export class CollectionPanel {
         `주민에게 받은 편지 ${all.length}통 — 우편함에서 지워도 여기 남아요 (최근 ${LETTER_ALBUM_MAX}통까지, ★ 아끼는 편지 ${kept}/${LETTER_KEEP_MAX}는 늘 남음). 하트 ${LETTER_HEARTS} 이상인 주민이 사흘에 한 번 보내요.${title}`,
       ),
     );
+    this.renderCover(all.length);
     if (!all.length) {
       r.append(
         el('div', 'collection-meta', '아직 모은 편지가 없어요. 이제부터 받는 편지가 여기 모여요.'),

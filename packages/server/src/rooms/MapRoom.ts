@@ -175,6 +175,7 @@ import {
   queueEconomySave,
   sendCollection,
   handleLetterKeep,
+  handleLetterCover,
 } from './features/collection.ts';
 import { handleCraft, handleFishCast, handleFishResult } from './features/crafting.ts';
 import {
@@ -637,6 +638,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       });
       this.onLive(MESSAGE.letterKeep, (client, msg: unknown) =>
         handleLetterKeep(this, client, msg),
+      );
+      this.onLive(MESSAGE.letterCover, (client, msg: unknown) =>
+        handleLetterCover(this, client, msg),
       );
       this.onLive(MESSAGE.outfitBuy, (client, msg: unknown) => handleOutfitBuy(this, client, msg));
       this.onLive(MESSAGE.houseFund, (client, msg: unknown) => handleHouseFund(this, client, msg));

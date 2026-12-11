@@ -183,6 +183,31 @@ WALLS.wall_swatch = {
   wainscot: '#b89a72',
 };
 
+/**
+ * 편지지 벽지 (모음첩 스티커 다섯 보상): 연한 크림 종이에 하늘색 줄, 엇갈린 칸마다 작은 봉투(빨간 봉인) 하나
+ */
+WALLS.wall_letters = {
+  base: '#f6efe0',
+  pattern: (x, y) => {
+    const ly = (y - 3) % 6;
+    // 엇갈린 칸(20×12)마다 봉투 하나: 6×5 네모 + V자 덮개 + 봉인 한 점 (칸 폭이 타일 16px와 달라 칸마다 무늬가 밀림)
+    const row = Math.floor((y - 3) / 12);
+    const ox = row % 2 ? 10 : 0;
+    const mx = (x + ox) % 20;
+    const my = (y - 3) % 12;
+    if (mx >= 5 && mx <= 10 && my >= 3 && my <= 7) {
+      if (my === 3 || my === 7 || mx === 5 || mx === 10) return '#b89a72';
+      if ((my === 4 && (mx === 6 || mx === 9)) || (my === 5 && (mx === 7 || mx === 8)))
+        return my === 5 ? '#d05050' : '#c8b08a';
+      return '#fffaf0';
+    }
+    if (ly === 5) return '#c4daea';
+    return null;
+  },
+  curtain: '#9cc4e4',
+  wainscot: '#b8a080',
+};
+
 /** 이 벽지의 커튼 색 (테스트·다른 그림에서 씀) */
 export const wallCurtain = (style: string): string => (WALLS[style] ?? WALLS.wall_cream!).curtain;
 

@@ -709,6 +709,8 @@ M8-2 구현값 (`packages/shared/src/fishing.ts`, `data/fish.json`):
 
 **편지 모음첩 꾸미기** (2026-12-11): 도감 '편지' 탭 위에 거르기(모두 · ★ · 편지를 보낸 주민마다). 편지마다 ☆를 눌러 **아끼는 편지 ★**(`LetterNote.k`, `LETTER_KEEP_MAX` 5통) — `MESSAGE.letterKeep {d}`, 서버 `toggleLetterKeep`(없는 편지·가득이면 알림), 도감 JSON이라 다음 경제 저장에. 모음첩이 `LETTER_ALBUM_MAX`(60)통을 넘으면 ★가 없는 가장 오래된 편지부터 빠짐, 같은 날 편지를 다시 받으면 ★를 이어받음. 편지를 쓰는 주민(`LETTER_WRITERS`, 다섯) 모두의 편지가 모음첩에 있으면 칭호 **"편지 친구"**(`LETTER_TITLE`, `playerTitle` 다섯째 인자 — 숙련도·가구 수집가·심부름꾼·색칠 장인 다음). 골드·아이템 보상 없음.
 
+**모음첩 표지·스티커** (2026-12-11): 도감 '편지' 탭 맨 위에 작은 책 미리보기 — 표지 다섯(`LETTER_COVERS`: 크림 종이 0 · 들꽃 무늬 10통 · 물결 무늬 20통 · 별빛 무늬 30통 · 나뭇결 45통, 모음첩에 남은 편지 수로)과 주민 스티커(`LETTER_STICKERS` — 솔잎 ✿ · 물결 ≋ · 보리 ☼ · 모락 ♨ · 너울 ✦). 스티커는 그 주민의 편지에 ★를 **처음** 달면 생기고(★를 풀어도 남음, `unlockSticker`, `Collection.stickers`), 표지에 `LETTER_STICKER_MAX`(3)개까지 붙임. `MESSAGE.letterCover` `{c, s}` → 서버 `coverProblem`(편지 수·가진 스티커·셋까지·겹침) → `Collection.cover` (도감 JSON, 경제 저장, DB 바꿈 없음). 스티커 다섯을 모두 모으면 한정 벽지 **편지지 벽지**(`LETTER_BOOK_STYLE` `wall_letters` — 크림 종이에 하늘색 줄·작은 봉투, 집 고치기 산 목록에 넣음 `grantBookStyles`). 예전에 ★를 단 편지의 주민 스티커는 도감을 읽을 때 채움(`cleanCollection`). 보상은 꾸밈뿐(골드 없음).
+
 ## 20. 마을 축제 (`packages/shared/src/festival.ts`)
 
 운영자 페이지 "이벤트" 탭의 "마을 축제"에서 이름·주제·기간(최대 3일)을 정해 엶. 한 번에 하나.
