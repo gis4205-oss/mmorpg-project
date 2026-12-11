@@ -73,6 +73,16 @@ export const HOUSE_STYLES: readonly HouseStyleDef[] = [
     rewardText: '마을 이야기 「첫 등불의 씨앗」',
     tiles: [47, 48],
   },
+  // 마을 이야기 2부를 마치면 (townStory2.ts TOWN2_STYLE)
+  {
+    id: 'wall_lantern_tree',
+    part: 'wall',
+    name: '등불나무 벽지',
+    price: 0,
+    reward: 1,
+    rewardText: '마을 이야기 2부 「등불나무 아래에서」',
+    tiles: [43, 44],
+  },
   { id: 'floor_wood', part: 'floor', name: '밝은 마룻바닥', price: 0, tiles: [33] },
   { id: 'floor_check', part: 'floor', name: '체크무늬 타일', price: 3_000, tiles: [49] },
   { id: 'floor_dark', part: 'floor', name: '짙은 마룻바닥', price: 4_000, tiles: [50] },

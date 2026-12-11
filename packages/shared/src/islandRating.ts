@@ -45,6 +45,7 @@ export const DECOR_POINTS: Partial<Record<DecorKind, number>> = {
   tale_lamp: 6,
   tale_lighthouse: 6,
   neighbor_star_jar: 6,
+  lantern_sapling: 6,
 };
 export const DECOR_POINT_DEFAULT = 3;
 /** 점수가 있는 꾸미기 종류마다 덤 */

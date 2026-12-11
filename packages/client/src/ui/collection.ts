@@ -14,6 +14,12 @@ import {
   TALE_TITLE,
   taleNeedsText,
   TOWN_CHAPTERS,
+  TOWN2_CHAPTERS,
+  TOWN2_GIFT,
+  TOWN2_STORY_NAME,
+  TOWN2_TITLE,
+  type TownChapter,
+  type TownStoryProgress,
   TOWN_STORY_NAME,
   TOWN_TITLE,
   LETTER_STICKERS,
@@ -719,23 +725,49 @@ export class CollectionPanel {
     }
   }
 
-  /** 마을 이야기 「첫 등불의 씨앗」(townStory.ts): 마친 장은 다시 읽기, 다음 장은 할 일 */
+  /** 마을 이야기 「첫 등불의 씨앗」(townStory.ts)·2부 「등불나무 아래에서」(townStory2.ts): 마친 장은 다시 읽기, 다음 장은 할 일 */
   private renderTownStory() {
-    const r = this.root;
     const p = this.state?.town;
-    const ch = p?.ch ?? 0;
-    const total = TOWN_CHAPTERS.length;
-    r.append(
-      el(
-        'div',
-        'collection-next',
-        `마을 이야기 「${TOWN_STORY_NAME}」 ${ch}/${total}장 — 하루 한 장${ch >= total ? ` · 칭호 "${TOWN_TITLE}"·한정 벽지 "첫 등불 벽지"` : ` · 다 마치면 칭호 "${TOWN_TITLE}"·한정 벽지`}`,
-      ),
+    const done = (p?.ch ?? 0) >= TOWN_CHAPTERS.length;
+    this.renderTownPart(
+      TOWN_CHAPTERS,
+      p,
+      `마을 이야기 「${TOWN_STORY_NAME}」`,
+      done
+        ? ` · 칭호 "${TOWN_TITLE}"·한정 벽지 "첫 등불 벽지"`
+        : ` · 다 마치면 칭호 "${TOWN_TITLE}"·한정 벽지`,
     );
+    if (!done) return;
+    const p2 = this.state?.town2;
+    const done2 = (p2?.ch ?? 0) >= TOWN2_CHAPTERS.length;
+    const gift = itemById(TOWN2_GIFT)?.name ?? '';
+    this.renderTownPart(
+      TOWN2_CHAPTERS,
+      p2,
+      `마을 이야기 2부 「${TOWN2_STORY_NAME}」`,
+      done2
+        ? ` · 칭호 "${TOWN2_TITLE}"·한정 벽지 "등불나무 벽지"·${gift}`
+        : ` · 다 마치면 칭호 "${TOWN2_TITLE}"·한정 벽지·${gift}`,
+      p ? p.day : undefined,
+    );
+  }
+
+  /** 마을 이야기 한 부 (startDay: 2부는 1부를 마친 다음 날부터) */
+  private renderTownPart(
+    chapters: readonly TownChapter[],
+    p: TownStoryProgress | undefined,
+    head: string,
+    reward: string,
+    startDay?: number,
+  ) {
+    const r = this.root;
+    const ch = p?.ch ?? 0;
+    const total = chapters.length;
+    r.append(el('div', 'collection-next', `${head} ${ch}/${total}장 — 하루 한 장${reward}`));
     const row = el('div', 'critter-row');
     const text = el('div', 'critter-text');
     for (let i = 0; i < Math.min(ch, total); i++) {
-      const c = TOWN_CHAPTERS[i]!;
+      const c = chapters[i]!;
       const who = c.who ? (residentById(c.who)?.name.split(' ').pop() ?? '') : '';
       const said = c.line
         ? `${who}: “${c.line}”`
@@ -746,10 +778,11 @@ export class CollectionPanel {
           : c.notice;
       text.append(el('div', 'story-line', `${i + 1}장 「${c.title}」 · ${said}`));
     }
-    const next = TOWN_CHAPTERS[ch];
+    const next = chapters[ch];
     if (next) {
       const met = next.each && p?.met?.length ? ` (${p.met.length}/${next.each.length})` : '';
-      const tomorrow = ch > 0 && p && this.residents && p.day >= this.residents.day;
+      const since = p ? (ch > 0 ? p.day : undefined) : startDay;
+      const tomorrow = since !== undefined && !!this.residents && since >= this.residents.day;
       text.append(
         el(
           'div',

@@ -3125,6 +3125,48 @@ const neighborStarJarArt = (p) => {
 decorAt(61, neighborStarJarArt);
 itemIconAt(197, neighborStarJarArt);
 
+// 62 등불나무 묘목 (shared townStory2.ts TOWN2_GIFT, 마을 이야기 2부를 마치면): decor.png 62, 아이콘 items.png 198
+// 토분에 다섯 가닥이 꼬여 한 줄기, 꼭대기 노란 봉오리(흰 점), 연두 잎 둘, 줄기에 노란 꽃 띠
+const lanternSaplingArt = (p) => {
+  // 토분
+  p.rect(4, 11, 8, 4, '#c0683a');
+  p.rect(3, 10, 10, 2, '#d8804a');
+  p.rect(3, 10, 10, 1, '#e89a60');
+  p.rect(5, 14, 6, 1, '#984e2a');
+  p.set(5, 12, '#d8804a');
+  // 흙
+  p.rect(4, 10, 8, 1, '#5a3e28');
+  // 꼬인 줄기 (두 빛깔 가닥이 엇갈림)
+  for (let y = 3; y < 10; y++) {
+    const x = 7 + (y % 2);
+    p.set(x, y, '#7a5236');
+    p.set(x === 7 ? 8 : 7, y, '#9a6a44');
+  }
+  p.set(6, 8, '#7a5236');
+  p.set(9, 6, '#9a6a44');
+  // 노란 꽃 띠
+  p.rect(6, 7, 4, 1, '#f0c840');
+  p.set(6, 7, '#f8e070');
+  p.set(9, 7, '#d8a830');
+  // 연두 잎 둘
+  p.rect(4, 4, 3, 2, '#8fcf5a');
+  p.set(4, 4, '#b8e880');
+  p.set(6, 5, '#6aa840');
+  p.rect(10, 5, 3, 2, '#8fcf5a');
+  p.set(12, 5, '#b8e880');
+  p.set(10, 6, '#6aa840');
+  // 꼭대기 노란 봉오리 + 흰 점 + 빛
+  p.rect(7, 0, 2, 3, '#f2b840');
+  p.set(7, 1, '#fff6c8');
+  p.set(8, 2, '#d8902a');
+  p.set(6, 1, '#fff2a855');
+  p.set(9, 1, '#fff2a855');
+  // 그림자
+  p.rect(4, 15, 8, 1, '#00000033');
+};
+decorAt(62, lanternSaplingArt);
+itemIconAt(198, lanternSaplingArt);
+
 // 176 칠 붓 (목공방, 가구 칠하기 — shared furniturePaint.ts): 비스듬한 나무 자루 + 놋쇠 띠 + 하늘빛 칠이 묻은 털
 itemIconAt(176, (p) => {
   // 자루 (오른쪽 아래 → 가운데)

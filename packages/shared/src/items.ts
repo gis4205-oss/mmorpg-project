@@ -361,6 +361,8 @@ const DECOR_ITEMS: ItemDef[] = (
     ['tale_lighthouse', '작은 등대', 0, 196],
     // 주민 별자리 다섯을 다 보면 (residentStars.ts RESIDENT_STAR_REWARD). 팔 수 없음
     ['neighbor_star_jar', '이웃별 병', 0, 197],
+    // 마을 이야기 2부를 마치면 (townStory2.ts TOWN2_GIFT). 팔 수 없음
+    ['lantern_sapling', '등불나무 묘목', 0, 198],
   ] as const
 ).map(([id, name, sellPrice, frame, buy]: readonly [string, string, number, number, number?]) => ({
   id,

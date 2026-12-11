@@ -239,6 +239,35 @@ WALLS.wall_lantern = {
   wainscot: '#4a3a2e',
 };
 
+/**
+ * 등불나무 벽지 (마을 이야기 2부 「등불나무 아래에서」 보상): 짙은 밤빛 남색에 가는 갈색 가지가 비스듬히 뻗고,
+ * 엇갈린 칸(18×12)마다 가지 끝 주황 봉오리(2×3, 가운데 노란 점) 하나
+ */
+WALLS.wall_lantern_tree = {
+  base: '#26304e',
+  pattern: (x, y) => {
+    const row = Math.floor((y - 3) / 12);
+    const ox = row % 2 ? 9 : 0;
+    const mx = (x + ox) % 18;
+    const my = (y - 3) % 12;
+    // 봉오리 (2×3): 꼭지 갈색, 주황 몸, 가운데 노란 점
+    if (mx >= 12 && mx <= 13 && my >= 2 && my <= 4) {
+      if (my === 3 && mx === 12) return '#fff0a0';
+      return my === 4 ? '#c8682e' : '#f0903a';
+    }
+    if (mx === 12 && my === 1) return '#6a4a2e';
+    // 가는 가지: 칸 왼쪽 아래에서 봉오리 꼭지까지 비스듬히, 짧은 곁가지 하나
+    if (my >= 1 && my <= 10 && mx === 12 - Math.floor((my - 1) * 1.1)) return '#6a4a2e';
+    if (my === 7 && (mx === 6 || mx === 7)) return '#5a3e28';
+    // 봉오리 빛 둘레
+    if ((mx === 11 || mx === 14) && my === 3) return '#3a4468';
+    if (hash01(x, y, 47) < 0.008) return '#f0d070';
+    return null;
+  },
+  curtain: '#f0903a',
+  wainscot: '#3a2e26',
+};
+
 /** 이 벽지의 커튼 색 (테스트·다른 그림에서 씀) */
 export const wallCurtain = (style: string): string => (WALLS[style] ?? WALLS.wall_cream!).curtain;
 

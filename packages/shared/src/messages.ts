@@ -742,6 +742,8 @@ export interface CollectionMessage {
   cover?: LetterCoverChoice;
   /** 마을 이야기 진행 (townStory.ts) */
   town?: TownStoryProgress;
+  /** 마을 이야기 2부 진행 (townStory2.ts) */
+  town2?: TownStoryProgress;
   /** 이 도감이 표지 고르기의 답이면 그 요청 번호 (LetterCoverMessage.q) */
   coverSeq?: number;
 }

@@ -79,6 +79,7 @@ export const WARMTH_PART_OF: Partial<Record<DecorKind, WarmthPart>> = {
   tale_lamp: 'light',
   tale_lighthouse: 'light',
   neighbor_star_jar: 'light',
+  lantern_sapling: 'green',
   stump_stool: 'rest',
   mushroom_lamp: 'light',
   wave_painting: 'wall',

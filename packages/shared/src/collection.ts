@@ -1,6 +1,7 @@
 // 플레이어 도감 (docs/GAME_DATA.md 15장): 물고기·채집물·작물·요리를 처음 얻으면 기록.
 // 모은 수가 정해진 수에 닿으면 골드 보상 (서버가 한 번씩만 줌)
 import { cleanTownStory, type TownStoryProgress } from './townStory.ts';
+import { TOWN2_CHAPTERS } from './townStory2.ts';
 import {
   cleanLetterNotes,
   cleanStickers,
@@ -93,6 +94,8 @@ export interface Collection {
   cover?: LetterCoverChoice;
   /** 마을 이야기 진행 (townStory.ts) */
   town?: TownStoryProgress;
+  /** 마을 이야기 2부 진행 (townStory2.ts) */
+  town2?: TownStoryProgress;
 }
 
 export const emptyCollection = (): Collection => ({ found: {}, rewarded: 0, filled: false });
@@ -171,6 +174,8 @@ export function cleanCollection(raw: unknown): Collection {
   if (cover) out.cover = cover;
   const town = cleanTownStory((raw as { town?: unknown }).town);
   if (town) out.town = town;
+  const town2 = cleanTownStory((raw as { town2?: unknown }).town2, TOWN2_CHAPTERS);
+  if (town2) out.town2 = town2;
   return out;
 }
 
