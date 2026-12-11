@@ -174,6 +174,7 @@ import {
   ownsDirtyFarm,
   queueEconomySave,
   sendCollection,
+  handleLetterKeep,
 } from './features/collection.ts';
 import { handleCraft, handleFishCast, handleFishResult } from './features/crafting.ts';
 import {
@@ -633,6 +634,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         const sim = this.sims.get(client.sessionId);
         if (sim) sendCollection(this, sim);
       });
+      this.onLive(MESSAGE.letterKeep, (client, msg: unknown) =>
+        handleLetterKeep(this, client, msg),
+      );
       this.onLive(MESSAGE.outfitBuy, (client, msg: unknown) => handleOutfitBuy(this, client, msg));
       this.onLive(MESSAGE.houseFund, (client, msg: unknown) => handleHouseFund(this, client, msg));
       this.onLive(MESSAGE.market, (client) => handleMarket(this, client));
@@ -1039,6 +1043,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         sim.eco.collection?.furniture,
         sim.eco.residents,
         sim.eco.collection?.paints,
+        sim.eco.collection?.letters,
       );
       // 남의 섬: 이번 주 방문·여행 수첩 도장 / 주가 바뀌었으면 지난주 예쁜 섬 정산
       if (isOwnedMap(mapId)) void recordIslandVisit(this, sim);

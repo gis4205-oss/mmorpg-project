@@ -999,6 +999,8 @@ export async function sendResidentLetter(room: RoomCore, sim: Sim, sessionId: st
     col.letters = addLetterNote(col.letters, letterNote(from, day, ctx, usedPick, sentGift));
     sim.ecoDirty = true;
     sendCollection(room, sim);
+    // 모든 주민의 편지를 모으면 칭호 "편지 친구"
+    refreshTitle(room, sim);
     notice(room, sim.client, `${def.name}에게서 편지가 왔어요 (우편함).`, 'town');
     const { unread } = await store.countMail(sim.characterId);
     if (isLive(room.ctx, sim, sessionId))

@@ -7,6 +7,7 @@ import { titleOf, type SkillXp } from './skills.ts';
 import { allStoriesDone, STORY_TITLE } from './keeperStories.ts';
 import type { ResidentBonds } from './residents.ts';
 import { allPaintsTried, PAINT_TITLE } from './furniturePaint.ts';
+import { allLettersFrom, LETTER_TITLE, type LetterNote } from './residentLetters.ts';
 
 export type FurnitureSetId =
   | 'moss_cabin'
@@ -194,8 +195,10 @@ export const playerTitle = (
   book: Record<string, number> | undefined,
   bonds?: ResidentBonds,
   paints?: Readonly<Record<string, number>>,
+  letters?: readonly LetterNote[],
 ): string =>
   titleOf(xp) ||
   (allSetsRecorded(book) ? FURNITURE_TITLE : '') ||
   (allStoriesDone(bonds) ? STORY_TITLE : '') ||
-  (allPaintsTried(paints) ? PAINT_TITLE : '');
+  (allPaintsTried(paints) ? PAINT_TITLE : '') ||
+  (allLettersFrom(letters) ? LETTER_TITLE : '');

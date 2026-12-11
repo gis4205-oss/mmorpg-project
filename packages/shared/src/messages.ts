@@ -150,6 +150,8 @@ export const MESSAGE = {
   // ── 도감 (collection.ts, docs/GAME_DATA.md 15장) ──
   /** 양방향: C→S 도감 요청(내용 없음), S→C CollectionMessage (새로 기록될 때마다) */
   collection: 'collection',
+  /** C→S: 편지 모음첩의 한 통에 아끼는 편지 ★ 켜고 끄기 (LetterKeepMessage) — 답은 CollectionMessage */
+  letterKeep: 'letterKeep',
   /** 양방향: C→S 친구 목록 요청(내용 없음), S→C FriendsMessage */
   friends: 'friends',
   /** C→S: 이름으로 친구 추가 (FriendAddMessage) */
@@ -569,6 +571,11 @@ export interface GuestReplyMessage {
 
 /** 사진 액자에 거는 작은 사진 (photoFrame.ts encodePhoto). (x, y) = 액자가 차지한 칸 하나 */
 /** 손님이 사진이 걸린 액자에 ♥ (C→S: 액자 칸, S→C: 방 모두에게 액자 칸과 누른 사람) */
+/** 편지 모음첩: 이 날 받은 편지의 ★ 켜고 끄기 (residentLetters.ts toggleLetterKeep) */
+export interface LetterKeepMessage {
+  d: number;
+}
+
 export interface PhotoLikeMessage {
   x: number;
   y: number;

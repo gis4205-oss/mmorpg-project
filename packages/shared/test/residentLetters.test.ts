@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   LETTER_ALBUM_MAX,
+  LETTER_KEEP_MAX,
+  LETTER_TITLE,
+  LETTER_WRITERS,
+  allLettersFrom,
+  emptySkills,
+  playerTitle,
+  toggleLetterKeep,
   addLetterNote,
   cleanCollection,
   cleanLetterNotes,
@@ -188,5 +195,42 @@ describe('편지 모음첩', () => {
     ]);
     expect(cleanLetterNotes('nope')).toBeUndefined();
     expect(cleanCollection({ found: {}, letters: [good] }).letters).toEqual([good]);
+  });
+  it('아끼는 편지 ★: 다섯 통까지, 가득 차도 남고 같은 날 편지는 ★를 이어받음, 없는 편지는 안 됨', () => {
+    let list: ReturnType<typeof addLetterNote> = [];
+    for (let d = 0; d < LETTER_ALBUM_MAX; d++)
+      list = addLetterNote(list, letterNote('solip', d, ctx));
+    for (let d = 0; d < LETTER_KEEP_MAX; d++) {
+      const r = toggleLetterKeep(list, d);
+      if ('problem' in r) throw new Error(r.problem);
+      expect(r.kept).toBe(true);
+      list = r.list;
+    }
+    const full = toggleLetterKeep(list, LETTER_KEEP_MAX);
+    expect('problem' in full && full.problem).toContain(`${LETTER_KEEP_MAX}통까지`);
+    expect('problem' in toggleLetterKeep(list, 999)).toBe(true);
+    // 끄면 다시 켤 자리가 생김
+    const off = toggleLetterKeep(list, 0);
+    expect('problem' in off ? null : off.kept).toBe(false);
+    // 같은 날 편지를 다시 받아도 ★는 그대로
+    list = addLetterNote(list, letterNote('bori', 1, ctx));
+    expect(list.find((n) => n.d === 1)).toMatchObject({ r: 'bori', k: true });
+    // 새 편지가 많이 와도 ★ 다섯 통(0~4일)은 남고, ★ 없는 오래된 편지부터 빠짐
+    for (let d = 100; d < 100 + LETTER_ALBUM_MAX; d++)
+      list = addLetterNote(list, letterNote('morak', d, ctx));
+    expect(list).toHaveLength(LETTER_ALBUM_MAX);
+    expect(list.filter((n) => n.k).map((n) => n.d)).toEqual([0, 1, 2, 3, 4]);
+    expect(list.slice(0, 5).every((n) => n.k)).toBe(true);
+    // DB 정리: ★는 다섯 통까지만
+    const many = Array.from({ length: 8 }, (_, d) => ({ ...letterNote('neoul', d, ctx), k: true }));
+    expect(cleanLetterNotes(many)!.filter((n) => n.k)).toHaveLength(LETTER_KEEP_MAX);
+  });
+  it('모든 주민의 편지가 모음첩에 있으면 칭호 "편지 친구" (숙련도 칭호가 먼저)', () => {
+    const notes = LETTER_WRITERS.map((r, i) => letterNote(r, i, ctx));
+    expect(allLettersFrom(notes)).toBe(true);
+    expect(allLettersFrom(notes.slice(1))).toBe(false);
+    expect(allLettersFrom(undefined)).toBe(false);
+    expect(playerTitle(emptySkills(), undefined, undefined, undefined, notes)).toBe(LETTER_TITLE);
+    expect(playerTitle(emptySkills(), undefined, undefined, undefined, notes.slice(1))).toBe('');
   });
 });

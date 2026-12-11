@@ -31,6 +31,7 @@ import {
   type ErrandMessage,
   type PlateTextMessage,
   type OutfitWearMessage,
+  type LetterKeepMessage,
   type FestivalEnterMessage,
   type RequestTurnInMessage,
   type SellMessage,
@@ -157,6 +158,7 @@ export function createUi(scene: WorldScene) {
   scene.collection = new CollectionPanel(
     () => scene.gameTime().absoluteDay,
     () => scene.room?.send(MESSAGE.residents),
+    (d) => scene.room?.send(MESSAGE.letterKeep, { d } satisfies LetterKeepMessage),
   );
   scene.stargazeUi = new StargazeUI();
   scene.fishingUi = new FishingUI();

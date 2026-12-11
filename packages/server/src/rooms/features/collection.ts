@@ -1,7 +1,10 @@
 // MapRoom 기능: 도감 (shared/src/collection.ts) ────────────────── (MapRoom.ts에서 나눔)
+import { type Client } from 'colyseus';
 import {
   MESSAGE,
   itemById,
+  toggleLetterKeep,
+  type LetterKeepMessage,
   type CollectionMessage,
   COLLECTIBLES,
   claimMilestones,
@@ -51,6 +54,23 @@ export function sendCollection(room: RoomCore, sim: Sim, added?: string[]) {
   } satisfies CollectionMessage);
 }
 
+/** 편지 모음첩 ★ 켜고 끄기 (residentLetters.ts toggleLetterKeep) — 도감 JSON이라 다음 경제 저장에 실림 */
+export function handleLetterKeep(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  if (!sim) return;
+  const d = (msg as Partial<LetterKeepMessage> | null)?.d;
+  if (!Number.isInteger(d)) return;
+  const col = (sim.eco.collection ??= emptyCollection());
+  const r = toggleLetterKeep(col.letters, d as number);
+  if ('problem' in r) {
+    sendCollection(room, sim);
+    return notice(room, client, r.problem, 'error');
+  }
+  col.letters = r.list;
+  sim.ecoDirty = true;
+  sendCollection(room, sim);
+}
+
 /** 지난번보다 가방에서 개수가 늘어난 아이템 (기록을 지금 개수로 바꿈) */
 export function takeGains(room: RoomCore, sim: Sim): string[] {
   const now = new Map<string, number>();
@@ -77,6 +97,7 @@ export function refreshTitle(room: RoomCore, sim: Sim, announce = true) {
     sim.eco.collection?.furniture,
     sim.eco.residents,
     sim.eco.collection?.paints,
+    sim.eco.collection?.letters,
   );
   const p = room.state.players.get(sim.client.sessionId);
   if (!p || p.title === title) return;

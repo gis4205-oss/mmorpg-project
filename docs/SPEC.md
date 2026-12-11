@@ -450,21 +450,22 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 
 #### 도감 (collection.ts, docs/GAME_DATA.md 15장)
 
-| 방향 | 메시지         | 내용                                                                    |
-| ---- | -------------- | ----------------------------------------------------------------------- |
-| C↔S  | `collection`   | C→S 도감 요청(내용 없음), S→C CollectionMessage (새로 기록될 때마다)    |
-| C↔S  | `friends`      | C→S 친구 목록 요청(내용 없음), S→C FriendsMessage                       |
-| C→S  | `friendAdd`    | 이름으로 친구 추가 (FriendAddMessage)                                   |
-| C→S  | `friendRemove` | 친구 삭제 (FriendRemoveMessage)                                         |
-| C→S  | `tradeRequest` | 같은 맵의 사람에게 거래 신청 (TradeRequestMessage)                      |
-| S→C  | `tradeInvite`  | 거래 신청이 왔음 (TradeInviteMessage)                                   |
-| C→S  | `tradeAnswer`  | 거래 신청에 답 (TradeAnswerMessage)                                     |
-| C→S  | `tradeOffer`   | 내가 올린 내용 전체를 바꿈 (TradeOfferMessage). 바뀌면 양쪽 확인이 풀림 |
-| C→S  | `tradeConfirm` | 확인. 양쪽 다 확인하면 서버가 한 번에 교환                              |
-| C→S  | `tradeCancel`  | 거래 취소                                                               |
-| S→C  | `tradeState`   | 거래 창 내용 (TradeStateMessage)                                        |
-| S→C  | `tradeClosed`  | 거래가 끝남 (TradeClosedMessage)                                        |
-| C→S  | `gift`         | 같은 맵의 사람에게 선물 (GiftMessage)                                   |
+| 방향 | 메시지         | 내용                                                                                       |
+| ---- | -------------- | ------------------------------------------------------------------------------------------ |
+| C↔S  | `collection`   | C→S 도감 요청(내용 없음), S→C CollectionMessage (새로 기록될 때마다)                       |
+| C→S  | `letterKeep`   | 편지 모음첩의 한 통에 아끼는 편지 ★ 켜고 끄기 (LetterKeepMessage) — 답은 CollectionMessage |
+| C↔S  | `friends`      | C→S 친구 목록 요청(내용 없음), S→C FriendsMessage                                          |
+| C→S  | `friendAdd`    | 이름으로 친구 추가 (FriendAddMessage)                                                      |
+| C→S  | `friendRemove` | 친구 삭제 (FriendRemoveMessage)                                                            |
+| C→S  | `tradeRequest` | 같은 맵의 사람에게 거래 신청 (TradeRequestMessage)                                         |
+| S→C  | `tradeInvite`  | 거래 신청이 왔음 (TradeInviteMessage)                                                      |
+| C→S  | `tradeAnswer`  | 거래 신청에 답 (TradeAnswerMessage)                                                        |
+| C→S  | `tradeOffer`   | 내가 올린 내용 전체를 바꿈 (TradeOfferMessage). 바뀌면 양쪽 확인이 풀림                    |
+| C→S  | `tradeConfirm` | 확인. 양쪽 다 확인하면 서버가 한 번에 교환                                                 |
+| C→S  | `tradeCancel`  | 거래 취소                                                                                  |
+| S→C  | `tradeState`   | 거래 창 내용 (TradeStateMessage)                                                           |
+| S→C  | `tradeClosed`  | 거래가 끝남 (TradeClosedMessage)                                                           |
+| C→S  | `gift`         | 같은 맵의 사람에게 선물 (GiftMessage)                                                      |
 
 #### 마을 의뢰 (M7)
 
@@ -539,7 +540,7 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 
 <!-- 메시지 표 끝 -->
 
-프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 121 — 모닥불 굽기·저녁 모임·함께 앉기·처마 모임·찻집·처마 밑 의자·우산 산책·눈 쓸기·함께 걷기·찻집 단골 수첩·마을 상점(가게 주인 여섯)·세트 가구 아홉·가구 도감 보상·문패·세트 맞추기 도움·가게 주인 심부름·문패 글·주민끼리 심부름·가구 칠·꽃 교배·사진 액자·주민 답장·사진 ♥·꽃다발·칠 색 여덟·좋아하는 꽃·칠 견본 벽지·방명록 사진 ♥·계절 답장·꽃 선물 답례·사진 모음·편지 모음첩·꽃병에 꽃 꽂기, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
+프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 122 — 모닥불 굽기·저녁 모임·함께 앉기·처마 모임·찻집·처마 밑 의자·우산 산책·눈 쓸기·함께 걷기·찻집 단골 수첩·마을 상점(가게 주인 여섯)·세트 가구 아홉·가구 도감 보상·문패·세트 맞추기 도움·가게 주인 심부름·문패 글·주민끼리 심부름·가구 칠·꽃 교배·사진 액자·주민 답장·사진 ♥·꽃다발·칠 색 여덟·좋아하는 꽃·칠 견본 벽지·방명록 사진 ♥·계절 답장·꽃 선물 답례·사진 모음·편지 모음첩·꽃병에 꽃 꽂기·편지 ★·편지 친구, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
 
 ---
 
