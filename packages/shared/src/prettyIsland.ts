@@ -2,6 +2,8 @@
 // 지난주 1등에게 편지로 골드. 섬 여행 수첩 도장: 다른 섬에 처음 놀러 갈 때마다 도장 하나, 모으면 보상
 
 export const PRETTY_TOP = 5;
+/** 게시판 "이번 주 사랑받은 사진" 수 (보상 없음, 구경 거리) */
+export const PHOTO_WEEK_TOP = 3;
 /** 지난주 1등 보상 (편지) */
 export const PRETTY_PRIZE = 1000;
 /** 도장 n곳을 모으면 받는 골드 */
@@ -30,6 +32,8 @@ export interface PrettyIslandsMessage {
   last: { name: string; visitors: number } | null;
   /** 내 섬 여행 수첩 도장 수 */
   stamps: number;
+  /** 이번 주 손님 ♥를 가장 많이 받은 사진 (photoFrame.ts 사진 글, 많은 차례) */
+  photos?: { name: string; photo: string; hearts: number }[];
 }
 
 const DAY = 24 * 60 * 60_000;

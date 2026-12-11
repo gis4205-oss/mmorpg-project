@@ -32,6 +32,7 @@ import { isTouchDevice } from './touch.ts';
 
 type BoardTab = 'projects' | 'requests' | 'festival' | 'pretty' | 'market';
 import './board.css';
+import { photoCanvas } from './guestbook.ts';
 import { registerPanel } from './panelStack.ts';
 
 export class BoardPanel {
@@ -275,6 +276,27 @@ export class BoardPanel {
     }
     if (p.last)
       r.append(note(`지난주 1등: ${p.last.name}의 섬 (구경 온 사람 ${p.last.visitors}명)`));
+    // 이번 주 사랑받은 사진 (손님 ♥, 보상 없음)
+    r.append(section('이번 주 사랑받은 사진'));
+    const photos = (p.photos ?? []).flatMap((ph) => {
+      const canvas = photoCanvas(ph.photo);
+      return canvas ? [{ ...ph, canvas }] : [];
+    });
+    if (!photos.length) r.append(note('집 사진 액자에 놀러 온 손님이 ♥를 남기면 여기에 소개돼요.'));
+    else {
+      const grid = document.createElement('div');
+      grid.className = 'guestbook-album-grid board-photos';
+      photos.forEach((ph, i) => {
+        const cell = document.createElement('figure');
+        cell.className = i === 0 ? 'guestbook-photo best' : 'guestbook-photo';
+        const cap = document.createElement('figcaption');
+        cap.textContent = `${ph.name}네 집 · ♥ ${ph.hearts}`;
+        cell.append(ph.canvas, cap);
+        grid.append(cell);
+      });
+      r.append(grid);
+      r.append(note('이번 주에 손님 ♥를 많이 받은 사진 액자예요. 월요일마다 새로 세요.'));
+    }
     r.append(section('내 섬 여행 수첩'));
     const goals = Object.entries(STAMP_REWARDS)
       .map(([n, g]) => `${n}곳 ${g.toLocaleString()}G`)

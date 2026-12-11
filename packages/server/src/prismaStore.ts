@@ -654,7 +654,13 @@ export class PrismaStore implements Store {
     await this.db.houseGuest.deleteMany({ where: { ownerId, guestId } });
   }
 
-  async addPhotoLike(ownerId: string, guestId: string, day: number, photo?: string) {
+  async addPhotoLike(
+    ownerId: string,
+    guestId: string,
+    day: number,
+    photo?: string,
+    weekly?: { week: string; label: string },
+  ) {
     // 하루 한 번(방명록 줄의 photoLikeDay)과 사진마다 수를 한 트랜잭션에 — 둘 중 하나만 남지 않게.
     // ON CONFLICT 한 문장씩이라 두 접속이 같이 눌러도 트랜잭션이 깨지지 않음 (줄이 없으면 만들고, 그날 처음일 때만 더함)
     return this.db.$transaction(async (tx) => {
@@ -667,13 +673,39 @@ export class PrismaStore implements Store {
               "updatedAt" = now()
           WHERE "HouseGuest"."photoLikeDay" < EXCLUDED."photoLikeDay"`;
       if (n === 0) return false;
+      // 이번 주 ♥: 같은 주면 더하고, 주가 바뀌었으면 1부터 (week·label은 이번에 누른 것으로)
+      const week = weekly?.week ?? '';
+      const label = weekly?.label ?? '';
+      const first = weekly ? 1 : 0;
       if (photo)
         await tx.$executeRaw`
-          INSERT INTO "PhotoHeart" ("ownerId", "photo", "likes")
-          VALUES (${ownerId}, ${photo}, 1)
-          ON CONFLICT ("ownerId", "photo") DO UPDATE SET "likes" = "PhotoHeart"."likes" + 1`;
+          INSERT INTO "PhotoHeart" ("ownerId", "photo", "likes", "week", "weekLikes", "label")
+          VALUES (${ownerId}, ${photo}, 1, ${week}, ${first}, ${label})
+          ON CONFLICT ("ownerId", "photo") DO UPDATE
+            SET "likes" = "PhotoHeart"."likes" + 1,
+                "weekLikes" = CASE
+                  WHEN EXCLUDED."week" = '' THEN "PhotoHeart"."weekLikes"
+                  WHEN "PhotoHeart"."week" = EXCLUDED."week" THEN "PhotoHeart"."weekLikes" + 1
+                  ELSE 1 END,
+                "week" = CASE WHEN EXCLUDED."week" = '' THEN "PhotoHeart"."week" ELSE EXCLUDED."week" END,
+                "label" = CASE WHEN EXCLUDED."label" = '' THEN "PhotoHeart"."label" ELSE EXCLUDED."label" END`;
       return true;
     });
+  }
+
+  async weeklyPhotos(week: string, limit: number) {
+    const rows = await this.db.photoHeart.findMany({
+      where: { week, weekLikes: { gt: 0 } },
+      orderBy: [{ weekLikes: 'desc' }, { ownerId: 'asc' }],
+      take: limit,
+      select: { ownerId: true, label: true, weekLikes: true, owner: { select: { name: true } } },
+    });
+    return rows.map((r) => ({
+      ownerId: r.ownerId,
+      name: r.owner.name,
+      label: r.label,
+      likes: r.weekLikes,
+    }));
   }
 
   async photoHearts(ownerId: string) {

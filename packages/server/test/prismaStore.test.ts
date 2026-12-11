@@ -637,6 +637,28 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
     expect(await store.addPhotoLike(owner.id, guest.id, 6, 'k1')).toBe(true);
     expect(await store.addPhotoLike(owner.id, guest.id, 7, 'k2')).toBe(true);
     expect(await store.photoHearts(owner.id)).toEqual({ k1: 2, k2: 1 });
+    // 이번 주 ♥: 같은 주면 더하고, 주가 바뀌면 1부터, 주를 안 주면 그대로
+    const g2 = await mk('pw');
+    const g3 = await mk('px');
+    expect(await store.addPhotoLike(owner.id, g2.id, 8, 'k1', { week: 'w1', label: 'p:a' })).toBe(
+      true,
+    );
+    expect(await store.addPhotoLike(owner.id, g3.id, 8, 'k1', { week: 'w1', label: 'p:b' })).toBe(
+      true,
+    );
+    expect(await store.weeklyPhotos('w1', 3)).toEqual([
+      { ownerId: owner.id, name: owner.name, label: 'p:b', likes: 2 },
+    ]);
+    expect(await store.addPhotoLike(owner.id, g2.id, 9, 'k1', { week: 'w2', label: 'p:c' })).toBe(
+      true,
+    );
+    expect(await store.addPhotoLike(owner.id, g3.id, 9, 'k1')).toBe(true);
+    expect(await store.weeklyPhotos('w1', 3)).toEqual([]);
+    expect(await store.weeklyPhotos('w2', 3)).toEqual([
+      { ownerId: owner.id, name: owner.name, label: 'p:c', likes: 1 },
+    ]);
+    // 앞의 2개 + 이번 주 넷
+    expect((await store.photoHearts(owner.id)).k1).toBe(6);
     const [row] = await store.listHouseGuests(owner.id);
     expect(row).toMatchObject({ liked: true, note: '안녕', photoLikes: 3 });
 

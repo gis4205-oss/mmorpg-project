@@ -12,6 +12,7 @@ import {
   PHOTO_FRAME,
   isPhoto,
   photoKey,
+  weekKey,
   type PhotoFrameMessage,
   isFlowerBed,
   bouquetColor,
@@ -520,6 +521,7 @@ export async function handlePhotoLike(room: RoomCore, client: Client, msg: unkno
   if (liking.has(sim)) return;
   // 이 사진의 ♥ (기다리는 사이 사진을 바꿔도 누른 사진에)
   const photo = photoKey(d.label!);
+  const label = d.label!;
   liking.add(sim);
   let counted: boolean;
   try {
@@ -528,7 +530,10 @@ export async function handlePhotoLike(room: RoomCore, client: Client, msg: unkno
     // 기다리는 사이 나갔거나·밀려났거나·내보내졌으면 하지 않음
     if (!isLive(room.ctx, sim, client.sessionId) || sim.evicted) return;
     // 하루 한 번과 방명록 수는 DB 한 줄이 함께 정함 (HouseGuest.photoLikeDay·photoLikes) — gathered는 빠른 확인용
-    counted = await room.ctx.store.addPhotoLike(owner, sim.characterId, today, photo);
+    counted = await room.ctx.store.addPhotoLike(owner, sim.characterId, today, photo, {
+      week: weekKey(),
+      label,
+    });
   } catch (err) {
     console.error('[house] 사진 ♥ 실패', err);
     return notice(room, client, '♥를 남기지 못했어요. 잠시 뒤 다시 해 주세요.', 'error');

@@ -13,6 +13,8 @@ import {
   type NoticeMessage,
   weekKey,
   type PrettyIslandsMessage,
+  PHOTO_WEEK_TOP,
+  isPhoto,
   josa,
 } from '@mmo/shared';
 import { isLive, type Sim } from '../roomTypes.ts';
@@ -153,16 +155,24 @@ export async function handlePrettyIslands(room: RoomCore, client: Client) {
   try {
     await settlePrettyWeek(room);
     const now = Date.now();
-    const [top, [last], stamps] = await Promise.all([
+    const [top, [last], stamps, photos] = await Promise.all([
       store.prettyIslands(weekKey(now), PRETTY_TOP),
       store.prettyIslands(weekKey(now - WEEK_MS), 1),
       store.countStamps(sim.characterId),
+      store.weeklyPhotos(weekKey(now), PHOTO_WEEK_TOP * 2),
     ]);
+    // 내가 차단한 사람의 사진은 빼고, 사진 글이 이상하면 뺌
+    const shown = photos.filter(
+      (p) => isPhoto(p.label) && !room.ctx.social.blocks(sim.characterId, p.ownerId),
+    );
     client.send(MESSAGE.prettyIslands, {
       week: weekKey(now),
       top: top.map(({ name, stars, visitors }) => ({ name, stars, visitors })),
       last: last ? { name: last.name, visitors: last.visitors } : null,
       stamps,
+      photos: shown
+        .slice(0, PHOTO_WEEK_TOP)
+        .map((p) => ({ name: p.name, photo: p.label, hearts: p.likes })),
     } satisfies PrettyIslandsMessage);
   } catch (err) {
     console.error('[pretty] 목록 실패', err);

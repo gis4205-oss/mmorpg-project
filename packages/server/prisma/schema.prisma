@@ -266,8 +266,14 @@ model PhotoHeart {
   /// 사진 글의 해시 (photoKey)
   photo   String
   likes   Int       @default(0)
+  /// 이번 주 ♥ (week = prettyIsland.ts weekKey, 주가 바뀌면 처음부터) — 마을 게시판 "이번 주 사랑받은 사진"
+  week      String @default("")
+  weekLikes Int    @default(0)
+  /// 마지막으로 ♥를 받을 때 걸린 사진 글 (게시판에 그대로 그림, photoFrame.ts)
+  label     String @default("")
 
   @@id([ownerId, photo])
+  @@index([week, weekLikes])
 }
 
 /// 마을 의뢰 (공동 목표). 의뢰 내용은 packages/shared/data/town_projects.json, 여기는 달성 기록만.

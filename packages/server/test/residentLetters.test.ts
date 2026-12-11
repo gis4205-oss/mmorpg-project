@@ -289,7 +289,8 @@ describe('주민 편지', () => {
       expect(notices.some((n) => n.includes(`새 칭호: "${LETTER_TITLE}"`))).toBe(true),
     );
     const st = room.state as { players: Map<string, { title: string }> };
-    expect(st.players.get(room.sessionId)?.title).toBe(LETTER_TITLE);
+    // 칭호는 방 상태로 (알림보다 조금 늦게 올 수 있음)
+    await vi.waitFor(() => expect(st.players.get(room.sessionId)?.title).toBe(LETTER_TITLE));
     const today = clock.today();
     // ★ 켜기 → 끄기 → 다시 켜기
     room.send(MESSAGE.letterKeep, { d: today });

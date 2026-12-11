@@ -33,6 +33,17 @@ import {
   type SnapshotRow,
 } from './snapshot.ts';
 
+/** 이번 주 사랑받은 사진 한 장 (store.weeklyPhotos) */
+export interface WeeklyPhotoRow {
+  ownerId: string;
+  /** 집 주인 캐릭터 이름 */
+  name: string;
+  /** 사진 글 (photoFrame.ts) */
+  label: string;
+  /** 이번 주 ♥ */
+  likes: number;
+}
+
 export interface AccountRecord {
   id: string;
   username: string;
@@ -452,9 +463,18 @@ export interface Store {
   /** 주인이 한 줄 지우기 */
   deleteHouseGuest(ownerId: string, guestId: string): Promise<void>;
   /** 손님이 사진 액자에 ♥ 하나 (방명록 줄이 없으면 만듦). 그 게임 날짜에 이미 남겼으면 false (수도 그대로) */
-  addPhotoLike(ownerId: string, guestId: string, day: number, photo?: string): Promise<boolean>;
+  addPhotoLike(
+    ownerId: string,
+    guestId: string,
+    day: number,
+    photo?: string,
+    /** 이번 주 ♥도 셈 (게시판 "이번 주 사랑받은 사진") — week = weekKey, label = 걸린 사진 글 */
+    weekly?: { week: string; label: string },
+  ): Promise<boolean>;
   /** 집 주인이 사진마다 받은 ♥ (photoKey → 수) */
   photoHearts(ownerId: string): Promise<Record<string, number>>;
+  /** 이 주에 ♥를 가장 많이 받은 사진 (많은 차례) */
+  weeklyPhotos(week: string, limit: number): Promise<WeeklyPhotoRow[]>;
   /** 내가(손님) 여러 집 방명록에 남긴 것 전부 */
   listGuestVisits(guestId: string): Promise<GuestVisit[]>;
   /** 섬 초대장 보내기 (같은 사람에게 이미 있으면 보낸 시각·끝나는 시각을 새로) */
@@ -1178,7 +1198,13 @@ export class MemoryStore implements Store {
     return { characterId: guestId, name: this.characters.get(guestId)?.name ?? '?', ...next };
   }
 
-  async addPhotoLike(ownerId: string, guestId: string, day: number, photo?: string) {
+  async addPhotoLike(
+    ownerId: string,
+    guestId: string,
+    day: number,
+    photo?: string,
+    weekly?: { week: string; label: string },
+  ) {
     const key = `${ownerId}→${guestId}`;
     const prev = this.houseGuests.get(key) ?? { liked: false, note: '', reply: '', at: 0 };
     if ((prev.photoLikeDay ?? -1) >= day) return false;
@@ -1192,8 +1218,33 @@ export class MemoryStore implements Store {
       const m = this.photoHeartMap.get(ownerId) ?? new Map<string, number>();
       m.set(photo, (m.get(photo) ?? 0) + 1);
       this.photoHeartMap.set(ownerId, m);
+      if (weekly) {
+        const wk = `${ownerId}|${photo}`;
+        const w = this.photoWeek.get(wk);
+        this.photoWeek.set(wk, {
+          ownerId,
+          week: weekly.week,
+          likes: w?.week === weekly.week ? w.likes + 1 : 1,
+          label: weekly.label,
+        });
+      }
     }
     return true;
+  }
+
+  photoWeek = new Map<string, { ownerId: string; week: string; likes: number; label: string }>();
+
+  async weeklyPhotos(week: string, limit: number) {
+    return [...this.photoWeek.values()]
+      .filter((w) => w.week === week && w.likes > 0)
+      .sort((a, b) => b.likes - a.likes || a.ownerId.localeCompare(b.ownerId))
+      .slice(0, limit)
+      .map((w) => ({
+        ownerId: w.ownerId,
+        name: this.characters.get(w.ownerId)?.name ?? '?',
+        label: w.label,
+        likes: w.likes,
+      }));
   }
 
   photoHeartMap = new Map<string, Map<string, number>>();
