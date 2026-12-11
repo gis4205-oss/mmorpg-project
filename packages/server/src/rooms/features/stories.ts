@@ -12,8 +12,10 @@ import {
   TOWN_POINTS,
   TOWN_RESIDENTS,
   TOWN_STORY_NAME,
+  addItem,
   countItem,
   emptyCollection,
+  josa,
   itemById,
   requestDay,
   removeItem,
@@ -35,6 +37,11 @@ import { grantBookStyles, queueEconomySave, refreshTitle, sendCollection } from 
 import { addResidentPoints, sendResidents } from './residents.ts';
 
 const itemName = (id: string) => itemById(id)?.name ?? id;
+
+function noticeGift(room: RoomCore, sim: Sim, who: string, item: string) {
+  const name = itemName(item);
+  notice(room, sim.client, `${who}에게서 ${name}${josa(name, '을')} 받았어요!`, 'harvest');
+}
 
 const hasNeeds = (sim: Sim, needs: readonly TaleNeed[]) =>
   needs.every((n) => countItem(sim.eco.inventory, n.itemId) >= n.quantity);
@@ -60,6 +67,22 @@ export function tellTale(room: RoomCore, sim: Sim, residentId: string, day: numb
       `${def.name}의 부탁: ${taleNeedsText(tale.needs, itemName)} — 가지고 다시 말을 걸면 건네요.`,
       'town',
     );
+  } else if (step.kind === 'gift') {
+    // 꾸밈이 생기기 전에 마친 사람에게 늦게 (가방이 차면 다음에 다시)
+    const r = addItem(sim.eco.inventory, tale.gift, 1);
+    if (!r.ok) {
+      notice(
+        room,
+        sim.client,
+        `${def.name}${josa(def.name, '이')} 줄 것이 있대요. 가방에 한 칸을 비우고 다시 말을 걸어요.`,
+        'error',
+      );
+      return null;
+    }
+    sim.eco.inventory = r.inventory;
+    bonds[residentId] = { ...bond, tale: { ...bond.tale!, g: 1 } };
+    noticeGift(room, sim, def.name, tale.gift);
+    sendUpdate(room, sim, { slots: r.changed });
   } else {
     let inv = sim.eco.inventory;
     const changed: number[] = [];
@@ -69,8 +92,16 @@ export function tellTale(room: RoomCore, sim: Sim, residentId: string, day: numb
       inv = r.inventory;
       changed.push(...r.changed);
     }
+    // 고마움의 꾸밈도 같은 가방에 (자리가 없으면 아무것도 건네지 않음)
+    const g = addItem(inv, tale.gift, 1);
+    if (!g.ok) {
+      notice(room, sim.client, '가방이 가득 찼어요. 한 칸을 비우고 다시 건네요.', 'error');
+      return null;
+    }
+    inv = g.inventory;
+    changed.push(...g.changed);
     sim.eco.inventory = inv;
-    bonds[residentId] = { ...bond, tale: { n: tale.pieces.length, f: 2, day } };
+    bonds[residentId] = { ...bond, tale: { n: tale.pieces.length, f: 2, g: 1, day } };
     // 부탁은 하트 5(친밀도 가득)에서 나와 그 주민은 더 오르지 않을 수 있음 → 실제로 오른 만큼만 알림
     const gain = (id: string, n: number) => {
       const before = bonds[id]?.points ?? 0;
@@ -90,6 +121,7 @@ export function tellTale(room: RoomCore, sim: Sim, residentId: string, day: numb
       `${def.name}의 이야기 「${tale.title}」를 마쳤어요!${parts.length ? ` ${parts.join(' · ')}` : ''}`,
       'harvest',
     );
+    noticeGift(room, sim, def.name, tale.gift);
     sendUpdate(room, sim, { slots: [...new Set(changed)] });
     refreshTitle(room, sim);
   }

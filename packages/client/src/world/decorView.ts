@@ -118,6 +118,11 @@ const FRAME: Partial<Record<DecorKind, number>> = {
   fav_vase_yellow: 53,
   fav_vase_orange: 54,
   fav_vase_purple: 55,
+  tale_pressed: 56,
+  tale_boat: 57,
+  tale_bread: 58,
+  tale_lamp: 59,
+  tale_lighthouse: 60,
 };
 
 /** 꽃병 그림의 꽃송이 자리 (gen-art.mjs favVaseArt와 같음) */

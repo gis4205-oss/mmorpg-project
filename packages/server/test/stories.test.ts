@@ -183,6 +183,9 @@ describe('이야기', () => {
     await vi.waitFor(() => expect(s3.bonds?.bonds.morak?.tale?.f).toBe(2));
     expect(countItem(s3.slots, 'clam')).toBe(1);
     expect(countItem(s3.slots, 'water_parsley')).toBe(0);
+    // 고마움의 꾸밈 (식당 창가 등)
+    expect(countItem(s3.slots, tale.gift)).toBe(1);
+    expect(s3.notices.some((n) => n.includes('식당 창가 등을 받았어요'))).toBe(true);
     expect(s3.bonds!.bonds.mulgyeol!.points).toBe(100 + tale.also!.points);
     // 모락은 하트 5(가득)라 더 오르지 않음 → 알림엔 물결 몫만
     const done = s3.notices.find((n) => n.includes(`「${tale.title}」를 마쳤어요`))!;
@@ -194,8 +197,45 @@ describe('이야기', () => {
     await s3.room.leave();
     await vi.waitFor(async () => {
       const eco = await t.store.loadEconomy(u.character.id);
-      expect(eco.residents?.morak?.tale).toEqual({ n: 4, f: 2, day });
+      expect(eco.residents?.morak?.tale).toEqual({ n: 4, f: 2, g: 1, day });
+      expect(countItem(eco.inventory, tale.gift)).toBe(1);
     });
+  });
+
+  it('주민 이야기 꾸밈: 꾸밈이 생기기 전에 마친 사람은 말을 걸면 받음, 가방이 차면 다음에', async () => {
+    const u = await t.makeUser('st5');
+    const day = requestDay(Date.now());
+    const tale = RESIDENT_TALES.neoul!;
+    // 가방을 나뭇가지로 가득
+    const fill: [string, number][] = Array.from({ length: 24 }, (_, i) => [
+      i % 2 ? 'reed' : 'clam',
+      99,
+    ]);
+    await setup(
+      u.character.id,
+      { neoul: { ...full(5), tale: { n: 4, f: 2, day: day - 3 } } },
+      { items: fill, town: { ch: 1, day } },
+    );
+    const s = await join(u.token);
+    expect(await talkTo(s, 'neoul')).not.toContain(tale.giftLine);
+    await vi.waitFor(() =>
+      expect(s.notices.some((n) => n.includes('가방에 한 칸을 비우고'))).toBe(true),
+    );
+    expect(s.bonds?.bonds.neoul?.tale?.g).toBeUndefined();
+    await s.room.leave();
+    await setup(
+      u.character.id,
+      { neoul: { ...full(5), tale: { n: 4, f: 2, day: day - 3 } } },
+      { town: { ch: 1, day } },
+    );
+    const s2 = await join(u.token);
+    expect(await talkTo(s2, 'neoul')).toContain(tale.giftLine);
+    await vi.waitFor(() => expect(countItem(s2.slots, tale.gift)).toBe(1));
+    expect(s2.bonds?.bonds.neoul?.tale?.g).toBe(1);
+    // 두 번은 안 줌
+    expect(await talkTo(s2, 'neoul')).not.toContain(tale.giftLine);
+    expect(countItem(s2.slots, tale.gift)).toBe(1);
+    await s2.room.leave();
   });
 
   it('주민 이야기 다섯을 모두 마치면 칭호', async () => {

@@ -736,9 +736,10 @@ export class CollectionPanel {
       );
       for (let i = 0; i < n; i++) text.append(el('div', 'story-line', `“${tale.pieces[i]}”`));
       const needs = taleNeedsText(tale.needs, (x) => itemById(x)?.name ?? x);
+      const gift = itemById(tale.gift)?.name ?? '';
       const now =
         p?.f === 2
-          ? `다 마쳤어요 · ${tale.summary}`
+          ? `다 마쳤어요 · ${tale.summary}${p.g ? ` · 받은 꾸밈: ${gift}` : ` · ${resident?.name ?? ''}에게 말을 걸면 ${gift}`}`
           : p?.f === 1
             ? `부탁: ${needs} — 가지고 말을 걸면 건네요`
             : n >= tale.pieces.length

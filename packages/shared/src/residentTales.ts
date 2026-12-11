@@ -20,6 +20,10 @@ export interface ResidentTale {
   thanks: string;
   /** 함께 친밀도를 받는 다른 주민 */
   also?: { id: string; points: number };
+  /** 마치면 주는 꾸밈 (팔 수 없음, 한 번) */
+  gift: string;
+  /** 이미 마친 사람에게 꾸밈을 늦게 줄 때 한마디 */
+  giftLine: string;
 }
 
 /** 부탁을 마치면 친밀도 + */
@@ -43,6 +47,8 @@ export const RESIDENT_TALES: Readonly<Record<string, ResidentTale>> = {
     needs: [{ itemId: 'wildflower', quantity: 1 }],
     thanks:
       '바닷바람 맞고 숲보다 먼저 피었네요. 이름은 "언덕등불꽃"으로 할래요. 선생님한테 제일 먼저 알려야겠어요.',
+    gift: 'tale_pressed',
+    giftLine: '언덕등불꽃을 하나 더 눌러 액자에 넣었어요. 이건 당신 몫이에요.',
   },
   mulgyeol: {
     title: '새 배의 돛줄',
@@ -57,6 +63,8 @@ export const RESIDENT_TALES: Readonly<Record<string, ResidentTale>> = {
     needs: [{ itemId: 'reed', quantity: 3 }],
     thanks:
       '물에 떴어요! 배 이름은 "파도소리호"예요. 다시 묶이는 매듭도 이제 다 배웠어요. 첫 항해는 할머니께로!',
+    gift: 'tale_boat',
+    giftLine: '파도소리호를 작게 깎아 봤어요! 당신 집에도 한 척 띄워 둬요.',
   },
   bori: {
     title: '배 위의 빵',
@@ -74,6 +82,8 @@ export const RESIDENT_TALES: Readonly<Record<string, ResidentTale>> = {
     ],
     thanks:
       '이 맛이에요! 짭짤하고 달콤하고, 바다 냄새가 살짝. 오늘부터 이게 "섬 아침빵"이에요. 첫 개는 당신 거예요!',
+    gift: 'tale_bread',
+    giftLine: '섬 아침빵을 바구니째 담았어요. 집에 두면 아침마다 바다 냄새가 날 거예요!',
   },
   morak: {
     title: '창가 등',
@@ -92,6 +102,8 @@ export const RESIDENT_TALES: Readonly<Record<string, ResidentTale>> = {
     thanks:
       '물결 씨가 오늘 국이 백 배 맛있는데, 그날 국이 더 고마웠대요. 하하. 창가 등은 앞으로도 제일 늦게 끌 거예요.',
     also: { id: 'mulgyeol', points: 15 },
+    gift: 'tale_lamp',
+    giftLine: '식당 창가 등이랑 똑같은 걸 하나 더 만들었어요. 당신 창가에도 늦게까지 켜 둬요.',
   },
   neoul: {
     title: '등대 일지 첫 장',
@@ -105,6 +117,8 @@ export const RESIDENT_TALES: Readonly<Record<string, ResidentTale>> = {
     ask: '렌즈를 닦을 수정 하나만 가져다줄래요? 반짝이는 렌즈 아래서 같이 첫 줄을 쓰고 싶어요.',
     needs: [{ itemId: 'crystal', quantity: 1 }],
     thanks: '불 켜졌어요. 오늘 일지 첫 줄은 당신이 써요. "오늘 바다, 조용함. 둘이 지킴." …좋네요.',
+    gift: 'tale_lighthouse',
+    giftLine: '등대를 손바닥만 하게 만들어 봤어요. 일지를 같이 쓰는 사람한테 주는 거예요.',
   },
 };
 
@@ -115,6 +129,8 @@ export type TaleProgress = {
   n: number;
   /** 1 = 부탁을 들음, 2 = 마침 */
   f?: 1 | 2;
+  /** 마치고 꾸밈(gift)을 받음 */
+  g?: 1;
   /** 마지막으로 나아간 날 (requestDay) */
   day: number;
 };
@@ -123,6 +139,8 @@ export type TaleStep =
   | { kind: 'piece'; index: number; line: string }
   | { kind: 'ask'; line: string }
   | { kind: 'deliver'; line: string }
+  /** 마쳤는데 꾸밈을 아직 못 받음 (꾸밈이 생기기 전에 마친 사람 — 가방이 차면 다음에) */
+  | { kind: 'gift'; line: string }
   | null;
 
 /**
@@ -138,7 +156,7 @@ export function taleStep(
   const tale = RESIDENT_TALES[residentId];
   if (!tale || !bond) return null;
   const p = bond.tale;
-  if (p?.f === 2) return null;
+  if (p?.f === 2) return p.g ? null : { kind: 'gift', line: tale.giftLine };
   if (p?.f === 1)
     return p.n >= tale.pieces.length && have(tale.needs)
       ? { kind: 'deliver', line: tale.thanks }
@@ -169,5 +187,6 @@ export function cleanTale(raw: unknown): TaleProgress | undefined {
   const n = Math.max(0, Math.min(4, r.n as number));
   // 부탁·마침은 조각 넷을 다 들은 뒤에만 (어긋난 값으로 부탁한 것을 빼 가지 않게)
   const f = n === 4 && (r.f === 1 || r.f === 2) ? r.f : undefined;
-  return { n, ...(f ? { f } : {}), day: r.day as number };
+  const g = f === 2 && r.g === 1 ? 1 : undefined;
+  return { n, ...(f ? { f } : {}), ...(g ? { g } : {}), day: r.day as number };
 }

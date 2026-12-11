@@ -74,7 +74,7 @@ describe('주민 이야기', () => {
     const asked = bond(5, { tale: { n: 4, f: 1, day: 11 } });
     expect(taleStep('bori', asked, 11, none)).toBeNull();
     expect(taleStep('bori', asked, 11, all)?.kind).toBe('deliver');
-    expect(taleStep('bori', bond(5, { tale: { n: 4, f: 2, day: 11 } }), 20, all)).toBeNull();
+    expect(taleStep('bori', bond(5, { tale: { n: 4, f: 2, g: 1, day: 11 } }), 20, all)).toBeNull();
     expect(taleStep('nobody', asked, 11, all)).toBeNull();
     expect(TALE_FIRST_HEART).toBe(2);
   });
@@ -90,6 +90,20 @@ describe('주민 이야기', () => {
     expect(
       cleanResidentBonds({ bori: { ...bond(5), tale: { n: 4, f: 1, day: 5 } } }).bori?.tale,
     ).toEqual({ n: 4, f: 1, day: 5 });
+    // 꾸밈 받음 표시는 마친 뒤에만
+    expect(cleanTale({ n: 4, f: 2, g: 1, day: 5 })).toEqual({ n: 4, f: 2, g: 1, day: 5 });
+    expect(cleanTale({ n: 4, f: 1, g: 1, day: 5 })).toEqual({ n: 4, f: 1, day: 5 });
+    expect(taleStep('bori', bond(5, { tale: { n: 4, f: 2, day: 5 } }), 9, () => true)?.kind).toBe(
+      'gift',
+    );
+    expect(
+      taleStep('bori', bond(5, { tale: { n: 4, f: 2, g: 1, day: 5 } }), 9, () => true),
+    ).toBeNull();
+    // 꾸밈은 팔 수 없는 꾸미기 아이템
+    for (const t of Object.values(RESIDENT_TALES)) {
+      expect(itemById(t.gift)?.kind).toBe('decor');
+      expect(itemById(t.gift)?.sellPrice).toBe(0);
+    }
     // 조각을 다 듣지 않았는데 부탁 표시가 있으면 버림 (부탁한 것을 빼 가지 않게)
     expect(cleanTale({ n: 2, f: 1, day: 5 })).toEqual({ n: 2, day: 5 });
     expect(

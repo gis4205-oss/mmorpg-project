@@ -500,6 +500,7 @@ export class PrismaStore implements Store {
                               n: v.tale.n,
                               day: v.tale.day,
                               ...(v.tale.f ? { f: v.tale.f } : {}),
+                              ...(v.tale.g ? { g: v.tale.g } : {}),
                             },
                           }
                         : {}),

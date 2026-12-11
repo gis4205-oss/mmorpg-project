@@ -35,6 +35,7 @@ import { residentById } from './residents.ts';
 import { WEEKLY_DECOR, WEEKLY_DECOR_PRICE } from './weeklyDecor.ts';
 import { CONSTELLATIONS, STAR_REWARD } from './stars.ts';
 import { TEA_STAMP_REWARD } from './teaStall.ts';
+import { RESIDENT_TALES } from './residentTales.ts';
 
 /** 확률을 "1/1,000 (0.1%)"처럼 */
 export function oddsText(p: number): string {
@@ -222,6 +223,11 @@ export function itemSources(itemId: string): string[] {
     if (itemId === v.item)
       out.push(
         `${residentById(rid)?.name ?? '주민'}에게 좋아하는 꽃(${FLOWER_COLORS[FAV_FLOWERS[rid]?.color ?? 0]?.name}) 꽃다발을 ${FAV_VASE_GIFTS}번 주면 다음 날 답례 편지로`,
+      );
+  for (const [rid, tale] of Object.entries(RESIDENT_TALES))
+    if (itemId === tale.gift)
+      out.push(
+        `${residentById(rid)?.name ?? '주민'}의 이야기 「${tale.title}」를 마치면 (하트 2~5 이야기 조각을 다 듣고 부탁을 들어주면)`,
       );
   if (itemId === STAR_REWARD)
     out.push(`겨울 맑은 밤 등대언덕에서 별자리 ${CONSTELLATIONS.length}개를 다 보면`);
