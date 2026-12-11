@@ -523,6 +523,64 @@ describe('집 안 꾸미기', () => {
     const saved = await t.store.loadEconomy(u.character.id);
     expect(saved.decor.find((d) => d.kind === 'fav_vase_white')?.label).toBe(`7:${day}`);
   });
+  it('꾸미기 저장이 실패하는 사이 줄 선 가방 저장에 꾸미기도 같이 (꽂은 꽃다발만 빠지고 꽃병은 옛 그대로 남지 않게)', async () => {
+    const u = await t.makeUser('hs8w', { map: 'house', ...tileCenter({ tileX: 6, tileY: 3 }) });
+    let inv = emptyInventory();
+    inv = addItem(inv, 'fav_vase_white', 1).inventory;
+    inv = addItem(inv, 'bouquet_red', 2).inventory;
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory: inv,
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: [],
+        bag: emptyBag(),
+      },
+      [],
+    );
+    const s = await join(u.token, 'house', u.account.id);
+    await tool(s, 'fav_vase_white', 6, 4);
+    await wait(200);
+    const server = t.colyseus.getRoomById(s.room.roomId) as unknown as {
+      flushEconomies(): void;
+      sims: Map<string, { saveChain: Promise<void>; ecoDirty: boolean }>;
+    };
+    const sim = server.sims.get(s.room.sessionId)!;
+    const orig = t.store.saveEconomy.bind(t.store);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const calls: boolean[] = [];
+    const spy = vi.spyOn(t.store, 'saveEconomy').mockImplementation(async (...args) => {
+      if (args[0] !== u.character.id) return orig(...args);
+      calls.push(!!args[3]);
+      if (calls.length === 1) {
+        await gate;
+        throw new Error('DB 잠깐 끊김');
+      }
+      return orig(...args);
+    });
+    try {
+      const day = state(s).day;
+      await tool(s, 'bouquet_red', 6, 4); // 꾸미기 저장 (멈춰 있다가 실패)
+      sim.ecoDirty = true;
+      server.flushEconomies(); // 그 사이 줄 선 가방 저장
+      release();
+      await vi.waitFor(() => expect(calls.length).toBe(2));
+      await sim.saveChain;
+      expect(calls).toEqual([true, true]);
+      const saved = await t.store.loadEconomy(u.character.id);
+      expect(countItem(saved.inventory, 'bouquet_red')).toBe(1);
+      expect(saved.decor.find((d) => d.kind === 'fav_vase_white')?.label).toBe(`1:${day}`);
+    } finally {
+      spy.mockRestore();
+    }
+    await s.room.leave();
+  });
   it('칠 붓: 내 집 가구를 바라보고 쓰면 다음 색, 다섯 번이면 본래 색, 친구는 못 칠함, 저장', async () => {
     const u = await t.makeUser('hs9', { map: 'house', ...tileCenter({ tileX: 6, tileY: 3 }) });
     const f = await t.makeUser('hs10', { map: 'house', ...tileCenter({ tileX: 6, tileY: 3 }) });

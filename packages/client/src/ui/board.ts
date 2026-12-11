@@ -76,6 +76,9 @@ export class BoardPanel {
     // 지난 날 목록이면 지우고 새로 받을 때까지 "불러오는 중"
     if (this.requests && this.requests.resetsAt <= Date.now()) this.requests = null;
     this.render();
+    // 그 탭을 연 채 다시 열면 새로 받음 (닫은 사이 차단·주 바뀜·사진 내림이 반영되게)
+    if (this.tab === 'pretty') this.loadPretty();
+    if (this.tab === 'market') this.loadMarket();
   }
 
   close() {
@@ -295,7 +298,11 @@ export class BoardPanel {
         grid.append(cell);
       });
       r.append(grid);
-      r.append(note('이번 주에 손님 ♥를 많이 받은 사진 액자예요. 월요일마다 새로 세요.'));
+      r.append(
+        note(
+          '이번 주에 손님 ♥를 많이 받은 사진 액자예요 (내가 놀러 갈 수 있는 집만). 월요일마다 새로 세요.',
+        ),
+      );
     }
     r.append(section('내 섬 여행 수첩'));
     const goals = Object.entries(STAMP_REWARDS)

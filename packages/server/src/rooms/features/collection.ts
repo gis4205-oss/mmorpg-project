@@ -252,7 +252,9 @@ export function queueEconomySave(
     return sim.saveChain;
   }
   const snapshot = structuredClone(sim.eco);
-  const withDecor = sim.decorDirty;
+  // 꾸미기도 실을지는 저장 차례가 왔을 때 다시 봄: 앞선 꾸미기 저장이 실패해 decorDirty가 돌아왔으면 이 저장
+  // (그 뒤의 가방·꾸미기 스냅샷)에 같이 — 가방만 저장되고 꾸미기가 빠지지 않게 (꽃병·어항에 쓴 것이 사라지는 것)
+  let withDecor = sim.decorDirty;
   const logs = takeLogs(room, sim, newLogs);
   const farm = takeFarm(room, sim);
   // 기여는 저장이 실제로 시작될 때 가져감: 앞선 축제·의뢰 저장이 실패해 돌려놓은 기여도 이 저장(가방에서 이미 빠진 스냅샷)에 같이
@@ -277,6 +279,10 @@ export function queueEconomySave(
   sim.saveChain = sim.saveChain
     .then(() => {
       contributions = sim.pendingContributions.splice(0);
+      if (!withDecor && sim.decorDirty) {
+        withDecor = true;
+        sim.decorDirty = false;
+      }
       return room.ctx.store.saveEconomy(sim.characterId, snapshot, logs, withDecor, {
         farm,
         contributions: contributions.length ? contributions : undefined,

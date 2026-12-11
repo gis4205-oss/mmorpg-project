@@ -90,6 +90,7 @@ import {
   letterText,
   letterNote,
   addLetterNote,
+  type LetterNote,
   emptyCollection,
   canReply,
   isReplyPick,
@@ -914,12 +915,30 @@ export async function sendNewYear(
 /** 캐릭터마다 편지를 처리한 마지막 날 (맵을 옮길 때마다 DB를 부르지 않게) */
 const letterDay = new Map<string, number>();
 const lettering = new WeakSet<Sim>();
+/**
+ * 편지를 보내는 사이 접속이 넘어가(인계·맵 이동) 모음첩에 못 넣은 편지 — 그 캐릭터의 다음 인사(hello) 때 넣음
+ * (편지 키는 이미 있어 다시 보내지 않으니, 여기서 안 넣으면 모음첩·칭호 "편지 친구"에서 영영 빠짐)
+ */
+const lateNotes = new Map<string, LetterNote[]>();
+
+/** 남겨 둔 편지를 지금 접속의 모음첩에 넣음 (정기 저장으로) */
+function takeLateNotes(room: RoomCore, sim: Sim) {
+  const notes = lateNotes.get(sim.characterId);
+  if (!notes) return;
+  lateNotes.delete(sim.characterId);
+  const col = (sim.eco.collection ??= emptyCollection());
+  for (const n of notes) col.letters = addLetterNote(col.letters, n);
+  sim.ecoDirty = true;
+  sendCollection(room, sim);
+  refreshTitle(room, sim);
+}
 
 /**
  * 주민 편지 (shared residentLetters.ts): 사흘에 한 번, 하트 3 이상 주민이 차례로 안부 편지를 우편함으로.
  * 물건·골드가 없어 경제 저장을 기다리지 않음. ServerState 키(letter:<캐릭터>:<날>)를 처음 넣은 트랜잭션에서만 → 하루 한 통
  */
 export async function sendResidentLetter(room: RoomCore, sim: Sim, sessionId: string) {
+  if (isLive(room.ctx, sim, sessionId)) takeLateNotes(room, sim);
   const day = room.worldClock.today();
   if (letterDay.get(sim.characterId) === day || lettering.has(sim)) return;
   const from = letterDue(sim.eco.residents, day);
@@ -984,7 +1003,12 @@ export async function sendResidentLetter(room: RoomCore, sim: Sim, sessionId: st
       ]);
     }
     letterDay.set(sim.characterId, day);
-    if (!fresh || !isLive(room.ctx, sim, sessionId)) return;
+    if (!fresh) return;
+    const note = letterNote(from, day, ctx, usedPick, sentGift);
+    if (!isLive(room.ctx, sim, sessionId)) {
+      lateNotes.set(sim.characterId, [...(lateNotes.get(sim.characterId) ?? []), note]);
+      return;
+    }
     // 편지에 쓴 답장이면 지움 (다음 편지에서 또 말하지 않게). 편지를 쓰는 사이 새로 온 답장은 남김.
     // 저장은 정기 저장(ecoDirty)으로 — 우편 받기·보내기가 확정되기 전의 가방이 실리지 않게
     const bond = sim.eco.residents?.[from];
@@ -996,7 +1020,7 @@ export async function sendResidentLetter(room: RoomCore, sim: Sim, sessionId: st
     }
     // 편지 모음첩 (도감 '편지' 탭): 재료만 남김 — 우편함에서 지워도 다시 읽음
     const col = (sim.eco.collection ??= emptyCollection());
-    col.letters = addLetterNote(col.letters, letterNote(from, day, ctx, usedPick, sentGift));
+    col.letters = addLetterNote(col.letters, note);
     sim.ecoDirty = true;
     sendCollection(room, sim);
     // 모든 주민의 편지를 모으면 칭호 "편지 친구"

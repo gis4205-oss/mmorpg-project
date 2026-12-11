@@ -673,7 +673,8 @@ export class PrismaStore implements Store {
               "updatedAt" = now()
           WHERE "HouseGuest"."photoLikeDay" < EXCLUDED."photoLikeDay"`;
       if (n === 0) return false;
-      // 이번 주 ♥: 같은 주면 더하고, 주가 바뀌었으면 1부터 (week·label은 이번에 누른 것으로)
+      // 이번 주 ♥: 같은 주면 더하고, 새 주면 1부터 (week·label은 이번에 누른 것으로).
+      // 월요일 0시 무렵 지난주 ♥가 늦게 오면 이번 주 수·사진은 그대로 (주 이름은 날짜라 글자 순서 = 시간 순서)
       const week = weekly?.week ?? '';
       const label = weekly?.label ?? '';
       const first = weekly ? 1 : 0;
@@ -684,27 +685,36 @@ export class PrismaStore implements Store {
           ON CONFLICT ("ownerId", "photo") DO UPDATE
             SET "likes" = "PhotoHeart"."likes" + 1,
                 "weekLikes" = CASE
-                  WHEN EXCLUDED."week" = '' THEN "PhotoHeart"."weekLikes"
+                  WHEN EXCLUDED."week" = '' OR EXCLUDED."week" < "PhotoHeart"."week" THEN "PhotoHeart"."weekLikes"
                   WHEN "PhotoHeart"."week" = EXCLUDED."week" THEN "PhotoHeart"."weekLikes" + 1
                   ELSE 1 END,
-                "week" = CASE WHEN EXCLUDED."week" = '' THEN "PhotoHeart"."week" ELSE EXCLUDED."week" END,
-                "label" = CASE WHEN EXCLUDED."label" = '' THEN "PhotoHeart"."label" ELSE EXCLUDED."label" END`;
+                "week" = CASE
+                  WHEN EXCLUDED."week" = '' OR EXCLUDED."week" < "PhotoHeart"."week" THEN "PhotoHeart"."week"
+                  ELSE EXCLUDED."week" END,
+                "label" = CASE
+                  WHEN EXCLUDED."label" = '' OR EXCLUDED."week" < "PhotoHeart"."week" THEN "PhotoHeart"."label"
+                  ELSE EXCLUDED."label" END`;
       return true;
     });
   }
 
-  async weeklyPhotos(week: string, limit: number) {
-    const rows = await this.db.photoHeart.findMany({
-      where: { week, weekLikes: { gt: 0 } },
-      orderBy: [{ weekLikes: 'desc' }, { ownerId: 'asc' }],
-      take: limit,
-      select: { ownerId: true, label: true, weekLikes: true, owner: { select: { name: true } } },
-    });
+  async weeklyPhotos(week: string, limit: number, owners: readonly string[]) {
+    if (!owners.length) return [];
+    // 걸러 낸 뒤에 limit (차단·못 가는 집·내린 사진이 앞자리를 채워 볼 수 있는 사진이 빠지지 않게)
+    const rows = await this.db.$queryRaw<
+      { ownerId: string; name: string; label: string; weekLikes: number }[]
+    >`
+      SELECT p."ownerId", c."name", p."label", p."weekLikes"
+      FROM "PhotoHeart" p JOIN "Character" c ON c."id" = p."ownerId"
+      WHERE p."week" = ${week} AND p."weekLikes" > 0 AND p."ownerId" = ANY(${[...owners]}::text[])
+        AND EXISTS (SELECT 1 FROM "FarmDecor" d WHERE d."characterId" = p."ownerId" AND d."label" = p."label")
+      ORDER BY p."weekLikes" DESC, p."ownerId" ASC
+      LIMIT ${limit}`;
     return rows.map((r) => ({
       ownerId: r.ownerId,
-      name: r.owner.name,
+      name: r.name,
       label: r.label,
-      likes: r.weekLikes,
+      likes: Number(r.weekLikes),
     }));
   }
 

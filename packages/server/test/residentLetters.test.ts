@@ -308,4 +308,49 @@ describe('주민 편지', () => {
       expect(eco.collection?.letters?.filter((n) => n.k).map((n) => n.d)).toEqual([today]);
     });
   });
+  it('편지를 보내는 사이 접속이 넘어가면 새 접속의 다음 인사 때 모음첩에 넣음', async () => {
+    const skip = (LETTER_EVERY_DAYS - (clock.today() % LETTER_EVERY_DAYS)) % LETTER_EVERY_DAYS;
+    if (skip) clock.addDays(skip);
+    const u = await t.makeUser('lt10');
+    await setBonds(u.character.id, { bori: { points: 300, talkDay: -1, gifted: 3 } });
+    const today = clock.today();
+    const orig = t.store.claimServerState.bind(t.store);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let held = false;
+    const spy = vi.spyOn(t.store, 'claimServerState').mockImplementation(async (...args) => {
+      const keys = typeof args[0] === 'string' ? [args[0]] : args[0];
+      if (!held && keys.includes(`letter:${u.character.id}:${today}`)) {
+        held = true;
+        await gate;
+      }
+      return orig(...args);
+    });
+    const open = async () => {
+      const sdk = new Client(`http://localhost:${PORT}`);
+      sdk.auth.token = u.token;
+      const room: Room = await sdk.joinOrCreate('town', {});
+      let col: CollectionMessage | null = null;
+      room.onMessage('*', () => {});
+      room.onMessage(MESSAGE.collection, (m: CollectionMessage) => (col = m));
+      return { room, col: () => col as CollectionMessage | null };
+    };
+    try {
+      const a = await open();
+      a.room.send(MESSAGE.hello, {});
+      await vi.waitFor(() => expect(held).toBe(true));
+      // 편지 저장이 끝나기 전에 다른 창으로 접속 (a는 밀려남)
+      const b = await open();
+      release();
+      await vi.waitFor(async () => expect(await t.store.listMail(u.character.id)).toHaveLength(1));
+      await new Promise((r) => setTimeout(r, 200));
+      b.room.send(MESSAGE.hello, {});
+      await vi.waitFor(() =>
+        expect(b.col()?.letters?.some((n) => n.r === 'bori' && n.d === today)).toBe(true),
+      );
+      await b.room.leave();
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

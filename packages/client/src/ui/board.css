@@ -331,6 +331,14 @@
   border: 2px solid #8a5a32;
   background: #f4eedd;
 }
+/* 게시판 "이번 주 사랑받은 사진": 이름이 들어가 칸을 조금 넓게 */
+.board-photos {
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+}
+.board-photos canvas {
+  width: 96px;
+  height: 64px;
+}
 .guestbook-photo.best canvas {
   border-color: #d95b4b;
   box-shadow: 0 0 0 2px var(--accent);

@@ -474,7 +474,11 @@ export interface Store {
   /** 집 주인이 사진마다 받은 ♥ (photoKey → 수) */
   photoHearts(ownerId: string): Promise<Record<string, number>>;
   /** 이 주에 ♥를 가장 많이 받은 사진 (많은 차례) */
-  weeklyPhotos(week: string, limit: number): Promise<WeeklyPhotoRow[]>;
+  /**
+   * 이번 주 ♥가 많은 사진 — owners의 것만(보는 사람이 갈 수 있는 집·차단 뺌), 지금도 액자에 걸린 사진만
+   * (거둬 내거나 바꾼 사진은 게시판에서 바로 빠짐)
+   */
+  weeklyPhotos(week: string, limit: number, owners: readonly string[]): Promise<WeeklyPhotoRow[]>;
   /** 내가(손님) 여러 집 방명록에 남긴 것 전부 */
   listGuestVisits(guestId: string): Promise<GuestVisit[]>;
   /** 섬 초대장 보내기 (같은 사람에게 이미 있으면 보낸 시각·끝나는 시각을 새로) */
@@ -1221,12 +1225,14 @@ export class MemoryStore implements Store {
       if (weekly) {
         const wk = `${ownerId}|${photo}`;
         const w = this.photoWeek.get(wk);
-        this.photoWeek.set(wk, {
-          ownerId,
-          week: weekly.week,
-          likes: w?.week === weekly.week ? w.likes + 1 : 1,
-          label: weekly.label,
-        });
+        // 더 지난 주의 ♥가 늦게 오면 이번 주 수는 그대로 (주 이름은 날짜라 글자 순서 = 시간 순서)
+        if (!w || w.week <= weekly.week)
+          this.photoWeek.set(wk, {
+            ownerId,
+            week: weekly.week,
+            likes: w?.week === weekly.week ? w.likes + 1 : 1,
+            label: weekly.label,
+          });
       }
     }
     return true;
@@ -1234,9 +1240,12 @@ export class MemoryStore implements Store {
 
   photoWeek = new Map<string, { ownerId: string; week: string; likes: number; label: string }>();
 
-  async weeklyPhotos(week: string, limit: number) {
+  async weeklyPhotos(week: string, limit: number, owners: readonly string[]) {
+    const allow = new Set(owners);
+    const hung = (w: { ownerId: string; label: string }) =>
+      (this.economies.get(w.ownerId)?.decor ?? []).some((d) => d.label === w.label);
     return [...this.photoWeek.values()]
-      .filter((w) => w.week === week && w.likes > 0)
+      .filter((w) => w.week === week && w.likes > 0 && allow.has(w.ownerId) && hung(w))
       .sort((a, b) => b.likes - a.likes || a.ownerId.localeCompare(b.ownerId))
       .slice(0, limit)
       .map((w) => ({
