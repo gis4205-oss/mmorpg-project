@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  FAV_FLOWERS,
+  FAV_VASES,
+  FAV_VASE_GIFTS,
+  decorAllowed,
+  flowerThanksDue,
+  isDecorKind,
+  itemById,
+  type DecorKind,
   FLOWER_COLORS,
   cleanCollection,
   cleanPaint,
@@ -59,5 +67,28 @@ describe('꽃 교배', () => {
     expect(cleanCollection({ found: {}, blooms: { 5: 1, 2: 3, 99: 4, 6: 'x' } }).blooms).toEqual({
       5: 1,
     });
+  });
+});
+
+describe('꽃 선물 답례', () => {
+  it('좋아하는 꽃을 세 번 준 다음 날부터 한 번', () => {
+    expect(flowerThanksDue(undefined, 10)).toBe(false);
+    expect(flowerThanksDue({ favGifts: FAV_VASE_GIFTS - 1, bouquetDay: 5 }, 10)).toBe(false);
+    expect(flowerThanksDue({ favGifts: FAV_VASE_GIFTS, bouquetDay: 10 }, 10)).toBe(false);
+    expect(flowerThanksDue({ favGifts: FAV_VASE_GIFTS, bouquetDay: 9 }, 10)).toBe(true);
+    expect(flowerThanksDue({ favGifts: 9, bouquetDay: 9, vaseSent: true }, 10)).toBe(false);
+    // 세 번째 뒤에 또 줬으면 오늘 줬어도 (세 번째는 지난날) 답례는 늦추지 않음
+    expect(flowerThanksDue({ favGifts: FAV_VASE_GIFTS + 1, bouquetDay: 10 }, 10)).toBe(true);
+  });
+  it('주민마다 좋아하는 꽃이 있고 꽃병은 팔 수 없는 꾸미기', () => {
+    for (const [rid, v] of Object.entries(FAV_VASES)) {
+      expect(FAV_FLOWERS[rid]).toBeDefined();
+      const item = itemById(v.item)!;
+      expect(item.kind).toBe('decor');
+      expect(item.sellPrice).toBe(0);
+      expect(isDecorKind(v.item)).toBe(true);
+      expect(decorAllowed(v.item as DecorKind, 'house')).toBe(true);
+      expect(decorAllowed(v.item as DecorKind, 'farm')).toBe(true);
+    }
   });
 });

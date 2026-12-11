@@ -96,3 +96,64 @@ export function photoFromPixels(data: ArrayLike<number>, w: number, h: number): 
     }
   return out;
 }
+
+// ── 사진 모음 (docs/GAME_DATA.md 21장): 손님의 사진 ♥를 사진마다 쌓음 (PhotoHeart 표) ──
+/** 사진마다 ♥를 쌓는 키 (같은 사진이면 액자를 옮기거나 밀어도 같음, 사진을 바꾸면 새로 0부터) */
+export function photoKey(photo: string): string {
+  let a = 2166136261;
+  let b = 5381;
+  for (let i = 0; i < photo.length; i++) {
+    const c = photo.charCodeAt(i);
+    a = Math.imul(a ^ c, 16777619);
+    b = (Math.imul(b, 33) + c) | 0;
+  }
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+}
+
+/** 방명록 사진 모음에 보이는 사진 수 */
+export const PHOTO_ALBUM_MAX = 12;
+
+export interface PhotoAlbumEntry {
+  /** 액자 글 (encodePhoto) */
+  photo: string;
+  /** 이 사진이 받은 ♥ */
+  hearts: number;
+}
+
+/** 위·왼쪽 차례 */
+const byPlace = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+  a.y - b.y || a.x - b.x;
+
+/** 사진이 걸린 액자들 → 사진 모음 (같은 사진은 한 번, ♥ 많은 차례, 같으면 위·왼쪽 액자 차례, PHOTO_ALBUM_MAX장) */
+export function photoAlbum(
+  frames: readonly { x: number; y: number; label?: string }[],
+  hearts: (key: string) => number,
+): PhotoAlbumEntry[] {
+  const seen = new Set<string>();
+  const out: (PhotoAlbumEntry & { x: number; y: number })[] = [];
+  for (const f of [...frames].sort(byPlace)) {
+    if (!isPhoto(f.label)) continue;
+    const key = photoKey(f.label);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ photo: f.label, hearts: hearts(key), x: f.x, y: f.y });
+  }
+  return out
+    .sort((a, b) => b.hearts - a.hearts || byPlace(a, b))
+    .slice(0, PHOTO_ALBUM_MAX)
+    .map(({ photo, hearts: h }) => ({ photo, hearts: h }));
+}
+
+/** 리본을 다는 액자: ♥가 가장 많은(1 이상) 액자 하나 (같으면 위·왼쪽) */
+export function ribbonFrame<T extends { x: number; y: number; hearts: number }>(
+  frames: readonly T[],
+): T | null {
+  let best: T | null = null;
+  for (const f of frames)
+    if (
+      f.hearts > 0 &&
+      (!best || f.hearts > best.hearts || (f.hearts === best.hearts && byPlace(f, best) < 0))
+    )
+      best = f;
+  return best;
+}

@@ -452,7 +452,9 @@ export interface Store {
   /** 주인이 한 줄 지우기 */
   deleteHouseGuest(ownerId: string, guestId: string): Promise<void>;
   /** 손님이 사진 액자에 ♥ 하나 (방명록 줄이 없으면 만듦). 그 게임 날짜에 이미 남겼으면 false (수도 그대로) */
-  addPhotoLike(ownerId: string, guestId: string, day: number): Promise<boolean>;
+  addPhotoLike(ownerId: string, guestId: string, day: number, photo?: string): Promise<boolean>;
+  /** 집 주인이 사진마다 받은 ♥ (photoKey → 수) */
+  photoHearts(ownerId: string): Promise<Record<string, number>>;
   /** 내가(손님) 여러 집 방명록에 남긴 것 전부 */
   listGuestVisits(guestId: string): Promise<GuestVisit[]>;
   /** 섬 초대장 보내기 (같은 사람에게 이미 있으면 보낸 시각·끝나는 시각을 새로) */
@@ -1176,7 +1178,7 @@ export class MemoryStore implements Store {
     return { characterId: guestId, name: this.characters.get(guestId)?.name ?? '?', ...next };
   }
 
-  async addPhotoLike(ownerId: string, guestId: string, day: number) {
+  async addPhotoLike(ownerId: string, guestId: string, day: number, photo?: string) {
     const key = `${ownerId}→${guestId}`;
     const prev = this.houseGuests.get(key) ?? { liked: false, note: '', reply: '', at: 0 };
     if ((prev.photoLikeDay ?? -1) >= day) return false;
@@ -1186,7 +1188,18 @@ export class MemoryStore implements Store {
       photoLikeDay: day,
       at: Date.now(),
     });
+    if (photo) {
+      const m = this.photoHeartMap.get(ownerId) ?? new Map<string, number>();
+      m.set(photo, (m.get(photo) ?? 0) + 1);
+      this.photoHeartMap.set(ownerId, m);
+    }
     return true;
+  }
+
+  photoHeartMap = new Map<string, Map<string, number>>();
+
+  async photoHearts(ownerId: string) {
+    return Object.fromEntries(this.photoHeartMap.get(ownerId) ?? []);
   }
 
   async deleteHouseGuest(ownerId: string, guestId: string) {

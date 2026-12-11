@@ -38,6 +38,7 @@ import {
   cleanPaint,
   isFlowerBed,
   PHOTO_FRAME,
+  ribbonFrame,
 } from '@mmo/shared';
 import { PHOTO_AT, PHOTO_FRAME_ART, photoTexture, releasePhoto } from './photoFrameView.ts';
 import { paintedFurniture } from '../art/paintSheet.ts';
@@ -65,6 +66,8 @@ export interface DecorState {
   shaken?: number;
   /** 가구 칠 (shared furniturePaint.ts, 0 = 본래 색) */
   paint?: number;
+  /** 사진 액자: 걸린 사진이 받은 ♥ (가장 많은 액자에 리본) */
+  hearts?: number;
 }
 
 /** 꽃 화단 그림: 0 섞어 심기는 22, 색 1~7은 decor.png 44~50 (gen-art.mjs flowerBedColorArt) */
@@ -106,6 +109,11 @@ const FRAME: Partial<Record<DecorKind, number>> = {
   birdhouse: 41,
   telescope: 42,
   tea_table: 43,
+  fav_vase_white: 51,
+  fav_vase_sky: 52,
+  fav_vase_yellow: 53,
+  fav_vase_orange: 54,
+  fav_vase_purple: 55,
 };
 
 export class DecorView {
@@ -117,6 +125,8 @@ export class DecorView {
       tag?: Phaser.GameObjects.Text;
       /** 사진 액자에 건 사진 (photoFrameView.ts) */
       pic?: Phaser.GameObjects.Image;
+      /** 사진 액자: 걸린 사진이 받은 ♥ */
+      hearts?: number;
       grown?: boolean;
       /** 마지막으로 흔든 날 (열매나무) */
       shaken?: number;
@@ -365,12 +375,13 @@ export class DecorView {
       rec,
       img,
       tag,
-      ...(pic ? { pic } : {}),
+      ...(pic ? { pic, hearts: d.hearts ?? 0 } : {}),
       grown,
       shaken: d.shaken ?? old?.shaken ?? -1,
       ...(swimmers.length ? { fish: swimmers } : {}),
     });
     this.refreshFallen(key);
+    this.refreshRibbon();
     this.redraw(d.x, d.y);
     if (this.live && effect) {
       pop(this.scene, img);
@@ -393,6 +404,11 @@ export class DecorView {
     if (cur && (d.shaken ?? -1) !== (cur.shaken ?? -1)) {
       cur.shaken = d.shaken ?? -1;
       this.refreshFallen(key);
+    }
+    // 사진 ♥만 바뀜: 리본만 다시
+    if (cur?.pic && (d.hearts ?? 0) !== (cur.hearts ?? 0)) {
+      cur.hearts = d.hearts ?? 0;
+      this.refreshRibbon();
     }
     if (!turned && !relabeled && !replanted && !repainted) return;
     this.set(d, false);
@@ -540,8 +556,34 @@ export class DecorView {
     this.dropFish(it.fish);
     it.fallen?.forEach((f) => f.destroy());
     this.items.delete(key);
+    this.refreshRibbon();
     this.redraw(d.x, d.y);
     this.onChange();
+  }
+
+  /** 가장 사랑받은 사진 액자 (♥ 1 이상) 오른쪽 위에 작은 리본 하나 */
+  private ribbon?: Phaser.GameObjects.Graphics;
+  private refreshRibbon() {
+    const frames = [...this.items.values()].flatMap((i) =>
+      i.pic ? [{ x: i.rec.x, y: i.rec.y, hearts: i.hearts ?? 0, img: i.img }] : [],
+    );
+    const best = ribbonFrame(frames);
+    this.ribbon?.destroy();
+    this.ribbon = undefined;
+    if (!best) return;
+    const x0 = Math.round(best.img.x + PHOTO_FRAME_ART.w / 2 - 6);
+    const y0 = Math.round(best.img.y - PHOTO_FRAME_ART.h - 2);
+    const g = this.scene.add.graphics().setDepth(best.img.depth + 0.02);
+    // 5×7: 빨간 꽃 모양 매듭 + 금빛 가운데 + 아래로 두 가닥
+    const rows = ['.RRR.', 'RRYRR', 'RYYYR', 'RRYRR', '.DRD.', '.D.D.', 'D...D'];
+    const col: Record<string, number> = { R: 0xd95b4b, D: 0xa83a34, Y: 0xffe38a };
+    rows.forEach((row, y) =>
+      [...row].forEach((c, x) => {
+        if (!col[c]) return;
+        g.fillStyle(col[c], 1).fillRect(x0 + x, y0 + y, 1, 1);
+      }),
+    );
+    this.ribbon = g;
   }
 
   private dropPic(pic: Phaser.GameObjects.Image | undefined) {

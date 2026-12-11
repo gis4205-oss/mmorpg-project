@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  LETTER_ALBUM_MAX,
+  addLetterNote,
+  cleanCollection,
+  cleanLetterNotes,
+  letterNote,
+  letterNoteText,
   LETTER_EVERY_DAYS,
   MAIL_TEXT_MAX,
   RESIDENTS,
@@ -140,5 +146,47 @@ describe('주민 편지', () => {
     const t = letterText('bori', 6, ctx, 3, REPLY_GIFTS.bori)!;
     expect(t).toContain(RESIDENT_LETTERS.bori!.echo[3]!);
     expect(t.endsWith(`${REPLY_GIFTS.bori!.line} ${RESIDENT_LETTERS.bori!.close}`)).toBe(true);
+  });
+});
+
+describe('편지 모음첩', () => {
+  const ctx = { season: 'autumn' as const, weather: 'rain' as const, houseLevel: 2, fishKinds: 7 };
+  it('남긴 재료로 보낸 때와 같은 글 (답장·선물 포함)', () => {
+    const plain = letterNote('solip', 30, ctx);
+    expect(letterNoteText(plain)).toBe(letterText('solip', 30, ctx));
+    const gift = REPLY_GIFTS.bori!;
+    const rich = letterNote('bori', 33, ctx, 3, gift);
+    expect(rich).toMatchObject({ p: 3, g: true });
+    expect(letterNoteText(rich)).toBe(letterText('bori', 33, ctx, 3, gift));
+  });
+  it('같은 날은 하나, 날짜 차례, 최근 LETTER_ALBUM_MAX통', () => {
+    let list = addLetterNote(undefined, letterNote('solip', 9, ctx));
+    list = addLetterNote(list, letterNote('bori', 3, ctx));
+    list = addLetterNote(list, letterNote('morak', 9, ctx));
+    expect(list.map((n) => [n.r, n.d])).toEqual([
+      ['bori', 3],
+      ['morak', 9],
+    ]);
+    for (let d = 0; d < LETTER_ALBUM_MAX + 10; d++)
+      list = addLetterNote(list, letterNote('solip', d * 3, ctx));
+    expect(list).toHaveLength(LETTER_ALBUM_MAX);
+    expect(list[0]!.d).toBe(30);
+  });
+  it('DB 값 정리: 모르는 주민·이상한 값은 버리고 도감에 남김', () => {
+    const good = letterNote('neoul', 12, ctx, 1);
+    expect(
+      cleanLetterNotes([
+        good,
+        { ...good, r: 'nobody' },
+        { ...good, w: 'storm' },
+        { ...good, d: -1 },
+        'x',
+      ]),
+    ).toEqual([good]);
+    expect(cleanLetterNotes([{ ...good, p: 9, g: 'yes' }])).toEqual([
+      { r: 'neoul', d: 12, s: 'autumn', w: 'rain', h: 2, f: 7 },
+    ]);
+    expect(cleanLetterNotes('nope')).toBeUndefined();
+    expect(cleanCollection({ found: {}, letters: [good] }).letters).toEqual([good]);
   });
 });

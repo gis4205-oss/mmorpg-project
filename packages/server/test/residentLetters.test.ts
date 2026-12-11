@@ -19,6 +19,7 @@ import {
   emptySkills,
   residentById,
   type ResidentBonds,
+  letterNoteText,
 } from '@mmo/shared';
 import { WorldClock } from '../src/worldClock.ts';
 import { bootTestServer } from './helpers.ts';
@@ -216,6 +217,12 @@ describe('주민 편지', () => {
     await again.leave();
     await new Promise((r) => setTimeout(r, 300));
     const eco = await t.store.loadEconomy(u.character.id);
+    // 편지 모음첩: 두 통의 재료가 남고, 다시 만든 글이 받은 편지와 같음 (선물 편지 표시)
+    const notes = eco.collection?.letters ?? [];
+    expect(notes).toHaveLength(2);
+    expect(letterNoteText(notes[0]!)).toBe(mail!.text);
+    expect(letterNoteText(notes[1]!)).toBe(newest.text);
+    expect(notes[1]).toMatchObject({ r: 'bori', p: 3, g: true });
     expect(
       eco.inventory.some(
         (x) => x?.itemId === REPLY_GIFTS.bori!.itemId && x.quantity === REPLY_GIFTS.bori!.quantity,

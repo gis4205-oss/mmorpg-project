@@ -69,6 +69,8 @@ export const Decor = schema(
     shaken: t.int32(),
     /** 가구 칠 (shared furniturePaint.ts, 0 = 본래 색) */
     paint: t.uint8(),
+    /** 사진 액자: 걸린 사진이 받은 ♥ (shared photoFrame.ts photoKey — 가장 많은 액자에 리본) */
+    hearts: t.uint16(),
   },
   'Decor',
 );

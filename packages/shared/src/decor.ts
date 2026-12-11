@@ -46,6 +46,12 @@ export const DECOR_KINDS = [
   'telescope',
   // 찻집 단골 수첩 보상 (teaStall.ts, 집 안·밖 어디든)
   'tea_table',
+  // 좋아하는 꽃 답례 꽃병 (flowerBreed.ts FAV_VASES, 집 안·밖 어디든)
+  'fav_vase_white',
+  'fav_vase_sky',
+  'fav_vase_yellow',
+  'fav_vase_orange',
+  'fav_vase_purple',
   // 집 안 가구 (잡화점)
   'bed',
   'table',
@@ -121,6 +127,11 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   birdhouse: true,
   telescope: true,
   tea_table: true,
+  fav_vase_white: true,
+  fav_vase_sky: true,
+  fav_vase_yellow: true,
+  fav_vase_orange: true,
+  fav_vase_purple: true,
   flower_bed: true,
   young_tree: true,
   signpost: true,

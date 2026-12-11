@@ -304,3 +304,34 @@
   font-size: 14px;
   margin-top: 4px;
 }
+
+/* 방명록 사진 모음 (guestbook.ts photoAlbumEl) */
+.guestbook-album {
+  margin: 4px 0 8px;
+}
+.guestbook-album-title {
+  font-size: 12px;
+  opacity: 0.8;
+  margin-bottom: 4px;
+}
+.guestbook-album-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 6px;
+}
+.guestbook-photo {
+  margin: 0;
+  text-align: center;
+  font-size: 11px;
+}
+.guestbook-photo canvas {
+  width: 72px;
+  height: 48px;
+  image-rendering: pixelated;
+  border: 2px solid #8a5a32;
+  background: #f4eedd;
+}
+.guestbook-photo.best canvas {
+  border-color: #d95b4b;
+  box-shadow: 0 0 0 2px var(--accent);
+}

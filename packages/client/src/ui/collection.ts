@@ -2,6 +2,13 @@
 // 기록·보상은 서버가 정함 (shared/src/collection.ts). 여기서는 받은 내용을 보여 주기만
 import {
   COLLECTIBLES,
+  DAYS_PER_SEASON,
+  DAYS_PER_YEAR,
+  LETTER_ALBUM_MAX,
+  LETTER_HEARTS,
+  SEASONS,
+  SEASON_NAMES,
+  letterNoteText,
   COLLECTION_MILESTONES,
   KEEPER_STORIES,
   RELAY_MIN_HEARTS,
@@ -56,6 +63,7 @@ import {
   houseStyleById,
   BASE_FLOWERS,
   FLOWER_COLORS,
+  FAV_VASE_GIFTS,
   FURNITURE_PAINTS,
   PAINT_TITLE,
 } from '@mmo/shared';
@@ -80,7 +88,15 @@ const FLOWER_HEX = [
 ];
 
 type Tab =
-  'all' | CollectionTab | 'furniture' | 'critters' | 'residents' | 'stories' | 'stars' | 'flowers';
+  | 'all'
+  | CollectionTab
+  | 'furniture'
+  | 'critters'
+  | 'residents'
+  | 'stories'
+  | 'letters'
+  | 'stars'
+  | 'flowers';
 
 export class CollectionPanel {
   private root: HTMLElement;
@@ -205,6 +221,7 @@ export class CollectionPanel {
           { id: 'critters' as Tab, label: '동물 친구' },
           { id: 'residents' as Tab, label: '주민' },
           { id: 'stories' as Tab, label: '이야기' },
+          { id: 'letters' as Tab, label: '편지' },
           { id: 'stars' as Tab, label: '별자리' },
           { id: 'flowers' as Tab, label: '꽃' },
         ],
@@ -218,6 +235,7 @@ export class CollectionPanel {
     if (this.tab === 'critters') return this.renderCritters();
     if (this.tab === 'residents') return this.renderResidents();
     if (this.tab === 'stories') return this.renderStories();
+    if (this.tab === 'letters') return this.renderLetters();
     if (this.tab === 'stars') return this.renderStars();
     if (this.tab === 'flowers') return this.renderFlowers();
     if (this.tab === 'furniture') return this.renderFurniture();
@@ -466,6 +484,42 @@ export class CollectionPanel {
   }
 
   /** 가게 주인 심부름 이야기 (keeperStories.ts): 이야기마다 마친 장 수·지금 할 일, 마친 장은 다시 읽기 */
+  /** 편지 모음첩: 받은 주민 편지 (새것부터, 해·계절마다 묶음, 눌러 펼쳐 읽기) */
+  private renderLetters() {
+    const r = this.root;
+    const notes = [...(this.state?.letters ?? [])].reverse();
+    r.append(
+      el(
+        'div',
+        'collection-next',
+        `주민에게 받은 편지 ${notes.length}통 — 우편함에서 지워도 여기 남아요 (최근 ${LETTER_ALBUM_MAX}통까지). 하트 ${LETTER_HEARTS} 이상인 주민이 사흘에 한 번 보내요.`,
+      ),
+    );
+    if (!notes.length) {
+      r.append(
+        el('div', 'collection-meta', '아직 모은 편지가 없어요. 이제부터 받는 편지가 여기 모여요.'),
+      );
+      return;
+    }
+    let group = '';
+    for (const n of notes) {
+      const year = Math.floor(n.d / DAYS_PER_YEAR) + 1;
+      const ofYear = n.d % DAYS_PER_YEAR;
+      const season = SEASONS[Math.floor(ofYear / DAYS_PER_SEASON)]!;
+      const g = `${year}년차 ${SEASON_NAMES[season]}`;
+      if (g !== group) {
+        group = g;
+        r.append(el('div', 'collection-name letter-group', g));
+      }
+      const box = document.createElement('details');
+      box.className = 'letter-note';
+      const head = document.createElement('summary');
+      head.textContent = `${SEASON_NAMES[season]} ${(ofYear % DAYS_PER_SEASON) + 1}일 · ${residentById(n.r)?.name ?? '주민'}${n.g ? ' · 작은 선물' : ''}`;
+      box.append(head, el('div', 'collection-meta letter-text', letterNoteText(n) ?? ''));
+      r.append(box);
+    }
+  }
+
   private renderStories() {
     const r = this.root;
     const bonds = this.residents?.bonds as ResidentBonds | undefined;
@@ -598,7 +652,7 @@ export class CollectionPanel {
           el(
             'div',
             'collection-meta',
-            `좋아하는 꽃: ${b?.favKnown ? FLOWER_COLORS[fav.color]?.name : '? (꽃다발을 주면 귀띔해 줘요)'}`,
+            `좋아하는 꽃: ${b?.favKnown ? FLOWER_COLORS[fav.color]?.name : '? (꽃다발을 주면 귀띔해 줘요)'}${b?.favKnown ? (b.vaseSent ? ' · 답례 꽃병 받음' : ` · 꽃 선물 ${Math.min(b.favGifts ?? 0, FAV_VASE_GIFTS)}/${FAV_VASE_GIFTS}`) : ''}`,
           ),
         );
       const due = b ? giftDue(def, b) : null;

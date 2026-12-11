@@ -4,6 +4,7 @@
 // → 그 화단이 새 색으로 바뀌고 도감(Collection.blooms)에 남음. 물건·골드 보상 없음.
 // 색이 있는 화단에서 Space로 꽃다발을 꺾음 (화단마다 하루 한 번, 섬 하루 BOUQUET_MAX개) → 주민에게 주면 친밀도 (주민마다 하루 한 번)
 // 꽃다발은 화단 색을 그대로 가짐 (빨간 꽃다발 …). 주민마다 좋아하는 꽃 색이 있어 그 색이면 친밀도를 더 받음
+// 좋아하는 꽃을 (다른 날) FAV_VASE_GIFTS번 주면 다음 날 아침 그 주민이 답례 편지에 꽃병(꾸미기)을 넣어 보냄 (한 번)
 import type { DecorKind } from './decor.ts';
 
 export const FLOWER_BED = 'flower_bed';
@@ -174,3 +175,61 @@ export const FAV_FLOWERS: Readonly<Record<string, FavFlower>> = {
     thanks: '보라 꽃… 해 질 녘 하늘 색이에요. 등대 창가에 두고 저녁마다 볼게요.',
   },
 };
+
+// ── 꽃 선물 답례 (docs/GAME_DATA.md 10장) ──
+/** 좋아하는 꽃 꽃다발을 이만큼 주면 (꽃다발은 주민마다 하루 한 번) 다음 날 답례 편지 */
+export const FAV_VASE_GIFTS = 3;
+
+export interface FavVase {
+  /** 편지에 넣는 꾸미기 (팔 수 없음, 집 안·밖 어디든) */
+  item: string;
+  /** 답례 편지 */
+  letter: string;
+}
+
+/** 주민마다 답례 꽃병 (그 주민이 좋아하는 꽃 색) */
+export const FAV_VASES: Readonly<Record<string, FavVase>> = {
+  solip: {
+    item: 'fav_vase_white',
+    letter:
+      '하얀 꽃을 세 번이나 받았어요. 덕분에 오두막 창가가 늘 환했어요. 숲에서 주운 이끼 빛 흙으로 꽃병을 하나 구웠어요. 그 집에도 하얀 꽃이 오래 머물면 좋겠어요.',
+  },
+  mulgyeol: {
+    item: 'fav_vase_sky',
+    letter:
+      '바다색 꽃, 이번이 세 번째예요! 배에 꽂아 둔 꽃이 아직도 싱싱해요. 답례로 파도 무늬 꽃병을 보내요. 꽃을 꽂으면 작은 바다가 생겨요.',
+  },
+  bori: {
+    item: 'fav_vase_yellow',
+    letter:
+      '노란 꽃이 계산대 옆에서 손님을 맞아 줬어요. 세 번이나 고마워요! 빵 굽는 화덕에서 같이 구운 꽃병이에요. 노란 꽃을 꽂으면 빵 냄새가 날지도 몰라요.',
+  },
+  morak: {
+    item: 'fav_vase_orange',
+    letter:
+      '주황 꽃을 받을 때마다 식당이 저녁처럼 따뜻했어요. 세 번째 꽃다발에 답하고 싶어서, 장독 굽는 집에 부탁해 작은 꽃병을 받아 왔어요. 식탁 위에 하나 두세요.',
+  },
+  neoul: {
+    item: 'fav_vase_purple',
+    letter:
+      '보라 꽃 세 다발, 등대 창가에 나란히 두고 저녁마다 봤어요. 해 질 녘 하늘 빛 유약을 바른 꽃병을 보내요. 불 켜기 전 잠깐, 그 집 창가도 보랏빛이 되길.',
+  },
+};
+
+/** 답례 꽃병 아이템 id */
+export const FAV_VASE_IDS: readonly string[] = Object.values(FAV_VASES).map((v) => v.item);
+
+/** 이 주민의 답례 편지를 보낼 때인지 (좋아하는 꽃 FAV_VASE_GIFTS번, 마지막으로 준 다음 날부터, 한 번) */
+export function flowerThanksDue(
+  b: { favGifts?: number; vaseSent?: boolean; bouquetDay?: number } | undefined,
+  today: number,
+): boolean {
+  return (
+    !!b &&
+    !b.vaseSent &&
+    (b.favGifts ?? 0) >= FAV_VASE_GIFTS &&
+    b.bouquetDay !== undefined &&
+    // 세 번째 뒤에 또 줬으면 (꽃다발은 하루 한 번이라) 세 번째는 이미 지난날
+    (b.bouquetDay < today || (b.favGifts ?? 0) > FAV_VASE_GIFTS)
+  );
+}

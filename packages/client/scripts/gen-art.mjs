@@ -2864,6 +2864,58 @@ const teaTableArt = (p) => {
 decorAt(43, teaTableArt);
 itemIconAt(167, teaTableArt);
 
+// 좋아하는 꽃 답례 꽃병 (shared flowerBreed.ts FAV_VASES): decor.png 51~55, 아이콘 items.png 186~190
+// 주민마다 다른 유약의 둥근 꽃병에 그 주민이 좋아하는 색 꽃 다섯 송이 (솔잎 이끼빛·물결 파도·보리 구운 흙·모락 장독·너울 해 질 녘)
+const favVaseArt = (glaze, glazeD, glazeHi, band, petal, petalHi) => (p) => {
+  // 줄기·잎
+  for (const [x, y0] of [
+    [5, 4],
+    [8, 3],
+    [11, 4],
+  ])
+    p.rect(x, y0, 1, 7 - y0 + 1, '#4f8a3c');
+  p.set(4, 6, '#5aa04a');
+  p.set(12, 6, '#5aa04a');
+  p.set(6, 7, '#3e6f30');
+  p.set(10, 7, '#3e6f30');
+  // 꽃송이 (2×2, 한 점 밝게)
+  for (const [x, y] of [
+    [4, 2],
+    [7, 1],
+    [10, 2],
+    [5, 4],
+    [9, 4],
+  ]) {
+    p.rect(x, y, 2, 2, petal);
+    p.set(x, y, petalHi);
+  }
+  p.set(8, 2, '#f2c84a');
+  // 꽃병 목
+  p.rect(6, 7, 4, 2, glaze);
+  p.rect(6, 7, 4, 1, glazeHi);
+  // 몸통 (둥글게)
+  p.rect(5, 9, 6, 1, glaze);
+  p.rect(4, 10, 8, 4, glaze);
+  p.rect(5, 14, 6, 1, glazeD);
+  p.rect(4, 10, 1, 4, glazeHi);
+  p.rect(11, 10, 1, 4, glazeD);
+  p.set(5, 10, glazeHi);
+  // 무늬 띠
+  p.rect(5, 12, 6, 1, band);
+  // 그림자
+  p.rect(4, 15, 8, 1, '#00000033');
+};
+for (const [i, args] of [
+  ['#7a9a5a', '#5a7a40', '#9aba78', '#e8e2d4', '#fbf6ea', '#ffffff'], // 솔잎: 이끼빛 + 하얀 꽃
+  ['#3e6ea8', '#2c5080', '#6a96cc', '#fbf6ea', '#8cc8f0', '#c4e4fa'], // 물결: 파도 + 하늘색 꽃
+  ['#c0703a', '#96522a', '#dc9060', '#f2d8a8', '#f2c84a', '#fbe38a'], // 보리: 구운 흙 + 노란 꽃
+  ['#8a5a3a', '#6a4028', '#a87850', '#e8c070', '#ec8a3a', '#f8b070'], // 모락: 장독 + 주황 꽃
+  ['#5a4a7a', '#3e3058', '#7a6aa0', '#f2a860', '#9a6ad0', '#c4a0ea'], // 너울: 해 질 녘 + 보라 꽃
+].entries()) {
+  decorAt(51 + i, favVaseArt(...args));
+  itemIconAt(186 + i, favVaseArt(...args));
+}
+
 // 176 칠 붓 (목공방, 가구 칠하기 — shared furniturePaint.ts): 비스듬한 나무 자루 + 놋쇠 띠 + 하늘빛 칠이 묻은 털
 itemIconAt(176, (p) => {
   // 자루 (오른쪽 아래 → 가운데)

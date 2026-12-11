@@ -119,6 +119,7 @@ model Character {
   houseGuests    HouseGuest[]        @relation("houseOwner")
   /// 내가 다른 집에 남긴 방명록
   guestVisits    HouseGuest[]        @relation("houseGuest")
+  photoHearts    PhotoHeart[]
   contributions  Contribution[]
   /// 내 농장에 놓은 꾸미기·보관 상자
   decor          FarmDecor[]
@@ -256,6 +257,17 @@ model HouseGuest {
 
   @@id([ownerId, guestId])
   @@index([guestId])
+}
+
+/// 집 사진 액자의 사진마다 받은 ♥ (shared photoFrame.ts photoKey — 같은 사진이면 액자를 옮겨도 이어짐, 보상 없음)
+model PhotoHeart {
+  ownerId String
+  owner   Character @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  /// 사진 글의 해시 (photoKey)
+  photo   String
+  likes   Int       @default(0)
+
+  @@id([ownerId, photo])
 }
 
 /// 마을 의뢰 (공동 목표). 의뢰 내용은 packages/shared/data/town_projects.json, 여기는 달성 기록만.

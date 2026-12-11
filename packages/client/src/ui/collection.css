@@ -145,3 +145,20 @@
   border-radius: 50%;
   box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.25);
 }
+
+/* 편지 모음첩 (collection.ts renderLetters) */
+.letter-group {
+  margin: 8px 0 2px;
+}
+.letter-note {
+  border-bottom: 1px solid var(--paper-lo);
+  padding: 3px 0;
+}
+.letter-note summary {
+  cursor: pointer;
+  font-size: 12px;
+}
+.letter-text {
+  white-space: pre-wrap;
+  margin: 4px 0 2px 12px;
+}

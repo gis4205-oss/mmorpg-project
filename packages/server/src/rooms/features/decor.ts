@@ -11,6 +11,7 @@ import {
   canTurn,
   PHOTO_FRAME,
   isPhoto,
+  photoKey,
   type PhotoFrameMessage,
   isFlowerBed,
   emptyCollection,
@@ -112,6 +113,7 @@ export function syncDecor(room: RoomCore) {
       if (cur.label !== (d.label ?? '')) cur.label = d.label ?? '';
       if (cur.planted !== (d.planted ?? -1)) cur.planted = d.planted ?? -1;
       if (cur.paint !== (d.paint ?? 0)) cur.paint = d.paint ?? 0;
+      if (cur.hearts !== heartsOf(room, d)) cur.hearts = heartsOf(room, d);
       continue;
     }
     const v = new Decor();
@@ -122,8 +124,23 @@ export function syncDecor(room: RoomCore) {
     v.label = d.label ?? '';
     v.planted = d.planted ?? -1;
     v.paint = d.paint ?? 0;
+    v.hearts = heartsOf(room, d);
     v.shaken = -1;
     room.state.decor.set(key, v);
+  }
+}
+
+/** 사진 액자에 걸린 사진이 받은 ♥ (사진이 아니면 0) */
+function heartsOf(room: RoomCore, d: DecorRecord): number {
+  if (d.kind !== PHOTO_FRAME || !isPhoto(d.label)) return 0;
+  return Math.min(65535, room.photoHearts.get(photoKey(d.label)) ?? 0);
+}
+
+/** 사진 ♥가 바뀜: 액자 상태의 ♥만 다시 */
+export function syncPhotoHearts(room: RoomCore) {
+  for (const [key, d] of room.decor) {
+    const st = room.state.decor.get(key);
+    if (st && st.hearts !== heartsOf(room, d)) st.hearts = heartsOf(room, d);
   }
 }
 
@@ -462,6 +479,8 @@ export async function handlePhotoLike(room: RoomCore, client: Client, msg: unkno
     return notice(room, client, '오늘은 이 집 사진에 ♥를 남겼어요. 내일 또 와요.', 'info');
   // 확인을 기다리는 동안 또 눌러도 한 번만
   if (liking.has(sim)) return;
+  // 이 사진의 ♥ (기다리는 사이 사진을 바꿔도 누른 사진에)
+  const photo = photoKey(d.label!);
   liking.add(sim);
   let counted: boolean;
   try {
@@ -470,12 +489,17 @@ export async function handlePhotoLike(room: RoomCore, client: Client, msg: unkno
     // 기다리는 사이 나갔거나·밀려났거나·내보내졌으면 하지 않음
     if (!isLive(room.ctx, sim, client.sessionId) || sim.evicted) return;
     // 하루 한 번과 방명록 수는 DB 한 줄이 함께 정함 (HouseGuest.photoLikeDay·photoLikes) — gathered는 빠른 확인용
-    counted = await room.ctx.store.addPhotoLike(owner, sim.characterId, today);
+    counted = await room.ctx.store.addPhotoLike(owner, sim.characterId, today, photo);
   } catch (err) {
     console.error('[house] 사진 ♥ 실패', err);
     return notice(room, client, '♥를 남기지 못했어요. 잠시 뒤 다시 해 주세요.', 'error');
   } finally {
     liking.delete(sim);
+  }
+  // DB가 셈한 ♥는 누른 손님이 그사이 나갔어도 이 집 사진 수에 (리본·사진 모음)
+  if (counted) {
+    room.photoHearts.set(photo, (room.photoHearts.get(photo) ?? 0) + 1);
+    syncPhotoHearts(room);
   }
   // 기다리는 사이 나간 접속의 경제는 건드리지 않음 (새 접속의 저장을 덮지 않게 — 하루 한 번은 DB가 지킴)
   if (!isLive(room.ctx, sim, client.sessionId) || sim.dead) return;

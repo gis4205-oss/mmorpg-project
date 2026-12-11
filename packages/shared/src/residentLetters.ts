@@ -3,9 +3,9 @@
 // 글은 계절·그날 날씨·내 집·물고기 도감으로 고름 (같은 날·같은 상태면 늘 같은 글).
 // 받은 편지에 고르는 말로 답장하면 (편지마다 한 번, 친밀도 +5) 그 주민의 다음 편지 첫머리에 답이 옴.
 // 고르는 말 넷째는 계절 인사 (답장하는 때의 계절). 하트 5 주민은 답장을 받은 다음 편지에 작은 선물을 넣음 (REPLY_GIFTS)
-import type { Season } from './gameClock.ts';
+import { SEASONS, type Season } from './gameClock.ts';
 import { RESIDENTS, residentHearts, type ResidentBonds } from './residents.ts';
-import type { Weather } from './weather.ts';
+import { WEATHERS, type Weather } from './weather.ts';
 
 export const LETTER_HEARTS = 3;
 export const LETTER_EVERY_DAYS = 3;
@@ -273,4 +273,93 @@ export function letterText(
           : l.season[ctx.season];
   const echo = reply === undefined ? undefined : l.echo[reply];
   return [l.open, echo, body, gift?.line, l.close].filter(Boolean).join(' ');
+}
+
+// ── 편지 모음첩 (docs/GAME_DATA.md 19장): 받은 주민 편지를 도감 '편지' 탭에 남김 (우편함에서 지워도) ──
+// 글 대신 글을 만든 재료만 남기고 화면이 letterText로 같은 글을 다시 만듦 (도감 JSON이 커지지 않게)
+/** 편지 모음첩에 남기는 편지 수 (넘으면 오래된 것부터 빠짐) */
+export const LETTER_ALBUM_MAX = 60;
+
+export interface LetterNote {
+  /** 보낸 주민 */
+  r: string;
+  /** 게임 날짜 */
+  d: number;
+  s: Season;
+  w: Weather;
+  /** 그때 집 단계 */
+  h: number;
+  /** 그때 물고기 도감 종류 수 */
+  f: number;
+  /** 편지 첫머리의 내 답장 (REPLY_CHOICES 번호) */
+  p?: number;
+  /** 작은 선물을 넣은 편지 (REPLY_GIFTS) */
+  g?: true;
+}
+
+/** 보낸 편지의 재료 */
+export function letterNote(
+  residentId: string,
+  day: number,
+  ctx: LetterContext,
+  reply?: number,
+  gift?: ReplyGift | null,
+): LetterNote {
+  return {
+    r: residentId,
+    d: day,
+    s: ctx.season,
+    w: ctx.weather,
+    h: ctx.houseLevel,
+    f: ctx.fishKinds,
+    ...(reply !== undefined ? { p: reply } : {}),
+    ...(gift ? { g: true as const } : {}),
+  };
+}
+
+/** 남긴 재료 → 편지 글 (보낸 때와 같은 글) */
+export function letterNoteText(n: LetterNote): string | null {
+  return letterText(
+    n.r,
+    n.d,
+    { season: n.s, weather: n.w, houseLevel: n.h, fishKinds: n.f },
+    n.p,
+    n.g ? (REPLY_GIFTS[n.r] ?? null) : null,
+  );
+}
+
+/** 모음첩에 한 통 더 (같은 날 편지는 하나 — 바꿔 씀, 날짜 차례, 최근 LETTER_ALBUM_MAX통) */
+export function addLetterNote(
+  list: readonly LetterNote[] | undefined,
+  n: LetterNote,
+): LetterNote[] {
+  return [...(list ?? []).filter((o) => o.d !== n.d), n]
+    .sort((a, b) => a.d - b.d)
+    .slice(-LETTER_ALBUM_MAX);
+}
+
+const intIn = (v: unknown, lo: number, hi: number) =>
+  Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi;
+
+/** DB 값 → 편지 모음첩 (모르는 주민·이상한 값은 버림) */
+export function cleanLetterNotes(raw: unknown): LetterNote[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  let out: LetterNote[] = [];
+  for (const o of raw as Record<string, unknown>[]) {
+    if (!o || typeof o !== 'object') continue;
+    if (typeof o.r !== 'string' || !RESIDENT_LETTERS[o.r]) continue;
+    if (!intIn(o.d, 0, 1e7) || !SEASONS.includes(o.s as Season)) continue;
+    if (!WEATHERS.includes(o.w as Weather) || !intIn(o.h, 0, 20) || !intIn(o.f, 0, 999)) continue;
+    out = addLetterNote(out, {
+      r: o.r,
+      d: o.d as number,
+      s: o.s as Season,
+      w: o.w as Weather,
+      h: o.h as number,
+      f: o.f as number,
+      ...(isReplyPick(o.p) ? { p: o.p as number } : {}),
+      ...(o.g === true ? { g: true as const } : {}),
+    });
+  }
+  return out.length ? out : undefined;
 }

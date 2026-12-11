@@ -14,6 +14,8 @@ import {
   guestProblem,
   guestbookView,
   countPhotoLikes,
+  photoAlbum,
+  PHOTO_FRAME,
   MESSAGE,
   type NoticeMessage,
 } from '@mmo/shared';
@@ -29,6 +31,14 @@ export async function guestbookMessage(room: RoomCore): Promise<GuestbookMessage
     likes: countLikes(all),
     photoLikes: countPhotoLikes(all),
     entries: guestbookView(all),
+    ...(room.mapId === 'house'
+      ? {
+          photos: photoAlbum(
+            [...room.decor.values()].filter((d) => d.kind === PHOTO_FRAME),
+            (k) => room.photoHearts.get(k) ?? 0,
+          ),
+        }
+      : {}),
   };
 }
 

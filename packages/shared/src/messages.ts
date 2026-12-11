@@ -1,3 +1,5 @@
+import type { LetterNote } from './residentLetters.ts';
+import type { PhotoAlbumEntry } from './photoFrame.ts';
 import type { MapId } from './constants.ts';
 import type { Slot } from './items.ts';
 import type { GameTime, Season } from './gameClock.ts';
@@ -539,6 +541,8 @@ export interface GuestbookMessage {
   /** 사진 액자에 받은 ♥ 모두 (손님마다는 entries의 photoLikes) */
   photoLikes?: number;
   entries: GuestbookEntry[];
+  /** 이 집 액자에 걸린 사진 모음 (photoFrame.ts photoAlbum — ♥ 많은 차례) */
+  photos?: PhotoAlbumEntry[];
 }
 
 export interface GuestLikeMessage {
@@ -615,6 +619,9 @@ export interface ResidentsMessage {
       relay?: number;
       /** 좋아하는 꽃 색을 알아냄 (flowerBreed.ts FAV_FLOWERS) */
       favKnown?: boolean;
+      /** 좋아하는 꽃을 준 횟수·답례 꽃병을 받음 (flowerBreed.ts FAV_VASES) */
+      favGifts?: number;
+      vaseSent?: boolean;
       relayDone?: number;
       /** 가게 주인 심부름 진행 (keeperStories.ts) */
       errands?: Partial<Record<string, { ch: number; step?: 'deliver' | 'return'; day: number }>>;
@@ -707,6 +714,8 @@ export interface CollectionMessage {
   blooms?: Record<string, number>;
   /** 처음 칠해 본 가구 색 번호 → 시각 (furniturePaint.ts) */
   paints?: Record<string, number>;
+  /** 편지 모음첩 (residentLetters.ts LetterNote) */
+  letters?: LetterNote[];
 }
 
 /** 별 보기 결과 (S→C, MESSAGE.stargaze — C→S는 내용 없음): 오늘 밤의 별자리, 처음 봤는지 */

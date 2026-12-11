@@ -4,7 +4,7 @@
 #   web    : Caddy + 빌드된 화면 파일
 
 # ── 공통: pnpm + 의존성 목록 ──────────────────────────
-FROM node:24-slim AS base
+FROM node:24.24.0-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS base
 # prisma 마이그레이션 엔진이 openssl을 씀
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
@@ -28,7 +28,7 @@ FROM base AS prod-deps
 RUN pnpm install --frozen-lockfile --prod --filter @mmo/server...
 
 # ── 게임 서버 ─────────────────────────────────────────
-FROM node:24-slim AS server
+FROM node:24.24.0-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS server
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=prod-deps /app/node_modules ./node_modules

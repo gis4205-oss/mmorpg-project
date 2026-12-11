@@ -605,4 +605,73 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
     expect(await store.getServerState(key)).toBe(true);
     expect((await store.listMail(c.id)).length).toBe(1);
   });
+
+  it('사진 ♥: 하루 한 번과 사진마다 수를 함께 (동시에 눌러도 하나), 도감 편지·꽃 답례 기록 저장', async () => {
+    const mk = async (n: string) => {
+      const acc = await store.createAccount(`${n}${tag}`, 'x');
+      created.push(acc.id);
+      return store.createCharacter({
+        accountId: acc.id,
+        name: `${n.toUpperCase()}${tag}`,
+        look: 0,
+        currentMap: 'town',
+        x: 0,
+        y: 0,
+        facing: 'down',
+        energy: 150,
+        energyDay: -1,
+        water: 40,
+      });
+    };
+    const owner = await mk('po');
+    const guest = await mk('pg');
+    // 처음 (줄이 없음): 두 접속이 같이 눌러도 하나만
+    const first = await Promise.all([
+      store.addPhotoLike(owner.id, guest.id, 5, 'k1'),
+      store.addPhotoLike(owner.id, guest.id, 5, 'k1'),
+    ]);
+    expect(first.filter(Boolean)).toHaveLength(1);
+    expect(await store.addPhotoLike(owner.id, guest.id, 5, 'k2')).toBe(false);
+    // 다음 날, 방명록 ♥로 이미 있는 줄에도 더함
+    await store.saveHouseGuest(owner.id, guest.id, { liked: true, note: '안녕' });
+    expect(await store.addPhotoLike(owner.id, guest.id, 6, 'k1')).toBe(true);
+    expect(await store.addPhotoLike(owner.id, guest.id, 7, 'k2')).toBe(true);
+    expect(await store.photoHearts(owner.id)).toEqual({ k1: 2, k2: 1 });
+    const [row] = await store.listHouseGuests(owner.id);
+    expect(row).toMatchObject({ liked: true, note: '안녕', photoLikes: 3 });
+
+    // 편지 모음첩(도감 JSON)과 좋아하는 꽃 답례 기록이 다시 읽힘
+    const before = await store.loadEconomy(owner.id);
+    const note = {
+      r: 'bori',
+      d: 33,
+      s: 'autumn' as const,
+      w: 'rain' as const,
+      h: 1,
+      f: 4,
+      p: 3,
+      g: true as const,
+    };
+    await store.saveEconomy(
+      owner.id,
+      {
+        ...before,
+        collection: { found: {}, rewarded: 0, filled: true, letters: [note] },
+        residents: {
+          solip: {
+            points: 300,
+            talkDay: -1,
+            gifted: 0,
+            favKnown: true,
+            favGifts: 3,
+            vaseSent: true,
+          },
+        },
+      },
+      [],
+    );
+    const after = await store.loadEconomy(owner.id);
+    expect(after.collection?.letters).toEqual([note]);
+    expect(after.residents?.solip).toMatchObject({ favGifts: 3, vaseSent: true });
+  });
 });
