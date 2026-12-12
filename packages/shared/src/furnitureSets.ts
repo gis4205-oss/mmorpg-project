@@ -9,6 +9,7 @@ import type { ResidentBonds } from './residents.ts';
 import { allPaintsTried, PAINT_TITLE } from './furniturePaint.ts';
 import { allLettersFrom, LETTER_TITLE, type LetterNote } from './residentLetters.ts';
 import { allTalesDone, TALE_TITLE } from './residentTales.ts';
+import { allTales2Done, TALE2_TITLE } from './residentTales2.ts';
 import { townDone, TOWN_TITLE, type TownStoryProgress } from './townStory.ts';
 import { allResidentStars, RESIDENT_STAR_TITLE } from './residentStars.ts';
 import { STORYTELLER_TITLE, storytellerDone, town2Done, TOWN2_TITLE } from './townStory2.ts';
@@ -209,6 +210,7 @@ export const playerTitle = (
   (storytellerDone(town, town2, bonds) ? STORYTELLER_TITLE : '') ||
   (town2Done(town2) ? TOWN2_TITLE : '') ||
   (townDone(town) ? TOWN_TITLE : '') ||
+  (allTales2Done(bonds) ? TALE2_TITLE : '') ||
   (allTalesDone(bonds) ? TALE_TITLE : '') ||
   (allSetsRecorded(book) ? FURNITURE_TITLE : '') ||
   (allStoriesDone(bonds) ? STORY_TITLE : '') ||

@@ -640,6 +640,8 @@ export interface ResidentsMessage {
       errands?: Partial<Record<string, { ch: number; step?: 'deliver' | 'return'; day: number }>>;
       /** 주민 이야기 진행 (residentTales.ts) */
       tale?: TaleProgress;
+      /** 주민 이야기 둘째 장 (residentTales2.ts) */
+      tale2?: TaleProgress;
       /** 자기 별자리를 알려 준 날·본 뒤 반가운 말 (residentStars.ts) */
       starTold?: number;
       starSaid?: boolean;

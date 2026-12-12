@@ -504,6 +504,16 @@ export class PrismaStore implements Store {
                             },
                           }
                         : {}),
+                      ...(v.tale2
+                        ? {
+                            tale2: {
+                              n: v.tale2.n,
+                              day: v.tale2.day,
+                              ...(v.tale2.f ? { f: v.tale2.f } : {}),
+                              ...(v.tale2.g ? { g: v.tale2.g } : {}),
+                            },
+                          }
+                        : {}),
                       // 주민 별자리: 빠지면 알려 준 별자리를 잊거나 반가운 말을 또 함
                       ...(v.starTold !== undefined ? { starTold: v.starTold } : {}),
                       ...(v.starSaid ? { starSaid: true } : {}),

@@ -63,6 +63,12 @@ export const DECOR_KINDS = [
   'neighbor_star_jar',
   // 마을 이야기 2부를 마치면 (townStory2.ts TOWN2_GIFT)
   'lantern_sapling',
+  // 주민 이야기 둘째 장을 마치면 (residentTales2.ts gift)
+  'tale2_notebook',
+  'tale2_knot',
+  'tale2_bundle',
+  'tale2_brazier',
+  'tale2_signal',
   // 집 안 가구 (잡화점)
   'bed',
   'table',
@@ -150,6 +156,11 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   tale_lighthouse: true,
   neighbor_star_jar: true,
   lantern_sapling: true,
+  tale2_notebook: true,
+  tale2_knot: true,
+  tale2_bundle: true,
+  tale2_brazier: true,
+  tale2_signal: true,
   flower_bed: true,
   young_tree: true,
   signpost: true,

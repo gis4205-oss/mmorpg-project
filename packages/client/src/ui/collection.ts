@@ -10,6 +10,8 @@ import {
   LETTER_WRITERS,
   LETTER_COVERS,
   RESIDENT_TALES,
+  RESIDENT_TALES2,
+  TALE2_TITLE,
   TALE_FIRST_HEART,
   TALE_TITLE,
   taleNeedsText,
@@ -836,9 +838,54 @@ export class CollectionPanel {
     }
   }
 
+  /** 주민 이야기 둘째 장 (residentTales2.ts): 첫 장을 마친 주민만, 들은 조각·다음 조건·부탁 */
+  private renderTales2() {
+    const r = this.root;
+    const bonds = this.residents?.bonds as ResidentBonds | undefined;
+    const open = Object.keys(RESIDENT_TALES2).filter((id) => bonds?.[id]?.tale?.f === 2);
+    if (!open.length) return;
+    const done = open.filter((id) => bonds?.[id]?.tale2?.f === 2).length;
+    const total = Object.keys(RESIDENT_TALES2).length;
+    r.append(
+      el(
+        'div',
+        'collection-next',
+        `둘째 이야기 「바다 건너 섬」: 첫 이야기를 마친 다음 날부터 조각 셋(날씨·때·계절 같은 조건, 하루에 하나)과 부탁. 마친 이야기 ${done}/${total}${done >= total ? ` — 칭호 "${TALE2_TITLE}"` : ` · 다 마치면 칭호 "${TALE2_TITLE}"`}`,
+      ),
+    );
+    for (const id of open) {
+      const tale = RESIDENT_TALES2[id]!;
+      const resident = residentById(id);
+      const p = bonds?.[id]?.tale2;
+      const n = p?.n ?? 0;
+      const row = el('div', 'critter-row');
+      const text = el('div', 'critter-text');
+      text.append(el('div', 'collection-name', n > 0 ? tale.title : '???'));
+      text.append(
+        el('div', 'collection-meta', `${resident?.name ?? ''} · 조각 ${n}/${tale.pieces.length}`),
+      );
+      for (let i = 0; i < n; i++) text.append(el('div', 'story-line', `“${tale.pieces[i]!.line}”`));
+      const needs = taleNeedsText(tale.needs, (x) => itemById(x)?.name ?? x);
+      const gift = itemById(tale.gift)?.name ?? '';
+      const now =
+        p?.f === 2
+          ? `다 마쳤어요 · ${tale.summary}${p.g ? ` · 받은 꾸밈: ${gift}` : ` · ${resident?.name ?? ''}에게 말을 걸면 ${gift}`}`
+          : p?.f === 1
+            ? `부탁: ${needs} — 가지고 말을 걸면 건네요`
+            : n >= tale.pieces.length
+              ? '다음에 말을 걸면 부탁이 있대요'
+              : `다음 조각: ${tale.pieces[n]!.todo}`;
+      text.append(el('div', 'collection-meta', now));
+      if (resident) row.append(residentIcon(resident.outfit));
+      row.append(text);
+      r.append(row);
+    }
+  }
+
   private renderStories() {
     this.renderTownStory();
     this.renderTales();
+    this.renderTales2();
     const r = this.root;
     const bonds = this.residents?.bonds as ResidentBonds | undefined;
     const done = KEEPER_STORIES.filter((s) => storyChapters(s, bonds) >= s.chapters.length).length;

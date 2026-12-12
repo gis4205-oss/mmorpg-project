@@ -125,6 +125,11 @@ const FRAME: Partial<Record<DecorKind, number>> = {
   tale_lighthouse: 60,
   neighbor_star_jar: 61,
   lantern_sapling: 62,
+  tale2_notebook: 63,
+  tale2_knot: 64,
+  tale2_bundle: 65,
+  tale2_brazier: 66,
+  tale2_signal: 67,
 };
 
 /** 꽃병 그림의 꽃송이 자리 (gen-art.mjs favVaseArt와 같음) */

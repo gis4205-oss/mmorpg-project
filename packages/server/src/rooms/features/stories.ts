@@ -3,6 +3,8 @@
 import {
   MESSAGE,
   RESIDENT_TALES,
+  RESIDENT_TALES2,
+  tale2Step,
   TALE_POINTS,
   TOWN_BOX_MAP,
   TOWN_CHAPTERS,
@@ -37,6 +39,8 @@ import {
   town2Step,
   type MailboxMessage,
   type TaleNeed,
+  type TaleStep,
+  type SkyEvent,
   type TownFacts,
   type Weather,
 } from '@mmo/shared';
@@ -59,20 +63,39 @@ const hasNeeds = (sim: Sim, needs: readonly TaleNeed[]) =>
   needs.every((n) => countItem(sim.eco.inventory, n.itemId) >= n.quantity);
 
 /**
- * 주민 이야기: 조각·부탁·건네기. 말할 것이 있으면 그 말(주민 이름 뺀), 없으면 null.
- * 건네기는 부탁한 것을 가방에서 모두 뺀 뒤에만 (모자라면 아무것도 안 뺌)
+ * 주민 이야기(첫 장 residentTales.ts·둘째 장 residentTales2.ts): 조각·부탁·건네기. 말할 것이 있으면 그 말(주민 이름 뺀), 없으면 null.
+ * 첫 장이 이 주민과 할 일이 없으면 둘째 장. 건네기는 부탁한 것을 가방에서 모두 뺀 뒤에만 (모자라면 아무것도 안 뺌)
  */
 export function tellTale(room: RoomCore, sim: Sim, residentId: string, day: number): string | null {
+  const bond = sim.eco.residents?.[residentId];
+  const have = (needs: readonly TaleNeed[]) => hasNeeds(sim, needs);
+  const first = taleStep(residentId, bond, day, have);
+  if (first) return tellTaleStep(room, sim, residentId, day, 'tale', first);
+  const second = tale2Step(residentId, bond, day, townFacts(room, sim), have);
+  if (!second) return null;
+  if (second.kind === 'hint') return second.line;
+  return tellTaleStep(room, sim, residentId, day, 'tale2', second);
+}
+
+function tellTaleStep(
+  room: RoomCore,
+  sim: Sim,
+  residentId: string,
+  day: number,
+  key: 'tale' | 'tale2',
+  step: Exclude<TaleStep, null>,
+): string | null {
   const bonds = (sim.eco.residents ??= {});
   const bond = bonds[residentId];
-  const step = taleStep(residentId, bond, day, (needs) => hasNeeds(sim, needs));
-  const tale = RESIDENT_TALES[residentId];
+  const tale = (key === 'tale' ? RESIDENT_TALES : RESIDENT_TALES2)[residentId];
   const def = residentById(residentId);
-  if (!step || !tale || !def || !bond) return null;
+  if (!tale || !def || !bond) return null;
+  const pieces = tale.pieces.length;
+  const label = key === 'tale' ? '이야기' : '둘째 이야기';
   if (step.kind === 'piece') {
-    bonds[residentId] = { ...bond, tale: { n: step.index + 1, day } };
+    bonds[residentId] = { ...bond, [key]: { n: step.index + 1, day } };
   } else if (step.kind === 'ask') {
-    bonds[residentId] = { ...bond, tale: { n: tale.pieces.length, f: 1, day } };
+    bonds[residentId] = { ...bond, [key]: { n: pieces, f: 1, day } };
     notice(
       room,
       sim.client,
@@ -80,7 +103,7 @@ export function tellTale(room: RoomCore, sim: Sim, residentId: string, day: numb
       'town',
     );
   } else if (step.kind === 'gift') {
-    // 꾸밈이 생기기 전에 마친 사람에게 늦게 (가방이 차면 다음에 다시)
+    // 꾸밈이 생기기 전에 마친 사람·가방이 차서 못 받은 사람에게 늦게 (가방이 차면 다음에 다시)
     const r = addItem(sim.eco.inventory, tale.gift, 1);
     if (!r.ok) {
       notice(
@@ -92,7 +115,7 @@ export function tellTale(room: RoomCore, sim: Sim, residentId: string, day: numb
       return null;
     }
     sim.eco.inventory = r.inventory;
-    bonds[residentId] = { ...bond, tale: { ...bond.tale!, g: 1 } };
+    bonds[residentId] = { ...bond, [key]: { ...bond[key]!, g: 1 } };
     noticeGift(room, sim, def.name, tale.gift);
     sendUpdate(room, sim, { slots: r.changed });
   } else {
@@ -113,7 +136,7 @@ export function tellTale(room: RoomCore, sim: Sim, residentId: string, day: numb
     inv = g.inventory;
     changed.push(...g.changed);
     sim.eco.inventory = inv;
-    bonds[residentId] = { ...bond, tale: { n: tale.pieces.length, f: 2, g: 1, day } };
+    bonds[residentId] = { ...bond, [key]: { n: pieces, f: 2, g: 1, day } };
     // 부탁은 하트 5(친밀도 가득)에서 나와 그 주민은 더 오르지 않을 수 있음 → 실제로 오른 만큼만 알림
     const gain = (id: string, n: number) => {
       const before = bonds[id]?.points ?? 0;
@@ -130,7 +153,7 @@ export function tellTale(room: RoomCore, sim: Sim, residentId: string, day: numb
     notice(
       room,
       sim.client,
-      `${def.name}의 이야기 「${tale.title}」를 마쳤어요!${parts.length ? ` ${parts.join(' · ')}` : ''}`,
+      `${def.name}의 ${label} 「${tale.title}」를 마쳤어요!${parts.length ? ` ${parts.join(' · ')}` : ''}`,
       'harvest',
     );
     noticeGift(room, sim, def.name, tale.gift);
@@ -154,6 +177,8 @@ function townFacts(room: RoomCore, sim: Sim): TownFacts {
     found: Object.keys(sim.eco.collection?.found ?? {}),
     count: (id) => countItem(sim.eco.inventory, id),
     bouquet: sim.eco.inventory.some((s) => isBouquet(s?.itemId)),
+    season: room.worldClock.time().season,
+    sky: room.state.sky as SkyEvent,
   };
 }
 
@@ -241,11 +266,19 @@ export function storyWants(
     const use = TOWN2_USES[step.ch];
     return (use === 'moss' && itemId === TOWN2_MOSS) || (use === 'bouquet' && isBouquet(itemId));
   }
-  const tale = taleStep(residentId, sim.eco.residents?.[residentId], day, (needs) =>
-    hasNeeds(sim, needs),
-  );
+  // 주민 이야기: 첫 장이 할 일이 있으면 그것, 아니면 둘째 장 (tellTale과 같은 차례)
+  const bond = sim.eco.residents?.[residentId];
+  const have = (needs: readonly TaleNeed[]) => hasNeeds(sim, needs);
+  const tale = taleStep(residentId, bond, day, have);
+  if (tale)
+    return (
+      tale.kind === 'deliver' &&
+      !!RESIDENT_TALES[residentId]?.needs.some((n) => n.itemId === itemId)
+    );
+  const tale2 = tale2Step(residentId, bond, day, facts, have);
   return (
-    tale?.kind === 'deliver' && !!RESIDENT_TALES[residentId]?.needs.some((n) => n.itemId === itemId)
+    tale2?.kind === 'deliver' &&
+    !!RESIDENT_TALES2[residentId]?.needs.some((n) => n.itemId === itemId)
   );
 }
 
