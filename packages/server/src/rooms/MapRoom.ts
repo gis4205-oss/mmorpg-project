@@ -255,6 +255,7 @@ import {
 } from './features/harvest.ts';
 import { handleSnowball } from './features/snowball.ts';
 import { handleStargaze } from './features/stargaze.ts';
+import { handleLeafLantern, syncLeafNight } from './features/leafLantern.ts';
 import { handleRequestTurnIn, sendRequests } from './features/requests.ts';
 import {
   gainXp,
@@ -393,6 +394,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     walkable: Set<string> | null = null;
     /** 주민 일과 자리 → 실제 칸, 그 칸까지 걸음 수 (자리마다 한 번만 계산) */
     anchorSpots = new Map<string, { x: number; y: number }>();
+    /** 잎등 그날 밤 수를 센 게임 날짜 (features/leafLantern.ts) */
+    leafDay = -1;
     fields = new Map<string, Map<string, number>>();
     /** 큰 나무 등: 남은 체력(소수), 친 캐릭터, 오늘 쓰러졌는지 */
     giant: { id: string; hp: number; hitBy: Set<string>; down: boolean } | null = null;
@@ -435,6 +438,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (this.info.points.campfire) this.clock.setInterval(() => warmSitters(this), 1000);
         if (this.mapId === 'town') {
           this.clock.setInterval(() => restUnderEaves(this), 1000);
+          syncLeafNight(this);
+          this.clock.setInterval(() => syncLeafNight(this), 1000);
         }
       }
 
@@ -633,6 +638,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       );
       this.onLive(MESSAGE.blossom, (client, msg: unknown) => void handleBlossom(this, client, msg));
       this.onLive(MESSAGE.stargaze, (client) => handleStargaze(this, client));
+      this.onLive(MESSAGE.leafLantern, (client) => handleLeafLantern(this, client));
       this.onLive(MESSAGE.seaside, (client, msg: unknown) => void handleSeaside(this, client, msg));
       this.onLive(MESSAGE.snowball, (client, msg: unknown) => handleSnowball(this, client, msg));
       this.onLive(MESSAGE.residents, (client) => {
@@ -1076,6 +1082,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         sim.eco.collection?.town2,
         sim.eco.collection?.town3,
         sim.eco.collection?.fest,
+        sim.eco.collection?.leaf,
       );
       // 남의 섬: 이번 주 방문·여행 수첩 도장 / 주가 바뀌었으면 지난주 예쁜 섬 정산
       if (isOwnedMap(mapId)) void recordIslandVisit(this, sim);

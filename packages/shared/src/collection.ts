@@ -18,6 +18,7 @@ import { CONSTELLATIONS, constellationById } from './stars.ts';
 import { isResidentStar } from './residentStars.ts';
 import { isCatalogFurniture } from './furnitureSets.ts';
 import { cleanFestProgress, type FestProgress } from './festStories.ts';
+import { cleanLeafProgress, type LeafProgress } from './leafLantern.ts';
 import { SEASONS, type Season } from './gameClock.ts';
 
 export type CollectionTab = 'fish' | 'forage' | 'crop' | 'food';
@@ -102,6 +103,8 @@ export interface Collection {
   town3?: TownStoryProgress;
   /** 축제 부탁 진행 (festStories.ts) */
   fest?: FestProgress;
+  /** 잎등 띄운 기록 (leafLantern.ts) */
+  leaf?: LeafProgress;
 }
 
 export const emptyCollection = (): Collection => ({ found: {}, rewarded: 0, filled: false });
@@ -186,6 +189,8 @@ export function cleanCollection(raw: unknown): Collection {
   if (town3) out.town3 = town3;
   const fest = cleanFestProgress((raw as { fest?: unknown }).fest);
   if (fest) out.fest = fest;
+  const leaf = cleanLeafProgress((raw as { leaf?: unknown }).leaf);
+  if (leaf) out.leaf = leaf;
   return out;
 }
 

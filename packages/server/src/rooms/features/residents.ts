@@ -107,11 +107,15 @@ import {
   lighthouseOnceLine,
   lighthouseTalk,
   festTalkLine,
+  TREE_SEATS,
+  treeGatherLine,
+  treeGathers,
 } from '@mmo/shared';
 import { Player, Spawn } from '../schema.ts';
 import { isLive, type Sim } from '../roomTypes.ts';
 import { grantTickets } from './bag.ts';
 import { queueEconomySave, refreshTitle, sendCollection } from './collection.ts';
+import { treeNightOf } from './leafLantern.ts';
 import { offerWalkTogether } from './walkTogether.ts';
 import { deliverErrand } from './keeperStories.ts';
 import {
@@ -192,6 +196,16 @@ export function talkContext(
   return {
     helpedToday,
     festivalActive: !!room.ctx.festival.active(),
+    // 광장 등불나무 밤마실 (나무 자리에 와 앉은 주민만 — 걸어가는 중이면 평소 말)
+    treeGather: (() => {
+      const tseat = TREE_SEATS[residentId];
+      const hour = room.worldClock.time().hour;
+      const night = treeNightOf(room);
+      if (room.mapId !== 'town' || !tseat || !at) return undefined;
+      if (!treeGathers(residentId, hour, room.state.weather as Weather, night)) return undefined;
+      if (Math.max(Math.abs(at.x - tseat.x), Math.abs(at.y - tseat.y)) > 1) return undefined;
+      return treeGatherLine(residentId, hour, night.leaf && night.lit >= 1);
+    })(),
     // 계절 축제 날의 말 (첫날·가운데·마지막 날·다 참)
     festLine: (() => {
       const open = openSeasonFest(room);

@@ -83,6 +83,7 @@ import {
   type ToolPose,
   houseWarmth,
   warmthDetail,
+  lanternTreeLit,
 } from '@mmo/shared';
 import { ensureOutfit, idle, lookCode, playIdle, sitFrame, walkKey } from '../art/outfitSprites.ts';
 import { placeResidentProps } from '../world/residentProps.ts';
@@ -590,10 +591,19 @@ export class WorldScene extends Phaser.Scene {
     // 반짝이는 희귀 채집물·큰 나무 (서버 상태로 그림)
     this.spawnView = new SpawnView(this, data.map);
     // 주민 일과 소품·앉기는 게임 시각과 날씨로
-    this.spawnView.setClock(() => ({
-      hour: this.gameTime().hour,
-      weather: (this.room?.state as { weather?: Weather } | undefined)?.weather,
-    }));
+    this.spawnView.setClock(() => {
+      const st = this.room?.state as
+        { weather?: Weather; lanterns?: number; leafNight?: boolean } | undefined;
+      return {
+        hour: this.gameTime().hour,
+        weather: st?.weather,
+        // 광장 등불나무 밤마실 (마을만 — 룸 상태의 등불 수·잎등 밤)
+        night:
+          this.mapId === 'town'
+            ? { lit: lanternTreeLit(st?.lanterns ?? 0), leaf: !!st?.leafNight }
+            : undefined,
+      };
+    });
     const decorLayer = map.createLayer('decor', tiles);
     // 동굴: 바닥·바위 벽을 픽셀마다 칠한 그림으로 (바위 칸은 장식 레이어에서 지움, 충돌은 그대로)
     if (data.map === 'cave') {
@@ -771,6 +781,8 @@ export class WorldScene extends Phaser.Scene {
         return this.room?.send(MESSAGE.harvest, {
           slot: this.inv.selected,
         } satisfies HarvestOfferMessage);
+      // 잎등 띄우기: 잎등 밤 광장 등불나무 옆 (밤마실 주민이 둘레에 있어도 — 주민은 E로 말 걸기)
+      if (this.lanternTree?.leafReady) return this.room?.send(MESSAGE.leafLantern, {});
       // 별 보기: 겨울 맑은 밤 등대 옆 (등대지기 너울이 서 있어도 — 너울은 E로 말 걸기)
       if (this.stargazeView?.ready) return this.room?.send(MESSAGE.stargaze, {});
       // 봄 꽃 축제·여름 바닷가 축제: 같은 자리 꽃수레·모래성

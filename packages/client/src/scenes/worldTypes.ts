@@ -121,6 +121,7 @@ export interface StateCallbacks {
       | 'sky'
       | 'lanterns'
       | 'seasonLanterns'
+      | 'leafTonight'
       | 'ownerName'
       | 'wall'
       | 'floor'
@@ -155,4 +156,5 @@ export const FURNITURE_LIGHTS: readonly [DecorKind, number, number][] = [
   ['tale2_brazier', 7, 0.7],
   ['tale2_signal', 8, 0.8],
   ['season_lantern', 10, 0.9],
+  ['leaf_garland', 9, 0.7],
 ];

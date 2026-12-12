@@ -133,6 +133,8 @@ const FRAME: Partial<Record<DecorKind, number>> = {
   tale2_signal: 67,
   // 68~71 계절 등불 (봄·여름·가을·겨울 — 게임 계절을 따름, seasonLanternFrame)
   season_lantern: 68,
+  // 잎등 줄 (leafLantern.ts LEAF_GARLAND, 밤에 빛)
+  leaf_garland: 72,
 };
 
 /** 꽃병 그림의 꽃송이 자리 (gen-art.mjs favVaseArt와 같음) */

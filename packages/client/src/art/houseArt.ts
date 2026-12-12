@@ -268,6 +268,33 @@ WALLS.wall_lantern_tree = {
   wainscot: '#3a2e26',
 };
 
+// 잎등 벽지 (잎등 12번, leafLantern.ts LEAF_STYLE): 밤하늘 남색에 엇갈린 잎등이 떠오름 — 잎 모양 등 + 안쪽 불, 아래로 빛 점
+WALLS.wall_leaf_lantern = {
+  base: '#1f2a46',
+  pattern: (x, y) => {
+    const row = Math.floor((y - 3) / 14);
+    const ox = row % 2 ? 8 : 0;
+    const mx = (x + ox) % 16;
+    const my = (y - 3) % 14;
+    const tone = ['#f6b8cc', '#8fd0ea', '#f0a050', '#fff4d8'][
+      (Math.floor((x + ox) / 16) + row) % 4
+    ]!;
+    // 잎 모양 등 (5줄): 위 뾰족, 가운데 넓음
+    const half = [0, 1, 2, 2, 1][my - 2];
+    if (half !== undefined && Math.abs(mx - 8) <= half) {
+      if (my === 4 && mx === 8) return '#fff6c0';
+      return tone;
+    }
+    // 아래로 떨어지는 빛 점
+    if (mx === 8 && my === 9) return '#f0d07088';
+    if (mx === 7 && my === 11) return '#f0d07055';
+    if (hash01(x, y, 53) < 0.006) return '#e8ecff';
+    return null;
+  },
+  curtain: '#8fd0ea',
+  wainscot: '#2c2a3a',
+};
+
 /** 이 벽지의 커튼 색 (테스트·다른 그림에서 씀) */
 export const wallCurtain = (style: string): string => (WALLS[style] ?? WALLS.wall_cream!).curtain;
 

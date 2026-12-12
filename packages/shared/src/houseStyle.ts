@@ -91,6 +91,15 @@ export const HOUSE_STYLES: readonly HouseStyleDef[] = [
   { id: 'floor_petal', part: 'floor', name: '꽃잎 쪽마루', price: 0, reward: 24, tiles: [50] },
   // 마을 이야기 3부를 마치면 (townStory3.ts TOWN3_STYLE)
   {
+    id: 'wall_leaf_lantern',
+    part: 'wall',
+    name: '잎등 벽지',
+    price: 0,
+    reward: 1,
+    rewardText: '잎등 12번 띄우기',
+    tiles: [43, 44],
+  },
+  {
     id: 'floor_seasons',
     part: 'floor',
     name: '네 계절 마루',

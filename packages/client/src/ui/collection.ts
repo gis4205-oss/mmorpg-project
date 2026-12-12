@@ -17,6 +17,10 @@ import {
   taleNeedsText,
   TOWN_CHAPTERS,
   TOWN2_CHAPTERS,
+  LEAF_GARLAND_AT,
+  LEAF_STYLE_AT,
+  LEAF_TITLE,
+  LEAF_TITLE_AT,
   FEST_ERRANDS,
   FEST_HELPER_TITLE,
   FEST_IDS,
@@ -203,6 +207,11 @@ export class CollectionPanel {
   }
 
   /** 주민이 알려 준 못 본 별자리가 있는지 (등대 별 보기 안내를 겨울이 아니어도 띄움) */
+  /** 마지막으로 잎등을 띄운 게임 날짜 (leafLantern.ts — 하루 한 번 안내) */
+  leafDay() {
+    return this.state?.leaf?.day;
+  }
+
   residentStarPending() {
     return !!pendingResidentStar(this.residents?.bonds, this.state?.stars);
   }
@@ -947,11 +956,37 @@ export class CollectionPanel {
     }
   }
 
+  /** 잎등 (leafLantern.ts): 띄운 수·처음 날·다음 보상 */
+  private renderLeaf() {
+    const p = this.state?.leaf;
+    const n = p?.n ?? 0;
+    const next =
+      n < LEAF_GARLAND_AT
+        ? `${LEAF_GARLAND_AT}번이면 잎등 줄`
+        : n < LEAF_STYLE_AT
+          ? `${LEAF_STYLE_AT}번이면 잎등 벽지`
+          : n < LEAF_TITLE_AT
+            ? `${LEAF_TITLE_AT}번이면 칭호 "${LEAF_TITLE}"`
+            : `칭호 "${LEAF_TITLE}"`;
+    const ofYear = (p?.first ?? 0) % DAYS_PER_YEAR;
+    const first = p
+      ? ` · 처음 띄운 날 ${Math.floor(p.first / DAYS_PER_YEAR) + 1}년차 ${SEASON_NAMES[SEASONS[Math.floor(ofYear / DAYS_PER_SEASON)]!]} ${(ofYear % DAYS_PER_SEASON) + 1}일`
+      : '';
+    this.root.append(
+      el(
+        'div',
+        'collection-next',
+        `잎등: 계절의 7·14·21·28일 맑은 밤 21시부터 광장 등불나무 앞에서 Space (하루 한 번, 비·눈이면 다음 날). 띄운 잎등 ${n}${first} · ${next}`,
+      ),
+    );
+  }
+
   private renderStories() {
     this.renderTownStory();
     this.renderTales();
     this.renderTales2();
     this.renderFestErrands();
+    this.renderLeaf();
     const r = this.root;
     const bonds = this.residents?.bonds as ResidentBonds | undefined;
     const done = KEEPER_STORIES.filter((s) => storyChapters(s, bonds) >= s.chapters.length).length;

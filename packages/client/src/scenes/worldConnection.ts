@@ -33,6 +33,7 @@ import {
   type WardrobeMessage,
   type CollectionMessage,
   type StargazeMessage,
+  type LeafLanternMessage,
   type CrittersMessage,
   type RequestsMessage,
   type ResidentsMessage,
@@ -76,6 +77,8 @@ import {
   nameText,
 } from './worldTypes.ts';
 import type { WorldScene } from './WorldScene.ts';
+import { people } from '../ui/people.ts';
+import { motion } from '../ui/motion.ts';
 
 export function attach(scene: WorldScene, { room, welcome }: MapConnection, generation: number) {
   // 연결되는 사이에 다른 맵으로 이동했으면 이 룸은 버림
@@ -249,6 +252,14 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
     $.listen(
       'lanterns',
       () => scene.lanternTree?.set((room.state as { lanterns?: number }).lanterns ?? 0),
+      true,
+    );
+  // 잎등: 그날 밤 마을이 띄운 수 (5·10·20에 나무가 밝아짐)
+  if (scene.lanternTree)
+    $.listen(
+      'leafTonight',
+      () =>
+        scene.lanternTree?.setTonight((room.state as { leafTonight?: number }).leafTonight ?? 0),
       true,
     );
   // 광장 나무 계절 등불: 마을 이야기 3부를 마친 사람 수
@@ -511,6 +522,12 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
     scene.trade.refresh();
   });
   on(MESSAGE.stargaze, (m: StargazeMessage) => scene.stargazeUi.show(m));
+  // 누군가 잎등을 띄움 (마을): 그 자리에서 위로 — 차단한 사람 것은 흐리게
+  on(MESSAGE.leafLantern, (m: LeafLanternMessage) => {
+    const r = scene.remotes.get(m.sessionId);
+    const dim = !!r && people.blocked.has(r.sprite.getData('name') as string);
+    scene.lanternTree?.launch(m.x, m.y, m.season, dim, motion.reduced);
+  });
   // 운영자 이벤트: HUD에 남은 시간 (맵을 옮겨도 registry에 남음)
   on(MESSAGE.event, (m: EventMessage) => scene.registry.set('event', m));
   room.send(MESSAGE.event);

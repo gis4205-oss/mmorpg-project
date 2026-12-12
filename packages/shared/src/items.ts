@@ -371,6 +371,8 @@ const DECOR_ITEMS: ItemDef[] = (
     ['tale2_signal', '불빛 편지 등', 0, 203],
     // 마을 이야기 3부를 마치면 (townStory3.ts TOWN3_GIFT). 팔 수 없음
     ['season_lantern', '계절 등불', 0, 204],
+    // 잎등을 네 번 띄우면 (leafLantern.ts LEAF_GARLAND). 팔 수 없음
+    ['leaf_garland', '잎등 줄', 0, 205],
   ] as const
 ).map(([id, name, sellPrice, frame, buy]: readonly [string, string, number, number, number?]) => ({
   id,

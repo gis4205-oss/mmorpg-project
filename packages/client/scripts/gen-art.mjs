@@ -3408,7 +3408,41 @@ const seasonLanternArt = (season) => (p) => {
   p.rect(4, 15, 8, 1, '#00000033');
 };
 for (let s = 0; s < 4; s++) decorAt(68 + s, seasonLanternArt(s));
-itemIconAt(204, seasonLanternArt(0)); // 176 칠 붓 (목공방, 가구 칠하기 — shared furniturePaint.ts): 비스듬한 나무 자루 + 놋쇠 띠 + 하늘빛 칠이 묻은 털
+itemIconAt(204, seasonLanternArt(0));
+
+// 72 잎등 줄 (shared leafLantern.ts LEAF_GARLAND, 잎등 네 번): 두 막대 사이 늘어진 줄에 네 계절 잎등 넷. 아이콘 items.png 205
+const leafGarlandArt = (p) => {
+  // 막대 둘
+  p.rect(1, 3, 1, 12, WOOD);
+  p.rect(14, 3, 1, 12, WOOD);
+  p.set(1, 3, WOOD_D);
+  p.set(14, 3, WOOD_D);
+  // 늘어진 줄
+  const sag = [4, 4, 5, 5, 6, 6, 6, 6, 6, 6, 5, 5, 4];
+  sag.forEach((y, i) => p.set(2 + i, y, '#5a4030'));
+  // 잎등 넷 (잎 모양, 안쪽 불)
+  const lamps = [
+    [4, '#f6b8cc'],
+    [7, '#8fd0ea'],
+    [10, '#f0a050'],
+    [12, '#fff4d8'],
+  ];
+  for (const [x, c] of lamps) {
+    const top = sag[x - 2] + 1;
+    p.set(x, top, '#5a4030');
+    p.set(x, top + 1, c);
+    p.rect(x - 1, top + 2, 3, 2, c);
+    p.set(x, top + 4, c);
+    p.set(x, top + 2, '#fff6c0');
+  }
+  // 받침 그림자
+  p.rect(0, 15, 3, 1, '#00000033');
+  p.rect(13, 15, 3, 1, '#00000033');
+};
+decorAt(72, leafGarlandArt);
+itemIconAt(205, leafGarlandArt);
+
+// 176 칠 붓 (목공방, 가구 칠하기 — shared furniturePaint.ts): 비스듬한 나무 자루 + 놋쇠 띠 + 하늘빛 칠이 묻은 털
 itemIconAt(176, (p) => {
   // 자루 (오른쪽 아래 → 가운데)
   for (let i = 0; i < 6; i++) {

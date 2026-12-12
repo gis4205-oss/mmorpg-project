@@ -12,6 +12,7 @@ import { allTalesDone, TALE_TITLE } from './residentTales.ts';
 import { allTales2Done, TALE2_TITLE } from './residentTales2.ts';
 import { town3Done, TOWN3_TITLE } from './townStory3.ts';
 import { allFestErrandsDone, FEST_HELPER_TITLE, type FestProgress } from './festStories.ts';
+import { leafTitleDone, LEAF_TITLE, type LeafProgress } from './leafLantern.ts';
 import { townDone, TOWN_TITLE, type TownStoryProgress } from './townStory.ts';
 import { allResidentStars, RESIDENT_STAR_TITLE } from './residentStars.ts';
 import { STORYTELLER_TITLE, storytellerDone, town2Done, TOWN2_TITLE } from './townStory2.ts';
@@ -209,6 +210,7 @@ export const playerTitle = (
   town2?: TownStoryProgress,
   town3?: TownStoryProgress,
   fest?: FestProgress,
+  leaf?: LeafProgress,
 ): string =>
   titleOf(xp) ||
   (storytellerDone(town, town2, bonds) ? STORYTELLER_TITLE : '') ||
@@ -220,6 +222,7 @@ export const playerTitle = (
   (allSetsRecorded(book) ? FURNITURE_TITLE : '') ||
   (allStoriesDone(bonds) ? STORY_TITLE : '') ||
   (allFestErrandsDone(fest) ? FEST_HELPER_TITLE : '') ||
+  (leafTitleDone(leaf) ? LEAF_TITLE : '') ||
   (allVasesSent(bonds) ? VASE_OWNER_TITLE : '') ||
   (allPaintsTried(paints) ? PAINT_TITLE : '') ||
   (allLettersFrom(letters) ? LETTER_TITLE : '') ||
