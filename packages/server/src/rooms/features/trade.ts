@@ -165,7 +165,10 @@ export function handleTradeConfirm(room: RoomCore, client: Client) {
   b.eco.inventory = r.b.inventory;
   b.eco.gold = r.b.gold;
   const detail = (gave: TradeOffer, got: TradeOffer, partner: Sim) =>
-    `${partner.name}와 거래: 줌 ${describeOffer(gave)} / 받음 ${describeOffer(got)}`.slice(0, 190);
+    `${partner.name}${josa(partner.name, '와')} 거래: 줌 ${describeOffer(gave)} / 받음 ${describeOffer(got)}`.slice(
+      0,
+      190,
+    );
   void queueEconomies(room, [
     [
       a,

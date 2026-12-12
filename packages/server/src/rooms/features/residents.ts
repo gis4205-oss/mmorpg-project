@@ -869,7 +869,7 @@ export function hitGiant(room: RoomCore, sim: Sim, player: Player, slot: number,
         notice(
           room,
           other.client,
-          `${sim.name}님이 ${def.name}를 치기 시작했어요. 함께 치면 금방 쓰러져요!`,
+          `${sim.name}님이 ${def.name}${josa(def.name, '을')} 치기 시작했어요. 함께 치면 금방 쓰러져요!`,
           'social',
         );
   g.hitBy.add(sim.characterId);

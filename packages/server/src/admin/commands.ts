@@ -16,6 +16,7 @@ import {
   parseWhen,
   findResident,
   formatKst,
+  josa,
 } from '@mmo/shared';
 import type { AdminRequest, AdminResult, AdminService, Actor } from './service.ts';
 import type { Location } from './hub.ts';
@@ -68,7 +69,7 @@ export function needsConfirm(req: AdminRequest): string | null {
     case 'maintenance':
       return `${formatKst(req.at)}에 점검 시작 (모두 내보냄)`;
     case 'restore':
-      return `스냅샷 #${req.id}로 캐릭터 되돌리기 (지금 상태는 스냅샷으로 남음)`;
+      return `스냅샷 #${req.id}${josa(req.id, '으로')} 캐릭터 되돌리기 (지금 상태는 스냅샷으로 남음)`;
     case 'project':
       return `마을 의뢰${req.index !== undefined ? ` ${req.index}번` : ''} 바로 달성 (되돌릴 수 없음)`;
     case 'give':
