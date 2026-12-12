@@ -70,6 +70,7 @@ export function sendCollection(room: RoomCore, sim: Sim, added?: string[], cover
       ? { town2: { ...c.town2, ...(c.town2.met ? { met: [...c.town2.met] } : {}) } }
       : {}),
     ...(c.town3 ? { town3: { ...c.town3 } } : {}),
+    ...(c.fest ? { fest: structuredClone(c.fest) } : {}),
     ...(coverSeq !== undefined ? { coverSeq } : {}),
   } satisfies CollectionMessage);
 }
@@ -154,6 +155,7 @@ export function refreshTitle(room: RoomCore, sim: Sim, announce = true) {
     sim.eco.collection?.stars,
     sim.eco.collection?.town2,
     sim.eco.collection?.town3,
+    sim.eco.collection?.fest,
   );
   const p = room.state.players.get(sim.client.sessionId);
   if (!p || p.title === title) return;

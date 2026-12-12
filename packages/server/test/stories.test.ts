@@ -19,6 +19,11 @@ import {
   TOWN2_POINTS,
   TOWN2_STYLE,
   TOWN2_TITLE,
+  FEST_ERRAND_FIRST_POINTS,
+  HARVEST_FEST,
+  festStart,
+  festYear,
+  isFestDay,
   TOWN3_GIFT,
   TOWN3_POINTS,
   TOWN3_STYLE,
@@ -693,6 +698,45 @@ describe('이야기', () => {
     await vi.waitFor(async () => {
       const eco = await t.store.loadEconomy(u.character.id);
       expect(eco.residents?.neoul?.lightSaid).toBe(true);
+    });
+  });
+  it('축제 부탁: 수확제 날 보리에게 호박·고구마·당근을 건네면 그해 처음엔 수프와 +20, 같은 날 두 번은 없음', async () => {
+    // 올해(또는 다음 해) 수확제 첫날로 — 이 파일의 마지막 테스트 (시계를 앞으로만 옮김)
+    const y = festYear(clock.today());
+    const start =
+      festStart(HARVEST_FEST, y) >= clock.today()
+        ? festStart(HARVEST_FEST, y)
+        : festStart(HARVEST_FEST, y + 1);
+    if (!isFestDay(HARVEST_FEST, clock.today())) clock.addDays(start - clock.today());
+    expect(isFestDay(HARVEST_FEST, clock.today())).toBe(true);
+    const u = await t.makeUser('fe1');
+    const day = requestDay(Date.now());
+    const bonds = Object.fromEntries(TOWN_RESIDENTS.map((id) => [id, full(4)])) as ResidentBonds;
+    const done = { ch: 8, day: day - 9, sent: true as const };
+    await setup(u.character.id, bonds, {
+      town: done,
+      town2: { ch: 8, day: day - 8 },
+      town3: { ch: 8, day: day - 7, sent: true },
+      items: [
+        ['pumpkin', 2],
+        ['sweet_potato', 1],
+        ['carrot', 1],
+      ],
+    });
+    const s = await join(u.token);
+    expect(await talkTo(s, 'bori')).toContain('반죽에 다 들어갔어요');
+    await vi.waitFor(() => expect(s.col?.fest?.done).toEqual(['harvest']));
+    expect(s.col!.fest!.day).toBe(clock.today());
+    expect(countItem(s.slots, 'pumpkin_soup')).toBe(1);
+    expect(countItem(s.slots, 'pumpkin')).toBe(1);
+    expect(countItem(s.slots, 'carrot')).toBe(0);
+    expect(s.notices.some((n) => n.includes(`친밀도 +${FEST_ERRAND_FIRST_POINTS}`))).toBe(true);
+    // 같은 날 다시 말을 걸면 부탁·고마움이 아님
+    expect(await talkTo(s, 'bori')).not.toContain('반죽에 다 들어갔어요');
+    await s.room.leave();
+    await vi.waitFor(async () => {
+      const eco = await t.store.loadEconomy(u.character.id);
+      expect(eco.collection?.fest?.done).toEqual(['harvest']);
     });
   });
 });

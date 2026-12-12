@@ -106,6 +106,7 @@ import {
   LIGHTHOUSE_UNLOCK,
   lighthouseOnceLine,
   lighthouseTalk,
+  festTalkLine,
 } from '@mmo/shared';
 import { Player, Spawn } from '../schema.ts';
 import { isLive, type Sim } from '../roomTypes.ts';
@@ -113,7 +114,16 @@ import { grantTickets } from './bag.ts';
 import { queueEconomySave, refreshTitle, sendCollection } from './collection.ts';
 import { offerWalkTogether } from './walkTogether.ts';
 import { deliverErrand } from './keeperStories.ts';
-import { sendTown3Mark, sendTownLetter, storyWants, tellTale, tellTownStory } from './stories.ts';
+import {
+  askFestErrand,
+  deliverFestErrand,
+  openSeasonFest,
+  sendTown3Mark,
+  sendTownLetter,
+  storyWants,
+  tellTale,
+  tellTownStory,
+} from './stories.ts';
 import { giveResidentStarReward, tellResidentStar } from './stargaze.ts';
 import { notice } from './guestbook.ts';
 import { marketHintFor } from './market.ts';
@@ -182,6 +192,11 @@ export function talkContext(
   return {
     helpedToday,
     festivalActive: !!room.ctx.festival.active(),
+    // 계절 축제 날의 말 (첫날·가운데·마지막 날·다 참)
+    festLine: (() => {
+      const open = openSeasonFest(room);
+      return festTalkLine(residentId, open?.fest, room.worldClock.today(), open?.total ?? 0);
+    })(),
     projectName: room.ctx.board.active()?.name,
     sameField: titleOf(sim.eco.skills) === SKILL_TITLES[SKILL_OF[kind]],
     hour: room.worldClock.time().hour,
@@ -504,7 +519,8 @@ function talkResidentNow(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slo
   const story =
     errandReply || pending
       ? null
-      : (tellTownStory(room, sim, def.id, day) ??
+      : (deliverFestErrand(room, sim, def.id) ??
+        tellTownStory(room, sim, def.id, day) ??
         tellTale(room, sim, def.id, day) ??
         tellResidentStar(room, sim, def.id, day) ??
         tellLighthouse(room, sim, def.id));
@@ -546,8 +562,12 @@ function talkResidentNow(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slo
         ? offerWalkTogether(room, sim, def.id)
         : null;
     // 주민끼리 심부름: 오늘 부탁할 주민이면 그날의 말 대신 부탁 (생일·잔치·함께 걷기 말이 먼저)
+    // 계절 축제 부탁: 물건이 모자라면 부탁·귀띔 (festStories.ts — 시마다 번갈아 그날의 말도)
     const ask =
-      walk ?? (!ctx.birthday && !ctx.partyFor ? offerRelay(room, sim, def.id, day) : null);
+      walk ??
+      (!ctx.birthday && !ctx.partyFor
+        ? (askFestErrand(room, sim, def.id) ?? offerRelay(room, sim, def.id, day))
+        : null);
     const line =
       ask ??
       residentLineFor(

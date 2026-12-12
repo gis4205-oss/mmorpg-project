@@ -1,5 +1,6 @@
 import type { TownStoryProgress } from './townStory.ts';
 import type { TaleProgress } from './residentTales.ts';
+import type { FestProgress } from './festStories.ts';
 import type { LetterNote, LetterCoverChoice } from './residentLetters.ts';
 import type { PhotoAlbumEntry } from './photoFrame.ts';
 import type { MapId } from './constants.ts';
@@ -748,6 +749,7 @@ export interface CollectionMessage {
   town2?: TownStoryProgress;
   /** 마을 이야기 3부 진행 (townStory3.ts) */
   town3?: TownStoryProgress;
+  fest?: FestProgress;
   /** 이 도감이 표지 고르기의 답이면 그 요청 번호 (LetterCoverMessage.q) */
   coverSeq?: number;
 }

@@ -17,6 +17,7 @@ import { fishById } from './fishing.ts';
 import { CONSTELLATIONS, constellationById } from './stars.ts';
 import { isResidentStar } from './residentStars.ts';
 import { isCatalogFurniture } from './furnitureSets.ts';
+import { cleanFestProgress, type FestProgress } from './festStories.ts';
 import { SEASONS, type Season } from './gameClock.ts';
 
 export type CollectionTab = 'fish' | 'forage' | 'crop' | 'food';
@@ -99,6 +100,8 @@ export interface Collection {
   town2?: TownStoryProgress;
   /** 마을 이야기 3부 진행 (townStory3.ts) */
   town3?: TownStoryProgress;
+  /** 축제 부탁 진행 (festStories.ts) */
+  fest?: FestProgress;
 }
 
 export const emptyCollection = (): Collection => ({ found: {}, rewarded: 0, filled: false });
@@ -181,6 +184,8 @@ export function cleanCollection(raw: unknown): Collection {
   if (town2) out.town2 = town2;
   const town3 = cleanTownStory((raw as { town3?: unknown }).town3, TOWN3_CHAPTERS);
   if (town3) out.town3 = town3;
+  const fest = cleanFestProgress((raw as { fest?: unknown }).fest);
+  if (fest) out.fest = fest;
   return out;
 }
 

@@ -49,6 +49,8 @@ export interface TalkContext {
   rainWalk?: boolean;
   /** 눈 오는 아침 광장 눈 쓸기 중 (snowSweep.ts — 광장 가까이에 있을 때) */
   sweep?: boolean;
+  /** 계절 축제 날 이 주민의 말 (festStories.ts festTalkLine — 첫날·가운데·마지막 날·다 참) */
+  festLine?: string;
 }
 
 interface Topics {
@@ -152,6 +154,8 @@ export function residentLineFor(
   // 눈 쓸기: 쓸기 이야기 (축제가 있으면 시마다 번갈아 — 아침이라 시세 단서는 없음)
   if (ctx.sweep && t.sweep && (!ctx.festivalActive || (ctx.hour ?? 0) % 2 === 0)) return t.sweep;
   if (ctx.sweep && t.sweep && ctx.festivalActive) return t.festival;
+  // 계절 축제 날엔 매일 축제 이야기 (저녁 시세 단서와는 시마다 번갈아)
+  if (ctx.festLine && (!ctx.marketHint || (ctx.hour ?? 0) % 2 === 0)) return ctx.festLine;
   // 저녁엔 내일 시세 단서 (보리 작물·물결 물고기·솔잎 채집물)
   if (ctx.marketHint) return ctx.marketHint;
   // 목수 너울: 내 집 공사 이야기

@@ -17,6 +17,9 @@ import {
   taleNeedsText,
   TOWN_CHAPTERS,
   TOWN2_CHAPTERS,
+  FEST_ERRANDS,
+  FEST_HELPER_TITLE,
+  FEST_IDS,
   TOWN3_CHAPTERS,
   TOWN3_GIFT,
   TOWN3_STORY_NAME,
@@ -899,10 +902,56 @@ export class CollectionPanel {
     }
   }
 
+  /** 축제 부탁 (festStories.ts): 네 계절 축제마다 한 주민 — 한 번이라도 들어줬는지 */
+  private renderFestErrands() {
+    const r = this.root;
+    const p = this.state?.fest;
+    const done = FEST_IDS.filter((id) => p?.done?.includes(id)).length;
+    r.append(
+      el(
+        'div',
+        'collection-next',
+        `축제 부탁: 계절 축제(22~28일)마다 한 주민이 부탁해요 (하루 한 번, 그해 처음이면 답례). 들어준 축제 ${done}/${FEST_IDS.length}${done >= FEST_IDS.length ? ` — 칭호 "${FEST_HELPER_TITLE}"` : ` · 다 들어주면 칭호 "${FEST_HELPER_TITLE}"`}`,
+      ),
+    );
+    const names: Record<string, string> = {
+      blossom: '봄 꽃 축제',
+      seaside: '여름 바닷가 축제',
+      harvest: '가을 수확제',
+      starlight: '겨울 별빛 축제',
+    };
+    for (const id of FEST_IDS) {
+      const e = FEST_ERRANDS[id];
+      const resident = residentById(e.who);
+      const ok = !!p?.done?.includes(id);
+      const row = el('div', 'critter-row');
+      const text = el('div', 'critter-text');
+      text.append(el('div', 'collection-name', `${names[id]} · ${resident?.name ?? ''}`));
+      const wants = e.wants
+        .map(
+          (w) => `${itemById(w.itemId)?.name ?? w.itemId}${w.quantity > 1 ? ` ${w.quantity}` : ''}`,
+        )
+        .join(', ');
+      text.append(
+        el(
+          'div',
+          'collection-meta',
+          ok
+            ? `들어줬어요 · ${wants}`
+            : `아직 · 축제 날 ${resident?.name ?? ''}에게 말을 걸어 봐요`,
+        ),
+      );
+      if (resident) row.append(residentIcon(resident.outfit));
+      row.append(text);
+      r.append(row);
+    }
+  }
+
   private renderStories() {
     this.renderTownStory();
     this.renderTales();
     this.renderTales2();
+    this.renderFestErrands();
     const r = this.root;
     const bonds = this.residents?.bonds as ResidentBonds | undefined;
     const done = KEEPER_STORIES.filter((s) => storyChapters(s, bonds) >= s.chapters.length).length;

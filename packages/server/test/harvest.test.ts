@@ -23,7 +23,12 @@ import {
   type InventoryMessage,
   type InventoryUpdateMessage,
   type NoticeMessage,
+  FEST_LETTERS,
 } from '@mmo/shared';
+
+/** 축제 정산 편지만 (부탁 주민의 편지 festStories.ts FEST_LETTERS는 빼고) */
+const sysMail = (s: MemoryStore) =>
+  s.mail.filter((m) => !Object.values(FEST_LETTERS).includes(m.text));
 import { HARVEST_SETTLE_DELAY_MS, HarvestBoard, harvestSettledKey } from '../src/harvest.ts';
 import { SocialHub } from '../src/social.ts';
 import { MemoryStore } from '../src/store.ts';
@@ -81,22 +86,26 @@ describe('가을 수확제 바구니 (보관·정산)', () => {
     expect(board.message('b').mine).toBe(3);
     // 아직 기간이면 정산 안 함
     await board.check();
-    expect(store.mail.length).toBe(0);
+    expect(sysMail(store).length).toBe(0);
     day = harvestEnd(0) + 1;
     expect(board.message().active).toBe(false);
     expect((await give(store, board, 'a', '가', 5)).ok).toBe(false);
     await board.check();
-    expect(store.mail.length).toBe(0);
+    expect(sysMail(store).length).toBe(0);
     ms += HARVEST_SETTLE_DELAY_MS;
     await Promise.all([board.check(), board.check()]);
     await board.check();
-    const mails = [...store.mail];
+    const mails = [...sysMail(store)];
     expect(mails).toHaveLength(2);
     const a = mails.find((m) => m.toCharacterId === 'a')!;
     const b = mails.find((m) => m.toCharacterId === 'b')!;
     expect(a).toMatchObject({ itemId: HARVEST_REWARD.itemId, quantity: 1, gold: 0 });
     expect(b.itemId ?? null).toBeNull();
     expect(b.text).toContain(`${HARVEST_MIN}개부터`);
+    // 낸 사람 모두에게 보리의 편지 (물건 없음)
+    const letters = store.mail.filter((m) => m.text === FEST_LETTERS.harvest);
+    expect(letters.map((m) => m.toCharacterId).sort()).toEqual(['a', 'b']);
+    expect(letters[0]).toMatchObject({ fromName: '빵집 보리', quantity: 0, gold: 0 });
     // 다시 켠 서버도 정산 키를 보고 또 보내지 않음
     const again = new HarvestBoard(
       store,
@@ -106,7 +115,7 @@ describe('가을 수확제 바구니 (보관·정산)', () => {
     );
     await again.ready;
     await settleLater(again);
-    expect(store.mail.length).toBe(2);
+    expect(sysMail(store).length).toBe(2);
     expect(await store.getServerState(harvestSettledKey(0))).toBeTruthy();
   });
 
@@ -125,9 +134,9 @@ describe('가을 수확제 바구니 (보관·정산)', () => {
     expect(board.offer('c', '다', 50).ok).toBe(true);
     day = harvestEnd(1) + 3;
     await settleLater(board);
-    expect(store.mail).toHaveLength(1);
-    expect(store.mail[0]!.itemId ?? null).toBeNull();
-    expect(store.mail[0]!.text).toContain(`10/${HARVEST_GOAL}`);
+    expect(sysMail(store)).toHaveLength(1);
+    expect(sysMail(store)[0]!.itemId ?? null).toBeNull();
+    expect(sysMail(store)[0]!.text).toContain(`10/${HARVEST_GOAL}`);
   });
 
   it('여러 해 지나 다시 켜도 정산 안 된 해를 찾아 보냄', async () => {
@@ -150,7 +159,7 @@ describe('가을 수확제 바구니 (보관·정산)', () => {
     );
     await later.ready;
     await settleLater(later);
-    expect(store.mail).toHaveLength(1);
+    expect(sysMail(store)).toHaveLength(1);
     expect(later.message('a').mine).toBe(0);
   });
 

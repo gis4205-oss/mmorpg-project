@@ -20,7 +20,12 @@ import {
   type InventoryMessage,
   type InventoryUpdateMessage,
   type NoticeMessage,
+  FEST_LETTERS,
 } from '@mmo/shared';
+
+/** 축제 정산 편지만 (부탁 주민의 편지 festStories.ts FEST_LETTERS는 빼고) */
+const sysMail = (s: MemoryStore) =>
+  s.mail.filter((m) => !Object.values(FEST_LETTERS).includes(m.text));
 import { HarvestBoard, StarlightBoard } from '../src/harvest.ts';
 import { FEST_SETTLE_DELAY_MS, festSettledKey } from '../src/seasonFest.ts';
 import { SocialHub } from '../src/social.ts';
@@ -83,7 +88,7 @@ describe('겨울 별빛 축제 트리 (보관·정산)', () => {
     await harvest.check();
     ms += FEST_SETTLE_DELAY_MS;
     await harvest.check();
-    const mails = [...store.mail];
+    const mails = [...sysMail(store)];
     expect(mails).toHaveLength(2);
     const a = mails.find((m) => m.toCharacterId === 'a')!;
     const b = mails.find((m) => m.toCharacterId === 'b')!;
@@ -104,7 +109,7 @@ describe('겨울 별빛 축제 트리 (보관·정산)', () => {
     await again.check();
     ms += FEST_SETTLE_DELAY_MS;
     await again.check();
-    expect(store.mail.length).toBe(2);
+    expect(sysMail(store).length).toBe(2);
   });
 });
 
