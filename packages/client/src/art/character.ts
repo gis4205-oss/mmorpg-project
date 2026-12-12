@@ -94,8 +94,7 @@ export class PixelBuf {
   }
 
   /**
-   * 색 입힌 외곽선: 둘레 픽셀을 잉크와 옆 그림 색의 어두운 쪽을 섞은 색으로 (가장 어두운 옆 색 기준).
-   * 머리카락·옷 둘레가 그 색을 띠어 덜 딱딱하고, 잉크가 반 넘게 섞여 풀밭 위에서도 또렷함
+   * 색 입힌 외곽선: 재질의 그늘색이 있으면 그 색, 그 밖에는 잉크와 가장 어두운 옆 색을 섞음
    */
   outlineTint(x0: number, y0: number, w: number, h: number, ink: string) {
     const k = parseInt(ink.slice(1, 7), 16);
@@ -189,6 +188,8 @@ interface Look {
   shut?: boolean;
   /** 목도리 색 (눈 오는 날 바깥 — 그림만) */
   scarf?: Tone;
+  /** 오른쪽을 보는 옆모습은 뒤집기 전 좌표의 오른쪽에서 빛을 받음 */
+  lightFromRight?: boolean;
 }
 
 /** 날씨에 따라 덧입는 것 (그림만, 서버 바뀜 없음) */
@@ -225,6 +226,31 @@ const FOOT_Y = 30;
 
 // ── 층 함수 (s = 걸음: 0 서기, 1 왼발 앞, -1 오른발 앞) ──
 
+function shoe(p: P, x: number, y: number, w: number) {
+  p.rect(x, y, w, 1, SHOE);
+  p.set(x, y, SHOE_LIGHT);
+  p.rect(x, y + 1, w, 1, SOLE);
+}
+
+/** 바짓단까지 이어지는 옆선과 무릎 위의 한 칸 반사광 */
+function trouserLeg(p: P, L: Look, x: number, y: number, w: number, h: number, knee: number) {
+  const { bottom, lightFromRight } = L;
+  p.rect(x, y, w, h, bottom.base);
+  p.rect(lightFromRight ? x : x + w - 1, y, 1, h, bottom.dark);
+  p.set(lightFromRight ? x + w - 1 : x, knee, bottom.light);
+}
+
+function skirtPanel(p: P, L: Look, x: number, w: number, y: number, h: number) {
+  const { bottom, lightFromRight } = L;
+  const lightX = lightFromRight ? x + w - 1 : x;
+  const darkX = lightFromRight ? x : x + w - 1;
+  p.rect(x, y, w, h, bottom.base);
+  p.rect(lightFromRight ? lightX - 1 : lightX, y, 2, 1, bottom.light);
+  p.rect(lightX, y + 1, 1, h - 1, bottom.light);
+  p.rect(darkX, y, 1, h, bottom.dark);
+  p.rect(lightFromRight ? x + 1 : x + w - 3, y + 1, 1, h - 1, bottom.dark);
+}
+
 /** 다리·아래옷 (정면·뒷면): 왼다리 5~7칸, 오른다리 8~10칸. 든 발은 1px 위 */
 function legsFront(p: P, L: Look, s: number) {
   const { bottom } = L;
@@ -245,29 +271,17 @@ function legsFront(p: P, L: Look, s: number) {
       p.rect(bare, 27, 2, foot - 27, L.skin);
       p.rect(bare + 1, 27, 1, foot - 27, L.skinDark);
     } else if (shorts) {
-      p.rect(x, 24, 3, 2, bottom.base);
-      p.rect(x + 2, 24, 1, 2, bottom.dark);
+      trouserLeg(p, L, x, 24, 3, 2, 24);
       p.rect(bare, 26, 2, foot - 26, L.skin);
       p.rect(bare + 1, 26, 1, foot - 26, L.skinDark);
     } else {
-      p.rect(x, 24, 3, foot - 24, bottom.base);
-      p.rect(x + 2, 24, 1, foot - 24, bottom.dark);
-      // 무릎 빛 (빛은 왼쪽 위) · 가랑이 주름
-      p.set(x, 26, bottom.light);
-      if (side === 1) p.set(x + 2, 24, shade(bottom.dark, 0.85));
+      trouserLeg(p, L, x, 24, 3, foot - 24, 26);
     }
-    p.rect(x, foot, 3, 2, SHOE);
-    p.set(x, foot, SHOE_LIGHT);
-    p.rect(x, foot + 1, 3, 1, SOLE);
+    shoe(p, x, foot, 3);
   }
   if (skirt) {
-    p.rect(4, WAIST_Y, 8, 3, bottom.base);
-    p.rect(4, 24, 1, 2, bottom.light);
-    p.rect(11, WAIST_Y, 1, 3, bottom.dark);
+    skirtPanel(p, L, 4, 8, WAIST_Y, 3);
     p.rect(3, 26, 10, 1, bottom.dark); // 퍼진 치맛단
-    p.set(6, 25, bottom.dark); // 주름
-    p.set(9, 24, bottom.dark);
-    p.set(9, 25, bottom.dark);
   }
 }
 
@@ -277,38 +291,32 @@ function legsSide(p: P, L: Look, s: number) {
   const skirt = bottom.kind === 'skirt';
   const shorts = bottom.kind === 'shorts';
   const leg = (x: number, w: number, dark: boolean) => {
-    const cloth = dark ? bottom.dark : bottom.base;
-    const skin = dark ? L.skinDark : L.skin;
-    if (skirt) p.rect(w > 2 ? x + 1 : x, 27, 2, 3, skin);
-    else if (shorts) {
-      p.rect(x, 24, w, 2, cloth);
-      p.rect(w > 2 ? x + 1 : x, 26, 2, 4, skin);
-    } else p.rect(x, 24, w, 6, cloth);
+    if (!skirt) {
+      const h = shorts ? 2 : 6;
+      if (dark) p.rect(x, 24, w, h, bottom.dark);
+      else trouserLeg(p, L, x, 24, w, h, shorts ? 24 : 26);
+    }
+    if (skirt || shorts) {
+      const y = skirt ? 27 : 26;
+      p.rect(w > 2 ? x + 1 : x, y, 2, FOOT_Y - y, dark ? L.skinDark : L.skin);
+    }
   };
   if (!skirt) {
     p.rect(6, WAIST_Y, 4, 1, bottom.base);
-    p.set(9, WAIST_Y, bottom.dark);
+    p.set(L.lightFromRight ? 6 : 9, WAIST_Y, bottom.dark);
   }
   if (s === 0) {
     leg(6, 4, false);
-    if (!skirt && !shorts) p.rect(9, 24, 1, 6, bottom.dark);
-    p.rect(5, FOOT_Y, 5, 2, SHOE);
-    p.set(5, FOOT_Y, SHOE_LIGHT);
-    p.rect(5, FOOT_Y + 1, 5, 1, SOLE);
+    shoe(p, 5, FOOT_Y, 5);
   } else {
     // 뒷다리 먼저 (앞다리가 덮음)
     leg(8, 2, true);
     leg(5, 2, false);
-    p.rect(8, FOOT_Y, 3, 2, SHOE);
-    p.rect(3, FOOT_Y, 3, 2, SHOE);
-    p.set(3, FOOT_Y, SHOE_LIGHT);
-    p.rect(3, FOOT_Y + 1, 3, 1, SOLE);
-    p.rect(8, FOOT_Y + 1, 3, 1, SOLE);
+    shoe(p, 8, FOOT_Y, 3);
+    shoe(p, 3, FOOT_Y, 3);
   }
   if (skirt) {
-    p.rect(5, WAIST_Y, 6, 3, bottom.base);
-    p.rect(5, 24, 1, 2, bottom.light);
-    p.rect(10, WAIST_Y, 1, 3, bottom.dark);
+    skirtPanel(p, L, 5, 6, WAIST_Y, 3);
     p.rect(4, 26, 8, 1, bottom.dark);
   }
 }
@@ -316,17 +324,20 @@ function legsSide(p: P, L: Look, s: number) {
 /** 윗옷 (15~22줄): 빛은 왼쪽 위 → 왼쪽 줄 밝게, 오른쪽 줄·밑단 어둡게 */
 function torso(p: P, L: Look, x0: number, w: number, view: 'front' | 'back' | 'side') {
   torsoCloth(p, L, x0, w, view);
-  if (L.scarf) scarf(p, L.scarf, view);
+  p.rect(neckX(view), TOP_Y, 2, 1, L.skinDark);
+  if (L.scarf) scarf(p, L.scarf, view, L.lightFromRight);
 }
+
+const neckX = (view: View) => (view === 'side' ? 6 : 7);
 
 /**
  * 목도리 (눈 오는 날): 목둘레 TOP_Y 줄을 한 칸씩 넓게 감고 아랫줄은 그늘,
  * 정면은 오른쪽 가슴으로, 옆모습은 등 뒤로 끝이 늘어짐 (끝 술은 진한 색)
  */
-function scarf(p: P, t: Tone, view: 'front' | 'back' | 'side') {
+function scarf(p: P, t: Tone, view: View, lightFromRight = false) {
   if (view === 'side') {
     p.rect(4, TOP_Y, 7, 1, t.base);
-    p.set(4, TOP_Y, t.light);
+    p.rect(lightFromRight ? 9 : 4, TOP_Y, 2, 1, t.light);
     p.rect(5, TOP_Y + 1, 6, 1, t.dark);
     p.rect(10, TOP_Y + 1, 1, 3, t.base); // 등 뒤로 늘어진 끝
     p.set(11, TOP_Y + 2, t.base);
@@ -335,7 +346,7 @@ function scarf(p: P, t: Tone, view: 'front' | 'back' | 'side') {
     return;
   }
   p.rect(4, TOP_Y, 8, 1, t.base);
-  p.set(view === 'front' ? 5 : 10, TOP_Y, t.light);
+  p.rect(4, TOP_Y, 2, 1, t.light);
   p.rect(5, TOP_Y + 1, 6, 1, t.dark);
   if (view === 'front') {
     p.rect(9, TOP_Y + 1, 2, 3, t.base); // 가슴으로 늘어진 끝
@@ -346,38 +357,39 @@ function scarf(p: P, t: Tone, view: 'front' | 'back' | 'side') {
 }
 
 function torsoCloth(p: P, L: Look, x0: number, w: number, view: 'front' | 'back' | 'side') {
-  const { top, bottom } = L;
+  const { top, bottom, lightFromRight } = L;
   const h = HEM_Y - TOP_Y;
+  const left = lightFromRight ? x0 + w - 1 : x0;
+  const right = lightFromRight ? x0 : x0 + w - 1;
+  const inward = lightFromRight ? -1 : 1;
   p.rect(x0 + 1, TOP_Y, w - 2, 1, top.base); // 둥근 어깨
   p.rect(x0, TOP_Y + 1, w, h, top.base);
-  p.rect(x0, TOP_Y + 1, 1, h - 1, top.light);
-  p.rect(x0 + w - 1, TOP_Y + 1, 1, h, top.dark);
+  p.rect(left, TOP_Y + 2, 1, h - 2, top.dark); // 팔과 몸통 사이
+  p.rect(right, TOP_Y + 1, 1, h, top.dark);
+  p.rect(lightFromRight ? left - 1 : left, TOP_Y + 1, 2, 1, top.light);
+  p.rect(left + inward, TOP_Y, 1, 3, top.light); // 어깨에서 소매 경계까지 이어지는 빛
   p.rect(x0, HEM_Y, w, 1, top.dark);
   const mid = x0 + Math.floor(w / 2) - 1;
-  // 어깨 빛 · 허리 위 옷 주름 (빛은 왼쪽 위)
-  p.set(x0 + 1, TOP_Y, top.light);
-  p.set(x0 + 2, HEM_Y - 1, top.dark);
-  if (w > 6) {
-    p.set(x0 + w - 3, HEM_Y - 2, top.dark);
-    p.set(x0 + w - 3, HEM_Y - 1, top.dark);
-  }
-  // 턱 밑 그늘 (정면)
-  if (view === 'front') p.rect(mid, TOP_Y, 2, 1, top.dark);
+  p.rect(right - inward, HEM_Y - 2, 1, 2, top.dark); // 옆구리에서 아랫단으로 이어지는 주름
   switch (top.kind) {
     case 'jacket':
       if (view === 'front') {
-        p.rect(mid, TOP_Y, 2, h + 1, WHITE); // 안에 입은 흰 셔츠
+        p.rect(mid, TOP_Y + 1, 2, h - 1, WHITE); // 안에 입은 흰 셔츠
         p.set(mid - 1, TOP_Y + 1, top.light); // 깃
         p.set(mid + 2, TOP_Y + 1, top.light);
       }
+      // 옆모습: 가슴 앞 가장자리 (팔이 앞으로 나와도 가려지지 않게 맨 앞 줄)
       if (view === 'side') p.rect(x0, TOP_Y + 1, 1, h, WHITE);
-      if (view === 'back') p.rect(mid, TOP_Y, 2, 1, top.dark);
       break;
     case 'overalls':
       // 가슴판 + 멜빵 (아래옷 색)
       p.rect(x0, 19, w, HEM_Y - 19 + 1, bottom.base);
-      p.rect(x0 + w - 1, 19, 1, HEM_Y - 19 + 1, bottom.dark);
+      p.rect(left, 19, 1, HEM_Y - 19, bottom.dark);
+      p.rect(right, 19, 1, HEM_Y - 19, bottom.dark);
+      p.rect(x0, HEM_Y, w, 1, bottom.dark);
       for (const x of [x0 + 1, x0 + w - 2]) p.rect(x, TOP_Y, 1, 4, bottom.base);
+      p.rect(left + inward, TOP_Y, 1, 2, bottom.light);
+      p.rect(lightFromRight ? left - 2 : left + 1, 19, 2, 1, bottom.light);
       if (view === 'front') {
         p.set(x0 + 1, 19, bottom.light); // 단추
         p.set(x0 + w - 2, 19, bottom.light);
@@ -386,18 +398,17 @@ function torsoCloth(p: P, L: Look, x0: number, w: number, view: 'front' | 'back'
       break;
     case 'hoodie':
       if (view === 'front') {
-        p.rect(x0 + 1, TOP_Y, w - 2, 1, top.dark); // 후드 목둘레
+        p.rect(mid - 1, TOP_Y, 4, 1, top.dark); // 후드 목둘레
         p.rect(mid, TOP_Y + 1, 1, 2, WHITE); // 끈
         p.rect(mid + 1, TOP_Y + 1, 1, 2, WHITE);
         p.rect(x0 + 1, 20, w - 2, 1, top.dark); // 앞주머니
       }
       break;
     case 'sweater':
-      for (const y of [18, 20]) p.rect(x0, y, w - 1, 1, top.light); // 가로 줄무늬
+      for (const y of [18, 20]) p.rect(x0 + 1, y, w - 2, 1, top.light); // 가로 줄무늬
       if (view === 'front') p.rect(mid - 1, TOP_Y, 4, 1, top.dark); // 목 둘레
       break;
     case 'tee':
-      if (view === 'front') p.rect(mid, TOP_Y, 2, 1, L.skinDark); // 목 (턱 밑이라 그늘)
       break;
   }
 }
@@ -411,16 +422,18 @@ function hood(p: P, L: Look, view: 'back' | 'side') {
     p.set(5, 14, L.top.light);
   } else {
     p.rect(9, 14, 3, 3, L.top.base);
-    p.rect(11, 14, 1, 3, L.top.dark);
+    p.rect(L.lightFromRight ? 9 : 11, 14, 1, 3, L.top.dark);
+    p.set(L.lightFromRight ? 11 : 9, 14, L.top.light);
   }
 }
 
 /** 팔 (정면·뒷면): y = 어깨 줄. 티셔츠는 짧은 소매 */
-function arm(p: P, L: Look, x: number, y: number, sleeve: string) {
+function arm(p: P, L: Look, x: number, y: number, lit: boolean) {
   const short = L.top.kind === 'tee';
-  p.rect(x, y, 1, short ? 2 : 5, sleeve);
+  p.rect(x, y, 1, short ? 2 : 5, L.top.base);
+  if (lit) p.set(x, y, L.top.light);
   if (short) p.rect(x, y + 2, 1, 3, L.skin);
-  else p.set(x, y + 4, shade(sleeve, 0.82)); // 소매 끝동
+  else p.set(x, y + 4, L.top.dark); // 소매 끝동
   p.set(x, y + 5, L.skin);
 }
 
@@ -458,10 +471,13 @@ function hairFront(p: P, L: Look, behind: boolean) {
       // 어깨 너머로 내려온 머리 (몸·팔이 가운데를 덮음)
       p.rect(2, 10, 12, 9, dark);
       p.rect(2, 10, 1, 8, base);
+      p.rect(2, 11, 1, 3, light);
     }
     if (style === 'pony') {
       p.rect(12, 6, 2, 7, base);
       p.rect(13, 9, 1, 4, dark);
+      p.rect(12, 10, 1, 2, light);
+      p.rect(12, 12, 2, 1, dark);
     }
     return;
   }
@@ -469,8 +485,6 @@ function hairFront(p: P, L: Look, behind: boolean) {
   p.rect(5, 3, 6, 1, base);
   p.rect(4, 4, 8, 1, base);
   p.rect(3, 5, 10, 2, base);
-  p.set(6, 3, light);
-  p.rect(5, 4, 2, 1, light);
   p.rect(3, 7, 1, 3, base);
   p.rect(12, 6, 1, 4, dark);
   switch (style) {
@@ -483,17 +497,10 @@ function hairFront(p: P, L: Look, behind: boolean) {
       p.rect(13, 6, 1, 6, dark);
       p.rect(4, 7, 8, 1, base);
       for (const x of [4, 6, 9, 11]) p.set(x, 8, base);
-      for (const [x, y] of [
-        [5, 3],
-        [8, 4],
-        [10, 3],
-        [3, 6],
-        [6, 5],
-        [2, 9],
-        [12, 9],
-      ] as const)
-        p.set(x, y, light);
-      p.set(2, 11, dark);
+      p.rect(3, 5, 1, 3, light);
+      p.rect(2, 11, 2, 1, dark);
+      p.set(12, 11, dark);
+      p.set(11, 8, dark);
       break;
     case 'bob':
       // 일자 앞머리 + 턱까지 오는 옆머리
@@ -503,7 +510,8 @@ function hairFront(p: P, L: Look, behind: boolean) {
       p.rect(12, 7, 1, 6, dark);
       p.rect(3, 13, 2, 1, dark);
       p.rect(11, 13, 2, 1, dark);
-      p.rect(6, 3, 3, 1, light);
+      p.rect(3, 7, 1, 3, light);
+      p.rect(8, 7, 3, 1, dark);
       break;
     case 'spiky':
       // 위로 솟은 머리끝
@@ -512,7 +520,7 @@ function hairFront(p: P, L: Look, behind: boolean) {
       p.rect(4, 3, 8, 1, base);
       for (const x of [4, 5, 7, 9, 10, 11]) p.set(x, 7, base);
       p.set(4, 8, base);
-      p.set(10, 8, base);
+      p.set(10, 8, dark);
       p.set(3, 9, dark);
       break;
     default:
@@ -520,15 +528,19 @@ function hairFront(p: P, L: Look, behind: boolean) {
       p.rect(4, 7, 4, 1, base);
       p.rect(10, 7, 2, 1, base);
       p.set(4, 8, base);
-      p.set(11, 8, base);
+      p.set(11, 8, dark);
       p.set(7, 7, dark); // 앞머리 끝 결
-      p.set(8, 5, light);
       if (style === 'long') {
         p.rect(3, 7, 1, 7, base);
         p.rect(12, 7, 1, 7, dark);
         p.set(3, 13, dark);
       } else p.set(3, 9, dark);
   }
+  p.rect(5, 4, 3, 1, light);
+  p.rect(4, 5, 3, 1, light);
+  p.rect(9, 4, 2, 1, light);
+  p.rect(3, 6, 1, 2, light);
+  p.rect(11, 6, 2, 1, dark);
 }
 
 function headBack(p: P, L: Look) {
@@ -538,12 +550,11 @@ function headBack(p: P, L: Look) {
   p.rect(3, 5, 10, 9, base);
   p.rect(12, 6, 1, 8, dark);
   p.rect(4, 14, 8, 1, dark); // 목 위 머리끝
-  p.set(6, 3, light);
+  // 끊어지는 반사 띠와 아래쪽에서 모이는 머리 결
   p.rect(5, 4, 3, 1, light);
-  p.set(4, 6, light);
-  // 머리 결: 빛 띠 한 줄 + 아래로 갈라지는 어두운 결
-  p.rect(5, 7, 3, 1, light);
-  p.set(9, 6, light);
+  p.rect(4, 5, 3, 1, light);
+  p.rect(9, 5, 2, 1, light);
+  p.rect(4, 6, 1, 2, light);
   for (const [x, y, n] of [
     [5, 10, 3],
     [8, 9, 3],
@@ -561,23 +572,21 @@ function headBack(p: P, L: Look) {
       [10, 13, 5],
     ] as const)
       p.rect(x, y, 1, n, dark);
+    p.rect(3, 10, 2, 1, light);
     p.rect(3, 11, 1, 3, light);
   }
   if (style === 'pony') {
     p.rect(7, 13, 2, 1, L.top.dark); // 머리끈
     p.rect(7, 14, 2, 5, base);
     p.rect(8, 15, 1, 4, dark);
+    p.rect(7, 14, 1, 2, light);
+    p.rect(7, 18, 2, 1, dark);
   }
   if (style === 'curly') {
     p.rect(2, 5, 1, 7, base);
     p.rect(13, 5, 1, 7, dark);
-    for (const [x, y] of [
-      [6, 7],
-      [9, 9],
-      [5, 11],
-      [10, 5],
-    ] as const)
-      p.set(x, y, light);
+    p.rect(3, 6, 2, 2, light);
+    p.set(2, 11, dark);
   }
   if (style === 'bob') p.rect(3, 13, 10, 1, dark);
   if (style === 'spiky') {
@@ -588,6 +597,7 @@ function headBack(p: P, L: Look) {
 
 function headSide(p: P, L: Look) {
   const { style, base, light, dark } = L.hair;
+  const { lightFromRight } = L;
   p.rect(4, 6, 6, 8, L.skin);
   p.rect(5, 14, 4, 1, L.skin); // 턱
   p.set(3, 10, L.skin); // 코
@@ -601,30 +611,29 @@ function headSide(p: P, L: Look) {
   p.rect(8, 7, 5, 6, base); // 뒷머리
   p.rect(9, 13, 3, 1, dark);
   p.rect(4, 7, 2, 1, base); // 앞머리
-  p.rect(12, 6, 1, 7, dark);
-  p.set(7, 3, light);
-  p.rect(6, 4, 2, 1, light);
   if (style !== 'bob') {
     p.rect(8, 9, 1, 2, L.skin); // 귀
     p.set(8, 10, L.skinDark);
   }
   if (style === 'long') {
     p.rect(9, 13, 4, 6, base);
-    p.rect(12, 13, 1, 6, dark);
+    p.rect(lightFromRight ? 9 : 12, 13, 1, 6, dark);
     p.rect(9, 18, 4, 1, dark);
+    p.rect(lightFromRight ? 12 : 10, 13, 1, 2, light);
   }
   if (style === 'pony') {
     p.set(12, 7, L.top.dark); // 머리끈
     p.rect(13, 6, 2, 6, base);
-    p.rect(14, 8, 1, 4, dark);
+    p.rect(lightFromRight ? 13 : 14, 8, 1, 4, dark);
+    p.rect(lightFromRight ? 14 : 13, 6, 1, 2, light);
+    p.rect(13, 11, 2, 1, dark);
   }
   if (style === 'curly') {
     p.rect(5, 3, 7, 1, base);
-    p.rect(13, 5, 1, 7, dark);
-    p.rect(3, 5, 1, 2, base);
-    p.set(9, 4, light);
-    p.set(10, 8, light);
-    p.set(5, 5, light);
+    p.rect(13, 5, 1, 7, lightFromRight ? base : dark);
+    p.rect(3, 5, 1, 2, lightFromRight ? dark : base);
+    p.set(lightFromRight ? 13 : 3, 6, light);
+    p.set(13, 11, dark);
   }
   if (style === 'bob') {
     p.rect(8, 7, 5, 7, base);
@@ -632,6 +641,19 @@ function headSide(p: P, L: Look) {
     p.rect(4, 7, 3, 1, base);
   }
   if (style === 'spiky') for (const x of [6, 8, 10]) p.set(x, 2, light);
+  p.rect(lightFromRight ? 8 : 6, 4, 3, 1, light);
+  p.rect(lightFromRight ? 9 : 5, 5, 3, 1, light);
+  p.rect(lightFromRight ? 5 : 9, 5, 2, 1, light);
+  if (lightFromRight) {
+    p.rect(4, 6, 1, 2, dark);
+    p.rect(11, 6, 1, 2, light);
+    p.set(8, 12, dark);
+  } else {
+    // 머리끈이 있는 포니테일은 끈 아래부터 그늘을 넣음
+    p.rect(12, style === 'pony' ? 8 : 6, 1, style === 'pony' ? 5 : 7, dark);
+    p.set(4, 7, dark);
+    p.set(5, 7, light);
+  }
 }
 
 /** 모자 (머리를 다 그린 뒤). view: 정면·뒷면은 같은 모양, 옆모습은 왼쪽을 봄 */
@@ -639,12 +661,14 @@ function hat(p: P, L: Look, view: 'front' | 'back' | 'side') {
   const h = L.hat;
   if (!h) return;
   const side = view === 'side';
+  // 오른쪽 보기(그린 뒤 뒤집음)에서도 빛은 화면 왼쪽 위: 빛 점을 모자 폭 안에서 좌우로 뒤집어 찍음
+  const lx = (x: number, a: number, b: number) => (side && L.lightFromRight ? a + b - x : x);
   switch (h.kind) {
     case 'straw': {
       p.rect(6, 2, 4, 1, h.base);
       p.rect(5, 3, 6, 2, h.base);
-      p.set(5, 3, h.light);
-      p.set(6, 2, h.light);
+      p.set(lx(5, 5, 10), 3, h.light);
+      p.set(lx(6, 6, 9), 2, h.light);
       p.rect(5, 4, 6, 1, '#c05a4a'); // 띠
       p.rect(1, 5, 14, 1, h.base); // 챙
       p.set(1, 5, h.dark);
@@ -664,8 +688,8 @@ function hat(p: P, L: Look, view: 'front' | 'back' | 'side') {
       p.rect(x + 2, 2, w - 4, 1, h.base);
       p.rect(x + 1, 3, w - 2, 1, h.base);
       p.rect(x, 4, w, 2, h.base);
-      p.set(x + 3, 2, h.light);
-      p.set(x + 2, 3, h.light);
+      p.set(lx(x + 3, x + 2, x + w - 3), 2, h.light);
+      p.set(lx(x + 2, x + 1, x + w - 2), 3, h.light);
       p.rect(x, 6, w, 1, h.dark); // 접은 단
       break;
     }
@@ -674,7 +698,7 @@ function hat(p: P, L: Look, view: 'front' | 'back' | 'side') {
       p.rect(x + 2, 2, w - 4, 1, h.base);
       p.rect(x + 1, 3, w - 2, 1, h.base);
       p.rect(x, 4, w, 2, h.base);
-      p.set(x + 2, 3, h.light);
+      p.set(lx(x + 2, x + 1, x + w - 2), 3, h.light);
       if (view === 'front') {
         p.rect(7, 4, 2, 1, h.light); // 앞 무늬
         p.rect(3, 6, 10, 1, h.dark); // 챙
@@ -699,8 +723,8 @@ function drawFrontBack(
   if (!back) hairFront(p, L, true);
   legsFront(p, L, s);
   torso(p, L, 4, 8, back ? 'back' : 'front');
-  if (arms[0] !== null) arm(p, L, 3, arms[0], L.top.base);
-  if (arms[1] !== null) arm(p, L, 12, arms[1], L.top.dark);
+  if (arms[0] !== null) arm(p, L, 3, arms[0], true);
+  if (arms[1] !== null) arm(p, L, 12, arms[1], false);
   if (back) {
     headBack(p, L);
     hood(p, L, 'back');
@@ -723,9 +747,13 @@ function drawSide(p: P, L: Look, s: number, armX: number | null = 7 + s, armY = 
   hat(p, L, 'side');
   if (armX !== null) {
     const short = L.top.kind === 'tee';
-    p.rect(armX, armY, 2, short ? 2 : 5, L.top.dark);
+    const litX = L.lightFromRight ? armX + 1 : armX;
+    const seamX = L.lightFromRight ? armX : armX + 1;
+    p.rect(armX, armY, 2, short ? 2 : 5, L.top.base);
+    p.rect(seamX, armY, 1, short ? 2 : 5, L.top.dark);
+    p.set(litX, armY, L.top.light);
     if (short) p.rect(armX, armY + 2, 2, 3, L.skin);
-    else p.rect(armX, armY + 4, 2, 1, shade(L.top.dark, 0.82)); // 소매 끝동
+    else p.rect(armX, armY + 4, 2, 1, L.top.dark); // 소매 끝동
     p.rect(armX, armY + 5, 2, 1, L.skin);
   }
 }
@@ -839,7 +867,12 @@ const SHOULDER: Record<View, readonly [number, number]> = {
 function armTo(p: P, L: Look, view: View, hx: number, hy: number) {
   const [sx, sy] = SHOULDER[view];
   const short = L.top.kind === 'tee';
-  line(p, sx, sy, hx, hy, (i) => (short && i >= 2 ? L.skin : L.top.dark));
+  const lit = view === 'side' && (L.lightFromRight ? hx >= sx : hx <= sx);
+  line(p, sx, sy, hx, hy, (i) => {
+    if (short && i >= 2) return L.skin;
+    if (lit && i === 0) return L.top.light;
+    return L.top.dark;
+  });
   p.set(hx, hy, L.skin);
 }
 
@@ -1016,10 +1049,11 @@ function standing(p: P, L: Look, row: number) {
 /** 기뻐하기: 정면·뒷면은 두 팔을 번쩍, 옆모습은 앞팔을 듦 */
 function cheer(p: P, L: Look, row: number) {
   // 팔 한 쪽: 어깨에서 위로 비스듬히 뻗음 (아래 → 위 순서), 손은 맨 위 두 칸
-  const raise = (pts: XY, sleeve: string) => {
+  const raise = (pts: XY, lit: boolean) => {
     const short = L.top.kind === 'tee';
     pts.forEach(([x, y], i) => {
       const hand = i >= pts.length - 2;
+      const sleeve = lit ? (i === 1 ? L.top.light : L.top.base) : L.top.dark;
       p.set(x, y, hand || (short && i >= 2) ? L.skin : sleeve);
     });
   };
@@ -1037,7 +1071,7 @@ function cheer(p: P, L: Look, row: number) {
         [1, 10],
         [1, 9],
       ],
-      L.top.dark,
+      !L.lightFromRight,
     );
     return;
   }
@@ -1054,10 +1088,10 @@ function cheer(p: P, L: Look, row: number) {
     [1, 8],
     [1, 7],
   ];
-  raise(left, L.top.base);
+  raise(left, true);
   raise(
     left.map(([x, y]) => [CHAR_W - 1 - x, y] as const),
-    L.top.dark,
+    false,
   );
 }
 
@@ -1089,23 +1123,26 @@ function sitting(p: P, L: Look, row: number) {
     // 옆모습(왼쪽을 봄): 허벅지 앞으로, 정강이 아래로, 발끝은 앞
     p.rect(3, lap, 7, 2, bottom.base);
     p.rect(3, lap + 1, 7, 1, bottom.dark);
-    if (skirt) p.rect(3, lap - 1, 8, 1, bottom.base);
-    p.rect(3, lap + 2, 2, CHAR_H - 1 - (lap + 2), bare ? L.skin : bottom.base);
-    p.rect(1, CHAR_H - 2, 4, 1, SHOE);
-    p.set(1, CHAR_H - 2, SHOE_LIGHT);
-    p.rect(1, CHAR_H - 1, 4, 1, SOLE);
+    p.set(L.lightFromRight ? 3 : 9, lap, bottom.dark);
+    p.set(L.lightFromRight ? 8 : 4, lap, bottom.light);
+    if (skirt) skirtPanel(p, L, 3, 8, lap - 1, 1);
+    shoe(p, 1, FOOT_Y, 4);
     return;
   }
   // 정면·뒷면: 무릎(앞으로 나온 허벅지) 한 줄 + 정강이 + 신발
   p.rect(4, lap, 8, 1, skirt ? bottom.dark : bottom.base);
-  if (!skirt) p.set(11, lap, bottom.dark);
-  for (const x of [4, 9]) {
-    p.rect(x, lap + 1, 3, CHAR_H - 1 - (lap + 1), bare ? L.skin : bottom.base);
-    p.rect(x + 2, lap + 1, 1, CHAR_H - 1 - (lap + 1), bare ? L.skinDark : bottom.dark);
-    p.rect(x, CHAR_H - 2, 3, 1, SHOE);
-    p.rect(x, CHAR_H - 1, 3, 1, SOLE);
+  if (skirt) {
+    skirtPanel(p, L, 4, 8, lap - 1, 1);
+  } else {
+    p.set(7, lap, bottom.dark);
+    p.set(11, lap, bottom.dark);
   }
-  p.set(4, CHAR_H - 2, SHOE_LIGHT);
+  for (const x of [4, 9]) {
+    p.rect(x, lap + 1, 3, 1, bare ? L.skin : bottom.base);
+    p.set(x + 2, lap + 1, bare ? L.skinDark : bottom.dark);
+    if (!skirt) p.set(x, lap, bottom.light);
+    shoe(p, x, FOOT_Y, 3);
+  }
 }
 
 /**
@@ -1143,6 +1180,7 @@ export function drawOutfit(
   wear: Wear = {},
 ): { walk: PixelBuf; act: PixelBuf; extra: PixelBuf } {
   const L: Look = { ...resolveLook(o), scarf: wear.scarf ? accentTone(o) : undefined };
+  const right: Look = { ...L, lightFromRight: true };
   const W = CHAR_W;
   const H = CHAR_H;
   const walk = new PixelBuf(W * WALK_COLS, H * 4);
@@ -1152,7 +1190,7 @@ export function drawOutfit(
     const frames: { row: number; draw: (p: P) => void; flip?: boolean }[] = [
       { row: 0, draw: (p) => drawFrontBack(p, L, s, false) },
       { row: 1, draw: (p) => drawSide(p, L, s) },
-      { row: 2, draw: (p) => drawSide(p, L, s), flip: true },
+      { row: 2, draw: (p) => drawSide(p, right, s), flip: true },
       { row: 3, draw: (p) => drawFrontBack(p, L, s, true) },
     ];
     for (const f of frames) {
@@ -1168,30 +1206,36 @@ export function drawOutfit(
     TOOL_POSES.forEach((pose, pi) => {
       for (let phase = 0; phase < 3; phase++) {
         const p = new PixelBuf(W, H);
-        drawAct(p, L, view, pose, phase);
+        drawAct(p, row === 2 ? right : L, view, pose, phase);
         act.blit(p, (pi * 3 + phase) * W, row * H, row === 2);
       }
     }),
   );
   const extra = new PixelBuf(W * EXTRA_COLS, H * 4);
-  const shut: Look = { ...L, shut: true };
   for (let row = 0; row < 4; row++) {
     const flip = row === 2;
+    const look = flip ? right : L;
+    const shut: Look = { ...look, shut: true };
     const draw = (look: Look) => {
       const p = new PixelBuf(W, H);
       standing(p, look, row);
       return p;
     };
     // 숨쉬기: 윗몸(머리~윗옷 밑단)이 1px 내려감
-    extra.blit(lowered(draw(L), HEM_Y), EXTRA.breathe * W, row * H, flip);
+    extra.blit(lowered(draw(look), HEM_Y), EXTRA.breathe * W, row * H, flip);
     extra.blit(draw(shut), EXTRA.blink * W, row * H, flip);
     // 끄덕임: 머리만 1px 내려가고 눈을 감음
-    extra.blit(lowered(draw(shut), TOP_Y - 1), EXTRA.nod * W, row * H, flip);
+    const nod = lowered(draw(shut), TOP_Y - 1);
+    const neck = neckX(views[row]!);
+    for (let x = neck; x < neck + 2; x++) {
+      if (nod.colorAt(x, TOP_Y) === L.skin) nod.set(x, TOP_Y, L.skinDark);
+    }
+    extra.blit(nod, EXTRA.nod * W, row * H, flip);
     const c = new PixelBuf(W, H);
     cheer(c, shut, row);
     extra.blit(c, EXTRA.cheer * W, row * H, flip);
     const sit = new PixelBuf(W, H);
-    sitting(sit, L, row);
+    sitting(sit, look, row);
     extra.blit(sit, EXTRA.sit * W, row * H, flip);
   }
   for (let r = 0; r < 4; r++) {
