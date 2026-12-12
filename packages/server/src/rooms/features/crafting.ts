@@ -2,6 +2,7 @@
 import { type Client } from 'colyseus';
 import {
   emptyCollection,
+  derbyCatchText,
   fishSize,
   recordSize,
   sizeLabel,
@@ -169,6 +170,9 @@ export function handleFishResult(room: RoomCore, client: Client, msg: unknown) {
   const c = (sim.eco.collection ??= emptyCollection());
   const first = !c.sizes?.[fish.id];
   const record = recordSize(c, fish.id, size) && !first;
+  // 낚시 대회 중이면 기록 (더 좋은 점수면 오른 만큼을 같은 경제 저장에)
+  const derby = room.ctx.derby.record(sim.characterId, sim.name, fish.id, size);
+  if (derby?.contribution) sim.pendingContributions.push(derby.contribution);
   void queueEconomySave(room, sim, []);
   sendUpdate(room, sim, { slots: [...added.changed, ...lucky] });
   client.send(MESSAGE.fishEnd, {
@@ -185,6 +189,13 @@ export function handleFishResult(room: RoomCore, client: Client, msg: unknown) {
     `+1 ${fish.name} ${sizeLabel(size)}${label}${record ? ' — 새 기록!' : ''}`,
     'harvest',
   );
+  if (derby)
+    notice(
+      room,
+      client,
+      derbyCatchText(fish.id, size, derby.score, derby.best, derby.rank, derby.n),
+      'info',
+    );
 }
 
 /** 화덕(농장)·작업대(광장)에서 요리·제작 */

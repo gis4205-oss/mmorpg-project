@@ -1,6 +1,7 @@
-// 이번 계절 달력 (도움말 창 맨 위): 계절의 28일마다 그날의 마을 일 — 축제·잎등 밤·계절 소풍·주민 생일·새해 인사.
+// 이번 계절 달력 (도움말 창 맨 위): 계절의 28일마다 그날의 마을 일 — 축제·잎등 밤·계절 소풍·낚시 대회·주민 생일·새해 인사.
 // 날씨로 미뤄지는 것(소풍·잎등 밤은 비·눈이면 다음 날)은 정해진 날에 적고 글에 "비·눈이면 다음 날"을 붙임
 import { DAYS_PER_SEASON, DAYS_PER_YEAR, SEASONS, type Season } from './gameClock.ts';
+import { DERBY_FROM, DERBY_NAME, DERBY_TO, isDerbyDay } from './derby.ts';
 import { HARVEST_FEST } from './harvest.ts';
 import { LEAF_DAYS, LEAF_HOUR } from './leafLantern.ts';
 import { newYearOf } from './newYear.ts';
@@ -10,7 +11,7 @@ import { isFestDay, type SeasonFest } from './seasonFest.ts';
 import { BLOSSOM_FEST, SEASIDE_FEST } from './springSummerFest.ts';
 import { STARLIGHT_FEST } from './starlight.ts';
 
-export type CalendarKind = 'fest' | 'leaf' | 'picnic' | 'birthday' | 'newyear';
+export type CalendarKind = 'fest' | 'leaf' | 'picnic' | 'derby' | 'birthday' | 'newyear';
 
 export interface CalendarMark {
   kind: CalendarKind;
@@ -57,6 +58,8 @@ export function seasonCalendar(absoluteDay: number, today?: CalendarToday): Cale
       });
     else if (isToday && day === PICNIC_DAY)
       marks.push({ kind: 'picnic', icon: '☂', text: '계절 소풍은 비·눈으로 내일로 미뤄요' });
+    if (isDerbyDay(d))
+      marks.push({ kind: 'derby', icon: '🎣', text: `${DERBY_NAME} ${DERBY_FROM}~${DERBY_TO}시` });
     if (isToday ? today.leaf : LEAF_DAYS.includes(day))
       marks.push({
         kind: 'leaf',

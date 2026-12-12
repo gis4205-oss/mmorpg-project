@@ -307,6 +307,8 @@ export const MESSAGE = {
   picnic: 'picnic',
   /** 양방향: C→S 들고 있는 눈덩이 던지기 (SnowThrowMessage), S→C 근처 모두에게 날아간 눈덩이 (SnowThrownMessage) — snowball.ts */
   snowball: 'snowball',
+  /** 양방향: C→S 낚시 대회 상황 요청 (내용 없음), S→C 대회 날 순위 (DerbyMessage — 접속한 모두에게, 기록이 바뀌거나 시작·끝날 때) — derby.ts */
+  derby: 'derby',
 } as const;
 
 /** C→S: 들고 있는 눈덩이(툴바 칸)를 바라보는 쪽으로. facing = 누른 순간 바라본 쪽 (돌자마자 던져도 서버가 아직 옛 방향일 수 있어서 — 위치는 서버 것) */
@@ -337,6 +339,13 @@ export interface HarvestMessage {
   goal: number;
   mine: number;
   daysLeft: number;
+}
+
+/** S→C: 마을 낚시 대회 (shared derby.ts) — day: 오늘이 대회 날, on: 지금 대회 중, entries: 오늘 기록 (점수 0~1000) */
+export interface DerbyMessage {
+  day: boolean;
+  on: boolean;
+  entries: { name: string; score: number }[];
 }
 
 /** S→C: 눈덩이를 뭉친 칸 */

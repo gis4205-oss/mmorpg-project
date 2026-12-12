@@ -14,6 +14,7 @@ import { BlossomBoard, HarvestBoard, SeasideBoard, StarlightBoard } from './harv
 import { TownBoard } from './townBoard.ts';
 import { FarmEvents } from './farms.ts';
 import { MarketBoard } from './marketBoard.ts';
+import { DerbyBoard } from './derby.ts';
 import { LanternTree, TOWN3_MARK_PREFIX } from './lanternTree.ts';
 import type { Store } from './store.ts';
 import { AdminHub } from './admin/hub.ts';
@@ -91,6 +92,8 @@ export function createGameServer(options: AppOptions) {
   const starlight = new StarlightBoard(options.store, social, () => clock.today());
   const blossom = new BlossomBoard(options.store, social, () => clock.today());
   const seaside = new SeasideBoard(options.store, social, () => clock.today());
+  /** 마을 낚시 대회 (여름·가을 16일) */
+  const derby = new DerbyBoard(options.store, social, clock);
   const adminHub = new AdminHub();
   const schedule = new ScheduleBoard(options.store, social, adminHub);
   const golden = new GoldenBoard();
@@ -138,6 +141,7 @@ export function createGameServer(options: AppOptions) {
     starlight,
     blossom,
     seaside,
+    derby,
     schedule,
     farms,
     market,
@@ -211,6 +215,7 @@ export function createGameServer(options: AppOptions) {
     starlight,
     blossom,
     seaside,
+    derby,
     schedule,
     adminHub,
     adminService,

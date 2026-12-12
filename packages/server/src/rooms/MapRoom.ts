@@ -671,6 +671,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onLive(MESSAGE.stargaze, (client) => handleStargaze(this, client));
       this.onLive(MESSAGE.leafLantern, (client) => handleLeafLantern(this, client));
       this.onLive(MESSAGE.picnic, (client, msg: unknown) => handlePicnic(this, client, msg));
+      // 낚시 대회 상황 (화면이 맵에 들어갈 때 요청)
+      this.onLive(MESSAGE.derby, (client) => client.send(MESSAGE.derby, this.ctx.derby.message()));
       this.onLive(MESSAGE.seaside, (client, msg: unknown) => void handleSeaside(this, client, msg));
       this.onLive(MESSAGE.snowball, (client, msg: unknown) => handleSnowball(this, client, msg));
       this.onLive(MESSAGE.residents, (client) => {

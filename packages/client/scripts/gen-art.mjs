@@ -3473,6 +3473,52 @@ const picnicBasketArt = (p) => {
 decorAt(73, picnicBasketArt);
 itemIconAt(206, picnicBasketArt);
 
+// 74 낚시 대회 트로피 (shared derby.ts DERBY_TROPHY, 낚시 대회 1등 — 물결의 편지): 나무 받침 위 금빛 잔,
+// 잔 위에서 꼬리를 튕기는 작은 금 물고기. 아이콘 items.png 207
+const derbyTrophyArt = (p) => {
+  const G = { dark: '#9a6a1c', base: '#e0aa3a', light: '#ffe08a', shine: '#fff6d0' };
+  // 받침 (나무 두 단)
+  p.rect(3, 13, 10, 2, WOOD);
+  p.rect(3, 13, 10, 1, '#b8834e');
+  p.rect(5, 12, 6, 1, WOOD_D);
+  // 기둥
+  p.rect(7, 10, 2, 2, G.base);
+  p.set(7, 10, G.light);
+  // 잔 (아래로 좁아짐)
+  p.rect(4, 6, 8, 2, G.base);
+  p.rect(5, 8, 6, 1, G.base);
+  p.rect(6, 9, 4, 1, G.dark);
+  p.rect(4, 6, 8, 1, G.light);
+  p.set(5, 7, G.shine);
+  p.set(11, 7, G.dark);
+  p.set(10, 8, G.dark);
+  // 손잡이 둘
+  p.set(3, 6, G.dark);
+  p.set(2, 7, G.dark);
+  p.set(3, 8, G.dark);
+  p.set(12, 6, G.dark);
+  p.set(13, 7, G.dark);
+  p.set(12, 8, G.dark);
+  // 잔 위 물고기 (꼬리를 위로)
+  p.rect(6, 4, 4, 2, G.base);
+  p.set(6, 4, G.light);
+  p.set(7, 4, G.light);
+  p.set(9, 4, '#5a4030');
+  p.set(10, 5, G.base);
+  p.set(5, 3, G.dark);
+  p.set(4, 2, G.base);
+  p.set(5, 2, G.light);
+  p.set(4, 3, G.dark);
+  // 반짝
+  p.set(12, 2, G.shine);
+  p.set(13, 3, G.light);
+  p.set(11, 3, G.light);
+  // 그림자
+  p.rect(3, 15, 10, 1, '#00000044');
+};
+decorAt(74, derbyTrophyArt);
+itemIconAt(207, derbyTrophyArt);
+
 // 176 칠 붓 (목공방, 가구 칠하기 — shared furniturePaint.ts): 비스듬한 나무 자루 + 놋쇠 띠 + 하늘빛 칠이 묻은 털
 itemIconAt(176, (p) => {
   // 자루 (오른쪽 아래 → 가운데)

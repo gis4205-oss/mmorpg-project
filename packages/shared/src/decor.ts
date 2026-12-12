@@ -75,6 +75,8 @@ export const DECOR_KINDS = [
   'leaf_garland',
   // 계절 소풍 넷에 도시락을 나누면 보리의 편지로 (picnic.ts PICNIC_BASKET)
   'picnic_basket',
+  // 마을 낚시 대회 1등이면 물결의 편지로 (derby.ts DERBY_TROPHY)
+  'derby_trophy',
   // 집 안 가구 (잡화점)
   'bed',
   'table',
@@ -170,6 +172,7 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   season_lantern: true,
   leaf_garland: true,
   picnic_basket: true,
+  derby_trophy: true,
   flower_bed: true,
   young_tree: true,
   signpost: true,
