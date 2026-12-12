@@ -50,6 +50,27 @@ export const nearLeafTree = (tile: { x: number; y: number }) =>
     Math.abs(tile.y - LANTERN_TREE_SPOT.tileY),
   ) <= LEAF_REACH;
 
+/**
+ * 잎등 밤 알림 (없으면 null): login이면 접속할 때 (21시 전엔 예고), 아니면 21시가 된 때.
+ * 등불이 하나도 안 켜졌거나 오늘 밤 벌써 띄웠으면 알리지 않음. 자정이 지나면 그날 밤은 끝
+ */
+export function leafNightNotice(o: {
+  hour: number;
+  leafNight: boolean;
+  lit: number;
+  doneToday: boolean;
+  login: boolean;
+}): string | null {
+  if (!o.leafNight || o.lit < 1 || o.doneToday || o.hour < 6) return null;
+  if (!leafHour(o.hour))
+    return o.login
+      ? `🍃 오늘 밤은 잎등 밤이에요. ${LEAF_HOUR}시부터 광장 등불나무 앞에서 잎등을 띄워요.`
+      : null;
+  return o.login
+    ? '🍃 지금은 잎등 밤이에요! 광장 등불나무 앞에서 잎등을 띄워 봐요.'
+    : '🍃 잎등 밤이 시작됐어요! 광장 등불나무 앞에서 잎등을 띄워 봐요.';
+}
+
 /** 띄울 수 없는 까닭 (없으면 null) — 서버 판정·화면 안내가 같은 함수 */
 export function leafProblem(
   hour: number,

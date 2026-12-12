@@ -9,6 +9,7 @@ import {
   LEAF_GARLAND_AT,
   LEAF_GARLAND_FROM,
   LEAF_GARLAND_LETTER,
+  LEAF_HOUR,
   LEAF_POINTS,
   LEAF_RESIDENT_NEAR,
   LEAF_STYLE_AT,
@@ -19,6 +20,8 @@ import {
   emptyCollection,
   isLeafNight,
   lanternTreeLit,
+  leafHour,
+  leafNightNotice,
   leafProblem,
   nearLeafTree,
   residentById,
@@ -51,6 +54,31 @@ export function syncLeafNight(room: RoomCore) {
   }
   const leaf = treeNightOf(room).leaf;
   if (room.state.leafNight !== leaf) room.state.leafNight = leaf;
+}
+
+/** 그 사람에게 지금 알릴 잎등 밤 소식 (shared leafNightNotice) */
+export function leafNoticeFor(room: RoomCore, sim: Sim, login: boolean): string | null {
+  const night = treeNightOf(room);
+  return leafNightNotice({
+    hour: room.worldClock.time().hour,
+    leafNight: night.leaf,
+    lit: night.lit,
+    doneToday: sim.eco.collection?.leaf?.day === room.worldClock.today(),
+    login,
+  });
+}
+
+/** 1초마다 (모든 맵): 게임 시각이 21시를 넘어가는 순간 그 맵 사람들에게 잎등 밤 알림 */
+export function checkLeafNotice(room: RoomCore) {
+  const hour = room.worldClock.time().hour;
+  const prev = room.leafHourSeen;
+  room.leafHourSeen = hour;
+  if (prev < 0 || prev >= LEAF_HOUR || !leafHour(hour)) return;
+  for (const [id, sim] of room.sims) {
+    if (!isLive(room.ctx, sim, id)) continue;
+    const msg = leafNoticeFor(room, sim, false);
+    if (msg) notice(room, sim.client, msg, 'town');
+  }
 }
 
 export const LEAF_GARLAND_KEY = (characterId: string) => `leaf-garland:${characterId}`;

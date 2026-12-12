@@ -255,7 +255,13 @@ import {
 } from './features/harvest.ts';
 import { handleSnowball } from './features/snowball.ts';
 import { handleStargaze } from './features/stargaze.ts';
-import { handleLeafLantern, sendLeafGarland, syncLeafNight } from './features/leafLantern.ts';
+import {
+  checkLeafNotice,
+  handleLeafLantern,
+  leafNoticeFor,
+  sendLeafGarland,
+  syncLeafNight,
+} from './features/leafLantern.ts';
 import { handleRequestTurnIn, sendRequests } from './features/requests.ts';
 import {
   gainXp,
@@ -396,6 +402,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     anchorSpots = new Map<string, { x: number; y: number }>();
     /** 잎등 그날 밤 수를 센 게임 날짜 (features/leafLantern.ts) */
     leafDay = -1;
+    /** 잎등 밤 21시 알림: 지난번에 본 게임 시(時) (features/leafLantern.ts checkLeafNotice) */
+    leafHourSeen = -1;
     fields = new Map<string, Map<string, number>>();
     /** 큰 나무 등: 남은 체력(소수), 친 캐릭터, 오늘 쓰러졌는지 */
     giant: { id: string; hp: number; hitBy: Set<string>; down: boolean } | null = null;
@@ -408,6 +416,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.setSimulationInterval(() => this.tick(), TICK_MS);
       this.clock.setInterval(() => void this.saveAll(), ctx.saveIntervalMs ?? SAVE_INTERVAL_MS);
       this.clock.setInterval(() => this.flushEconomies(), ECO_FLUSH_MS);
+      // 잎등 밤 21시 알림 (features/leafLantern.ts) — 어느 맵에 있든
+      this.clock.setInterval(() => checkLeafNotice(this), 1000);
       this.state.day = clock.today();
       this.state.weather = clock.weather(this.state.day);
       this.state.sky = skyEvent(
@@ -546,6 +556,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         // 계절 축제 중 (봄 꽃·여름 바닷가 springSummerFest.ts · 가을 수확제 · 겨울 별빛 축제)
         const fest = seasonFestNotice(this.state.day, true);
         if (fest) notice(this, client, fest, 'town');
+        // 잎등 밤 (leafLantern.ts): 오늘 밤 예고·지금 잎등 밤
+        const leaf = sim ? leafNoticeFor(this, sim, true) : null;
+        if (leaf) notice(this, client, leaf, 'town');
         if (wantsMorningNotice(clock.time().hour, sim.breakfastDay >= clock.today()))
           notice(
             this,

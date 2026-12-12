@@ -407,7 +407,6 @@ export function updateSpots(scene: WorldScene) {
   scene.starlightView?.update(scene.myTile(), heldId, useKey);
   scene.blossomView?.update(scene.myTile(), heldId, useKey);
   scene.seasideView?.update(scene.myTile(), heldId, useKey);
-  scene.lanternTree?.update(scene.myTile());
   const t = scene.gameTime();
   // 잎등 밤 (leafLantern.ts): 나무 2칸 안·21시부터·오늘 아직이면 안내 (서버가 다시 판정)
   if (scene.lanternTree) {

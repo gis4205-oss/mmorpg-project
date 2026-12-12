@@ -11,6 +11,7 @@ import {
   emptySkills,
   gatheringSeat,
   isLeafNight,
+  leafNightNotice,
   leafProblem,
   nearLeafTree,
   playerTitle,
@@ -105,5 +106,17 @@ describe('등불나무 밤마실', () => {
     expect(
       cleanCollection({ found: {}, rewarded: 0, leaf: { n: 0, first: 1, day: 5 } }).leaf,
     ).toBeUndefined();
+  });
+
+  it('잎등 밤 알림: 등불이 없거나 벌써 띄웠거나 자정이 지나면 없음, 접속 때는 21시 전 예고', () => {
+    const base = { hour: 21, leafNight: true, lit: 1, doneToday: false, login: false };
+    expect(leafNightNotice(base)).toContain('잎등 밤이 시작됐어요');
+    expect(leafNightNotice({ ...base, login: true })).toContain('지금은 잎등 밤');
+    expect(leafNightNotice({ ...base, hour: 15 })).toBeNull();
+    expect(leafNightNotice({ ...base, hour: 15, login: true })).toContain('21시부터');
+    expect(leafNightNotice({ ...base, lit: 0 })).toBeNull();
+    expect(leafNightNotice({ ...base, doneToday: true })).toBeNull();
+    expect(leafNightNotice({ ...base, leafNight: false })).toBeNull();
+    expect(leafNightNotice({ ...base, hour: 1, login: true })).toBeNull();
   });
 });
