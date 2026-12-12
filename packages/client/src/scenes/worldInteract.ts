@@ -426,11 +426,13 @@ export function updateSpots(scene: WorldScene) {
   }
   // 계절 소풍 (picnic.ts): 소풍 중이면 돗자리, 요리를 들고 가까이·오늘 아직이면 안내 (서버가 다시 판정)
   if (scene.picnicView) {
-    const st = scene.room?.state as { picnicDay?: boolean; weather?: Weather } | undefined;
+    const st = scene.room?.state as
+      { picnicDay?: boolean; picnicSpread?: number; weather?: Weather } | undefined;
     scene.picnicView.update(scene.myTile(), {
       hour: t.hour,
       weather: st?.weather,
       picnicDay: !!st?.picnicDay,
+      spread: st?.picnicSpread ?? 0,
       heldId,
       doneToday: scene.collection.picnicDay() === t.absoluteDay,
       useKey,

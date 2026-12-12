@@ -2,6 +2,7 @@
 // 소풍 날 11~15시·돗자리 2칸 안(서버가 아는 내 칸)·든 칸이 요리·오늘 아직 → 그 요리 하나를 빼고, 기력 +10,
 // 돗자리 6칸 안 주민 친밀도 +8, 도감 기록을 한 저장(경제 + vitals)으로.
 // 서로 다른 계절 넷이면 보리의 편지로 소풍 바구니 (claimServerState 키를 처음 넣은 트랜잭션에서만, 못 보냈으면 다음 접속에)
+// 둘레 주민이 좋아하는 도시락이면 그 주민 친밀도 +12 더·한마디 (다섯 다 펼치면 칭호 소풍 단골), 룸 picnicSpread +1
 import { type Client } from 'colyseus';
 import {
   PICNIC_BASKET,
@@ -9,10 +10,13 @@ import {
   PICNIC_BASKET_FROM,
   PICNIC_BASKET_LETTER,
   PICNIC_ENERGY,
+  PICNIC_FAV_LINES,
+  PICNIC_FAV_POINTS,
   PICNIC_FROM,
   PICNIC_MAT,
   PICNIC_POINTS,
   PICNIC_RESIDENT_NEAR,
+  PICNIC_SEATS,
   TILE_SIZE,
   TOOL_COOLDOWN_MS,
   emptyCollection,
@@ -23,9 +27,11 @@ import {
   josa,
   nearPicnic,
   picnicBasketDue,
+  picnicFansOf,
   picnicHour,
   picnicNotice,
   picnicProblem,
+  picnicTitleDone,
   removeAt,
   residentById,
   sharePicnic,
@@ -34,7 +40,7 @@ import {
 import { isLive, type Sim } from '../roomTypes.ts';
 import type { RoomCore } from '../MapRoom.ts';
 import { notice } from './guestbook.ts';
-import { queueEconomySave, sendCollection } from './collection.ts';
+import { queueEconomySave, refreshTitle, sendCollection } from './collection.ts';
 import { addResidentPoints, sendResidents } from './residents.ts';
 import { sendUpdate } from './safety.ts';
 import { vitalsOf } from './smelting.ts';
@@ -79,19 +85,28 @@ export function handlePicnic(room: RoomCore, client: Client, msg: unknown) {
   const r = removeAt(sim.eco.inventory, m.slot, 1);
   if (!r.ok) return;
   sim.eco.inventory = r.inventory;
-  // 기록·가방·기력·친밀도를 한 저장으로
-  c.picnic = sharePicnic(c.picnic, day);
   const before = player.energy;
   // 아침·잠 덤으로 최대보다 많은 기력은 그대로 (깎지 않음)
   if (player.energy < player.energyMax)
     player.energy = Math.min(player.energyMax, player.energy + PICNIC_ENERGY);
   const near: string[] = [];
+  // 좋아하는 도시락 덤은 돗자리 둘레 제자리(PICNIC_SEATS)에 앉은 주민만 (걸어오는 중이면 기본 친밀도만)
+  const seated: string[] = [];
   room.state.spawns.forEach((s) => {
     if (s.kind !== 'resident') return;
     if (Math.max(Math.abs(s.x - MAT_CX), Math.abs(s.y - MAT_CY)) <= PICNIC_RESIDENT_NEAR)
       near.push(s.item);
+    const seat = PICNIC_SEATS[s.item];
+    if (seat && s.x === seat.x && s.y === seat.y) seated.push(s.item);
   });
   for (const id of near) addResidentPoints(room, sim, id, PICNIC_POINTS);
+  // 둘레에 앉은 주민이 좋아하는 도시락이면 그 주민만 더
+  const fans = picnicFansOf(itemId, seated);
+  for (const id of fans) addResidentPoints(room, sim, id, PICNIC_FAV_POINTS);
+  // 기록·가방·기력·친밀도를 한 저장으로
+  const titled = picnicTitleDone(c.picnic);
+  c.picnic = sharePicnic(c.picnic, day, fans);
+  room.state.picnicSpread = Math.min(room.state.picnicSpread + 1, 999);
   sim.ecoDirty = true;
   const saved = queueEconomySave(room, sim, [], { vitals: vitalsOf(sim, player) });
   sendUpdate(room, sim, { slots: [m.slot] });
@@ -103,8 +118,18 @@ export function handlePicnic(room: RoomCore, client: Client, msg: unknown) {
       (near.length ? ` · 함께 먹은 주민 친밀도 +${PICNIC_POINTS}` : ''),
     'harvest',
   );
+  for (const id of fans) {
+    const who = residentById(id)?.name ?? id;
+    notice(
+      room,
+      client,
+      `💬 ${who}: "${PICNIC_FAV_LINES[id] ?? ''}" (좋아하는 도시락 — 친밀도 +${PICNIC_FAV_POINTS} 더)`,
+      'info',
+    );
+  }
   if (near.length) sendResidents(room, sim);
   sendCollection(room, sim);
+  if (!titled && picnicTitleDone(c.picnic)) refreshTitle(room, sim);
   // 바구니 편지는 이 기록이 저장된 뒤에 (저장된 기록으로 다시 확인 — sendPicnicBasket)
   if (picnicBasketDue(c.picnic))
     void saved.then(() => sendPicnicBasket(room, sim, client.sessionId));

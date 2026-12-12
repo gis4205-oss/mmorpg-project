@@ -4,6 +4,8 @@ import {
   DAYS_PER_SEASON,
   PICNIC_BASKET_AT,
   PICNIC_DAY,
+  PICNIC_FAVS,
+  PICNIC_TITLE,
   PICNIC_MAT,
   PICNIC_SEATS,
   TOWN_RESIDENTS,
@@ -16,7 +18,13 @@ import {
   picnicGathers,
   picnicLine,
   picnicNotice,
+  picnicFansOf,
   picnicProblem,
+  picnicSpreadLevel,
+  picnicTitleDone,
+  playerTitle,
+  emptySkills,
+  isDish,
   residentActivity,
   sharePicnic,
   walkableTiles,
@@ -113,4 +121,54 @@ describe('계절 소풍', () => {
     expect(picnicNotice({ ...base, doneToday: true })).toBeNull();
     expect(picnicNotice({ ...base, picnicDay: false })).toBeNull();
   });
+
+  it('좋아하는 도시락: 다섯 요리, 둘레 주민만, 기록은 차례대로 모이고 다 펼치면 칭호', () => {
+    expect(Object.keys(PICNIC_FAVS).sort()).toEqual([...TOWN_RESIDENTS].sort());
+    for (const id of Object.values(PICNIC_FAVS)) expect(isDish(id)).toBe(true);
+    for (const id of TOWN_RESIDENTS) expect(picnicLine(id, 11)).toContain(itemNameHint(id));
+    expect(picnicFansOf('apple_pie', ['bori', 'morak'])).toEqual(['bori']);
+    expect(picnicFansOf('apple_pie', ['morak'])).toEqual([]);
+    let p = sharePicnic(undefined, day(0, PICNIC_DAY), ['neoul']);
+    expect(p.favs).toEqual(['neoul']);
+    p = sharePicnic(p, day(1, PICNIC_DAY), ['solip']);
+    expect(p.favs).toEqual(['solip', 'neoul']);
+    expect(picnicTitleDone(p)).toBe(false);
+    p = sharePicnic(p, day(2, PICNIC_DAY), ['mulgyeol', 'bori', 'morak']);
+    expect(picnicTitleDone(p)).toBe(true);
+    expect(
+      playerTitle(
+        emptySkills(),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        p,
+      ),
+    ).toBe(PICNIC_TITLE);
+    // 모르는 주민은 버림, 저장해도 그대로
+    expect(cleanPicnicProgress({ ...p, favs: [...p.favs!, 'nobody'] })).toEqual(p);
+  });
+
+  it('돗자리 그림 단계', () => {
+    expect([0, 1, 2, 3, 5, 6, 40].map(picnicSpreadLevel)).toEqual([0, 1, 1, 2, 2, 3, 3]);
+  });
 });
+
+/** 귀띔 대사에 든 요리 이름 (11시 = 셋째 대사) */
+function itemNameHint(id: string) {
+  return (
+    {
+      solip: '시금치나물',
+      mulgyeol: '생선구이',
+      bori: '사과파이',
+      morak: '채소전',
+      neoul: '군고구마',
+    } as Record<string, string>
+  )[id]!;
+}

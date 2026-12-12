@@ -18,6 +18,10 @@ import {
   TOWN_CHAPTERS,
   TOWN2_CHAPTERS,
   PICNIC_BASKET_AT,
+  PICNIC_FAVS,
+  PICNIC_FAV_POINTS,
+  PICNIC_TITLE,
+  picnicTitleDone,
   PICNIC_DAY,
   PICNIC_FROM,
   PICNIC_TO,
@@ -144,6 +148,8 @@ type Tab =
 
 export class CollectionPanel {
   private root: HTMLElement;
+  /** 이야기 탭에서 펼쳐 둔 묶음 (창을 다시 그려도 그대로 — 처음엔 다 접힘) */
+  private openFolds = new Set<string>();
   private state: CollectionMessage | null = null;
   private tab: Tab = 'all';
   private picked: string | null = null;
@@ -998,22 +1004,111 @@ export class CollectionPanel {
     const next = p?.basket
       ? '소풍 바구니를 받았어요'
       : `서로 다른 계절 ${PICNIC_BASKET_AT}번이면 보리의 소풍 바구니 (${seasons.length}/${PICNIC_BASKET_AT})`;
+    // 좋아하는 도시락: 펼쳐 준 주민은 이름과 요리, 아직이면 ??? (주민이 소풍 대사로 귀띔)
+    const favIds = Object.keys(PICNIC_FAVS);
+    const got = p?.favs ?? [];
+    const favs = favIds
+      .map((id) => {
+        const who = residentById(id)?.name.split(' ').pop() ?? id;
+        return got.includes(id) ? `${who} ${itemById(PICNIC_FAVS[id]!)?.name ?? ''}` : `${who} ???`;
+      })
+      .join(' · ');
+    const title = picnicTitleDone(p)
+      ? ` — 칭호 "${PICNIC_TITLE}"`
+      : ` · 다 펼치면 칭호 "${PICNIC_TITLE}"`;
     this.root.append(
       el(
         'div',
         'collection-next',
         `계절 소풍: 계절의 ${PICNIC_DAY}일 ${PICNIC_FROM}~${PICNIC_TO}시 연못 북쪽 돗자리에서 요리를 들고 Space (소풍마다 한 번, 비·눈이면 다음 날). 도시락 나눈 수 ${p?.n ?? 0} · 나눠 본 계절 ${been} · ${next}`,
       ),
+      el(
+        'div',
+        'collection-next',
+        `좋아하는 도시락 ${got.length}/${favIds.length} (둘레에 앉은 주민이 좋아하는 요리면 친밀도 +${PICNIC_FAV_POINTS} 더): ${favs}${title}`,
+      ),
     );
   }
 
+  /** 이야기 탭: 묶음마다 접었다 펴는 칸 — 제목 줄에 진행만, 펼치면 지금처럼 다 (이야기가 늘어 탭이 너무 길어짐) */
   private renderStories() {
-    this.renderTownStory();
-    this.renderTales();
-    this.renderTales2();
-    this.renderFestErrands();
-    this.renderLeaf();
-    this.renderPicnic();
+    const st = this.state;
+    const bonds = this.residents?.bonds as ResidentBonds | undefined;
+    const parts: [readonly TownChapter[], TownStoryProgress | undefined][] = [
+      [TOWN_CHAPTERS, st?.town],
+      [TOWN2_CHAPTERS, st?.town2],
+      [TOWN3_CHAPTERS, st?.town3],
+    ];
+    const town: string[] = [];
+    for (const [i, [chs, p]] of parts.entries()) {
+      town.push(`${i + 1}부 ${Math.min(p?.ch ?? 0, chs.length)}/${chs.length}`);
+      if ((p?.ch ?? 0) < chs.length) break;
+    }
+    const tales = Object.keys(RESIDENT_TALES);
+    const tales2 = Object.keys(RESIDENT_TALES2);
+    const keeperDone = KEEPER_STORIES.filter(
+      (s) => storyChapters(s, bonds) >= s.chapters.length,
+    ).length;
+    this.storyFold('town', `마을 이야기 · ${town.join(' · ')}`, () => this.renderTownStory());
+    this.storyFold(
+      'tales',
+      `주민 이야기 · ${tales.filter((id) => bonds?.[id]?.tale?.f === 2).length}/${tales.length}`,
+      () => this.renderTales(),
+    );
+    this.storyFold(
+      'tales2',
+      `바다 건너 섬 · ${tales2.filter((id) => bonds?.[id]?.tale2?.f === 2).length}/${tales2.length}`,
+      () => this.renderTales2(),
+    );
+    this.storyFold('errands', `가게 심부름 · ${keeperDone}/${KEEPER_STORIES.length}`, () =>
+      this.renderKeeperStories(),
+    );
+    this.storyFold(
+      'fest',
+      `축제 부탁 · ${FEST_IDS.filter((id) => st?.fest?.done?.includes(id)).length}/${FEST_IDS.length}`,
+      () => this.renderFestErrands(),
+    );
+    this.storyFold('leaf', `잎등 · ${st?.leaf?.n ?? 0}번`, () => this.renderLeaf());
+    this.storyFold(
+      'picnic',
+      `계절 소풍 · ${st?.picnic?.n ?? 0}번 · 좋아하는 도시락 ${st?.picnic?.favs?.length ?? 0}/${Object.keys(PICNIC_FAVS).length}`,
+      () => this.renderPicnic(),
+    );
+  }
+
+  /** 접었다 펴는 칸 하나: build가 this.root 대신 칸 안에 그림 (그린 것이 없으면 칸도 없음) */
+  private storyFold(key: string, title: string, build: () => void) {
+    const box = document.createElement('details');
+    box.className = 'story-fold';
+    box.open = this.openFolds.has(key);
+    box.addEventListener('toggle', () => {
+      if (box.open) this.openFolds.add(key);
+      else this.openFolds.delete(key);
+    });
+    const head = document.createElement('summary');
+    head.textContent = title;
+    // 키보드: 제목에 초점이 있으면 Enter·Space로 펴고 접음 (전역 단축키·채팅 Enter로 가지 않게)
+    head.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      e.stopPropagation();
+      box.open = !box.open;
+    });
+    const body = el('div', 'story-fold-body');
+    const root = this.root;
+    this.root = body;
+    try {
+      build();
+    } finally {
+      this.root = root;
+    }
+    if (!body.childElementCount) return;
+    box.append(head, body);
+    root.append(box);
+  }
+
+  /** 가게 주인 심부름 이야기 (keeperStories.ts) */
+  private renderKeeperStories() {
     const r = this.root;
     const bonds = this.residents?.bonds as ResidentBonds | undefined;
     const done = KEEPER_STORIES.filter((s) => storyChapters(s, bonds) >= s.chapters.length).length;

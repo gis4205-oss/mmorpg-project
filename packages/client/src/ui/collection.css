@@ -293,3 +293,29 @@
 .letter-chip.sticker-neoul:not(:disabled) {
   color: #7a5ab8;
 }
+
+/* 이야기 탭 묶음 (collection.ts storyFold): 제목 줄에 진행, 눌러서 펼침 */
+.story-fold {
+  margin: 4px 0;
+  border: 2px solid var(--line, #00000026);
+  background: #ffffff40;
+}
+.story-fold > summary {
+  cursor: pointer;
+  padding: 6px 8px;
+  font-size: 14px;
+  color: var(--ink);
+  list-style: none;
+}
+.story-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.story-fold > summary::before {
+  content: '▸ ';
+}
+.story-fold[open] > summary::before {
+  content: '▾ ';
+}
+.story-fold-body {
+  padding: 0 8px 6px;
+}

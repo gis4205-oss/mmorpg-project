@@ -1,5 +1,6 @@
 // 계절 소풍 (shared picnic.ts): 소풍 날 11~15시 돗자리 2칸 안에서 요리를 하나 펼침 — 소풍마다 한 번,
-// 요리·기력·도감 기록, 요리가 아니면 안 됨, 서로 다른 계절 넷이면 보리의 편지로 소풍 바구니 한 번
+// 요리·기력·도감 기록, 요리가 아니면 안 됨, 서로 다른 계절 넷이면 보리의 편지로 소풍 바구니 한 번,
+// 둘레 주민이 좋아하는 도시락이면 그 주민 친밀도 더·다섯 다 펼치면 칭호, 마을이 펼친 수(picnicSpread)
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
@@ -9,7 +10,11 @@ import {
   PICNIC_BASKET_LETTER,
   PICNIC_DAY,
   PICNIC_ENERGY,
+  PICNIC_FAV_POINTS,
   PICNIC_MAT,
+  PICNIC_POINTS,
+  PICNIC_SEATS,
+  PICNIC_TITLE,
   SEASONS,
   emptyBag,
   emptyInventory,
@@ -168,5 +173,75 @@ describe('계절 소풍', () => {
     await vi.waitFor(() => expect(s.sim().eco.collection?.picnic?.basket).toBe(true));
     expect(await t.store.claimServerState(PICNIC_BASKET_KEY(u.character.id), true)).toBe(false);
     await s.room.leave();
+  });
+
+  it('둘레에 앉은 주민이 좋아하는 도시락이면 그 주민만 친밀도 더, 다섯 다 펼치면 칭호, 마을이 펼친 수 +1', async () => {
+    const u = await t.makeUser('pc4', NEAR);
+    await seed(
+      u.character.id,
+      {
+        found: {},
+        rewarded: 0,
+        filled: true,
+        picnic: {
+          n: 4,
+          day: clock.today() - 28,
+          seasons: ['spring'],
+          favs: ['solip', 'mulgyeol', 'morak', 'neoul'],
+        },
+      },
+      [['apple_pie', 1]],
+    );
+    const s = await join(u.token);
+    // 보리·모락을 돗자리 둘레 자리에 (주민 칸 = 칸 좌표)
+    const placed: string[] = [];
+    s.server.state.spawns.forEach((sp) => {
+      if (sp.kind !== 'resident' || !['bori', 'morak'].includes(sp.item)) return;
+      const seat = PICNIC_SEATS[sp.item]!;
+      sp.x = seat.x;
+      sp.y = seat.y;
+      placed.push(sp.item);
+    });
+    expect(placed.sort()).toEqual(['bori', 'morak']);
+    // 걸어오는 중(제자리 아님)이면 좋아하는 도시락 덤 없음 — 먼저 다른 사람으로 확인
+    const w = await t.makeUser('pc5', NEAR);
+    await seed(w.character.id, { found: {}, rewarded: 0, filled: true }, [['apple_pie', 1]]);
+    const walker = await join(w.token);
+    let boriSpawn: { x: number; y: number } | undefined;
+    walker.server.state.spawns.forEach((sp) => {
+      if (sp.kind === 'resident' && sp.item === 'bori') boriSpawn = sp;
+    });
+    boriSpawn!.x = PICNIC_SEATS.bori!.x - 1;
+    const wb = walker.sim().eco.residents?.bori?.points ?? 0;
+    walker.room.send(MESSAGE.picnic, { slot: 0 });
+    await vi.waitFor(() =>
+      expect(walker.notices.some((n) => n.includes('돗자리에 펼쳤어요'))).toBe(true),
+    );
+    expect((walker.sim().eco.residents?.bori?.points ?? 0) - wb).toBe(PICNIC_POINTS);
+    expect(walker.sim().eco.collection?.picnic?.favs).toBeUndefined();
+    await walker.room.leave();
+    boriSpawn!.x = PICNIC_SEATS.bori!.x;
+    const pts = (id: string) => s.sim().eco.residents?.[id]?.points ?? 0;
+    const bori = pts('bori');
+    const morak = pts('morak');
+    const spread = s.server.state.picnicSpread;
+    s.room.send(MESSAGE.picnic, { slot: 0 });
+    await vi.waitFor(() => expect(s.notices.some((n) => n.includes('보리: "사과파이'))).toBe(true));
+    expect(pts('bori') - bori).toBe(PICNIC_POINTS + PICNIC_FAV_POINTS);
+    expect(pts('morak') - morak).toBe(PICNIC_POINTS);
+    expect(s.sim().eco.collection?.picnic?.favs).toEqual([
+      'solip',
+      'mulgyeol',
+      'bori',
+      'morak',
+      'neoul',
+    ]);
+    expect(s.server.state.players.get(s.room.sessionId)!.title).toBe(PICNIC_TITLE);
+    expect(s.server.state.picnicSpread).toBe(spread + 1);
+    await s.room.leave();
+    await vi.waitFor(async () => {
+      const eco = await t.store.loadEconomy(u.character.id);
+      expect(eco.collection?.picnic?.favs).toHaveLength(5);
+    });
   });
 });

@@ -1,5 +1,13 @@
 // 도움말 창 (H 또는 "도움말" 단추): 처음 하는 사람이 할 일·조작법·즐길거리를 한눈에.
-// 처음 접속한 기기에서는 저절로 한 번 열림 (localStorage)
+// 처음 접속한 기기에서는 저절로 한 번 열림 (localStorage). 맨 위는 이번 계절 달력 (shared calendar.ts — 게임 시각은 WorldScene이 알려 줌)
+import {
+  SEASON_NAMES,
+  calendarYear,
+  seasonCalendar,
+  upcomingEvents,
+  type CalendarToday,
+  type Season,
+} from '@mmo/shared';
 import { isTouchDevice } from './touch.ts';
 import './help.css';
 import { registerPanel } from './panelStack.ts';
@@ -8,6 +16,14 @@ import { PAD_KEYS } from './gamepad.ts';
 import { keyBinds } from './keyBinds.ts';
 
 const SEEN_KEY = 'mmo.help.seen';
+
+/** 달력에 쓰는 지금 게임 날짜와 오늘의 서버 판정 (서버 시각을 받기 전이면 clock이 null) */
+export interface CalendarClock {
+  absoluteDay: number;
+  season: Season;
+  day: number;
+  today?: CalendarToday;
+}
 
 interface Section {
   title: string;
@@ -106,6 +122,22 @@ export class HelpPanel {
 
   /** 창 목록(panelStack) 등록 풀기 — destroy에서 */
   private offPanel: () => void = () => {};
+  /** 지금 게임 날짜 (달력) — 맵 장면이 알려 줌, 없으면 달력 없이 */
+  private clock: (() => CalendarClock | null) | null = null;
+
+  /** 맵 장면이 게임 시각을 알려 줌 (열려 있으면 다시 그림) */
+  setClock(fn: (() => CalendarClock | null) | null) {
+    this.clock = fn;
+    if (this.open) this.render();
+  }
+
+  /** 열려 있는 동안: 서버 시각이 처음 오거나 날·오늘 판정이 바뀌면 다시 그림 */
+  private watch = 0;
+  private shownKey = '';
+  private calendarKey() {
+    const now = this.clock?.();
+    return now ? `${now.absoluteDay}:${now.today?.picnic}:${now.today?.leaf}` : '';
+  }
 
   constructor() {
     this.root = document.createElement('div');
@@ -147,7 +179,17 @@ export class HelpPanel {
 
   toggle(open = this.root.hidden) {
     this.root.hidden = !open;
-    if (open) this.render();
+    window.clearInterval(this.watch);
+    if (!open) return;
+    this.render();
+    this.watch = window.setInterval(() => {
+      if (this.root.hidden) return window.clearInterval(this.watch);
+      if (this.calendarKey() !== this.shownKey) {
+        const top = this.root.scrollTop;
+        this.render();
+        this.root.scrollTop = top;
+      }
+    }, 1000);
   }
 
   close() {
@@ -155,6 +197,7 @@ export class HelpPanel {
   }
 
   destroy() {
+    window.clearInterval(this.watch);
     this.offPanel();
     this.root.remove();
     this.button.remove();
@@ -175,6 +218,9 @@ export class HelpPanel {
     close.addEventListener('click', () => this.close());
     head.append(title, close);
     r.append(head);
+    const now = this.clock?.();
+    this.shownKey = this.calendarKey();
+    if (now) this.renderCalendar(now);
     for (const s of sections(touch)) {
       const h = document.createElement('div');
       h.className = 'trade-section';
@@ -188,5 +234,53 @@ export class HelpPanel {
       }
       r.append(h, ul);
     }
+  }
+
+  /** 이번 계절 달력: 28칸(7×4)에 그날의 일 그림, 오늘 테두리, 지난 날 흐리게 + 다가오는 일 몇 줄 */
+  private renderCalendar(now: CalendarClock) {
+    const r = this.root;
+    const h = document.createElement('div');
+    h.className = 'trade-section';
+    h.textContent = `이번 계절 달력 · ${calendarYear(now.absoluteDay)}년차 ${SEASON_NAMES[now.season]} (오늘 ${now.day}일)`;
+    const grid = document.createElement('div');
+    grid.className = 'cal-grid';
+    for (const c of seasonCalendar(now.absoluteDay, now.today)) {
+      const cell = document.createElement('div');
+      cell.className = 'cal-day';
+      if (c.absoluteDay === now.absoluteDay) cell.classList.add('today');
+      else if (c.absoluteDay < now.absoluteDay) cell.classList.add('past');
+      const num = document.createElement('span');
+      num.className = 'cal-num';
+      num.textContent = String(c.day);
+      const icons = document.createElement('span');
+      icons.className = 'cal-icons';
+      // 축제가 아닌 일 먼저 (축제 칸이 이어져도 소풍·생일 그림이 보이게), 많으면 둘까지
+      const marks = [
+        ...c.marks.filter((m) => m.kind !== 'fest'),
+        ...c.marks.filter((m) => m.kind === 'fest'),
+      ];
+      icons.textContent = marks
+        .slice(0, 2)
+        .map((m) => m.icon)
+        .join('');
+      if (c.marks.length) cell.title = c.marks.map((m) => m.text).join('\n');
+      cell.append(num, icons);
+      grid.append(cell);
+    }
+    const ul = document.createElement('ul');
+    ul.className = 'help-list cal-next';
+    const next = upcomingEvents(now.absoluteDay, now.today).slice(0, 5);
+    if (!next.length) {
+      const li = document.createElement('li');
+      li.textContent = '이번 계절에 남은 마을 일이 없어요';
+      ul.append(li);
+    }
+    for (const e of next) {
+      const li = document.createElement('li');
+      const when = e.inDays === 0 ? '오늘' : e.inDays === 1 ? '내일' : `${e.inDays}일 뒤`;
+      li.textContent = `${when} (${e.day}일) · ${e.text}`;
+      ul.append(li);
+    }
+    r.append(h, grid, ul);
   }
 }
