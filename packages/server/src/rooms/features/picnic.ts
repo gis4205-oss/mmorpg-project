@@ -5,6 +5,7 @@
 import { type Client } from 'colyseus';
 import {
   PICNIC_BASKET,
+  PICNIC_BASKET_AT,
   PICNIC_BASKET_FROM,
   PICNIC_BASKET_LETTER,
   PICNIC_ENERGY,
@@ -81,7 +82,9 @@ export function handlePicnic(room: RoomCore, client: Client, msg: unknown) {
   // 기록·가방·기력·친밀도를 한 저장으로
   c.picnic = sharePicnic(c.picnic, day);
   const before = player.energy;
-  player.energy = Math.min(player.energyMax, player.energy + PICNIC_ENERGY);
+  // 아침·잠 덤으로 최대보다 많은 기력은 그대로 (깎지 않음)
+  if (player.energy < player.energyMax)
+    player.energy = Math.min(player.energyMax, player.energy + PICNIC_ENERGY);
   const near: string[] = [];
   room.state.spawns.forEach((s) => {
     if (s.kind !== 'resident') return;
@@ -90,7 +93,7 @@ export function handlePicnic(room: RoomCore, client: Client, msg: unknown) {
   });
   for (const id of near) addResidentPoints(room, sim, id, PICNIC_POINTS);
   sim.ecoDirty = true;
-  void queueEconomySave(room, sim, [], { vitals: vitalsOf(sim, player) });
+  const saved = queueEconomySave(room, sim, [], { vitals: vitalsOf(sim, player) });
   sendUpdate(room, sim, { slots: [m.slot] });
   const name = itemById(itemId)?.name ?? itemId;
   notice(
@@ -102,7 +105,9 @@ export function handlePicnic(room: RoomCore, client: Client, msg: unknown) {
   );
   if (near.length) sendResidents(room, sim);
   sendCollection(room, sim);
-  if (picnicBasketDue(c.picnic)) void sendPicnicBasket(room, sim, client.sessionId);
+  // 바구니 편지는 이 기록이 저장된 뒤에 (저장된 기록으로 다시 확인 — sendPicnicBasket)
+  if (picnicBasketDue(c.picnic))
+    void saved.then(() => sendPicnicBasket(room, sim, client.sessionId));
 }
 
 const basketing = new WeakSet<Sim>();
@@ -112,6 +117,10 @@ export async function sendPicnicBasket(room: RoomCore, sim: Sim, sessionId: stri
   if (basketing.has(sim) || !picnicBasketDue(sim.eco.collection?.picnic)) return;
   basketing.add(sim);
   try {
+    // 저장된 기록으로 다시 확인: 넷째 계절 기록의 저장이 실패했으면 보내지 않음 (다음 접속·다음 소풍에 다시)
+    const stored = await room.ctx.store.loadEconomy(sim.characterId);
+    if ((stored.collection?.picnic?.seasons.length ?? 0) < PICNIC_BASKET_AT) return;
+    if (!isLive(room.ctx, sim, sessionId)) return;
     const from = residentById(PICNIC_BASKET_FROM);
     const fresh = await room.ctx.store.claimServerState(PICNIC_BASKET_KEY(sim.characterId), true, [
       {

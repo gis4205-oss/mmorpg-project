@@ -115,7 +115,9 @@ export function handleLeafLantern(room: RoomCore, client: Client) {
   const n = (c.leaf?.n ?? 0) + 1;
   c.leaf = { n, first: c.leaf?.first ?? day, day };
   const before = player.energy;
-  player.energy = Math.min(player.energyMax, player.energy + LEAF_ENERGY);
+  // 아침·잠 덤으로 최대보다 많은 기력은 그대로 (깎지 않음)
+  if (player.energy < player.energyMax)
+    player.energy = Math.min(player.energyMax, player.energy + LEAF_ENERGY);
   const near: string[] = [];
   room.state.spawns.forEach((s) => {
     if (s.kind !== 'resident') return;
@@ -127,7 +129,7 @@ export function handleLeafLantern(room: RoomCore, client: Client) {
   });
   for (const id of near) addResidentPoints(room, sim, id, LEAF_POINTS);
   sim.ecoDirty = true;
-  void queueEconomySave(room, sim, [], { vitals: vitalsOf(sim, player) });
+  const saved = queueEconomySave(room, sim, [], { vitals: vitalsOf(sim, player) });
   room.state.leafTonight = Math.min(65535, room.state.leafTonight + 1);
   room.broadcast(MESSAGE.leafLantern, {
     sessionId: client.sessionId,
@@ -148,7 +150,8 @@ export function handleLeafLantern(room: RoomCore, client: Client) {
   sendCollection(room, sim);
   if (n === LEAF_STYLE_AT) grantBookStyles(room, sim);
   if (n === LEAF_TITLE_AT) refreshTitle(room, sim);
-  if (n >= LEAF_GARLAND_AT) void sendLeafGarland(room, sim, client.sessionId);
+  // 잎등 줄 편지는 이 기록이 저장된 뒤에 (저장된 기록으로 다시 확인 — sendLeafGarland)
+  if (n >= LEAF_GARLAND_AT) void saved.then(() => sendLeafGarland(room, sim, client.sessionId));
 }
 
 const garlanding = new WeakSet<Sim>();
@@ -159,6 +162,10 @@ export async function sendLeafGarland(room: RoomCore, sim: Sim, sessionId: strin
   if (garlanding.has(sim) || !leaf0 || leaf0.n < LEAF_GARLAND_AT || leaf0.garland) return;
   garlanding.add(sim);
   try {
+    // 저장된 기록으로 다시 확인: 넷째 잎등 기록의 저장이 실패했으면 보내지 않음 (다음 접속·다음 잎등에 다시)
+    const stored = await room.ctx.store.loadEconomy(sim.characterId);
+    if ((stored.collection?.leaf?.n ?? 0) < LEAF_GARLAND_AT) return;
+    if (!isLive(room.ctx, sim, sessionId)) return;
     const from = residentById(LEAF_GARLAND_FROM);
     const fresh = await room.ctx.store.claimServerState(LEAF_GARLAND_KEY(sim.characterId), true, [
       {

@@ -149,7 +149,14 @@ describe('계절 소풍', () => {
       [[DISH, 1]],
     );
     const s = await join(u.token);
+    // 아침·잠 덤으로 최대보다 많은 기력은 깎이지 않음
+    const player = s.server.state.players.get(s.room.sessionId)!;
+    player.energy = player.energyMax + 20;
     s.room.send(MESSAGE.picnic, { slot: 0 });
+    await vi.waitFor(() =>
+      expect(s.notices.some((n) => n.includes('돗자리에 펼쳤어요'))).toBe(true),
+    );
+    expect(player.energy).toBe(player.energyMax + 20);
     await vi.waitFor(async () => {
       const mail = await t.store.listMail(u.character.id);
       expect(mail.filter((m) => m.itemId === PICNIC_BASKET)).toHaveLength(1);
