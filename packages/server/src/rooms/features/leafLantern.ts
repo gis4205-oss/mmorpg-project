@@ -120,9 +120,10 @@ export function handleLeafLantern(room: RoomCore, client: Client) {
 
 const garlanding = new WeakSet<Sim>();
 
-/** 잎등 넷째: 너울의 편지로 잎등 줄 (키를 처음 넣은 트랜잭션에서만 — 한 번) */
-async function sendLeafGarland(room: RoomCore, sim: Sim, sessionId: string) {
-  if (garlanding.has(sim) || sim.eco.collection?.leaf?.garland) return;
+/** 잎등 넷째: 너울의 편지로 잎등 줄 (키를 처음 넣은 트랜잭션에서만 — 한 번). 보내지 못했으면 다음 접속(hello)에 다시 */
+export async function sendLeafGarland(room: RoomCore, sim: Sim, sessionId: string) {
+  const leaf0 = sim.eco.collection?.leaf;
+  if (garlanding.has(sim) || !leaf0 || leaf0.n < LEAF_GARLAND_AT || leaf0.garland) return;
   garlanding.add(sim);
   try {
     const from = residentById(LEAF_GARLAND_FROM);

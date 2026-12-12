@@ -284,7 +284,12 @@ export function storyWants(
     return (use === 'moss' && itemId === TOWN2_MOSS) || (use === 'bouquet' && isBouquet(itemId));
   }
   const step3 = town3Step(col?.town2, col?.town3, residentId, day, facts);
-  if (step3) return step3.kind === 'done' && town3Use(step3.ch, facts)?.itemId === itemId;
+  if (step3) {
+    if (step3.kind !== 'done') return false;
+    // 그 계절이라 물건 없이 넘어가는 장: 든 물건(꽃다발 등)을 선물로 쓰지 않고 이야기부터 (물건은 그대로)
+    const use = town3Use(step3.ch, facts);
+    return use ? use.itemId === itemId : true;
+  }
   // 주민 이야기: 첫 장이 할 일이 있으면 그것, 아니면 둘째 장 (tellTale과 같은 차례)
   const bond = sim.eco.residents?.[residentId];
   const have = (needs: readonly TaleNeed[]) => hasNeeds(sim, needs);
@@ -302,8 +307,10 @@ export function storyWants(
 }
 
 /** 오늘 열린 계절 축제와 마을 합계 (없으면 null) — 축제 날 대사·부탁 (festStories.ts) */
-export function openSeasonFest(room: RoomCore): { fest: SeasonFest; total: number } | null {
-  const day = room.worldClock.today();
+export function openSeasonFest(
+  room: RoomCore,
+  day = room.worldClock.today(),
+): { fest: SeasonFest; total: number } | null {
   const boards = [room.ctx.blossom, room.ctx.seaside, room.ctx.harvest, room.ctx.starlight];
   for (const b of boards)
     if (b && isFestDay(b.fest, day)) return { fest: b.fest, total: b.message().total };
@@ -311,17 +318,19 @@ export function openSeasonFest(room: RoomCore): { fest: SeasonFest; total: numbe
 }
 
 function festErrandNow(room: RoomCore, sim: Sim, residentId: string) {
-  const open = openSeasonFest(room);
+  // 게임 시각은 한 번만 읽음 (판정과 기록 사이에 06시가 지나도 같은 날로)
+  const t = room.worldClock.time();
+  const open = openSeasonFest(room, t.absoluteDay);
   if (!open) return null;
   const step = festErrandStep(
     open.fest,
     residentId,
-    room.worldClock.today(),
-    room.worldClock.time().hour,
+    t.absoluteDay,
+    t.hour,
     sim.eco.collection?.fest,
     (id) => countItem(sim.eco.inventory, id),
   );
-  return step ? { step, fest: open.fest } : null;
+  return step ? { step, fest: open.fest, day: t.absoluteDay } : null;
 }
 
 /** 축제 부탁: 물건이 모자라면 부탁·귀띔 (그날의 말 대신), 아니면 null */
@@ -334,7 +343,7 @@ export function askFestErrand(room: RoomCore, sim: Sim, residentId: string): str
 export function deliverFestErrand(room: RoomCore, sim: Sim, residentId: string): string | null {
   const now = festErrandNow(room, sim, residentId);
   if (now?.step.kind !== 'deliver') return null;
-  const { step, fest } = now;
+  const { step, fest, day } = now;
   const e = step.errand;
   let inv = sim.eco.inventory;
   const changed: number[] = [];
@@ -357,7 +366,7 @@ export function deliverFestErrand(room: RoomCore, sim: Sim, residentId: string):
   sendUpdate(room, sim, { slots: [...new Set(changed)] });
   const col = (sim.eco.collection ??= emptyCollection());
   const had = allFestErrandsDone(col.fest);
-  col.fest = festErrandDone(col.fest, fest, room.worldClock.today());
+  col.fest = festErrandDone(col.fest, fest, day);
   const points = step.first ? FEST_ERRAND_FIRST_POINTS : FEST_ERRAND_POINTS;
   addResidentPoints(room, sim, residentId, points);
   const giftName = itemById(e.gift.itemId)?.name ?? e.gift.itemId;

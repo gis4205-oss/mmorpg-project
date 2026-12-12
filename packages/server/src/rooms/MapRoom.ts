@@ -255,7 +255,7 @@ import {
 } from './features/harvest.ts';
 import { handleSnowball } from './features/snowball.ts';
 import { handleStargaze } from './features/stargaze.ts';
-import { handleLeafLantern, syncLeafNight } from './features/leafLantern.ts';
+import { handleLeafLantern, sendLeafGarland, syncLeafNight } from './features/leafLantern.ts';
 import { handleRequestTurnIn, sendRequests } from './features/requests.ts';
 import {
   gainXp,
@@ -531,6 +531,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (sim) findTownBox(this, sim);
         if (sim) void sendTownLetter(this, sim, client.sessionId);
         if (sim) void sendTown3Mark(this, sim, client.sessionId);
+        // 잎등 줄 편지를 보내지 못했으면 다시 (한 번은 서버 키가 지킴)
+        if (sim) void sendLeafGarland(this, sim, client.sessionId);
         // 접속하지 않은 동안·hello 전에 끝난 집 공사 (정산은 onJoin·checkDay, 알림만 여기서)
         if (sim?.houseNotice) {
           notice(this, client, sim.houseNotice, 'town');

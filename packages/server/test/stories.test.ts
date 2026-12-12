@@ -700,6 +700,26 @@ describe('이야기', () => {
       expect(eco.residents?.neoul?.lightSaid).toBe(true);
     });
   });
+  it('마을 이야기 3부 봄 등불: 봄에 분홍 꽃다발을 든 채 솔잎에게 말을 걸어도 선물이 아니라 장으로 (꽃다발은 그대로)', async () => {
+    while (clock.time().season !== 'spring') clock.nextSeason();
+    const u = await t.makeUser('t3b');
+    const day = requestDay(Date.now());
+    const bonds = Object.fromEntries(TOWN_RESIDENTS.map((id) => [id, full(4)])) as ResidentBonds;
+    await setup(u.character.id, bonds, {
+      town: { ch: 8, day: day - 9, sent: true },
+      town2: { ch: 8, day: day - 8 },
+      town3: { ch: 2, day: day - 1 },
+      items: [['bouquet_pink', 1]],
+    });
+    const s = await join(u.token);
+    const slot = s.slots.findIndex((x) => x?.itemId === 'bouquet_pink');
+    expect(slot).toBeGreaterThanOrEqual(0);
+    await talkTo(s, 'solip', slot);
+    await vi.waitFor(() => expect(s.col?.town3).toEqual({ ch: 3, day }));
+    expect(countItem(s.slots, 'bouquet_pink')).toBe(1);
+    await s.room.leave();
+  });
+
   it('축제 부탁: 수확제 날 보리에게 호박·고구마·당근을 건네면 그해 처음엔 수프와 +20, 같은 날 두 번은 없음', async () => {
     // 올해(또는 다음 해) 수확제 첫날로 — 이 파일의 마지막 테스트 (시계를 앞으로만 옮김)
     const y = festYear(clock.today());

@@ -187,9 +187,8 @@ export function residentActivity(
   const a = ACTIVITIES[residentId];
   const s = RESIDENT_SCHEDULES[residentId];
   if (!a || !s) return null;
-  // 밤마실: 접이 의자에 앉아 나무를 봄 (등대지기 너울은 서서 등불)
-  if (treeGathers(residentId, hour, weather, night))
-    return residentId === 'neoul' ? 'lantern' : 'sit';
+  // 밤마실: 다섯 모두 접이 의자에 앉아 나무를 봄 (자리를 지키고 나무 쪽을 봄 — residentStays)
+  if (treeGathers(residentId, hour, weather, night)) return 'sit';
   // 모닥불·처마 모임: 접이 의자에 앉기 (찻집 보리도 의자에 앉아 차를 끓임)
   if (gatheringSeat(residentId, hour, weather)) return 'sit';
   // 우산 산책: 빈손 (우산은 비 오는 날 모두 — client weatherWear.ts)
