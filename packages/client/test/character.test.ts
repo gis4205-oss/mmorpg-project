@@ -19,6 +19,7 @@ import {
   WALK_CYCLE,
   WALK_STEP_COLS,
   drawOutfit,
+  resolveLook,
   type PixelBuf,
 } from '../src/art/character.ts';
 
@@ -121,5 +122,46 @@ describe('걷기 8칸', () => {
       return out.size;
     };
     expect(inkRows(1)).toBe(inkRows(0));
+  });
+});
+
+describe('음영 빛 방향 (그래픽 4단계)', () => {
+  const at = (b: PixelBuf, x: number, y: number) => {
+    const k = (y * b.w + x) * 4;
+    return b.data[k + 3]
+      ? '#' +
+          [b.data[k]!, b.data[k + 1]!, b.data[k + 2]!]
+            .map((v) => v.toString(16).padStart(2, '0'))
+            .join('')
+      : '';
+  };
+  const litXs = (b: PixelBuf, row: number, col: number, color: string, y0: number, y1: number) => {
+    const xs: string[] = [];
+    for (let y = y0; y <= y1; y++)
+      for (let x = 0; x < CHAR_W; x++)
+        if (at(b, col * CHAR_W + x, row * CHAR_H + y) === color) xs.push(`${x},${y}`);
+    return xs.sort();
+  };
+
+  it('모자 빛 점은 왼쪽 보기·오른쪽 보기 모두 화면 왼쪽 (왼쪽 위에서 빛)', () => {
+    for (const hat of ['straw', 'beanie', 'cap'] as HatKind[]) {
+      const o: Outfit = { ...outfitFromLook(0), hat };
+      const light = resolveLook(o).hat!.light.toLowerCase();
+      const { walk } = drawOutfit(o);
+      // 왼쪽 보기(1줄)·오른쪽 보기(2줄, 뒤집은 그림) 모두 빛 점이 화면 왼쪽 절반에
+      for (const row of [1, 2]) {
+        const xs = litXs(walk, row, 0, light, 1, 4).map((k) => Number(k.split(',')[0]));
+        expect(xs.length).toBeGreaterThan(0);
+        for (const x of xs) expect(x).toBeLessThan(CHAR_W / 2);
+      }
+    }
+  });
+
+  it('재킷 옆모습: 걷는 모든 칸에서 흰 속셔츠가 보임', () => {
+    const o: Outfit = { ...outfitFromLook(0), top: 'jacket' as TopKind };
+    const { walk } = drawOutfit(o);
+    for (const row of [1, 2])
+      for (let c = 0; c < WALK_COLS; c++)
+        expect(litXs(walk, row, c, '#fbf6ea', 14, 23).length).toBeGreaterThan(0);
   });
 });
