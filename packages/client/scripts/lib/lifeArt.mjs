@@ -66,18 +66,25 @@ function tallGrass(p, lean) {
   p.set(8 + lean * 2, 3, TREE.leaf[4]);
 }
 
-/** 물결: 작은 활 모양 반짝임 (full이면 길고 흰 끝) */
+/** 물결: 가운데의 가는 줄이 양쪽으로 퍼지고 옅은 뒷선이 생긴다. */
 function wave(p, full) {
-  const w = full ? 7 : 4;
-  const x0 = 8 - Math.floor(w / 2);
-  for (let i = 0; i < w; i++) {
-    const y = 8 - Math.round(Math.sin((i / (w - 1)) * Math.PI) * (full ? 1.6 : 1));
-    p.set(x0 + i, y, i === 1 && full ? GROUND.water[6] : GROUND.water[5]);
+  const water = GROUND.water;
+  if (!full) {
+    p.set(6, 8, water[4]);
+    p.rect(7, 8, 2, 1, water[5]);
+    p.set(9, 8, water[4]);
+    return;
   }
-  if (full) {
-    p.set(x0 + 2, 10, GROUND.water[4]);
-    p.set(x0 + 3, 10, GROUND.water[4]);
-  }
+
+  p.set(3, 8, water[4]);
+  p.set(4, 8, water[5]);
+  p.set(7, 7, water[5]);
+  p.set(8, 8, water[6]);
+  p.set(9, 8, water[5]);
+  p.set(11, 7, water[5]);
+  p.set(12, 8, water[4]);
+
+  p.rect(6, 9, 2, 1, water[4]);
 }
 
 export function buildLife() {

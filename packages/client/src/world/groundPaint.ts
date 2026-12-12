@@ -399,8 +399,17 @@ export function paintGround(
         // 약한 물결: 세기(1.25~1.5)에 따라 점 밀도가 늘어남
         else if (w > 1.25 && wv > 0.35 && ditherStep((w - 1.25) / 0.25, x, y) === 1)
           s = Math.min(5, s + 1);
-        // 물가 거품 (끊긴 흰 선)
-        if (d < 1.5) s = Math.sin(x * 0.6 + y * 0.6) > 0.15 ? 6 : 5;
+        // 물가 거품 (끊긴 흰 선). 모래 물가는 움직이는 거품(shoreLife)이 흰 앞줄이라 한 단계 낮춤 — 흰 줄이 둘로 안 보이게
+        if (d < 1.5) {
+          const sandy = [1, 2].some(
+            (r) =>
+              k(x + r, y) === KIND.sand ||
+              k(x - r, y) === KIND.sand ||
+              k(x, y + r) === KIND.sand ||
+              k(x, y - r) === KIND.sand,
+          );
+          s = Math.sin(x * 0.6 + y * 0.6) > 0.15 ? (sandy ? 5 : 6) : sandy ? 4 : 5;
+        }
         set(x, y, P.water[s]!);
       }
     }

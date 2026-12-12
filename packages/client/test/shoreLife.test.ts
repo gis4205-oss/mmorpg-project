@@ -25,6 +25,7 @@ import {
   MAX_REEDS,
   crabsOut,
   dragonfliesOut,
+  shorePhase,
   shoreSpots,
 } from '../src/world/shoreLife.ts';
 
@@ -37,6 +38,20 @@ const groundOf = (id: keyof typeof MAP_DATA) => {
 };
 const alphaAt = (b: { w: number; data: Uint8ClampedArray }, x: number, y: number) =>
   b.data[(y * b.w + x) * 4 + 3]!;
+
+describe('물가 거품 위상', () => {
+  it('곧은 물가의 이웃 칸은 거의 같은 위상 (한 파도), 물가와 수직으로는 크게 다름', () => {
+    const gap = (a: number, b: number) => Math.min(Math.abs(a - b), 1 - Math.abs(a - b));
+    for (let x = 0; x < 60; x++) {
+      expect(gap(shorePhase(x, 10, 0, 1), shorePhase(x + 1, 10, 0, 1))).toBeLessThan(0.05);
+      expect(gap(shorePhase(10, x, 1, 0), shorePhase(10, x + 1, 1, 0))).toBeLessThan(0.05);
+      const p = shorePhase(x, 10, 0, 1);
+      expect(p).toBeGreaterThanOrEqual(0);
+      expect(p).toBeLessThan(1);
+    }
+    expect(gap(shorePhase(5, 10, 0, 1), shorePhase(5, 11, 0, 1))).toBeGreaterThan(0.1);
+  });
+});
 
 describe('물가 장식 자리', () => {
   it('바닷가: 물거품은 물과 모래 경계마다, 바다 물거품, 게', () => {
