@@ -10,6 +10,7 @@ import type { SkyEvent } from './sky.ts';
 import { residentPeriod, type ResidentPeriod } from './residentSchedule.ts';
 import { cleanErrands, type Errand } from './keeperStories.ts';
 import { cleanTale, type TaleProgress } from './residentTales.ts';
+import { cleanTale2 } from './residentTales2.ts';
 import type { ShopKeeperId } from './shops.ts';
 
 export interface ResidentGift {
@@ -463,6 +464,8 @@ export interface ResidentBond {
   errands?: Partial<Record<ShopKeeperId, Errand>>;
   /** 주민 이야기 진행 (residentTales.ts) */
   tale?: TaleProgress;
+  /** 주민 이야기 둘째 장 진행 (residentTales2.ts — 조각 셋) */
+  tale2?: TaleProgress;
   /** 이 주민이 자기 별자리를 알려 준 날 (residentStars.ts) */
   starTold?: number;
   /** 별자리를 본 뒤 반가운 말을 했음 */
@@ -623,6 +626,7 @@ export function cleanResidentBonds(raw: unknown): ResidentBonds {
         : {}),
       ...(errands ? { errands } : {}),
       ...(cleanTale(o.tale) ? { tale: cleanTale(o.tale)! } : {}),
+      ...(cleanTale2(o.tale2) ? { tale2: cleanTale2(o.tale2)! } : {}),
       ...(Number.isInteger(o.starTold) ? { starTold: o.starTold as number } : {}),
       ...(o.starSaid === true ? { starSaid: true } : {}),
       ...(o.lightSaid === true ? { lightSaid: true } : {}),

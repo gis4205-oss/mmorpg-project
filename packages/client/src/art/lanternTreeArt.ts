@@ -140,3 +140,68 @@ export function drawLanternTree(finished: number): PixelBuf {
   lanternSpots(stage).forEach(([x, y], i) => lantern(p, x, y, i < lit));
   return p;
 }
+
+/** 계절 등불 (마을 이야기 3부를 마친 사람 수, 최대 SEASON_LANTERN_MAX): 잎 둥치 아래 가장자리에 매단 자리 (그림 안 px, 등불 위 고리) */
+export const SEASON_LANTERN_MAX = 8;
+export function seasonLanternSpots(stage: 0 | 1 | 2 | 3): [number, number][] {
+  if (stage === 0) return [];
+  const k = CANOPY[stage];
+  const us = [-0.15, 0.2, -0.5, 0.55, -0.78, 0.8, 0.02, 0.38];
+  return us.map((u) => [
+    Math.round(k.cx + u * k.rx),
+    Math.round(k.cy + k.ry * Math.sqrt(1 - u * u) * 0.88),
+  ]);
+}
+
+/** 계절 등불 색 (봄 연분홍·여름 물빛·가을 호박색·겨울 눈빛) */
+export const SEASON_LAMP_COLORS: Record<string, { body: string; edge: string; glow: string }> = {
+  spring: { body: '#f4a6c0', edge: '#c8708e', glow: '#ffe0ea' },
+  summer: { body: '#7cc4e4', edge: '#3e8ab0', glow: '#d8f4ff' },
+  autumn: { body: '#f0a040', edge: '#b8661e', glow: '#ffe0a0' },
+  winter: { body: '#eef4fa', edge: '#9ab0c8', glow: '#ffffff' },
+};
+
+/** 계절 등불 하나 (5×7, 위 가운데가 고리) */
+export function drawSeasonLamp(season: string): PixelBuf {
+  const c = SEASON_LAMP_COLORS[season] ?? SEASON_LAMP_COLORS.spring!;
+  const p = new PixelBuf(5, 7);
+  p.set(2, 0, '#3a2a1a');
+  p.rect(1, 1, 3, 1, '#4a3a2a');
+  p.rect(0, 2, 5, 4, c.edge);
+  p.rect(1, 2, 3, 4, c.body);
+  p.set(2, 3, c.glow);
+  p.rect(1, 6, 3, 1, '#4a3a2a');
+  return p;
+}
+
+/** 잎등 하나 (8×10, 잎 모양 종이 등 + 안쪽 작은 불) — frame 1은 불이 조금 더 밝음 (깜빡임) */
+export function drawLeafLamp(paper: string, fire: string, frame: 0 | 1): PixelBuf {
+  const p = new PixelBuf(8, 10);
+  const edge = '#00000033';
+  // 잎 모양: 위가 뾰족, 가운데가 넓음
+  const rows: [number, number][] = [
+    [3, 4],
+    [2, 5],
+    [1, 6],
+    [1, 6],
+    [0, 7],
+    [0, 7],
+    [1, 6],
+    [1, 6],
+    [2, 5],
+  ];
+  rows.forEach(([a, b], y) => {
+    for (let x = a; x <= b; x++) p.set(x, y, x === a || x === b ? edge : paper);
+  });
+  // 잎맥 (가운데 줄)
+  for (let y = 1; y < 8; y++) p.set(y % 2 ? 3 : 4, y, '#ffffff55');
+  // 안쪽 불
+  p.rect(3, 4, 2, 2, fire);
+  if (frame === 1) {
+    p.set(2, 4, fire + '99');
+    p.set(5, 5, fire + '99');
+  }
+  // 아래 꼭지
+  p.set(3, 9, '#6a4a30');
+  return p;
+}

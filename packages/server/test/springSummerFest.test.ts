@@ -21,7 +21,12 @@ import {
   type InventoryUpdateMessage,
   type NoticeMessage,
   type SeasonFest,
+  FEST_LETTERS,
 } from '@mmo/shared';
+
+/** 축제 정산 편지만 (부탁 주민의 편지 festStories.ts FEST_LETTERS는 빼고) */
+const sysMail = (s: MemoryStore) =>
+  s.mail.filter((m) => !Object.values(FEST_LETTERS).includes(m.text));
 import { BlossomBoard, SeasideBoard, StarlightBoard } from '../src/harvest.ts';
 import { FEST_SETTLE_DELAY_MS, festSettledKey, type SeasonFestBoard } from '../src/seasonFest.ts';
 import { SocialHub } from '../src/social.ts';
@@ -93,7 +98,7 @@ describe.each<[SeasonFest, BoardClass, string, string]>([
     ms += FEST_SETTLE_DELAY_MS;
     await board.check();
     await other.check();
-    const mails = [...store.mail];
+    const mails = [...sysMail(store)];
     expect(mails).toHaveLength(2);
     const a = mails.find((m) => m.toCharacterId === 'a')!;
     const b = mails.find((m) => m.toCharacterId === 'b')!;
@@ -113,7 +118,7 @@ describe.each<[SeasonFest, BoardClass, string, string]>([
     await again.check();
     ms += FEST_SETTLE_DELAY_MS;
     await again.check();
-    expect(store.mail.length).toBe(2);
+    expect(sysMail(store).length).toBe(2);
   });
 });
 

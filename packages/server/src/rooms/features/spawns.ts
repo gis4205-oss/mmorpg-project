@@ -1,5 +1,6 @@
 // MapRoom 기능: 함께 채집 (shared/src/spawns.ts) ──────────────────── (MapRoom.ts에서 나눔)
 import { type Client } from 'colyseus';
+import { treeNightOf } from './leafLantern.ts';
 import {
   INTERACT_RANGE,
   MESSAGE,
@@ -95,10 +96,12 @@ export function residentTarget(
   room: RoomCore,
   residentId: string,
 ): { x: number; y: number } | undefined {
+  const night = treeNightOf(room);
   const anchor = residentAnchor(
     residentId,
     room.worldClock.time().hour,
     room.state.weather as Weather,
+    night,
   );
   if (!anchor || (anchor.map ?? 'town') !== room.mapId) return undefined;
   // 모닥불 자리는 맵 점 바로 옆이라 등장 칸이 아님 → 그 칸으로 바로 (걸어서 닿는 칸인 것은 shared 테스트로 고정)
@@ -106,6 +109,7 @@ export function residentTarget(
     residentId,
     room.worldClock.time().hour,
     room.state.weather as Weather,
+    night,
   );
   if (seat) return { x: seat.x, y: seat.y };
   const k = `${anchor.x},${anchor.y}`;
@@ -126,12 +130,13 @@ export function residentTarget(
 export function syncResidents(room: RoomCore) {
   const hour = room.worldClock.time().hour;
   const weather = room.state.weather as Weather;
+  const night = treeNightOf(room);
   for (const r of RESIDENTS) {
     let id: string | undefined;
     room.state.spawns.forEach((s, sid) => {
       if (s.kind === 'resident' && s.item === r.id) id = sid;
     });
-    const here = residentMap(r.id, hour, weather) === room.mapId;
+    const here = residentMap(r.id, hour, weather, night) === room.mapId;
     if (here && !id) spawnCritter(room, r.id, 'resident');
     else if (!here && id) {
       room.state.spawns.delete(id);
@@ -169,7 +174,7 @@ export function wanderCritters(room: RoomCore) {
       // 낚시·앉기는 일과 자리 그 칸까지 가서 가만히 (그림: 낚싯대·접이 의자)
       const time = room.worldClock.time();
       const stays = residentStays(
-        residentActivity(s.item, time.hour, room.state.weather as Weather),
+        residentActivity(s.item, time.hour, room.state.weather as Weather, treeNightOf(room)),
       );
       const far = Math.abs(s.x - target.x) + Math.abs(s.y - target.y);
       // 그 칸에 다른 것(땅 파기 자리 등)이 있으면 가로막지 않게 평소처럼 근처만

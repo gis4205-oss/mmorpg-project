@@ -27,6 +27,7 @@ import {
   type MapId,
   type ResidentActivity,
   type Weather,
+  type TreeNight,
 } from '@mmo/shared';
 import { WORLD_FONT, WORLD_STROKE, worldTextSize, textResolution } from './worldText.ts';
 import { boxOf, type Box } from './declutter.ts';
@@ -89,7 +90,12 @@ interface Shown {
 }
 
 /** 주민 일과에 쓰는 지금 시각·날씨 (WorldScene이 줌) */
-export type ResidentClock = () => { hour: number; weather: Weather | undefined };
+export type ResidentClock = () => {
+  hour: number;
+  weather: Weather | undefined;
+  /** 광장 등불나무 밤마실 (마을만) */
+  night?: TreeNight;
+};
 
 /** 말을 듣는 사람(나)의 발 위치 — 몸짓을 시작할 때 읽음 */
 type Listener = () => { x: number; y: number };
@@ -135,7 +141,9 @@ export class SpawnView {
       for (const it of this.shown.values()) {
         if (!it.skin) continue;
         // 일과 소품·앉기 (shared residentActivity — 그림만)
-        let act = now ? residentActivity(it.state.item, now.hour, now.weather ?? 'sunny') : null;
+        let act = now
+          ? residentActivity(it.state.item, now.hour, now.weather ?? 'sunny', now.night)
+          : null;
         // 낚시·앉기는 일과 자리 그 칸에 도착했을 때만 (가는 길의 걸음 사이에는 서 있기)
         let face: Dir | undefined;
         if (now && residentStays(act)) {
@@ -144,6 +152,7 @@ export class SpawnView {
             now.hour,
             now.weather ?? 'sunny',
             this.mapId,
+            now.night,
           );
           if (!spot || spot.x !== it.state.x || spot.y !== it.state.y) act = null;
           else face = spot.face;

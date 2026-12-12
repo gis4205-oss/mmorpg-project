@@ -1,6 +1,8 @@
 // 마을 이야기 「첫 등불의 씨앗」 (docs/STORY.md 1장, GAME_DATA.md 19장): 여덟 장, 하루에 한 장.
 // 진행은 도감 JSON Collection.town (DB 바꿈 없음). 장마다 누구에게 말을 걸지·조건을 여기서 정하고, 서버 townStory.ts가 판정
 import { residentHearts, type ResidentBonds } from './residents.ts';
+import type { Season } from './gameClock.ts';
+import type { SkyEvent } from './sky.ts';
 import type { Weather } from './weather.ts';
 
 // (Prisma JSON에 넣으려면 interface가 아닌 type)
@@ -32,6 +34,10 @@ export interface TownFacts {
   count?: (itemId: string) => number;
   /** 2부: 가방에 꽃다발(아무 색)이 있는지 */
   bouquet?: boolean;
+  /** 주민 이야기 둘째 장·3부: 지금 게임 계절 */
+  season?: Season;
+  /** 주민 이야기 둘째 장: 오늘 하늘 일 (무지개·안개) */
+  sky?: SkyEvent;
 }
 
 export interface TownChapter {

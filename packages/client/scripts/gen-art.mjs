@@ -1650,7 +1650,7 @@ node(22, (p) => {
 // ── 꾸미기·보관 상자 ──
 // 그림: decor.png (16×16, 8열 × 6줄) 0~15 울타리 (이어진 방향: 위 1, 오른쪽 2, 아래 4, 왼쪽 8),
 // 16 돌길, 17 화분, 18 보관 상자. 아이콘: items.png 37 울타리, 38 돌길, 39 화분, 40 상자
-const decor = new Pixels(S * 8, S * 8);
+const decor = new Pixels(S * 8, S * 10);
 const decorAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -3166,6 +3166,281 @@ const lanternSaplingArt = (p) => {
 };
 decorAt(62, lanternSaplingArt);
 itemIconAt(198, lanternSaplingArt);
+
+// ── 주민 이야기 둘째 장 꾸밈 (shared residentTales2.ts gift): decor.png 63~67, 아이콘 items.png 199~203 ──
+// 63 펼친 숲 수첩 (솔잎): 짧은 나무 받침 위 미색 수첩, 왼쪽 장 이끼, 오른쪽 장 눌린 흰 꽃잎과 글씨 줄
+const forestNotebookArt = (p) => {
+  // 받침
+  p.rect(3, 12, 10, 2, WOOD);
+  p.rect(3, 13, 10, 1, WOOD_D);
+  p.rect(4, 14, 1, 1, WOOD_D);
+  p.rect(11, 14, 1, 1, WOOD_D);
+  // 고목 표지 (가장자리)
+  p.rect(1, 5, 14, 8, '#7a5236');
+  // 속지 두 장 (미색, 가운데 접힘)
+  p.rect(2, 5, 6, 7, '#f4ecd0');
+  p.rect(8, 5, 6, 7, '#fbf4dc');
+  p.rect(7, 5, 2, 7, '#d8ccaa');
+  p.set(2, 5, '#e0d4b0');
+  p.set(13, 5, '#e0d4b0');
+  // 왼쪽 장: 이끼 덩이
+  p.rect(3, 8, 3, 2, '#6a9a3a');
+  p.set(4, 7, '#8fc050');
+  p.set(3, 9, '#4e7a2a');
+  p.set(5, 8, '#a8d868');
+  // 오른쪽 장: 눌린 흰 꽃잎 + 글씨 두 줄
+  p.set(11, 6, '#ffffff');
+  p.set(10, 7, '#ffffff');
+  p.set(12, 7, '#f0e8f8');
+  p.set(11, 7, '#f2c840');
+  p.rect(9, 9, 4, 1, '#8a8070');
+  p.rect(9, 10, 3, 1, '#8a8070');
+  // 그림자
+  p.rect(2, 15, 12, 1, '#00000033');
+};
+decorAt(63, forestNotebookArt);
+itemIconAt(199, forestNotebookArt);
+
+// 64 다시 묶이는 매듭 걸개 (물결): 가로 나무 막대에 남색 밧줄, 가운데 둥근 매듭, 두 가닥 끝에 흰 조개
+const retieKnotArt = (p) => {
+  // 벽 못 + 짧은 고리
+  p.rect(7, 0, 2, 2, WOOD_D);
+  p.set(7, 2, '#34508a');
+  p.set(8, 2, '#34508a');
+  // 둥근 밧줄 고리 (꼬인 무늬: 짙고 옅은 칸이 번갈아)
+  const ring = [
+    [6, 3],
+    [7, 3],
+    [8, 3],
+    [9, 3],
+    [10, 4],
+    [11, 5],
+    [11, 6],
+    [11, 7],
+    [11, 8],
+    [10, 9],
+    [5, 4],
+    [4, 5],
+    [4, 6],
+    [4, 7],
+    [4, 8],
+    [5, 9],
+  ];
+  ring.forEach(([x, y], i) => p.set(x, y, i % 2 ? '#5a78b8' : '#34508a'));
+  // 안쪽 두께
+  for (const [x, y] of [
+    [6, 4],
+    [9, 4],
+    [5, 5],
+    [10, 5],
+    [5, 8],
+    [10, 8],
+  ])
+    p.set(x, y, '#22386a');
+  // 아래에서 엇갈리는 매듭 (X)
+  p.set(6, 10, '#34508a');
+  p.set(9, 10, '#34508a');
+  p.rect(7, 10, 2, 1, '#5a78b8');
+  p.set(7, 11, '#34508a');
+  p.set(8, 11, '#22386a');
+  // 늘어진 두 가닥 + 흰 조개
+  p.set(6, 12, '#34508a');
+  p.set(9, 12, '#34508a');
+  p.set(5, 13, '#34508a');
+  p.set(10, 13, '#34508a');
+  p.rect(4, 14, 2, 2, '#fbf6ea');
+  p.set(4, 15, '#d8d0c0');
+  p.rect(10, 14, 2, 2, '#fbf6ea');
+  p.set(11, 15, '#d8d0c0');
+};
+decorAt(64, retieKnotArt);
+itemIconAt(200, retieKnotArt);
+
+// 65 매듭 빵 보따리 (보리): 노랑·흰 체크 천, 위를 남색 끈으로 묶어 귀 두 개, 틈으로 빵 둘(하나에 빨간 잼)
+const breadBundleArt = (p) => {
+  // 천 몸 (체크)
+  for (let y = 7; y < 14; y++)
+    for (let x = 3; x < 13; x++) {
+      if ((y === 7 || y === 13) && (x === 3 || x === 12)) continue;
+      p.set(x, y, (x + y) % 2 === 0 ? '#f2d060' : '#fbf6ea');
+    }
+  p.rect(3, 13, 10, 1, '#c8a040');
+  // 천 귀 두 개
+  p.rect(5, 3, 2, 3, '#f2d060');
+  p.set(5, 3, '#fbf6ea');
+  p.rect(9, 3, 2, 3, '#fbf6ea');
+  p.set(10, 4, '#f2d060');
+  // 남색 매듭 끈
+  p.rect(6, 6, 4, 1, '#34508a');
+  p.rect(7, 5, 2, 1, '#34508a');
+  p.set(6, 7, '#22386a');
+  p.set(9, 7, '#22386a');
+  // 틈으로 보이는 빵 둘
+  p.rect(4, 9, 3, 2, '#d89848');
+  p.set(4, 9, '#f0b868');
+  p.rect(9, 10, 3, 2, '#d89848');
+  p.set(9, 10, '#f0b868');
+  p.set(10, 10, '#d83848');
+  // 그림자
+  p.rect(3, 15, 10, 1, '#00000033');
+};
+decorAt(65, breadBundleArt);
+itemIconAt(201, breadBundleArt);
+
+// 66 불씨 화로 (모락): 다리 셋 둥근 구리 화로, 숯 위 주황·노랑 불씨, 위로 흰 김 한 줄, 옆에 솔방울
+const emberBrazierArt = (p) => {
+  const CU = '#c8743a';
+  const CU_L = '#e89a5a';
+  const CU_D = '#8a4a22';
+  // 다리 셋
+  p.set(4, 13, CU_D);
+  p.set(4, 14, CU_D);
+  p.set(8, 14, CU_D);
+  p.set(11, 13, CU_D);
+  p.set(11, 14, CU_D);
+  // 몸 (둥근 그릇)
+  p.rect(3, 9, 10, 3, CU);
+  p.rect(4, 12, 8, 1, CU_D);
+  p.rect(3, 8, 10, 1, CU_L);
+  p.set(3, 11, CU_D);
+  p.set(12, 11, CU_D);
+  // 숯 + 불씨
+  p.rect(4, 7, 8, 1, '#2a2222');
+  p.set(5, 6, '#e85a28');
+  p.set(7, 6, '#ffb040');
+  p.set(8, 5, '#ffe070');
+  p.set(10, 6, '#e85a28');
+  p.set(9, 6, '#ffb040');
+  // 김 한 줄 (구불)
+  p.set(8, 3, '#ffffffaa');
+  p.set(9, 2, '#ffffff88');
+  p.set(8, 1, '#ffffff66');
+  // 솔방울 (오른쪽에 기댐)
+  p.rect(13, 11, 2, 3, '#8a5a30');
+  p.set(13, 12, '#b07a40');
+  p.set(14, 10, '#5a8a3a');
+  // 그림자
+  p.rect(3, 15, 11, 1, '#00000033');
+};
+decorAt(66, emberBrazierArt);
+itemIconAt(202, emberBrazierArt);
+
+// 67 불빛 편지 등 (너울): 진회색 철 테의 네모 각등, 노란 유리, 반쯤 열린 나무 덧문 둘, 받침에 길고 짧은 불빛 무늬
+const signalLampArt = (p) => {
+  const IR = '#4a4a54';
+  // 손잡이 고리
+  p.rect(7, 1, 2, 1, IR);
+  p.set(6, 2, IR);
+  p.set(9, 2, IR);
+  // 지붕
+  p.rect(4, 3, 8, 1, IR);
+  p.rect(5, 2, 6, 1, '#5a5a66');
+  // 몸 (철 테 + 노란 유리)
+  p.rect(5, 4, 6, 7, IR);
+  p.rect(6, 5, 4, 5, '#ffd860');
+  p.rect(7, 6, 2, 3, '#fff2a8');
+  // 반쯤 열린 덧문 둘 (양옆으로)
+  p.rect(3, 5, 2, 5, WOOD);
+  p.set(3, 5, WOOD_D);
+  p.set(4, 9, WOOD_D);
+  p.rect(11, 5, 2, 5, WOOD);
+  p.set(12, 5, WOOD_D);
+  p.set(11, 9, WOOD_D);
+  // 새어 나오는 빛
+  p.set(2, 7, '#fff2a866');
+  p.set(13, 7, '#fff2a866');
+  // 받침 + 불빛 말 무늬 (긴 줄·짧은 줄)
+  p.rect(4, 11, 8, 2, '#6a6a76');
+  p.rect(5, 12, 2, 1, '#fff2a8');
+  p.set(8, 12, '#fff2a8');
+  p.rect(10, 12, 1, 1, '#fff2a8');
+  // 그림자
+  p.rect(4, 14, 8, 1, '#00000033');
+};
+decorAt(67, signalLampArt);
+itemIconAt(203, signalLampArt);
+
+// 68~71 계절 등불 (shared townStory3.ts TOWN3_GIFT, 마을 이야기 3부를 마치면): 가는 나무 기둥 위 철 고리에 갈대 틀 등불.
+// 등 안 빛·무늬가 게임 계절을 따름 (decorView) — 68 봄 연분홍 꽃잎, 69 여름 물빛 소라 줄, 70 가을 호박색 나뭇결, 71 겨울 눈빛 서리 점. 아이콘 items.png 204 (봄)
+const SEASON_LAMP = [
+  { body: '#f4a6c0', light: '#ffd8e4', dark: '#c8708e', mark: '#ffffff' },
+  { body: '#7cc4e4', light: '#c8ecf8', dark: '#3e8ab0', mark: '#fbf6ea' },
+  { body: '#f0a040', light: '#ffd890', dark: '#b8661e', mark: '#8a5028' },
+  { body: '#e4ecf4', light: '#ffffff', dark: '#9ab0c8', mark: '#b8d0e8' },
+];
+const seasonLanternArt = (season) => (p) => {
+  const c = SEASON_LAMP[season];
+  // 기둥 + 받침
+  p.rect(7, 9, 2, 6, WOOD);
+  p.set(8, 9, WOOD_D);
+  p.rect(5, 14, 6, 1, WOOD_D);
+  // 철 고리 (기둥 꼭대기에서 앞으로 굽음)
+  p.rect(7, 1, 2, 1, '#4a4a54');
+  p.set(6, 2, '#4a4a54');
+  // 갈대 틀 등 (갓·몸·바닥)
+  p.rect(4, 2, 8, 1, '#b8a060');
+  p.rect(5, 3, 6, 6, c.body);
+  p.rect(4, 3, 1, 6, '#c8b070');
+  p.rect(11, 3, 1, 6, '#c8b070');
+  p.rect(4, 9, 8, 1, '#b8a060');
+  // 가운데 빛
+  p.rect(7, 4, 2, 3, c.light);
+  // 계절 무늬
+  if (season === 0) {
+    p.set(6, 4, c.mark);
+    p.set(9, 6, c.mark);
+    p.set(6, 7, c.dark);
+  } else if (season === 1) {
+    for (let x = 5; x < 11; x++) p.set(x, x % 2 ? 7 : 8, c.dark);
+  } else if (season === 2) {
+    p.rect(5, 5, 1, 3, c.mark);
+    p.rect(10, 4, 1, 3, c.mark);
+  } else {
+    p.set(6, 4, c.mark);
+    p.set(9, 7, c.mark);
+    p.set(10, 4, c.mark);
+    p.set(5, 7, c.mark);
+  }
+  // 갈대 틀 살 (세로 줄)
+  p.set(5, 3, '#c8b070');
+  p.set(10, 8, '#c8b070');
+  // 그림자
+  p.rect(4, 15, 8, 1, '#00000033');
+};
+for (let s = 0; s < 4; s++) decorAt(68 + s, seasonLanternArt(s));
+itemIconAt(204, seasonLanternArt(0));
+
+// 72 잎등 줄 (shared leafLantern.ts LEAF_GARLAND, 잎등 네 번): 두 막대 사이 늘어진 줄에 네 계절 잎등 넷. 아이콘 items.png 205
+const leafGarlandArt = (p) => {
+  // 막대 둘
+  p.rect(1, 3, 1, 12, WOOD);
+  p.rect(14, 3, 1, 12, WOOD);
+  p.set(1, 3, WOOD_D);
+  p.set(14, 3, WOOD_D);
+  // 늘어진 줄
+  const sag = [4, 4, 5, 5, 6, 6, 6, 6, 6, 6, 5, 5, 4];
+  sag.forEach((y, i) => p.set(2 + i, y, '#5a4030'));
+  // 잎등 넷 (잎 모양, 안쪽 불)
+  const lamps = [
+    [4, '#f6b8cc'],
+    [7, '#8fd0ea'],
+    [10, '#f0a050'],
+    [12, '#fff4d8'],
+  ];
+  for (const [x, c] of lamps) {
+    const top = sag[x - 2] + 1;
+    p.set(x, top, '#5a4030');
+    p.set(x, top + 1, c);
+    p.rect(x - 1, top + 2, 3, 2, c);
+    p.set(x, top + 4, c);
+    p.set(x, top + 2, '#fff6c0');
+  }
+  // 받침 그림자
+  p.rect(0, 15, 3, 1, '#00000033');
+  p.rect(13, 15, 3, 1, '#00000033');
+};
+decorAt(72, leafGarlandArt);
+itemIconAt(205, leafGarlandArt);
 
 // 176 칠 붓 (목공방, 가구 칠하기 — shared furniturePaint.ts): 비스듬한 나무 자루 + 놋쇠 띠 + 하늘빛 칠이 묻은 털
 itemIconAt(176, (p) => {

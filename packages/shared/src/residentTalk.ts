@@ -49,6 +49,10 @@ export interface TalkContext {
   rainWalk?: boolean;
   /** 눈 오는 아침 광장 눈 쓸기 중 (snowSweep.ts — 광장 가까이에 있을 때) */
   sweep?: boolean;
+  /** 계절 축제 날 이 주민의 말 (festStories.ts festTalkLine — 첫날·가운데·마지막 날·다 참) */
+  festLine?: string;
+  /** 광장 등불나무 밤마실 자리에 와 있음 (leafLantern.ts treeGatherLine — 잎등 밤 말 포함) */
+  treeGather?: string;
 }
 
 interface Topics {
@@ -145,6 +149,8 @@ export function residentLineFor(
   if (ctx.campfire && (!ctx.marketHint || (ctx.hour ?? 0) % 2 === 0)) return t.campfire;
   // 처마 모임: 비 이야기 (시세 단서와 시마다 번갈아)
   if (ctx.eaves && (!ctx.marketHint || (ctx.hour ?? 0) % 2 === 0)) return t.eaves;
+  // 등불나무 밤마실: 나무 이야기
+  if (ctx.treeGather) return ctx.treeGather;
   // 우산 산책: 산책 이야기 (시세 단서·축제가 있으면 시마다 번갈아)
   const walkBusy = ctx.marketHint || ctx.festivalActive;
   if (ctx.rainWalk && t.rainWalk && (!walkBusy || (ctx.hour ?? 0) % 2 === 0)) return t.rainWalk;
@@ -152,6 +158,8 @@ export function residentLineFor(
   // 눈 쓸기: 쓸기 이야기 (축제가 있으면 시마다 번갈아 — 아침이라 시세 단서는 없음)
   if (ctx.sweep && t.sweep && (!ctx.festivalActive || (ctx.hour ?? 0) % 2 === 0)) return t.sweep;
   if (ctx.sweep && t.sweep && ctx.festivalActive) return t.festival;
+  // 계절 축제 날엔 매일 축제 이야기 (저녁 시세 단서와는 시마다 번갈아)
+  if (ctx.festLine && (!ctx.marketHint || (ctx.hour ?? 0) % 2 === 0)) return ctx.festLine;
   // 저녁엔 내일 시세 단서 (보리 작물·물결 물고기·솔잎 채집물)
   if (ctx.marketHint) return ctx.marketHint;
   // 목수 너울: 내 집 공사 이야기

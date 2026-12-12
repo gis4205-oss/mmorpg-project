@@ -4,13 +4,20 @@ import type { Store } from './store.ts';
 /** 마을 이야기 끝 편지 기록 키 (rooms/features/stories.ts sendTownLetter) */
 export const TOWN_LETTER_KEY = (characterId: string) => `${TOWN_LETTER_PREFIX}${characterId}`;
 export const TOWN_LETTER_PREFIX = 'town-story:';
+/** 마을 이야기 3부를 마친 기록 키 (rooms/features/stories.ts sendTown3Mark) — 광장 나무 계절 등불 수 */
+export const TOWN3_MARK_PREFIX = 'town3-story:';
+export const TOWN3_MARK_KEY = (characterId: string) => `${TOWN3_MARK_PREFIX}${characterId}`;
 
 export class LanternTree {
   /** 마친 사람 수 (읽기 전엔 0) */
   count = 0;
   private listeners = new Set<(n: number) => void>();
 
-  constructor(private readonly store: Store) {}
+  constructor(
+    private readonly store: Store,
+    /** 셀 기록 키 앞머리 (1부 끝 편지 = 등불, 3부 끝 = 계절 등불) */
+    private readonly prefix: string = TOWN_LETTER_PREFIX,
+  ) {}
 
   private chain: Promise<void> = Promise.resolve();
   private retry: ReturnType<typeof setTimeout> | undefined;
@@ -32,7 +39,7 @@ export class LanternTree {
   refresh(): Promise<void> {
     this.chain = this.chain.then(async () => {
       try {
-        const n = await this.store.countServerState(TOWN_LETTER_PREFIX);
+        const n = await this.store.countServerState(this.prefix);
         if (n !== this.count) {
           this.count = n;
           this.emit();

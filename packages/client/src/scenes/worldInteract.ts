@@ -30,6 +30,9 @@ import {
   isPhoto,
   type PhotoFrameMessage,
   type PhotoLikeMessage,
+  lanternTreeLit,
+  leafProblem,
+  nearLeafTree,
 } from '@mmo/shared';
 import { framePhoto } from '../ui/photoText.ts';
 import { flyPlane } from '../ui/plane.ts';
@@ -406,6 +409,22 @@ export function updateSpots(scene: WorldScene) {
   scene.seasideView?.update(scene.myTile(), heldId, useKey);
   scene.lanternTree?.update(scene.myTile());
   const t = scene.gameTime();
+  // 잎등 밤 (leafLantern.ts): 나무 2칸 안·21시부터·오늘 아직이면 안내 (서버가 다시 판정)
+  if (scene.lanternTree) {
+    const st = scene.room?.state as
+      { leafNight?: boolean; lanterns?: number; weather?: Weather; day?: number } | undefined;
+    const can =
+      !!st?.weather &&
+      nearLeafTree(scene.myTile()) &&
+      leafProblem(
+        t.hour,
+        st.weather,
+        !!st.leafNight,
+        lanternTreeLit(st.lanterns ?? 0),
+        scene.collection.leafDay() === st.day,
+      ) === null;
+    scene.lanternTree.updateLeaf(can, useKey);
+  }
   scene.stargazeView?.update(
     scene.myTile(),
     t,

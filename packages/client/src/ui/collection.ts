@@ -10,11 +10,24 @@ import {
   LETTER_WRITERS,
   LETTER_COVERS,
   RESIDENT_TALES,
+  RESIDENT_TALES2,
+  TALE2_TITLE,
   TALE_FIRST_HEART,
   TALE_TITLE,
   taleNeedsText,
   TOWN_CHAPTERS,
   TOWN2_CHAPTERS,
+  LEAF_GARLAND_AT,
+  LEAF_STYLE_AT,
+  LEAF_TITLE,
+  LEAF_TITLE_AT,
+  FEST_ERRANDS,
+  FEST_HELPER_TITLE,
+  FEST_IDS,
+  TOWN3_CHAPTERS,
+  TOWN3_GIFT,
+  TOWN3_STORY_NAME,
+  TOWN3_TITLE,
   TOWN2_GIFT,
   TOWN2_STORY_NAME,
   TOWN2_TITLE,
@@ -194,6 +207,11 @@ export class CollectionPanel {
   }
 
   /** 주민이 알려 준 못 본 별자리가 있는지 (등대 별 보기 안내를 겨울이 아니어도 띄움) */
+  /** 마지막으로 잎등을 띄운 게임 날짜 (leafLantern.ts — 하루 한 번 안내) */
+  leafDay() {
+    return this.state?.leaf?.day;
+  }
+
   residentStarPending() {
     return !!pendingResidentStar(this.residents?.bonds, this.state?.stars);
   }
@@ -750,6 +768,19 @@ export class CollectionPanel {
         : ` · 다 마치면 칭호 "${TOWN2_TITLE}"·한정 벽지·${gift}`,
       p ? p.day : undefined,
     );
+    if (!done2) return;
+    const p3 = this.state?.town3;
+    const done3 = (p3?.ch ?? 0) >= TOWN3_CHAPTERS.length;
+    const gift3 = itemById(TOWN3_GIFT)?.name ?? '';
+    this.renderTownPart(
+      TOWN3_CHAPTERS,
+      p3,
+      `마을 이야기 3부 「${TOWN3_STORY_NAME}」`,
+      done3
+        ? ` · 칭호 "${TOWN3_TITLE}"·한정 바닥 "네 계절 마루"·${gift3}`
+        : ` · 다 마치면 칭호 "${TOWN3_TITLE}"·한정 바닥·${gift3}`,
+      p2 ? p2.day : undefined,
+    );
   }
 
   /** 마을 이야기 한 부 (startDay: 2부는 1부를 마친 다음 날부터) */
@@ -836,9 +867,126 @@ export class CollectionPanel {
     }
   }
 
+  /** 주민 이야기 둘째 장 (residentTales2.ts): 첫 장을 마친 주민만, 들은 조각·다음 조건·부탁 */
+  private renderTales2() {
+    const r = this.root;
+    const bonds = this.residents?.bonds as ResidentBonds | undefined;
+    const open = Object.keys(RESIDENT_TALES2).filter((id) => bonds?.[id]?.tale?.f === 2);
+    if (!open.length) return;
+    const done = open.filter((id) => bonds?.[id]?.tale2?.f === 2).length;
+    const total = Object.keys(RESIDENT_TALES2).length;
+    r.append(
+      el(
+        'div',
+        'collection-next',
+        `둘째 이야기 「바다 건너 섬」: 첫 이야기를 마친 다음 날부터 조각 셋(날씨·때·계절 같은 조건, 하루에 하나)과 부탁. 마친 이야기 ${done}/${total}${done >= total ? ` — 칭호 "${TALE2_TITLE}"` : ` · 다 마치면 칭호 "${TALE2_TITLE}"`}`,
+      ),
+    );
+    for (const id of open) {
+      const tale = RESIDENT_TALES2[id]!;
+      const resident = residentById(id);
+      const p = bonds?.[id]?.tale2;
+      const n = p?.n ?? 0;
+      const row = el('div', 'critter-row');
+      const text = el('div', 'critter-text');
+      text.append(el('div', 'collection-name', n > 0 ? tale.title : '???'));
+      text.append(
+        el('div', 'collection-meta', `${resident?.name ?? ''} · 조각 ${n}/${tale.pieces.length}`),
+      );
+      for (let i = 0; i < n; i++) text.append(el('div', 'story-line', `“${tale.pieces[i]!.line}”`));
+      const needs = taleNeedsText(tale.needs, (x) => itemById(x)?.name ?? x);
+      const gift = itemById(tale.gift)?.name ?? '';
+      const now =
+        p?.f === 2
+          ? `다 마쳤어요 · ${tale.summary}${p.g ? ` · 받은 꾸밈: ${gift}` : ` · ${resident?.name ?? ''}에게 말을 걸면 ${gift}`}`
+          : p?.f === 1
+            ? `부탁: ${needs} — 가지고 말을 걸면 건네요`
+            : n >= tale.pieces.length
+              ? '다음에 말을 걸면 부탁이 있대요'
+              : `다음 조각: ${tale.pieces[n]!.todo}`;
+      text.append(el('div', 'collection-meta', now));
+      if (resident) row.append(residentIcon(resident.outfit));
+      row.append(text);
+      r.append(row);
+    }
+  }
+
+  /** 축제 부탁 (festStories.ts): 네 계절 축제마다 한 주민 — 한 번이라도 들어줬는지 */
+  private renderFestErrands() {
+    const r = this.root;
+    const p = this.state?.fest;
+    const done = FEST_IDS.filter((id) => p?.done?.includes(id)).length;
+    r.append(
+      el(
+        'div',
+        'collection-next',
+        `축제 부탁: 계절 축제(22~28일)마다 한 주민이 부탁해요 (하루 한 번, 그해 처음이면 답례). 들어준 축제 ${done}/${FEST_IDS.length}${done >= FEST_IDS.length ? ` — 칭호 "${FEST_HELPER_TITLE}"` : ` · 다 들어주면 칭호 "${FEST_HELPER_TITLE}"`}`,
+      ),
+    );
+    const names: Record<string, string> = {
+      blossom: '봄 꽃 축제',
+      seaside: '여름 바닷가 축제',
+      harvest: '가을 수확제',
+      starlight: '겨울 별빛 축제',
+    };
+    for (const id of FEST_IDS) {
+      const e = FEST_ERRANDS[id];
+      const resident = residentById(e.who);
+      const ok = !!p?.done?.includes(id);
+      const row = el('div', 'critter-row');
+      const text = el('div', 'critter-text');
+      text.append(el('div', 'collection-name', `${names[id]} · ${resident?.name ?? ''}`));
+      const wants = e.wants
+        .map(
+          (w) => `${itemById(w.itemId)?.name ?? w.itemId}${w.quantity > 1 ? ` ${w.quantity}` : ''}`,
+        )
+        .join(', ');
+      text.append(
+        el(
+          'div',
+          'collection-meta',
+          ok
+            ? `들어줬어요 · ${wants}`
+            : `아직 · 축제 날 ${resident?.name ?? ''}에게 말을 걸어 봐요`,
+        ),
+      );
+      if (resident) row.append(residentIcon(resident.outfit));
+      row.append(text);
+      r.append(row);
+    }
+  }
+
+  /** 잎등 (leafLantern.ts): 띄운 수·처음 날·다음 보상 */
+  private renderLeaf() {
+    const p = this.state?.leaf;
+    const n = p?.n ?? 0;
+    const next =
+      n < LEAF_GARLAND_AT
+        ? `${LEAF_GARLAND_AT}번이면 잎등 줄`
+        : n < LEAF_STYLE_AT
+          ? `${LEAF_STYLE_AT}번이면 잎등 벽지`
+          : n < LEAF_TITLE_AT
+            ? `${LEAF_TITLE_AT}번이면 칭호 "${LEAF_TITLE}"`
+            : `칭호 "${LEAF_TITLE}"`;
+    const ofYear = (p?.first ?? 0) % DAYS_PER_YEAR;
+    const first = p
+      ? ` · 처음 띄운 날 ${Math.floor(p.first / DAYS_PER_YEAR) + 1}년차 ${SEASON_NAMES[SEASONS[Math.floor(ofYear / DAYS_PER_SEASON)]!]} ${(ofYear % DAYS_PER_SEASON) + 1}일`
+      : '';
+    this.root.append(
+      el(
+        'div',
+        'collection-next',
+        `잎등: 계절의 7·14·21·28일 맑은 밤 21시부터 광장 등불나무 앞에서 Space (하루 한 번, 비·눈이면 다음 날). 띄운 잎등 ${n}${first} · ${next}`,
+      ),
+    );
+  }
+
   private renderStories() {
     this.renderTownStory();
     this.renderTales();
+    this.renderTales2();
+    this.renderFestErrands();
+    this.renderLeaf();
     const r = this.root;
     const bonds = this.residents?.bonds as ResidentBonds | undefined;
     const done = KEEPER_STORIES.filter((s) => storyChapters(s, bonds) >= s.chapters.length).length;

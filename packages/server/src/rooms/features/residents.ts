@@ -106,14 +106,28 @@ import {
   LIGHTHOUSE_UNLOCK,
   lighthouseOnceLine,
   lighthouseTalk,
+  festTalkLine,
+  TREE_SEATS,
+  treeGatherLine,
+  treeGathers,
 } from '@mmo/shared';
 import { Player, Spawn } from '../schema.ts';
 import { isLive, type Sim } from '../roomTypes.ts';
 import { grantTickets } from './bag.ts';
 import { queueEconomySave, refreshTitle, sendCollection } from './collection.ts';
+import { treeNightOf } from './leafLantern.ts';
 import { offerWalkTogether } from './walkTogether.ts';
 import { deliverErrand } from './keeperStories.ts';
-import { sendTownLetter, storyWants, tellTale, tellTownStory } from './stories.ts';
+import {
+  askFestErrand,
+  deliverFestErrand,
+  openSeasonFest,
+  sendTown3Mark,
+  sendTownLetter,
+  storyWants,
+  tellTale,
+  tellTownStory,
+} from './stories.ts';
 import { giveResidentStarReward, tellResidentStar } from './stargaze.ts';
 import { notice } from './guestbook.ts';
 import { marketHintFor } from './market.ts';
@@ -182,6 +196,21 @@ export function talkContext(
   return {
     helpedToday,
     festivalActive: !!room.ctx.festival.active(),
+    // 광장 등불나무 밤마실 (나무 자리에 와 앉은 주민만 — 걸어가는 중이면 평소 말)
+    treeGather: (() => {
+      const tseat = TREE_SEATS[residentId];
+      const hour = room.worldClock.time().hour;
+      const night = treeNightOf(room);
+      if (room.mapId !== 'town' || !tseat || !at) return undefined;
+      if (!treeGathers(residentId, hour, room.state.weather as Weather, night)) return undefined;
+      if (Math.max(Math.abs(at.x - tseat.x), Math.abs(at.y - tseat.y)) > 1) return undefined;
+      return treeGatherLine(residentId, hour, night.leaf && night.lit >= 1);
+    })(),
+    // 계절 축제 날의 말 (첫날·가운데·마지막 날·다 참)
+    festLine: (() => {
+      const open = openSeasonFest(room);
+      return festTalkLine(residentId, open?.fest, room.worldClock.today(), open?.total ?? 0);
+    })(),
     projectName: room.ctx.board.active()?.name,
     sameField: titleOf(sim.eco.skills) === SKILL_TITLES[SKILL_OF[kind]],
     hour: room.worldClock.time().hour,
@@ -504,7 +533,8 @@ function talkResidentNow(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slo
   const story =
     errandReply || pending
       ? null
-      : (tellTownStory(room, sim, def.id, day) ??
+      : (deliverFestErrand(room, sim, def.id) ??
+        tellTownStory(room, sim, def.id, day) ??
         tellTale(room, sim, def.id, day) ??
         tellResidentStar(room, sim, def.id, day) ??
         tellLighthouse(room, sim, def.id));
@@ -521,6 +551,8 @@ function talkResidentNow(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slo
     // 마을 이야기를 방금 마쳤으면 옛 편지 (stories.ts — 아래 친밀도·선물까지 저장된 뒤에 청구)
     if (townLetterDue(sim.eco.collection?.town))
       void sendTownLetter(room, sim, sim.client.sessionId);
+    // 3부를 방금 마쳤으면 광장 나무 계절 등불 (같은 차례)
+    void sendTown3Mark(room, sim, sim.client.sessionId);
   } else if (pending) {
     sim.openChat = { residentId: def.id, heart: pending.heart };
     sim.client.send(MESSAGE.residentTalk, {
@@ -544,8 +576,12 @@ function talkResidentNow(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slo
         ? offerWalkTogether(room, sim, def.id)
         : null;
     // 주민끼리 심부름: 오늘 부탁할 주민이면 그날의 말 대신 부탁 (생일·잔치·함께 걷기 말이 먼저)
+    // 계절 축제 부탁: 물건이 모자라면 부탁·귀띔 (festStories.ts — 시마다 번갈아 그날의 말도)
     const ask =
-      walk ?? (!ctx.birthday && !ctx.partyFor ? offerRelay(room, sim, def.id, day) : null);
+      walk ??
+      (!ctx.birthday && !ctx.partyFor
+        ? (askFestErrand(room, sim, def.id) ?? offerRelay(room, sim, def.id, day))
+        : null);
     const line =
       ask ??
       residentLineFor(

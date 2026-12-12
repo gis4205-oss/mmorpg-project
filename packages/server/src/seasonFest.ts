@@ -10,9 +10,12 @@ import {
   festProjectYear,
   festRewardOk,
   festYear,
+  FEST_ERRANDS,
+  FEST_LETTERS,
   isFestDay,
   itemById,
   josa,
+  residentById,
   type HarvestMessage,
   type NoticeMessage,
   type SeasonFest,
@@ -264,6 +267,18 @@ export class SeasonFestBoard {
         gold: 0,
       };
     });
+    // 축제 부탁 주민의 편지 (festStories.ts — 낸 사람 모두, 물건 없음)
+    const from = residentById(FEST_ERRANDS[f.id].who);
+    if (from)
+      for (const id of by.keys())
+        mails.push({
+          toCharacterId: id,
+          fromCharacterId: 'system',
+          fromName: from.name,
+          text: FEST_LETTERS[f.id],
+          quantity: 0,
+          gold: 0,
+        });
     // 정산 키를 처음 넣은 트랜잭션에서만 편지 (다른 서버·응답 유실·재시작에도 한 번)
     const first = await this.store.claimServerState(festSettledKey(f, year), { total }, mails);
     this.settled.add(year);

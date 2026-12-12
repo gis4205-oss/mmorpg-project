@@ -363,6 +363,16 @@ const DECOR_ITEMS: ItemDef[] = (
     ['neighbor_star_jar', '이웃별 병', 0, 197],
     // 마을 이야기 2부를 마치면 (townStory2.ts TOWN2_GIFT). 팔 수 없음
     ['lantern_sapling', '등불나무 묘목', 0, 198],
+    // 주민 이야기 둘째 장을 마치면 그 주민이 주는 꾸밈 (residentTales2.ts gift). 팔 수 없음
+    ['tale2_notebook', '펼친 숲 수첩', 0, 199],
+    ['tale2_knot', '다시 묶이는 매듭 걸개', 0, 200],
+    ['tale2_bundle', '매듭 빵 보따리', 0, 201],
+    ['tale2_brazier', '불씨 화로', 0, 202],
+    ['tale2_signal', '불빛 편지 등', 0, 203],
+    // 마을 이야기 3부를 마치면 (townStory3.ts TOWN3_GIFT). 팔 수 없음
+    ['season_lantern', '계절 등불', 0, 204],
+    // 잎등을 네 번 띄우면 (leafLantern.ts LEAF_GARLAND). 팔 수 없음
+    ['leaf_garland', '잎등 줄', 0, 205],
   ] as const
 ).map(([id, name, sellPrice, frame, buy]: readonly [string, string, number, number, number?]) => ({
   id,

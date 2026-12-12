@@ -63,6 +63,16 @@ export const DECOR_KINDS = [
   'neighbor_star_jar',
   // 마을 이야기 2부를 마치면 (townStory2.ts TOWN2_GIFT)
   'lantern_sapling',
+  // 주민 이야기 둘째 장을 마치면 (residentTales2.ts gift)
+  'tale2_notebook',
+  'tale2_knot',
+  'tale2_bundle',
+  'tale2_brazier',
+  'tale2_signal',
+  // 마을 이야기 3부를 마치면 (townStory3.ts TOWN3_GIFT) — 등 빛이 게임 계절을 따름
+  'season_lantern',
+  // 잎등을 네 번 띄우면 너울의 편지로 (leafLantern.ts LEAF_GARLAND) — 밤에 은은히 빛남
+  'leaf_garland',
   // 집 안 가구 (잡화점)
   'bed',
   'table',
@@ -150,6 +160,13 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   tale_lighthouse: true,
   neighbor_star_jar: true,
   lantern_sapling: true,
+  tale2_notebook: true,
+  tale2_knot: true,
+  tale2_bundle: true,
+  tale2_brazier: true,
+  tale2_signal: true,
+  season_lantern: true,
+  leaf_garland: true,
   flower_bed: true,
   young_tree: true,
   signpost: true,

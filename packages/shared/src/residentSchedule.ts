@@ -3,6 +3,7 @@
 // 자리는 마을(town) 타일 좌표 (map이 있으면 그 맵 — 등대지기는 저녁·밤에 등대언덕 등대로). 실제로는 등장 칸(spawnSpots) 중 가장 가까운 칸으로 맞추고,
 // 걸어가는 길은 플레이어가 걸을 수 있는 칸(walkableTiles) 위로
 import type { MapId } from './constants.ts';
+import { TREE_SEATS, treeGathers, type TreeNight } from './leafLantern.ts';
 import type { Weather } from './weather.ts';
 import { TILE_GID, groundAt, mapInfo, tileBlocked } from './world/collision.ts';
 import { spawnSpots } from './spawns.ts';
@@ -105,15 +106,20 @@ export function eavesEvening(hour: number, weather: Weather): boolean {
   return residentPeriod(hour) === 'evening' && (weather === 'rain' || weather === 'snow');
 }
 
-/** 이 주민이 지금 모임(맑은 저녁 모닥불·비 오는 저녁 처마)에 앉아 있을 시간이면 그 자리 */
+/**
+ * 이 주민이 지금 모임(맑은 저녁 모닥불·비 오는 저녁 처마·맑은 밤 등불나무 밤마실)에 있을 시간이면 그 자리.
+ * night = 광장 나무의 켜진 등불 수·잎등 밤 (leafLantern.ts — 서버 상태, 없으면 밤마실 없음)
+ */
 export function gatheringSeat(
   residentId: string,
   hour: number,
   weather: Weather,
+  night?: TreeNight,
 ): (ResidentSpot & { face: Facing4 }) | undefined {
   return (
     campfireSeat(residentId, hour, weather) ??
-    (eavesEvening(hour, weather) ? EAVES_SEATS[residentId] : undefined)
+    (eavesEvening(hour, weather) ? EAVES_SEATS[residentId] : undefined) ??
+    (treeGathers(residentId, hour, weather, night) ? TREE_SEATS[residentId] : undefined)
   );
 }
 
@@ -123,10 +129,11 @@ export function residentAnchor(
   residentId: string,
   hour: number,
   weather: Weather,
+  night?: TreeNight,
 ): ResidentSpot | undefined {
   const s = RESIDENT_SCHEDULES[residentId];
   if (!s) return undefined;
-  const seat = gatheringSeat(residentId, hour, weather);
+  const seat = gatheringSeat(residentId, hour, weather, night);
   if (seat) return { x: seat.x, y: seat.y, ...(seat.map ? { map: seat.map } : {}) };
   // 비 오는 낮 우산 산책 (rainWalk.ts): 처마 밑 대신 마을 길의 웅덩이 옆으로
   const walk = rainWalkStop(residentId, hour, weather);
@@ -175,10 +182,13 @@ export function residentActivity(
   residentId: string,
   hour: number,
   weather: Weather,
+  night?: TreeNight,
 ): ResidentActivity | null {
   const a = ACTIVITIES[residentId];
   const s = RESIDENT_SCHEDULES[residentId];
   if (!a || !s) return null;
+  // 밤마실: 다섯 모두 접이 의자에 앉아 나무를 봄 (자리를 지키고 나무 쪽을 봄 — residentStays)
+  if (treeGathers(residentId, hour, weather, night)) return 'sit';
   // 모닥불·처마 모임: 접이 의자에 앉기 (찻집 보리도 의자에 앉아 차를 끓임)
   if (gatheringSeat(residentId, hour, weather)) return 'sit';
   // 우산 산책: 빈손 (우산은 비 오는 날 모두 — client weatherWear.ts)
@@ -210,11 +220,12 @@ export function residentRestSpot(
   hour: number,
   weather: Weather,
   mapId: MapId,
+  night?: TreeNight,
 ): RestSpot | null {
-  const anchor = residentAnchor(residentId, hour, weather);
+  const anchor = residentAnchor(residentId, hour, weather, night);
   if (!anchor || (anchor.map ?? 'town') !== mapId) return null;
-  // 모임 자리: 그 칸에서 정한 쪽을 봄 (모닥불은 불 쪽, 처마는 앞·찻집 쪽)
-  const seat = gatheringSeat(residentId, hour, weather);
+  // 모임 자리: 그 칸에서 정한 쪽을 봄 (모닥불은 불 쪽, 처마는 앞·찻집 쪽, 밤마실은 나무 쪽)
+  const seat = gatheringSeat(residentId, hour, weather, night);
   if (seat) return { x: seat.x, y: seat.y, face: seat.face };
   const k = `${mapId}:${anchor.x},${anchor.y}`;
   const had = restCache.get(k);
@@ -240,8 +251,12 @@ export function residentRestSpot(
 }
 
 /** 지금 이 주민이 있는 맵 (일과가 없으면 마을) */
-export const residentMap = (residentId: string, hour: number, weather: Weather): MapId =>
-  residentAnchor(residentId, hour, weather)?.map ?? 'town';
+export const residentMap = (
+  residentId: string,
+  hour: number,
+  weather: Weather,
+  night?: TreeNight,
+): MapId => residentAnchor(residentId, hour, weather, night)?.map ?? 'town';
 
 /** 주민이 나올 수 있는 맵 (마을 + 일과에 나오는 맵) */
 export const RESIDENT_MAPS: readonly MapId[] = [

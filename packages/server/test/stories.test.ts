@@ -6,6 +6,8 @@ import {
   RESIDENT_CONSTELLATIONS,
   RESIDENT_STAR_REWARD,
   RESIDENT_TALES,
+  RESIDENT_TALES2,
+  TALE2_TITLE,
   TALE_POINTS,
   TALE_TITLE,
   TOWN_LETTER_FROM,
@@ -17,6 +19,15 @@ import {
   TOWN2_POINTS,
   TOWN2_STYLE,
   TOWN2_TITLE,
+  FEST_ERRAND_FIRST_POINTS,
+  HARVEST_FEST,
+  festStart,
+  festYear,
+  isFestDay,
+  TOWN3_GIFT,
+  TOWN3_POINTS,
+  TOWN3_STYLE,
+  TOWN3_TITLE,
   addItem,
   countItem,
   emptyBag,
@@ -71,6 +82,7 @@ describe('이야기', () => {
       items?: [string, number][];
       town?: TownStoryProgress;
       town2?: TownStoryProgress;
+      town3?: TownStoryProgress;
       stars?: string[];
     } = {},
   ) {
@@ -95,6 +107,7 @@ describe('이야기', () => {
           filled: true,
           ...(opts.town ? { town: opts.town } : {}),
           ...(opts.town2 ? { town2: opts.town2 } : {}),
+          ...(opts.town3 ? { town3: opts.town3 } : {}),
           ...(opts.stars ? { stars: Object.fromEntries(opts.stars.map((s) => [s, 1])) } : {}),
         },
       },
@@ -253,6 +266,72 @@ describe('이야기', () => {
     expect(await talkTo(s2, 'neoul')).not.toContain(tale.giftLine);
     expect(countItem(s2.slots, tale.gift)).toBe(1);
     await s2.room.leave();
+  });
+
+  it('주민 이야기 둘째 장: 첫 장 다음 날부터 조건 맞는 조각, 부탁을 건네면 꾸밈·물결도·칭호', async () => {
+    const u = await t.makeUser('st2b');
+    const day = requestDay(Date.now());
+    const tale = RESIDENT_TALES2.bori!;
+    const first = { n: 4, f: 2 as const, g: 1 as const, day: day - 2 };
+    // 다른 넷은 둘째 장을 마침 (보리를 마치면 칭호)
+    const others = Object.fromEntries(
+      Object.keys(RESIDENT_TALES2)
+        .filter((id) => id !== 'bori')
+        .map((id) => [
+          id,
+          { ...full(5), tale: first, tale2: { n: 3, f: 2 as const, g: 1 as const, day: day - 1 } },
+        ]),
+    );
+    // 마을 이야기는 시작 전 (1부 첫 장은 너울 — 보리 대화를 가로채지 않고, 더 앞선 칭호도 없음)
+    const town = {};
+    await setup(u.character.id, { ...others, bori: { ...full(5), tale: first } }, town);
+    const s = await join(u.token);
+    // 아침 8시 → 첫 조각 (아침)
+    expect(await talkTo(s, 'bori')).toContain(tale.pieces[0].line);
+    await vi.waitFor(() => expect(s.bonds?.bonds.bori?.tale2).toEqual({ n: 1, day }));
+    await s.room.leave();
+    // 셋째 조각: 산딸기잼을 가지고 (보기만, 쓰지 않음)
+    await setup(
+      u.character.id,
+      { ...others, bori: { ...full(5), tale: first, tale2: { n: 2, day: day - 1 } } },
+      { ...town, items: [['berry_jam', 1]] },
+    );
+    const s2 = await join(u.token);
+    expect(await talkTo(s2, 'bori')).toContain(tale.pieces[2].line);
+    expect(countItem(s2.slots, 'berry_jam')).toBe(1);
+    await s2.room.leave();
+    // 부탁을 들은 뒤 산딸기잼 1·옥수수 2를 들고 오면 건넴 (손에 든 잼이 선물로 쓰이지 않음)
+    await setup(
+      u.character.id,
+      {
+        ...others,
+        mulgyeol: { ...others.mulgyeol!, points: 300 },
+        bori: { ...full(5), tale: first, tale2: { n: 3, f: 1, day } },
+      },
+      {
+        ...town,
+        items: [
+          ['berry_jam', 1],
+          ['corn', 3],
+        ],
+      },
+    );
+    const s3 = await join(u.token);
+    expect(await talkTo(s3, 'bori', 0)).toContain(tale.thanks);
+    await vi.waitFor(() => expect(s3.bonds?.bonds.bori?.tale2?.f).toBe(2));
+    expect(countItem(s3.slots, 'berry_jam')).toBe(0);
+    expect(countItem(s3.slots, 'corn')).toBe(1);
+    expect(countItem(s3.slots, tale.gift)).toBe(1);
+    expect(s3.bonds!.bonds.mulgyeol!.points).toBe(300 + tale.also!.points);
+    expect(s3.notices.some((n) => n.includes(`둘째 이야기 「${tale.title}」를 마쳤어요`))).toBe(
+      true,
+    );
+    await vi.waitFor(() => expect(s3.notices.some((n) => n.includes(TALE2_TITLE))).toBe(true));
+    await s3.room.leave();
+    await vi.waitFor(async () => {
+      const eco = await t.store.loadEconomy(u.character.id);
+      expect(eco.residents?.bori?.tale2).toEqual({ n: 3, f: 2, g: 1, day });
+    });
   });
 
   it('주민 이야기 다섯을 모두 마치면 칭호', async () => {
@@ -450,6 +529,54 @@ describe('이야기', () => {
       });
     });
   });
+  it('마을 이야기 3부: 계절 등불은 담은 물건을 손에 들어도 선물이 아니라 장으로, 새벽 물결 → 등불·바닥·칭호·광장 계절 등불', async () => {
+    const u = await t.makeUser('t3a');
+    const day = requestDay(Date.now());
+    const bonds = Object.fromEntries(TOWN_RESIDENTS.map((id) => [id, full(4)])) as ResidentBonds;
+    const town = { ch: 8, day: day - 9, sent: true as const };
+    const town2 = { ch: 8, day: day - 8 };
+    // 6장 겨울 등불 (모락): 겨울이 아니면 수정 하나를 씀
+    await setup(u.character.id, bonds, {
+      town,
+      town2,
+      town3: { ch: 5, day: day - 1 },
+      items: [['crystal', 2]],
+    });
+    const winter = clock.time().season === 'winter';
+    const s = await join(u.token);
+    expect(await talkTo(s, 'morak', 0)).toContain('겨울 등불은 수정으로');
+    await vi.waitFor(() => expect(s.col?.town3).toEqual({ ch: 6, day }));
+    expect(countItem(s.slots, 'crystal')).toBe(winter ? 2 : 1);
+    await s.room.leave();
+    // 끝 장: 새벽 물결
+    await setup(u.character.id, bonds, { town, town2, town3: { ch: 7, day: day - 1 } });
+    clock.setTime(5, 0);
+    try {
+      const s2 = await join(u.token);
+      const townRoom = t.colyseus.getRoomById(s2.room.roomId) as unknown as { state: MapState };
+      const before = townRoom.state.seasonLanterns;
+      expect(await talkTo(s2, 'mulgyeol')).toContain('한 살을 먹었네요');
+      await vi.waitFor(() => expect(s2.col?.town3?.ch).toBe(8));
+      expect(countItem(s2.slots, TOWN3_GIFT)).toBe(1);
+      await vi.waitFor(() =>
+        expect(s2.notices.some((n) => n.includes(`새 칭호: "${TOWN3_TITLE}"`))).toBe(true),
+      );
+      for (const id of TOWN_RESIDENTS)
+        expect(s2.bonds!.bonds[id]!.points).toBeGreaterThanOrEqual(400 + TOWN3_POINTS);
+      // 광장 나무 계절 등불 하나 (기록이 들어간 뒤 다시 셈)
+      await vi.waitFor(() => expect(townRoom.state.seasonLanterns).toBe(before + 1));
+      expect(await t.store.countServerState('town3-story:')).toBeGreaterThanOrEqual(1);
+      await s2.room.leave();
+    } finally {
+      clock.setTime(8, 0);
+    }
+    await vi.waitFor(async () => {
+      const eco = await t.store.loadEconomy(u.character.id);
+      expect(eco.collection?.town3).toEqual({ ch: 8, day, sent: true });
+      expect(eco.house?.owned).toContain(TOWN3_STYLE);
+    });
+  });
+
   it('마을 이야기 2부: 1부 다음 날 보리, 이끼꽃 둘을 쓰는 솔잎, 끝 장 저녁 모락 → 묘목·벽지·칭호·친밀도', async () => {
     const u = await t.makeUser('t2a');
     const day = requestDay(Date.now());
@@ -571,6 +698,65 @@ describe('이야기', () => {
     await vi.waitFor(async () => {
       const eco = await t.store.loadEconomy(u.character.id);
       expect(eco.residents?.neoul?.lightSaid).toBe(true);
+    });
+  });
+  it('마을 이야기 3부 봄 등불: 봄에 분홍 꽃다발을 든 채 솔잎에게 말을 걸어도 선물이 아니라 장으로 (꽃다발은 그대로)', async () => {
+    while (clock.time().season !== 'spring') clock.nextSeason();
+    const u = await t.makeUser('t3b');
+    const day = requestDay(Date.now());
+    const bonds = Object.fromEntries(TOWN_RESIDENTS.map((id) => [id, full(4)])) as ResidentBonds;
+    await setup(u.character.id, bonds, {
+      town: { ch: 8, day: day - 9, sent: true },
+      town2: { ch: 8, day: day - 8 },
+      town3: { ch: 2, day: day - 1 },
+      items: [['bouquet_pink', 1]],
+    });
+    const s = await join(u.token);
+    const slot = s.slots.findIndex((x) => x?.itemId === 'bouquet_pink');
+    expect(slot).toBeGreaterThanOrEqual(0);
+    await talkTo(s, 'solip', slot);
+    await vi.waitFor(() => expect(s.col?.town3).toEqual({ ch: 3, day }));
+    expect(countItem(s.slots, 'bouquet_pink')).toBe(1);
+    await s.room.leave();
+  });
+
+  it('축제 부탁: 수확제 날 보리에게 호박·고구마·당근을 건네면 그해 처음엔 수프와 +20, 같은 날 두 번은 없음', async () => {
+    // 올해(또는 다음 해) 수확제 첫날로 — 이 파일의 마지막 테스트 (시계를 앞으로만 옮김)
+    const y = festYear(clock.today());
+    const start =
+      festStart(HARVEST_FEST, y) >= clock.today()
+        ? festStart(HARVEST_FEST, y)
+        : festStart(HARVEST_FEST, y + 1);
+    if (!isFestDay(HARVEST_FEST, clock.today())) clock.addDays(start - clock.today());
+    expect(isFestDay(HARVEST_FEST, clock.today())).toBe(true);
+    const u = await t.makeUser('fe1');
+    const day = requestDay(Date.now());
+    const bonds = Object.fromEntries(TOWN_RESIDENTS.map((id) => [id, full(4)])) as ResidentBonds;
+    const done = { ch: 8, day: day - 9, sent: true as const };
+    await setup(u.character.id, bonds, {
+      town: done,
+      town2: { ch: 8, day: day - 8 },
+      town3: { ch: 8, day: day - 7, sent: true },
+      items: [
+        ['pumpkin', 2],
+        ['sweet_potato', 1],
+        ['carrot', 1],
+      ],
+    });
+    const s = await join(u.token);
+    expect(await talkTo(s, 'bori')).toContain('반죽에 다 들어갔어요');
+    await vi.waitFor(() => expect(s.col?.fest?.done).toEqual(['harvest']));
+    expect(s.col!.fest!.day).toBe(clock.today());
+    expect(countItem(s.slots, 'pumpkin_soup')).toBe(1);
+    expect(countItem(s.slots, 'pumpkin')).toBe(1);
+    expect(countItem(s.slots, 'carrot')).toBe(0);
+    expect(s.notices.some((n) => n.includes(`친밀도 +${FEST_ERRAND_FIRST_POINTS}`))).toBe(true);
+    // 같은 날 다시 말을 걸면 부탁·고마움이 아님
+    expect(await talkTo(s, 'bori')).not.toContain('반죽에 다 들어갔어요');
+    await s.room.leave();
+    await vi.waitFor(async () => {
+      const eco = await t.store.loadEconomy(u.character.id);
+      expect(eco.collection?.fest?.done).toEqual(['harvest']);
     });
   });
 });

@@ -1,5 +1,7 @@
 import type { TownStoryProgress } from './townStory.ts';
 import type { TaleProgress } from './residentTales.ts';
+import type { FestProgress } from './festStories.ts';
+import type { LeafProgress } from './leafLantern.ts';
 import type { LetterNote, LetterCoverChoice } from './residentLetters.ts';
 import type { PhotoAlbumEntry } from './photoFrame.ts';
 import type { MapId } from './constants.ts';
@@ -298,6 +300,8 @@ export const MESSAGE = {
   seaside: 'seaside',
   /** 양방향: C→S 별 보기 (내용 없음, 겨울 맑은 밤 등대언덕 등대 옆), S→C 오늘 밤의 별자리 (StargazeMessage) — stars.ts */
   stargaze: 'stargaze',
+  /** 양방향: C→S 잎등 띄우기 (내용 없음, 잎등 밤 광장 등불나무 2칸 안), S→C 마을 룸 모두에게 누가 띄웠는지 (LeafLanternMessage) — leafLantern.ts */
+  leafLantern: 'leafLantern',
   /** 양방향: C→S 들고 있는 눈덩이 던지기 (SnowThrowMessage), S→C 근처 모두에게 날아간 눈덩이 (SnowThrownMessage) — snowball.ts */
   snowball: 'snowball',
 } as const;
@@ -640,6 +644,8 @@ export interface ResidentsMessage {
       errands?: Partial<Record<string, { ch: number; step?: 'deliver' | 'return'; day: number }>>;
       /** 주민 이야기 진행 (residentTales.ts) */
       tale?: TaleProgress;
+      /** 주민 이야기 둘째 장 (residentTales2.ts) */
+      tale2?: TaleProgress;
       /** 자기 별자리를 알려 준 날·본 뒤 반가운 말 (residentStars.ts) */
       starTold?: number;
       starSaid?: boolean;
@@ -744,11 +750,24 @@ export interface CollectionMessage {
   town?: TownStoryProgress;
   /** 마을 이야기 2부 진행 (townStory2.ts) */
   town2?: TownStoryProgress;
+  /** 마을 이야기 3부 진행 (townStory3.ts) */
+  town3?: TownStoryProgress;
+  fest?: FestProgress;
+  leaf?: LeafProgress;
   /** 이 도감이 표지 고르기의 답이면 그 요청 번호 (LetterCoverMessage.q) */
   coverSeq?: number;
 }
 
 /** 별 보기 결과 (S→C, MESSAGE.stargaze — C→S는 내용 없음): 오늘 밤의 별자리, 처음 봤는지 */
+/** 잎등을 띄움 (S→C, MESSAGE.leafLantern — 마을 룸 모두에게): 띄운 사람·자리(px)·계절·그날 밤 마을 수 */
+export interface LeafLanternMessage {
+  sessionId: string;
+  x: number;
+  y: number;
+  season: Season;
+  tonight: number;
+}
+
 export interface StargazeMessage {
   id: string;
   isNew: boolean;

@@ -25,6 +25,10 @@ import {
   TOWN_STYLE,
   TOWN2_STYLE,
   town2Done,
+  town3Done,
+  LEAF_STYLE,
+  LEAF_STYLE_AT,
+  TOWN3_STYLE,
   townDone,
   LETTER_STICKERS,
   allStickers,
@@ -67,6 +71,9 @@ export function sendCollection(room: RoomCore, sim: Sim, added?: string[], cover
     ...(c.town2
       ? { town2: { ...c.town2, ...(c.town2.met ? { met: [...c.town2.met] } : {}) } }
       : {}),
+    ...(c.town3 ? { town3: { ...c.town3 } } : {}),
+    ...(c.fest ? { fest: structuredClone(c.fest) } : {}),
+    ...(c.leaf ? { leaf: { ...c.leaf } } : {}),
     ...(coverSeq !== undefined ? { coverSeq } : {}),
   } satisfies CollectionMessage);
 }
@@ -150,6 +157,9 @@ export function refreshTitle(room: RoomCore, sim: Sim, announce = true) {
     sim.eco.collection?.town,
     sim.eco.collection?.stars,
     sim.eco.collection?.town2,
+    sim.eco.collection?.town3,
+    sim.eco.collection?.fest,
+    sim.eco.collection?.leaf,
   );
   const p = room.state.players.get(sim.client.sessionId);
   if (!p || p.title === title) return;
@@ -186,6 +196,9 @@ export function grantBookStyles(room: RoomCore, sim: Sim): string[] {
   if (townDone(sim.eco.collection?.town) && !owned.includes(TOWN_STYLE)) due.push(TOWN_STYLE);
   // 2부를 마치면 등불나무 벽지 (townStory2.ts)
   if (town2Done(sim.eco.collection?.town2) && !owned.includes(TOWN2_STYLE)) due.push(TOWN2_STYLE);
+  if (town3Done(sim.eco.collection?.town3) && !owned.includes(TOWN3_STYLE)) due.push(TOWN3_STYLE);
+  if ((sim.eco.collection?.leaf?.n ?? 0) >= LEAF_STYLE_AT && !owned.includes(LEAF_STYLE))
+    due.push(LEAF_STYLE);
   if (!due.length) return due;
   const h = (sim.eco.house ??= emptyHouseStyle());
   h.owned = [...h.owned, ...due];

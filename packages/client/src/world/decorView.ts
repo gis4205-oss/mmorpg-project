@@ -24,6 +24,7 @@ import {
   isFruitTree,
   itemById,
   seasonOfDay,
+  SEASONS,
   grownTreeFrame,
   snowmanFrame,
   type CollisionGrid,
@@ -125,6 +126,15 @@ const FRAME: Partial<Record<DecorKind, number>> = {
   tale_lighthouse: 60,
   neighbor_star_jar: 61,
   lantern_sapling: 62,
+  tale2_notebook: 63,
+  tale2_knot: 64,
+  tale2_bundle: 65,
+  tale2_brazier: 66,
+  tale2_signal: 67,
+  // 68~71 계절 등불 (봄·여름·가을·겨울 — 게임 계절을 따름, seasonLanternFrame)
+  season_lantern: 68,
+  // 잎등 줄 (leafLantern.ts LEAF_GARLAND, 밤에 빛)
+  leaf_garland: 72,
 };
 
 /** 꽃병 그림의 꽃송이 자리 (gen-art.mjs favVaseArt와 같음) */
@@ -216,7 +226,8 @@ export class DecorView {
     this.day = day;
     for (const it of [...this.items.values()]) {
       // 계절이 바뀌면 눈사람이 녹음 (겨울이 오면 다시 그대로)
-      if (it.rec.kind === 'snowman') this.redraw(it.rec.x, it.rec.y);
+      if (it.rec.kind === 'snowman' || it.rec.kind === 'season_lantern')
+        this.redraw(it.rec.x, it.rec.y);
       // 꽃병에 꽂은 꽃: 날이 지나면 시듦
       if (it.bloom) this.set({ ...it.rec }, false);
       if (!isFruitTree(it.rec.kind)) continue;
@@ -715,6 +726,9 @@ export class DecorView {
       // 눈사람: 겨울엔 꾸밈(rot)대로, 겨울이 지나면 녹은 모습
       else if (rec.kind === 'snowman')
         it.img.setFrame(snowmanFrame(rec.rot, seasonOfDay(this.day)));
+      // 계절 등불: 등 빛이 게임 계절을 따름
+      else if (rec.kind === 'season_lantern')
+        it.img.setFrame(FRAME.season_lantern! + SEASONS.indexOf(seasonOfDay(this.day)));
       else if (isFlowerBed(rec.kind)) it.img.setFrame(flowerBedFrame(rec.paint));
       else if (FRAME[rec.kind] !== undefined) it.img.setFrame(FRAME[rec.kind]!);
     }
