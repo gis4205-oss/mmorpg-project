@@ -140,7 +140,14 @@ export interface LightSource {
   y: number;
   /** 1 = 기본 크기 */
   size: number;
+  /** 빛 웅덩이 모양 (없으면 둥글게): 가로등은 땅에 낮은 타원, 창문은 아래로 퍼짐, 불은 작고 진한 가운데 */
+  shape?: LightShape;
+  /** 빛 웅덩이만 이만큼 아래(px)에 — 가로등은 유리(후광) 아래 땅을 밝힘 */
+  poolDy?: number;
 }
+
+export type LightShape = 'round' | 'lamp' | 'window' | 'fire';
+export const LIGHT_SHAPES: readonly LightShape[] = ['round', 'lamp', 'window', 'fire'];
 
 interface PrecipStyle {
   frame: number;
@@ -233,6 +240,7 @@ const HOLE_STRENGTH = 0.65;
 /** 빛 웅덩이가 있을 때 더하기 혼합 불빛 진하기 (그 위에 따뜻한 색을 조금만) */
 const GLOW_ALPHA = 0.6;
 const HOLE_KEY = 'light-hole';
+const holeKey = (shape: LightShape) => (shape === 'round' ? HOLE_KEY : `${HOLE_KEY}-${shape}`);
 
 /** 게임마다 한 번 만든 밝히기 섞기 번호 (WebGL만) */
 const brightenBlends = new WeakMap<object, number>();
@@ -273,20 +281,44 @@ const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
  * 어둠을 뚫는 그림 (흰색, 알파만): 가운데는 다 뚫고 가장자리로 갈수록 덜. 투명도를 다섯 단으로 나누고
  * 단 사이는 순서 디더로 섞음 — 도트 그림처럼 빛 둘레가 계단져 보이게 (부드러운 그라데이션 대신)
  */
-export function lightHolePixels(d: number = HOLE_WORLD_PX): Uint8ClampedArray {
+export function lightHolePixels(
+  d: number = HOLE_WORLD_PX,
+  shape: LightShape = 'round',
+): Uint8ClampedArray {
   const out = new Uint8ClampedArray(d * d * 4);
   const c = (d - 1) / 2;
   for (let y = 0; y < d; y++)
     for (let x = 0; x < d; x++) {
-      const r = Math.hypot(x - c, y - c) / (d / 2);
-      // 0.45 안쪽은 다 뚫고, 1에서 0
-      const v = Math.max(0, Math.min(1, (1 - r) / 0.55));
+      const v = holeLevel(shape, (x - c) / (d / 2), (y - c) / (d / 2));
       const step = Math.floor(v * 4 + BAYER4[(y % 4) * 4 + (x % 4)]! / 16);
       const k = (y * d + x) * 4;
       out[k] = out[k + 1] = out[k + 2] = 255;
       out[k + 3] = Math.round((Math.min(4, step) / 4) * 255);
     }
   return out;
+}
+
+/**
+ * 빛 웅덩이 모양마다 밝기 0~1 (u·v = 가운데 0, 가장자리 ±1).
+ * round: 둥글게 (0.45 안쪽은 다 뚫고 1에서 0). lamp: 등 아래 땅에 납작한 타원 (가운데가 조금 아래).
+ * window: 창에서 아래로 갈수록 넓어지는 빛 (위는 좁게). fire: 작고 진한 가운데에 빨리 옅어짐
+ */
+export function holeLevel(shape: LightShape, u: number, v: number): number {
+  const ramp = (r: number, inner: number) => Math.max(0, Math.min(1, (1 - r) / (1 - inner)));
+  switch (shape) {
+    case 'lamp':
+      return ramp(Math.hypot(u, (v - 0.15) / 0.62), 0.45);
+    case 'window': {
+      if (v < -0.55) return 0;
+      // 위(-0.55)에서 폭 0.35, 아래(1)로 갈수록 폭 0.9
+      const half = 0.35 + ((v + 0.55) / 1.55) * 0.55;
+      return ramp(Math.hypot(u / half, (v - 0.2) / 0.8), 0.4);
+    }
+    case 'fire':
+      return ramp(Math.hypot(u, v) / 0.8, 0.25);
+    default:
+      return ramp(Math.hypot(u, v), 0.45);
+  }
 }
 
 /**
@@ -469,7 +501,13 @@ export class Ambience {
       const z = cam.zoom;
       for (const l of lights) {
         const r = (HOLE_WORLD_PX * l.size) / 2;
-        if (l.x + r < view.x || l.x - r > view.right || l.y + r < view.y || l.y - r > view.bottom)
+        const dy = l.poolDy ?? 0;
+        if (
+          l.x + r < view.x ||
+          l.x - r > view.right ||
+          l.y + Math.max(0, dy) + r < view.y ||
+          l.y + Math.min(0, dy) - r > view.bottom
+        )
           continue;
         // 촛불처럼 조금씩 흔들림 (자리마다 다르게)
         const flicker = 0.9 + 0.1 * Math.sin(t / 180 + l.x * 0.7 + l.y * 1.3);
@@ -478,8 +516,10 @@ export class Ambience {
         if (blend !== null) {
           const p = this.pools[pooled] ?? this.newPool(blend);
           pooled++;
+          const key = holeKey(l.shape ?? 'round');
+          if (p.texture.key !== key) p.setTexture(key);
           const k = Math.round(Math.min(1, lift * level * flicker * HOLE_STRENGTH) * 255);
-          p.setPosition(sx, sy)
+          p.setPosition(sx, sy + dy * z)
             .setScale(l.size * z)
             .setTint((k << 16) | (k << 8) | k)
             .setVisible(true);
@@ -497,10 +537,16 @@ export class Ambience {
   }
 
   private newPool(blend: number) {
-    if (!this.scene.textures.exists(HOLE_KEY)) {
-      const tex = this.scene.textures.createCanvas(HOLE_KEY, HOLE_WORLD_PX, HOLE_WORLD_PX);
+    for (const shape of LIGHT_SHAPES) {
+      const key = holeKey(shape);
+      if (this.scene.textures.exists(key)) continue;
+      const tex = this.scene.textures.createCanvas(key, HOLE_WORLD_PX, HOLE_WORLD_PX);
       tex?.context.putImageData(
-        new ImageData(new Uint8ClampedArray(lightHolePixels()), HOLE_WORLD_PX, HOLE_WORLD_PX),
+        new ImageData(
+          new Uint8ClampedArray(lightHolePixels(HOLE_WORLD_PX, shape)),
+          HOLE_WORLD_PX,
+          HOLE_WORLD_PX,
+        ),
         0,
         0,
       );

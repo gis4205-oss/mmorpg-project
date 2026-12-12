@@ -11,6 +11,10 @@ import {
   TREE_SHADOW_FRAME,
   TREE_VARIANTS,
   behindTree,
+  treeWindFrame,
+  windPose,
+  TREE_WIND_START,
+  WIND_SWAY_MS,
   CANOPY_SPAN,
   treeFrame,
   treeOnScreen,
@@ -122,5 +126,31 @@ describe('점찍기 명암 (scripts/lib/pixels.mjs ditherLevel — 나무·소�
     expect(count(2.99)).toBe(16);
     expect(ditherLevel(-3, 0, 0, 1, 5)).toBe(1);
     expect(ditherLevel(9, 0, 0, 1, 5)).toBe(5);
+  });
+});
+
+describe('바람 부는 날 나무', () => {
+  it('바람 자세 칸은 그늘 줄 다음 (그림 코드 TREE_WIND_ROW_START와 같음), 칸 수 16', async () => {
+    const {
+      TREE_WIND_ROW_START,
+      TREE_VARIANTS: V,
+      TREE_LOOK_ROWS,
+    } = await import('../scripts/lib/treeArt.mjs');
+    expect(TREE_WIND_START).toBe(TREE_WIND_ROW_START * V);
+    expect(treeWindFrame('spring', 0)).toBe(TREE_WIND_START);
+    expect(treeWindFrame('snow', 3)).toBe(TREE_WIND_START + TREE_LOOK_ROWS.length * V - 1);
+    // 들어 있는 PNG에 마지막 바람 칸까지 있어야 (예전 그림이면 없는 칸을 부름)
+    const cols = png.readUInt32BE(16) / TREE_FRAME.w;
+    const rows = png.readUInt32BE(20) / TREE_FRAME.h;
+    expect(cols * rows).toBeGreaterThan(treeWindFrame('snow', 3));
+  });
+
+  it('흔들림은 나무마다 때가 다르고, 한 주기 중 일부만 바람 자세', () => {
+    let on = 0;
+    for (let t = 0; t < WIND_SWAY_MS; t += 10) if (windPose(t, 3, 4)) on++;
+    expect(on).toBeGreaterThan(0);
+    expect(on).toBeLessThan(WIND_SWAY_MS / 10 / 2);
+    const differ = [0, 200, 400, 600].some((t) => windPose(t, 3, 4) !== windPose(t, 9, 2));
+    expect(differ).toBe(true);
   });
 });

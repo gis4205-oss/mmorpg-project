@@ -74,6 +74,9 @@ export interface Dressing {
 /** 칸마다 정해진 값 (같은 맵은 언제나 같은 자리에 반짝임) */
 const hash = (x: number, y: number) => ((x * 73856093) ^ (y * 19349663)) >>> 0;
 
+/** 가로등 빛 웅덩이: 유리에서 이만큼 아래 (칸 가운데 조금 위 — 타원 가운데가 받침 둘레에) */
+export const LAMP_POOL_DY = -LAMP_LIGHT_DY - 4;
+
 /** 밤에 불이 켜지는 맵 장식 (가로등·창문). 월드 좌표(px)와 크기 */
 export function mapLights(map: TiledMap, tileSize: number): LightSource[] {
   const decor = mapLayer(map, 'decor').data ?? [];
@@ -82,8 +85,10 @@ export function mapLights(map: TiledMap, tileSize: number): LightSource[] {
     const x = (i % map.width) * tileSize + tileSize / 2;
     const y = Math.floor(i / map.width) * tileSize + tileSize / 2;
     // 가로등은 키 큰 그림(propView.ts)의 유리 등 자리
-    if (gid === TILE.LAMP) out.push({ x, y: y + LAMP_LIGHT_DY, size: 1.3 });
-    else if (gid === TILE.WINDOW) out.push({ x, y, size: 0.7 });
+    // 빛 웅덩이는 유리가 아니라 가로등 받침 둘레 땅에 (후광은 유리에 그대로)
+    if (gid === TILE.LAMP)
+      out.push({ x, y: y + LAMP_LIGHT_DY, size: 1.3, shape: 'lamp', poolDy: LAMP_POOL_DY });
+    else if (gid === TILE.WINDOW) out.push({ x, y, size: 0.7, shape: 'window' });
   });
   return out;
 }

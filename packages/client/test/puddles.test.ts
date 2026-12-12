@@ -7,8 +7,14 @@ import {
   PUDDLE_W,
   drawPuddle,
   drawRipple,
+  MAX_STAINS,
+  STAIN_H,
+  STAIN_W,
+  drawStain,
   mustPuddles,
   puddleTiles,
+  stainFits,
+  stainTiles,
 } from '../src/world/puddles.ts';
 
 describe('비 웅덩이', () => {
@@ -46,5 +52,45 @@ describe('비 웅덩이', () => {
     expect(p.data[3]).toBe(0);
     expect(p.data[(PUDDLE_W - 1) * 4 + 3]).toBe(0);
     expect([0, 1, 2].map((f) => drawRipple(f as 0 | 1 | 2).w)).toEqual([3, 5, 7]);
+  });
+});
+
+describe('젖은 얼룩', () => {
+  it('길·광장의 장식 없는 칸, 웅덩이 칸과 겹치지 않음, 많아도 MAX', () => {
+    const map = MAP_DATA.town;
+    const ground = mapLayer(map, 'ground').data ?? [];
+    const puddles = puddleTiles(map, mustPuddles('town'));
+    const stains = stainTiles(map, puddles);
+    expect(stains.length).toBeGreaterThan(0);
+    expect(stains.length).toBeLessThanOrEqual(MAX_STAINS);
+    const p = new Set(puddles.map((t) => `${t.x},${t.y}`));
+    for (const t of stains) {
+      // 얼룩은 칸보다 넓음 — 좌우 칸도 길·광장이어야 (물·풀에 번지지 않게)
+      for (const dx of [-1, 0, 1])
+        expect([TILE.PATH, TILE.PLAZA]).toContain(ground[t.y * map.width + t.x + dx]);
+      expect(stainFits(map, t.x, t.y)).toBe(true);
+      expect(p.has(`${t.x},${t.y}`)).toBe(false);
+    }
+    expect(stainTiles(map, puddles)).toEqual(stains);
+  });
+
+  it('얼룩 그림: 가운데는 차고 둘레는 점찍기, 모서리는 빔', () => {
+    const b = drawStain();
+    expect([b.w, b.h]).toEqual([STAIN_W, STAIN_H]);
+    const a = (x: number, y: number) => b.data[(y * b.w + x) * 4 + 3]!;
+    expect(a(STAIN_W >> 1, STAIN_H >> 1)).toBe(255);
+    expect(a(0, 0)).toBe(0);
+    expect(a(STAIN_W - 1, STAIN_H - 1)).toBe(0);
+  });
+});
+
+describe('젖은 얼룩은 물에 번지지 않음', () => {
+  it('모든 바깥 맵: 얼룩 칸의 좌우가 물이면 놓지 않음', () => {
+    for (const map of Object.values(MAP_DATA)) {
+      const ground = mapLayer(map, 'ground').data ?? [];
+      for (const t of stainTiles(map, puddleTiles(map)))
+        for (const dx of [-1, 1])
+          expect([TILE.PATH, TILE.PLAZA]).toContain(ground[t.y * map.width + t.x + dx]);
+    }
   });
 });

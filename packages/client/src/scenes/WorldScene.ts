@@ -1019,6 +1019,8 @@ export class WorldScene extends Phaser.Scene {
       const t = this.gameTime();
       const view = this.cameras.main.worldView;
       this.treeView?.setLook(treeLook(t.season, weather === 'snow'));
+      this.treeView?.setWind(weather === 'wind');
+      this.treeView?.tickWind(this.time.now);
       this.treeView?.update(x, y, delta, view);
       this.propView?.setSeason(t.season);
       this.propView?.update(view);
