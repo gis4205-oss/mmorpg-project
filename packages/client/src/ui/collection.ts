@@ -17,6 +17,10 @@ import {
   taleNeedsText,
   TOWN_CHAPTERS,
   TOWN2_CHAPTERS,
+  PICNIC_BASKET_AT,
+  PICNIC_DAY,
+  PICNIC_FROM,
+  PICNIC_TO,
   LEAF_GARLAND_AT,
   LEAF_STYLE_AT,
   LEAF_TITLE,
@@ -210,6 +214,11 @@ export class CollectionPanel {
   /** 마지막으로 잎등을 띄운 게임 날짜 (leafLantern.ts — 하루 한 번 안내) */
   leafDay() {
     return this.state?.leaf?.day;
+  }
+
+  /** 계절 소풍에서 마지막으로 도시락을 나눈 게임 날짜 (picnic.ts) */
+  picnicDay() {
+    return this.state?.picnic?.day;
   }
 
   residentStarPending() {
@@ -981,12 +990,30 @@ export class CollectionPanel {
     );
   }
 
+  /** 계절 소풍 (picnic.ts): 나눈 수·나눠 본 계절, 넷이면 소풍 바구니 */
+  private renderPicnic() {
+    const p = this.state?.picnic;
+    const seasons = p?.seasons ?? [];
+    const been = seasons.length ? seasons.map((s) => SEASON_NAMES[s]).join('·') : '아직 없음';
+    const next = p?.basket
+      ? '소풍 바구니를 받았어요'
+      : `서로 다른 계절 ${PICNIC_BASKET_AT}번이면 보리의 소풍 바구니 (${seasons.length}/${PICNIC_BASKET_AT})`;
+    this.root.append(
+      el(
+        'div',
+        'collection-next',
+        `계절 소풍: 계절의 ${PICNIC_DAY}일 ${PICNIC_FROM}~${PICNIC_TO}시 연못 북쪽 돗자리에서 요리를 들고 Space (소풍마다 한 번, 비·눈이면 다음 날). 도시락 나눈 수 ${p?.n ?? 0} · 나눠 본 계절 ${been} · ${next}`,
+      ),
+    );
+  }
+
   private renderStories() {
     this.renderTownStory();
     this.renderTales();
     this.renderTales2();
     this.renderFestErrands();
     this.renderLeaf();
+    this.renderPicnic();
     const r = this.root;
     const bonds = this.residents?.bonds as ResidentBonds | undefined;
     const done = KEEPER_STORIES.filter((s) => storyChapters(s, bonds) >= s.chapters.length).length;

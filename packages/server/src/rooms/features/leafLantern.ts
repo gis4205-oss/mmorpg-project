@@ -9,6 +9,7 @@ import {
   LEAF_GARLAND_AT,
   LEAF_GARLAND_FROM,
   LEAF_GARLAND_LETTER,
+  LEAF_HOUR,
   LEAF_POINTS,
   LEAF_RESIDENT_NEAR,
   LEAF_STYLE_AT,
@@ -19,6 +20,8 @@ import {
   emptyCollection,
   isLeafNight,
   lanternTreeLit,
+  leafHour,
+  leafNightNotice,
   leafProblem,
   nearLeafTree,
   residentById,
@@ -32,6 +35,7 @@ import { notice } from './guestbook.ts';
 import { grantBookStyles, queueEconomySave, refreshTitle, sendCollection } from './collection.ts';
 import { addResidentPoints, sendResidents } from './residents.ts';
 import { vitalsOf } from './smelting.ts';
+import { picnicDayOf } from './picnic.ts';
 
 /** 오늘 밤 광장 나무 (켜진 등불 수·잎등 밤) — 주민 밤마실 자리 (모든 주민 맵이 같은 값) */
 export function treeNightOf(room: RoomCore): TreeNight {
@@ -39,10 +43,11 @@ export function treeNightOf(room: RoomCore): TreeNight {
   return {
     lit: lanternTreeLit(room.ctx.lanterns.count),
     leaf: isLeafNight(day, (d) => room.worldClock.weather(d)),
+    picnic: picnicDayOf(room),
   };
 }
 
-/** 1초마다 (마을): 잎등 밤 표시와 날이 바뀌면 그날 밤 수 0 */
+/** 1초마다 (마을): 잎등 밤·소풍 날 표시와 날이 바뀌면 그날 밤 수 0 */
 export function syncLeafNight(room: RoomCore) {
   const day = room.worldClock.today();
   if (room.leafDay !== day) {
@@ -51,6 +56,34 @@ export function syncLeafNight(room: RoomCore) {
   }
   const leaf = treeNightOf(room).leaf;
   if (room.state.leafNight !== leaf) room.state.leafNight = leaf;
+  // 계절 소풍 날 (picnic.ts) — 돗자리 그림
+  const picnic = picnicDayOf(room);
+  if (room.state.picnicDay !== picnic) room.state.picnicDay = picnic;
+}
+
+/** 그 사람에게 지금 알릴 잎등 밤 소식 (shared leafNightNotice) */
+export function leafNoticeFor(room: RoomCore, sim: Sim, login: boolean): string | null {
+  const night = treeNightOf(room);
+  return leafNightNotice({
+    hour: room.worldClock.time().hour,
+    leafNight: night.leaf,
+    lit: night.lit,
+    doneToday: sim.eco.collection?.leaf?.day === room.worldClock.today(),
+    login,
+  });
+}
+
+/** 1초마다 (모든 맵): 게임 시각이 21시를 넘어가는 순간 그 맵 사람들에게 잎등 밤 알림 */
+export function checkLeafNotice(room: RoomCore) {
+  const hour = room.worldClock.time().hour;
+  const prev = room.leafHourSeen;
+  room.leafHourSeen = hour;
+  if (prev < 0 || prev >= LEAF_HOUR || !leafHour(hour)) return;
+  for (const [id, sim] of room.sims) {
+    if (!isLive(room.ctx, sim, id)) continue;
+    const msg = leafNoticeFor(room, sim, false);
+    if (msg) notice(room, sim.client, msg, 'town');
+  }
 }
 
 export const LEAF_GARLAND_KEY = (characterId: string) => `leaf-garland:${characterId}`;
@@ -82,7 +115,9 @@ export function handleLeafLantern(room: RoomCore, client: Client) {
   const n = (c.leaf?.n ?? 0) + 1;
   c.leaf = { n, first: c.leaf?.first ?? day, day };
   const before = player.energy;
-  player.energy = Math.min(player.energyMax, player.energy + LEAF_ENERGY);
+  // 아침·잠 덤으로 최대보다 많은 기력은 그대로 (깎지 않음)
+  if (player.energy < player.energyMax)
+    player.energy = Math.min(player.energyMax, player.energy + LEAF_ENERGY);
   const near: string[] = [];
   room.state.spawns.forEach((s) => {
     if (s.kind !== 'resident') return;
@@ -94,7 +129,7 @@ export function handleLeafLantern(room: RoomCore, client: Client) {
   });
   for (const id of near) addResidentPoints(room, sim, id, LEAF_POINTS);
   sim.ecoDirty = true;
-  void queueEconomySave(room, sim, [], { vitals: vitalsOf(sim, player) });
+  const saved = queueEconomySave(room, sim, [], { vitals: vitalsOf(sim, player) });
   room.state.leafTonight = Math.min(65535, room.state.leafTonight + 1);
   room.broadcast(MESSAGE.leafLantern, {
     sessionId: client.sessionId,
@@ -115,7 +150,8 @@ export function handleLeafLantern(room: RoomCore, client: Client) {
   sendCollection(room, sim);
   if (n === LEAF_STYLE_AT) grantBookStyles(room, sim);
   if (n === LEAF_TITLE_AT) refreshTitle(room, sim);
-  if (n >= LEAF_GARLAND_AT) void sendLeafGarland(room, sim, client.sessionId);
+  // 잎등 줄 편지는 이 기록이 저장된 뒤에 (저장된 기록으로 다시 확인 — sendLeafGarland)
+  if (n >= LEAF_GARLAND_AT) void saved.then(() => sendLeafGarland(room, sim, client.sessionId));
 }
 
 const garlanding = new WeakSet<Sim>();
@@ -126,6 +162,10 @@ export async function sendLeafGarland(room: RoomCore, sim: Sim, sessionId: strin
   if (garlanding.has(sim) || !leaf0 || leaf0.n < LEAF_GARLAND_AT || leaf0.garland) return;
   garlanding.add(sim);
   try {
+    // 저장된 기록으로 다시 확인: 넷째 잎등 기록의 저장이 실패했으면 보내지 않음 (다음 접속·다음 잎등에 다시)
+    const stored = await room.ctx.store.loadEconomy(sim.characterId);
+    if ((stored.collection?.leaf?.n ?? 0) < LEAF_GARLAND_AT) return;
+    if (!isLive(room.ctx, sim, sessionId)) return;
     const from = residentById(LEAF_GARLAND_FROM);
     const fresh = await room.ctx.store.claimServerState(LEAF_GARLAND_KEY(sim.characterId), true, [
       {

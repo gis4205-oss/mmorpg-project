@@ -65,6 +65,7 @@ import { StargazeView } from '../world/stargazeView.ts';
 import { FestivalDecor } from '../world/festivalDecor.ts';
 import { PartyView } from '../world/partyView.ts';
 import { LanternTreeView } from '../world/lanternTreeView.ts';
+import { PicnicView } from '../world/picnicView.ts';
 import { FestView, StarlightView } from '../world/festView.ts';
 import { floatText } from '../world/effects.ts';
 import { ResidentChatPanel } from '../ui/residentChat.ts';
@@ -306,6 +307,7 @@ export function createUi(scene: WorldScene) {
     scene.starlightView?.destroy();
     scene.blossomView?.destroy();
     scene.seasideView?.destroy();
+    scene.picnicView?.destroy();
     scene.winterView?.destroy();
     scene.treeView?.destroy();
     scene.mapLife?.destroy();
@@ -388,6 +390,8 @@ export function createUi(scene: WorldScene) {
   scene.seasideView = scene.mapId === 'town' ? new FestView(scene, SEASIDE_FEST, label) : null;
   scene.lanternTree?.destroy();
   scene.lanternTree = scene.mapId === 'town' ? new LanternTreeView(scene, label) : null;
+  scene.picnicView?.destroy();
+  scene.picnicView = scene.mapId === 'town' ? new PicnicView(scene, label) : null;
   if (scene.mapId === 'town') {
     for (const [x, y] of [
       [23, 14],

@@ -38,6 +38,7 @@ import { RESIDENT_STAR_HEARTS, RESIDENT_STAR_REWARD } from './residentStars.ts';
 import { TOWN2_GIFT, TOWN2_STORY_NAME } from './townStory2.ts';
 import { TOWN3_GIFT, TOWN3_STORY_NAME } from './townStory3.ts';
 import { LEAF_GARLAND, LEAF_GARLAND_AT } from './leafLantern.ts';
+import { PICNIC_BASKET, PICNIC_BASKET_AT } from './picnic.ts';
 import { TEA_STAMP_REWARD } from './teaStall.ts';
 import { RESIDENT_TALES } from './residentTales.ts';
 import { RESIDENT_TALES2 } from './residentTales2.ts';
@@ -241,6 +242,8 @@ export function itemSources(itemId: string): string[] {
       );
   if (itemId === TOWN3_GIFT) out.push(`마을 이야기 3부 「${TOWN3_STORY_NAME}」를 마치면`);
   if (itemId === LEAF_GARLAND) out.push(`잎등을 ${LEAF_GARLAND_AT}번 띄우면 너울의 편지로`);
+  if (itemId === PICNIC_BASKET)
+    out.push(`서로 다른 계절 소풍 ${PICNIC_BASKET_AT}번에 도시락을 나누면 보리의 편지로`);
   if (itemId === TOWN2_GIFT) out.push(`마을 이야기 2부 「${TOWN2_STORY_NAME}」를 마치면`);
   if (itemId === RESIDENT_STAR_REWARD)
     out.push(

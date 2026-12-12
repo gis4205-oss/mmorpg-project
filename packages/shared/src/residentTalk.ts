@@ -53,6 +53,8 @@ export interface TalkContext {
   festLine?: string;
   /** 광장 등불나무 밤마실 자리에 와 있음 (leafLantern.ts treeGatherLine — 잎등 밤 말 포함) */
   treeGather?: string;
+  /** 계절 소풍 돗자리 자리에 와 있음 (picnic.ts picnicLine) */
+  picnic?: string;
 }
 
 interface Topics {
@@ -151,6 +153,7 @@ export function residentLineFor(
   if (ctx.eaves && (!ctx.marketHint || (ctx.hour ?? 0) % 2 === 0)) return t.eaves;
   // 등불나무 밤마실: 나무 이야기
   if (ctx.treeGather) return ctx.treeGather;
+  if (ctx.picnic) return ctx.picnic;
   // 우산 산책: 산책 이야기 (시세 단서·축제가 있으면 시마다 번갈아)
   const walkBusy = ctx.marketHint || ctx.festivalActive;
   if (ctx.rainWalk && t.rainWalk && (!walkBusy || (ctx.hour ?? 0) % 2 === 0)) return t.rainWalk;

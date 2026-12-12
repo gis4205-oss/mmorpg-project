@@ -130,6 +130,7 @@ import { drawBuildingShade } from '../world/buildingShade.ts';
 import { FestivalDecor } from '../world/festivalDecor.ts';
 import type { PartyView } from '../world/partyView.ts';
 import type { LanternTreeView } from '../world/lanternTreeView.ts';
+import type { PicnicView } from '../world/picnicView.ts';
 import type { FestView, StarlightView } from '../world/festView.ts';
 import { WinterView } from '../world/winterView.ts';
 import { TreeView, treeLook } from '../world/treeView.ts';
@@ -376,6 +377,8 @@ export class WorldScene extends Phaser.Scene {
   party: PartyView | null = null;
   /** 광장 첫 등불 나무 (town만) */
   lanternTree: LanternTreeView | null = null;
+  /** 계절 소풍 돗자리 (town만) */
+  picnicView: PicnicView | null = null;
   /** 가을 수확제 바구니 (마을) */
   /** 계절 축제 (마을): 가을 수확제 바구니·겨울 별빛 트리 */
   harvestView: FestView | null = null;
@@ -593,14 +596,19 @@ export class WorldScene extends Phaser.Scene {
     // 주민 일과 소품·앉기는 게임 시각과 날씨로
     this.spawnView.setClock(() => {
       const st = this.room?.state as
-        { weather?: Weather; lanterns?: number; leafNight?: boolean } | undefined;
+        | { weather?: Weather; lanterns?: number; leafNight?: boolean; picnicDay?: boolean }
+        | undefined;
       return {
         hour: this.gameTime().hour,
         weather: st?.weather,
         // 광장 등불나무 밤마실 (마을만 — 룸 상태의 등불 수·잎등 밤)
         night:
           this.mapId === 'town'
-            ? { lit: lanternTreeLit(st?.lanterns ?? 0), leaf: !!st?.leafNight }
+            ? {
+                lit: lanternTreeLit(st?.lanterns ?? 0),
+                leaf: !!st?.leafNight,
+                picnic: !!st?.picnicDay,
+              }
             : undefined,
       };
     });
@@ -792,6 +800,11 @@ export class WorldScene extends Phaser.Scene {
         } satisfies HarvestOfferMessage);
       if (this.seasideView?.offerReady)
         return this.room?.send(MESSAGE.seaside, {
+          slot: this.inv.selected,
+        } satisfies HarvestOfferMessage);
+      // 계절 소풍: 요리를 들고 돗자리 옆이면 먹기 대신 도시락 나누기 (돗자리 둘레 주민은 E로 말 걸기)
+      if (this.picnicView?.ready)
+        return this.room?.send(MESSAGE.picnic, {
           slot: this.inv.selected,
         } satisfies HarvestOfferMessage);
       // 주민 옆이면 말 걸기. 음식을 들었으면 먹기 (말은 E로) — 단 생일인 주민이 좋아하는 음식이면 선물
@@ -1042,10 +1055,13 @@ export class WorldScene extends Phaser.Scene {
     }
 
     this.renderRemotes(performance.now() - INTERP_DELAY_MS);
-    // 가게·주민 이름판: 가까이 있을 때만 (안내가 뜬 주민은 숨김) — 겹침 계산보다 먼저 (숨긴 이름판은 피하지 않게)
-    updateLabelFade(this, { x, y }, this.hintLabel);
     // 가까이 선 사람끼리 머리 위 이름이 겹치면 뒤(위쪽)에 선 사람 이름을 조금 올림
     this.declutterLabels();
+    // 가게·주민 이름판: 가까이 있을 때만 (안내가 뜬 주민은 숨김), 사람 이름표와 겹치면 숨김 — 올린 뒤의 자리로 판정
+    updateLabelFade(this, { x, y }, this.hintLabel, [
+      this.label,
+      ...[...this.remotes.values()].map((r) => r.label),
+    ]);
     // 상자 이름표가 머리 위 이름을 가리지 않게
     this.decorView.fadeTags([this.label, ...[...this.remotes.values()].map((r) => r.label)]);
     this.updateBubbles();

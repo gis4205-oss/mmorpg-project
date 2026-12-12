@@ -253,9 +253,21 @@ import {
   handleSeaside,
   handleStarlight,
 } from './features/harvest.ts';
+import {
+  checkPicnicNotice,
+  handlePicnic,
+  picnicNoticeFor,
+  sendPicnicBasket,
+} from './features/picnic.ts';
 import { handleSnowball } from './features/snowball.ts';
 import { handleStargaze } from './features/stargaze.ts';
-import { handleLeafLantern, sendLeafGarland, syncLeafNight } from './features/leafLantern.ts';
+import {
+  checkLeafNotice,
+  handleLeafLantern,
+  leafNoticeFor,
+  sendLeafGarland,
+  syncLeafNight,
+} from './features/leafLantern.ts';
 import { handleRequestTurnIn, sendRequests } from './features/requests.ts';
 import {
   gainXp,
@@ -396,6 +408,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     anchorSpots = new Map<string, { x: number; y: number }>();
     /** 잎등 그날 밤 수를 센 게임 날짜 (features/leafLantern.ts) */
     leafDay = -1;
+    /** 잎등 밤 21시 알림: 지난번에 본 게임 시(時) (features/leafLantern.ts checkLeafNotice) */
+    leafHourSeen = -1;
+    /** 계절 소풍 11시 알림: 지난번에 본 게임 시(時) (features/picnic.ts checkPicnicNotice) */
+    picnicHourSeen = -1;
     fields = new Map<string, Map<string, number>>();
     /** 큰 나무 등: 남은 체력(소수), 친 캐릭터, 오늘 쓰러졌는지 */
     giant: { id: string; hp: number; hitBy: Set<string>; down: boolean } | null = null;
@@ -408,6 +424,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.setSimulationInterval(() => this.tick(), TICK_MS);
       this.clock.setInterval(() => void this.saveAll(), ctx.saveIntervalMs ?? SAVE_INTERVAL_MS);
       this.clock.setInterval(() => this.flushEconomies(), ECO_FLUSH_MS);
+      // 잎등 밤 21시 알림 (features/leafLantern.ts) — 어느 맵에 있든
+      this.clock.setInterval(() => {
+        checkLeafNotice(this);
+        checkPicnicNotice(this);
+      }, 1000);
       this.state.day = clock.today();
       this.state.weather = clock.weather(this.state.day);
       this.state.sky = skyEvent(
@@ -533,6 +554,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (sim) void sendTown3Mark(this, sim, client.sessionId);
         // 잎등 줄 편지를 보내지 못했으면 다시 (한 번은 서버 키가 지킴)
         if (sim) void sendLeafGarland(this, sim, client.sessionId);
+        // 소풍 바구니 편지도 같은 식 (picnic.ts)
+        if (sim) void sendPicnicBasket(this, sim, client.sessionId);
         // 접속하지 않은 동안·hello 전에 끝난 집 공사 (정산은 onJoin·checkDay, 알림만 여기서)
         if (sim?.houseNotice) {
           notice(this, client, sim.houseNotice, 'town');
@@ -546,6 +569,12 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         // 계절 축제 중 (봄 꽃·여름 바닷가 springSummerFest.ts · 가을 수확제 · 겨울 별빛 축제)
         const fest = seasonFestNotice(this.state.day, true);
         if (fest) notice(this, client, fest, 'town');
+        // 잎등 밤 (leafLantern.ts): 오늘 밤 예고·지금 잎등 밤
+        const leaf = sim ? leafNoticeFor(this, sim, true) : null;
+        if (leaf) notice(this, client, leaf, 'town');
+        // 계절 소풍 (picnic.ts): 오늘 소풍 예고·지금 소풍 중
+        const picnic = sim ? picnicNoticeFor(this, sim, true) : null;
+        if (picnic) notice(this, client, picnic, 'town');
         if (wantsMorningNotice(clock.time().hour, sim.breakfastDay >= clock.today()))
           notice(
             this,
@@ -641,6 +670,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onLive(MESSAGE.blossom, (client, msg: unknown) => void handleBlossom(this, client, msg));
       this.onLive(MESSAGE.stargaze, (client) => handleStargaze(this, client));
       this.onLive(MESSAGE.leafLantern, (client) => handleLeafLantern(this, client));
+      this.onLive(MESSAGE.picnic, (client, msg: unknown) => handlePicnic(this, client, msg));
       this.onLive(MESSAGE.seaside, (client, msg: unknown) => void handleSeaside(this, client, msg));
       this.onLive(MESSAGE.snowball, (client, msg: unknown) => handleSnowball(this, client, msg));
       this.onLive(MESSAGE.residents, (client) => {

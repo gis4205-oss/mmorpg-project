@@ -19,6 +19,7 @@ import { isResidentStar } from './residentStars.ts';
 import { isCatalogFurniture } from './furnitureSets.ts';
 import { cleanFestProgress, type FestProgress } from './festStories.ts';
 import { cleanLeafProgress, type LeafProgress } from './leafLantern.ts';
+import { cleanPicnicProgress, type PicnicProgress } from './picnic.ts';
 import { SEASONS, type Season } from './gameClock.ts';
 
 export type CollectionTab = 'fish' | 'forage' | 'crop' | 'food';
@@ -105,6 +106,8 @@ export interface Collection {
   fest?: FestProgress;
   /** 잎등 띄운 기록 (leafLantern.ts) */
   leaf?: LeafProgress;
+  /** 계절 소풍 도시락 나눈 기록 (picnic.ts) */
+  picnic?: PicnicProgress;
 }
 
 export const emptyCollection = (): Collection => ({ found: {}, rewarded: 0, filled: false });
@@ -191,6 +194,8 @@ export function cleanCollection(raw: unknown): Collection {
   if (fest) out.fest = fest;
   const leaf = cleanLeafProgress((raw as { leaf?: unknown }).leaf);
   if (leaf) out.leaf = leaf;
+  const picnic = cleanPicnicProgress((raw as { picnic?: unknown }).picnic);
+  if (picnic) out.picnic = picnic;
   return out;
 }
 

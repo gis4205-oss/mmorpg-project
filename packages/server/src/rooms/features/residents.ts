@@ -110,6 +110,9 @@ import {
   TREE_SEATS,
   treeGatherLine,
   treeGathers,
+  PICNIC_SEATS,
+  picnicGathers,
+  picnicLine,
 } from '@mmo/shared';
 import { Player, Spawn } from '../schema.ts';
 import { isLive, type Sim } from '../roomTypes.ts';
@@ -205,6 +208,16 @@ export function talkContext(
       if (!treeGathers(residentId, hour, room.state.weather as Weather, night)) return undefined;
       if (Math.max(Math.abs(at.x - tseat.x), Math.abs(at.y - tseat.y)) > 1) return undefined;
       return treeGatherLine(residentId, hour, night.leaf && night.lit >= 1);
+    })(),
+    // 계절 소풍 (돗자리 자리에 와 앉은 주민만)
+    picnic: (() => {
+      const pseat = PICNIC_SEATS[residentId];
+      const hour = room.worldClock.time().hour;
+      if (room.mapId !== 'town' || !pseat || !at) return undefined;
+      if (!picnicGathers(residentId, hour, room.state.weather as Weather, treeNightOf(room)))
+        return undefined;
+      if (Math.max(Math.abs(at.x - pseat.x), Math.abs(at.y - pseat.y)) > 1) return undefined;
+      return picnicLine(residentId, hour);
     })(),
     // 계절 축제 날의 말 (첫날·가운데·마지막 날·다 참)
     festLine: (() => {

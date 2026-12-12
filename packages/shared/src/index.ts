@@ -76,6 +76,7 @@ export * from './townStory2.ts';
 export * from './townStory3.ts';
 export * from './festStories.ts';
 export * from './leafLantern.ts';
+export * from './picnic.ts';
 export * from './townStory.ts';
 export * from './lanternTree.ts';
 export * from './furniturePaint.ts';

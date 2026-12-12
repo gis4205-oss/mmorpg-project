@@ -2,7 +2,6 @@
 // 등불이 켜짐. 그림만 — 칸은 막지 않음. 가까이 오면 이름표, 밤엔 켜진 등불이 화면 불빛
 import type Phaser from 'phaser';
 import {
-  LANTERN_TREE_NEAR,
   LANTERN_TREE_SPOT,
   LEAF_PULSES,
   TILE_SIZE,
@@ -24,6 +23,7 @@ import {
   seasonLanternSpots,
 } from '../art/lanternTreeArt.ts';
 import type { LightSource } from './ambience.ts';
+import { nearLabel } from './labelFade.ts';
 
 export class LanternTreeView {
   private img: Phaser.GameObjects.Image | null = null;
@@ -47,10 +47,14 @@ export class LanternTreeView {
     private scene: Phaser.Scene,
     makeLabel: (text: string, color: string) => Phaser.GameObjects.Text,
   ) {
-    this.label = makeLabel('', '#ffe7a0')
-      .setPosition(this.left + LANTERN_TREE_W / 2, this.top - 4)
-      .setDepth(100000)
-      .setVisible(false);
+    // 이름판: 가까이 있을 때만, 주민 이름과 겹치면 가까운 쪽만 (world/labelFade.ts) — 발은 나무 밑동
+    this.label = nearLabel(
+      scene,
+      makeLabel('', '#ffe7a0')
+        .setPosition(this.left + LANTERN_TREE_W / 2, this.top - 4)
+        .setDepth(100000),
+      LANTERN_TREE_H + 4,
+    );
     this.leafLabel = makeLabel('', '#cfe8b0')
       .setPosition(this.left + LANTERN_TREE_W / 2, this.top + LANTERN_TREE_H + 10)
       .setDepth(100000)
@@ -229,14 +233,6 @@ export class LanternTreeView {
         .setVisible(true);
     }
     for (let i = n; i < this.lamps.length; i++) this.lamps[i]!.setVisible(false);
-  }
-
-  /** 매 프레임 (내 칸): 가까이면 이름표 */
-  update(me: { x: number; y: number }) {
-    const near =
-      Math.abs(me.x - LANTERN_TREE_SPOT.tileX) <= LANTERN_TREE_NEAR &&
-      Math.abs(me.y - LANTERN_TREE_SPOT.tileY) <= LANTERN_TREE_NEAR;
-    if (near !== this.label.visible) this.label.setVisible(near);
   }
 
   /** 밤 불빛: 켜진 등불마다 작게 */

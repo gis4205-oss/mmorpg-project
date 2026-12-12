@@ -407,7 +407,6 @@ export function updateSpots(scene: WorldScene) {
   scene.starlightView?.update(scene.myTile(), heldId, useKey);
   scene.blossomView?.update(scene.myTile(), heldId, useKey);
   scene.seasideView?.update(scene.myTile(), heldId, useKey);
-  scene.lanternTree?.update(scene.myTile());
   const t = scene.gameTime();
   // 잎등 밤 (leafLantern.ts): 나무 2칸 안·21시부터·오늘 아직이면 안내 (서버가 다시 판정)
   if (scene.lanternTree) {
@@ -424,6 +423,18 @@ export function updateSpots(scene: WorldScene) {
         scene.collection.leafDay() === st.day,
       ) === null;
     scene.lanternTree.updateLeaf(can, useKey);
+  }
+  // 계절 소풍 (picnic.ts): 소풍 중이면 돗자리, 요리를 들고 가까이·오늘 아직이면 안내 (서버가 다시 판정)
+  if (scene.picnicView) {
+    const st = scene.room?.state as { picnicDay?: boolean; weather?: Weather } | undefined;
+    scene.picnicView.update(scene.myTile(), {
+      hour: t.hour,
+      weather: st?.weather,
+      picnicDay: !!st?.picnicDay,
+      heldId,
+      doneToday: scene.collection.picnicDay() === t.absoluteDay,
+      useKey,
+    });
   }
   scene.stargazeView?.update(
     scene.myTile(),

@@ -139,6 +139,8 @@ export const MapState = schema(
     leafNight: t.boolean(),
     /** 그날 밤 마을이 띄운 잎등 수 (town만, 날이 바뀌면 0) */
     leafTonight: t.uint16(),
+    /** 오늘이 계절 소풍 날 (town만, picnic.ts isPicnicDay — 시각은 화면이 봄) */
+    picnicDay: t.boolean(),
     /** 꾸미기·보관 상자 (town은 비어 있음). 키 "x,y" */
     decor: t.map(Decor),
     /** 함께 채집물 (채집 맵만). 키 = id */

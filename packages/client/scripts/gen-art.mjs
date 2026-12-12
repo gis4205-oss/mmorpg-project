@@ -3442,6 +3442,37 @@ const leafGarlandArt = (p) => {
 decorAt(72, leafGarlandArt);
 itemIconAt(205, leafGarlandArt);
 
+// 73 소풍 바구니 (shared picnic.ts PICNIC_BASKET, 서로 다른 계절 소풍 넷 — 보리의 편지): 뚜껑 달린 등나무 바구니에
+// 체크 천이 삐죽, 빵 하나. 아이콘 items.png 206
+const picnicBasketArt = (p) => {
+  const W = { dark: '#6a4426', base: '#b07c44', light: '#d6a86a' };
+  // 손잡이
+  p.rect(5, 2, 6, 1, W.dark);
+  p.set(4, 3, W.dark);
+  p.set(11, 3, W.dark);
+  p.set(4, 4, W.dark);
+  p.set(11, 4, W.dark);
+  // 체크 천 (뚜껑 아래로 늘어짐)
+  for (let x = 3; x <= 12; x++) p.set(x, 6, (x >> 1) % 2 ? '#d9584a' : '#f4ead2');
+  p.set(2, 7, '#d9584a');
+  p.set(13, 7, '#f4ead2');
+  // 뚜껑
+  p.rect(2, 5, 12, 1, W.light);
+  // 몸통 (엮은 줄무늬)
+  p.rect(2, 7, 12, 7, W.base);
+  for (let y = 8; y < 14; y += 2) p.rect(2, y, 12, 1, W.dark);
+  for (let x = 4; x < 14; x += 3) for (let y = 7; y < 14; y += 2) p.set(x, y, W.light);
+  p.rect(2, 7, 1, 7, W.dark);
+  p.rect(13, 7, 1, 7, W.dark);
+  // 빵 (뚜껑 위로 삐죽)
+  p.rect(9, 3, 3, 2, '#e8b464');
+  p.set(10, 3, '#f6d39a');
+  // 그림자
+  p.rect(2, 14, 12, 1, '#00000044');
+};
+decorAt(73, picnicBasketArt);
+itemIconAt(206, picnicBasketArt);
+
 // 176 칠 붓 (목공방, 가구 칠하기 — shared furniturePaint.ts): 비스듬한 나무 자루 + 놋쇠 띠 + 하늘빛 칠이 묻은 털
 itemIconAt(176, (p) => {
   // 자루 (오른쪽 아래 → 가운데)

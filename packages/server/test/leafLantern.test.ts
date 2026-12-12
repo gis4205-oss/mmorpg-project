@@ -159,4 +159,25 @@ describe('잎등 띄우기', () => {
     expect(letters[0]).toMatchObject({ itemId: LEAF_GARLAND, quantity: 1 });
     await w.room.leave();
   });
+
+  it('잎등 밤 알림: 접속할 때 21시 전이면 예고, 21시가 되면 그 맵 사람에게 (모든 맵)', async () => {
+    clock.setTime(20, 0);
+    const u = await t.makeUser('lf9', FAR);
+    await seed(u.character.id, { found: {}, rewarded: 0, filled: true });
+    const s = await join(u.token);
+    await vi.waitFor(() =>
+      expect(s.notices.some((n) => n.includes('오늘 밤은 잎등 밤'))).toBe(true),
+    );
+    // 방이 20시를 한 번 본 뒤 21시로
+    await wait(1300);
+    clock.setTime(21, 1);
+    await vi.waitFor(
+      () => expect(s.notices.some((n) => n.includes('잎등 밤이 시작됐어요'))).toBe(true),
+      {
+        timeout: 4000,
+      },
+    );
+    await s.room.leave();
+    clock.setTime(21, 30);
+  });
 });

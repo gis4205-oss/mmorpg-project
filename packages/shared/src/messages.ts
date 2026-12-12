@@ -2,6 +2,7 @@ import type { TownStoryProgress } from './townStory.ts';
 import type { TaleProgress } from './residentTales.ts';
 import type { FestProgress } from './festStories.ts';
 import type { LeafProgress } from './leafLantern.ts';
+import type { PicnicProgress } from './picnic.ts';
 import type { LetterNote, LetterCoverChoice } from './residentLetters.ts';
 import type { PhotoAlbumEntry } from './photoFrame.ts';
 import type { MapId } from './constants.ts';
@@ -302,6 +303,8 @@ export const MESSAGE = {
   stargaze: 'stargaze',
   /** 양방향: C→S 잎등 띄우기 (내용 없음, 잎등 밤 광장 등불나무 2칸 안), S→C 마을 룸 모두에게 누가 띄웠는지 (LeafLanternMessage) — leafLantern.ts */
   leafLantern: 'leafLantern',
+  /** C→S: 계절 소풍 도시락 나누기 (HarvestOfferMessage — 든 요리 칸, 소풍 날 11~15시 돗자리 2칸 안) — picnic.ts */
+  picnic: 'picnic',
   /** 양방향: C→S 들고 있는 눈덩이 던지기 (SnowThrowMessage), S→C 근처 모두에게 날아간 눈덩이 (SnowThrownMessage) — snowball.ts */
   snowball: 'snowball',
 } as const;
@@ -754,6 +757,7 @@ export interface CollectionMessage {
   town3?: TownStoryProgress;
   fest?: FestProgress;
   leaf?: LeafProgress;
+  picnic?: PicnicProgress;
   /** 이 도감이 표지 고르기의 답이면 그 요청 번호 (LetterCoverMessage.q) */
   coverSeq?: number;
 }
