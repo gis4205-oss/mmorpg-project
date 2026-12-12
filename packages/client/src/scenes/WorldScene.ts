@@ -855,7 +855,22 @@ export class WorldScene extends Phaser.Scene {
       this.touch = null;
     });
     // 도움말 창 맨 위 이번 계절 달력: 지금 게임 날짜 (맵을 떠나면 달력 없이)
-    helpPanel().setClock(() => this.gameTime());
+    helpPanel().setClock(() => {
+      // 서버 시각을 받기 전이면 달력 없이 (기기 시계로 그린 1년차 봄 1일이 보이지 않게)
+      if (!this.registry.get('clock')) return null;
+      const t = this.gameTime();
+      // 오늘의 소풍·잎등 밤은 마을 룸 상태가 있을 때 그 판정대로 (비·눈으로 미뤄진 날)
+      const st =
+        this.mapId === 'town'
+          ? (this.room?.state as { picnicDay?: boolean; leafNight?: boolean } | undefined)
+          : undefined;
+      return {
+        absoluteDay: t.absoluteDay,
+        season: t.season,
+        day: t.day,
+        today: st ? { picnic: !!st.picnicDay, leaf: !!st.leafNight } : undefined,
+      };
+    });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => helpPanel().setClock(null));
     this.input.on(
       Phaser.Input.Events.POINTER_DOWN,

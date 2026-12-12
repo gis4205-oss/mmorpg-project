@@ -5,6 +5,7 @@ import {
   calendarYear,
   seasonCalendar,
   upcomingEvents,
+  type CalendarToday,
   type Season,
 } from '@mmo/shared';
 import { isTouchDevice } from './touch.ts';
@@ -15,6 +16,14 @@ import { PAD_KEYS } from './gamepad.ts';
 import { keyBinds } from './keyBinds.ts';
 
 const SEEN_KEY = 'mmo.help.seen';
+
+/** 달력에 쓰는 지금 게임 날짜와 오늘의 서버 판정 (서버 시각을 받기 전이면 clock이 null) */
+export interface CalendarClock {
+  absoluteDay: number;
+  season: Season;
+  day: number;
+  today?: CalendarToday;
+}
 
 interface Section {
   title: string;
@@ -114,12 +123,20 @@ export class HelpPanel {
   /** 창 목록(panelStack) 등록 풀기 — destroy에서 */
   private offPanel: () => void = () => {};
   /** 지금 게임 날짜 (달력) — 맵 장면이 알려 줌, 없으면 달력 없이 */
-  private clock: (() => { absoluteDay: number; season: Season; day: number }) | null = null;
+  private clock: (() => CalendarClock | null) | null = null;
 
   /** 맵 장면이 게임 시각을 알려 줌 (열려 있으면 다시 그림) */
-  setClock(fn: (() => { absoluteDay: number; season: Season; day: number }) | null) {
+  setClock(fn: (() => CalendarClock | null) | null) {
     this.clock = fn;
     if (this.open) this.render();
+  }
+
+  /** 열려 있는 동안: 서버 시각이 처음 오거나 날·오늘 판정이 바뀌면 다시 그림 */
+  private watch = 0;
+  private shownKey = '';
+  private calendarKey() {
+    const now = this.clock?.();
+    return now ? `${now.absoluteDay}:${now.today?.picnic}:${now.today?.leaf}` : '';
   }
 
   constructor() {
@@ -162,7 +179,17 @@ export class HelpPanel {
 
   toggle(open = this.root.hidden) {
     this.root.hidden = !open;
-    if (open) this.render();
+    window.clearInterval(this.watch);
+    if (!open) return;
+    this.render();
+    this.watch = window.setInterval(() => {
+      if (this.root.hidden) return window.clearInterval(this.watch);
+      if (this.calendarKey() !== this.shownKey) {
+        const top = this.root.scrollTop;
+        this.render();
+        this.root.scrollTop = top;
+      }
+    }, 1000);
   }
 
   close() {
@@ -170,6 +197,7 @@ export class HelpPanel {
   }
 
   destroy() {
+    window.clearInterval(this.watch);
     this.offPanel();
     this.root.remove();
     this.button.remove();
@@ -191,6 +219,7 @@ export class HelpPanel {
     head.append(title, close);
     r.append(head);
     const now = this.clock?.();
+    this.shownKey = this.calendarKey();
     if (now) this.renderCalendar(now);
     for (const s of sections(touch)) {
       const h = document.createElement('div');
@@ -208,14 +237,14 @@ export class HelpPanel {
   }
 
   /** 이번 계절 달력: 28칸(7×4)에 그날의 일 그림, 오늘 테두리, 지난 날 흐리게 + 다가오는 일 몇 줄 */
-  private renderCalendar(now: { absoluteDay: number; season: Season; day: number }) {
+  private renderCalendar(now: CalendarClock) {
     const r = this.root;
     const h = document.createElement('div');
     h.className = 'trade-section';
     h.textContent = `이번 계절 달력 · ${calendarYear(now.absoluteDay)}년차 ${SEASON_NAMES[now.season]} (오늘 ${now.day}일)`;
     const grid = document.createElement('div');
     grid.className = 'cal-grid';
-    for (const c of seasonCalendar(now.absoluteDay)) {
+    for (const c of seasonCalendar(now.absoluteDay, now.today)) {
       const cell = document.createElement('div');
       cell.className = 'cal-day';
       if (c.absoluteDay === now.absoluteDay) cell.classList.add('today');
@@ -240,7 +269,7 @@ export class HelpPanel {
     }
     const ul = document.createElement('ul');
     ul.className = 'help-list cal-next';
-    const next = upcomingEvents(now.absoluteDay).slice(0, 5);
+    const next = upcomingEvents(now.absoluteDay, now.today).slice(0, 5);
     if (!next.length) {
       const li = document.createElement('li');
       li.textContent = '이번 계절에 남은 마을 일이 없어요';

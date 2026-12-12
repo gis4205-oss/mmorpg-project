@@ -16,6 +16,7 @@ import {
   PICNIC_MAT,
   PICNIC_POINTS,
   PICNIC_RESIDENT_NEAR,
+  PICNIC_SEATS,
   TILE_SIZE,
   TOOL_COOLDOWN_MS,
   emptyCollection,
@@ -89,14 +90,18 @@ export function handlePicnic(room: RoomCore, client: Client, msg: unknown) {
   if (player.energy < player.energyMax)
     player.energy = Math.min(player.energyMax, player.energy + PICNIC_ENERGY);
   const near: string[] = [];
+  // 좋아하는 도시락 덤은 돗자리 둘레 제자리(PICNIC_SEATS)에 앉은 주민만 (걸어오는 중이면 기본 친밀도만)
+  const seated: string[] = [];
   room.state.spawns.forEach((s) => {
     if (s.kind !== 'resident') return;
     if (Math.max(Math.abs(s.x - MAT_CX), Math.abs(s.y - MAT_CY)) <= PICNIC_RESIDENT_NEAR)
       near.push(s.item);
+    const seat = PICNIC_SEATS[s.item];
+    if (seat && s.x === seat.x && s.y === seat.y) seated.push(s.item);
   });
   for (const id of near) addResidentPoints(room, sim, id, PICNIC_POINTS);
   // 둘레에 앉은 주민이 좋아하는 도시락이면 그 주민만 더
-  const fans = picnicFansOf(itemId, near);
+  const fans = picnicFansOf(itemId, seated);
   for (const id of fans) addResidentPoints(room, sim, id, PICNIC_FAV_POINTS);
   // 기록·가방·기력·친밀도를 한 저장으로
   const titled = picnicTitleDone(c.picnic);

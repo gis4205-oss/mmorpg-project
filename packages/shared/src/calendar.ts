@@ -29,8 +29,14 @@ export interface CalendarDay {
 
 const FESTS: readonly SeasonFest[] = [BLOSSOM_FEST, SEASIDE_FEST, HARVEST_FEST, STARLIGHT_FEST];
 
-/** absoluteDay가 든 계절의 28일 (첫날부터) */
-export function seasonCalendar(absoluteDay: number): CalendarDay[] {
+/** 오늘의 서버 판정 (마을 룸 상태 picnicDay·leafNight) — 비·눈으로 미뤄지거나 쉬는 날을 오늘 칸에 바로 */
+export interface CalendarToday {
+  picnic: boolean;
+  leaf: boolean;
+}
+
+/** absoluteDay가 든 계절의 28일 (첫날부터). today가 있으면 오늘 칸의 소풍·잎등 밤은 서버 판정대로 */
+export function seasonCalendar(absoluteDay: number, today?: CalendarToday): CalendarDay[] {
   const start = Math.floor(absoluteDay / DAYS_PER_SEASON) * DAYS_PER_SEASON;
   const season: Season = SEASONS[Math.floor(start / DAYS_PER_SEASON) % SEASONS.length]!;
   const out: CalendarDay[] = [];
@@ -42,18 +48,23 @@ export function seasonCalendar(absoluteDay: number): CalendarDay[] {
       marks.push({ kind: 'newyear', icon: '🎍', text: '새해 인사 (주민 편지)' });
     for (const f of FESTS)
       if (isFestDay(f, d)) marks.push({ kind: 'fest', icon: '🎪', text: f.name });
-    if (day === PICNIC_DAY)
+    const isToday = !!today && d === absoluteDay;
+    if (isToday ? today.picnic : day === PICNIC_DAY)
       marks.push({
         kind: 'picnic',
         icon: '🧺',
-        text: `계절 소풍 ${PICNIC_FROM}~${PICNIC_TO}시 (비·눈이면 다음 날)`,
+        text: `계절 소풍 ${PICNIC_FROM}~${PICNIC_TO}시${isToday ? '' : ' (비·눈이면 다음 날)'}`,
       });
-    if (LEAF_DAYS.includes(day))
+    else if (isToday && day === PICNIC_DAY)
+      marks.push({ kind: 'picnic', icon: '☂', text: '계절 소풍은 비·눈으로 내일로 미뤄요' });
+    if (isToday ? today.leaf : LEAF_DAYS.includes(day))
       marks.push({
         kind: 'leaf',
         icon: '🍃',
-        text: `잎등 밤 ${LEAF_HOUR}시부터 (비·눈이면 다음 날)`,
+        text: `잎등 밤 ${LEAF_HOUR}시부터${isToday ? '' : ' (비·눈이면 다음 날)'}`,
       });
+    else if (isToday && LEAF_DAYS.includes(day))
+      marks.push({ kind: 'leaf', icon: '☂', text: '잎등 밤은 비·눈으로 내일로 미뤄요' });
     for (const r of RESIDENTS)
       if (r.birthday.season === season && r.birthday.day === day)
         marks.push({ kind: 'birthday', icon: '🎂', text: `${r.name} 생일` });
@@ -65,8 +76,9 @@ export function seasonCalendar(absoluteDay: number): CalendarDay[] {
 /** 오늘부터 이번 계절 끝까지 일이 있는 날 (달력 아래 "다가오는 일") — 축제는 첫날(또는 오늘)만 */
 export function upcomingEvents(
   absoluteDay: number,
+  today?: CalendarToday,
 ): { day: number; inDays: number; text: string }[] {
-  const days = seasonCalendar(absoluteDay);
+  const days = seasonCalendar(absoluteDay, today);
   const out: { day: number; inDays: number; text: string }[] = [];
   for (const c of days) {
     if (c.absoluteDay < absoluteDay) continue;

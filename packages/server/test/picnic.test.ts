@@ -203,6 +203,24 @@ describe('계절 소풍', () => {
       placed.push(sp.item);
     });
     expect(placed.sort()).toEqual(['bori', 'morak']);
+    // 걸어오는 중(제자리 아님)이면 좋아하는 도시락 덤 없음 — 먼저 다른 사람으로 확인
+    const w = await t.makeUser('pc5', NEAR);
+    await seed(w.character.id, { found: {}, rewarded: 0, filled: true }, [['apple_pie', 1]]);
+    const walker = await join(w.token);
+    let boriSpawn: { x: number; y: number } | undefined;
+    walker.server.state.spawns.forEach((sp) => {
+      if (sp.kind === 'resident' && sp.item === 'bori') boriSpawn = sp;
+    });
+    boriSpawn!.x = PICNIC_SEATS.bori!.x - 1;
+    const wb = walker.sim().eco.residents?.bori?.points ?? 0;
+    walker.room.send(MESSAGE.picnic, { slot: 0 });
+    await vi.waitFor(() =>
+      expect(walker.notices.some((n) => n.includes('돗자리에 펼쳤어요'))).toBe(true),
+    );
+    expect((walker.sim().eco.residents?.bori?.points ?? 0) - wb).toBe(PICNIC_POINTS);
+    expect(walker.sim().eco.collection?.picnic?.favs).toBeUndefined();
+    await walker.room.leave();
+    boriSpawn!.x = PICNIC_SEATS.bori!.x;
     const pts = (id: string) => s.sim().eco.residents?.[id]?.points ?? 0;
     const bori = pts('bori');
     const morak = pts('morak');

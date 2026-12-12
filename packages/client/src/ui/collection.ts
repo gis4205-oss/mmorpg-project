@@ -1087,6 +1087,13 @@ export class CollectionPanel {
     });
     const head = document.createElement('summary');
     head.textContent = title;
+    // 키보드: 제목에 초점이 있으면 Enter·Space로 펴고 접음 (전역 단축키·채팅 Enter로 가지 않게)
+    head.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      e.stopPropagation();
+      box.open = !box.open;
+    });
     const body = el('div', 'story-fold-body');
     const root = this.root;
     this.root = body;

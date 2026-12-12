@@ -51,4 +51,18 @@ describe('이번 계절 달력', () => {
     const all = upcomingEvents(start);
     expect(all.filter((e) => e.text.includes('수확제')).map((e) => e.day)).toEqual([22]);
   });
+
+  it('오늘 칸은 서버 판정대로: 비로 미뤄진 소풍·계절 첫날로 넘어온 잎등 밤·오늘 젖은 날', () => {
+    const start = 2 * DAYS_PER_SEASON;
+    // 11일: 어제 비로 미뤄진 소풍이 오늘
+    const moved = upcomingEvents(start + PICNIC_DAY, { picnic: true, leaf: false });
+    expect(moved[0]).toMatchObject({ day: PICNIC_DAY + 1, inDays: 0 });
+    expect(moved[0]!.text).toContain('계절 소풍');
+    // 계절 1일: 지난 계절 28일 잎등 밤이 오늘로
+    const first = seasonCalendar(start, { picnic: false, leaf: true });
+    expect(first[0]!.marks.some((m) => m.kind === 'leaf' && m.icon === '🍃')).toBe(true);
+    // 10일인데 비: 오늘 소풍은 쉼 표시
+    const wet = seasonCalendar(start + PICNIC_DAY - 1, { picnic: false, leaf: false });
+    expect(wet[PICNIC_DAY - 1]!.marks.find((m) => m.kind === 'picnic')?.icon).toBe('☂');
+  });
 });
