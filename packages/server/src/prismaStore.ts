@@ -470,6 +470,8 @@ export class PrismaStore implements Store {
                       ...(v.thanked !== undefined ? { thanked: v.thanked } : {}),
                       // 함께 걷기 날짜: 빠지면 다시 접속해 같은 날 또 받을 수 있음
                       ...(v.walkDay !== undefined ? { walkDay: v.walkDay } : {}),
+                      // 아침 인사 날짜: 빠지면 다시 접속해 같은 날 또 받을 수 있음
+                      ...(v.hiDay !== undefined ? { hiDay: v.hiDay } : {}),
                       // 주민끼리 심부름 (residentRelay.ts): 빠지면 같은 날 또 전할 수 있음
                       ...(v.relay !== undefined ? { relay: v.relay } : {}),
                       ...(v.relayDone !== undefined ? { relayDone: v.relayDone } : {}),

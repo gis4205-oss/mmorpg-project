@@ -44,6 +44,7 @@ export function treeNightOf(room: RoomCore): TreeNight {
     lit: lanternTreeLit(room.ctx.lanterns.count),
     leaf: isLeafNight(day, (d) => room.worldClock.weather(d)),
     picnic: picnicDayOf(room),
+    day,
   };
 }
 
