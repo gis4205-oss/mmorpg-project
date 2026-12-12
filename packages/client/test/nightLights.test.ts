@@ -1,7 +1,14 @@
 // 밤 불빛: 어둠을 뚫는 그림(ambience.ts), 불 켜진 창문·밤 창밖(art/nightWindowArt.ts, houseArt.ts drawNightGlass)
 import { describe, expect, it } from 'vitest';
 import { houseMapFor, MAP_DATA, mapLayer, TILE } from '@mmo/shared';
-import { HOLE_WORLD_PX, liftFor, lightHolePixels } from '../src/world/ambience.ts';
+import {
+  HOLE_WORLD_PX,
+  LIGHT_SHAPES,
+  holeLevel,
+  liftFor,
+  lightHolePixels,
+} from '../src/world/ambience.ts';
+import { LAMP_POOL_DY, mapLights } from '../src/world/mapDressing.ts';
 import { drawLitDoorGlass, drawLitWindow } from '../src/art/nightWindowArt.ts';
 import { drawNightGlass, drawWallBand, HOUSE_TILE } from '../src/art/houseArt.ts';
 import { windowSpots } from '../src/world/nightWindows.ts';
@@ -115,5 +122,37 @@ describe('밤 창문 자리', () => {
     expect(spots.filter((s) => s.key === 'lit-window').length).toBe(
       decor.filter((g) => g === TILE.WINDOW).length,
     );
+  });
+});
+
+describe('광원별 빛 웅덩이 모양', () => {
+  it('가로등은 납작한 타원, 창문은 위가 좁고 아래로 퍼짐, 불은 작은 가운데', () => {
+    // 가로등: 옆(0.8)은 밝고 위(-0.7)는 어두움
+    expect(holeLevel('lamp', 0.8, 0.15)).toBeGreaterThan(0);
+    expect(holeLevel('lamp', 0, -0.7)).toBe(0);
+    // 창문: 위쪽 옆은 비고, 같은 너비의 아래는 밝음
+    expect(holeLevel('window', 0.5, -0.4)).toBe(0);
+    expect(holeLevel('window', 0.5, 0.6)).toBeGreaterThan(0);
+    expect(holeLevel('window', 0, -0.8)).toBe(0);
+    // 불: 둥근 것보다 작음
+    expect(holeLevel('fire', 0.85, 0)).toBe(0);
+    expect(holeLevel('round', 0.85, 0)).toBeGreaterThan(0);
+    for (const s of LIGHT_SHAPES) {
+      expect(holeLevel(s, 0, 0.2)).toBe(1);
+      const px = lightHolePixels(HOLE_WORLD_PX, s);
+      expect(px.length).toBe(HOLE_WORLD_PX * HOLE_WORLD_PX * 4);
+    }
+  });
+
+  it('마을 가로등·창문 불빛에 모양이 붙음', () => {
+    const lights = mapLights(MAP_DATA.town, 16);
+    expect(lights.some((l) => l.shape === 'lamp')).toBe(true);
+    // 가로등 빛 웅덩이는 유리가 아니라 칸 가운데 근처 땅에 (16px 칸, 유리는 31px 위)
+    for (const l of lights.filter((x) => x.shape === 'lamp')) {
+      expect(l.poolDy).toBe(LAMP_POOL_DY);
+      const poolY = l.y + LAMP_POOL_DY;
+      expect(Math.abs((poolY % 16) - 8)).toBeLessThanOrEqual(6);
+    }
+    expect(lights.every((l) => l.shape === 'lamp' || l.shape === 'window')).toBe(true);
   });
 });

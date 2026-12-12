@@ -1,6 +1,7 @@
 // 비 웅덩이 (그림만, 바깥 맵): 비가 오면 길·광장 칸 몇 곳에 물이 고이고(천천히 나타남), 빗방울 동그라미가 퍼지고,
 // 사람이 밟고 지나가면 첨벙. 비가 그치면 천천히 마름. 눈 오는 날(언 길)엔 없음.
-// 자리는 맵마다 늘 같음 — 마을은 우산 산책(shared rainWalk.ts) 자리 옆 길 칸에 꼭 하나씩
+// 자리는 맵마다 늘 같음 — 마을은 우산 산책(shared rainWalk.ts) 자리 옆 길 칸에 꼭 하나씩.
+// 젖은 얼룩: 웅덩이 둘레와 길·광장 칸 몇 곳이 비에 젖어 조금 짙어짐 (낮은 대비 점찍기 — 유리처럼 비치지 않게), 웅덩이와 함께 마름
 import type Phaser from 'phaser';
 import { RAIN_WALK_ROUTE, TILE, mapLayer, type TiledMap, type Weather } from '@mmo/shared';
 import { PixelBuf } from '../art/character.ts';
@@ -25,6 +26,14 @@ const SPLASH_MS = 380;
 const SPLASH_SLOTS = 3;
 /** 땅 장식(-1.95) 위, 창·문 불빛 번짐(-1.85) 아래 */
 const DEPTH = -1.9;
+/** 젖은 얼룩 (웅덩이 아래) */
+export const STAIN_W = 30;
+export const STAIN_H = 12;
+/** 웅덩이 없이 젖은 얼룩만 있는 칸 (맵마다 많아도) */
+export const MAX_STAINS = 24;
+export const STAIN_RATE = 0.06;
+/** 가장 젖었을 때 얼룩 진하기 */
+export const STAIN_ALPHA = 0.42;
 
 const COLORS = {
   rim: '#7a6248',
@@ -53,6 +62,53 @@ export function drawPuddle(): PixelBuf {
   p.set(4, 2, COLORS.glint);
   p.set(5, 2, COLORS.glint);
   return p;
+}
+
+/** 젖은 얼룩: 구불구불한 납작한 덩어리, 가운데는 꽉 차고 둘레는 점찍기로 옅어짐 (색은 웅덩이 테두리 흙색) */
+export function drawStain(): PixelBuf {
+  const p = new PixelBuf(STAIN_W, STAIN_H);
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  const cx = (STAIN_W - 1) / 2;
+  const cy = (STAIN_H - 1) / 2;
+  for (let y = 0; y < STAIN_H; y++)
+    for (let x = 0; x < STAIN_W; x++) {
+      // 가장자리가 구불구불하게 (가로 위치마다 반지름이 조금씩)
+      const wob = 1 + 0.18 * Math.sin(x * 0.9) + 0.12 * Math.sin(x * 2.3 + 1);
+      const d = Math.hypot((x - cx) / (STAIN_W / 2), (y - cy) / ((STAIN_H / 2) * wob));
+      if (d > 1) continue;
+      const k = d < 0.55 ? 1 : (1 - d) / 0.45;
+      if (k < 1 && (BAYER[(y & 3) * 4 + (x & 3)]! + 0.5) / 16 >= k) continue;
+      p.set(x, y, COLORS.rim);
+    }
+  return p;
+}
+
+/**
+ * 얼룩(30px — 칸보다 넓음)이 이 칸에 놓일 수 있는지: 그 칸과 좌우 칸이 모두 길·광장 (물·풀에 번지지 않게).
+ * 세로는 얼룩(12px)과 비낌(±2)이 칸 안에 들어감
+ */
+export function stainFits(map: TiledMap, x: number, y: number): boolean {
+  const ground = mapLayer(map, 'ground').data ?? [];
+  for (let dx = -1; dx <= 1; dx++) {
+    const g = ground[y * map.width + x + dx];
+    if (g !== TILE.PATH && g !== TILE.PLAZA) return false;
+  }
+  return x >= 1 && x < map.width - 1;
+}
+
+/** 웅덩이 없이 젖은 얼룩만 생기는 길·광장 칸 (웅덩이 칸과 겹치지 않게) */
+export function stainTiles(map: TiledMap, puddles: readonly Pt[]): Pt[] {
+  const decor = mapLayer(map, 'decor').data ?? [];
+  const w = map.width;
+  const taken = new Set(puddles.map((p) => `${p.x},${p.y}`));
+  const out: Pt[] = [];
+  for (let y = 1; y < map.height - 1 && out.length < MAX_STAINS; y++)
+    for (let x = 1; x < w - 1 && out.length < MAX_STAINS; x++) {
+      if (!stainFits(map, x, y)) continue;
+      if (decor[y * w + x] || taken.has(`${x},${y}`) || rand01(x, y, 74) >= STAIN_RATE) continue;
+      out.push({ x, y });
+    }
+  return out;
 }
 
 /** 빗방울 동그라미 세 크기 (3×1 → 5×3 → 7×3 테두리) */
@@ -130,6 +186,8 @@ export interface PuddleContext {
 
 export class Puddles {
   private list: Puddle[] = [];
+  /** 젖은 얼룩 (웅덩이 아래 + 얼룩만 있는 칸) */
+  private stains: Phaser.GameObjects.Image[] = [];
   /** 첨벙 자리 몇 개를 돌려 씀 (다른 사람 첨벙이 내 첨벙을 막지 않게) */
   private splashes: { x: number; y: number; at: number; drops: Phaser.GameObjects.Rectangle[] }[] =
     [];
@@ -142,10 +200,29 @@ export class Puddles {
     this.tile = tile;
     texture(scene, 'puddle', drawPuddle());
     for (const f of [0, 1, 2] as const) texture(scene, `puddle_rip${f}`, drawRipple(f));
-    for (const t of puddleTiles(map, must)) {
+    texture(scene, 'puddle_stain', drawStain());
+    const tiles = puddleTiles(map, must);
+    const stainAt = (x: number, y: number, flip: boolean) =>
+      this.stains.push(
+        scene.add
+          .image(x, y, 'puddle_stain')
+          .setDepth(DEPTH - 0.001)
+          .setFlipX(flip)
+          .setAlpha(0)
+          .setVisible(false),
+      );
+    for (const t of stainTiles(map, tiles))
+      stainAt(
+        t.x * tile + tile / 2 + Math.round((rand01(t.x, t.y, 75) - 0.5) * 6),
+        t.y * tile + tile / 2 + Math.round((rand01(t.x, t.y, 76) - 0.5) * 4),
+        rand01(t.x, t.y, 77) < 0.5,
+      );
+    for (const t of tiles) {
       // 칸 안에서 조금 비껴서 (칸마다 정해진 대로)
       const x = t.x * tile + tile / 2 + Math.round((rand01(t.x, t.y, 72) - 0.5) * 3);
       const y = t.y * tile + tile / 2 + Math.round((rand01(t.x, t.y, 73) - 0.5) * 4);
+      // 웅덩이 둘레 얼룩도 좌우 칸이 길·광장일 때만
+      if (stainFits(map, t.x, t.y)) stainAt(x, y, rand01(t.x, t.y, 78) < 0.5);
       this.list.push({
         x,
         y,
@@ -194,6 +271,17 @@ export class Puddles {
     else this.wet = Math.max(0, Math.min(1, this.wet + dt * (raining ? 1 / FILL_MS : -1 / DRY_MS)));
     const shown = this.wet > 0;
     const pad = this.tile * 2;
+    // 젖은 얼룩: 비가 오면 웅덩이보다 먼저 짙어지고 함께 마름
+    for (const st of this.stains) {
+      const inView =
+        shown &&
+        st.x > view.x - pad &&
+        st.x < view.x + view.width + pad &&
+        st.y > view.y - pad &&
+        st.y < view.y + view.height + pad;
+      if (st.visible !== inView) st.setVisible(inView);
+      if (inView) st.setAlpha(STAIN_ALPHA * Math.min(1, this.wet * 2));
+    }
     for (const p of this.list) {
       const inView =
         shown &&
@@ -209,9 +297,10 @@ export class Puddles {
       // 마를 때는 작아지면서 옅어짐
       p.img.setAlpha(Math.min(1, this.wet * 1.4)).setScale(0.6 + 0.4 * this.wet, 1);
       // 첨벙: 걷는 사람이 이 웅덩이에 새로 들어섬
-      const on = ctx.walkers.filter(
-        (w) => Math.abs(w.x - p.x) <= PUDDLE_W / 2 && Math.abs(w.y - p.y) <= PUDDLE_H,
-      ).length;
+      // 매 프레임 웅덩이마다 배열을 만들지 않게 셈만 (휴대폰 쓰레기 줄이기)
+      let on = 0;
+      for (const w of ctx.walkers)
+        if (Math.abs(w.x - p.x) <= PUDDLE_W / 2 && Math.abs(w.y - p.y) <= PUDDLE_H) on++;
       if (on > p.standing && this.wantsWalkers) {
         // 빈 자리(끝난 첨벙)가 없으면 가장 오래된 것을 씀
         const slot = this.splashes.reduce((a, b) => (b.at < a.at ? b : a));

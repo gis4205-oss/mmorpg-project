@@ -1,6 +1,6 @@
 // 큰 나무 (trees.png): 맵의 나무 밑동(TREE_TRUNK) 칸마다 세우는 3칸 폭 그림.
 // 한 칸 48×64 — 맨 아래 16줄이 밑동 칸, 잎 덩어리는 위로 3칸까지. 열 = 모양 4가지, 줄 = 봄·여름·가을·눈
-// (client src/world/treeView.ts의 TREE_LOOKS와 같은 순서), 마지막 줄 0칸 = 나무 그늘 (땅에 깔림, 오른쪽 아래로 치우침)
+// (client src/world/treeView.ts의 TREE_LOOKS와 같은 순서), 4번 줄의 0번 칸 = 나무 그늘, 5~8번 줄 = 같은 순서의 바람 자세
 import { Pixels, ditherLevel } from './pixels.mjs';
 import { TREE } from './palette.mjs';
 
@@ -9,6 +9,9 @@ export const TREE_H = 64;
 export const TREE_VARIANTS = 4;
 /** 줄 순서 — treeView.ts TREE_LOOKS */
 export const TREE_LOOK_ROWS = ['spring', 'summer', 'autumn', 'snow'];
+export const TREE_WIND_ROW_START = 5;
+
+const CANOPY_H = TREE_H - 16;
 
 const hash = (a, b, s) => {
   let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263) ^ Math.imul(s | 0, 2246822519);
@@ -133,8 +136,39 @@ function drawWoodRow(p, cx, y, width, variant) {
   }
 }
 
-/** 나무 한 그루를 (ox, oy)에 그림 */
-function drawTree(p, ox, oy, variant, look) {
+/** 바람에 닿는 잎 테두리에만 왼쪽 픽셀의 색을 가져와 오른쪽으로 1px 옮긴다. */
+function swayCanopy(tree, wood, onLeaf, variant) {
+  const wind = new Pixels(TREE_W, TREE_H);
+  wind.data.set(tree.data);
+  const onEdge = (x, y) =>
+    onLeaf(x, y) &&
+    (!onLeaf(x - 1, y) || !onLeaf(x + 1, y) || !onLeaf(x, y - 1) || !onLeaf(x, y + 1));
+  const onRim = (x, y, depth) =>
+    onEdge(x, y) ||
+    (depth === 2 && (onEdge(x - 1, y) || onEdge(x + 1, y) || onEdge(x, y - 1) || onEdge(x, y + 1)));
+
+  for (let y = 1; y < CANOPY_H - 1; y++) {
+    // 오른쪽 두 열은 외곽선과 프레임 여백으로 남긴다.
+    for (let x = 1; x < TREE_W - 2; x++) {
+      const fromLeaf = onLeaf(x - 1, y);
+      const toLeaf = onLeaf(x, y);
+      if (!fromLeaf && !toLeaf) continue;
+      // 부드러운 잡음으로 잎 끝을 무리 지어 움직이고, 위쪽일수록 흔들리는 띠를 넓힌다.
+      const bend = 1 - y / CANOPY_H + vnoise(x, y, 7, 41 + variant);
+      if (bend < 0.9) continue;
+      const depth = bend >= 1.2 ? 2 : 1;
+      if ((fromLeaf && !onRim(x - 1, y, depth)) || (toLeaf && !onRim(x, y, depth))) continue;
+      const to = (y * TREE_W + x) * 4;
+      if (wood[to + 3]) continue;
+      if (fromLeaf) wind.data.set(tree.data.subarray(to - 4, to), to);
+      else wind.data.fill(0, to, to + 4);
+    }
+  }
+  return wind;
+}
+
+/** 나무 한 그루의 기본 자세와 바람 자세를 그린다. */
+function drawTree(variant, look) {
   const leaf = look === 'autumn' ? TREE.autumn : TREE.leaf;
   const one = new Pixels(TREE_W, TREE_H);
   const branches = BRANCHES[variant];
@@ -155,13 +189,14 @@ function drawTree(p, ox, oy, variant, look) {
     const half = y > 56 ? 3 + Math.floor((y - 56) * 0.8) : 3;
     drawWoodRow(one, 24, y, half * 2, variant);
   }
+  const wood = one.data.slice();
   // 잎: 덩어리마다 왼쪽 위가 밝은 둥근 음영 + 잡음 얼룩
   const canopy = CANOPIES[variant];
-  const leafMask = new Uint8Array(TREE_W * 48);
+  const leafMask = new Uint8Array(TREE_W * CANOPY_H);
   /** 덩어리 윗가장자리: 1 바깥 줄 · 2 안쪽 */
-  const rim = new Uint8Array(TREE_W * 48);
+  const rim = new Uint8Array(TREE_W * CANOPY_H);
   // 외곽선이 둘러져도 프레임 가장자리 1px는 비운다.
-  for (let y = 2; y < 48; y++)
+  for (let y = 2; y < CANOPY_H; y++)
     for (let x = 2; x < TREE_W - 2; x++) {
       let nx = 0;
       let ny = 0;
@@ -192,7 +227,8 @@ function drawTree(p, ox, oy, variant, look) {
       if (ny < -0.4 && edge < 2.6 + (vnoise(x, y, 4, 39) > 0.5 ? 0.9 : 0))
         rim[y * TREE_W + x] = edge < 0.9 ? 1 : 2;
     }
-  const on = (x, y) => x >= 0 && y >= 0 && x < TREE_W && y < 48 && leafMask[y * TREE_W + x] === 1;
+  const on = (x, y) =>
+    x >= 0 && y >= 0 && x < TREE_W && y < CANOPY_H && leafMask[y * TREE_W + x] === 1;
   // 잎 무늬: 작은 그늘 호 + 위쪽 빛 한 점
   for (let i = 0; i < 30; i++) {
     const x = 5 + Math.floor(hash(variant, i, 33) * 38);
@@ -231,9 +267,12 @@ function drawTree(p, ox, oy, variant, look) {
         const below = rim[(y + 1) * TREE_W + x];
         one.set(x, y, TREE.snow[r === 1 ? 2 : below ? 1 : 0]);
       }
+  const wind = swayCanopy(one, wood, on, variant);
   // 잎·줄기 각각 진한 색 외곽선 (ART_STYLE 1장: 순수 검정은 쓰지 않음)
-  one.outline(0, 0, TREE_W, TREE_H, look === 'autumn' ? TREE.autumnInk : TREE.ink);
-  p.blit(one, ox, oy);
+  const ink = look === 'autumn' ? TREE.autumnInk : TREE.ink;
+  one.outline(0, 0, TREE_W, TREE_H, ink);
+  wind.outline(0, 0, TREE_W, TREE_H, ink);
+  return [one, wind];
 }
 
 /** 나무 그늘: 잎 덩어리 아래 납작한 타원 두 겹 (빛이 왼쪽 위라 오른쪽 아래로) */
@@ -247,9 +286,16 @@ function drawShadow(p, ox, oy) {
 }
 
 export function buildTrees() {
-  const p = new Pixels(TREE_W * TREE_VARIANTS, TREE_H * (TREE_LOOK_ROWS.length + 1));
+  const p = new Pixels(
+    TREE_W * TREE_VARIANTS,
+    TREE_H * (TREE_WIND_ROW_START + TREE_LOOK_ROWS.length),
+  );
   TREE_LOOK_ROWS.forEach((look, row) => {
-    for (let v = 0; v < TREE_VARIANTS; v++) drawTree(p, v * TREE_W, row * TREE_H, v, look);
+    for (let v = 0; v < TREE_VARIANTS; v++) {
+      const [still, wind] = drawTree(v, look);
+      p.blit(still, v * TREE_W, row * TREE_H);
+      p.blit(wind, v * TREE_W, (TREE_WIND_ROW_START + row) * TREE_H);
+    }
   });
   drawShadow(p, 0, TREE_LOOK_ROWS.length * TREE_H);
   return p;

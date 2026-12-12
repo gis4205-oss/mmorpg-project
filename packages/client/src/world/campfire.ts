@@ -179,7 +179,7 @@ export class CampfireView {
     const flicker = motion.reduced
       ? 0
       : Math.sin(timeMs / 170) * 0.05 + Math.sin(timeMs / 61) * 0.03;
-    return [{ x: this.x, y: this.y - 6, size: FIRE_LIGHT_SIZE + flicker }];
+    return [{ x: this.x, y: this.y - 6, size: FIRE_LIGHT_SIZE + flicker, shape: 'fire' }];
   }
 
   /** 매 프레임: level = ambience.ts lightLevel (번짐 진하기), lit = campfireLit */

@@ -4,6 +4,7 @@
 import type Phaser from 'phaser';
 import { TILE, mapLayer, type Season, type TiledMap } from '@mmo/shared';
 import { hash } from './noise.ts';
+import { motion } from '../ui/motion.ts';
 
 /** trees.png 한 칸 (scripts/lib/treeArt.mjs의 TREE_W·TREE_H) */
 export const TREE_FRAME = { w: 48, h: 64 } as const;
@@ -13,6 +14,18 @@ export const TREE_LOOKS = ['spring', 'summer', 'autumn', 'snow'] as const;
 export type TreeLook = (typeof TREE_LOOKS)[number];
 /** 마지막 줄 0칸: 나무 그늘 */
 export const TREE_SHADOW_FRAME = TREE_LOOKS.length * TREE_VARIANTS;
+/** 바람 자세 칸: 계절 줄마다 모양 4 (treeArt.mjs TREE_WIND_ROW_START 5 — 그늘 줄 다음) */
+export const TREE_WIND_START = (TREE_LOOKS.length + 1) * TREE_VARIANTS;
+export const treeWindFrame = (look: TreeLook, variant: number) =>
+  TREE_WIND_START + TREE_LOOKS.indexOf(look) * TREE_VARIANTS + variant;
+/** 바람 부는 날 한 번 흔들리는 주기(ms) — 이 중 일부만 바람 자세 (나무마다 때가 다름) */
+export const WIND_SWAY_MS = 1400;
+const WIND_SHARE = 0.35;
+/** 바람 부는 날, 이 시각(ms)에 이 나무가 바람 자세인지 (자리마다 다른 때) */
+export function windPose(now: number, x: number, y: number): boolean {
+  const phase = hash(x * 5 + 11, y * 3 + 7) % 1000;
+  return ((now + phase * 1.7) % WIND_SWAY_MS) / WIND_SWAY_MS < WIND_SHARE;
+}
 /** 잎 뒤에 있을 때 투명도 */
 export const BEHIND_ALPHA = 0.45;
 
@@ -135,6 +148,18 @@ export class TreeView {
     this.imgs.forEach((img, i) => img.setFrame(treeFrame(look, this.spots[i]!.variant)));
   }
 
+  /** 바람 부는 날이면 화면 안 나무의 바깥 잎이 번갈아 흔들림 (움직임 줄이기면 안 흔들림) */
+  setWind(on: boolean) {
+    this.wind = on && !motion.reduced;
+  }
+  private wind = false;
+  private windNow = 0;
+
+  /** 바람 시각 (ms) — update 전에 */
+  tickWind(now: number) {
+    this.windNow = now;
+  }
+
   /**
    * 매 프레임: 화면(view, 카메라 worldView) 밖 나무는 그리지 않고, 내 발 위치 (fx, fy) 뒤의 나무만 반투명하게 (부드럽게 바뀜).
    * Phaser 3.90의 그림은 카메라 밖이라고 저절로 빠지지 않음 — 휴대폰에서 맵 전체 나무를 매번 그리지 않게
@@ -163,6 +188,14 @@ export class TreeView {
       const onScreen = treeOnScreen(cx, bottom, wide);
       if (img.visible !== onScreen) img.setVisible(onScreen);
       if (!onScreen) continue;
+      // 바람: 바뀔 때만 칸을 바꿈
+      const look = this.look ?? 'summer';
+      const frame =
+        this.wind && windPose(this.windNow, s.x, s.y)
+          ? treeWindFrame(look, s.variant)
+          : treeFrame(look, s.variant);
+      // 칸 이름은 실행 중 숫자 (타입은 string) — 바뀔 때만 바꿈
+      if (String(img.frame.name) !== String(frame)) img.setFrame(frame);
       // 멀리 있는 나무는 계산하지 않음 (투명도가 이미 1이면)
       const near = Math.abs(fx - cx) < 34 && Math.abs(fy - bottom) < 70;
       if (!near && img.alpha === 1) continue;
