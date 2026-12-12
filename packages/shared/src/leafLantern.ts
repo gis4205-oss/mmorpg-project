@@ -121,8 +121,8 @@ export function cleanLeafProgress(raw: unknown): LeafProgress | undefined {
 
 export const leafTitleDone = (p: LeafProgress | undefined) => (p?.n ?? 0) >= LEAF_TITLE_AT;
 
-/** 밤마실 (나무 둘레에 모이는 밤) */
-export type TreeNight = { lit: number; leaf: boolean };
+/** 밤마실 (나무 둘레에 모이는 밤). picnic = 오늘이 계절 소풍 날 (picnic.ts — 낮 모임도 같은 길로) */
+export type TreeNight = { lit: number; leaf: boolean; picnic?: boolean };
 
 /** 나무를 보는 자리 (밑동 33,10 양옆과 바로 아래 줄 — 그 아래 12줄은 덤불, 걸을 수 있는 칸인 것은 shared 테스트로 고정) */
 export const TREE_SEATS: Readonly<

@@ -74,6 +74,7 @@ export function sendCollection(room: RoomCore, sim: Sim, added?: string[], cover
     ...(c.town3 ? { town3: { ...c.town3 } } : {}),
     ...(c.fest ? { fest: structuredClone(c.fest) } : {}),
     ...(c.leaf ? { leaf: { ...c.leaf } } : {}),
+    ...(c.picnic ? { picnic: { ...c.picnic, seasons: [...c.picnic.seasons] } } : {}),
     ...(coverSeq !== undefined ? { coverSeq } : {}),
   } satisfies CollectionMessage);
 }

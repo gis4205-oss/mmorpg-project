@@ -373,6 +373,8 @@ const DECOR_ITEMS: ItemDef[] = (
     ['season_lantern', '계절 등불', 0, 204],
     // 잎등을 네 번 띄우면 (leafLantern.ts LEAF_GARLAND). 팔 수 없음
     ['leaf_garland', '잎등 줄', 0, 205],
+    // 서로 다른 계절 소풍 넷에 도시락을 나누면 (picnic.ts PICNIC_BASKET). 팔 수 없음
+    ['picnic_basket', '소풍 바구니', 0, 206],
   ] as const
 ).map(([id, name, sellPrice, frame, buy]: readonly [string, string, number, number, number?]) => ({
   id,

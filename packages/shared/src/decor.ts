@@ -73,6 +73,8 @@ export const DECOR_KINDS = [
   'season_lantern',
   // 잎등을 네 번 띄우면 너울의 편지로 (leafLantern.ts LEAF_GARLAND) — 밤에 은은히 빛남
   'leaf_garland',
+  // 계절 소풍 넷에 도시락을 나누면 보리의 편지로 (picnic.ts PICNIC_BASKET)
+  'picnic_basket',
   // 집 안 가구 (잡화점)
   'bed',
   'table',
@@ -167,6 +169,7 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   tale2_signal: true,
   season_lantern: true,
   leaf_garland: true,
+  picnic_basket: true,
   flower_bed: true,
   young_tree: true,
   signpost: true,

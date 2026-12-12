@@ -35,6 +35,7 @@ import { notice } from './guestbook.ts';
 import { grantBookStyles, queueEconomySave, refreshTitle, sendCollection } from './collection.ts';
 import { addResidentPoints, sendResidents } from './residents.ts';
 import { vitalsOf } from './smelting.ts';
+import { picnicDayOf } from './picnic.ts';
 
 /** 오늘 밤 광장 나무 (켜진 등불 수·잎등 밤) — 주민 밤마실 자리 (모든 주민 맵이 같은 값) */
 export function treeNightOf(room: RoomCore): TreeNight {
@@ -42,10 +43,11 @@ export function treeNightOf(room: RoomCore): TreeNight {
   return {
     lit: lanternTreeLit(room.ctx.lanterns.count),
     leaf: isLeafNight(day, (d) => room.worldClock.weather(d)),
+    picnic: picnicDayOf(room),
   };
 }
 
-/** 1초마다 (마을): 잎등 밤 표시와 날이 바뀌면 그날 밤 수 0 */
+/** 1초마다 (마을): 잎등 밤·소풍 날 표시와 날이 바뀌면 그날 밤 수 0 */
 export function syncLeafNight(room: RoomCore) {
   const day = room.worldClock.today();
   if (room.leafDay !== day) {
@@ -54,6 +56,9 @@ export function syncLeafNight(room: RoomCore) {
   }
   const leaf = treeNightOf(room).leaf;
   if (room.state.leafNight !== leaf) room.state.leafNight = leaf;
+  // 계절 소풍 날 (picnic.ts) — 돗자리 그림
+  const picnic = picnicDayOf(room);
+  if (room.state.picnicDay !== picnic) room.state.picnicDay = picnic;
 }
 
 /** 그 사람에게 지금 알릴 잎등 밤 소식 (shared leafNightNotice) */

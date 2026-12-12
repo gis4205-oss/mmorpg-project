@@ -4,6 +4,7 @@
 // 걸어가는 길은 플레이어가 걸을 수 있는 칸(walkableTiles) 위로
 import type { MapId } from './constants.ts';
 import { TREE_SEATS, treeGathers, type TreeNight } from './leafLantern.ts';
+import { PICNIC_SEATS, picnicGathers } from './picnic.ts';
 import type { Weather } from './weather.ts';
 import { TILE_GID, groundAt, mapInfo, tileBlocked } from './world/collision.ts';
 import { spawnSpots } from './spawns.ts';
@@ -107,8 +108,8 @@ export function eavesEvening(hour: number, weather: Weather): boolean {
 }
 
 /**
- * 이 주민이 지금 모임(맑은 저녁 모닥불·비 오는 저녁 처마·맑은 밤 등불나무 밤마실)에 있을 시간이면 그 자리.
- * night = 광장 나무의 켜진 등불 수·잎등 밤 (leafLantern.ts — 서버 상태, 없으면 밤마실 없음)
+ * 이 주민이 지금 모임(맑은 저녁 모닥불·비 오는 저녁 처마·맑은 밤 등불나무 밤마실·계절 소풍)에 있을 시간이면 그 자리.
+ * night = 광장 나무의 켜진 등불 수·잎등 밤·소풍 날 (leafLantern.ts·picnic.ts — 서버 상태, 없으면 밤마실·소풍 없음)
  */
 export function gatheringSeat(
   residentId: string,
@@ -119,7 +120,8 @@ export function gatheringSeat(
   return (
     campfireSeat(residentId, hour, weather) ??
     (eavesEvening(hour, weather) ? EAVES_SEATS[residentId] : undefined) ??
-    (treeGathers(residentId, hour, weather, night) ? TREE_SEATS[residentId] : undefined)
+    (treeGathers(residentId, hour, weather, night) ? TREE_SEATS[residentId] : undefined) ??
+    (picnicGathers(residentId, hour, weather, night) ? PICNIC_SEATS[residentId] : undefined)
   );
 }
 
@@ -189,8 +191,8 @@ export function residentActivity(
   if (!a || !s) return null;
   // 밤마실: 다섯 모두 접이 의자에 앉아 나무를 봄 (자리를 지키고 나무 쪽을 봄 — residentStays)
   if (treeGathers(residentId, hour, weather, night)) return 'sit';
-  // 모닥불·처마 모임: 접이 의자에 앉기 (찻집 보리도 의자에 앉아 차를 끓임)
-  if (gatheringSeat(residentId, hour, weather)) return 'sit';
+  // 모닥불·처마 모임·계절 소풍: 앉기 (찻집 보리도 의자에 앉아 차를 끓임)
+  if (gatheringSeat(residentId, hour, weather, night)) return 'sit';
   // 우산 산책: 빈손 (우산은 비 오는 날 모두 — client weatherWear.ts)
   if (rainWalkStop(residentId, hour, weather)) return null;
   if (snowSweepSpot(residentId, hour, weather)) return 'broom';
