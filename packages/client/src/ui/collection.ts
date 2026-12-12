@@ -148,6 +148,8 @@ type Tab =
 
 export class CollectionPanel {
   private root: HTMLElement;
+  /** 이야기 탭에서 펼쳐 둔 묶음 (창을 다시 그려도 그대로 — 처음엔 다 접힘) */
+  private openFolds = new Set<string>();
   private state: CollectionMessage | null = null;
   private tab: Tab = 'all';
   private picked: string | null = null;
@@ -1028,13 +1030,78 @@ export class CollectionPanel {
     );
   }
 
+  /** 이야기 탭: 묶음마다 접었다 펴는 칸 — 제목 줄에 진행만, 펼치면 지금처럼 다 (이야기가 늘어 탭이 너무 길어짐) */
   private renderStories() {
-    this.renderTownStory();
-    this.renderTales();
-    this.renderTales2();
-    this.renderFestErrands();
-    this.renderLeaf();
-    this.renderPicnic();
+    const st = this.state;
+    const bonds = this.residents?.bonds as ResidentBonds | undefined;
+    const parts: [readonly TownChapter[], TownStoryProgress | undefined][] = [
+      [TOWN_CHAPTERS, st?.town],
+      [TOWN2_CHAPTERS, st?.town2],
+      [TOWN3_CHAPTERS, st?.town3],
+    ];
+    const town: string[] = [];
+    for (const [i, [chs, p]] of parts.entries()) {
+      town.push(`${i + 1}부 ${Math.min(p?.ch ?? 0, chs.length)}/${chs.length}`);
+      if ((p?.ch ?? 0) < chs.length) break;
+    }
+    const tales = Object.keys(RESIDENT_TALES);
+    const tales2 = Object.keys(RESIDENT_TALES2);
+    const keeperDone = KEEPER_STORIES.filter(
+      (s) => storyChapters(s, bonds) >= s.chapters.length,
+    ).length;
+    this.storyFold('town', `마을 이야기 · ${town.join(' · ')}`, () => this.renderTownStory());
+    this.storyFold(
+      'tales',
+      `주민 이야기 · ${tales.filter((id) => bonds?.[id]?.tale?.f === 2).length}/${tales.length}`,
+      () => this.renderTales(),
+    );
+    this.storyFold(
+      'tales2',
+      `바다 건너 섬 · ${tales2.filter((id) => bonds?.[id]?.tale2?.f === 2).length}/${tales2.length}`,
+      () => this.renderTales2(),
+    );
+    this.storyFold('errands', `가게 심부름 · ${keeperDone}/${KEEPER_STORIES.length}`, () =>
+      this.renderKeeperStories(),
+    );
+    this.storyFold(
+      'fest',
+      `축제 부탁 · ${FEST_IDS.filter((id) => st?.fest?.done?.includes(id)).length}/${FEST_IDS.length}`,
+      () => this.renderFestErrands(),
+    );
+    this.storyFold('leaf', `잎등 · ${st?.leaf?.n ?? 0}번`, () => this.renderLeaf());
+    this.storyFold(
+      'picnic',
+      `계절 소풍 · ${st?.picnic?.n ?? 0}번 · 좋아하는 도시락 ${st?.picnic?.favs?.length ?? 0}/${Object.keys(PICNIC_FAVS).length}`,
+      () => this.renderPicnic(),
+    );
+  }
+
+  /** 접었다 펴는 칸 하나: build가 this.root 대신 칸 안에 그림 (그린 것이 없으면 칸도 없음) */
+  private storyFold(key: string, title: string, build: () => void) {
+    const box = document.createElement('details');
+    box.className = 'story-fold';
+    box.open = this.openFolds.has(key);
+    box.addEventListener('toggle', () => {
+      if (box.open) this.openFolds.add(key);
+      else this.openFolds.delete(key);
+    });
+    const head = document.createElement('summary');
+    head.textContent = title;
+    const body = el('div', 'story-fold-body');
+    const root = this.root;
+    this.root = body;
+    try {
+      build();
+    } finally {
+      this.root = root;
+    }
+    if (!body.childElementCount) return;
+    box.append(head, body);
+    root.append(box);
+  }
+
+  /** 가게 주인 심부름 이야기 (keeperStories.ts) */
+  private renderKeeperStories() {
     const r = this.root;
     const bonds = this.residents?.bonds as ResidentBonds | undefined;
     const done = KEEPER_STORIES.filter((s) => storyChapters(s, bonds) >= s.chapters.length).length;
