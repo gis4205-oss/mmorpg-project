@@ -640,6 +640,11 @@ export interface ResidentsMessage {
       errands?: Partial<Record<string, { ch: number; step?: 'deliver' | 'return'; day: number }>>;
       /** 주민 이야기 진행 (residentTales.ts) */
       tale?: TaleProgress;
+      /** 자기 별자리를 알려 준 날·본 뒤 반가운 말 (residentStars.ts) */
+      starTold?: number;
+      starSaid?: boolean;
+      /** 등대 복구 뒤 한 번 하는 말을 했음 (lighthouseTalk.ts) */
+      lightSaid?: boolean;
     }
   >;
   /** 오늘 날짜 (requestDay, 오늘 말을 걸었는지 보려고) */
@@ -737,6 +742,8 @@ export interface CollectionMessage {
   cover?: LetterCoverChoice;
   /** 마을 이야기 진행 (townStory.ts) */
   town?: TownStoryProgress;
+  /** 마을 이야기 2부 진행 (townStory2.ts) */
+  town2?: TownStoryProgress;
   /** 이 도감이 표지 고르기의 답이면 그 요청 번호 (LetterCoverMessage.q) */
   coverSeq?: number;
 }
@@ -745,8 +752,10 @@ export interface CollectionMessage {
 export interface StargazeMessage {
   id: string;
   isNew: boolean;
-  /** 본 별자리 수 */
+  /** 본 별자리 수 (주민 별자리면 본 주민 별자리 수) */
   count: number;
+  /** 주민 별자리면 알려 준 주민 id (residentStars.ts) */
+  resident?: string;
 }
 
 /** 점검 예정 (없으면 at null). 화면 위에 카운트다운 */

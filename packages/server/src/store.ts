@@ -573,6 +573,8 @@ export interface Store {
     value: unknown,
     mails?: MailNew[],
   ): Promise<boolean>;
+  /** 이 글로 시작하는 서버 상태 키 수 (광장 첫 등불 나무 — 마을 이야기를 마친 사람) */
+  countServerState(prefix: string): Promise<number>;
   /** 마을 의뢰 달성 기록 (운영자 /의뢰완료) */
   completeTownProject(id: string, mails?: MailNew[]): Promise<void>;
   economySummary(since: Date): Promise<EconomySummary>;
@@ -890,6 +892,10 @@ export class MemoryStore implements Store {
     for (const k of keys) this.serverState.set(k, structuredClone(value));
     for (const m of mails) await this.sendSystemMail(m);
     return true;
+  }
+
+  async countServerState(prefix: string) {
+    return [...this.serverState.keys()].filter((k) => k.startsWith(prefix)).length;
   }
 
   async completeTownProject(id: string, mails: MailNew[] = []) {

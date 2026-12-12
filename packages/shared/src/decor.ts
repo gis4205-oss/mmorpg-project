@@ -53,6 +53,16 @@ export const DECOR_KINDS = [
   'fav_vase_yellow',
   'fav_vase_orange',
   'fav_vase_purple',
+  // 주민 이야기를 마치면 받는 꾸밈 (residentTales.ts gift, 집 안·밖 어디든)
+  'tale_pressed',
+  'tale_boat',
+  'tale_bread',
+  'tale_lamp',
+  'tale_lighthouse',
+  // 주민 별자리 다섯을 다 보면 (residentStars.ts)
+  'neighbor_star_jar',
+  // 마을 이야기 2부를 마치면 (townStory2.ts TOWN2_GIFT)
+  'lantern_sapling',
   // 집 안 가구 (잡화점)
   'bed',
   'table',
@@ -133,6 +143,13 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   fav_vase_yellow: true,
   fav_vase_orange: true,
   fav_vase_purple: true,
+  tale_pressed: true,
+  tale_boat: true,
+  tale_bread: true,
+  tale_lamp: true,
+  tale_lighthouse: true,
+  neighbor_star_jar: true,
+  lantern_sapling: true,
   flower_bed: true,
   young_tree: true,
   signpost: true,

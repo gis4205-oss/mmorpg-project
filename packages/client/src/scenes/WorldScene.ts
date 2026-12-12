@@ -128,6 +128,7 @@ import { SceneFx } from '../world/sceneFx.ts';
 import { drawBuildingShade } from '../world/buildingShade.ts';
 import { FestivalDecor } from '../world/festivalDecor.ts';
 import type { PartyView } from '../world/partyView.ts';
+import type { LanternTreeView } from '../world/lanternTreeView.ts';
 import type { FestView, StarlightView } from '../world/festView.ts';
 import { WinterView } from '../world/winterView.ts';
 import { TreeView, treeLook } from '../world/treeView.ts';
@@ -372,6 +373,8 @@ export class WorldScene extends Phaser.Scene {
   festivalDecor: FestivalDecor | null = null;
   /** 주민 생일 잔치 장식 (마을) */
   party: PartyView | null = null;
+  /** 광장 첫 등불 나무 (town만) */
+  lanternTree: LanternTreeView | null = null;
   /** 가을 수확제 바구니 (마을) */
   /** 계절 축제 (마을): 가을 수확제 바구니·겨울 별빛 트리 */
   harvestView: FestView | null = null;
@@ -1290,6 +1293,7 @@ export class WorldScene extends Phaser.Scene {
     if (this.campfire) lights.push(...this.campfire.lights(this.time.now));
     if (this.teaStall) lights.push(...this.teaStall.lights());
     if (this.starlightView) lights.push(...this.starlightView.lights());
+    if (this.lanternTree) lights.push(...this.lanternTree.lights());
     if (this.caveView) lights.push(...this.caveView.lights());
     return lights;
   }

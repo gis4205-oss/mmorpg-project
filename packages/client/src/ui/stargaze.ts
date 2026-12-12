@@ -1,7 +1,9 @@
 // 별 보기 창 (shared stars.ts): 서버가 알려 준 오늘 밤의 별자리를 밤하늘 그림으로. 도감 "별자리" 탭도 같은 그림
 import {
   CONSTELLATIONS,
-  constellationById,
+  RESIDENT_CONSTELLATIONS,
+  anyConstellationById,
+  residentById,
   type Constellation,
   type StargazeMessage,
 } from '@mmo/shared';
@@ -116,8 +118,10 @@ export class StargazeUI {
   }
 
   show(m: StargazeMessage) {
-    const con = constellationById(m.id);
+    const con = anyConstellationById(m.id);
     if (!con) return;
+    const who = m.resident ? residentById(m.resident)?.name : undefined;
+    const total = m.resident ? RESIDENT_CONSTELLATIONS.length : CONSTELLATIONS.length;
     const r = this.root;
     r.replaceChildren();
     const head = document.createElement('div');
@@ -125,7 +129,7 @@ export class StargazeUI {
     const title = document.createElement('strong');
     title.textContent = m.isNew ? `새 별자리: ${con.name}` : con.name;
     const count = document.createElement('span');
-    count.textContent = `별자리 ${m.count}/${CONSTELLATIONS.length}`;
+    count.textContent = `${m.resident ? '이웃 별자리' : '별자리'} ${m.count}/${total}`;
     const x = document.createElement('button');
     x.type = 'button';
     x.textContent = keyHint('닫기', 'E');
@@ -139,8 +143,9 @@ export class StargazeUI {
     story.textContent = con.story;
     const tip = document.createElement('p');
     tip.className = 'stargaze-tip';
-    tip.textContent =
-      m.count >= CONSTELLATIONS.length
+    tip.textContent = m.resident
+      ? `${who ?? '주민'}에게 말을 걸어 봐요. 이웃 별자리는 하트 4 주민이 하나씩 알려 줘요. (도감 B → 별자리)`
+      : m.count >= CONSTELLATIONS.length
         ? '별자리를 모두 봤어요. 도감(B) "별자리"에서 다시 볼 수 있어요.'
         : '별자리는 밤마다 바뀌어요. 다른 맑은 겨울밤에 또 와요. (도감 B → 별자리)';
     r.append(head, canvas, story, tip);

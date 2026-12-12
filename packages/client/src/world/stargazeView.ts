@@ -29,9 +29,18 @@ export class StargazeView {
   }
 
   /** 매 프레임: 등대 옆이고 별이 보이는 밤이면 안내 */
-  update(me: { x: number; y: number }, t: GameTime, weather: Weather | undefined, useKey: string) {
+  update(
+    me: { x: number; y: number },
+    t: GameTime,
+    weather: Weather | undefined,
+    useKey: string,
+    /** 주민이 알려 준 못 본 별자리가 있음 (겨울이 아니어도 봄) */
+    residentPending = false,
+  ) {
     const can =
-      !!weather && nearStargazeSpot(me, this.spot) && stargazeProblem(t, weather) === null;
+      !!weather &&
+      nearStargazeSpot(me, this.spot) &&
+      stargazeProblem(t, weather, residentPending) === null;
     if (can === this.can && useKey === this.key) return;
     this.can = can;
     this.key = useKey;

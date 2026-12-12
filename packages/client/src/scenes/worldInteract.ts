@@ -404,12 +404,14 @@ export function updateSpots(scene: WorldScene) {
   scene.starlightView?.update(scene.myTile(), heldId, useKey);
   scene.blossomView?.update(scene.myTile(), heldId, useKey);
   scene.seasideView?.update(scene.myTile(), heldId, useKey);
+  scene.lanternTree?.update(scene.myTile());
   const t = scene.gameTime();
   scene.stargazeView?.update(
     scene.myTile(),
     t,
     (scene.room?.state as { weather?: Weather } | undefined)?.weather,
     useKey,
+    scene.collection.residentStarPending(),
   );
   scene.starlightView?.tick(scene.time.now, lightLevel(t.hour, t.minute));
   scene.lighthouse?.update(

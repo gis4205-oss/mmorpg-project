@@ -353,6 +353,16 @@ const DECOR_ITEMS: ItemDef[] = (
     ['fav_vase_yellow', '노란 꽃병', 0, 188],
     ['fav_vase_orange', '주황 꽃병', 0, 189],
     ['fav_vase_purple', '보라 꽃병', 0, 190],
+    // 주민 이야기를 마치면 그 주민이 주는 꾸밈 (residentTales.ts gift). 팔 수 없음
+    ['tale_pressed', '언덕등불꽃 압화', 0, 192],
+    ['tale_boat', '파도소리호 모형', 0, 193],
+    ['tale_bread', '섬 아침빵 바구니', 0, 194],
+    ['tale_lamp', '식당 창가 등', 0, 195],
+    ['tale_lighthouse', '작은 등대', 0, 196],
+    // 주민 별자리 다섯을 다 보면 (residentStars.ts RESIDENT_STAR_REWARD). 팔 수 없음
+    ['neighbor_star_jar', '이웃별 병', 0, 197],
+    // 마을 이야기 2부를 마치면 (townStory2.ts TOWN2_GIFT). 팔 수 없음
+    ['lantern_sapling', '등불나무 묘목', 0, 198],
   ] as const
 ).map(([id, name, sellPrice, frame, buy]: readonly [string, string, number, number, number?]) => ({
   id,
@@ -615,7 +625,7 @@ export const ICON_SHEETS: Record<
   ui: { file: 'ui.png', cols: 9, rows: 1 },
   // 0줄 = 흙·덩굴, 그 아래로 작물마다 한 줄
   crops: { file: 'crops.png', cols: 4, rows: CROPS.length + 1 },
-  items: { file: 'items.png', cols: 8, rows: 24 },
+  items: { file: 'items.png', cols: 8, rows: 26 },
   // 수확한 작물 (crops.json 순서)
   produce: { file: 'produce.png', cols: 8, rows: Math.ceil(CROPS.length / 8) },
 };

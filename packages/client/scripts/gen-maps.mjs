@@ -586,6 +586,8 @@ function town() {
     [32, 18, 3, 2],
     [41, 22, 3, 2],
   ]);
+  // 광장 첫 등불 나무 (shared lanternTree.ts LANTERN_TREE_SPOT 33,10 — 그림 3×4칸, 옆 길가 가로등은 그대로)
+  m.keepClear([[32, 7, 3, 4]], 0);
   // 길가 가로등
   for (const [x, y] of [
     [6, 18],

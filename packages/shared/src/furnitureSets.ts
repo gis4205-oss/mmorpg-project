@@ -10,6 +10,9 @@ import { allPaintsTried, PAINT_TITLE } from './furniturePaint.ts';
 import { allLettersFrom, LETTER_TITLE, type LetterNote } from './residentLetters.ts';
 import { allTalesDone, TALE_TITLE } from './residentTales.ts';
 import { townDone, TOWN_TITLE, type TownStoryProgress } from './townStory.ts';
+import { allResidentStars, RESIDENT_STAR_TITLE } from './residentStars.ts';
+import { STORYTELLER_TITLE, storytellerDone, town2Done, TOWN2_TITLE } from './townStory2.ts';
+import { allFavKnown, allVasesSent, FLOWER_HEART_TITLE, VASE_OWNER_TITLE } from './flowerBreed.ts';
 
 export type FurnitureSetId =
   | 'moss_cabin'
@@ -199,11 +202,18 @@ export const playerTitle = (
   paints?: Readonly<Record<string, number>>,
   letters?: readonly LetterNote[],
   town?: TownStoryProgress,
+  stars?: Readonly<Record<string, number>>,
+  town2?: TownStoryProgress,
 ): string =>
   titleOf(xp) ||
+  (storytellerDone(town, town2, bonds) ? STORYTELLER_TITLE : '') ||
+  (town2Done(town2) ? TOWN2_TITLE : '') ||
   (townDone(town) ? TOWN_TITLE : '') ||
   (allTalesDone(bonds) ? TALE_TITLE : '') ||
   (allSetsRecorded(book) ? FURNITURE_TITLE : '') ||
   (allStoriesDone(bonds) ? STORY_TITLE : '') ||
+  (allVasesSent(bonds) ? VASE_OWNER_TITLE : '') ||
   (allPaintsTried(paints) ? PAINT_TITLE : '') ||
-  (allLettersFrom(letters) ? LETTER_TITLE : '');
+  (allLettersFrom(letters) ? LETTER_TITLE : '') ||
+  (allFavKnown(bonds) ? FLOWER_HEART_TITLE : '') ||
+  (allResidentStars(stars) ? RESIDENT_STAR_TITLE : '');

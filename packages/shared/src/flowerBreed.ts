@@ -6,6 +6,7 @@
 // 꽃다발은 화단 색을 그대로 가짐 (빨간 꽃다발 …). 주민마다 좋아하는 꽃 색이 있어 그 색이면 친밀도를 더 받음
 // 좋아하는 꽃을 (다른 날) FAV_VASE_GIFTS번 주면 다음 날 아침 그 주민이 답례 편지에 꽃병(꾸미기)을 넣어 보냄 (한 번)
 import type { DecorKind } from './decor.ts';
+import type { ResidentBonds } from './residents.ts';
 
 export const FLOWER_BED = 'flower_bed';
 
@@ -317,3 +318,12 @@ export function favVaseLine(
   });
   return has ? fav.vase : undefined;
 }
+
+/** 좋아하는 꽃을 다섯 주민 모두 알아냄 (꽃다발을 건네 favKnown) → 칭호 */
+export const FLOWER_HEART_TITLE = '꽃 마음 아는 이';
+/** 답례 꽃병 다섯을 모두 받음 (vaseSent) → 칭호 */
+export const VASE_OWNER_TITLE = '다섯 꽃병 주인';
+export const allFavKnown = (bonds: ResidentBonds | undefined): boolean =>
+  Object.keys(FAV_FLOWERS).every((id) => !!bonds?.[id]?.favKnown);
+export const allVasesSent = (bonds: ResidentBonds | undefined): boolean =>
+  Object.keys(FAV_VASES).every((id) => !!bonds?.[id]?.vaseSent);

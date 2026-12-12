@@ -1118,9 +1118,9 @@ const props = new Pixels(48, 32);
   p.outline(0, 0, 48, 32, '#1b2430');
 }
 
-// ── 아이콘: items.png (16×16, 8열 × 24줄) ──
+// ── 아이콘: items.png (16×16, 8열 × 26줄) ──
 // 순서 = packages/shared/src/items.ts의 FORAGE 순서, 13 도끼, 14 곡괭이
-const items = new Pixels(S * 8, S * 24);
+const items = new Pixels(S * 8, S * 26);
 const itemIconAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -1650,7 +1650,7 @@ node(22, (p) => {
 // ── 꾸미기·보관 상자 ──
 // 그림: decor.png (16×16, 8열 × 6줄) 0~15 울타리 (이어진 방향: 위 1, 오른쪽 2, 아래 4, 왼쪽 8),
 // 16 돌길, 17 화분, 18 보관 상자. 아이콘: items.png 37 울타리, 38 돌길, 39 화분, 40 상자
-const decor = new Pixels(S * 8, S * 7);
+const decor = new Pixels(S * 8, S * 8);
 const decorAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -2915,6 +2915,257 @@ for (const [i, args] of [
   decorAt(51 + i, favVaseArt(...args));
   itemIconAt(186 + i, favVaseArt(...args));
 }
+
+// 주민 이야기 꾸밈 (shared residentTales.ts gift): decor.png 56~60, 아이콘 items.png 192~196
+// 56 언덕등불꽃 압화 (솔잎): 작은 이젤 위 나무 액자, 크림 종이에 눌린 주황 꽃 한 송이
+const pressedFlowerArt = (p) => {
+  // 이젤 다리
+  for (let i = 0; i < 5; i++) {
+    p.set(4 - Math.floor(i / 3), 11 + i, WOOD_D);
+    p.set(11 + Math.floor(i / 3), 11 + i, WOOD_D);
+  }
+  p.rect(7, 12, 2, 4, WOOD_D);
+  // 액자 틀
+  p.rect(3, 2, 10, 10, WOOD);
+  p.rect(3, 2, 10, 1, '#b8834e');
+  p.rect(3, 11, 10, 1, WOOD_D);
+  // 종이
+  p.rect(4, 3, 8, 8, '#f4ead2');
+  p.rect(4, 10, 8, 1, '#e2d4b4');
+  // 줄기·잎 (눌려서 납작)
+  p.rect(8, 6, 1, 4, '#5a8a40');
+  p.set(7, 8, '#6aa04a');
+  p.set(9, 7, '#6aa04a');
+  p.set(6, 8, '#6aa04a');
+  // 꽃 (주황 다섯 잎 + 노란 가운데)
+  for (const [x, y] of [
+    [7, 4],
+    [9, 4],
+    [6, 5],
+    [10, 5],
+    [8, 3],
+  ])
+    p.set(x, y, '#f2924a');
+  p.rect(7, 5, 3, 1, '#f6b070');
+  p.set(8, 4, '#f2d04a');
+  // 귀퉁이 작은 글씨 한 줄
+  p.rect(5, 9, 2, 1, '#b8a888');
+};
+decorAt(56, pressedFlowerArt);
+itemIconAt(192, pressedFlowerArt);
+
+// 57 파도소리호 모형 (물결): 나무 받침 위 작은 돛배, 하얀 돛에 파도 무늬 한 줄
+const boatModelArt = (p) => {
+  // 받침
+  p.rect(3, 13, 10, 2, WOOD_D);
+  p.rect(3, 13, 10, 1, WOOD);
+  p.rect(5, 11, 1, 2, WOOD_D);
+  p.rect(10, 11, 1, 2, WOOD_D);
+  // 배 몸통 (파란 칠, 아래로 좁게)
+  p.rect(2, 9, 12, 2, '#3e6ea8');
+  p.rect(3, 11, 10, 1, '#2c5080');
+  p.rect(2, 9, 12, 1, '#6a96cc');
+  p.set(1, 8, '#3e6ea8');
+  p.set(14, 8, '#3e6ea8');
+  // 돛대
+  p.rect(8, 1, 1, 8, WOOD_D);
+  // 돛 (하얀 삼각, 파도 무늬)
+  for (let y = 2; y < 8; y++) p.rect(9, y, Math.min(5, y - 1), 1, '#fbf6ea');
+  for (let y = 3; y < 8; y++) p.rect(8 - Math.min(4, y - 2), y, Math.min(4, y - 2), 1, '#f0e6d0');
+  p.set(10, 6, '#6a96cc');
+  p.set(11, 5, '#6a96cc');
+  p.set(12, 6, '#6a96cc');
+  // 깃발
+  p.rect(8, 0, 2, 1, '#e86a5a');
+  // 갈대 돛줄
+  p.set(4, 8, '#c8b070');
+  p.set(13, 8, '#c8b070');
+};
+decorAt(57, boatModelArt);
+itemIconAt(193, boatModelArt);
+
+// 58 섬 아침빵 바구니 (보리): 엮은 바구니에 둥근 빵 셋, 딸기 점과 해초 초록 한 점
+const breadBasketArt = (p) => {
+  // 빵 셋 (바구니 위로)
+  for (const [x, y] of [
+    [3, 6],
+    [9, 6],
+    [6, 4],
+  ]) {
+    p.rect(x, y, 5, 4, '#d8954a');
+    p.rect(x, y, 5, 1, '#f0b870');
+    p.set(x, y + 3, '#a8682e');
+    p.set(x + 4, y + 3, '#a8682e');
+    p.set(x + 1, y + 1, '#e84a5a');
+    p.set(x + 3, y + 2, '#4f8a3c');
+    p.set(x + 2, y, '#fff6d8');
+  }
+  // 바구니 (엮은 결)
+  p.rect(2, 9, 12, 5, '#b8864a');
+  p.rect(3, 14, 10, 1, '#8a5d2e');
+  for (let x = 2; x < 14; x += 2) p.rect(x, 10, 1, 4, '#9a6a34');
+  p.rect(2, 9, 12, 1, '#d8a860');
+  p.rect(2, 11, 12, 1, '#c89a58');
+  // 체크 천 귀퉁이
+  p.set(2, 8, '#e86a5a');
+  p.set(3, 8, '#fbf6ea');
+  p.set(13, 8, '#e86a5a');
+  // 그림자
+  p.rect(3, 15, 10, 1, '#00000033');
+};
+decorAt(58, breadBasketArt);
+itemIconAt(194, breadBasketArt);
+
+// 59 식당 창가 등 (모락): 놋쇠 등잔에 따뜻한 불, 창틀 한 조각
+const windowLampArt = (p) => {
+  // 창틀 (뒤, 나무 + 남색 유리)
+  p.rect(2, 1, 12, 9, WOOD);
+  p.rect(3, 2, 10, 7, '#34446e');
+  p.rect(7, 2, 1, 7, WOOD);
+  p.rect(3, 5, 10, 1, WOOD);
+  p.set(4, 3, '#5a6a98');
+  p.set(9, 3, '#5a6a98');
+  // 창턱
+  p.rect(1, 10, 14, 2, '#b8834e');
+  p.rect(1, 11, 14, 1, WOOD_D);
+  // 등잔 (놋쇠 받침 + 유리 갓 + 불)
+  p.rect(6, 12, 4, 3, '#c8902e');
+  p.rect(6, 12, 4, 1, '#f2c870');
+  p.rect(5, 15, 6, 1, '#8a5a1a');
+  p.rect(6, 6, 4, 5, '#f8e8b0');
+  p.rect(7, 7, 2, 3, '#ffb048');
+  p.set(7, 7, '#fff2a8');
+  p.rect(6, 5, 4, 1, '#c8902e');
+  // 따뜻한 빛 (유리에 번진)
+  p.set(5, 7, '#f2c87088');
+  p.set(10, 7, '#f2c87088');
+  p.set(4, 8, '#f2c87055');
+  p.set(11, 8, '#f2c87055');
+};
+decorAt(59, windowLampArt);
+itemIconAt(195, windowLampArt);
+
+// 60 작은 등대 (너울): 빨강·하양 띠 탑, 꼭대기 노란 불빛, 돌 받침
+const miniLighthouseArt = (p) => {
+  // 돌 받침
+  p.rect(3, 13, 10, 2, STONE);
+  p.rect(3, 14, 10, 1, STONE_D);
+  p.set(5, 13, '#b8c0c8');
+  // 탑 (아래가 넓게)
+  for (let y = 5; y < 13; y++) {
+    const w = 4 + Math.floor((y - 5) / 3);
+    const x = 8 - Math.floor(w / 2);
+    const red = Math.floor((y - 5) / 2) % 2 === 0;
+    p.rect(x, y, w, 1, red ? '#d84a3a' : '#fbf6ea');
+    p.set(x, y, red ? '#a83028' : '#d8d0c0');
+  }
+  // 창 하나
+  p.set(8, 9, '#34446e');
+  // 불 방 (난간 + 유리 + 불)
+  p.rect(5, 4, 6, 1, '#3a3a44');
+  p.rect(6, 2, 4, 2, '#fff2a8');
+  p.rect(7, 2, 2, 2, '#ffd048');
+  p.rect(6, 1, 4, 1, '#3a3a44');
+  p.set(8, 0, '#3a3a44');
+  // 빛줄기 두 갈래
+  p.set(4, 2, '#fff2a8');
+  p.set(3, 2, '#fff2a866');
+  p.set(11, 3, '#fff2a8');
+  p.set(12, 3, '#fff2a866');
+  // 그림자
+  p.rect(3, 15, 10, 1, '#00000033');
+};
+decorAt(60, miniLighthouseArt);
+itemIconAt(196, miniLighthouseArt);
+
+// 61 이웃별 병 (shared residentStars.ts RESIDENT_STAR_REWARD, 주민 별자리 다섯을 다 보면): decor.png 61, 아이콘 items.png 197
+// 옅은 하늘색 테의 둥근 유리병, 갈색 코르크, 안에 연노랑 별 다섯, 흰 반짝임
+const neighborStarJarArt = (p) => {
+  // 병 몸 (둥근 유리, 속은 밤빛)
+  p.rect(4, 6, 8, 8, '#2a3a6a');
+  p.rect(3, 7, 10, 6, '#2a3a6a');
+  p.rect(5, 5, 6, 1, '#2a3a6a');
+  // 테 (옅은 하늘색)
+  p.rect(5, 4, 6, 1, '#a8d8f0');
+  p.rect(4, 5, 1, 1, '#a8d8f0');
+  p.rect(11, 5, 1, 1, '#a8d8f0');
+  p.rect(3, 6, 1, 1, '#a8d8f0');
+  p.rect(12, 6, 1, 1, '#a8d8f0');
+  p.rect(2, 7, 1, 6, '#a8d8f0');
+  p.rect(13, 7, 1, 6, '#a8d8f0');
+  p.rect(3, 13, 1, 1, '#a8d8f0');
+  p.rect(12, 13, 1, 1, '#a8d8f0');
+  p.rect(4, 14, 8, 1, '#7ab0d0');
+  // 목 + 코르크
+  p.rect(6, 2, 4, 2, '#a8d8f0');
+  p.rect(6, 1, 4, 2, '#a8743a');
+  p.rect(6, 1, 4, 1, '#c89050');
+  p.set(9, 2, '#7a5028');
+  // 별 다섯 (연노랑, 가운데는 조금 크게)
+  for (const [x, y] of [
+    [5, 8],
+    [10, 7],
+    [7, 11],
+    [11, 11],
+    [4, 12],
+  ])
+    p.set(x, y, '#fff2a8');
+  p.set(8, 9, '#ffe070');
+  p.set(7, 9, '#fff2a855');
+  p.set(9, 9, '#fff2a855');
+  p.set(8, 8, '#fff2a855');
+  p.set(8, 10, '#fff2a855');
+  // 유리 반짝임 (흰)
+  p.set(4, 7, '#ffffff');
+  p.set(4, 8, '#ffffffaa');
+  p.set(5, 6, '#ffffffaa');
+  // 그림자
+  p.rect(3, 15, 10, 1, '#00000033');
+};
+decorAt(61, neighborStarJarArt);
+itemIconAt(197, neighborStarJarArt);
+
+// 62 등불나무 묘목 (shared townStory2.ts TOWN2_GIFT, 마을 이야기 2부를 마치면): decor.png 62, 아이콘 items.png 198
+// 토분에 다섯 가닥이 꼬여 한 줄기, 꼭대기 노란 봉오리(흰 점), 연두 잎 둘, 줄기에 노란 꽃 띠
+const lanternSaplingArt = (p) => {
+  // 토분
+  p.rect(4, 11, 8, 4, '#c0683a');
+  p.rect(3, 10, 10, 2, '#d8804a');
+  p.rect(3, 10, 10, 1, '#e89a60');
+  p.rect(5, 14, 6, 1, '#984e2a');
+  p.set(5, 12, '#d8804a');
+  // 흙
+  p.rect(4, 10, 8, 1, '#5a3e28');
+  // 꼬인 줄기 (두 빛깔 가닥이 엇갈림)
+  for (let y = 3; y < 10; y++) {
+    const x = 7 + (y % 2);
+    p.set(x, y, '#7a5236');
+    p.set(x === 7 ? 8 : 7, y, '#9a6a44');
+  }
+  p.set(6, 8, '#7a5236');
+  p.set(9, 6, '#9a6a44');
+  // 노란 꽃 띠
+  p.rect(6, 7, 4, 1, '#f0c840');
+  p.set(6, 7, '#f8e070');
+  p.set(9, 7, '#d8a830');
+  // 연두 잎 둘
+  p.rect(4, 4, 3, 2, '#8fcf5a');
+  p.set(4, 4, '#b8e880');
+  p.set(6, 5, '#6aa840');
+  p.rect(10, 5, 3, 2, '#8fcf5a');
+  p.set(12, 5, '#b8e880');
+  p.set(10, 6, '#6aa840');
+  // 꼭대기 노란 봉오리 + 흰 점 + 빛
+  p.rect(7, 0, 2, 3, '#f2b840');
+  p.set(7, 1, '#fff6c8');
+  p.set(8, 2, '#d8902a');
+  p.set(6, 1, '#fff2a855');
+  p.set(9, 1, '#fff2a855');
+  // 그림자
+  p.rect(4, 15, 8, 1, '#00000033');
+};
+decorAt(62, lanternSaplingArt);
+itemIconAt(198, lanternSaplingArt);
 
 // 176 칠 붓 (목공방, 가구 칠하기 — shared furniturePaint.ts): 비스듬한 나무 자루 + 놋쇠 띠 + 하늘빛 칠이 묻은 털
 itemIconAt(176, (p) => {

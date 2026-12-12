@@ -500,9 +500,15 @@ export class PrismaStore implements Store {
                               n: v.tale.n,
                               day: v.tale.day,
                               ...(v.tale.f ? { f: v.tale.f } : {}),
+                              ...(v.tale.g ? { g: v.tale.g } : {}),
                             },
                           }
                         : {}),
+                      // 주민 별자리: 빠지면 알려 준 별자리를 잊거나 반가운 말을 또 함
+                      ...(v.starTold !== undefined ? { starTold: v.starTold } : {}),
+                      ...(v.starSaid ? { starSaid: true } : {}),
+                      // 등대 한마디: 빠지면 같은 말을 또 함
+                      ...(v.lightSaid ? { lightSaid: true } : {}),
                     },
                   ]),
                 ),
@@ -1202,6 +1208,10 @@ export class PrismaStore implements Store {
       }),
       ...this.systemMailOps(mails),
     ]);
+  }
+
+  async countServerState(prefix: string) {
+    return this.db.serverState.count({ where: { key: { startsWith: prefix } } });
   }
 
   async claimServerState(key: string | readonly string[], value: unknown, mails?: MailNew[]) {

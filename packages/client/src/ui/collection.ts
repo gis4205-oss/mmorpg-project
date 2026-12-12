@@ -14,6 +14,12 @@ import {
   TALE_TITLE,
   taleNeedsText,
   TOWN_CHAPTERS,
+  TOWN2_CHAPTERS,
+  TOWN2_GIFT,
+  TOWN2_STORY_NAME,
+  TOWN2_TITLE,
+  type TownChapter,
+  type TownStoryProgress,
   TOWN_STORY_NAME,
   TOWN_TITLE,
   LETTER_STICKERS,
@@ -68,6 +74,11 @@ import {
   type CollectionTab,
   CONSTELLATIONS,
   STAR_REWARD,
+  RESIDENT_CONSTELLATIONS,
+  RESIDENT_STAR_HEARTS,
+  RESIDENT_STAR_REWARD,
+  pendingResidentStar,
+  residentStarCount,
   FURNITURE_CATALOG,
   FURNITURE_SETS,
   setOfKind,
@@ -180,6 +191,11 @@ export class CollectionPanel {
     this.state = state;
     for (const id of state.added ?? []) this.fresh.add(id);
     if (this.open) this.render();
+  }
+
+  /** 주민이 알려 준 못 본 별자리가 있는지 (등대 별 보기 안내를 겨울이 아니어도 띄움) */
+  residentStarPending() {
+    return !!pendingResidentStar(this.residents?.bonds, this.state?.stars);
   }
 
   setResidents(m: ResidentsMessage) {
@@ -450,7 +466,7 @@ export class CollectionPanel {
   private renderStars() {
     const r = this.root;
     const seen = this.state?.stars ?? {};
-    const n = Object.keys(seen).length;
+    const n = CONSTELLATIONS.filter((c) => seen[c.id] !== undefined).length;
     r.append(
       el(
         'div',
@@ -473,6 +489,47 @@ export class CollectionPanel {
           at !== undefined
             ? `${con.story} (${new Date(at).toLocaleDateString('ko-KR')})`
             : '아직 못 본 별자리',
+        ),
+      );
+      grid.append(card);
+    }
+    r.append(grid);
+    this.renderResidentStars(seen);
+  }
+
+  /** 이웃 별자리 (residentStars.ts): 하트 4 주민이 알려 주는 별자리 다섯 — 알려 받으면 어느 계절이든 맑은 밤에 봄 */
+  private renderResidentStars(seen: Record<string, number>) {
+    const r = this.root;
+    const bonds = this.residents?.bonds ?? {};
+    const n = residentStarCount(seen);
+    const total = RESIDENT_CONSTELLATIONS.length;
+    r.append(
+      el(
+        'div',
+        'collection-next',
+        `이웃 별자리 ${n}/${total} — 하트 ${RESIDENT_STAR_HEARTS} 주민이 말을 걸 때 자기 별자리를 알려 줘요. 알려 받은 별자리는 계절과 상관없이 맑은 밤 등대 옆에서 봐요.${n >= total ? ' 다 찾았어요!' : ` 다 보면 ${itemById(RESIDENT_STAR_REWARD)?.name ?? ''}`}`,
+      ),
+    );
+    const grid = el('div', 'star-grid');
+    for (const con of RESIDENT_CONSTELLATIONS) {
+      const at = seen[con.id];
+      const who = residentById(con.resident)?.name ?? '주민';
+      const told = bonds[con.resident]?.starTold !== undefined;
+      const card = el('div', 'star-card');
+      const canvas = document.createElement('canvas');
+      canvas.className = 'stargaze-sky';
+      drawSky(canvas, at !== undefined ? con : undefined, con.id);
+      card.append(
+        canvas,
+        el('div', 'collection-name', at !== undefined || told ? con.name : '???'),
+        el(
+          'div',
+          'collection-meta',
+          at !== undefined
+            ? `${con.story} — ${who} (${new Date(at).toLocaleDateString('ko-KR')})`
+            : told
+              ? `${who}${josa(who, '이')} 알려 준 별자리 — 맑은 밤 등대 옆에서 봐요`
+              : `${who}의 별자리 (하트 ${RESIDENT_STAR_HEARTS})`,
         ),
       );
       grid.append(card);
@@ -668,23 +725,49 @@ export class CollectionPanel {
     }
   }
 
-  /** 마을 이야기 「첫 등불의 씨앗」(townStory.ts): 마친 장은 다시 읽기, 다음 장은 할 일 */
+  /** 마을 이야기 「첫 등불의 씨앗」(townStory.ts)·2부 「등불나무 아래에서」(townStory2.ts): 마친 장은 다시 읽기, 다음 장은 할 일 */
   private renderTownStory() {
-    const r = this.root;
     const p = this.state?.town;
-    const ch = p?.ch ?? 0;
-    const total = TOWN_CHAPTERS.length;
-    r.append(
-      el(
-        'div',
-        'collection-next',
-        `마을 이야기 「${TOWN_STORY_NAME}」 ${ch}/${total}장 — 하루 한 장${ch >= total ? ` · 칭호 "${TOWN_TITLE}"·한정 벽지 "첫 등불 벽지"` : ` · 다 마치면 칭호 "${TOWN_TITLE}"·한정 벽지`}`,
-      ),
+    const done = (p?.ch ?? 0) >= TOWN_CHAPTERS.length;
+    this.renderTownPart(
+      TOWN_CHAPTERS,
+      p,
+      `마을 이야기 「${TOWN_STORY_NAME}」`,
+      done
+        ? ` · 칭호 "${TOWN_TITLE}"·한정 벽지 "첫 등불 벽지"`
+        : ` · 다 마치면 칭호 "${TOWN_TITLE}"·한정 벽지`,
     );
+    if (!done) return;
+    const p2 = this.state?.town2;
+    const done2 = (p2?.ch ?? 0) >= TOWN2_CHAPTERS.length;
+    const gift = itemById(TOWN2_GIFT)?.name ?? '';
+    this.renderTownPart(
+      TOWN2_CHAPTERS,
+      p2,
+      `마을 이야기 2부 「${TOWN2_STORY_NAME}」`,
+      done2
+        ? ` · 칭호 "${TOWN2_TITLE}"·한정 벽지 "등불나무 벽지"·${gift}`
+        : ` · 다 마치면 칭호 "${TOWN2_TITLE}"·한정 벽지·${gift}`,
+      p ? p.day : undefined,
+    );
+  }
+
+  /** 마을 이야기 한 부 (startDay: 2부는 1부를 마친 다음 날부터) */
+  private renderTownPart(
+    chapters: readonly TownChapter[],
+    p: TownStoryProgress | undefined,
+    head: string,
+    reward: string,
+    startDay?: number,
+  ) {
+    const r = this.root;
+    const ch = p?.ch ?? 0;
+    const total = chapters.length;
+    r.append(el('div', 'collection-next', `${head} ${ch}/${total}장 — 하루 한 장${reward}`));
     const row = el('div', 'critter-row');
     const text = el('div', 'critter-text');
     for (let i = 0; i < Math.min(ch, total); i++) {
-      const c = TOWN_CHAPTERS[i]!;
+      const c = chapters[i]!;
       const who = c.who ? (residentById(c.who)?.name.split(' ').pop() ?? '') : '';
       const said = c.line
         ? `${who}: “${c.line}”`
@@ -695,10 +778,11 @@ export class CollectionPanel {
           : c.notice;
       text.append(el('div', 'story-line', `${i + 1}장 「${c.title}」 · ${said}`));
     }
-    const next = TOWN_CHAPTERS[ch];
+    const next = chapters[ch];
     if (next) {
       const met = next.each && p?.met?.length ? ` (${p.met.length}/${next.each.length})` : '';
-      const tomorrow = ch > 0 && p && this.residents && p.day >= this.residents.day;
+      const since = p ? (ch > 0 ? p.day : undefined) : startDay;
+      const tomorrow = since !== undefined && !!this.residents && since >= this.residents.day;
       text.append(
         el(
           'div',
@@ -736,9 +820,10 @@ export class CollectionPanel {
       );
       for (let i = 0; i < n; i++) text.append(el('div', 'story-line', `“${tale.pieces[i]}”`));
       const needs = taleNeedsText(tale.needs, (x) => itemById(x)?.name ?? x);
+      const gift = itemById(tale.gift)?.name ?? '';
       const now =
         p?.f === 2
-          ? `다 마쳤어요 · ${tale.summary}`
+          ? `다 마쳤어요 · ${tale.summary}${p.g ? ` · 받은 꾸밈: ${gift}` : ` · ${resident?.name ?? ''}에게 말을 걸면 ${gift}`}`
           : p?.f === 1
             ? `부탁: ${needs} — 가지고 말을 걸면 건네요`
             : n >= tale.pieces.length

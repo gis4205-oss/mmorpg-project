@@ -101,6 +101,11 @@ import {
   LETTER_ROOM,
   MAIL_INBOX_MAX,
   townLetterDue,
+  lanternTreeLine,
+  residentStarTalk,
+  LIGHTHOUSE_UNLOCK,
+  lighthouseOnceLine,
+  lighthouseTalk,
 } from '@mmo/shared';
 import { Player, Spawn } from '../schema.ts';
 import { isLive, type Sim } from '../roomTypes.ts';
@@ -108,7 +113,8 @@ import { grantTickets } from './bag.ts';
 import { queueEconomySave, refreshTitle, sendCollection } from './collection.ts';
 import { offerWalkTogether } from './walkTogether.ts';
 import { deliverErrand } from './keeperStories.ts';
-import { sendTownLetter, tellTale, tellTownStory } from './stories.ts';
+import { sendTownLetter, storyWants, tellTale, tellTownStory } from './stories.ts';
+import { giveResidentStarReward, tellResidentStar } from './stargaze.ts';
 import { notice } from './guestbook.ts';
 import { marketHintFor } from './market.ts';
 import { sendUpdate } from './safety.ts';
@@ -186,6 +192,20 @@ export function talkContext(
       kind === 'repair' ? carpenterLine(sim.eco.house, room.worldClock.today()) : undefined,
     // 내 집·섬 꽃병에 이 주민이 좋아하는 색 꽃이 싱싱하면 그 이야기
     vaseTalk: favVaseLine(residentId, sim.eco.decor, room.worldClock.today()),
+    // 광장 첫 등불 나무 (마을 이야기를 마친 사람 수)
+    treeTalk: lanternTreeLine(residentId, room.ctx.lanterns.count, room.worldClock.time().hour),
+    // 이 주민 별자리를 본 뒤의 별 이야기
+    starTalk: residentStarTalk(
+      residentId,
+      sim.eco.residents?.[residentId],
+      sim.eco.collection?.stars,
+    ),
+    // 등대에 불이 다시 들어온 뒤의 등대 이야기
+    lightTalk: lighthouseTalk(
+      residentId,
+      sim.eco.residents?.[residentId],
+      room.ctx.board.isUnlocked(LIGHTHOUSE_UNLOCK),
+    ),
     // 바닷가 모닥불 저녁 모임 (그 시간에 바닷가에 있는 주민은 모닥불에 앉아 있음)
     campfire:
       room.mapId === 'beach' &&
@@ -309,6 +329,8 @@ export async function sendFlowerThanks(room: RoomCore, sim: Sim, sessionId: stri
       const cur = sim.eco.residents?.[def.id];
       if (cur) sim.eco.residents![def.id] = { ...cur, vaseSent: true };
       sim.ecoDirty = true;
+      // 답례 꽃병 다섯이면 칭호 (다섯 꽃병 주인)
+      refreshTitle(room, sim);
       if (fresh)
         notice(room, sim.client, `${def.name}에게서 꽃 선물 답례 편지가 왔어요 (우편함).`, 'town');
     }
@@ -396,6 +418,12 @@ function deliverRelay(room: RoomCore, sim: Sim, residentId: string, day: number)
 
 /** 주민에게 말 걸기: 그날의 말 + 하루 한 번 친밀도, 하트가 올랐으면 선물 */
 export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slot = -1) {
+  talkResidentNow(room, sim, id, spawn, slot);
+  // 가방이 차서 못 받은 이웃별 병은 어느 주민에게 말을 걸든 — 대화(이야기 묘목·선물)가 가방을 쓴 뒤에
+  giveResidentStarReward(room, sim);
+}
+
+function talkResidentNow(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slot: number) {
   const def = residentById(spawn.item);
   if (!def) return;
   const day = requestDay(Date.now());
@@ -404,7 +432,9 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn,
   // 상태의 날짜는 1초마다 따라가서 06시 직후 잠깐 어제일 수 있음 → 시계로 바로 판정
   const gameDay = room.worldClock.today();
   const held = isSlotIndex(slot) ? sim.eco.inventory[slot] : null;
-  if (birthdayGiftOk(def, bonds[def.id], gameDay, held?.itemId)) {
+  // 지금 이야기 장에 낼 물건(이끼꽃·꽃다발·부탁 물건)을 들고 왔으면 선물이 아니라 이야기로
+  const forStory = !!held && storyWants(room, sim, def.id, held.itemId, day);
+  if (!forStory && birthdayGiftOk(def, bonds[def.id], gameDay, held?.itemId)) {
     const name = itemById(held!.itemId)?.name ?? held!.itemId;
     sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
     addResidentPoints(room, sim, def.id, BIRTHDAY_POINTS);
@@ -425,7 +455,7 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn,
     return;
   }
   // 꽃다발: 주민마다 하루 한 번 친밀도 +BOUQUET_POINTS (flowerBreed.ts)
-  if (isBouquet(held?.itemId)) {
+  if (!forStory && isBouquet(held?.itemId)) {
     if (bonds[def.id]?.bouquetDay === gameDay) {
       notice(room, sim.client, `오늘은 ${def.name}에게 꽃다발을 줬어요. 내일 또 줘요.`, 'info');
     } else {
@@ -459,6 +489,8 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn,
           : `${def.name}에게 꽃다발을 줬어요! 친밀도 +${points}`,
         'harvest',
       );
+      // 다섯 주민의 좋아하는 꽃을 다 알면 칭호 (꽃 마음 아는 이)
+      if (loved) refreshTitle(room, sim);
       void queueEconomySave(room, sim, []);
       sendUpdate(room, sim, { slots: [slot] });
       sendResidents(room, sim);
@@ -472,7 +504,10 @@ export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn,
   const story =
     errandReply || pending
       ? null
-      : (tellTownStory(room, sim, def.id, day) ?? tellTale(room, sim, def.id, day));
+      : (tellTownStory(room, sim, def.id, day) ??
+        tellTale(room, sim, def.id, day) ??
+        tellResidentStar(room, sim, def.id, day) ??
+        tellLighthouse(room, sim, def.id));
   if (errandReply) {
     sim.client.send(MESSAGE.residentTalk, {
       id,
@@ -1091,4 +1126,17 @@ async function replyNow(room: RoomCore, client: Client, sim: Sim, id: number, pi
   } finally {
     replying.delete(sim);
   }
+}
+
+/** 등대 복구 뒤 한 번 하는 말 (talkResident가 다른 이야기 뒤에 부름). 말할 것이 있으면 그 말, 없으면 null */
+function tellLighthouse(room: RoomCore, sim: Sim, residentId: string): string | null {
+  const bonds = (sim.eco.residents ??= {});
+  const bond = bonds[residentId];
+  const line = lighthouseOnceLine(residentId, bond, room.ctx.board.isUnlocked(LIGHTHOUSE_UNLOCK));
+  if (!line || !bond) return null;
+  bonds[residentId] = { ...bond, lightSaid: true };
+  sim.ecoDirty = true;
+  void queueEconomySave(room, sim, []);
+  sendResidents(room, sim);
+  return line;
 }

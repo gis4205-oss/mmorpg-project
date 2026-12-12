@@ -119,6 +119,7 @@ export interface StateCallbacks {
       | 'day'
       | 'weather'
       | 'sky'
+      | 'lanterns'
       | 'ownerName'
       | 'wall'
       | 'floor'

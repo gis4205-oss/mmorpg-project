@@ -1,6 +1,7 @@
 // 마을 이야기 「첫 등불의 씨앗」 (docs/STORY.md 1장, GAME_DATA.md 19장): 여덟 장, 하루에 한 장.
 // 진행은 도감 JSON Collection.town (DB 바꿈 없음). 장마다 누구에게 말을 걸지·조건을 여기서 정하고, 서버 townStory.ts가 판정
 import { residentHearts, type ResidentBonds } from './residents.ts';
+import type { Weather } from './weather.ts';
 
 // (Prisma JSON에 넣으려면 interface가 아닌 type)
 export type TownStoryProgress = {
@@ -23,6 +24,14 @@ export interface TownFacts {
   copper: boolean;
   /** 게임 시각 (0~23) */
   hour: number;
+  /** 2부: 오늘 날씨 */
+  weather?: Weather;
+  /** 2부: 도감에 있는 아이템 id (잡아 본 물고기 등) */
+  found?: readonly string[];
+  /** 2부: 가방에 든 수 */
+  count?: (itemId: string) => number;
+  /** 2부: 가방에 꽃다발(아무 색)이 있는지 */
+  bouquet?: boolean;
 }
 
 export interface TownChapter {
@@ -163,9 +172,10 @@ export function townStep(
   residentId: string,
   day: number,
   f: TownFacts,
+  chapters: readonly TownChapter[] = TOWN_CHAPTERS,
 ): TownStep {
   const ch = p?.ch ?? 0;
-  const c = TOWN_CHAPTERS[ch];
+  const c = chapters[ch];
   if (!c) return null;
   if (ch > 0 && p && p.day >= day) return null;
   if (c.each) {
@@ -188,20 +198,24 @@ export const townDone = (p: TownStoryProgress | undefined) => (p?.ch ?? 0) >= TO
 /** 끝 편지를 보낼 때 (다 마쳤고 아직 안 보냄) */
 export const townLetterDue = (p: TownStoryProgress | undefined) => townDone(p) && !p?.sent;
 
-/** DB 값 → 진행 */
-export function cleanTownStory(raw: unknown): TownStoryProgress | undefined {
+/** DB 값 → 진행 (2부는 chapters에 2부 장 목록) */
+export function cleanTownStory(
+  raw: unknown,
+  chapters: readonly TownChapter[] = TOWN_CHAPTERS,
+): TownStoryProgress | undefined {
   const r = raw as Partial<TownStoryProgress> | null;
   if (!r || typeof r !== 'object' || !Number.isInteger(r.ch) || !Number.isInteger(r.day))
     return undefined;
-  const ch = Math.max(0, Math.min(TOWN_CHAPTERS.length, r.ch as number));
-  const each = TOWN_CHAPTERS[2]!.each!;
+  const ch = Math.max(0, Math.min(chapters.length, r.ch as number));
+  const each = chapters.find((c) => c.each)?.each ?? [];
+  const eachAt = chapters.findIndex((c) => c.each);
   const met = Array.isArray(r.met)
     ? [...new Set(r.met.filter((id): id is string => typeof id === 'string' && each.includes(id)))]
     : [];
   return {
     ch,
     day: r.day as number,
-    ...(met.length && ch === 2 ? { met } : {}),
+    ...(met.length && ch === eachAt ? { met } : {}),
     ...(r.sent === true ? { sent: true as const } : {}),
   };
 }
