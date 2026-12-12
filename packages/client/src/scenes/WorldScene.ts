@@ -981,6 +981,7 @@ export class WorldScene extends Phaser.Scene {
       this.scatterView?.setSeason(t.season);
       this.scatterView?.update(view);
       if (this.seasonKnown()) this.groundPaint?.setSeason(t.season);
+      if (this.seasonKnown()) this.lanternTree?.setSeason(t.season);
       const life = {
         season: t.season,
         hour: t.hour,

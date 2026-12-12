@@ -22,6 +22,7 @@ const NAMES: Record<string, string[]> = {
   wall_lantern: ['WALL_PANEL', 'WINDOW_PANEL'],
   wall_lantern_tree: ['WALL_SKY', 'WINDOW_SKY'],
   floor_petal: ['FLOOR_DARK'],
+  floor_seasons: ['FLOOR'],
 };
 
 describe('집 고치기 타일', () => {

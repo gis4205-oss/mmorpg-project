@@ -369,6 +369,8 @@ const DECOR_ITEMS: ItemDef[] = (
     ['tale2_bundle', '매듭 빵 보따리', 0, 201],
     ['tale2_brazier', '불씨 화로', 0, 202],
     ['tale2_signal', '불빛 편지 등', 0, 203],
+    // 마을 이야기 3부를 마치면 (townStory3.ts TOWN3_GIFT). 팔 수 없음
+    ['season_lantern', '계절 등불', 0, 204],
   ] as const
 ).map(([id, name, sellPrice, frame, buy]: readonly [string, string, number, number, number?]) => ({
   id,

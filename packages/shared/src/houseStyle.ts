@@ -89,6 +89,16 @@ export const HOUSE_STYLES: readonly HouseStyleDef[] = [
   { id: 'floor_stone', part: 'floor', name: '돌바닥', price: 5_000, tiles: [51] },
   { id: 'floor_carpet', part: 'floor', name: '보랏빛 카펫', price: 8_000, tiles: [52] },
   { id: 'floor_petal', part: 'floor', name: '꽃잎 쪽마루', price: 0, reward: 24, tiles: [50] },
+  // 마을 이야기 3부를 마치면 (townStory3.ts TOWN3_STYLE)
+  {
+    id: 'floor_seasons',
+    part: 'floor',
+    name: '네 계절 마루',
+    price: 0,
+    reward: 1,
+    rewardText: '마을 이야기 3부 「계절을 다는 나무」',
+    tiles: [33],
+  },
   // 바깥 꾸밈: 지붕 (처음 것 색 = client scripts/lib/palette.mjs TREE.roof)
   {
     id: 'roof_red',

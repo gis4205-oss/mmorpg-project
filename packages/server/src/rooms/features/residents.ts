@@ -113,7 +113,7 @@ import { grantTickets } from './bag.ts';
 import { queueEconomySave, refreshTitle, sendCollection } from './collection.ts';
 import { offerWalkTogether } from './walkTogether.ts';
 import { deliverErrand } from './keeperStories.ts';
-import { sendTownLetter, storyWants, tellTale, tellTownStory } from './stories.ts';
+import { sendTown3Mark, sendTownLetter, storyWants, tellTale, tellTownStory } from './stories.ts';
 import { giveResidentStarReward, tellResidentStar } from './stargaze.ts';
 import { notice } from './guestbook.ts';
 import { marketHintFor } from './market.ts';
@@ -521,6 +521,8 @@ function talkResidentNow(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slo
     // 마을 이야기를 방금 마쳤으면 옛 편지 (stories.ts — 아래 친밀도·선물까지 저장된 뒤에 청구)
     if (townLetterDue(sim.eco.collection?.town))
       void sendTownLetter(room, sim, sim.client.sessionId);
+    // 3부를 방금 마쳤으면 광장 나무 계절 등불 (같은 차례)
+    void sendTown3Mark(room, sim, sim.client.sessionId);
   } else if (pending) {
     sim.openChat = { residentId: def.id, heart: pending.heart };
     sim.client.send(MESSAGE.residentTalk, {

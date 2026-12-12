@@ -19,6 +19,10 @@ import {
   TOWN2_POINTS,
   TOWN2_STYLE,
   TOWN2_TITLE,
+  TOWN3_GIFT,
+  TOWN3_POINTS,
+  TOWN3_STYLE,
+  TOWN3_TITLE,
   addItem,
   countItem,
   emptyBag,
@@ -73,6 +77,7 @@ describe('이야기', () => {
       items?: [string, number][];
       town?: TownStoryProgress;
       town2?: TownStoryProgress;
+      town3?: TownStoryProgress;
       stars?: string[];
     } = {},
   ) {
@@ -97,6 +102,7 @@ describe('이야기', () => {
           filled: true,
           ...(opts.town ? { town: opts.town } : {}),
           ...(opts.town2 ? { town2: opts.town2 } : {}),
+          ...(opts.town3 ? { town3: opts.town3 } : {}),
           ...(opts.stars ? { stars: Object.fromEntries(opts.stars.map((s) => [s, 1])) } : {}),
         },
       },
@@ -518,6 +524,54 @@ describe('이야기', () => {
       });
     });
   });
+  it('마을 이야기 3부: 계절 등불은 담은 물건을 손에 들어도 선물이 아니라 장으로, 새벽 물결 → 등불·바닥·칭호·광장 계절 등불', async () => {
+    const u = await t.makeUser('t3a');
+    const day = requestDay(Date.now());
+    const bonds = Object.fromEntries(TOWN_RESIDENTS.map((id) => [id, full(4)])) as ResidentBonds;
+    const town = { ch: 8, day: day - 9, sent: true as const };
+    const town2 = { ch: 8, day: day - 8 };
+    // 6장 겨울 등불 (모락): 겨울이 아니면 수정 하나를 씀
+    await setup(u.character.id, bonds, {
+      town,
+      town2,
+      town3: { ch: 5, day: day - 1 },
+      items: [['crystal', 2]],
+    });
+    const winter = clock.time().season === 'winter';
+    const s = await join(u.token);
+    expect(await talkTo(s, 'morak', 0)).toContain('겨울 등불은 수정으로');
+    await vi.waitFor(() => expect(s.col?.town3).toEqual({ ch: 6, day }));
+    expect(countItem(s.slots, 'crystal')).toBe(winter ? 2 : 1);
+    await s.room.leave();
+    // 끝 장: 새벽 물결
+    await setup(u.character.id, bonds, { town, town2, town3: { ch: 7, day: day - 1 } });
+    clock.setTime(5, 0);
+    try {
+      const s2 = await join(u.token);
+      const townRoom = t.colyseus.getRoomById(s2.room.roomId) as unknown as { state: MapState };
+      const before = townRoom.state.seasonLanterns;
+      expect(await talkTo(s2, 'mulgyeol')).toContain('한 살을 먹었네요');
+      await vi.waitFor(() => expect(s2.col?.town3?.ch).toBe(8));
+      expect(countItem(s2.slots, TOWN3_GIFT)).toBe(1);
+      await vi.waitFor(() =>
+        expect(s2.notices.some((n) => n.includes(`새 칭호: "${TOWN3_TITLE}"`))).toBe(true),
+      );
+      for (const id of TOWN_RESIDENTS)
+        expect(s2.bonds!.bonds[id]!.points).toBeGreaterThanOrEqual(400 + TOWN3_POINTS);
+      // 광장 나무 계절 등불 하나 (기록이 들어간 뒤 다시 셈)
+      await vi.waitFor(() => expect(townRoom.state.seasonLanterns).toBe(before + 1));
+      expect(await t.store.countServerState('town3-story:')).toBeGreaterThanOrEqual(1);
+      await s2.room.leave();
+    } finally {
+      clock.setTime(8, 0);
+    }
+    await vi.waitFor(async () => {
+      const eco = await t.store.loadEconomy(u.character.id);
+      expect(eco.collection?.town3).toEqual({ ch: 8, day, sent: true });
+      expect(eco.house?.owned).toContain(TOWN3_STYLE);
+    });
+  });
+
   it('마을 이야기 2부: 1부 다음 날 보리, 이끼꽃 둘을 쓰는 솔잎, 끝 장 저녁 모락 → 묘목·벽지·칭호·친밀도', async () => {
     const u = await t.makeUser('t2a');
     const day = requestDay(Date.now());

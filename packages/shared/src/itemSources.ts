@@ -36,6 +36,7 @@ import { WEEKLY_DECOR, WEEKLY_DECOR_PRICE } from './weeklyDecor.ts';
 import { CONSTELLATIONS, STAR_REWARD } from './stars.ts';
 import { RESIDENT_STAR_HEARTS, RESIDENT_STAR_REWARD } from './residentStars.ts';
 import { TOWN2_GIFT, TOWN2_STORY_NAME } from './townStory2.ts';
+import { TOWN3_GIFT, TOWN3_STORY_NAME } from './townStory3.ts';
 import { TEA_STAMP_REWARD } from './teaStall.ts';
 import { RESIDENT_TALES } from './residentTales.ts';
 import { RESIDENT_TALES2 } from './residentTales2.ts';
@@ -237,6 +238,7 @@ export function itemSources(itemId: string): string[] {
       out.push(
         `${residentById(rid)?.name ?? '주민'}의 둘째 이야기 「${tale.title}」를 마치면 (첫 이야기 다음 날부터 조각 셋과 부탁)`,
       );
+  if (itemId === TOWN3_GIFT) out.push(`마을 이야기 3부 「${TOWN3_STORY_NAME}」를 마치면`);
   if (itemId === TOWN2_GIFT) out.push(`마을 이야기 2부 「${TOWN2_STORY_NAME}」를 마치면`);
   if (itemId === RESIDENT_STAR_REWARD)
     out.push(

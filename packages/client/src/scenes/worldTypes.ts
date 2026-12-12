@@ -120,6 +120,7 @@ export interface StateCallbacks {
       | 'weather'
       | 'sky'
       | 'lanterns'
+      | 'seasonLanterns'
       | 'ownerName'
       | 'wall'
       | 'floor'
@@ -150,4 +151,8 @@ export const FURNITURE_LIGHTS: readonly [DecorKind, number, number][] = [
   ['pumpkin_lamp', 7, 0.9],
   ['fireplace', 9, 1.6],
   ['paper_lantern', 14, 0.9],
+  // 이야기 꾸밈 (residentTales2.ts·townStory3.ts)
+  ['tale2_brazier', 7, 0.7],
+  ['tale2_signal', 8, 0.8],
+  ['season_lantern', 10, 0.9],
 ];

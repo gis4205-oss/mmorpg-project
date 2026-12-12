@@ -3359,7 +3359,56 @@ const signalLampArt = (p) => {
 };
 decorAt(67, signalLampArt);
 itemIconAt(203, signalLampArt);
-// 176 칠 붓 (목공방, 가구 칠하기 — shared furniturePaint.ts): 비스듬한 나무 자루 + 놋쇠 띠 + 하늘빛 칠이 묻은 털
+
+// 68~71 계절 등불 (shared townStory3.ts TOWN3_GIFT, 마을 이야기 3부를 마치면): 가는 나무 기둥 위 철 고리에 갈대 틀 등불.
+// 등 안 빛·무늬가 게임 계절을 따름 (decorView) — 68 봄 연분홍 꽃잎, 69 여름 물빛 소라 줄, 70 가을 호박색 나뭇결, 71 겨울 눈빛 서리 점. 아이콘 items.png 204 (봄)
+const SEASON_LAMP = [
+  { body: '#f4a6c0', light: '#ffd8e4', dark: '#c8708e', mark: '#ffffff' },
+  { body: '#7cc4e4', light: '#c8ecf8', dark: '#3e8ab0', mark: '#fbf6ea' },
+  { body: '#f0a040', light: '#ffd890', dark: '#b8661e', mark: '#8a5028' },
+  { body: '#e4ecf4', light: '#ffffff', dark: '#9ab0c8', mark: '#b8d0e8' },
+];
+const seasonLanternArt = (season) => (p) => {
+  const c = SEASON_LAMP[season];
+  // 기둥 + 받침
+  p.rect(7, 9, 2, 6, WOOD);
+  p.set(8, 9, WOOD_D);
+  p.rect(5, 14, 6, 1, WOOD_D);
+  // 철 고리 (기둥 꼭대기에서 앞으로 굽음)
+  p.rect(7, 1, 2, 1, '#4a4a54');
+  p.set(6, 2, '#4a4a54');
+  // 갈대 틀 등 (갓·몸·바닥)
+  p.rect(4, 2, 8, 1, '#b8a060');
+  p.rect(5, 3, 6, 6, c.body);
+  p.rect(4, 3, 1, 6, '#c8b070');
+  p.rect(11, 3, 1, 6, '#c8b070');
+  p.rect(4, 9, 8, 1, '#b8a060');
+  // 가운데 빛
+  p.rect(7, 4, 2, 3, c.light);
+  // 계절 무늬
+  if (season === 0) {
+    p.set(6, 4, c.mark);
+    p.set(9, 6, c.mark);
+    p.set(6, 7, c.dark);
+  } else if (season === 1) {
+    for (let x = 5; x < 11; x++) p.set(x, x % 2 ? 7 : 8, c.dark);
+  } else if (season === 2) {
+    p.rect(5, 5, 1, 3, c.mark);
+    p.rect(10, 4, 1, 3, c.mark);
+  } else {
+    p.set(6, 4, c.mark);
+    p.set(9, 7, c.mark);
+    p.set(10, 4, c.mark);
+    p.set(5, 7, c.mark);
+  }
+  // 갈대 틀 살 (세로 줄)
+  p.set(5, 3, '#c8b070');
+  p.set(10, 8, '#c8b070');
+  // 그림자
+  p.rect(4, 15, 8, 1, '#00000033');
+};
+for (let s = 0; s < 4; s++) decorAt(68 + s, seasonLanternArt(s));
+itemIconAt(204, seasonLanternArt(0)); // 176 칠 붓 (목공방, 가구 칠하기 — shared furniturePaint.ts): 비스듬한 나무 자루 + 놋쇠 띠 + 하늘빛 칠이 묻은 털
 itemIconAt(176, (p) => {
   // 자루 (오른쪽 아래 → 가운데)
   for (let i = 0; i < 6; i++) {

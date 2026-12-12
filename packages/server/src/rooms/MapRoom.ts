@@ -177,7 +177,7 @@ import {
   handleLetterKeep,
   handleLetterCover,
 } from './features/collection.ts';
-import { findTownBox, sendTownLetter } from './features/stories.ts';
+import { findTownBox, sendTown3Mark, sendTownLetter } from './features/stories.ts';
 import { handleCraft, handleFishCast, handleFishResult } from './features/crafting.ts';
 import {
   decorAt,
@@ -364,6 +364,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     stopClock: (() => void) | null = null;
     stopUnlock: (() => void) | null = null;
     stopLanterns: (() => void) | null = null;
+    stopSeasonLanterns: (() => void) | null = null;
     stopFarm: (() => void) | null = null;
     stopStyle: (() => void) | null = null;
     /** 섬·집 룸: 주인의 집 고치기·넓히기 (houseLevel.ts — 06:00에 공사가 끝났는지 다시 봄) */
@@ -476,6 +477,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         this.stopLanterns = ctx.lanterns.onChange(
           (n) => (this.state.lanterns = Math.min(65535, n)),
         );
+        this.state.seasonLanterns = Math.min(65535, ctx.seasonLanterns.count);
+        this.stopSeasonLanterns = ctx.seasonLanterns.onChange(
+          (n) => (this.state.seasonLanterns = Math.min(65535, n)),
+        );
       }
       this.stopUnlock = ctx.board.onUnlock((unlock) => {
         if (unlock === 'market' && mapId === 'town') {
@@ -520,6 +525,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         // 마을 이야기 (stories.ts): 6장 동굴 속 상자, 다 마쳤으면 옛 편지 (한 번)
         if (sim) findTownBox(this, sim);
         if (sim) void sendTownLetter(this, sim, client.sessionId);
+        if (sim) void sendTown3Mark(this, sim, client.sessionId);
         // 접속하지 않은 동안·hello 전에 끝난 집 공사 (정산은 onJoin·checkDay, 알림만 여기서)
         if (sim?.houseNotice) {
           notice(this, client, sim.houseNotice, 'town');
@@ -1068,6 +1074,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         sim.eco.collection?.town,
         sim.eco.collection?.stars,
         sim.eco.collection?.town2,
+        sim.eco.collection?.town3,
       );
       // 남의 섬: 이번 주 방문·여행 수첩 도장 / 주가 바뀌었으면 지난주 예쁜 섬 정산
       if (isOwnedMap(mapId)) void recordIslandVisit(this, sim);
@@ -1225,6 +1232,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.stopClock?.();
       this.stopUnlock?.();
       this.stopLanterns?.();
+      this.stopSeasonLanterns?.();
       this.stopFarm?.();
       this.stopStyle?.();
       this.stopIsland?.();

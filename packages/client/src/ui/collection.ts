@@ -17,6 +17,10 @@ import {
   taleNeedsText,
   TOWN_CHAPTERS,
   TOWN2_CHAPTERS,
+  TOWN3_CHAPTERS,
+  TOWN3_GIFT,
+  TOWN3_STORY_NAME,
+  TOWN3_TITLE,
   TOWN2_GIFT,
   TOWN2_STORY_NAME,
   TOWN2_TITLE,
@@ -751,6 +755,19 @@ export class CollectionPanel {
         ? ` · 칭호 "${TOWN2_TITLE}"·한정 벽지 "등불나무 벽지"·${gift}`
         : ` · 다 마치면 칭호 "${TOWN2_TITLE}"·한정 벽지·${gift}`,
       p ? p.day : undefined,
+    );
+    if (!done2) return;
+    const p3 = this.state?.town3;
+    const done3 = (p3?.ch ?? 0) >= TOWN3_CHAPTERS.length;
+    const gift3 = itemById(TOWN3_GIFT)?.name ?? '';
+    this.renderTownPart(
+      TOWN3_CHAPTERS,
+      p3,
+      `마을 이야기 3부 「${TOWN3_STORY_NAME}」`,
+      done3
+        ? ` · 칭호 "${TOWN3_TITLE}"·한정 바닥 "네 계절 마루"·${gift3}`
+        : ` · 다 마치면 칭호 "${TOWN3_TITLE}"·한정 바닥·${gift3}`,
+      p2 ? p2.day : undefined,
     );
   }
 

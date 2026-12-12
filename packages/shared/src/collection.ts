@@ -2,6 +2,7 @@
 // 모은 수가 정해진 수에 닿으면 골드 보상 (서버가 한 번씩만 줌)
 import { cleanTownStory, type TownStoryProgress } from './townStory.ts';
 import { TOWN2_CHAPTERS } from './townStory2.ts';
+import { TOWN3_CHAPTERS } from './townStory3.ts';
 import {
   cleanLetterNotes,
   cleanStickers,
@@ -96,6 +97,8 @@ export interface Collection {
   town?: TownStoryProgress;
   /** 마을 이야기 2부 진행 (townStory2.ts) */
   town2?: TownStoryProgress;
+  /** 마을 이야기 3부 진행 (townStory3.ts) */
+  town3?: TownStoryProgress;
 }
 
 export const emptyCollection = (): Collection => ({ found: {}, rewarded: 0, filled: false });
@@ -176,6 +179,8 @@ export function cleanCollection(raw: unknown): Collection {
   if (town) out.town = town;
   const town2 = cleanTownStory((raw as { town2?: unknown }).town2, TOWN2_CHAPTERS);
   if (town2) out.town2 = town2;
+  const town3 = cleanTownStory((raw as { town3?: unknown }).town3, TOWN3_CHAPTERS);
+  if (town3) out.town3 = town3;
   return out;
 }
 

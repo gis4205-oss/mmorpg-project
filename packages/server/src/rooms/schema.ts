@@ -133,6 +133,8 @@ export const MapState = schema(
     houseRaised: t.int32(),
     /** 광장 첫 등불 나무: 마을 이야기를 마친 사람 수 (town만, shared lanternTree.ts) */
     lanterns: t.uint16(),
+    /** 광장 나무 계절 등불: 마을 이야기 3부를 마친 사람 수 (town만) */
+    seasonLanterns: t.uint16(),
     /** 꾸미기·보관 상자 (town은 비어 있음). 키 "x,y" */
     decor: t.map(Decor),
     /** 함께 채집물 (채집 맵만). 키 = id */

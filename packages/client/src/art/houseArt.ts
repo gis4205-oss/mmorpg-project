@@ -401,6 +401,18 @@ const PETAL_PLANKS = planks(
   41,
 );
 
+const HONEY_PLANKS = planks(
+  { light: '#dcb07a', base: '#cc9c64', dark: '#bb8a55', line: '#946a40' },
+  47,
+);
+/** 네 계절 마루의 작은 등불 무늬 색 (봄 연분홍·여름 물빛·가을 호박색·겨울 눈빛) — [등, 빛] */
+const SEASON_LAMPS: readonly [string, string][] = [
+  ['#f0a0bc', '#ffd8e4'],
+  ['#78c0e0', '#c8ecf8'],
+  ['#e89a3a', '#ffd890'],
+  ['#e8f0f8', '#ffffff'],
+];
+
 const FLOORS: Record<string, FloorLook> = {
   floor_wood: {
     at: planks({ light: '#cba076', base: '#b9895e', dark: '#a87a52', line: '#86603f' }, 3),
@@ -447,6 +459,22 @@ const FLOORS: Record<string, FloorLook> = {
       if (r < 0.006) return '#f4a6c0';
       if (r < 0.009) return '#ffd0dc';
       return PETAL_PLANKS(x, y);
+    },
+  },
+  // 네 계절 마루 (마을 이야기 3부 보상): 꿀빛 마루, 24px마다 작은 등불 무늬 — 네 색이 대각선으로 차례로
+  floor_seasons: {
+    at: (x, y) => {
+      const cx = Math.floor(x / 24);
+      const cy = Math.floor(y / 24);
+      const mx = x % 24;
+      const my = y % 24;
+      const [lamp, glow] = SEASON_LAMPS[(cx + cy) % 4]!;
+      // 등 (2×3) + 위 고리 + 둘레 빛 한 점
+      if (my >= 10 && my <= 12 && (mx === 11 || mx === 12))
+        return my === 12 ? shade(lamp, 0.85) : lamp;
+      if (my === 9 && mx === 11) return '#6a4a30';
+      if ((my === 11 && (mx === 10 || mx === 13)) || (my === 13 && mx === 12)) return glow;
+      return HONEY_PLANKS(x, y);
     },
   },
   // 보랏빛 카펫: 이어지는 마름모 + 가운데 점, 털 결 얼룩

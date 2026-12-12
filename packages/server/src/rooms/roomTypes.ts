@@ -65,6 +65,8 @@ export interface ServerContext {
   market: MarketBoard;
   /** 광장 첫 등불 나무: 마을 이야기를 마친 사람 수 (lanternTree.ts) */
   lanterns: LanternTree;
+  /** 광장 나무 계절 등불: 마을 이야기 3부를 마친 사람 수 */
+  seasonLanterns: LanternTree;
   /** 0~1 난수 (채집 확률). 테스트에서 고정 */
   rand: () => number;
   /** /time 같은 개발 명령 허용 (운영에서는 false) */

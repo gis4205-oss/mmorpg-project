@@ -37,6 +37,13 @@ import {
   TOWN2_USES,
   isBouquet,
   town2Step,
+  town3Step,
+  town3Use,
+  town3Done,
+  TOWN3_CHAPTERS,
+  TOWN3_GIFT,
+  TOWN3_POINTS,
+  TOWN3_STORY_NAME,
   type MailboxMessage,
   type TaleNeed,
   type TaleStep,
@@ -45,7 +52,7 @@ import {
   type Weather,
 } from '@mmo/shared';
 import { isLive, type Sim } from '../roomTypes.ts';
-import { TOWN_LETTER_KEY } from '../../lanternTree.ts';
+import { TOWN3_MARK_KEY, TOWN_LETTER_KEY } from '../../lanternTree.ts';
 import type { RoomCore } from '../MapRoom.ts';
 import { notice } from './guestbook.ts';
 import { sendUpdate } from './safety.ts';
@@ -266,6 +273,8 @@ export function storyWants(
     const use = TOWN2_USES[step.ch];
     return (use === 'moss' && itemId === TOWN2_MOSS) || (use === 'bouquet' && isBouquet(itemId));
   }
+  const step3 = town3Step(col?.town2, col?.town3, residentId, day, facts);
+  if (step3) return step3.kind === 'done' && town3Use(step3.ch, facts)?.itemId === itemId;
   // 주민 이야기: 첫 장이 할 일이 있으면 그것, 아니면 둘째 장 (tellTale과 같은 차례)
   const bond = sim.eco.residents?.[residentId];
   const have = (needs: readonly TaleNeed[]) => hasNeeds(sim, needs);
@@ -292,7 +301,8 @@ function tellTown2(
 ): string | null {
   const col = (sim.eco.collection ??= emptyCollection());
   const step = town2Step(col.town, col.town2, residentId, day, facts);
-  if (!step) return null;
+  // 2부가 이 주민과 할 일이 없으면 3부 (2부를 마친 다음 날부터)
+  if (!step) return tellTown3(room, sim, residentId, day, facts);
   if (step.kind === 'hint') return step.line;
   const c = TOWN2_CHAPTERS[step.ch]!;
   if (step.kind === 'met') {
@@ -369,6 +379,69 @@ function chapter2Done(room: RoomCore, sim: Sim, ch: number) {
   grantBookStyles(room, sim);
 }
 
+/** 마을 이야기 3부 「계절을 다는 나무」: 이 주민에게 말을 걸 때 나아가면 그 말, 아니면 null */
+function tellTown3(
+  room: RoomCore,
+  sim: Sim,
+  residentId: string,
+  day: number,
+  facts: TownFacts,
+): string | null {
+  const col = (sim.eco.collection ??= emptyCollection());
+  const step = town3Step(col.town2, col.town3, residentId, day, facts);
+  if (!step) return null;
+  if (step.kind === 'hint') return step.line;
+  if (step.kind !== 'done') return null;
+  // 가방에서 쓰는 것(갈대 넷·계절 물건·철 주괴)과 끝 장의 계절 등불 — 판정과 같은 facts로, 모두 된 뒤에만 장을 넘김
+  let inv = sim.eco.inventory;
+  const changed: number[] = [];
+  const use = town3Use(step.ch, facts);
+  if (use) {
+    const r = removeItem(inv, use.itemId, use.n);
+    if (!r.ok) return null;
+    inv = r.inventory;
+    changed.push(...r.changed);
+  }
+  if (step.ch === TOWN3_CHAPTERS.length - 1) {
+    const g = addItem(inv, TOWN3_GIFT, 1);
+    if (!g.ok) {
+      notice(room, sim.client, '가방이 가득 찼어요. 한 칸을 비우고 다시 말을 걸어요.', 'error');
+      return null;
+    }
+    inv = g.inventory;
+    changed.push(...g.changed);
+  }
+  if (changed.length) {
+    sim.eco.inventory = inv;
+    sendUpdate(room, sim, { slots: [...new Set(changed)] });
+  }
+  col.town3 = { ch: step.ch + 1, day };
+  const c = TOWN3_CHAPTERS[step.ch]!;
+  notice(
+    room,
+    sim.client,
+    `마을 이야기 3부 「${TOWN3_STORY_NAME}」 ${step.ch + 1}장 「${c.title}」 — ${c.notice}`,
+    'town',
+  );
+  if (step.ch === TOWN3_CHAPTERS.length - 1) {
+    for (const id of TOWN_RESIDENTS) addResidentPoints(room, sim, id, TOWN3_POINTS);
+    notice(
+      room,
+      sim.client,
+      `「${TOWN3_STORY_NAME}」를 마쳤어요! 다섯 주민 친밀도 +${TOWN3_POINTS}`,
+      'harvest',
+    );
+    noticeGift(room, sim, '다섯 집', TOWN3_GIFT);
+    refreshTitle(room, sim);
+    grantBookStyles(room, sim);
+    // 광장 나무 계절 등불은 talkResident가 대화 처리를 모두 마친 뒤 sendTown3Mark로
+  }
+  sim.ecoDirty = true;
+  void queueEconomySave(room, sim, []);
+  sendCollection(room, sim);
+  return step.line;
+}
+
 /** 6장: 바람골 동굴에 들어오면 (hello 때) 상자를 찾음 */
 export function findTownBox(room: RoomCore, sim: Sim) {
   if (room.mapId !== TOWN_BOX_MAP) return;
@@ -385,6 +458,47 @@ export function findTownBox(room: RoomCore, sim: Sim) {
 const lettering = new WeakSet<Sim>();
 
 /**
+ * 마친 진행이 저장될 때까지 (대화 처리가 저장 표시를 다시 켤 수 있어 몇 번 기다림).
+ * 저장 표시가 꺼져도 쓰는 중일 수 있어 지금 차례는 늘 기다림. 저장됐고 아직 접속 중이면 true
+ */
+async function savedNow(room: RoomCore, sim: Sim, sessionId: string): Promise<boolean> {
+  for (let i = 0; i < 5; i++) {
+    while (sim.hold) await sim.hold;
+    if (sim.ecoDirty) void queueEconomySave(room, sim, []);
+    await sim.saveChain;
+    if (!sim.ecoDirty) break;
+  }
+  return !sim.ecoDirty && isLive(room.ctx, sim, sessionId);
+}
+
+const marking = new WeakSet<Sim>();
+
+/**
+ * 3부를 마친 기록 (한 번): ServerState 키 `town3-story:<캐릭터>` — 광장 나무 계절 등불 수.
+ * 마친 진행이 먼저 저장된 뒤에 (접속할 때도 다시 봄)
+ */
+export async function sendTown3Mark(room: RoomCore, sim: Sim, sessionId: string) {
+  const p = sim.eco.collection?.town3;
+  if (marking.has(sim) || !town3Done(p) || p?.sent) return;
+  marking.add(sim);
+  try {
+    if (!(await savedNow(room, sim, sessionId))) return;
+    const fresh = await room.ctx.store.claimServerState(TOWN3_MARK_KEY(sim.characterId), true);
+    // 기록이 들어간 뒤 광장 나무 계절 등불 수를 다시 셈
+    if (fresh) room.ctx.seasonLanterns.add();
+    if (!isLive(room.ctx, sim, sessionId)) return;
+    const town3 = sim.eco.collection?.town3;
+    if (town3) sim.eco.collection!.town3 = { ...town3, sent: true };
+    sim.ecoDirty = true;
+    if (fresh) notice(room, sim.client, '광장 등불나무에 계절 등불이 하나 더 걸렸어요.', 'town');
+  } catch (err) {
+    console.error('[stories] 3부 기록 실패', err);
+  } finally {
+    marking.delete(sim);
+  }
+}
+
+/**
  * 끝에 오는 다섯 집의 옛 편지 (한 번): ServerState 키 `town-story:<캐릭터>`를 처음 넣은 트랜잭션에서만 우편.
  * 마친 진행이 먼저 저장된 뒤에 (생일 감사 편지와 같음) — 접속할 때(hello)도 다시 봄
  */
@@ -393,15 +507,7 @@ export async function sendTownLetter(room: RoomCore, sim: Sim, sessionId: string
   lettering.add(sim);
   const { store } = room.ctx;
   try {
-    // 마친 진행이 저장된 뒤에 (대화 처리가 저장 표시를 다시 켤 수 있어 몇 번 기다림)
-    // 저장 표시가 꺼져도 쓰는 중일 수 있어 지금 차례는 늘 기다림
-    for (let i = 0; i < 5; i++) {
-      while (sim.hold) await sim.hold;
-      if (sim.ecoDirty) void queueEconomySave(room, sim, []);
-      await sim.saveChain;
-      if (!sim.ecoDirty) break;
-    }
-    if (sim.ecoDirty || !isLive(room.ctx, sim, sessionId)) return;
+    if (!(await savedNow(room, sim, sessionId))) return;
     const fresh = await store.claimServerState(TOWN_LETTER_KEY(sim.characterId), true, [
       {
         toCharacterId: sim.characterId,
