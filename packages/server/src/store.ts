@@ -17,6 +17,7 @@ import {
   type MapId,
   type SkillXp,
   CLASSIC_ISLAND,
+  type DerbyRecord,
 } from '@mmo/shared';
 import type { HouseStyle, MarketBonus, ReportStatus, SmeltJob } from '@mmo/shared';
 import {
@@ -377,6 +378,9 @@ export class DuplicateError extends Error {
   }
 }
 
+/** 낚시 대회 정산용 한 줄 (shared derby.ts DerbyRecord + 캐릭터) */
+export type DerbyRow = DerbyRecord & { characterId: string; name: string };
+
 export interface Store {
   readonly kind: 'postgres' | 'memory';
   createAccount(username: string, passwordHash: string): Promise<AccountRecord>;
@@ -575,6 +579,8 @@ export interface Store {
   ): Promise<boolean>;
   /** 이 글로 시작하는 서버 상태 키 수 (광장 첫 등불 나무 — 마을 이야기를 마친 사람) */
   countServerState(prefix: string): Promise<number>;
+  /** 이 날 낚시 대회 기록이 저장된 캐릭터 (도감 JSON derby.day = day — derby.ts 정산) */
+  derbyEntries(day: number): Promise<DerbyRow[]>;
   /** 마을 의뢰 달성 기록 (운영자 /의뢰완료) */
   completeTownProject(id: string, mails?: MailNew[]): Promise<void>;
   economySummary(since: Date): Promise<EconomySummary>;
@@ -896,6 +902,16 @@ export class MemoryStore implements Store {
 
   async countServerState(prefix: string) {
     return [...this.serverState.keys()].filter((k) => k.startsWith(prefix)).length;
+  }
+
+  async derbyEntries(day: number) {
+    const out: DerbyRow[] = [];
+    for (const [id, e] of this.economies) {
+      const d = e.collection?.derby;
+      const c = this.characters.get(id);
+      if (d && c && d.day === day) out.push({ characterId: id, name: c.name, ...d });
+    }
+    return out;
   }
 
   async completeTownProject(id: string, mails: MailNew[] = []) {

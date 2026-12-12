@@ -36,6 +36,7 @@ const {
   starlight,
   blossom,
   seaside,
+  derby,
   schedule,
   islandState,
 } = createGameServer({
@@ -59,6 +60,8 @@ starlight.start();
 // 봄 꽃 축제·여름 바닷가 축제: 같은 방식
 blossom.start();
 seaside.start();
+// 마을 낚시 대회: 시작·끝 알림과 정산을 30초마다
+derby.start();
 // 예약 공지·점검 카운트다운: 1초마다
 schedule.start();
 if (config.townProjectScale !== 1)

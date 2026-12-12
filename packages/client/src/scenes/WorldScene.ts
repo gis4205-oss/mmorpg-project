@@ -608,6 +608,7 @@ export class WorldScene extends Phaser.Scene {
                 lit: lanternTreeLit(st?.lanterns ?? 0),
                 leaf: !!st?.leafNight,
                 picnic: !!st?.picnicDay,
+                day: this.gameTime().absoluteDay,
               }
             : undefined,
       };

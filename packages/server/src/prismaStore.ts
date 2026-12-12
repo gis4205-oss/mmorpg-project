@@ -27,6 +27,7 @@ import {
   isFruitTree,
   DEFAULT_EXTERIOR,
   EXTERIOR_PARTS,
+  cleanDerbyRecord,
 } from '@mmo/shared';
 import type { Db } from './db.ts';
 import { PRETTY_MAIL_PREFIX, SAPLING_IDS, type EconomyRaw } from './economyReport.ts';
@@ -63,6 +64,7 @@ import {
   type AdminActionRecord,
   type CharacterSummary,
   type EconomySummary,
+  type DerbyRow,
 } from './store.ts';
 
 /** 일반 클라이언트와 트랜잭션 안의 클라이언트 둘 다 */
@@ -470,6 +472,8 @@ export class PrismaStore implements Store {
                       ...(v.thanked !== undefined ? { thanked: v.thanked } : {}),
                       // 함께 걷기 날짜: 빠지면 다시 접속해 같은 날 또 받을 수 있음
                       ...(v.walkDay !== undefined ? { walkDay: v.walkDay } : {}),
+                      // 아침 인사 날짜: 빠지면 다시 접속해 같은 날 또 받을 수 있음
+                      ...(v.hiDay !== undefined ? { hiDay: v.hiDay } : {}),
                       // 주민끼리 심부름 (residentRelay.ts): 빠지면 같은 날 또 전할 수 있음
                       ...(v.relay !== undefined ? { relay: v.relay } : {}),
                       ...(v.relayDone !== undefined ? { relayDone: v.relayDone } : {}),
@@ -1222,6 +1226,19 @@ export class PrismaStore implements Store {
 
   async countServerState(prefix: string) {
     return this.db.serverState.count({ where: { key: { startsWith: prefix } } });
+  }
+
+  async derbyEntries(day: number) {
+    // 도감 JSON의 derby.day가 이 날인 캐릭터만 (기록은 물고기와 같은 경제 저장에 들어감)
+    const rows = await this.db.$queryRaw<{ id: string; name: string; d: unknown }[]>`
+      SELECT id, name, collection->'derby' AS d FROM "Character"
+      WHERE collection->'derby'->>'day' = ${String(day)}`;
+    const out: DerbyRow[] = [];
+    for (const r of rows) {
+      const d = cleanDerbyRecord(r.d);
+      if (d && d.day === day) out.push({ characterId: r.id, name: r.name, ...d });
+    }
+    return out;
   }
 
   async claimServerState(key: string | readonly string[], value: unknown, mails?: MailNew[]) {

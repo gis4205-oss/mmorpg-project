@@ -25,6 +25,7 @@ import {
   INTERACT_RANGE,
   OVERFULL_MAX,
   morningNotice,
+  morningWalkNotice,
   playerTitle,
   isSeasonStart,
   seasonNotice,
@@ -259,6 +260,7 @@ import {
   picnicNoticeFor,
   sendPicnicBasket,
 } from './features/picnic.ts';
+import { cancelMorningHi, greetMorningWalker } from './features/morningWalk.ts';
 import { handleSnowball } from './features/snowball.ts';
 import { handleStargaze } from './features/stargaze.ts';
 import {
@@ -575,6 +577,13 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         // 계절 소풍 (picnic.ts): 오늘 소풍 예고·지금 소풍 중
         const picnic = sim ? picnicNoticeFor(this, sim, true) : null;
         if (picnic) notice(this, client, picnic, 'town');
+        // 아침 인사 산책 (morningWalk.ts): 오늘 누가 마을을 도는지
+        const walk = morningWalkNotice(
+          clock.time().hour,
+          this.state.weather as Weather,
+          clock.today(),
+        );
+        if (walk) notice(this, client, walk, 'town');
         if (wantsMorningNotice(clock.time().hour, sim.breakfastDay >= clock.today()))
           notice(
             this,
@@ -671,6 +680,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onLive(MESSAGE.stargaze, (client) => handleStargaze(this, client));
       this.onLive(MESSAGE.leafLantern, (client) => handleLeafLantern(this, client));
       this.onLive(MESSAGE.picnic, (client, msg: unknown) => handlePicnic(this, client, msg));
+      // 낚시 대회 상황 (화면이 맵에 들어갈 때 요청)
+      this.onLive(MESSAGE.derby, (client) => client.send(MESSAGE.derby, this.ctx.derby.message()));
       this.onLive(MESSAGE.seaside, (client, msg: unknown) => void handleSeaside(this, client, msg));
       this.onLive(MESSAGE.snowball, (client, msg: unknown) => handleSnowball(this, client, msg));
       this.onLive(MESSAGE.residents, (client) => {
@@ -1196,6 +1207,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (sim) ctx.admin.unregister(sim.accountId, client.sessionId);
       // 떠나면 함께 걷기 약속은 끝 (저장을 기다리는 동안 마지막 자리로 보상받지 않게)
       if (sim) cancelWalk(this, sim);
+      if (sim) cancelMorningHi(sim);
       if (sim) {
         await this.savePlayers([client.sessionId]);
         await sim.saveChain;
@@ -1385,6 +1397,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           // 계절 첫날: 이번 계절 작물·시든 작물 안내 (seasonChange.ts)
           if (isSeasonStart(today))
             notice(this, sim.client, seasonNotice(clock.time().season), 'town');
+          // 아침 6시: 아침 인사 산책 (morningWalk.ts) — 오늘 누가 도는지
+          const walk = morningWalkNotice(clock.time().hour, this.state.weather as Weather, today);
+          if (walk) notice(this, sim.client, walk, 'town');
           // 아침 6시: 든든한 아침 알림 (breakfast.ts)
           if (sim.breakfastDay < today)
             notice(
@@ -1911,6 +1926,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (p && isNear(me, p) && !ctx.social.blocks(other.characterId, sim.characterId))
           other.client.send(MESSAGE.emote, out);
       }
+      // 맑은 아침 산책 중인 주민 곁에서 손 흔들기: 아침 인사 (morningWalk.ts)
+      if (id === 'wave') greetMorningWalker(this, sim, me);
     }
 
     async handleFriendAdd(client: Client, msg: unknown) {

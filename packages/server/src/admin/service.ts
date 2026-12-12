@@ -805,8 +805,10 @@ export class AdminService {
   ): Promise<AdminResult> {
     const a = await this.deps.store.getAdminAction(actionId);
     if (!a) return fail(`#${actionId} 기록이 없어요.`);
-    if (a.result !== 'ok') return fail(`#${actionId}는 실패한 기록이라 되돌릴 게 없어요.`);
-    if (a.revertedBy) return fail(`#${actionId}는 이미 되돌렸어요 (#${a.revertedBy}).`);
+    if (a.result !== 'ok')
+      return fail(`#${actionId}${josa(actionId, '은')} 실패한 기록이라 되돌릴 게 없어요.`);
+    if (a.revertedBy)
+      return fail(`#${actionId}${josa(actionId, '은')} 이미 되돌렸어요 (#${a.revertedBy}).`);
     if (!REVERTIBLE.includes(a.action as AdminActionKind))
       return fail(
         `${ADMIN_ACTION_LABEL[a.action as AdminActionKind] ?? a.action} 기록은 되돌릴 수 없어요.`,
@@ -1072,7 +1074,7 @@ export class AdminService {
           ok: true,
           before: r.value,
         });
-        return ok(`#${id} 예약 공지 #${req.id}를 취소했어요.`, id);
+        return ok(`#${id} 예약 공지 #${req.id}${josa(req.id, '을')} 취소했어요.`, id);
       }
       case 'maintenance': {
         const r = await schedule.setMaintenance(req.at, req.text, actor.name);
@@ -1220,7 +1222,7 @@ export class AdminService {
       after: { snapshotId: snapId, gold: economy.gold, items: itemCount(economy) },
     });
     return ok(
-      `#${id} ${t.name}의 스냅샷 #${snapId}를 저장했어요 (골드 ${economy.gold.toLocaleString()}G · 아이템 ${itemCount(economy)}개).`,
+      `#${id} ${t.name}의 스냅샷 #${snapId}${josa(snapId, '을')} 저장했어요 (골드 ${economy.gold.toLocaleString()}G · 아이템 ${itemCount(economy)}개).`,
       id,
     );
   }

@@ -444,6 +444,8 @@ export interface ResidentBond {
   thanked?: number;
   /** 마지막으로 우산 산책을 함께 걸은 게임 날짜 (rainWalk.ts — 하루 한 번) */
   walkDay?: number;
+  /** 마지막으로 아침 인사 산책에서 인사한 게임 날짜 (morningWalk.ts — 하루 한 번) */
+  hiDay?: number;
   /** 주민끼리 심부름(residentRelay.ts): 이 주민의 부탁을 맡은 날 */
   relay?: number;
   /** 이 주민의 부탁을 전한 날 */
@@ -607,6 +609,7 @@ export function cleanResidentBonds(raw: unknown): ResidentBonds {
       ...(typeof o.walkDay === 'number' && Number.isInteger(o.walkDay)
         ? { walkDay: o.walkDay }
         : {}),
+      ...(typeof o.hiDay === 'number' && Number.isInteger(o.hiDay) ? { hiDay: o.hiDay } : {}),
       ...(Number.isInteger(o.relay) ? { relay: o.relay as number } : {}),
       ...(Number.isInteger(o.relayDone) ? { relayDone: o.relayDone as number } : {}),
       ...(Number.isInteger(o.bouquetDay) ? { bouquetDay: o.bouquetDay as number } : {}),

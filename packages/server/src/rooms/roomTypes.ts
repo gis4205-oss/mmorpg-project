@@ -31,6 +31,7 @@ import type { SocialHub } from '../social.ts';
 import type { EventBoard } from '../events.ts';
 import type { FestivalBoard } from '../festival.ts';
 import type { BlossomBoard, HarvestBoard, SeasideBoard, StarlightBoard } from '../harvest.ts';
+import type { DerbyBoard } from '../derby.ts';
 import type { TownBoard } from '../townBoard.ts';
 import type { FarmEvents } from '../farms.ts';
 import type { MarketBoard } from '../marketBoard.ts';
@@ -58,6 +59,8 @@ export interface ServerContext {
   starlight: StarlightBoard;
   blossom: BlossomBoard;
   seaside: SeasideBoard;
+  /** 마을 낚시 대회 (derby.ts) */
+  derby: DerbyBoard;
   /** 예약 공지·점검 */
   schedule: ScheduleBoard;
   farms: FarmEvents;

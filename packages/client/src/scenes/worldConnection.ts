@@ -6,6 +6,7 @@ import {
   type SnowGatheredMessage,
   type SnowThrownMessage,
   type HarvestMessage,
+  type DerbyMessage,
   tileCenter,
   type SmeltingMessage,
   isMapId,
@@ -207,6 +208,10 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
   on(MESSAGE.starlight, (m: HarvestMessage) => scene.starlightView?.set(m));
   on(MESSAGE.blossom, (m: HarvestMessage) => scene.blossomView?.set(m));
   on(MESSAGE.seaside, (m: HarvestMessage) => scene.seasideView?.set(m));
+  // 마을 낚시 대회 순위 (HUD 한 줄 — 내 이름으로 내 등수를 찾음)
+  on(MESSAGE.derby, (m: DerbyMessage) =>
+    scene.registry.set('derby', { ...m, me: scene.session.character?.name }),
+  );
   // 입장 직후 서버가 보낸 수는 핸들러를 등록하기 전이면 놓침 → 다시 요청
   room.send(MESSAGE.mailbox);
   const onWorld = () => {
@@ -231,6 +236,8 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
     if (scene.starlightView) room.send(MESSAGE.starlight);
     if (scene.blossomView) room.send(MESSAGE.blossom);
     if (scene.seasideView) room.send(MESSAGE.seaside);
+    // 낚시 대회: 맵에 들어올 때·날짜가 바뀔 때 다시 물어봄 (시작·끝은 서버가 모두에게 알림)
+    room.send(MESSAGE.derby);
     // 눈 오는 날 섬에 오면 하루 한 번: 눈덩이 뭉치는 법 (눈사람 재료)
     if (
       state.weather === 'snow' &&

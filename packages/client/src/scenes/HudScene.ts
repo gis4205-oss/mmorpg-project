@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import {
+  derbyHudLine,
+  type DerbyMessage,
   MAP_NAMES,
   VIEW_HEIGHT,
   VIEW_WIDTH,
@@ -309,6 +311,19 @@ export class HudScene extends Phaser.Scene {
     // 처음 온 사람 안내: "✦ 첫 걸음 2/5 · 다음: …" (ui/firstSteps.ts)
     const first = this.registry.get('firstStepsLine') as string | null | undefined;
     if (first) parts.push(first);
+    // 마을 낚시 대회 날: "🎣 마을 낚시 대회 · 나 87.4점 (2등/5명) · 1등 ○○ 92.1점" (shared derby.ts)
+    const derby = this.registry.get('derby') as (DerbyMessage & { me?: string }) | undefined;
+    if (derby?.day && clock) {
+      const hour = toGameTime(Date.now() + clock.clockOffsetMs, clock.worldEpochMs).hour;
+      const line = derbyHudLine({
+        day: derby.day,
+        hour,
+        entries: derby.entries,
+        me: derby.me,
+        touch: isTouchDevice(),
+      });
+      if (line) parts.push(line);
+    }
     // 황금섬: 머무는 중이면 남은 시간, 내 섬에 워프가 열려 있으면 닫히기까지
     const goldenUntil = Number(this.registry.get('goldenUntil') ?? 0);
     if (goldenUntil > Date.now())
