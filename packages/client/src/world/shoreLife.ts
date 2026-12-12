@@ -102,7 +102,9 @@ export function shoreSpots(map: TiledMap, tile: number): ShoreSpots {
             y: (y + 0.5 + dy * 0.5) * tile,
             angle,
             sea: isSea,
-            phase: (x * 0.11 + y * 0.07) % 1,
+            // 같은 물가 줄은 한 파도: 물가와 수직인 좌표로 위상을 정하고, 물가를 따라서는 천천히만 밀림
+            // (칸마다 다른 위상이면 이웃 거품이 따로 놀아 파도 앞줄이 끊겨 보임)
+            phase: shorePhase(x, y, dx, dy),
           });
         }
         if (isSea) continue;
@@ -155,6 +157,15 @@ export function shoreSpots(map: TiledMap, tile: number): ShoreSpots {
     .slice(0, 8)
     .map(({ x, y, rx, ry }) => ({ x, y, rx, ry }));
   return out;
+}
+
+/** 물가 거품 위상: 수직(across)으로는 크게, 물가를 따라서는(along) 작게 흔들리기만 — 긴 물가가 한 줄로 밀려옴 */
+export function shorePhase(x: number, y: number, dx: number, dy: number): number {
+  const along = dy !== 0 ? x : y;
+  const across = dy !== 0 ? y : x;
+  // 물가를 따라서는 쌓이지 않는 작은 흔들림만 (±0.08 주기) — 한 화면의 곧은 물가가 같은 파도로 보이게
+  const v = across * 0.13 + Math.sin(along * 0.15) * 0.08;
+  return ((v % 1) + 1) % 1;
 }
 
 const cycle = (time: number, period: number, phase: number) =>
