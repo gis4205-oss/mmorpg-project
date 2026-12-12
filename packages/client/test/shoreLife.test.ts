@@ -50,6 +50,10 @@ describe('물가 거품 위상', () => {
       expect(p).toBeLessThan(1);
     }
     expect(gap(shorePhase(5, 10, 0, 1), shorePhase(5, 11, 0, 1))).toBeGreaterThan(0.1);
+    // 한 화면(25칸)에 보이는 곧은 물가 전체가 같은 파도 (쌓이지 않음)
+    for (let a = 0; a < 100; a++)
+      for (let b = a; b < a + 25; b++)
+        expect(gap(shorePhase(a, 10, 0, 1), shorePhase(b, 10, 0, 1))).toBeLessThanOrEqual(0.17);
   });
 });
 

@@ -159,11 +159,12 @@ export function shoreSpots(map: TiledMap, tile: number): ShoreSpots {
   return out;
 }
 
-/** 물가 거품 위상: 물가를 따라가는 좌표(along)로는 조금씩, 수직(across)으로는 크게 — 긴 물가가 한 줄로 밀려옴 */
+/** 물가 거품 위상: 수직(across)으로는 크게, 물가를 따라서는(along) 작게 흔들리기만 — 긴 물가가 한 줄로 밀려옴 */
 export function shorePhase(x: number, y: number, dx: number, dy: number): number {
   const along = dy !== 0 ? x : y;
   const across = dy !== 0 ? y : x;
-  const v = across * 0.13 + along * 0.025 + Math.sin(along * 0.21) * 0.06;
+  // 물가를 따라서는 쌓이지 않는 작은 흔들림만 (±0.08 주기) — 한 화면의 곧은 물가가 같은 파도로 보이게
+  const v = across * 0.13 + Math.sin(along * 0.15) * 0.08;
   return ((v % 1) + 1) % 1;
 }
 
