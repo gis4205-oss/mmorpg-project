@@ -3,6 +3,11 @@ import { type Client } from 'colyseus';
 import {
   emptyCollection,
   derbyCatchText,
+  derbyOn,
+  derbyScore,
+  recordDerby,
+  DERBY_PRIZE_MIN_XP,
+  type Collection,
   fishSize,
   recordSize,
   sizeLabel,
@@ -44,7 +49,14 @@ import {
   josa,
   slidingOnIce,
 } from '@mmo/shared';
-import { type Cast, FISH_CLOCK_SLACK_MS, FISH_TIMEOUT_MS, isQty, isReq } from '../roomTypes.ts';
+import {
+  type Cast,
+  type Sim,
+  FISH_CLOCK_SLACK_MS,
+  FISH_TIMEOUT_MS,
+  isQty,
+  isReq,
+} from '../roomTypes.ts';
 import { queueEconomySave, sendCollection } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { gainXp, grantLuck } from './residents.ts';
@@ -170,9 +182,8 @@ export function handleFishResult(room: RoomCore, client: Client, msg: unknown) {
   const c = (sim.eco.collection ??= emptyCollection());
   const first = !c.sizes?.[fish.id];
   const record = recordSize(c, fish.id, size) && !first;
-  // 낚시 대회 중이면 기록 (더 좋은 점수면 오른 만큼을 같은 경제 저장에)
-  const derby = room.ctx.derby.record(sim.characterId, sim.name, fish.id, size);
-  if (derby?.contribution) sim.pendingContributions.push(derby.contribution);
+  // 낚시 대회 중이면 도감 기록에 (그날 가장 좋은 한 마리 — 물고기·XP와 같은 저장본, 실패하면 함께 다시 실림)
+  const derby = derbyCatch(room, sim, c, fish.id, size);
   void queueEconomySave(room, sim, []);
   sendUpdate(room, sim, { slots: [...added.changed, ...lucky] });
   client.send(MESSAGE.fishEnd, {
@@ -193,9 +204,27 @@ export function handleFishResult(room: RoomCore, client: Client, msg: unknown) {
     notice(
       room,
       client,
-      derbyCatchText(fish.id, size, derby.score, derby.best, derby.rank, derby.n),
+      derbyCatchText(fish.id, size, derby.score, derby.best, derby.rank, derby.n, derby.improved),
       'info',
     );
+}
+
+/** 대회 중 낚은 물고기를 도감 기록·화면 순위에 (대회 중이 아니면 null). 상금 자격은 낚은 때 숙련도 합 */
+function derbyCatch(room: RoomCore, sim: Sim, c: Collection, fishId: string, size: number) {
+  const t = room.ctx.clock.time();
+  if (!derbyOn(t.absoluteDay, t.hour) || room.ctx.derby.closed(t.absoluteDay)) return null;
+  const xp = Object.values(sim.eco.skills).reduce((a, b) => a + b, 0);
+  const { rec, improved } = recordDerby(
+    c.derby,
+    t.absoluteDay,
+    fishId,
+    size,
+    Date.now(),
+    xp >= DERBY_PRIZE_MIN_XP,
+  );
+  if (improved) c.derby = rec;
+  const { rank, n } = room.ctx.derby.record(sim.characterId, sim.name, rec);
+  return { score: derbyScore(fishId, size), best: rec.score, rank, n, improved };
 }
 
 /** 화덕(농장)·작업대(광장)에서 요리·제작 */

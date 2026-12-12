@@ -260,7 +260,7 @@ import {
   picnicNoticeFor,
   sendPicnicBasket,
 } from './features/picnic.ts';
-import { greetMorningWalker } from './features/morningWalk.ts';
+import { cancelMorningHi, greetMorningWalker } from './features/morningWalk.ts';
 import { handleSnowball } from './features/snowball.ts';
 import { handleStargaze } from './features/stargaze.ts';
 import {
@@ -1207,6 +1207,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (sim) ctx.admin.unregister(sim.accountId, client.sessionId);
       // 떠나면 함께 걷기 약속은 끝 (저장을 기다리는 동안 마지막 자리로 보상받지 않게)
       if (sim) cancelWalk(this, sim);
+      if (sim) cancelMorningHi(sim);
       if (sim) {
         await this.savePlayers([client.sessionId]);
         await sim.saveChain;

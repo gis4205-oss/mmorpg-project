@@ -1,8 +1,10 @@
 // 마을 낚시 대회 (docs/GAME_DATA.md 5장): 여름·가을 16일 8~18시. 그동안 어디서든 낚은 물고기는 "그 물고기 치고 얼마나 큰지"
 // (그 물고기 크기 범위 안의 자리, 0~100점 — 작은 물고기도 큰 물고기와 똑같이 겨룸)로 점수가 되고, 사람마다 그날 가장 좋은 한 마리가 기록.
 // 끝나고(18시) 1분 뒤 어부 물결이 편지 — 1위 트로피(꾸밈)·상금, 2·3위 상금, 나머지 참가 미끼.
-// 기록은 마을 의뢰 기여(Contribution)와 같은 표에 의뢰 id `derby-<날짜>`로 (점수가 오른 만큼 더함 — 합 = 가장 좋은 점수),
-// 물고기·XP와 같은 경제 저장 트랜잭션. 판정·정산은 서버 derby.ts, 화면은 HUD 한 줄·달력
+// 기록은 그 캐릭터 도감 JSON(Collection.derby — 그날 가장 좋은 한 마리, 점수·낚은 시각)에 — 물고기·XP와 같은 경제 저장 스냅샷이라
+// 저장이 실패하면 물고기와 기록이 함께 다시 실림. 같은 점수는 먼저 낚은 사람이 앞 (등수가 겹치지 않음 — 상금·트로피 수가 늘지 않게).
+// 상금·트로피는 낚을 때 숙련도 합이 DERBY_PRIZE_MIN_XP 이상인 사람만 (부캐로 상금 모으기 막기 — 섬 별 보상과 같은 기준).
+// 판정·정산은 서버 derby.ts, 화면은 HUD 한 줄·달력
 import { DAYS_PER_SEASON, SEASONS, type Season } from './gameClock.ts';
 import { fishById, sizeLabel } from './fishing.ts';
 
@@ -19,12 +21,12 @@ export const DERBY_NAME = '마을 낚시 대회';
 export const DERBY_PRIZES: readonly number[] = [300, 150, 80];
 /** 1위 트로피 (꾸밈, 팔 수 없음) */
 export const DERBY_TROPHY = 'derby_trophy';
-/** 4위부터 참가 선물 */
+/** 상금이 없는 사람에게 참가 선물 */
 export const DERBY_GIFT = { itemId: 'bait', quantity: 3 } as const;
-/** 점수 최대 (기여 표는 정수라 0.1점 단위로 저장: 1000 = 100.0점) */
+/** 점수 최대 (0.1점 단위로 저장: 1000 = 100.0점) */
 export const DERBY_MAX = 1000;
-/** 화면·편지에 보여 주는 순위 수 */
-export const DERBY_SHOW = 3;
+/** 상금·트로피를 받는 숙련도 합 (낚은 때 기준) */
+export const DERBY_PRIZE_MIN_XP = 300;
 
 const dayOfSeason = (absDay: number) => (absDay % DAYS_PER_SEASON) + 1;
 const seasonOf = (absDay: number): Season =>
@@ -39,10 +41,11 @@ export const derbyOn = (absDay: number, hour: number) => isDerbyDay(absDay) && d
 export const derbyOver = (day: number, today: number, hour: number) =>
   today > day || (today === day && hour >= DERBY_TO);
 
-export const derbyProject = (absDay: number) => `derby-${absDay}`;
-export function derbyProjectDay(projectId: string): number | null {
-  const m = /^derby-(\d+)$/.exec(projectId);
-  return m ? Number(m[1]) : null;
+/** 이 날짜 이전(같은 날 포함) 가장 최근 대회 날 (한 해 안에서, 없으면 null) */
+export function lastDerbyDay(absDay: number): number | null {
+  for (let d = absDay; d >= 0 && d > absDay - DAYS_PER_SEASON * SEASONS.length; d--)
+    if (isDerbyDay(d)) return d;
+  return null;
 }
 
 /** 점수 (0~1000): 그 물고기 크기 범위에서 어디쯤인지. 모르는 물고기는 0 */
@@ -58,30 +61,77 @@ export function derbyScore(fishId: string, cm: number): number {
 /** "87.4점" */
 export const derbyPoints = (score: number) => `${(score / 10).toFixed(1)}점`;
 
+/** 도감에 남는 대회 기록 (그날 가장 좋은 한 마리) */
+export type DerbyRecord = {
+  day: number;
+  score: number;
+  fish: string;
+  cm: number;
+  /** 이 기록을 낚은 실제 시각 ms (같은 점수면 먼저 낚은 사람이 앞) */
+  at: number;
+  /** 낚은 때 숙련도 합이 DERBY_PRIZE_MIN_XP 이상 (상금 자격) */
+  ok: boolean;
+};
+
+export function cleanDerbyRecord(raw: unknown): DerbyRecord | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const r = raw as Record<string, unknown>;
+  const int = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null);
+  const day = int(r.day);
+  const score = int(r.score);
+  const at = int(r.at);
+  if (day === null || score === null || at === null || score > DERBY_MAX) return undefined;
+  if (typeof r.fish !== 'string' || typeof r.cm !== 'number' || !Number.isFinite(r.cm))
+    return undefined;
+  return { day, score, fish: r.fish, cm: r.cm, at, ok: r.ok === true };
+}
+
+/** 낚은 물고기를 기록에 (그날 첫 마리거나 점수가 더 높을 때만 바뀜 — 같은 점수는 먼저 낚은 것) */
+export function recordDerby(
+  prev: DerbyRecord | undefined,
+  day: number,
+  fish: string,
+  cm: number,
+  at: number,
+  ok: boolean,
+): { rec: DerbyRecord; improved: boolean } {
+  const score = derbyScore(fish, cm);
+  const same = prev?.day === day ? prev : undefined;
+  if (same && score <= same.score) return { rec: same, improved: false };
+  return { rec: { day, score, fish, cm, at, ok }, improved: true };
+}
+
 export interface DerbyEntry {
   name: string;
   score: number;
+  /** 낚은 시각 ms (없으면 맨 뒤) */
+  at?: number;
 }
 
-/** 점수 높은 차례 (같으면 이름 차례 — 화면이 흔들리지 않게). 등수는 같은 점수면 같은 등수 (1, 1, 3) */
+/** 점수 높은 차례, 같으면 먼저 낚은 차례 (그래도 같으면 이름) — 등수는 겹치지 않음 (0점도 참가) */
 export function derbyRanking<T extends DerbyEntry>(
   entries: readonly T[],
 ): (T & { rank: number })[] {
-  const sorted = [...entries]
-    .filter((e) => e.score > 0)
-    .sort((a, b) => b.score - a.score || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  return sorted.map((e) => ({ ...e, rank: sorted.findIndex((o) => o.score === e.score) + 1 }));
+  const sorted = [...entries].sort(
+    (a, b) =>
+      b.score - a.score ||
+      (a.at ?? Infinity) - (b.at ?? Infinity) ||
+      (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+  );
+  return sorted.map((e, i) => ({ ...e, rank: i + 1 }));
 }
 
 /** 등수의 상금 (골드, 없으면 0) */
 export const derbyPrize = (rank: number) => DERBY_PRIZES[rank - 1] ?? 0;
 
-/** 물결의 편지 (rank 등, n명 참가, 내 점수) */
-export function derbyLetter(rank: number, n: number, score: number): string {
+/** 물결의 편지 (rank 등, n명 참가, 내 점수, ok = 상금 자격) */
+export function derbyLetter(rank: number, n: number, score: number, ok = true): string {
   const pts = derbyPoints(score);
-  if (rank === 1)
-    return `오늘 낚시 대회 1등이에요! ${pts} — ${n}명 가운데 제일 그 물고기다운 녀석을 낚았어요. 우승 트로피와 상금 ${derbyPrize(1)}G를 보내요. 트로피는 꼭 잘 보이는 데 둬요. 다음 대회엔 제가 이길 거예요.`;
   const prize = derbyPrize(rank);
+  if (prize && !ok)
+    return `오늘 낚시 대회 ${rank}등이에요! ${pts}, ${n}명 가운데 ${rank}등이요. 상금과 트로피는 숙련도 합 ${DERBY_PRIZE_MIN_XP}부터라, 이번엔 제가 아끼는 미끼를 보내요. 다음 대회가 벌써 기다려지네요.`;
+  if (rank === 1)
+    return `오늘 낚시 대회 1등이에요! ${pts} — ${n}명 가운데 제일 그 물고기다운 녀석을 낚았어요. 우승 트로피와 상금 ${prize}G를 보내요. 트로피는 꼭 잘 보이는 데 둬요. 다음 대회엔 제가 이길 거예요.`;
   if (prize)
     return `오늘 낚시 대회 ${rank}등이에요! ${pts}, ${n}명 가운데 ${rank}등이요. 상금 ${prize}G를 보내요. 한 뼘만 더 컸으면… 그 아쉬움이 다음 대회를 기다리게 해요.`;
   return `오늘 낚시 대회에 나와 줘서 고마워요. ${pts}로 ${n}명 가운데 ${rank}등이었어요. 다음엔 더 큰 녀석이 물 거예요. 제가 아끼는 미끼를 조금 넣어 보내요.`;
@@ -97,7 +147,7 @@ export function derbyEndedText(top: readonly DerbyEntry[], n: number): string {
 /** 대회가 시작될 때 모두에게 */
 export const DERBY_START_TEXT = `🎣 ${DERBY_NAME}가 시작됐어요! ${DERBY_TO}시까지 어디서든 낚은 물고기 크기로 겨뤄요 — 작은 물고기도 그 물고기 치고 크면 높은 점수예요.`;
 
-/** 낚았을 때 알림에 붙는 글 */
+/** 낚았을 때 알림 (improved = 내 기록이 바뀜) */
 export function derbyCatchText(
   fishId: string,
   cm: number,
@@ -105,11 +155,11 @@ export function derbyCatchText(
   best: number,
   rank: number,
   n: number,
+  improved: boolean,
 ): string {
-  const f = fishById(fishId);
-  const name = f?.name ?? fishId;
+  const name = fishById(fishId)?.name ?? fishId;
   const me = `${name} ${sizeLabel(cm)} → ${derbyPoints(score)}`;
-  return score > 0 && score >= best
+  return improved
     ? `🎣 대회 기록! ${me} — 지금 ${rank}등 (${n}명)`
     : `🎣 ${me} (내 기록 ${derbyPoints(best)}, ${rank}등)`;
 }

@@ -9,8 +9,10 @@ import {
   derbyOver,
   derbyPoints,
   derbyPrize,
-  derbyProject,
-  derbyProjectDay,
+  derbyLetter,
+  cleanDerbyRecord,
+  lastDerbyDay,
+  recordDerby,
   derbyRanking,
   derbyScore,
   fishById,
@@ -49,25 +51,47 @@ describe('마을 낚시 대회', () => {
     expect(derbyPoints(874)).toBe('87.4점');
   });
 
-  it('순위: 높은 점수부터, 같은 점수는 같은 등수, 0점은 빠짐', () => {
+  it('순위: 높은 점수부터, 같은 점수는 먼저 낚은 사람 (등수 안 겹침), 0점도 참가', () => {
     const r = derbyRanking([
-      { name: '다', score: 500 },
-      { name: '가', score: 900 },
-      { name: '나', score: 500 },
-      { name: '라', score: 0 },
+      { name: '다', score: 500, at: 10 },
+      { name: '가', score: 900, at: 30 },
+      { name: '나', score: 500, at: 20 },
+      { name: '라', score: 0, at: 5 },
     ]);
     expect(r.map((e) => [e.name, e.rank])).toEqual([
       ['가', 1],
-      ['나', 2],
       ['다', 2],
+      ['나', 3],
+      ['라', 4],
     ]);
     expect(derbyPrize(1)).toBeGreaterThan(derbyPrize(2));
     expect(derbyPrize(4)).toBe(0);
   });
 
-  it('기여 id ↔ 날짜', () => {
-    expect(derbyProjectDay(derbyProject(43))).toBe(43);
-    expect(derbyProjectDay('harvest-2')).toBeNull();
+  it('기록: 그날 더 좋은 점수만 바뀜 (같은 점수는 먼저 것), 다른 날이면 새로', () => {
+    const d = at(1, DERBY_DAY);
+    const first = recordDerby(undefined, d, 'crucian', 20, 100, true);
+    expect(first.improved).toBe(true);
+    expect(recordDerby(first.rec, d, 'crucian', 20, 200, true)).toEqual({
+      rec: first.rec,
+      improved: false,
+    });
+    expect(recordDerby(first.rec, d, 'crucian', 25, 300, false).rec).toMatchObject({
+      cm: 25,
+      at: 300,
+      ok: false,
+    });
+    expect(recordDerby(first.rec, d + 28, 'crucian', 1, 400, true).improved).toBe(true);
+    expect(cleanDerbyRecord(JSON.parse(JSON.stringify(first.rec)))).toEqual(first.rec);
+    expect(cleanDerbyRecord({ day: 1, score: 5000, fish: 'x', cm: 1, at: 1 })).toBeUndefined();
+    expect(lastDerbyDay(d + 3)).toBe(d);
+    expect(lastDerbyDay(at(2, DERBY_DAY))).toBe(at(2, DERBY_DAY));
+    expect(lastDerbyDay(at(0, 1))).toBeNull();
+  });
+
+  it('편지: 상금 자격이 없으면 미끼', () => {
+    expect(derbyLetter(1, 3, 900, false)).toContain('숙련도');
+    expect(derbyLetter(1, 3, 900, true)).toContain('트로피');
   });
 
   it('HUD 한 줄: 시작 전 예고·대회 중 내 등수·끝나면 없음', () => {

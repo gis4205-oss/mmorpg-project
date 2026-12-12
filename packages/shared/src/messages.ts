@@ -345,7 +345,7 @@ export interface HarvestMessage {
 export interface DerbyMessage {
   day: boolean;
   on: boolean;
-  entries: { name: string; score: number }[];
+  entries: { name: string; score: number; at: number }[];
 }
 
 /** S→C: 눈덩이를 뭉친 칸 */

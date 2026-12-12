@@ -25,6 +25,10 @@ import { picnicDayOf } from './picnic.ts';
 import { addResidentPoints, sendResidents } from './residents.ts';
 import type { RoomCore } from '../MapRoom.ts';
 
+/** 맵을 떠나는 중인 접속 (onLeave가 저장을 기다리는 동안 미뤄 둔 인사 보상을 받지 않게 — walkTogether.ts와 같음) */
+const leaving = new WeakSet<Sim>();
+export const cancelMorningHi = (sim: Sim) => leaving.add(sim);
+
 /** 손 흔들기를 했을 때 (handleEmote): 아침 산책 중인 주민 곁이면 인사 */
 export function greetMorningWalker(room: RoomCore, sim: Sim, me: { x: number; y: number }) {
   if (room.mapId !== 'town') return;
@@ -54,7 +58,8 @@ export function greetMorningWalker(room: RoomCore, sim: Sim, me: { x: number; y:
 
 function rewardHi(room: RoomCore, sim: Sim, residentId: string, spawnId: string, today: number) {
   const sessionId = sim.client.sessionId;
-  if (room.sims.get(sessionId) !== sim || !isLive(room.ctx, sim, sessionId)) return;
+  if (leaving.has(sim) || room.sims.get(sessionId) !== sim || !isLive(room.ctx, sim, sessionId))
+    return;
   const def = residentById(residentId);
   if (!def) return;
   const bonds = (sim.eco.residents ??= {});

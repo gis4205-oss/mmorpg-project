@@ -20,6 +20,7 @@ import { isCatalogFurniture } from './furnitureSets.ts';
 import { cleanFestProgress, type FestProgress } from './festStories.ts';
 import { cleanLeafProgress, type LeafProgress } from './leafLantern.ts';
 import { cleanPicnicProgress, type PicnicProgress } from './picnic.ts';
+import { cleanDerbyRecord, type DerbyRecord } from './derby.ts';
 import { SEASONS, type Season } from './gameClock.ts';
 
 export type CollectionTab = 'fish' | 'forage' | 'crop' | 'food';
@@ -108,6 +109,8 @@ export interface Collection {
   leaf?: LeafProgress;
   /** 계절 소풍 도시락 나눈 기록 (picnic.ts) */
   picnic?: PicnicProgress;
+  /** 마을 낚시 대회: 가장 최근 대회 날의 가장 좋은 한 마리 (derby.ts — 물고기와 같은 저장) */
+  derby?: DerbyRecord;
 }
 
 export const emptyCollection = (): Collection => ({ found: {}, rewarded: 0, filled: false });
@@ -196,6 +199,8 @@ export function cleanCollection(raw: unknown): Collection {
   if (leaf) out.leaf = leaf;
   const picnic = cleanPicnicProgress((raw as { picnic?: unknown }).picnic);
   if (picnic) out.picnic = picnic;
+  const derby = cleanDerbyRecord((raw as { derby?: unknown }).derby);
+  if (derby) out.derby = derby;
   return out;
 }
 

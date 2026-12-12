@@ -12,7 +12,9 @@ import {
   MESSAGE,
   addItem,
   createCatch,
-  derbyProject,
+  emptyCollection,
+  recordDerby,
+  type DerbyRecord,
   derbyScore,
   emptyBag,
   emptyInventory,
@@ -25,9 +27,14 @@ import {
   type InventoryMessage,
   type NoticeMessage,
 } from '@mmo/shared';
-import { DERBY_SETTLE_DELAY_MS, DerbyBoard, derbySettledKey } from '../src/derby.ts';
+import {
+  DERBY_SETTLE_DELAY_MS,
+  DERBY_SETTLE_MAX_WAIT_MS,
+  DerbyBoard,
+  derbySettledKey,
+} from '../src/derby.ts';
 import { SocialHub } from '../src/social.ts';
-import { MemoryStore } from '../src/store.ts';
+import { MemoryStore, type CharacterRecord } from '../src/store.ts';
 import { WorldClock } from '../src/worldClock.ts';
 import { bootTestServer } from './helpers.ts';
 
@@ -55,88 +62,131 @@ function derbyClock(hour: number) {
   return clock;
 }
 
-describe('마을 낚시 대회 (보관·정산)', () => {
-  it('대회 시각에만 받고, 더 좋은 기록만 오른 만큼 저장, 끝나면 등수 편지 한 번', async () => {
+/** 도감 기록을 DB에 저장된 것처럼 (경제 저장과 같은 자리) */
+function saved(store: MemoryStore, id: string, rec: DerbyRecord) {
+  if (!store.characters.has(id))
+    store.characters.set(id, { id, name: id } as unknown as CharacterRecord);
+  store.economies.set(id, { ...ECO, collection: { ...emptyCollection(), derby: rec } });
+}
+const rec = (fish: string, cm: number, at: number, ok = true): DerbyRecord =>
+  recordDerby(undefined, SUMMER_DERBY, fish, cm, at, ok).rec;
+
+describe('마을 낚시 대회 (순위·정산)', () => {
+  it('끝나고 1분 뒤 DB 기록으로 등수 편지 한 번 — 같은 점수는 먼저 낚은 사람, 0점도 참가, 자격 없으면 미끼', async () => {
     const store = new MemoryStore();
     const clock = derbyClock(DERBY_FROM - 1);
     let ms = 0;
     const board = new DerbyBoard(store, new SocialHub(store), clock, () => ms);
     await board.ready;
-    // 시작 전: 대회 날이지만 아직
-    expect(board.record('a', '가', 'crucian', 20)).toBeNull();
     expect(board.message()).toMatchObject({ day: true, on: false });
     clock.setTime(DERBY_FROM, 0);
     expect(board.message().on).toBe(true);
 
-    const save = async (id: string, fish: string, cm: number) => {
-      const r = board.record(id, id, fish, cm)!;
-      if (r.contribution)
-        await store.saveContribution(r.contribution, { characterId: id, economy: ECO, logs: [] });
-      return r;
+    const put = (id: string, r: DerbyRecord) => {
+      saved(store, id, r);
+      return board.record(id, id, r);
     };
-    const crucian = derbyScore('crucian', 25);
-    const a1 = await save('a', 'crucian', 25);
-    expect(a1).toMatchObject({ score: crucian, best: crucian, rank: 1, n: 1 });
-    // 더 작은 것은 기록이 그대로 (저장할 것 없음)
-    const a2 = await save('a', 'crucian', 18);
-    expect(a2.contribution).toBeNull();
-    expect(a2.best).toBe(crucian);
-    await save('b', 'carp', 80);
-    await save('c', 'crucian', 22);
-    await save('d', 'crucian', 19.5);
-    // 더 좋은 기록: 오른 만큼만 더함 → DB 합 = 가장 좋은 점수
-    const better = derbyScore('crucian', 26);
-    await save('a', 'crucian', 26);
-    const rec = await store.loadTownProjects();
-    const mine = rec.contributions.filter(
-      (c) => c.projectId === derbyProject(SUMMER_DERBY) && c.characterId === 'a',
-    );
-    expect(mine.reduce((s, c) => s + c.amount, 0)).toBe(better);
+    // b와 c는 같은 점수 — b가 먼저 낚음 → b가 앞 (등수가 겹치지 않음)
+    put('a', rec('carp', 80, 300));
+    put('b', rec('crucian', 25, 100));
+    put('c', rec('crucian', 25, 200));
+    // 0점(가장 작은 크기)도 참가
+    expect(put('d', rec('crucian', 0, 50))).toMatchObject({ n: 4 });
+    // 새 캐릭터(숙련도 모자람)는 2등이어도 상금 대신 미끼
+    put('e', rec('carp', 79.9, 10, false));
+    expect(board.message().entries).toHaveLength(5);
 
-    // 아직 대회 중이면 정산 안 함
     await board.check();
     expect(store.mail).toHaveLength(0);
     clock.setTime(DERBY_TO, 10);
     expect(board.message().on).toBe(false);
-    expect(board.record('a', 'a', 'crucian', 27)).toBeNull();
     await board.check();
     expect(store.mail).toHaveLength(0);
     ms += DERBY_SETTLE_DELAY_MS;
     await Promise.all([board.check(), board.check()]);
     await board.check();
-    expect(store.mail).toHaveLength(4);
-    const scores = Object.fromEntries(
-      ['a', 'b', 'c', 'd'].map((id) => [
-        id,
-        id === 'a'
-          ? better
-          : id === 'b'
-            ? derbyScore('carp', 80)
-            : derbyScore('crucian', id === 'c' ? 22 : 19.5),
-      ]),
-    );
-    const order = Object.entries(scores)
-      .sort((x, y) => y[1] - x[1])
-      .map(([id]) => id);
+    expect(store.mail).toHaveLength(5);
     const mail = (id: string) => store.mail.find((m) => m.toCharacterId === id)!;
-    expect(mail(order[0]!)).toMatchObject({ gold: DERBY_PRIZES[0], itemId: DERBY_TROPHY });
-    expect(mail(order[1]!)).toMatchObject({ gold: DERBY_PRIZES[1], quantity: 0 });
-    expect(mail(order[2]!)).toMatchObject({ gold: DERBY_PRIZES[2], quantity: 0 });
-    expect(mail(order[3]!)).toMatchObject({
-      gold: 0,
-      itemId: DERBY_GIFT.itemId,
-      quantity: DERBY_GIFT.quantity,
-    });
+    expect(mail('a')).toMatchObject({ gold: DERBY_PRIZES[0], itemId: DERBY_TROPHY });
+    expect(mail('e')).toMatchObject({ gold: 0, itemId: DERBY_GIFT.itemId });
+    expect(mail('e').text).toContain('2등');
+    expect(mail('b')).toMatchObject({ gold: DERBY_PRIZES[2], quantity: 0 });
+    expect(mail('c')).toMatchObject({ gold: 0, itemId: DERBY_GIFT.itemId });
+    expect(mail('d')).toMatchObject({ gold: 0, itemId: DERBY_GIFT.itemId });
+    // 트로피는 하나, 상금은 1·3등 (2등 자리는 자격 없음)
+    expect(store.mail.filter((m) => m.itemId === DERBY_TROPHY)).toHaveLength(1);
     expect(await store.getServerState(derbySettledKey(SUMMER_DERBY))).toBeTruthy();
 
     // 다시 켜진 서버도 한 번만
     const again = new DerbyBoard(store, new SocialHub(store), clock, () => ms);
     await again.ready;
-    ms += DERBY_SETTLE_DELAY_MS;
     await again.check();
     ms += DERBY_SETTLE_DELAY_MS;
     await again.check();
-    expect(store.mail).toHaveLength(4);
+    expect(store.mail).toHaveLength(5);
+  });
+
+  it('화면 기록이 아직 DB에 없으면(저장 재시도 중) 기다렸다가, 너무 오래면 DB 기록으로', async () => {
+    const store = new MemoryStore();
+    const clock = derbyClock(DERBY_FROM + 1);
+    let ms = 0;
+    const board = new DerbyBoard(store, new SocialHub(store), clock, () => ms);
+    await board.ready;
+    saved(store, 'a', rec('crucian', 20, 100));
+    board.record('a', 'a', rec('crucian', 20, 100));
+    // b의 더 좋은 기록은 아직 저장 전 (메모리에만)
+    saved(store, 'b', rec('crucian', 10, 50));
+    board.record('b', 'b', rec('crucian', 26, 400));
+    clock.setTime(DERBY_TO, 0);
+    await board.check();
+    ms += DERBY_SETTLE_DELAY_MS;
+    await board.check();
+    expect(store.mail).toHaveLength(0);
+    // 저장이 끝나면 그 기록으로
+    saved(store, 'b', rec('crucian', 26, 400));
+    await board.check();
+    expect(store.mail.find((m) => m.toCharacterId === 'b')).toMatchObject({
+      gold: DERBY_PRIZES[0],
+    });
+
+    // 저장이 끝내 안 되면 정해진 시간 뒤 DB 기록으로
+    const s2 = new MemoryStore();
+    let ms2 = 0;
+    const clock2 = derbyClock(DERBY_FROM + 1);
+    const b2 = new DerbyBoard(s2, new SocialHub(s2), clock2, () => ms2);
+    await b2.ready;
+    saved(s2, 'a', rec('crucian', 20, 100));
+    b2.record('a', 'a', rec('crucian', 20, 100));
+    b2.record('b', 'b', rec('crucian', 26, 400));
+    clock2.setTime(DERBY_TO, 0);
+    await b2.check();
+    ms2 += DERBY_SETTLE_DELAY_MS;
+    await b2.check();
+    expect(s2.mail).toHaveLength(0);
+    ms2 += DERBY_SETTLE_MAX_WAIT_MS;
+    await b2.check();
+    expect(s2.mail).toHaveLength(1);
+    expect(s2.mail[0]).toMatchObject({ toCharacterId: 'a', gold: DERBY_PRIZES[0] });
+  });
+
+  it('대회 중 켜진 서버는 저장된 오늘 기록으로 순위를 채우고, 놓친 지난 대회도 정산', async () => {
+    const store = new MemoryStore();
+    saved(store, 'a', rec('crucian', 20, 100));
+    const clock = derbyClock(DERBY_FROM + 2);
+    const board = new DerbyBoard(store, new SocialHub(store), clock, () => 0);
+    await board.ready;
+    expect(board.message().entries).toEqual([
+      { name: 'a', score: derbyScore('crucian', 20), at: 100 },
+    ]);
+    // 다음 날 켜진 서버: 메모리는 비었어도 가장 최근 대회 날을 정산
+    clock.addDays(1);
+    let ms = 0;
+    const next = new DerbyBoard(store, new SocialHub(store), clock, () => ms);
+    await next.ready;
+    await next.check();
+    ms += DERBY_SETTLE_DELAY_MS;
+    await next.check();
+    expect(store.mail).toHaveLength(1);
   });
 
   it('대회 날이 아니면 비어 있음 (봄 16일)', async () => {
@@ -147,7 +197,6 @@ describe('마을 낚시 대회 (보관·정산)', () => {
     const board = new DerbyBoard(store, new SocialHub(store), clock);
     await board.ready;
     expect(board.message()).toEqual({ day: false, on: false, entries: [] });
-    expect(board.record('a', '가', 'crucian', 20)).toBeNull();
   });
 });
 
@@ -183,7 +232,7 @@ describe('마을 낚시 대회 (낚시와 함께)', () => {
     await t.colyseus.shutdown();
   });
 
-  it('대회 중 낚으면 점수 알림·순위 메시지, 기여는 물고기와 함께 저장', async () => {
+  it('대회 중 낚으면 점수 알림·순위 메시지, 기록은 물고기와 함께 저장', async () => {
     const at = { map: 'farm', ...tileCenter({ tileX: 31, tileY: 22 }) };
     const u = await t.makeUser('derby1', at);
     await t.store.saveEconomy(
@@ -235,13 +284,14 @@ describe('마을 낚시 대회 (낚시와 함께)', () => {
     const score = derbyScore(end.itemId!, end.size!);
     await vi.waitFor(() => {
       expect(notices.some((n) => n.text.includes('대회 기록'))).toBe(true);
-      expect(derby.at(-1)!.entries).toEqual([{ name: 'derby1', score }]);
+      expect(derby.at(-1)!.entries).toMatchObject([{ name: 'derby1', score }]);
     });
-    // 경제 저장에 기여가 같이 (물고기가 가방에 저장된 때 기록도)
+    // 기록은 물고기와 같은 경제 저장의 도감에 (숙련도가 모자란 새 캐릭터 — 상금 자격 없음)
     await vi.waitFor(async () => {
-      const rec = await t.store.loadTownProjects();
-      const c = rec.contributions.find((x) => x.characterId === u.character.id);
-      expect(c?.amount).toBe(score);
+      const rows = await t.store.derbyEntries(SUMMER_DERBY);
+      expect(rows).toMatchObject([
+        { characterId: u.character.id, score, fish: end.itemId, ok: false },
+      ]);
     });
     await room.leave();
   }, 20_000);
