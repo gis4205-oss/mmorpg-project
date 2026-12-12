@@ -11,6 +11,7 @@ import {
   TREE_SHADOW_FRAME,
   TREE_VARIANTS,
   behindTree,
+  CANOPY_SPAN,
   treeFrame,
   treeOnScreen,
   treeLook,
@@ -78,6 +79,22 @@ describe('큰 나무', () => {
     // 발 중심은 잎 폭 밖이어도 캐릭터 그림이 잎 가장자리에 걸치면 뒤 (기본 농장 (37,11) 나무 옆 (578,163))
     expect(behindTree(578, 163, 37, 11, T)).toBe(true);
     expect(BEHIND_ALPHA).toBeGreaterThan(0.3);
+  });
+
+  it('잎 뒤 판정은 나무 모양마다 잎 폭으로 (홀쭉한 나무는 잎 옆을 지나도 반투명 안 됨)', async () => {
+    const { canopySpan } = await import('../scripts/lib/treeArt.mjs');
+    CANOPY_SPAN.forEach((span, v) => expect(span).toEqual(canopySpan(v)));
+    const T = 16;
+    const [tx, ty] = [10, 10];
+    const cx = (tx + 0.5) * T;
+    const fy = ty * T - 8;
+    // 홀쭉한 나무(2): 22px 옆은 잎 밖, 둥근 나무(0)는 잎 안
+    expect(behindTree(cx + 22, fy, tx, ty, T, 2)).toBe(false);
+    expect(behindTree(cx + 22, fy, tx, ty, T, 0)).toBe(true);
+    expect(behindTree(cx + 10, fy, tx, ty, T, 2)).toBe(true);
+    // 기운 나무(3)는 오른쪽이 더 넓음
+    expect(behindTree(cx + 27, fy, tx, ty, T, 3)).toBe(true);
+    expect(behindTree(cx - 27, fy, tx, ty, T, 3)).toBe(false);
   });
 
   it('화면 밖 나무는 그리지 않음: 그림(48×64)이 조금이라도 걸치면 그림', () => {

@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import {
   MESSAGE,
   TICK_MS,
+  TILE_SIZE,
   decodeInput,
   stepSlide,
   houseStairWarp,
@@ -16,7 +17,7 @@ import { placeResidentProps } from '../world/residentProps.ts';
 import { FEET_DY, type PlayerState, SNAP_DISTANCE, asFacing, nameText } from './worldTypes.ts';
 import type { WorldScene } from './WorldScene.ts';
 import { people } from '../ui/people.ts';
-import { addShadow, attachSteps, feetOnScreen } from '../world/footFx.ts';
+import { addShadow, attachSteps, dustKindAt, feetOnScreen } from '../world/footFx.ts';
 import { attachToolFx } from '../world/toolFx.ts';
 import { attachWear } from '../world/weatherWear.ts';
 
@@ -80,6 +81,7 @@ export function addRemote(scene: WorldScene, id: string, p: PlayerState) {
       scene.mapId !== 'shops' &&
       feetOnScreen(scene.cameras.main.worldView, sprite),
     floor: () => 'step',
+    ground: (x, y) => dustKindAt(scene.mapData, x, y, TILE_SIZE),
   });
   attachToolFx(scene, sprite, () => feetOnScreen(scene.cameras.main.worldView, sprite));
   attachWear(scene, sprite);

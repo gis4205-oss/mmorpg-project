@@ -222,7 +222,7 @@ import {
   houseAction as houseActionImpl,
 } from './worldOverlays.ts';
 import { FishingFx } from '../world/fishingFx.ts';
-import { addShadow, attachSteps, placeShadow } from '../world/footFx.ts';
+import { addShadow, attachSteps, dustKindAt, placeShadow } from '../world/footFx.ts';
 import {
   UMBRELLA_NAME_LIFT,
   attachWear,
@@ -685,6 +685,7 @@ export class WorldScene extends Phaser.Scene {
       sound: true,
       dust: () => this.mapId !== 'house' && this.mapId !== 'shops',
       floor: () => (this.mapId === 'house' || this.mapId === 'shops' ? 'stepWood' : 'step'),
+      ground: (x, y) => dustKindAt(this.mapData, x, y, TILE_SIZE),
     });
     // 도구가 닿을 때 부스러기 (world/toolFx.ts)
     attachToolFx(this, this.sprite);

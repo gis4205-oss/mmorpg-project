@@ -4,6 +4,8 @@ import type Phaser from 'phaser';
 import { audio } from '../audio/engine.ts';
 import { motion } from '../ui/motion.ts';
 import { WALK_STEP_COLS } from '../art/character.ts';
+import { TILE, mapLayer, type TiledMap } from '@mmo/shared';
+import { GROUND_HEX } from './groundPaint.ts';
 
 export const SHADOW_KEY = 'char-shadow';
 /** 그림자 가운데: 발 위치에서 아래로 px (16×32 그림 발밑은 발 위치 + 2.5px) */
@@ -91,8 +93,71 @@ export function feetOnScreen(
 
 /** 흙먼지 조각 (돌려 씀 — 걸을 때마다 새로 만들지 않음) */
 const DUST_POOL = 24;
-const DUST_COLOR = 0xd9caa6;
 const DUST_MS = 320;
+
+/** 발밑 땅 종류 — 걸음 조각의 색·모양이 다름 */
+export type DustKind = 'dirt' | 'grass' | 'stone' | 'sand';
+const hex = (h: string) => parseInt(h.slice(1), 16);
+/** 땅 종류마다 조각: 색 두 가지(번갈아)·조각 수·떠오르는 높이(px)·옆으로 퍼지는 거리(px) */
+export const DUST_LOOK: Record<
+  DustKind,
+  { colors: readonly [number, number]; count: number; rise: number; spread: number }
+> = {
+  // 흙길: 밝은 흙가루가 살짝 피어오름
+  dirt: {
+    colors: [hex(GROUND_HEX.path[3]), hex(GROUND_HEX.path[4])],
+    count: 2,
+    rise: 2,
+    spread: 2,
+  },
+  // 풀밭: 짙은 풀잎 조각이 옆으로 튐 (거의 안 뜸)
+  grass: {
+    colors: [hex(GROUND_HEX.grass[0]), hex(GROUND_HEX.grass[1])],
+    count: 2,
+    rise: 1,
+    spread: 3,
+  },
+  // 돌바닥: 짧은 점 하나만 (먼지가 거의 없음)
+  stone: {
+    colors: [hex(GROUND_HEX.stone[3]), hex(GROUND_HEX.stone[2])],
+    count: 1,
+    rise: 0,
+    spread: 1,
+  },
+  // 모래: 옅은 모래가 조금 더 높이
+  sand: {
+    colors: [hex(GROUND_HEX.sand[3]), hex(GROUND_HEX.sand[2])],
+    count: 2,
+    rise: 3,
+    spread: 2,
+  },
+};
+
+/** 맵의 바닥 칸 → 걸음 조각 종류 (바닥 칸이 없거나 모르는 칸은 흙) */
+export function dustKindAt(
+  map: TiledMap | undefined,
+  x: number,
+  y: number,
+  tile: number,
+): DustKind {
+  if (!map) return 'dirt';
+  const tx = Math.floor(x / tile);
+  const ty = Math.floor(y / tile);
+  if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return 'dirt';
+  const gid = mapLayer(map, 'ground').data?.[ty * map.width + tx];
+  switch (gid) {
+    case TILE.GRASS:
+    case TILE.GRASS_FLOWERS:
+    case TILE.GRASS_TUFT:
+      return 'grass';
+    case TILE.PLAZA:
+      return 'stone';
+    case TILE.SAND:
+      return 'sand';
+    default:
+      return 'dirt';
+  }
+}
 
 export interface StepOpts {
   /** 발소리 (나만) */
@@ -101,6 +166,8 @@ export interface StepOpts {
   dust: () => boolean;
   /** 발소리 종류: 'step' 바깥 · 'stepWood' 집 안 나무 바닥 */
   floor: () => 'step' | 'stepWood';
+  /** 발밑 땅 종류 (발 위치 월드 px). 없으면 흙 */
+  ground?: (x: number, y: number) => DustKind;
 }
 
 /** 걷기 애니메이션의 발 디딤 칸(art/character.ts WALK_STEP_COLS — 왼발·오른발)에서 흙먼지·발소리 */
@@ -112,7 +179,11 @@ export function attachSteps(scene: Phaser.Scene, sprite: Phaser.GameObjects.Spri
       const col = frame.index - 1;
       if (!anim.key.startsWith('walk:') || !WALK_STEP_COLS.includes(col)) return;
       if (o.sound) audio.play(o.floor());
-      if (!motion.reduced && o.dust()) puff(scene, sprite, col === WALK_STEP_COLS[0] ? -1 : 1);
+      if (!motion.reduced && o.dust()) {
+        const bottom = sprite.y + sprite.displayHeight * (1 - sprite.originY);
+        const kind = o.ground?.(sprite.x, bottom - 2) ?? 'dirt';
+        puff(scene, sprite, col === WALK_STEP_COLS[0] ? -1 : 1, kind);
+      }
     },
   );
 }
@@ -124,18 +195,26 @@ interface Dust {
   x: number;
   y: number;
   side: number;
+  rise: number;
+  spread: number;
 }
 
 interface DustPool {
   items: Dust[];
 }
 
-function puff(scene: Phaser.Scene, sprite: Phaser.GameObjects.Sprite, side: number) {
+function puff(
+  scene: Phaser.Scene,
+  sprite: Phaser.GameObjects.Sprite,
+  side: number,
+  kind: DustKind,
+) {
   const pool = dustPool(scene);
+  const look = DUST_LOOK[kind];
   // 발밑 (그림 아래 끝) 옆
   const bottom = sprite.y + sprite.displayHeight * (1 - sprite.originY);
   const now = scene.time.now;
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < look.count; i++) {
     // 빈 조각만 씀 — 모자라면 이번 흙먼지는 건너뜀 (그려지는 중인 조각을 덮어쓰지 않음)
     const d = pool.items.find((it) => !it.r.visible);
     if (!d) return;
@@ -143,7 +222,10 @@ function puff(scene: Phaser.Scene, sprite: Phaser.GameObjects.Sprite, side: numb
     d.x = Math.round(sprite.x + side * (2 + i * 2));
     d.y = Math.round(bottom - 1 - i);
     d.side = side;
+    d.rise = look.rise;
+    d.spread = look.spread;
     d.r
+      .setFillStyle(look.colors[i % 2]!)
       .setPosition(d.x, d.y)
       .setAlpha(0.75)
       .setVisible(true)
@@ -161,7 +243,7 @@ function stepDust(pool: DustPool, now: number) {
       continue;
     }
     const k = 1 - (1 - t) * (1 - t); // 처음에 빠르고 끝에 느리게
-    d.r.setPosition(Math.round(d.x + d.side * 2 * k), Math.round(d.y - 2 * k));
+    d.r.setPosition(Math.round(d.x + d.side * d.spread * k), Math.round(d.y - d.rise * k));
     d.r.setAlpha(0.75 * (1 - t));
   }
 }
@@ -174,11 +256,13 @@ function dustPool(scene: Phaser.Scene): DustPool {
   const made: DustPool = {
     items: Array.from({ length: DUST_POOL }, (_, i) => ({
       // 큰 조각·작은 조각을 번갈아
-      r: scene.add.rectangle(0, 0, i % 2 ? 1 : 2, 1, DUST_COLOR).setVisible(false),
+      r: scene.add.rectangle(0, 0, i % 2 ? 1 : 2, 1, DUST_LOOK.dirt.colors[0]).setVisible(false),
       born: 0,
       x: 0,
       y: 0,
       side: 1,
+      rise: 2,
+      spread: 2,
     })),
   };
   pool = made;

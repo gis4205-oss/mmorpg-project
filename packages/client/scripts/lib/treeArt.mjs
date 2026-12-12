@@ -2,7 +2,7 @@
 // 한 칸 48×64 — 맨 아래 16줄이 밑동 칸, 잎 덩어리는 위로 3칸까지. 열 = 모양 4가지, 줄 = 봄·여름·가을·눈
 // (client src/world/treeView.ts의 TREE_LOOKS와 같은 순서), 마지막 줄 0칸 = 나무 그늘 (땅에 깔림, 오른쪽 아래로 치우침)
 import { Pixels, ditherLevel } from './pixels.mjs';
-import { C, TREE } from './palette.mjs';
+import { TREE } from './palette.mjs';
 
 export const TREE_W = 48;
 export const TREE_H = 64;
@@ -30,86 +30,174 @@ const vnoise = (x, y, cell, s) => {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 };
 
-/** 모양 하나: 잎 덩어리 원들 (중심 x, y, 반지름) — 모양마다 조금씩 다름 */
-function blobs(variant) {
-  const base = [
-    [24, 24, 15],
-    [12, 30, 9],
-    [36, 30, 9],
-    [24, 12, 10],
-    [14, 18, 8],
-    [34, 18, 8],
-    [24, 33, 9],
+// 잎 덩어리 하나는 [중심 x, 중심 y, 가로 반지름, 세로 반지름].
+const CANOPIES = [
+  // 둥근 기본 나무
+  [
+    [24, 24, 15, 15],
+    [13, 29, 9, 9],
+    [35, 29, 9, 9],
+    [24, 16, 10, 10],
+    [15, 19, 8, 8],
+    [33, 19, 8, 8],
+    [24, 33, 9, 9],
+  ],
+  // 가운데가 한 단 높은 세 덩어리, 양옆 가지 위로 낮고 넓게 퍼짐
+  [
+    [24, 22, 9, 7],
+    [19, 24, 6, 5],
+    [29, 24, 6, 5.5],
+    [11.5, 33, 9.5, 6],
+    [8, 34, 6, 5],
+    [16, 34, 5.5, 5.5],
+    [37, 33, 8.5, 6],
+    [40, 34, 5.5, 5],
+    [32, 34, 5.5, 5.5],
+  ],
+  // 좁은 꼭대기에서 아래로 폭이 늘어나는 길쭉한 나무
+  [
+    [24, 9, 4.5, 7],
+    [24, 21, 7.5, 14],
+    [24, 31, 10, 12],
+    [18, 32, 5.5, 8],
+    [29, 29, 6.5, 9],
+  ],
+  // 오른쪽 위로 뻗은 큰 잎과 왼쪽 아래의 작은 잎 사이로 가지가 드러남
+  [
+    [34, 16, 9.5, 8],
+    [29, 17, 7, 6.5],
+    [35, 24, 10.5, 6.5],
+    [17, 33, 8, 6],
+    [11, 35, 7, 5],
+    [20, 35, 4.5, 5],
+  ],
+];
+
+/** 모양마다 잎이 밑동 가운데(x 24)에서 왼쪽·오른쪽으로 뻗는 거리 (px) — 화면의 잎 뒤 판정(treeView.ts CANOPY_SPAN)과 같아야 함 */
+export function canopySpan(variant) {
+  const c = CANOPIES[variant];
+  return [
+    Math.ceil(Math.max(...c.map(([x, , rx]) => TREE_W / 2 - (x - rx)))),
+    Math.ceil(Math.max(...c.map(([x, , rx]) => x + rx - TREE_W / 2))),
   ];
-  // 모양 2·3은 조금 키가 크고 홀쭉하게, 1은 둥글넓적하게
-  const tall = variant === 2 ? -3 : variant === 3 ? -2 : 0;
-  const wide = variant === 1 ? 1 : variant === 3 ? -1 : 0;
-  return base.map(([x, y, r], i) => [
-    x + Math.round((hash(variant, i, 30) - 0.5) * 4) + (x < 24 ? -wide : x > 24 ? wide : 0),
-    y + Math.round((hash(i, variant, 31) - 0.5) * 3) + (y < 20 ? tall : 0),
-    r,
-  ]);
+}
+
+// 가지를 위에서 아래로 잇는 [중심 x, y, 폭]. 가운데 줄기는 48줄에서 밑동에 닿음.
+const BRANCHES = [
+  [],
+  [
+    [
+      [12, 35, 2],
+      [16, 39, 2],
+      [24, 45, 4],
+    ],
+    [
+      [36, 35, 2],
+      [32, 39, 2],
+      [24, 44, 4],
+    ],
+    [
+      [24, 27, 2],
+      [24, 38, 3],
+      [24, 48, 6],
+    ],
+  ],
+  [],
+  [
+    [
+      [17, 36, 2],
+      [21, 40, 2],
+      [25, 44, 4],
+    ],
+    [
+      [33, 25, 2],
+      [29, 31, 2],
+      [26, 37, 3],
+      [24, 46, 6],
+      [24, 48, 6],
+    ],
+  ],
+];
+
+function drawWoodRow(p, cx, y, width, variant) {
+  const left = Math.round(cx - width / 2);
+  for (let x = left; x < left + width; x++) {
+    const u = (x - left + 0.5) / width;
+    let sf = 3.3 - u * 3.6;
+    // 잎 밑과 땅에 닿는 뿌리 끝은 그늘짐
+    if (y < 39) sf -= Math.min(5, 39 - y) * 0.35;
+    if (y > 59) sf -= 0.5;
+    let s = ditherLevel(sf, x, y, 0, 3);
+    if ((y * 5 + x * 3 + variant) % 9 === 0 && s > 0) s--; // 나무껍질 결
+    p.set(x, y, TREE.trunk[s]);
+  }
 }
 
 /** 나무 한 그루를 (ox, oy)에 그림 */
 function drawTree(p, ox, oy, variant, look) {
   const leaf = look === 'autumn' ? TREE.autumn : TREE.leaf;
   const one = new Pixels(TREE_W, TREE_H);
-  // 줄기: 아래로 갈수록 넓어지고 뿌리가 벌어짐. 왼쪽이 밝음 — 단계 사이는 4×4 점찍기로 섞음 (ART_STYLE 1장)
-  for (let y = 34; y < 62; y++) {
-    const half = y > 56 ? 3 + Math.floor((y - 56) * 0.8) : 3;
-    for (let x = 24 - half; x < 24 + half; x++) {
-      // 0 = 왼쪽 끝(빛) ~ 1 = 오른쪽 끝(그늘)
-      const u = (x - (24 - half) + 0.5) / (half * 2);
-      let sf = 3.3 - u * 3.6;
-      // 잎 바로 아래는 그늘 (위 4줄에서 점점 밝아짐)
-      if (y < 39) sf -= (39 - y) * 0.35;
-      // 땅에 닿는 뿌리 끝도 조금 어둡게
-      if (y > 59) sf -= 0.5;
-      let s = ditherLevel(sf, x, y, 0, 3);
-      if ((y * 5 + x * 3 + variant) % 9 === 0 && s > 0) s--; // 나무껍질 결
-      one.set(x, y, TREE.trunk[s]);
+  const branches = BRANCHES[variant];
+  for (const branch of branches) {
+    for (let i = 1; i < branch.length; i++) {
+      const [x0, y0, width0] = branch[i - 1];
+      const [x1, y1, width1] = branch[i];
+      for (let y = y0; y < y1; y++) {
+        const t = (y - y0) / (y1 - y0);
+        const cx = x0 + (x1 - x0) * t;
+        const width = Math.round(width0 + (width1 - width0) * t);
+        drawWoodRow(one, cx, y, width, variant);
+      }
     }
   }
-  // 잎: 원마다 왼쪽 위에서 빛이 오는 둥근 음영 (lambert) + 잡음 얼룩
-  const bs = blobs(variant);
+  // 밑동 16줄은 모양과 관계없이 기존 위치와 폭으로 그린다.
+  for (let y = branches.length ? 48 : 34; y < 62; y++) {
+    const half = y > 56 ? 3 + Math.floor((y - 56) * 0.8) : 3;
+    drawWoodRow(one, 24, y, half * 2, variant);
+  }
+  // 잎: 덩어리마다 왼쪽 위가 밝은 둥근 음영 + 잡음 얼룩
+  const canopy = CANOPIES[variant];
   const leafMask = new Uint8Array(TREE_W * 48);
   /** 덩어리 윗가장자리: 1 바깥 줄 · 2 안쪽 */
   const rim = new Uint8Array(TREE_W * 48);
-  for (let y = 0; y < 48; y++)
-    for (let x = 0; x < TREE_W; x++) {
-      let best = null;
-      let bv = -1;
-      for (const b of bs) {
-        const v = b[2] - Math.hypot(x + 0.5 - b[0], y + 0.5 - b[1]);
-        if (v > bv) {
-          bv = v;
-          best = b;
+  // 외곽선이 둘러져도 프레임 가장자리 1px는 비운다.
+  for (let y = 2; y < 48; y++)
+    for (let x = 2; x < TREE_W - 2; x++) {
+      let nx = 0;
+      let ny = 0;
+      let edge = -Infinity;
+      for (const [cx, cy, rx, ry] of canopy) {
+        const dx = (x + 0.5 - cx) / rx;
+        const dy = (y + 0.5 - cy) / ry;
+        const v = (1 - Math.hypot(dx, dy)) * Math.min(rx, ry);
+        if (v > edge) {
+          edge = v;
+          nx = dx;
+          ny = dy;
         }
       }
-      if (bv < 0) continue;
-      const nx = (x + 0.5 - best[0]) / best[2];
-      const ny = (y + 0.5 - best[1]) / best[2];
+      edge += (vnoise(x, y, 3, 40 + variant) - 0.5) * 1.6;
+      if (edge < 0) continue;
       const lam = -(nx * 0.62 + ny * 0.78);
       let sf = 3 + lam * 1.8 + (vnoise(x + variant * 9, y, 3, 32) - 0.5) * 1.3;
       // 덩어리 아래 가장자리는 한 단계 어둡게 (겹친 잎 그늘)
-      if (bv < 1.4 && ny > 0.2) sf--;
-      if (bv < 3 && ny > 0.5) sf--;
+      if (edge < 1.4 && ny > 0.2) sf--;
+      if (edge < 3 && ny > 0.5) sf--;
       // 잎 덩어리 전체가 아래로 갈수록 그늘 (30줄부터 점점, 40줄 아래는 한 단계 넘게)
       if (y > 30) sf -= Math.min(1.4, (y - 30) * 0.12);
       // 단계 사이는 반올림 대신 점찍기 — 둥근 음영이 계단 없이 이어짐
       one.set(x, y, leaf[ditherLevel(sf, x, y, 1, 5)]);
       leafMask[y * TREE_W + x] = 1;
       // 덩어리마다 윗가장자리 (눈이 쌓이는 곳)
-      if (ny < -0.4 && bv < 2.6 + (vnoise(x, y, 4, 39) > 0.5 ? 0.9 : 0))
-        rim[y * TREE_W + x] = bv < 0.9 ? 1 : 2;
+      if (ny < -0.4 && edge < 2.6 + (vnoise(x, y, 4, 39) > 0.5 ? 0.9 : 0))
+        rim[y * TREE_W + x] = edge < 0.9 ? 1 : 2;
     }
   const on = (x, y) => x >= 0 && y >= 0 && x < TREE_W && y < 48 && leafMask[y * TREE_W + x] === 1;
   // 잎 무늬: 작은 그늘 호 + 위쪽 빛 한 점
   for (let i = 0; i < 30; i++) {
     const x = 5 + Math.floor(hash(variant, i, 33) * 38);
     const y = 4 + Math.floor(hash(i, variant, 34) * 36);
-    if (!on(x, y) || !on(x + 2, y) || !on(x + 1, y - 1)) continue;
+    if (!on(x, y) || !on(x + 2, y) || !on(x + 1, y + 1) || !on(x + 1, y - 1)) continue;
     one.set(x, y, leaf[1]);
     one.set(x + 1, y + 1, leaf[1]);
     one.set(x + 2, y, leaf[1]);
@@ -129,8 +217,8 @@ function drawTree(p, ox, oy, variant, look) {
     for (let i = 0; i < 6; i++) {
       const x = 8 + Math.floor(hash(variant, i, 37) * 32);
       const y = 10 + Math.floor(hash(i, variant, 38) * 24);
-      if (!on(x, y) || !on(x + 1, y + 1)) continue;
-      one.set(x, y, C.red);
+      if (!on(x, y) || !on(x + 1, y) || !on(x, y + 1)) continue;
+      one.set(x, y, TREE.berryLight);
       one.set(x + 1, y, TREE.berry);
       one.set(x, y + 1, TREE.berry);
     }
@@ -141,7 +229,7 @@ function drawTree(p, ox, oy, variant, look) {
         const r = rim[y * TREE_W + x];
         if (!r || (y > 30 && r === 2)) continue;
         const below = rim[(y + 1) * TREE_W + x];
-        one.set(x, y, r === 1 ? C.snowLight : below ? C.snow : C.snowShade);
+        one.set(x, y, TREE.snow[r === 1 ? 2 : below ? 1 : 0]);
       }
   // 잎·줄기 각각 진한 색 외곽선 (ART_STYLE 1장: 순수 검정은 쓰지 않음)
   one.outline(0, 0, TREE_W, TREE_H, look === 'autumn' ? TREE.autumnInk : TREE.ink);
@@ -152,7 +240,7 @@ function drawTree(p, ox, oy, variant, look) {
 function drawShadow(p, ox, oy) {
   for (let y = 0; y < TREE_H; y++)
     for (let x = 0; x < TREE_W; x++) {
-      const d = ((x + 0.5 - 27) / 19) ** 2 + ((y + 0.5 - 59) / 6) ** 2;
+      const d = ((x + 0.5 - 26) / 20.5) ** 2 + ((y + 0.5 - 59) / 6) ** 2;
       if (d <= 0.55) p.set(ox + x, oy + y, TREE.shadow[1]);
       else if (d <= 1) p.set(ox + x, oy + y, TREE.shadow[0]);
     }
