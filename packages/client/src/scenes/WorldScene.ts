@@ -854,6 +854,9 @@ export class WorldScene extends Phaser.Scene {
       this.touch?.destroy();
       this.touch = null;
     });
+    // 도움말 창 맨 위 이번 계절 달력: 지금 게임 날짜 (맵을 떠나면 달력 없이)
+    helpPanel().setClock(() => this.gameTime());
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => helpPanel().setClock(null));
     this.input.on(
       Phaser.Input.Events.POINTER_DOWN,
       (pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
