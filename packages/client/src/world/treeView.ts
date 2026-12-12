@@ -52,17 +52,36 @@ export const treeFrame = (look: TreeLook, variant: number) =>
 /** 잎 덩어리 반폭 (그림 가운데에서) + 캐릭터 그림 반폭 — 발 중심이 아니라 그림이 잎에 걸치면 뒤로 봄 */
 const CANOPY_HALF = 21;
 const BODY_HALF = 6;
+/** 모양마다 잎이 밑동 가운데에서 왼쪽·오른쪽으로 뻗는 거리 (scripts/lib/treeArt.mjs canopySpan과 같음 — treeView.test가 확인) */
+export const CANOPY_SPAN: readonly (readonly [number, number])[] = [
+  [20, 20],
+  [22, 22],
+  [12, 12],
+  [20, 22],
+];
 
 /**
  * 발 위치 (fx, fy)(월드 px)의 캐릭터가 밑동 칸 (tx, ty) 나무의 잎 뒤에 가려지는지: 캐릭터 그림(발 양옆 6px)이 잎 폭에
  * 걸치고, 밑동보다 위(뒤 — 깊이가 나무보다 작음)이며 잎 높이 안. 밑동 칸 옆에 선 것도 뒤 — 머리가 잎 아래쪽에 들어가므로
  */
-export function behindTree(fx: number, fy: number, tx: number, ty: number, tile: number): boolean {
+export function behindTree(
+  fx: number,
+  fy: number,
+  tx: number,
+  ty: number,
+  tile: number,
+  variant?: number,
+): boolean {
   const cx = (tx + 0.5) * tile;
   const bottom = (ty + 1) * tile;
-  return (
-    Math.abs(fx - cx) < CANOPY_HALF + BODY_HALF && fy < bottom - 2 && fy > bottom - TREE_FRAME.h + 2
-  );
+  // 모양을 모르면 예전 반폭 (양쪽 같음)
+  const [left, right] = (variant !== undefined && CANOPY_SPAN[variant]) || [
+    CANOPY_HALF,
+    CANOPY_HALF,
+  ];
+  const dx = fx - cx;
+  const inside = dx < 0 ? -dx < left + BODY_HALF : dx < right + BODY_HALF;
+  return inside && fy < bottom - 2 && fy > bottom - TREE_FRAME.h + 2;
 }
 
 /** 밑동 가운데 cx·아래 끝 bottom인 나무 그림(48×64)이 화면 view에 조금이라도 걸치는지 */
@@ -147,7 +166,7 @@ export class TreeView {
       // 멀리 있는 나무는 계산하지 않음 (투명도가 이미 1이면)
       const near = Math.abs(fx - cx) < 34 && Math.abs(fy - bottom) < 70;
       if (!near && img.alpha === 1) continue;
-      const want = near && behindTree(fx, fy, s.x, s.y, t) ? BEHIND_ALPHA : 1;
+      const want = near && behindTree(fx, fy, s.x, s.y, t, s.variant) ? BEHIND_ALPHA : 1;
       const a = img.alpha + (want - img.alpha) * k;
       img.setAlpha(Math.abs(a - want) < 0.02 ? want : a);
     }

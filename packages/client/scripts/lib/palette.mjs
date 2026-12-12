@@ -94,6 +94,8 @@ export const TREE = {
   trunk: ['#4a3022', '#5f3f2b', C.trunk, '#9a6e48'],
   blossom: [C.pink, '#fde6ee', '#e08aa6'],
   berry: '#a83a32',
+  berryLight: C.red,
+  snow: [C.snowShade, C.snow, C.snowLight],
   ink: '#22361f',
   autumnInk: '#4a2219',
   /** 나무 그늘 (바깥 · 안쪽) */
