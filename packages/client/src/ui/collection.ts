@@ -18,6 +18,10 @@ import {
   TOWN_CHAPTERS,
   TOWN2_CHAPTERS,
   PICNIC_BASKET_AT,
+  PICNIC_FAVS,
+  PICNIC_FAV_POINTS,
+  PICNIC_TITLE,
+  picnicTitleDone,
   PICNIC_DAY,
   PICNIC_FROM,
   PICNIC_TO,
@@ -998,11 +1002,28 @@ export class CollectionPanel {
     const next = p?.basket
       ? '소풍 바구니를 받았어요'
       : `서로 다른 계절 ${PICNIC_BASKET_AT}번이면 보리의 소풍 바구니 (${seasons.length}/${PICNIC_BASKET_AT})`;
+    // 좋아하는 도시락: 펼쳐 준 주민은 이름과 요리, 아직이면 ??? (주민이 소풍 대사로 귀띔)
+    const favIds = Object.keys(PICNIC_FAVS);
+    const got = p?.favs ?? [];
+    const favs = favIds
+      .map((id) => {
+        const who = residentById(id)?.name.split(' ').pop() ?? id;
+        return got.includes(id) ? `${who} ${itemById(PICNIC_FAVS[id]!)?.name ?? ''}` : `${who} ???`;
+      })
+      .join(' · ');
+    const title = picnicTitleDone(p)
+      ? ` — 칭호 "${PICNIC_TITLE}"`
+      : ` · 다 펼치면 칭호 "${PICNIC_TITLE}"`;
     this.root.append(
       el(
         'div',
         'collection-next',
         `계절 소풍: 계절의 ${PICNIC_DAY}일 ${PICNIC_FROM}~${PICNIC_TO}시 연못 북쪽 돗자리에서 요리를 들고 Space (소풍마다 한 번, 비·눈이면 다음 날). 도시락 나눈 수 ${p?.n ?? 0} · 나눠 본 계절 ${been} · ${next}`,
+      ),
+      el(
+        'div',
+        'collection-next',
+        `좋아하는 도시락 ${got.length}/${favIds.length} (둘레에 앉은 주민이 좋아하는 요리면 친밀도 +${PICNIC_FAV_POINTS} 더): ${favs}${title}`,
       ),
     );
   }

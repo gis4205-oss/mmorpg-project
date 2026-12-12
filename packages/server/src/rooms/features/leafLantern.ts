@@ -53,6 +53,7 @@ export function syncLeafNight(room: RoomCore) {
   if (room.leafDay !== day) {
     room.leafDay = day;
     room.state.leafTonight = 0;
+    room.state.picnicSpread = 0;
   }
   const leaf = treeNightOf(room).leaf;
   if (room.state.leafNight !== leaf) room.state.leafNight = leaf;
