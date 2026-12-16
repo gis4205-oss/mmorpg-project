@@ -142,14 +142,14 @@ describe('모닥불 이야기', () => {
       const t = RESIDENT_TOPICS[def.id]!;
       expect(t.campfire.length).toBeGreaterThan(10);
       expect(
-        residentLineFor(def, undefined, 3, 'spring', 'sunny', {
+        residentLineFor(def, undefined, 4, 'spring', 'sunny', {
           ...base,
           campfire: true,
           hour: 18,
         }),
-      ).toBe(t.campfire);
+      ).toSatisfy((l: string) => l === t.campfire || l === t.campfire2);
       expect(
-        residentLineFor(def, undefined, 3, 'spring', 'sunny', {
+        residentLineFor(def, undefined, 4, 'spring', 'sunny', {
           ...base,
           campfire: true,
           hour: 19,
@@ -157,13 +157,13 @@ describe('모닥불 이야기', () => {
         }),
       ).toBe('내일');
       expect(
-        residentLineFor(def, undefined, 3, 'spring', 'sunny', {
+        residentLineFor(def, undefined, 4, 'spring', 'sunny', {
           ...base,
           campfire: true,
           hour: 20,
           marketHint: '내일',
         }),
-      ).toBe(t.campfire);
+      ).toSatisfy((l: string) => l === t.campfire || l === t.campfire2);
     }
   });
 });

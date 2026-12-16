@@ -46,6 +46,8 @@ export interface ResidentDef {
   gossip: readonly string[];
   /** 하트 5 (가장 친한 사이)면 가끔 */
   bestLines: readonly string[];
+  /** 시간대·날씨마다 더 하는 말 (timeLines·wetLine·snowLine·windLine에 더해 고름 — 같은 말이 덜 반복되게) */
+  moreLines?: Partial<Record<ResidentPeriod | 'rain' | 'snow' | 'wind', readonly string[]>>;
   /** 하트 3 이상이면 며칠에 한 번 주는 작은 선물 (계절마다) */
   treats: Record<Season, ResidentGift>;
   /** 생일 (게임 날짜: 계절 + 1~28일). 그날 좋아하는 것을 들고 말을 걸면 생일 선물 */
@@ -86,7 +88,7 @@ export const RESIDENTS: readonly ResidentDef[] = [
     lines: [
       '숲길을 걷다 보면 발밑에 좋은 게 많아요.',
       '버섯은 비 온 다음 날 더 잘 보여요.',
-      '흙더미가 들썩이면 괭이로 살짝 파 보세요.',
+      '숲 가장자리 큰 참나무는 제가 어릴 때부터 저기 있었어요. 지나갈 때 인사해 줘요.',
       '약초는 필요한 만큼만 따요. 내일도 숲에 와야 하니까요.',
     ],
     seasonLines: {
@@ -118,6 +120,15 @@ export const RESIDENTS: readonly ResidentDef[] = [
       '숲이 당신을 기억하는 것 같아요. 오늘따라 새들이 조용히 반겨요.',
       '이제 당신은 숲 식구예요. 제가 그렇게 정했어요.',
     ],
+    moreLines: {
+      morning: ['아침 숲은 새들이 먼저 일어나 있어요. 저는 늘 두 번째예요.'],
+      day: ['말린 쑥 냄새가 작업대에 가득해요. 이따 차로 우려 볼 거예요.'],
+      evening: ['해 질 녘엔 숲길이 금방 어두워져요. 발밑을 잘 보고 걸어야 해요.'],
+      night: ['밤엔 수첩을 펴고 오늘 본 풀을 하나씩 적어요. 그게 제 하루 끝이에요.'],
+      rain: ['빗방울이 잎에 떨어지는 소리, 숲에서 들으면 꼭 박수 소리 같아요.'],
+      snow: ['눈 덮인 숲에서도 겨울눈은 벌써 봄을 준비해요. 작게, 단단하게요.'],
+      wind: ['바람 부는 날은 숲이 한꺼번에 얘기하는 것 같아요. 다 알아듣진 못하지만요.'],
+    },
     treats: {
       spring: { itemId: 'wildflower', quantity: 2 },
       summer: { itemId: 'wild_berry', quantity: 2 },
@@ -157,7 +168,7 @@ export const RESIDENTS: readonly ResidentDef[] = [
     lines: [
       '찌가 쑥 들어가면 그때 감아요. 서두르면 놓쳐요.',
       '물고기도 좋아하는 시간이 있어요.',
-      '미끼를 쓰면 확실히 덜 도망가요.',
+      '새벽 바다는 아무도 안 깨운 것 같아서 좋아요. 그물 소리만 나요.',
       '놓친 물고기는 다음에 더 크게 돌아온대요. 할머니 말씀이에요.',
     ],
     seasonLines: {
@@ -179,14 +190,23 @@ export const RESIDENTS: readonly ResidentDef[] = [
     rainbowLine: '비 갠 날 무지개 아래 연못에서 큰 녀석이 잘 물어요. 제 느낌이지만요!',
     fogLine: '안개 낀 물가는 조용해서 찌 떨리는 소리까지 들려요.',
     gossip: [
-      '보리 씨가 구운 빵은 바다에 들고 가도 눅눅해지지 않아요. 비결이 뭘까요?',
+      '보리 씨가 구운 빵은 바다에 들고 가도 눅눅해지지 않아요. 배 위 점심은 늘 보리 씨 빵이에요.',
       '솔잎 씨는 숲에선 날쌘데, 배만 타면 얼굴이 하얘져요.',
       '너울 씨는 바다 냄새만 맡고도 내일 날씨를 맞혀요. 등대에서 오래 살아서 그런가 봐요.',
     ],
     bestLines: [
       '당신이랑 있으면 파도 소리가 더 잔잔하게 들려요.',
-      '배가 완성되면 첫 항해는 당신이랑 가기로 했어요. 약속이에요.',
+      '언젠가 제 배로 같이 섬 한 바퀴 돌아요. 뱃머리 자리는 당신 거예요. 약속이에요.',
     ],
+    moreLines: {
+      morning: ['새벽 물때 보고 막 들어왔어요. 아침 바다는 늘 처음 보는 얼굴이에요.'],
+      day: ['한낮엔 그물 손질을 해요. 코 하나 터진 데 없나 꼼꼼히 봐요.'],
+      evening: ['노을 질 때 선착장 끝에 앉아 있으면 하루가 금방 녹아요.'],
+      night: ['밤엔 등대 불이 한 바퀴 돌 때마다 배를 세어 봐요. 다 들어왔나 하고요.'],
+      rain: ['비 오면 바다가 조금 낮게 말해요. 그래도 물고기는 더 수다스러워져요.'],
+      snow: ['눈 오는 바다는 소리가 없어요. 노 젓는 소리만 크게 들려요.'],
+      wind: ['오늘 같은 바람엔 배를 묶어 두는 게 용기래요. 할머니가 그러셨어요.'],
+    },
     treats: {
       spring: { itemId: 'bait', quantity: 3 },
       summer: { itemId: 'seaweed', quantity: 2 },
@@ -252,8 +272,17 @@ export const RESIDENTS: readonly ResidentDef[] = [
     ],
     bestLines: [
       '당신이 오는 날엔 빵이 더 잘 부푸는 것 같아요. 진짜예요!',
-      '섬 아침빵 레시피, 당신한테만 알려 줄게요. 비밀이에요.',
+      '새 빵 레시피는 당신한테 제일 먼저 알려 줄게요. 비밀이에요.',
     ],
+    moreLines: {
+      morning: ['첫 빵이 나오는 시간이에요! 문 열자마자 냄새가 먼저 손님을 맞아요.'],
+      day: ['한낮엔 반죽이 쉬는 시간이라 저도 같이 쉬어요. 반죽이랑 저는 한 팀이에요.'],
+      evening: ['남은 빵은 저녁에 모락 씨 식당으로 가요. 하나도 안 버려요.'],
+      night: ['내일 아침 반죽을 덮어 두고 왔어요. 밤새 천천히 부풀어 줄 거예요.'],
+      rain: ['비 오는 날은 반죽이 더디 부풀어요. 그래서 저도 천천히 해요.'],
+      snow: ['눈 오는 날엔 화덕 앞이 마을에서 제일 따뜻한 자리예요. 놀러 와요!'],
+      wind: ['바람 불면 빵 냄새가 마을 끝까지 날아가요. 오늘은 손님이 많겠어요!'],
+    },
     treats: {
       spring: { itemId: 'spinach_seed', quantity: 2 },
       summer: { itemId: 'tomato_seed', quantity: 2 },
@@ -264,7 +293,8 @@ export const RESIDENTS: readonly ResidentDef[] = [
     likes: ['strawberry', 'berry_jam', 'pumpkin', 'wild_berry'],
     birthdayLine: '오늘 제 생일이라 케이크를 굽는 중이에요. 냄새 나죠?',
     birthdayThanks: '세상에, 생일 선물이에요? 이걸로 내일 특별한 빵을 구울게요. 고마워요!',
-    thankLetter: '생일 선물 고마워요! 빵 대신 오늘은 전을 부쳤어요. 밭 채소가 듬뿍 들어갔어요.',
+    thankLetter:
+      '생일 선물 고마워요! 특별한 빵을 굽다가, 밭 채소가 너무 좋아서 전도 부쳤어요. 따뜻할 때 먹어요.',
     thankGift: 'veggie_pancake',
   },
   {
@@ -318,9 +348,18 @@ export const RESIDENTS: readonly ResidentDef[] = [
       '보리 씨 빵을 국에 찍어 먹어 봤어요? 꼭 해 봐요.',
     ],
     bestLines: [
-      '당신 이름 붙인 메뉴, 이제 손님들이 제일 많이 시켜요.',
+      '당신이 오는 날은 국물 맛이 더 좋아요. 기분 탓은 아닐 거예요.',
       '식당 문 닫은 뒤에 둘이서 맛보는 새 요리가 제일 맛있어요.',
     ],
+    moreLines: {
+      morning: ['아침 국물은 전날 밤부터 우려요. 그래야 첫 손님이 웃어요.'],
+      day: ['점심 장사가 끝나면 부엌이 조용해져요. 그때 다음 메뉴를 생각해요.'],
+      evening: ['저녁엔 식당 등을 켜요. 창가 자리는 늘 비워 둬요. 누가 올지 모르거든요.'],
+      night: ['마지막 손님이 가면 국자를 씻어 걸어요. 그 소리가 제일 좋아요.'],
+      rain: ['비 오는 날 국은 두 배로 끓여요. 다들 뜨끈한 게 생각나거든요.'],
+      snow: ['눈 오는 날엔 김이 모락모락 나는 게 제일 예뻐요. 제 이름처럼요.'],
+      wind: ['바람 부는 날엔 간을 조금 세게 해요. 몸이 먼저 알거든요.'],
+    },
     treats: {
       spring: { itemId: 'seaweed_soup', quantity: 1 },
       summer: { itemId: 'seaweed_soup', quantity: 1 },
@@ -391,6 +430,15 @@ export const RESIDENTS: readonly ResidentDef[] = [
       '등대 맨 꼭대기, 아무도 데려간 적 없는 곳인데… 다음에 같이 올라가요.',
       '당신이 있어서 이제 바다를 지키는 게 덜 외로워요.',
     ],
+    moreLines: {
+      morning: ['아침엔 등 유리에 앉은 소금기를 닦아요. 밤에 더 멀리 비추게요.'],
+      day: ['낮엔 등대 계단을 하나씩 손봐요. 오래된 나무는 말을 잘 들어 줘요.'],
+      evening: ['해가 지기 전에 불 켤 준비를 해요. 늦으면 바다가 먼저 어두워지거든요.'],
+      night: ['불이 돌아가는 소리를 들으면 마음이 놓여요. 오늘 밤도 다들 무사하길요.'],
+      rain: ['비 오는 날엔 등 유리에 빗방울이 맺혀서 불빛이 꽃처럼 번져요. 그래서 비가 좋아요.'],
+      snow: ['눈 오는 날은 등대가 하얀 모자를 써요. 털어 주러 올라가 봐야겠어요.'],
+      wind: ['바람이 센 날엔 등대가 조금 울어요. 그래도 끄떡없어요. 제가 손봤거든요.'],
+    },
     treats: {
       spring: { itemId: 'conch', quantity: 1 },
       summer: { itemId: 'seaweed', quantity: 2 },
@@ -494,9 +542,24 @@ export function giftDue(def: ResidentDef, b: ResidentBond): ResidentGift | null 
   return b.gifted < residentHearts(b.points) ? (def.gifts[b.gifted] ?? null) : null;
 }
 
+/** 문자열 → 0 이상 1 미만 (FNV-1a). 같은 글자면 언제나 같은 값 */
+export function lineRoll(key: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0) / 0x1_0000_0000;
+}
+
+/** 대사 갈래마다 그 시간대에 고를 확률 (residentLine) */
+export const LINE_CHANCE = { sky: 0.7, weather: 0.45, best: 0.2, close: 0.15, time: 0.35 } as const;
+
 /**
- * 오늘 할 말 (날짜·친밀도·날씨·시간대로 정해짐: 같은 날 같은 시간대에 다시 걸면 같은 말).
- * hour(게임 시각)를 주면 시간대 말도 섞임. 비·눈·바람 말은 두 번 넣어 그날 더 자주
+ * 오늘 할 말 (날짜·시간대·친밀도·날씨로 정해짐: 같은 날 같은 시간대에 다시 걸면 같은 말).
+ * 갈래를 차례로 굴려 고름 — 하늘 일(무지개·안개) → 날씨(비·눈·바람) → 아주 친함(♥5) → 친함(♥3) → 시간대 → 평소 말.
+ * 시간대가 바뀌면 다시 굴려서 아침·낮·저녁·밤마다 말이 달라질 수 있고, 주민마다 이름으로 굴려 같은 날 다 같이 같은 갈래를 말하지 않음.
+ * hour가 없으면 하루 한 번만 굴림 (시간대 말은 안 섞임).
  */
 export function residentLine(
   def: ResidentDef,
@@ -507,17 +570,23 @@ export function residentLine(
   hour?: number,
   sky?: SkyEvent | string,
 ): string {
-  const pool = [...def.lines, def.seasonLines[season], ...def.gossip];
-  if (hour !== undefined) pool.push(def.timeLines[residentPeriod(hour)]);
-  if (sky === 'rainbow') pool.push(def.rainbowLine, def.rainbowLine);
-  if (sky === 'fog') pool.push(def.fogLine, def.fogLine);
+  const period = hour === undefined ? undefined : residentPeriod(hour);
+  const roll = (k: string) => lineRoll(`${def.id}|${day}|${period ?? '-'}|${k}`);
+  const pick = (list: readonly string[], k: string) =>
+    list[Math.floor(roll(`${k}#`) * list.length)]!;
+  const more = def.moreLines ?? {};
+  const skyLine = sky === 'rainbow' ? def.rainbowLine : sky === 'fog' ? def.fogLine : null;
+  if (skyLine && roll('sky') < LINE_CHANCE.sky) return skyLine;
   const wet = { rain: def.wetLine, snow: def.snowLine, wind: def.windLine, sunny: null }[weather];
-  if (wet) pool.push(wet, wet);
+  if (wet && weather !== 'sunny' && roll('weather') < LINE_CHANCE.weather)
+    return pick([wet, ...(more[weather] ?? [])], 'weather');
   const hearts = residentHearts(b?.points ?? 0);
-  if (hearts >= 3) pool.push(...def.closeLines);
-  if (hearts >= RESIDENT_MAX_HEARTS) pool.push(...def.bestLines);
-  const i = Math.abs((day * 31 + def.id.length) % pool.length);
-  return pool[i]!;
+  if (hearts >= RESIDENT_MAX_HEARTS && roll('best') < LINE_CHANCE.best)
+    return pick(def.bestLines, 'best');
+  if (hearts >= 3 && roll('close') < LINE_CHANCE.close) return pick(def.closeLines, 'close');
+  if (period && roll('time') < LINE_CHANCE.time)
+    return pick([def.timeLines[period], ...(more[period] ?? [])], 'time');
+  return pick([...def.lines, def.seasonLines[season], ...def.gossip], 'daily');
 }
 
 /** 생일 선물을 주면 친밀도 + (생일마다 한 번) */
