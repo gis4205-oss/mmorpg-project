@@ -39,11 +39,13 @@ export const hasPerk = (perks: Perks | undefined, id: string) => {
   return !!p && perks?.[perkGroup(p.skill)] === id;
 };
 
-/** DB·메시지에서 읽은 값 정리: 아는 갈래·특기만 */
-export function cleanPerks(raw: unknown): Perks {
+/** DB·스냅샷에서 읽은 값 정리: 아는 갈래·특기만, xp 를 주면 그 숙련도가 Lv5 이상인 것만
+ * (숙련도가 낮은 옛 스냅샷으로 되돌려도 특기가 남지 않게) */
+export function cleanPerks(raw: unknown, xp?: SkillXp): Perks {
   const out: Perks = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   for (const skill of SKILLS) {
+    if (xp && levelOf(xp[skill] ?? 0) < PERK_LEVEL) continue;
     const v = (raw as Record<string, unknown>)[perkGroup(skill)];
     const p = perkById(v);
     if (p && p.skill === skill) out[perkGroup(skill)] = p.id;
@@ -75,16 +77,17 @@ export const fishGaugePerkBonus = (perks?: Perks) => (hasPerk(perks, 'patient') 
 /** 음식 기력 배율 더하기 */
 export const foodPerkBonus = (perks?: Perks) => (hasPerk(perks, 'hearty') ? 0.1 : 0);
 
-const SELL_PERKS: Partial<Record<ItemKind, { id: string; rate: number }>> = {
-  crop: { id: 'market', rate: 0.1 },
-  forage: { id: 'peddler', rate: 0.1 },
-  fish: { id: 'fishmonger', rate: 0.1 },
-  food: { id: 'chef', rate: 0.15 },
+/** 파는 값 덤: 물건 종류 → 특기·덤(%) (화면도 같은 표). 정수 %라 부동소수 오차 없음 */
+export const SELL_PERKS: Partial<Record<ItemKind, { id: string; pct: number }>> = {
+  crop: { id: 'market', pct: 10 },
+  forage: { id: 'peddler', pct: 10 },
+  fish: { id: 'fishmonger', pct: 10 },
+  food: { id: 'chef', pct: 15 },
 };
 
-/** 파는 값 배율 더하기 (물건 종류마다) */
+/** 파는 값 덤 % (물건 종류마다 그 특기를 골랐으면) */
 export function sellPerkBonus(itemId: string, perks?: Perks): number {
   const kind = ITEMS.find((i) => i.id === itemId)?.kind;
   const s = kind ? SELL_PERKS[kind] : undefined;
-  return s && hasPerk(perks, s.id) ? s.rate : 0;
+  return s && hasPerk(perks, s.id) ? s.pct : 0;
 }

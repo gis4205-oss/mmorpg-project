@@ -115,14 +115,15 @@ export const harvestDoubleChance = (farmingXp: number) => {
 
 /** 깊은숲 채집물: 채집 Lv3부터 판매가 +10%, Lv6부터 +20% */
 export const DEEP_FOREST_ITEMS: readonly string[] = ['moss_bloom', 'old_wood'];
-/** 파는 값: 깊은숲 채집물 덤 + 숙련도 특기(perks.ts sellPerkBonus — 물건 종류마다) */
-export function sellPriceFor(itemId: string, base: number, xp: SkillXp, perkBonus = 0): number {
-  let rate = 1 + perkBonus;
+/** 파는 값: 깊은숲 채집물 덤 + 숙련도 특기 덤 %(perks.ts sellPerkBonus — 물건 종류마다).
+ * 덤은 정수 %로 더해 정수로 나눔 (1.15 같은 소수 곱은 Math.floor 에서 1G 모자랄 수 있음) */
+export function sellPriceFor(itemId: string, base: number, xp: SkillXp, perkPct = 0): number {
+  let pct = 100 + perkPct;
   if (DEEP_FOREST_ITEMS.includes(itemId)) {
     const level = levelOf(xp.foraging);
-    rate += level >= 6 ? 0.2 : level >= 3 ? 0.1 : 0;
+    pct += level >= 6 ? 20 : level >= 3 ? 10 : 0;
   }
-  return rate === 1 ? base : Math.floor(base * rate);
+  return pct === 100 ? base : Math.floor((base * pct) / 100);
 }
 
 /** XP를 더한 뒤 레벨이 올랐으면 새 레벨 */

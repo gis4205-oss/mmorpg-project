@@ -341,7 +341,12 @@ export class PrismaStore implements Store {
       smelting: cleanSmelting(c?.smelting),
       house: cleanHouseStyle(c?.house),
       islandStars: c?.islandStars ?? 0,
-      perks: cleanPerks(c?.perks),
+      perks: cleanPerks(c?.perks, {
+        farming: c?.farmingXp ?? 0,
+        foraging: c?.foragingXp ?? 0,
+        fishing: c?.fishingXp ?? 0,
+        cooking: c?.cookingXp ?? 0,
+      }),
       market: { day: c?.marketDay ?? -1, bonus: c?.marketBonus ?? 0 },
       decor: (c?.decor ?? []).flatMap(
         ({ map, x, y, kind: rawKind, rot, items, label, planted, paint }): DecorRecord[] => {

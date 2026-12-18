@@ -70,7 +70,8 @@ export function economyFromJson(raw: unknown): Economy | null {
   e.inventory = inv;
   if (r.house !== undefined) e.house = cleanHouseStyle(r.house);
   if (typeof r.islandStars === 'number') e.islandStars = r.islandStars;
-  if (r.perks !== undefined) e.perks = cleanPerks(r.perks);
+  // 특기가 없던 옛 스냅샷도 {} 로 (그냥 두면 DB의 지금 특기가 남음), 숙련도가 Lv5 아래인 특기는 뺌
+  e.perks = cleanPerks(r.perks ?? {}, e.skills);
   e.inventoryReady = true;
   delete (e as Partial<Economy> & { v?: unknown }).v;
   // 옛 스냅샷: 그때 버전·옛 아이템 id를 지금으로

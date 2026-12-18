@@ -50,6 +50,12 @@ describe('숙련도 특기 (perks.ts)', () => {
       },
     );
     expect(cleanPerks(null)).toEqual({});
+    // 숙련도를 주면 Lv5 아래 특기는 뺌 (옛 스냅샷으로 되돌릴 때)
+    expect(
+      cleanPerks({ farming5: 'bumper', fishing5: 'patient' }, { ...emptySkills(), fishing: lv5 }),
+    ).toEqual({
+      fishing5: 'patient',
+    });
     expect(cleanPerks(['bumper'])).toEqual({});
   });
 
@@ -72,7 +78,7 @@ describe('숙련도 특기 (perks.ts)', () => {
       foraging5: 'peddler',
     };
     expect(itemById('strawberry')?.kind).toBe('crop');
-    expect(sellPerkBonus('strawberry', trade)).toBe(0.1);
+    expect(sellPerkBonus('strawberry', trade)).toBe(10);
     expect(sellPerkBonus('strawberry', { farming5: 'bumper' })).toBe(0);
     expect(sellPriceFor('strawberry', 100, emptySkills(), sellPerkBonus('strawberry', trade))).toBe(
       110,
@@ -81,6 +87,9 @@ describe('숙련도 특기 (perks.ts)', () => {
     const xp = { ...emptySkills(), foraging: LEVEL_XP[5]! };
     expect(sellPriceFor('moss_bloom', 100, xp, sellPerkBonus('moss_bloom', trade))).toBe(130);
     expect(sellPriceFor('moss_bloom', 100, xp)).toBe(120);
+    // 요리 +15%: 소수 곱이면 1G 모자라던 값 (Codex 적대 검토)
+    for (const base of [420, 360, 220])
+      expect(sellPriceFor('x', base, emptySkills(), 15)).toBe((base * 115) / 100);
   });
 
   it('음식 기력: 든든한 밥 +10%', () => {
