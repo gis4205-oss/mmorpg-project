@@ -1,6 +1,6 @@
 // 캐릭터 스냅샷: 경제(골드·가방·출하함·숙련도·꾸미기·상자·옷·도감·집 등)를 통째로 저장해 두고
 // 문제가 생기면 그 캐릭터만 되돌림 (운영자 /스냅샷 · /복원, 웹 캐릭터 상세)
-import { SAVE_VERSION, cleanBag, cleanHouseStyle, emptyInventory } from '@mmo/shared';
+import { SAVE_VERSION, cleanBag, cleanHouseStyle, cleanPerks, emptyInventory } from '@mmo/shared';
 import { upgradeEconomy } from './saveMigrate.ts';
 import { emptyEconomy, type Economy } from './store.ts';
 
@@ -70,6 +70,7 @@ export function economyFromJson(raw: unknown): Economy | null {
   e.inventory = inv;
   if (r.house !== undefined) e.house = cleanHouseStyle(r.house);
   if (typeof r.islandStars === 'number') e.islandStars = r.islandStars;
+  if (r.perks !== undefined) e.perks = cleanPerks(r.perks);
   e.inventoryReady = true;
   delete (e as Partial<Economy> & { v?: unknown }).v;
   // 옛 스냅샷: 그때 버전·옛 아이템 id를 지금으로

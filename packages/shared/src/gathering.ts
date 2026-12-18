@@ -2,6 +2,7 @@
 import data from '../data/gathering.json' with { type: 'json' };
 import type { Season } from './gameClock.ts';
 import { levelOf, type SkillXp } from './skills.ts';
+import { gatherPerkBonus, type Perks } from './perks.ts';
 
 /** 채집 도구 */
 export type GatherTool = 'axe' | 'pickaxe';
@@ -85,11 +86,12 @@ export function rollGather(
   season: Season,
   xp: SkillXp,
   rand: () => number = Math.random,
+  perks?: Perks,
 ): GatherResult | null {
   for (const d of kind.drops) {
     if (d.seasons && !d.seasons.includes(season)) continue;
     if (d.chance !== undefined && rand() >= d.chance) continue;
-    const doubled = rand() < doubleChance(levelOf(xp.foraging));
+    const doubled = rand() < doubleChance(levelOf(xp.foraging)) + gatherPerkBonus(perks);
     return {
       itemId: d.itemId,
       quantity: d.quantity * (doubled ? 2 : 1),

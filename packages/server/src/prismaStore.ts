@@ -40,7 +40,7 @@ import {
   type SnapshotNew,
   type SnapshotRow,
 } from './snapshot.ts';
-import { REPORT_STATUSES, type ReportStatus } from '@mmo/shared';
+import { REPORT_STATUSES, cleanPerks, type ReportStatus } from '@mmo/shared';
 import {
   DuplicateError,
   type CharacterRecord,
@@ -291,6 +291,7 @@ export class PrismaStore implements Store {
         smelting: true,
         house: true,
         islandStars: true,
+        perks: true,
         marketDay: true,
         marketBonus: true,
         saveVersion: true,
@@ -340,6 +341,7 @@ export class PrismaStore implements Store {
       smelting: cleanSmelting(c?.smelting),
       house: cleanHouseStyle(c?.house),
       islandStars: c?.islandStars ?? 0,
+      perks: cleanPerks(c?.perks),
       market: { day: c?.marketDay ?? -1, bonus: c?.marketBonus ?? 0 },
       decor: (c?.decor ?? []).flatMap(
         ({ map, x, y, kind: rawKind, rot, items, label, planted, paint }): DecorRecord[] => {
@@ -424,6 +426,7 @@ export class PrismaStore implements Store {
           ...(e.outfit !== undefined ? { outfit: e.outfit } : {}),
           ...(e.collection ? { collection: collectionJson(e.collection) } : {}),
           ...(e.islandStars !== undefined ? { islandStars: e.islandStars } : {}),
+          ...(e.perks ? { perks: e.perks } : {}),
           ...(e.market ? { marketDay: e.market.day, marketBonus: e.market.bonus } : {}),
           ...(e.house
             ? {

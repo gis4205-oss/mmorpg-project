@@ -72,6 +72,8 @@ model Character {
   foragingXp     Int                 @default(0)
   fishingXp      Int                 @default(0)
   cookingXp      Int                 @default(0)
+  /// 숙련도 특기: { "farming5": "bumper", … } (packages/shared/src/perks.ts). 없으면 고른 것 없음
+  perks          Json?
   /// 농장 확장 단계 (0 처음, 1·2 확장. 영역은 packages/shared/src/crafting.ts)
   farmLevel      Int                 @default(0)
   /// 가방 칸 수 (24 → 확장권 3장 → 30 → 특수 의뢰 3개 → 36. 규칙은 packages/shared/src/bag.ts)

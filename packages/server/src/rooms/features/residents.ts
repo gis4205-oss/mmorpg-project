@@ -2,6 +2,11 @@
 import { type Client } from 'colyseus';
 import type { MailNew } from '../../store.ts';
 import {
+  PERK_LEVEL,
+  choosePerkProblem,
+  perkById,
+  perkGroup,
+  type SkillPerkMessage,
   RELAY_POINTS,
   relayOfDay,
   relayState,
@@ -934,7 +939,25 @@ export function sendGathered(room: RoomCore, sim: Sim) {
 }
 
 export function sendSkills(room: RoomCore, sim: Sim) {
-  sim.client.send(MESSAGE.skills, { xp: sim.eco.skills } satisfies SkillsMessage);
+  sim.client.send(MESSAGE.skills, {
+    xp: sim.eco.skills,
+    perks: sim.eco.perks ?? {},
+  } satisfies SkillsMessage);
+}
+
+/** 숙련도 특기 고르기 (perks.ts): Lv5부터 숙련도마다 하나, 바꾸지 않음 */
+export function handleSkillPerk(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  if (!sim) return;
+  const id = (msg as Partial<SkillPerkMessage> | null)?.perk;
+  const perks = sim.eco.perks ?? {};
+  const problem = choosePerkProblem(perks, sim.eco.skills, id);
+  if (problem) return notice(room, client, problem, 'error');
+  const p = perkById(id)!;
+  sim.eco.perks = { ...perks, [perkGroup(p.skill)]: p.id };
+  sim.ecoDirty = true;
+  sendSkills(room, sim);
+  notice(room, client, `${SKILL_NAMES[p.skill]} 특기 「${p.name}」를 골랐어요. ${p.desc}`, 'town');
 }
 
 /** 숙련도 XP. 레벨이 오르면 알림 (보상은 바로 적용: 상점 목록·확률 등은 XP로 계산) */
@@ -948,6 +971,13 @@ export function gainXp(room: RoomCore, sim: Sim, skill: Skill, amount: number, m
   sendSkills(room, sim);
   if (r.levelUp) {
     notice(room, sim.client, `${SKILL_NAMES[skill]} 숙련도 Lv${r.levelUp}!`, 'town');
+    if (r.levelUp === PERK_LEVEL)
+      notice(
+        room,
+        sim.client,
+        `${SKILL_NAMES[skill]} 특기를 고를 수 있어요. 숙련도 창을 열어 보세요.`,
+        'town',
+      );
     grantTickets(room, sim);
     refreshTitle(room, sim);
   }

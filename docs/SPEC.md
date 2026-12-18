@@ -481,7 +481,8 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 | C→S  | `gather`    | 채집 지점에서 채집 (GatherMessage). 도끼·곡괭이는 여러 번                  |
 | S→C  | `gatherHit` | 도구로 한 번 쳤음 (GatherHitMessage)                                       |
 | C↔S  | `gathered`  | C→S 요청(내용 없음), S→C 이 맵에서 오늘 이미 채집한 지점 (GatheredMessage) |
-| C↔S  | `skills`    | C→S 요청(내용 없음), S→C 내 숙련도 경험치 (SkillsMessage)                  |
+| C↔S  | `skills`    | C→S 요청(내용 없음), S→C 내 숙련도 경험치·고른 특기 (SkillsMessage)        |
+| C→S  | `skillPerk` | 숙련도 특기 고르기 (SkillPerkMessage, perks.ts) — 답은 skills              |
 
 #### 낚시·요리·제작·업그레이드 (M8-2)
 

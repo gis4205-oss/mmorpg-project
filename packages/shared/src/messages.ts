@@ -10,6 +10,7 @@ import type { Slot } from './items.ts';
 import type { GameTime, Season } from './gameClock.ts';
 import type { ChatChannel, EmoteId, TradeOffer } from './social.ts';
 import type { SkillXp } from './skills.ts';
+import type { Perks } from './perks.ts';
 import type { ToolPose } from './toolPose.ts';
 import type { BagState } from './bag.ts';
 import type { FeedbackKind } from './feedback.ts';
@@ -195,8 +196,10 @@ export const MESSAGE = {
   gatherHit: 'gatherHit',
   /** 양방향: C→S 요청(내용 없음), S→C 이 맵에서 오늘 이미 채집한 지점 (GatheredMessage) */
   gathered: 'gathered',
-  /** 양방향: C→S 요청(내용 없음), S→C 내 숙련도 경험치 (SkillsMessage) */
+  /** 양방향: C→S 요청(내용 없음), S→C 내 숙련도 경험치·고른 특기 (SkillsMessage) */
   skills: 'skills',
+  /** C→S: 숙련도 특기 고르기 (SkillPerkMessage, perks.ts) — 답은 skills */
+  skillPerk: 'skillPerk',
 
   // ── 낚시·요리·제작·업그레이드 (M8-2) ──
   /** C→S: 낚싯대 던지기 (FishCastMessage) */
@@ -1009,6 +1012,12 @@ export interface GatheredMessage {
 
 export interface SkillsMessage {
   xp: SkillXp;
+  /** 고른 특기 { "farming5": "bumper" } (perks.ts) */
+  perks: Perks;
+}
+
+export interface SkillPerkMessage {
+  perk: string;
 }
 
 // ── 낚시·요리·제작·업그레이드 ───────────────────────────
