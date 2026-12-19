@@ -14,6 +14,7 @@ import {
   MESSAGE,
   addItem,
   sellPriceFor,
+  sellPerkBonus,
   isSlotIndex,
   itemById,
   removeAt,
@@ -173,7 +174,12 @@ export function handleSell(room: RoomCore, client: Client, msg: unknown, mode: '
   // 마을 상점: 그 물건을 사 주는 가게 주인 곁에서만 (shared shops.ts buyerOf)
   if (mode === 'sell' && !atBuyerOf(room, client, item)) return;
   // 오늘의 귀한 것 (market.ts): 기준가 + 오늘 남은 만큼의 웃돈
-  const baseUnit = sellPriceFor(item.id, item.sellPrice, sim.eco.skills);
+  const baseUnit = sellPriceFor(
+    item.id,
+    item.sellPrice,
+    sim.eco.skills,
+    sellPerkBonus(item.id, sim.eco.perks),
+  );
   const sale = marketSaleFor(room, sim, item.id, baseUnit, m.quantity);
   // 화면이 본 합보다 낮아졌으면(06시가 지나 귀한 것이 바뀜·앞선 판매로 오늘 귀한 값을 다 받음) 팔지 않고 다시 물음
   // (올랐으면 그냥 팖)
@@ -240,7 +246,12 @@ export async function settleShipping(room: RoomCore, sim: Sim, today: number) {
   // 넣은 때 정해진 값 (오늘의 귀한 것). 예전 기록(값 없음)은 기준가
   const valueOf = (e: (typeof due)[number]) =>
     e.value ??
-    sellPriceFor(e.itemId, itemById(e.itemId)?.sellPrice ?? 0, sim.eco.skills) * e.quantity;
+    sellPriceFor(
+      e.itemId,
+      itemById(e.itemId)?.sellPrice ?? 0,
+      sim.eco.skills,
+      sellPerkBonus(e.itemId, sim.eco.perks),
+    ) * e.quantity;
   const total = due.reduce((sum, e) => sum + valueOf(e), 0);
   // 귀한 값으로 더 받은 것 (경제 탭 "시세로 더 번 골드" — 넣은 때 값 − 지금 기준가)
   const bonusOf = (e: (typeof due)[number]) =>
@@ -249,7 +260,13 @@ export async function settleShipping(room: RoomCore, sim: Sim, today: number) {
       : Math.max(
           0,
           e.value -
-            sellPriceFor(e.itemId, itemById(e.itemId)?.sellPrice ?? 0, sim.eco.skills) * e.quantity,
+            sellPriceFor(
+              e.itemId,
+              itemById(e.itemId)?.sellPrice ?? 0,
+              sim.eco.skills,
+              sellPerkBonus(e.itemId, sim.eco.perks),
+            ) *
+              e.quantity,
         );
   sim.eco.shipping = sim.eco.shipping.filter((e) => e.day >= today);
   sim.eco.gold += total;

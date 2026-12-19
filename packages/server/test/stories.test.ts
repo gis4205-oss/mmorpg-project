@@ -485,7 +485,11 @@ describe('이야기', () => {
       const u = await t.makeUser('rs2');
       const day = requestDay(Date.now());
       const bonds = Object.fromEntries(
-        RESIDENT_CONSTELLATIONS.map((c) => [c.resident, { ...done4(day), starTold: day - 1 }]),
+        // talkDay 오늘: 그날 처음 말 걸 때의 작은 선물(treatDue — 날짜마다 다름)이 빈 칸을 먼저 채우지 않게
+        RESIDENT_CONSTELLATIONS.map((c) => [
+          c.resident,
+          { ...done4(day), starTold: day - 1, talkDay: day },
+        ]),
       ) as ResidentBonds;
       const last = RESIDENT_CONSTELLATIONS.at(-1)!;
       const fillers: [string, number][] = [];
@@ -510,7 +514,8 @@ describe('이야기', () => {
         h.sim().ecoDirty = true;
         await h.room.leave();
       } finally {
-        clock.setTime(8, 0);
+        // 10시: 아침 산책(9시까지) 주민이 그날 솔잎이면 산책 선물이 빈 칸을 먼저 채움 → 산책이 끝난 뒤로
+        clock.setTime(10, 0);
       }
       await new Promise((r) => setTimeout(r, 300));
       t.moveTo(u, 'town', tileCenter(town.spawn));

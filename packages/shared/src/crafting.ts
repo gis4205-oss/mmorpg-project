@@ -3,6 +3,7 @@ import data from '../data/recipes.json' with { type: 'json' };
 import { countItem, removeItem } from './social.ts';
 import { addItem, itemById, type Inventory, type ItemDef } from './items.ts';
 import { levelOf, type Skill, type SkillXp } from './skills.ts';
+import { foodPerkBonus, type Perks } from './perks.ts';
 
 export interface Ingredient {
   itemId?: string;
@@ -123,10 +124,10 @@ export function craftOnce(recipe: Recipe, inv: Inventory, xp: SkillXp): CraftRes
 }
 
 /** 음식 기력 회복: 요리 Lv5 +10%, Lv8 +20%, Lv9 +30% */
-export function foodEnergy(item: ItemDef, cookingXp: number): number {
+export function foodEnergy(item: ItemDef, cookingXp: number, perks?: Perks): number {
   const base = item.energy ?? 0;
   const level = levelOf(cookingXp);
-  const bonus = level >= 9 ? 1.3 : level >= 8 ? 1.2 : level >= 5 ? 1.1 : 1;
+  const bonus = (level >= 9 ? 1.3 : level >= 8 ? 1.2 : level >= 5 ? 1.1 : 1) + foodPerkBonus(perks);
   return Math.round(base * bonus);
 }
 

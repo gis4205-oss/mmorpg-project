@@ -46,6 +46,7 @@ import {
   gatherKey,
   gatherKind,
   harvestDoubleChance,
+  harvestPerkBonus,
   harvestDoubleFor,
   fertilize,
   rollGather,
@@ -285,6 +286,7 @@ import {
   sendGathered,
   sendResidents,
   sendSkills,
+  handleSkillPerk,
 } from './features/residents.ts';
 import {
   handleBlock,
@@ -884,6 +886,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         const sim = this.sims.get(client.sessionId);
         if (sim) sendSkills(this, sim);
       });
+      this.onLive(MESSAGE.skillPerk, (client, msg: unknown) => handleSkillPerk(this, client, msg));
       // 채팅창의 "/" 명령 = 운영자 명령 (shared/src/gm.ts). 권한은 서버가 매번 확인
       this.onLive(MESSAGE.dev, (client, msg: unknown) => {
         const command = (msg as Partial<DevCommandMessage> | null)?.command;
@@ -1706,7 +1709,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (result.harvested) {
         // 숙련도(농사 Lv4부터)·비료 뿌린 칸이면 2개 (가방에 자리가 있을 때)
         const chance = harvestDoubleFor(
-          harvestDoubleChance(sim.eco.skills.farming),
+          harvestDoubleChance(sim.eco.skills.farming) + harvestPerkBonus(sim.eco.perks),
           current?.fertilized,
         );
         const extra = ctx.rand() < chance ? 1 : 0;
@@ -2041,7 +2044,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         }
       }
 
-      const r = rollGather(kind, season, sim.eco.skills, ctx.rand);
+      const r = rollGather(kind, season, sim.eco.skills, ctx.rand, sim.eco.perks);
       if (!r) return;
       const added = addItem(sim.eco.inventory, r.itemId, r.quantity);
       if (!added.ok) {

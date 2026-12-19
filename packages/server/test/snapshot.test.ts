@@ -123,6 +123,19 @@ describe('캐릭터 스냅샷·복원', () => {
     expect(list[0]!.note).toBe(`${SNAPSHOT_KEEP + 4}`);
   });
 
+  it('특기: 옛 스냅샷(특기 없음)은 {} 로 덮고, 숙련도가 Lv5 아래인 특기는 빼고 되돌림', () => {
+    const old = economyFromJson({ gold: 5, inventory: [], decor: [], skills: emptySkills() })!;
+    expect(old.perks).toEqual({});
+    const low = economyFromJson({
+      gold: 5,
+      inventory: [],
+      decor: [],
+      skills: { ...emptySkills(), fishing: 700 },
+      perks: { farming5: 'market', fishing5: 'patient' },
+    })!;
+    expect(low.perks).toEqual({ fishing5: 'patient' });
+  });
+
   it('깨진 스냅샷은 되돌리지 않음, 가방 길이는 칸 수에 맞춤', () => {
     expect(economyFromJson(null)).toBeNull();
     expect(economyFromJson({ gold: -1, inventory: [], decor: [] })).toBeNull();

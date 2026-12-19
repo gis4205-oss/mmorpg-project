@@ -16,6 +16,7 @@ import {
   type ResidentBonds,
   type MapId,
   type SkillXp,
+  type Perks,
   CLASSIC_ISLAND,
   type DerbyRecord,
 } from '@mmo/shared';
@@ -197,6 +198,8 @@ export interface Economy {
   shipping: ShippingRecord[];
   /** 숙련도 누적 XP */
   skills: SkillXp;
+  /** 숙련도 특기 (perks.ts). 없으면 저장하지 않음 */
+  perks?: Perks;
   /** "맵:지점" → 채집한 게임 날짜 */
   gathered: Record<string, number>;
   /** 농장 확장 단계 (0, 1, 2) */

@@ -30,6 +30,7 @@ import {
   rollFish,
   simulateCatch,
   skillGauge,
+  fishGaugePerkBonus,
   validToggles,
   groundOf,
   inToolRange,
@@ -133,7 +134,12 @@ export function handleFishCast(room: RoomCore, client: Client, msg: unknown) {
   const params: CatchParams = {
     seed: Math.floor(room.ctx.rand() * 2 ** 31),
     speed: FISH_SPEED[fish.grade],
-    bar: barSize(skillGauge(sim.eco.skills.fishing) + (rod.gauge ?? 0) + (bait ? 0.05 : 0)),
+    bar: barSize(
+      skillGauge(sim.eco.skills.fishing) +
+        fishGaugePerkBonus(sim.eco.perks) +
+        (rod.gauge ?? 0) +
+        (bait ? 0.05 : 0),
+    ),
   };
   const cast: Cast = {
     id: Math.floor(room.ctx.rand() * 2 ** 31).toString(36),

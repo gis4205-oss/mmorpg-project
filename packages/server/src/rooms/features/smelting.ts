@@ -133,7 +133,7 @@ export function handleEat(room: RoomCore, client: Client, msg: unknown) {
     player.energy = breakfastEnergy(
       player.energy,
       player.energyMax,
-      foodEnergy(item, sim.eco.skills.cooking),
+      foodEnergy(item, sim.eco.skills.cooking, sim.eco.perks),
       weatherMatch,
     );
     sim.breakfastDay = today;
@@ -166,7 +166,7 @@ export function handleEat(room: RoomCore, client: Client, msg: unknown) {
   const before = player.energy;
   player.energy = Math.min(
     player.energyMax,
-    player.energy + foodEnergy(item, sim.eco.skills.cooking),
+    player.energy + foodEnergy(item, sim.eco.skills.cooking, sim.eco.perks),
   );
   void queueEconomySave(room, sim, [], { vitals: vitalsOf(sim, player) });
   sendUpdate(room, sim, { slots: [slot] });
