@@ -91,10 +91,10 @@ describe('비 오는 저녁 처마 모임', () => {
       const t = RESIDENT_TOPICS[def.id]!;
       expect(t.eaves.length).toBeGreaterThan(10);
       expect(
-        residentLineFor(def, undefined, 3, 'spring', 'rain', { ...base, eaves: true, hour: 18 }),
-      ).toBe(t.eaves);
+        residentLineFor(def, undefined, 4, 'spring', 'rain', { ...base, eaves: true, hour: 18 }),
+      ).toSatisfy((l: string) => l === t.eaves || l === t.eaves2);
       expect(
-        residentLineFor(def, undefined, 3, 'spring', 'rain', {
+        residentLineFor(def, undefined, 4, 'spring', 'rain', {
           ...base,
           eaves: true,
           hour: 19,

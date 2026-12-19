@@ -61,7 +61,8 @@ export const HOUSE_LEVELS: readonly HouseLevelDef[] = [
       { itemId: 'wood', quantity: 120 },
       { itemId: 'stone', quantity: 80 },
     ],
-    blurb: '칸막이 너머로 작은 방을 하나 더 들여요. 목수 너울이 대들보에 이름을 새겨 줘요 (상량)',
+    blurb:
+      '칸막이 너머로 작은 방을 하나 더 들여요. 목공방이 방을 들이고, 너울이 대들보에 이름을 새겨 줘요 (상량)',
   },
   {
     level: 3,
@@ -534,7 +535,7 @@ const MAT_NAMES: Record<string, string> = {
 };
 
 /**
- * 목수 너울의 집 이야기 (주민 대화 — residentTalk.ts houseTalk). 할 말이 없으면 undefined.
+ * 너울(목공방 목수를 도와 집을 짓는 일꾼)의 집 이야기 (주민 대화 — residentTalk.ts houseTalk). 할 말이 없으면 undefined.
  * 공사 중·저금통이 다 참은 늘, 모으는 중은 짝수 날만 (같은 말이 매번 나오지 않게)
  */
 export function carpenterLine(h: HouseStyle | undefined, today: number): string | undefined {

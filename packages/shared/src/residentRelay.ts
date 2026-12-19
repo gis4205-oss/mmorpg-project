@@ -53,9 +53,9 @@ export const RESIDENT_RELAYS: readonly ResidentRelay[] = [
   {
     from: 'neoul',
     to: 'solip',
-    ask: '솔잎 씨한테 등대언덕에 처음 보는 들꽃이 폈다고 전해 줄래요?',
+    ask: '솔잎 씨한테 등대언덕 비탈에 들꽃이 한창이라고 전해 줄래요?',
     carry: '솔잎에게 등대언덕 들꽃 소식 전하기',
-    reply: '처음 보는 꽃이요? 바구니 들고 당장 가 봐야겠어요!',
+    reply: '벌써 한창이에요? 바구니 들고 당장 가 봐야겠어요!',
   },
   {
     from: 'solip',
