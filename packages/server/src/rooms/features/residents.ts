@@ -722,11 +722,12 @@ export function handleResidentGift(room: RoomCore, client: Client, msg: unknown)
   // 답은 언제나 칸 갱신 하나 + 끝 알림 하나 (화면은 선물 하나를 잠그지 않는 요청으로 세어 그 답을 다른 요청과 가름)
   const slot = m.slot;
   // 받지 않음: 칸은 그대로라 sendUpdate(거래 확인 풀기·도감 기록)를 거치지 않고 그 칸만 다시 보냄
+  // 칸 갱신이 끝 알림보다 먼저 (화면은 끝 알림에서 잠금을 풂 — 다른 가방 요청과 섞이지 않게)
   const answer = (text: string, kind: 'info' | 'error') => {
-    notice(room, client, text, kind);
     client.send(MESSAGE.inventoryUpdate, {
       slots: [[slot, sim.eco.inventory[slot] ?? null]],
     } satisfies InventoryUpdateMessage);
+    notice(room, client, text, kind);
   };
   const refuse = (text: string) => answer(text, 'info');
   const spawn = room.state.spawns.get(m.id);
@@ -779,6 +780,9 @@ export function handleResidentGift(room: RoomCore, client: Client, msg: unknown)
   // 하트가 다 찼으면 친밀도는 그대로 — 실제로 오른 만큼만 알림
   const gained = bonds[def.id]!.points - before;
   const plus = gained > 0 ? ` 친밀도 +${gained}` : '';
+  void queueEconomySave(room, sim, []);
+  sendUpdate(room, sim, { slots: [slot] });
+  sendResidents(room, sim);
   say(def.giftLines[taste]);
   notice(
     room,
@@ -788,9 +792,6 @@ export function handleResidentGift(room: RoomCore, client: Client, msg: unknown)
       : `${def.name}에게 ${name}${josa(name, '을')} 선물했어요.${plus}`,
     'harvest',
   );
-  void queueEconomySave(room, sim, []);
-  sendUpdate(room, sim, { slots: [slot] });
-  sendResidents(room, sim);
 }
 export function sendCritters(room: RoomCore, sim: Sim, fed?: string) {
   sim.client.send(MESSAGE.critters, {
