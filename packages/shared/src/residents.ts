@@ -491,6 +491,8 @@ export interface ResidentBond {
   bouquetDay?: number;
   /** 마지막으로 평소 선물을 받은 게임 날짜 (giftTaste — 하루 한 번) */
   giftDay?: number;
+  /** 그 게임 날짜에 처음 인사한 날 (평소 선물은 인사한 뒤에 — talkDay는 실제 날짜라 따로) */
+  greetDay?: number;
   /** 좋아하는 꽃 색 꽃다발을 준 적이 있음 (도감 주민 탭에 좋아하는 꽃이 보임) */
   favKnown?: boolean;
   /** 좋아하는 꽃 꽃다발을 준 횟수 (FAV_VASE_GIFTS번이면 답례 꽃병) */
@@ -635,7 +637,9 @@ const GIFT_KINDS: readonly string[] = ['crop', 'forage', 'fish', 'food', 'craft'
 /** 이 물건을 이 주민이 평소 선물로 받으면 어떤지 (선물할 수 없는 물건이면 null) */
 export function giftTaste(def: ResidentDef, itemId: string | undefined): GiftTaste | null {
   const item = itemById(itemId);
-  if (!item || !GIFT_KINDS.includes(item.kind) || item.id.startsWith('bouquet')) return null;
+  // 귀속 물건(떡국 등)은 남에게 줄 수 없음 (items.ts bound)
+  if (!item || item.bound || !GIFT_KINDS.includes(item.kind) || item.id.startsWith('bouquet'))
+    return null;
   if (def.likes.includes(item.id)) return 'love';
   if (def.dislikes.includes(item.id)) return 'meh';
   return 'like';
@@ -644,9 +648,9 @@ export function giftTaste(def: ResidentDef, itemId: string | undefined): GiftTas
 export const giftPoints = (taste: GiftTaste) =>
   taste === 'love' ? GIFT_LOVE_POINTS : taste === 'like' ? GIFT_LIKE_POINTS : 0;
 
-/** 오늘 평소 선물을 줄 수 있는지: 오늘 이미 말을 걸었고(talkDay), 오늘 아직 선물을 안 줌(giftDay) */
-export const giftReady = (b: ResidentBond | undefined, talkDay: number, gameDay: number) =>
-  !!b && b.talkDay === talkDay && b.giftDay !== gameDay;
+/** 오늘 평소 선물을 줄 수 있는지: 이 게임 날짜에 이미 인사했고(greetDay), 아직 안 줌(giftDay) */
+export const giftReady = (b: ResidentBond | undefined, gameDay: number) =>
+  !!b && b.greetDay === gameDay && b.giftDay !== gameDay;
 
 /** DB 값 → 사이 (모르는 주민·이상한 값은 버림) */
 export function cleanResidentBonds(raw: unknown): ResidentBonds {
@@ -679,6 +683,7 @@ export function cleanResidentBonds(raw: unknown): ResidentBonds {
       ...(Number.isInteger(o.relayDone) ? { relayDone: o.relayDone as number } : {}),
       ...(Number.isInteger(o.bouquetDay) ? { bouquetDay: o.bouquetDay as number } : {}),
       ...(Number.isInteger(o.giftDay) ? { giftDay: o.giftDay as number } : {}),
+      ...(Number.isInteger(o.greetDay) ? { greetDay: o.greetDay as number } : {}),
       ...(o.favKnown === true ? { favKnown: true } : {}),
       ...(Number.isInteger(o.favGifts) && (o.favGifts as number) > 0
         ? { favGifts: Math.min(99, o.favGifts as number) }

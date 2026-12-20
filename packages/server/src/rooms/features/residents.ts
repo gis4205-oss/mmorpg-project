@@ -488,8 +488,7 @@ function talkResidentNow(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slo
     const name = itemById(held!.itemId)?.name ?? held!.itemId;
     sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
     addResidentPoints(room, sim, def.id, BIRTHDAY_POINTS);
-    // 생일 선물은 그날의 평소 선물로도 셈 (같은 날 또 주지 않게)
-    bonds[def.id] = { ...bonds[def.id]!, bday: gameDay, giftDay: gameDay };
+    bonds[def.id] = { ...bonds[def.id]!, bday: gameDay };
     sim.client.send(MESSAGE.residentTalk, {
       id,
       text: `${def.name}: ${def.birthdayThanks}`,
@@ -549,10 +548,14 @@ function talkResidentNow(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slo
     }
   }
   // 평소 선물 (하루 한 번): 오늘 이미 인사한 주민에게 물건을 들고 한 번 더 말을 걸면 (residents.ts giftTaste)
-  const taste = !forStory && held ? giftTaste(def, held.itemId) : null;
-  if (taste && bonds[def.id]?.giftDay === gameDay && bonds[def.id]?.talkDay === day)
+  // 생일에는 생일 선물만 (좋아하지 않는 것은 가져가지 않음), 고르기 대화가 남았으면 그것부터 (이야기 물건 보호)
+  const taste =
+    !forStory && held && !isBirthday(def, gameDay) && !pendingChat(def.id, bonds[def.id])
+      ? giftTaste(def, held.itemId)
+      : null;
+  if (taste && bonds[def.id]?.giftDay === gameDay && bonds[def.id]?.greetDay === gameDay)
     notice(room, sim.client, `오늘은 ${def.name}에게 선물을 줬어요. 내일 또 줘요.`, 'info');
-  else if (taste && giftReady(bonds[def.id], day, gameDay)) {
+  else if (taste && giftReady(bonds[def.id], gameDay)) {
     const name = itemById(held!.itemId)?.name ?? held!.itemId;
     if (taste === 'meh') {
       // 별로인 것: 받지 않고 마음만 (물건·친밀도 그대로, 오늘 다른 것을 줄 수 있음)
@@ -661,7 +664,12 @@ function talkResidentNow(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slo
     addResidentPoints(room, sim, def.id, TALK_POINTS);
     bonds[def.id] = { ...bonds[def.id]!, talkDay: day };
     sim.ecoDirty = true;
-    // 선물할 수 있는 물건을 들고 왔으면: 한 번 더 말을 걸면 선물이 된다고 (그날 처음 인사에서는 주지 않음)
+  }
+  // 평소 선물은 이 게임 날짜에 인사한 뒤에 (talkDay는 실제 06시 기준이라 따로 greetDay)
+  if (bonds[def.id]!.greetDay !== gameDay) {
+    bonds[def.id] = { ...bonds[def.id]!, greetDay: gameDay };
+    sim.ecoDirty = true;
+    // 선물할 수 있는 물건을 들고 왔으면: 한 번 더 말을 걸면 선물이 된다고 (처음 인사에서는 주지 않음)
     if (taste && bonds[def.id]!.giftDay !== gameDay) {
       const name = itemById(held!.itemId)?.name ?? held!.itemId;
       notice(
