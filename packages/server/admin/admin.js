@@ -1118,7 +1118,7 @@ function islandSection(d, reload) {
   );
 }
 
-/** 새 시스템 고치기: 주민 친밀도 더하기·빼기, 화로 바로 끝내기 */
+/** 새 시스템 고치기: 주민 친밀도 더하기·빼기, 화로·항아리 바로 끝내기 */
 function systemFixSection(d, reload) {
   const reason = el('input', {
     type: 'text',
@@ -1143,7 +1143,7 @@ function systemFixSection(d, reload) {
     )
       reload();
   });
-  const smeltBtn = el('button', { type: 'button', class: 'small' }, '화로 바로 끝내기');
+  const smeltBtn = el('button', { type: 'button', class: 'small' }, '화로·항아리 바로 끝내기');
   smeltBtn.disabled = !(d.more.smelting ?? []).length;
   smeltBtn.addEventListener('click', async () => {
     if (

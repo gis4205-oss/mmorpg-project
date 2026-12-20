@@ -263,6 +263,7 @@ const JAR_ITEMS: ItemDef[] = (
     ['strawberry_syrup', '딸기청', 25, 190, 210],
     ['peach_syrup', '복숭아청', 25, 210, 211],
     ['tomato_pickle', '토마토 절임', 25, 150, 212],
+    ['apple_syrup', '사과청', 25, 170, 213],
   ] as const
 ).map(([id, name, energy, sellPrice, frame]) => ({
   id,

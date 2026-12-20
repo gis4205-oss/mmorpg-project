@@ -76,7 +76,7 @@ export function adminApply(room: RoomCore, client: Client, op: LiveOp): LiveResu
     }
     case 'smeltFinish': {
       const jobs = sim.eco.smelting ?? [];
-      if (jobs.length === 0) return { ok: false, reason: '화로가 비어 있어요.' };
+      if (jobs.length === 0) return { ok: false, reason: '화로·항아리가 비어 있어요.' };
       const today = room.worldClock.today();
       const before = jobs.map((j) => ({ ...j }));
       sim.eco.smelting = jobs.map((j) => ({ ...j, readyDay: Math.min(j.readyDay, today) }));

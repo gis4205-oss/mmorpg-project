@@ -312,10 +312,10 @@ export class AdminService {
     const eco = await this.economyNow(t);
     if (!eco) return fail(`${t.name}: 방금 나갔어요. 다시 해 주세요.`);
     const jobs = eco.smelting ?? [];
-    if (!jobs.length) return ok(`${t.name}의 화로는 비어 있어요.`);
+    if (!jobs.length) return ok(`${t.name}의 화로·항아리는 비어 있어요.`);
     const today = this.deps.clock.today();
     return ok([
-      `${t.name}의 화로 (오늘 게임 날짜 ${today}, 바로 끝내기: /화로완료)`,
+      `${t.name}의 화로·항아리 (오늘 게임 날짜 ${today}, 바로 끝내기: /화로완료)`,
       ...jobs.map(
         (j) =>
           `· ${itemById(j.itemId)?.name ?? j.itemId} ×${j.quantity} — ${j.readyDay <= today ? '다 됨 (접속·날이 바뀔 때 가방으로)' : `게임 날짜 ${j.readyDay}에 다 됨`}`,
@@ -1169,7 +1169,7 @@ export class AdminService {
     else {
       const eco = await this.deps.store.loadEconomy(t.characterId);
       const jobs = eco.smelting ?? [];
-      if (!jobs.length) r = { ok: false, reason: '화로가 비어 있어요.' };
+      if (!jobs.length) r = { ok: false, reason: '화로·항아리가 비어 있어요.' };
       else {
         const today = this.deps.clock.today();
         eco.smelting = jobs.map((j) => ({ ...j, readyDay: Math.min(j.readyDay, today) }));
@@ -1189,8 +1189,8 @@ export class AdminService {
     );
     return ok(
       live
-        ? `#${id} ${t.name}의 화로를 다 된 것으로 했어요 (가방에 자리가 있으면 바로 들어감).`
-        : `#${id} ${t.name}의 화로를 다 된 것으로 했어요 (다음 접속 때 가방으로).`,
+        ? `#${id} ${t.name}의 화로·항아리를 다 된 것으로 했어요 (가방에 자리가 있으면 바로 들어감).`
+        : `#${id} ${t.name}의 화로·항아리를 다 된 것으로 했어요 (다음 접속 때 가방으로).`,
       id,
     );
   }

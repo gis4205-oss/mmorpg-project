@@ -3683,7 +3683,7 @@ FURN_ORDER.slice(8).forEach((kind) => {
     }
   items.blit(icon, (at % 8) * S, Math.floor(at / 8) * S);
 });
-// 절임 항아리 (shared smelting.ts JAR_RECIPES, items.png 208~212): 옹기 두 개(배추김치·깍두기), 유리병 셋(딸기청·복숭아청·토마토 절임)
+// 절임 항아리 (shared smelting.ts JAR_RECIPES, items.png 208~213): 옹기 두 개(배추김치·깍두기), 유리병 넷(딸기청·복숭아청·토마토 절임·사과청)
 const onggiArt = (fill, bits) => (p) => {
   p.rect(4, 4, 8, 1, '#5a3a22');
   p.rect(3, 5, 10, 8, '#7a4a2a');
@@ -3735,6 +3735,13 @@ itemIconAt(
     [6, 8, '#e86a50'],
     [9, 9, '#4a7a3a'],
     [8, 11, '#e86a50'],
+  ]),
+);
+itemIconAt(
+  213,
+  glassJarArt('#e8b040', '#e8c890', [
+    [7, 8, '#ffe08a'],
+    [9, 10, '#b07020'],
   ]),
 );
 writeFileSync(join(OUT, 'items.png'), items.toPng());

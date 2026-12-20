@@ -3,11 +3,12 @@ import {
   FIRE_WARM_DAILY,
   RECIPES,
   SKILL_NAMES,
-  SMELT_MAX,
-  SMELT_RECIPES,
+  SMELT_DEVICES,
   STATION_RECIPES,
   countItem,
   itemById,
+  smeltJobDevice,
+  smeltRecipesOf,
   smeltWaiting,
   type SmeltJob,
   type SmeltRecipe,
@@ -163,24 +164,29 @@ export class CraftPanel {
     }
   }
 
-  /** 작업대 옆 화로: 광석 + 나무 → 다음 날 아침 주괴 */
+  /** 작업대 옆 화로(광석 + 나무 → 주괴)·절임 항아리(작물 3 → 김치·청): 다음 날 아침, 설비마다 따로 셈 */
   private renderFurnace(r: HTMLElement) {
-    const waiting = smeltWaiting(this.smelting);
-    const sec = document.createElement('div');
-    sec.className = 'trade-section';
-    sec.textContent = `화로 (다음 날 아침에 주괴 · ${waiting}/${SMELT_MAX})`;
-    r.append(sec);
-    for (const recipe of SMELT_RECIPES) r.append(this.smeltRow(recipe, SMELT_MAX - waiting));
     const today = this.today();
-    for (const j of this.smelting) {
-      const p = document.createElement('div');
-      p.className = 'trade-empty';
-      const name = itemById(j.itemId)?.name ?? j.itemId;
-      p.textContent =
-        j.readyDay <= today
-          ? `${name} ${j.quantity}개 다 됐어요 (가방이 가득해서 기다리는 중)`
-          : `${name} ${j.quantity}개 녹이는 중 · 내일 아침 06:00`;
-      r.append(p);
+    for (const device of ['furnace', 'jar'] as const) {
+      const dev = SMELT_DEVICES[device];
+      const waiting = smeltWaiting(this.smelting, device);
+      const sec = document.createElement('div');
+      sec.className = 'trade-section';
+      sec.textContent = `${dev.name} (다음 날 아침에 · ${waiting}/${dev.max})`;
+      r.append(sec);
+      for (const recipe of smeltRecipesOf(device))
+        r.append(this.smeltRow(recipe, dev.max - waiting));
+      for (const j of this.smelting) {
+        if (smeltJobDevice(j) !== device) continue;
+        const p = document.createElement('div');
+        p.className = 'trade-empty';
+        const name = itemById(j.itemId)?.name ?? j.itemId;
+        p.textContent =
+          j.readyDay <= today
+            ? `${name} ${j.quantity}개 다 됐어요 (가방이 가득해서 기다리는 중)`
+            : `${name} ${j.quantity}개 ${device === 'jar' ? '익는' : '녹이는'} 중 · 내일 아침 06:00`;
+        r.append(p);
+      }
     }
   }
 

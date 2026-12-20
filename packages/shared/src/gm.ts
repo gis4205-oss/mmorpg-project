@@ -84,7 +84,7 @@ export const GM_COMMANDS: readonly GmCommandDef[] = [
     aliases: ['smelting'],
     group: '조회',
     usage: '/화로 캐릭터이름',
-    summary: '그 캐릭터가 화로에 넣은 것과 다 되는 날',
+    summary: '그 캐릭터가 화로·절임 항아리에 넣은 것과 다 되는 날',
     example: '/화로 새내기',
   },
   {
@@ -222,7 +222,8 @@ export const GM_COMMANDS: readonly GmCommandDef[] = [
     aliases: ['smeltdone'],
     group: '관리',
     usage: '/화로완료 캐릭터이름 [이유]',
-    summary: '화로에 넣은 것을 지금 다 된 것으로 (접속 중이면 바로 가방으로, 아니면 다음 접속 때)',
+    summary:
+      '화로·절임 항아리에 넣은 것을 지금 다 된 것으로 (둘 다 — 접속 중이면 바로 가방으로, 아니면 다음 접속 때)',
     example: '/화로완료 새내기 날짜가 꼬여 안 나옴',
   },
   {

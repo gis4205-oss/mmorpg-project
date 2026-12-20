@@ -14,6 +14,8 @@ import {
   smeltWaiting,
   startSmelt,
   type Inventory,
+  cropsForSeason,
+  FRUIT_TREES,
 } from '../src/index.ts';
 
 const inv = (items: [string, number][]): Inventory => {
@@ -139,7 +141,7 @@ describe('절임 항아리', () => {
 
   it('나오는 것은 모두 먹을 수 있는 음식이고 넣은 것보다 비쌈, 레시피마다 다른 작물', () => {
     const jars = smeltRecipesOf('jar');
-    expect(jars.length).toBe(5);
+    expect(jars.length).toBe(6);
     expect(new Set(jars.map((r) => r.input[0]!.itemId)).size).toBe(jars.length);
     for (const r of jars) {
       const out = itemById(r.id)!;
@@ -153,6 +155,18 @@ describe('절임 항아리', () => {
       expect(out.sellPrice!).toBeLessThanOrEqual(cost * 1.5);
     }
     expect(smeltRecipesOf('furnace').map((r) => r.id)).toEqual(['copper_bar', 'iron_bar']);
+  });
+
+  it('계절마다 그 계절에 거둔 작물·열매로 담글 것이 하나 이상', () => {
+    const jars = smeltRecipesOf('jar').map((r) => r.input[0]!.itemId);
+    for (const season of ['spring', 'summer', 'autumn', 'winter'] as const) {
+      const fromCrops = cropsForSeason(season).map((c) => c.id);
+      const fromTrees = Object.values(FRUIT_TREES).flatMap((t) => t?.fruit[season]?.itemId ?? []);
+      expect(
+        jars.some((id) => fromCrops.includes(id) || fromTrees.includes(id)),
+        season,
+      ).toBe(true);
+    }
   });
 
   it('꺼낸 것을 설비별로 알림, 저장 정리는 항아리 것도 남김', () => {

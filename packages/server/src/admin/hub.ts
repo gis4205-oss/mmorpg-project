@@ -30,7 +30,7 @@ export type LiveOp =
   | { kind: 'economy' }
   /** 주민 친밀도 더하기·빼기 (0~최대) */
   | { kind: 'residentPoints'; residentId: string; delta: number }
-  /** 화로에 넣은 것을 지금 다 된 것으로 */
+  /** 화로·절임 항아리에 넣은 것을 지금 다 된 것으로 (둘 다) */
   | { kind: 'smeltFinish' };
 
 export interface LiveInfo {

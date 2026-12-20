@@ -57,6 +57,7 @@ export const SMELT_RECIPES: readonly SmeltRecipe[] = [
   jar('strawberry_syrup', 'strawberry', 5),
   jar('peach_syrup', 'peach', 5),
   jar('tomato_pickle', 'tomato', 4),
+  jar('apple_syrup', 'apple', 5),
 ];
 
 export const smeltRecipeById = (id: string) => SMELT_RECIPES.find((r) => r.id === id);
@@ -77,7 +78,8 @@ export interface SmeltJob {
   readyDay: number;
 }
 
-const jobDevice = (j: SmeltJob): SmeltDevice => {
+/** 기다리는 것이 어느 설비 것인지 (나오는 물건으로) */
+export const smeltJobDevice = (j: SmeltJob): SmeltDevice => {
   const r = smeltRecipeById(j.itemId);
   return r ? deviceOf(r) : 'furnace';
 };
@@ -102,7 +104,7 @@ export function cleanSmelting(raw: unknown): SmeltJob[] {
 
 /** 기다리는 수 (device 를 주면 그 설비만) */
 export const smeltWaiting = (jobs: readonly SmeltJob[], device?: SmeltDevice) =>
-  jobs.reduce((n, j) => (device && jobDevice(j) !== device ? n : n + j.quantity), 0);
+  jobs.reduce((n, j) => (device && smeltJobDevice(j) !== device ? n : n + j.quantity), 0);
 
 export type SmeltStart =
   | {
