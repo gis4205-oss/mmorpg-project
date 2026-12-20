@@ -140,8 +140,8 @@ export const RESIDENTS: readonly ResidentDef[] = [
     thankGift: 'camellia_tea',
     dislikes: ['copper_bar', 'iron_bar', 'fertilizer'],
     giftLines: {
-      love: '이거 제가 정말 좋아하는 거예요! 오두막 선반 제일 좋은 자리에 둘게요.',
-      like: '고마워요. 숲에 가는 길에 요긴하게 쓸게요.',
+      love: '이거 제가 정말 좋아하는 거예요! 오늘은 하루 종일 기분이 좋겠어요.',
+      like: '고마워요. 작업대 옆에 두고 소중히 쓸게요.',
       meh: '음… 마음만 고맙게 받을게요. 이건 숲 냄새랑은 잘 안 어울려서요.',
     },
   },
@@ -212,11 +212,11 @@ export const RESIDENTS: readonly ResidentDef[] = [
     birthdayThanks: '와, 생일 선물! 오늘 잡은 물고기보다 이게 더 반짝여요. 고마워요!',
     thankLetter: '어제 생일 잔치에 와 줘서 고마워요! 새벽에 잡은 걸로 구웠어요. 식기 전에 먹어요.',
     thankGift: 'grilled_fish',
-    dislikes: ['seaweed', 'stone', 'twig'],
+    dislikes: ['stone', 'copper_ore', 'iron_ore'],
     giftLines: {
       love: '와, 이거 제가 제일 좋아하는 거예요! 오늘 바다가 유난히 잔잔하더니 이런 일이 있으려고 그랬나 봐요.',
-      like: '오, 고마워요! 배에 싣고 다니면서 아껴 쓸게요.',
-      meh: '하하, 이건 바닷가에 널려 있어서요… 그래도 챙겨 준 마음은 고마워요.',
+      like: '오, 고마워요! 오늘 바다 일 끝나고 천천히 살펴볼게요.',
+      meh: '하하, 이렇게 무거운 건 짓고 있는 배에 실었다간 가라앉겠어요. 그래도 챙겨 준 마음은 고마워요.',
     },
   },
   {
@@ -289,7 +289,7 @@ export const RESIDENTS: readonly ResidentDef[] = [
     giftLines: {
       love: '어머, 이거 제가 좋아하는 거예요! 내일 이걸로 뭘 구울지 벌써 설레요.',
       like: '고마워요. 마음 써 준 게 제일 반가워요. 내일 갓 구운 빵 냄새로 갚을게요.',
-      meh: '아, 이건… 빵집에 비린내가 배면 큰일이라서요. 마음만 받을게요, 미안해요.',
+      meh: '아, 이건… 진흙 냄새가 빵집에 배면 큰일이라서요. 마음만 받을게요, 미안해요.',
     },
   },
   {
@@ -360,9 +360,9 @@ export const RESIDENTS: readonly ResidentDef[] = [
     thankGift: 'clam_soup',
     dislikes: ['stone', 'fertilizer', 'snowball'],
     giftLines: {
-      love: '오, 이건! 제가 아주 좋아하는 거예요. 오늘 저녁 특선은 이걸로 정했어요, 하하.',
+      love: '오, 이건! 제가 아주 좋아하는 거예요. 오늘 저녁은 이걸로 기분 좋게 보내겠어요, 하하.',
       like: '오, 고마워요. 이런 마음은 언제 받아도 든든해요.',
-      meh: '하하, 이건 냄비에 넣을 수가 없겠는데요. 그래도 고마워요.',
+      meh: '하하, 흙이랑 눈은 부엌 문 앞에서 털고 들어와야 해서요. 그래도 고마워요.',
     },
   },
   {
@@ -434,11 +434,11 @@ export const RESIDENTS: readonly ResidentDef[] = [
     birthdayThanks: '이걸 저한테요? 등대 창가에 두고 밤마다 볼게요. 정말 고마워요.',
     thankLetter: '선물은 등대 창가에 잘 두었어요. 밤바람이 찰 때 먹으라고 잣죽을 쑤었어요.',
     thankGift: 'pine_nut_porridge',
-    dislikes: ['berry_jam', 'apple_jam', 'strawberry_syrup'],
+    dislikes: ['berry_jam', 'apple_jam', 'strawberry_syrup', 'peach_syrup', 'apple_syrup'],
     giftLines: {
-      love: '이걸 저한테요? 마침 꼭 갖고 싶던 거예요. 등대 일이 한결 즐거워지겠어요.',
-      like: '고마워요. 등대까지 찾아오는 사람이 많지 않아서, 이런 게 참 반가워요.',
-      meh: '아이고, 단 건 이가 시려서요… 마음은 고맙게 받을게요.',
+      love: '이걸 저한테요? 마침 꼭 갖고 싶던 거예요. 오늘 밤 등불이 한결 따뜻해 보이겠어요.',
+      like: '고마워요. 이렇게 저를 떠올려 주는 사람이 있다는 게 참 반가워요.',
+      meh: '단 것은 등불을 지키며 밤을 새다 보면 자꾸 손이 가서, 일부러 멀리하고 있어요. 마음만 고맙게 받을게요.',
     },
   },
 ];

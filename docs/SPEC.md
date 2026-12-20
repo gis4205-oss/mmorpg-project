@@ -421,14 +421,15 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 
 #### 주민과 친해지기 (residents.ts, docs/GAME_DATA.md 19장)
 
-| 방향 | 메시지           | 내용                                                                                               |
-| ---- | ---------------- | -------------------------------------------------------------------------------------------------- |
-| C↔S  | `residents`      | C→S 주민 친밀도 요청(내용 없음), S→C ResidentsMessage                                              |
-| S→C  | `residentTalk`   | 주민이 한 말 (말풍선) ResidentTalkMessage                                                          |
-| C→S  | `residentChoice` | 고르기 대화에서 대답 고르기 (ResidentChoiceMessage)                                                |
-| C→S  | `residentGift`   | 평소 선물 — 든 물건 하나를 주민에게 (ResidentGiftMessage, 주민마다 게임 하루 한 번)                |
-| C→S  | `plateText`      | 문패에 글 새기기 (PlateTextMessage, houseStyle.ts — 마을 상점 목공방에서, 빈 글이면 지움)          |
-| C→S  | `errand`         | 가게 주인 심부름 맡기·마치기 (ErrandMessage, keeperStories.ts) — 진행은 residents 메시지의 errands |
+| 방향 | 메시지            | 내용                                                                                               |
+| ---- | ----------------- | -------------------------------------------------------------------------------------------------- |
+| C↔S  | `residents`       | C→S 주민 친밀도 요청(내용 없음), S→C ResidentsMessage                                              |
+| S→C  | `residentTalk`    | 주민이 한 말 (말풍선) ResidentTalkMessage                                                          |
+| C→S  | `residentChoice`  | 고르기 대화에서 대답 고르기 (ResidentChoiceMessage)                                                |
+| C→S  | `residentGift`    | 평소 선물 — 든 물건 하나를 주민에게 (ResidentGiftMessage, 주민마다 게임 하루 한 번)                |
+| S→C  | `residentGiftAsk` | 말을 건 뒤 든 물건을 평소 선물로 줄 수 있음 — 화면이 "선물할까요?"를 물음 (ResidentGiftMessage)    |
+| C→S  | `plateText`       | 문패에 글 새기기 (PlateTextMessage, houseStyle.ts — 마을 상점 목공방에서, 빈 글이면 지움)          |
+| C→S  | `errand`          | 가게 주인 심부름 맡기·마치기 (ErrandMessage, keeperStories.ts) — 진행은 residents 메시지의 errands |
 
 #### 주민 부탁 (requests.ts, docs/GAME_DATA.md 18장)
 
