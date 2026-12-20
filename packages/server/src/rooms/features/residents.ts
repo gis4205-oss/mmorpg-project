@@ -22,6 +22,7 @@ import {
   itemById,
   removeAt,
   isSlotIndex,
+  inBag,
   BIRTHDAY_POINTS,
   birthdayGiftOk,
   giftPoints,
@@ -29,6 +30,7 @@ import {
   INTERACT_RANGE,
   TILE_SIZE,
   type ResidentGiftMessage,
+  type InventoryUpdateMessage,
   birthdaysOn,
   isBirthday,
   thankDue,
@@ -692,7 +694,7 @@ function offerGift(
   heldBefore: string,
 ) {
   const def = residentById(spawn.item);
-  if (!def || !isSlotIndex(slot)) return;
+  if (!def || !inBag(sim.eco.inventory, slot)) return;
   const held = sim.eco.inventory[slot];
   if (!held || held.itemId !== heldBefore || !giftTaste(def, held.itemId)) return;
   const bond = sim.eco.residents?.[def.id];
@@ -714,13 +716,17 @@ export function handleResidentGift(room: RoomCore, client: Client, msg: unknown)
   const sim = room.sims.get(client.sessionId);
   const player = room.state.players.get(client.sessionId);
   const m = (msg ?? {}) as Partial<ResidentGiftMessage>;
-  if (!sim || !player || typeof m.id !== 'string' || !isSlotIndex(m.slot)) return;
+  // 지금 가방 크기 안의 칸만 (늘리지 않은 가방에 없는 칸을 칸 갱신으로 보내지 않게)
+  if (!sim || !player || typeof m.id !== 'string' || !inBag(sim.eco.inventory, m.slot)) return;
   if (typeof m.itemId !== 'string') return;
   // 답은 언제나 칸 갱신 하나 + 끝 알림 하나 (화면은 선물 하나를 잠그지 않는 요청으로 세어 그 답을 다른 요청과 가름)
   const slot = m.slot;
+  // 받지 않음: 칸은 그대로라 sendUpdate(거래 확인 풀기·도감 기록)를 거치지 않고 그 칸만 다시 보냄
   const answer = (text: string, kind: 'info' | 'error') => {
     notice(room, client, text, kind);
-    sendUpdate(room, sim, { slots: [slot] });
+    client.send(MESSAGE.inventoryUpdate, {
+      slots: [[slot, sim.eco.inventory[slot] ?? null]],
+    } satisfies InventoryUpdateMessage);
   };
   const refuse = (text: string) => answer(text, 'info');
   const spawn = room.state.spawns.get(m.id);
