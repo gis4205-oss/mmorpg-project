@@ -713,6 +713,14 @@ export function handleResidentGift(room: RoomCore, client: Client, msg: unknown)
     );
   if (bonds[def.id]?.giftDay === gameDay)
     return notice(room, client, `오늘은 ${def.name}에게 선물을 줬어요. 내일 또 줘요.`, 'info');
+  // 고르기 대화가 남았으면 그것부터 (그동안은 storyWants 가 이야기 물건을 보지 않음 — 이야기 물건이 선물로 나가지 않게)
+  if (pendingChat(def.id, bonds[def.id]))
+    return notice(
+      room,
+      client,
+      `${def.name}${josa(def.name, '이')} 하고 싶은 이야기가 있대요. 먼저 말을 걸어요.`,
+      'info',
+    );
   if (
     storyKeeps(sim, def.id, held.itemId) ||
     storyWants(room, sim, def.id, held.itemId, requestDay(Date.now()))

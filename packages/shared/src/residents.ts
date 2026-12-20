@@ -288,7 +288,7 @@ export const RESIDENTS: readonly ResidentDef[] = [
     dislikes: ['catfish', 'eel', 'loach'],
     giftLines: {
       love: '어머, 이거 제가 좋아하는 거예요! 내일 이걸로 뭘 구울지 벌써 설레요.',
-      like: '고마워요! 빵 반죽에 넣어 볼 수 있을지 궁리해 볼게요.',
+      like: '고마워요. 마음 써 준 게 제일 반가워요. 내일 갓 구운 빵 냄새로 갚을게요.',
       meh: '아, 이건… 빵집에 비린내가 배면 큰일이라서요. 마음만 받을게요, 미안해요.',
     },
   },
@@ -361,7 +361,7 @@ export const RESIDENTS: readonly ResidentDef[] = [
     dislikes: ['stone', 'fertilizer', 'snowball'],
     giftLines: {
       love: '오, 이건! 제가 아주 좋아하는 거예요. 오늘 저녁 특선은 이걸로 정했어요, 하하.',
-      like: '고마워요. 좋은 재료는 언제 받아도 반가워요.',
+      like: '오, 고마워요. 이런 마음은 언제 받아도 든든해요.',
       meh: '하하, 이건 냄비에 넣을 수가 없겠는데요. 그래도 고마워요.',
     },
   },

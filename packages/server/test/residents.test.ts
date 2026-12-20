@@ -709,6 +709,14 @@ describe('주민과 친해지기', () => {
     await gift(2, 'potato');
     expect(notices.at(-1)).toContain('오늘은');
     expect(slots[2]?.quantity).toBe(2);
+    // 고르기 대화가 남았으면 이야기부터 (하트 1이 됐지만 대화 전)
+    const sim = server.sims.get(room.sessionId)!;
+    const saved = sim.eco.residents![solip.id]!;
+    sim.eco.residents![solip.id] = { ...saved, points: 150, giftDay: undefined };
+    await gift(2, 'potato');
+    expect(notices.at(-1)).toContain('먼저 말을 걸어요');
+    expect(slots[2]?.quantity).toBe(2);
+    sim.eco.residents![solip.id] = saved;
     // 생일: 평소 선물 대신 생일 선물(말 걸기)로 안내
     let d = clock.today();
     while (!isBirthday(solip, d)) d++;
