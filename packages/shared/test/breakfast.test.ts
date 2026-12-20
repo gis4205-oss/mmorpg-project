@@ -49,6 +49,10 @@ describe('든든한 아침', () => {
     expect(isDish('seaweed_soup')).toBe(true);
     expect(isDish('potato')).toBe(false);
     expect(isDish('wood')).toBe(false);
+    // 절임 항아리에서 나온 것도 요리 (아침 덤·소풍 도시락)
+    expect(isDish('kimchi')).toBe(true);
+    expect(isDish('apple_syrup')).toBe(true);
+    expect(isDish('napa_cabbage')).toBe(false);
   });
 
   it('하루에 한 번, 아침 시간에 요리만', () => {

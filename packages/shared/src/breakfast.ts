@@ -3,6 +3,7 @@
 // 침대에서 자고 받은 덤(SLEEP_BONUS)과 합쳐 최대치 위로 찰 수 있음. 하루에 한 번.
 // 날씨에 맞는 요리(비·바람·겨울엔 따뜻한 국물, 여름 맑은 날엔 시원한 주스·샐러드)면 WEATHER_BONUS 더
 import { RECIPES } from './crafting.ts';
+import { smeltRecipesOf } from './smelting.ts';
 import { DAY_START_HOUR, type Season } from './gameClock.ts';
 import { SLEEP_BONUS } from './sleep.ts';
 import { WARMTH_SLEEP_MAX } from './houseWarmth.ts';
@@ -99,9 +100,11 @@ function morningBase(weather: Weather, season: Season): string {
 /** 아침 알림을 보낼지 */
 export const wantsMorningNotice = (hour: number, eaten: boolean) => !eaten && isBreakfastTime(hour);
 
-/** 요리로 만든 음식인지 (날로 먹는 열매·채집물은 아님). 새해 떡국(newYear.ts, 모락이 보냄)도 요리 */
+/** 요리로 만든 음식인지 (날로 먹는 열매·채집물은 아님). 새해 떡국(newYear.ts, 모락이 보냄)·절임 항아리에서 나온 것도 요리 */
 export const isDish = (itemId: string) =>
-  itemId === 'tteokguk' || RECIPES.some((r) => r.station === 'cook' && r.output.itemId === itemId);
+  itemId === 'tteokguk' ||
+  RECIPES.some((r) => r.station === 'cook' && r.output.itemId === itemId) ||
+  smeltRecipesOf('jar').some((r) => r.id === itemId);
 
 export interface BreakfastContext {
   hour: number;
