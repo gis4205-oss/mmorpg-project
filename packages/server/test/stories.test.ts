@@ -749,6 +749,25 @@ describe('이야기', () => {
       ],
     });
     const s = await join(u.token);
+    // 평소 선물(residentGift)로 축제 부탁 물건은 받지 않음 (가진 개수와 상관없이)
+    const server = t.colyseus.getRoomById(s.room.roomId) as unknown as { state: MapState };
+    let boriId = '';
+    await vi.waitFor(() => {
+      server.state.spawns.forEach((sp, id) => {
+        if (sp.kind === 'resident' && sp.item === 'bori') {
+          boriId = id;
+          sp.x = town.spawn.tileX;
+          sp.y = town.spawn.tileY - 1;
+        }
+      });
+      expect(boriId).not.toBe('');
+    });
+    const slot = s.slots.findIndex((x) => x?.itemId === 'carrot');
+    const n = s.notices.length;
+    s.room.send(MESSAGE.residentGift, { id: boriId, slot, itemId: 'carrot' });
+    await vi.waitFor(() => expect(s.notices.length).toBeGreaterThan(n));
+    expect(s.notices.at(-1)).toContain('부탁에 쓸');
+    expect(countItem(s.slots, 'carrot')).toBe(1);
     expect(await talkTo(s, 'bori')).toContain('반죽에 다 들어갔어요');
     await vi.waitFor(() => expect(s.col?.fest?.done).toEqual(['harvest']));
     expect(s.col!.fest!.day).toBe(clock.today());
