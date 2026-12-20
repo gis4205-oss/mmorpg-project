@@ -722,7 +722,7 @@ export function handleResidentGift(room: RoomCore, client: Client, msg: unknown)
       'info',
     );
   if (
-    storyKeeps(sim, def.id, held.itemId) ||
+    storyKeeps(room, sim, def.id, held.itemId) ||
     storyWants(room, sim, def.id, held.itemId, requestDay(Date.now()))
   )
     return notice(

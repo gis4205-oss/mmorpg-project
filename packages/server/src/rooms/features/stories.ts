@@ -16,6 +16,9 @@ import {
   TOWN_BOX_MAP,
   TOWN_CHAPTERS,
   TOWN_KEY_ITEM,
+  townDone,
+  town2Done,
+  type TownChapter,
   TOWN_LETTER,
   TOWN_LETTER_FROM,
   TOWN_POINTS,
@@ -308,17 +311,35 @@ export function storyWants(
 }
 
 /**
- * 평소 선물로 쓰지 않을 물건: 이 주민의 이야기(첫째·둘째 장) 부탁을 들은 뒤(f = 1) 아직 마치지 않았고 그 부탁에 드는 물건이면
- * (모자라서 아직 건넬 수 없을 때·보여 주기만 할 때도 — storyWants 는 건넬 수 있을 때만 봄)
+ * 평소 선물로 쓰지 않을 물건 (residentGift): 모자라서 아직 건넬 수 없을 때·보여 주기만 할 때도 — storyWants 는 건넬 수 있을 때만 봄
+ * - 이 주민의 이야기(첫째·둘째 장) 부탁을 들은 뒤(f = 1) 아직 마치지 않았고 그 부탁에 드는 물건
+ * - 지금 이 주민 차례인 마을 이야기 장(1부 열쇠·2부 이끼꽃·3부 그 장 물건)에 드는 물건
  */
-export function storyKeeps(sim: Sim, residentId: string, itemId: string): boolean {
+export function storyKeeps(room: RoomCore, sim: Sim, residentId: string, itemId: string): boolean {
   const bond = sim.eco.residents?.[residentId];
   const asked = (p: TaleProgress | undefined, needs: readonly TaleNeed[] | undefined) =>
     p?.f === 1 && !!needs?.some((n) => n.itemId === itemId);
-  return (
+  if (
     asked(bond?.tale, RESIDENT_TALES[residentId]?.needs) ||
     asked(bond?.tale2, RESIDENT_TALES2[residentId]?.needs)
-  );
+  )
+    return true;
+  // 마을 이야기: 지금 장이 이 주민 차례면 그 장 물건 (귀띔이 나오지 않는 날·하루 한 장을 기다리는 날도 — 장 번호로 봄)
+  const col = sim.eco.collection;
+  const turn = (chapters: readonly TownChapter[], ch: number) => {
+    const c = chapters[ch];
+    return !!c && (c.who === residentId || !!c.each?.includes(residentId));
+  };
+  if (!townDone(col?.town)) {
+    const ch = col?.town?.ch ?? 0;
+    return turn(TOWN_CHAPTERS, ch) && ch === 6 && itemId === TOWN_KEY_ITEM;
+  }
+  if (!town2Done(col?.town2)) {
+    const ch = col?.town2?.ch ?? 0;
+    return turn(TOWN2_CHAPTERS, ch) && TOWN2_USES[ch] === 'moss' && itemId === TOWN2_MOSS;
+  }
+  const ch = col?.town3?.ch ?? 0;
+  return turn(TOWN3_CHAPTERS, ch) && town3Use(ch, townFacts(room, sim))?.itemId === itemId;
 }
 /** 오늘 열린 계절 축제와 마을 합계 (없으면 null) — 축제 날 대사·부탁 (festStories.ts) */
 export function openSeasonFest(

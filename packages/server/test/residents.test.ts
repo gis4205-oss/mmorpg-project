@@ -34,6 +34,9 @@ import {
   FAV_FLOWERS,
   BOUQUET_FAV_BONUS,
   GIFT_LOVE_POINTS,
+  TOWN_CHAPTERS,
+  TOWN2_CHAPTERS,
+  emptyCollection,
   BOUQUET_POINTS,
   BOUQUET_THANKS,
   FAV_VASES,
@@ -716,6 +719,21 @@ describe('주민과 친해지기', () => {
     await gift(2, 'potato');
     expect(notices.at(-1)).toContain('먼저 말을 걸어요');
     expect(slots[2]?.quantity).toBe(2);
+    sim.eco.residents![solip.id] = saved;
+    // 마을 이야기 2부: 이끼꽃 장이 솔잎 차례면 (모자라도) 이끼꽃은 이야기로
+    expect(TOWN2_CHAPTERS[1]!.who).toBe(solip.id);
+    sim.eco.residents![solip.id] = { ...saved, giftDay: undefined };
+    const col = sim.eco.collection;
+    sim.eco.collection = {
+      ...(col ?? emptyCollection()),
+      town: { ch: TOWN_CHAPTERS.length, day: 0 },
+      town2: { ch: 1, day: 0 },
+    };
+    sim.eco.inventory[4] = { itemId: 'moss_bloom', quantity: 1 };
+    await gift(4, 'moss_bloom');
+    expect(notices.at(-1)).toContain('부탁에 쓸');
+    expect(sim.eco.inventory[4]?.quantity).toBe(1);
+    sim.eco.collection = col;
     sim.eco.residents![solip.id] = saved;
     // 생일: 평소 선물 대신 생일 선물(말 걸기)로 안내
     let d = clock.today();
