@@ -1,12 +1,17 @@
 // 화로 제련: 광석 5 + 나무 2 → 다음 날 주괴 (GAME_DATA.md 9장)
 import { describe, expect, it } from 'vitest';
 import {
+  SMELT_DEVICES,
   SMELT_MAX,
   addItem,
   cleanSmelting,
   collectSmelts,
   countItem,
   emptyInventory,
+  itemById,
+  smeltGotText,
+  smeltRecipesOf,
+  smeltWaiting,
   startSmelt,
   type Inventory,
 } from '../src/index.ts';
@@ -99,5 +104,66 @@ describe('화로 제련', () => {
       ]),
     ).toEqual([{ itemId: 'copper_bar', quantity: 2, readyDay: 4 }]);
     expect(cleanSmelting(null)).toEqual([]);
+  });
+});
+
+describe('절임 항아리', () => {
+  it('작물 3개 → 다음 날 하나, 요리 숙련도, 화로와 따로 세는 칸', () => {
+    // 화로가 가득해도 항아리는 넣을 수 있음
+    const furnace = [{ itemId: 'copper_bar', quantity: SMELT_MAX, readyDay: 11 }];
+    const r = startSmelt(inv([['napa_cabbage', 7]]), furnace, 'kimchi', 2, 10);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.device).toBe('jar');
+    expect(r.added).toBe(2);
+    expect(SMELT_DEVICES[r.device].skill).toBe('cooking');
+    expect(countItem(r.inventory, 'napa_cabbage')).toBe(1);
+    expect(r.jobs).toContainEqual({ itemId: 'kimchi', quantity: 2, readyDay: 11 });
+    expect(smeltWaiting(r.jobs, 'jar')).toBe(2);
+    expect(smeltWaiting(r.jobs, 'furnace')).toBe(SMELT_MAX);
+    // 항아리도 한도까지: 가득이면 거절 (넣을 수 있는 만큼만 넣음)
+    const jarFull = [{ itemId: 'kkakdugi', quantity: SMELT_DEVICES.jar.max - 1, readyDay: 11 }];
+    const two = startSmelt(inv([['strawberry', 9]]), jarFull, 'strawberry_syrup', 3, 10);
+    expect(two.ok && two.added).toBe(1);
+    const none = startSmelt(
+      inv([['tomato', 3]]),
+      [{ itemId: 'kimchi', quantity: SMELT_DEVICES.jar.max, readyDay: 11 }],
+      'tomato_pickle',
+      1,
+      10,
+    );
+    expect(none.ok).toBe(false);
+    // 재료가 모자라면 거절
+    expect(startSmelt(inv([['peach', 2]]), [], 'peach_syrup', 1, 10).ok).toBe(false);
+  });
+
+  it('나오는 것은 모두 먹을 수 있는 음식이고 넣은 것보다 비쌈, 레시피마다 다른 작물', () => {
+    const jars = smeltRecipesOf('jar');
+    expect(jars.length).toBe(5);
+    expect(new Set(jars.map((r) => r.input[0]!.itemId)).size).toBe(jars.length);
+    for (const r of jars) {
+      const out = itemById(r.id)!;
+      expect(out.kind).toBe('food');
+      expect(out.energy).toBeGreaterThan(0);
+      const cost = r.input.reduce(
+        (n, i) => n + (itemById(i.itemId)!.sellPrice ?? 0) * i.quantity,
+        0,
+      );
+      expect(out.sellPrice!).toBeGreaterThan(cost);
+      expect(out.sellPrice!).toBeLessThanOrEqual(cost * 1.5);
+    }
+    expect(smeltRecipesOf('furnace').map((r) => r.id)).toEqual(['copper_bar', 'iron_bar']);
+  });
+
+  it('꺼낸 것을 설비별로 알림, 저장 정리는 항아리 것도 남김', () => {
+    expect(
+      smeltGotText([
+        { itemId: 'copper_bar', quantity: 3 },
+        { itemId: 'kimchi', quantity: 1 },
+      ]),
+    ).toBe('화로에서 구리 주괴 3개, 절임 항아리에서 배추김치 1개');
+    expect(cleanSmelting([{ itemId: 'kimchi', quantity: 99, readyDay: 4 }])).toEqual([
+      { itemId: 'kimchi', quantity: SMELT_DEVICES.jar.max, readyDay: 4 },
+    ]);
   });
 });

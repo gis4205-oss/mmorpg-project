@@ -367,6 +367,44 @@ describe('낚시·요리·제작·업그레이드·확장', () => {
     await s.room.leave();
   });
 
+  it('절임 항아리: 작업대에서 배추 3 → 다음 날 배추김치, 요리 숙련도, 화로와 같이 꺼냄', async () => {
+    const u = await user(
+      AT_BENCH,
+      [
+        ['napa_cabbage', 7],
+        ['copper_ore', 5],
+        ['wood', 2],
+      ],
+      {},
+    );
+    const s = await join(u, 'town');
+    const jobs: { itemId: string; quantity: number; readyDay: number }[][] = [];
+    s.room.onMessage(MESSAGE.smelting, (m: { jobs: (typeof jobs)[number] }) => jobs.push(m.jobs));
+    s.room.send(MESSAGE.smelt, { req: `s${++req}`, recipeId: 'kimchi', quantity: 2 });
+    await wait();
+    expect(countItem(s.slots, 'napa_cabbage')).toBe(1);
+    expect(lastNotice(s)).toContain('절임 항아리에 넣었어요');
+    expect(lastNotice(s)).toContain('배추김치 2개');
+    s.room.send(MESSAGE.smelt, { req: `s${++req}`, recipeId: 'copper_bar', quantity: 1 });
+    await wait();
+    expect(jobs.at(-1)).toEqual([
+      { itemId: 'kimchi', quantity: 2, readyDay: clock.today() + 1 },
+      { itemId: 'copper_bar', quantity: 1, readyDay: clock.today() + 1 },
+    ]);
+    // 항아리는 요리 숙련도 (배추김치 하나에 8)
+    const eco0 = await t.store.loadEconomy(u.character.id);
+    expect(eco0.skills.cooking).toBe(16);
+    clock.addDays(1);
+    await vi.waitFor(() => expect(countItem(s.slots, 'kimchi')).toBe(2));
+    expect(countItem(s.slots, 'copper_bar')).toBe(1);
+    expect(
+      s.notices.some((n) =>
+        n.text.includes('화로에서 구리 주괴 1개, 절임 항아리에서 배추김치 2개'),
+      ),
+    ).toBe(true);
+    await s.room.leave();
+  });
+
   it('화로는 작업대 옆에서만, 재료가 모자라면 넣지 않음', async () => {
     const far = await join(
       await user(

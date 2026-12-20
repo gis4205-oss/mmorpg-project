@@ -19,7 +19,7 @@ import { LEGENDARY_ITEM, LUCK_ODDS, MAP_TREASURE, itemGrade, type Grade } from '
 import { DIG_SPOTS, GIANTS, RARE_SPAWNS, digChance } from './spawns.ts';
 import { mapInfo } from './world/collision.ts';
 import { SEASON_NAMES, type Season } from './gameClock.ts';
-import { smeltRecipeById } from './smelting.ts';
+import { SMELT_DEVICES, deviceOf, smeltRecipeById } from './smelting.ts';
 import { FRUIT_TREES } from './decor.ts';
 import {
   BOUQUET,
@@ -120,11 +120,11 @@ export function itemSources(itemId: string): string[] {
       `대장간 업그레이드: ${itemById(upgrade.from)?.name ?? upgrade.from}에서, ${upgrade.gold.toLocaleString('ko-KR')}G${upgrade.items.length ? ' + 재료' : ''}`,
     );
 
-  // 화로 제련
+  // 화로 제련·절임 항아리
   const smelt = smeltRecipeById(itemId);
   if (smelt)
     out.push(
-      `광장 작업대 화로: ${smelt.input.map((i) => `${itemById(i.itemId)?.name ?? i.itemId} ${i.quantity}`).join(' + ')} → 다음 날 아침`,
+      `광장 작업대 ${SMELT_DEVICES[deviceOf(smelt)].name}: ${smelt.input.map((i) => `${itemById(i.itemId)?.name ?? i.itemId} ${i.quantity}`).join(' + ')} → 다음 날 아침`,
     );
 
   // 농사
