@@ -24,6 +24,9 @@ import {
   isSlotIndex,
   BIRTHDAY_POINTS,
   birthdayGiftOk,
+  giftPoints,
+  giftReady,
+  giftTaste,
   birthdaysOn,
   isBirthday,
   thankDue,
@@ -485,7 +488,8 @@ function talkResidentNow(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slo
     const name = itemById(held!.itemId)?.name ?? held!.itemId;
     sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
     addResidentPoints(room, sim, def.id, BIRTHDAY_POINTS);
-    bonds[def.id] = { ...bonds[def.id]!, bday: gameDay };
+    // 생일 선물은 그날의 평소 선물로도 셈 (같은 날 또 주지 않게)
+    bonds[def.id] = { ...bonds[def.id]!, bday: gameDay, giftDay: gameDay };
     sim.client.send(MESSAGE.residentTalk, {
       id,
       text: `${def.name}: ${def.birthdayThanks}`,
@@ -543,6 +547,43 @@ function talkResidentNow(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slo
       sendResidents(room, sim);
       return;
     }
+  }
+  // 평소 선물 (하루 한 번): 오늘 이미 인사한 주민에게 물건을 들고 한 번 더 말을 걸면 (residents.ts giftTaste)
+  const taste = !forStory && held ? giftTaste(def, held.itemId) : null;
+  if (taste && bonds[def.id]?.giftDay === gameDay && bonds[def.id]?.talkDay === day)
+    notice(room, sim.client, `오늘은 ${def.name}에게 선물을 줬어요. 내일 또 줘요.`, 'info');
+  else if (taste && giftReady(bonds[def.id], day, gameDay)) {
+    const name = itemById(held!.itemId)?.name ?? held!.itemId;
+    if (taste === 'meh') {
+      // 별로인 것: 받지 않고 마음만 (물건·친밀도 그대로, 오늘 다른 것을 줄 수 있음)
+      notice(
+        room,
+        sim.client,
+        `${def.name}${josa(def.name, '은')} ${name}${josa(name, '을')} 별로 반기지 않아요. 다른 걸 줘 볼까요?`,
+        'info',
+      );
+    } else {
+      const points = giftPoints(taste);
+      sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
+      addResidentPoints(room, sim, def.id, points);
+      bonds[def.id] = { ...bonds[def.id]!, giftDay: gameDay };
+      notice(
+        room,
+        sim.client,
+        taste === 'love'
+          ? `${def.name}${josa(def.name, '이')} 정말 좋아하는 선물이에요! 친밀도 +${points}`
+          : `${def.name}에게 ${name}${josa(name, '을')} 선물했어요. 친밀도 +${points}`,
+        'harvest',
+      );
+      void queueEconomySave(room, sim, []);
+      sendUpdate(room, sim, { slots: [slot] });
+    }
+    sim.client.send(MESSAGE.residentTalk, {
+      id,
+      text: `${def.name}: ${def.giftLines[taste]}`,
+    } satisfies ResidentTalkMessage);
+    sendResidents(room, sim);
+    return;
   }
   // 가게 주인 심부름(keeperStories.ts)을 전하러 왔으면 그 대답부터, 고르기 대화가 남았으면 그것, 아니면 그날의 말
   const errandReply = deliverErrand(room, sim, def.id) ?? deliverRelay(room, sim, def.id, day);
@@ -620,6 +661,16 @@ function talkResidentNow(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slo
     addResidentPoints(room, sim, def.id, TALK_POINTS);
     bonds[def.id] = { ...bonds[def.id]!, talkDay: day };
     sim.ecoDirty = true;
+    // 선물할 수 있는 물건을 들고 왔으면: 한 번 더 말을 걸면 선물이 된다고 (그날 처음 인사에서는 주지 않음)
+    if (taste && bonds[def.id]!.giftDay !== gameDay) {
+      const name = itemById(held!.itemId)?.name ?? held!.itemId;
+      notice(
+        room,
+        sim.client,
+        `${name}${josa(name, '을')} 선물하려면 한 번 더 말을 걸어요.`,
+        'info',
+      );
+    }
   }
   const gift = giftDue(def, bonds[def.id]!);
   // 하트 선물이 없는 날, 그날 처음 말을 걸면 가끔 작은 선물 (가방이 가득하면 그냥 넘어감)

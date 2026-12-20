@@ -33,6 +33,7 @@ import {
   bouquetFor,
   FAV_FLOWERS,
   BOUQUET_FAV_BONUS,
+  GIFT_LOVE_POINTS,
   BOUQUET_POINTS,
   BOUQUET_THANKS,
   FAV_VASES,
@@ -47,6 +48,8 @@ import { bootTestServer } from './helpers.ts';
 const PORT = 2631;
 const town = mapInfo('town');
 const solip = RESIDENTS[0]!;
+/** 빈 가방 칸 (빈손으로 말 걸기 — 평소 선물이 되지 않게) */
+const EMPTY_SLOT = 23;
 
 describe('주민과 친해지기', () => {
   let t: Awaited<ReturnType<typeof bootTestServer>>;
@@ -127,7 +130,7 @@ describe('주민과 친해지기', () => {
         .sort(),
     );
 
-    room.send(MESSAGE.spawnHit, { id: solipId, slot: 0 });
+    room.send(MESSAGE.spawnHit, { id: solipId, slot: EMPTY_SLOT });
     await vi.waitFor(() => expect(s.talk[0]?.text).toContain(solip.name));
     await vi.waitFor(() =>
       expect(countItem(s.slots, solip.gifts[0].itemId)).toBe(solip.gifts[0].quantity),
@@ -142,7 +145,7 @@ describe('주민과 친해지기', () => {
 
     // 같은 날 다시: 말은 하지만 친밀도는 그대로
     await new Promise((r) => setTimeout(r, 300));
-    room.send(MESSAGE.spawnHit, { id: solipId, slot: 0 });
+    room.send(MESSAGE.spawnHit, { id: solipId, slot: EMPTY_SLOT });
     await vi.waitFor(() => expect(s.talk).toHaveLength(2));
     expect(s.bonds?.bonds[solip.id]?.points).toBe(95 + TALK_POINTS);
 
@@ -323,11 +326,11 @@ describe('주민과 친해지기', () => {
         sp.y = town.spawn.tileY - 1;
       }
     });
-    room.send(MESSAGE.spawnHit, { id, slot: 0 });
+    room.send(MESSAGE.spawnHit, { id, slot: EMPTY_SLOT });
     await vi.waitFor(() => expect(countItem(slots, treat.itemId)).toBe(treat.quantity));
     // 같은 날 다시 말을 걸어도 또 주지 않음
     await new Promise((r) => setTimeout(r, 300));
-    room.send(MESSAGE.spawnHit, { id, slot: 0 });
+    room.send(MESSAGE.spawnHit, { id, slot: EMPTY_SLOT });
     await new Promise((r) => setTimeout(r, 400));
     expect(countItem(slots, treat.itemId)).toBe(treat.quantity);
     await room.leave();
@@ -629,6 +632,90 @@ describe('주민과 친해지기', () => {
     await vi.waitFor(async () =>
       expect((await t.store.loadEconomy(u.character.id)).residents?.[solip.id]?.thanked).toBe(bday),
     );
+  });
+  it('평소 선물: 인사 뒤 한 번 더 말을 걸면 줌 — 좋아함 +20, 별로는 받지 않음, 하루 한 번', async () => {
+    clock.setTime(12, 0);
+    clock.setWeather('sunny');
+    // 앞 시험이 시계를 생일로 옮겼을 수 있음 — 생일이 아닌 날로
+    if (isBirthday(solip, clock.today())) clock.addDays(1);
+    expect(isBirthday(solip, clock.today())).toBe(false);
+    const u = await t.makeUser('rs-dailygift');
+    const inventory = emptyInventory();
+    inventory[0] = { itemId: 'mushroom', quantity: 2 };
+    inventory[1] = { itemId: 'iron_bar', quantity: 2 };
+    inventory[2] = { itemId: 'potato', quantity: 2 };
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory,
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: [],
+        bag: emptyBag(),
+        residents: { [solip.id]: { points: 30, talkDay: -1, gifted: 0 } },
+      },
+      [],
+    );
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const room: Room = await sdk.joinOrCreate('town', {});
+    const talk: string[] = [];
+    const notices: string[] = [];
+    let slots: Inventory = [];
+    room.onMessage('*', () => {});
+    room.onMessage(MESSAGE.residentTalk, (m: ResidentTalkMessage) => talk.push(m.text));
+    room.onMessage(MESSAGE.notice, (m: { text: string }) => notices.push(m.text));
+    room.onMessage(MESSAGE.inventoryUpdate, (m: InventoryUpdateMessage) => {
+      for (const [i, slot] of m.slots ?? []) slots[i] = slot;
+    });
+    await new Promise<void>((resolve) => {
+      room.onMessage(MESSAGE.inventory, (m: InventoryMessage) => {
+        slots = m.slots;
+        resolve();
+      });
+      room.send(MESSAGE.inventory);
+    });
+    const server = t.colyseus.getRoomById(room.roomId) as unknown as RoomCore;
+    let id = '';
+    server.state.spawns.forEach((sp, sid) => {
+      if (sp.kind === 'resident' && sp.item === solip.id) {
+        id = sid;
+        sp.x = town.spawn.tileX;
+        sp.y = town.spawn.tileY - 1;
+      }
+    });
+    const hit = async (slot: number) => {
+      const n = talk.length + notices.length;
+      room.send(MESSAGE.spawnHit, { id, slot });
+      await vi.waitFor(() => expect(talk.length + notices.length).toBeGreaterThan(n));
+      await new Promise((r) => setTimeout(r, 400));
+    };
+    // 그날 처음: 인사만, 선물하는 법을 알려 줌
+    await hit(1);
+    expect(notices.some((n) => n.includes('한 번 더 말을 걸어요'))).toBe(true);
+    expect(slots[1]?.quantity).toBe(2);
+    // 별로인 것: 받지 않음
+    await hit(1);
+    await vi.waitFor(() => expect(talk.at(-1)).toContain(solip.giftLines.meh));
+    expect(slots[1]?.quantity).toBe(2);
+    // 좋아하는 것: 받음
+    await hit(0);
+    await vi.waitFor(() => expect(talk.at(-1)).toContain(solip.giftLines.love));
+    await vi.waitFor(() => expect(slots[0]?.quantity).toBe(1));
+    // 같은 날 또: 그대로
+    await hit(2);
+    await vi.waitFor(() => expect(notices.at(-1)).toContain('오늘은'));
+    expect(slots[2]?.quantity).toBe(2);
+    await room.leave();
+    await vi.waitFor(async () => {
+      const r = (await t.store.loadEconomy(u.character.id)).residents?.[solip.id];
+      expect(r?.points).toBe(30 + 10 + GIFT_LOVE_POINTS);
+      expect(r?.giftDay).toBe(clock.today());
+    });
   });
   it('꽃다발: 주민마다 하루 한 번 친밀도 +10, 같은 날 또 주면 그대로', async () => {
     clock.setTime(12, 0);

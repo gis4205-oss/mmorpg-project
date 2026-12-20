@@ -13,6 +13,9 @@ import { cleanTale, type TaleProgress } from './residentTales.ts';
 import { cleanTale2 } from './residentTales2.ts';
 import type { ShopKeeperId } from './shops.ts';
 
+/** 평소 선물 반응 (giftTaste) */
+export type GiftTaste = 'love' | 'like' | 'meh';
+
 export interface ResidentGift {
   itemId: string;
   quantity: number;
@@ -58,6 +61,10 @@ export interface ResidentDef {
   /** 생일 선물을 준 사람에게 다음 날 보내는 감사 편지와 그 안에 넣는 요리 (한 번) */
   thankLetter: string;
   thankGift: string;
+  /** 평소 선물로 받으면 별로인 것 (받지 않고 마음만 — 친밀도 없음) */
+  dislikes: readonly string[];
+  /** 평소 선물 반응: 좋아하는 것(likes) / 보통 / 별로(dislikes) */
+  giftLines: Record<GiftTaste, string>;
 }
 
 export const RESIDENTS: readonly ResidentDef[] = [
@@ -131,6 +138,12 @@ export const RESIDENTS: readonly ResidentDef[] = [
     thankLetter:
       '어제 생일 선물 정말 고마웠어요. 숲 가장자리 동백으로 차를 우렸어요. 따뜻할 때 마셔요.',
     thankGift: 'camellia_tea',
+    dislikes: ['copper_bar', 'iron_bar', 'fertilizer'],
+    giftLines: {
+      love: '이거 제가 정말 좋아하는 거예요! 오두막 선반 제일 좋은 자리에 둘게요.',
+      like: '고마워요. 숲에 가는 길에 요긴하게 쓸게요.',
+      meh: '음… 마음만 고맙게 받을게요. 이건 숲 냄새랑은 잘 안 어울려서요.',
+    },
   },
   {
     id: 'mulgyeol',
@@ -199,6 +212,12 @@ export const RESIDENTS: readonly ResidentDef[] = [
     birthdayThanks: '와, 생일 선물! 오늘 잡은 물고기보다 이게 더 반짝여요. 고마워요!',
     thankLetter: '어제 생일 잔치에 와 줘서 고마워요! 새벽에 잡은 걸로 구웠어요. 식기 전에 먹어요.',
     thankGift: 'grilled_fish',
+    dislikes: ['seaweed', 'stone', 'twig'],
+    giftLines: {
+      love: '와, 이거 제가 제일 좋아하는 거예요! 오늘 바다가 유난히 잔잔하더니 이런 일이 있으려고 그랬나 봐요.',
+      like: '오, 고마워요! 배에 싣고 다니면서 아껴 쓸게요.',
+      meh: '하하, 이건 바닷가에 널려 있어서요… 그래도 챙겨 준 마음은 고마워요.',
+    },
   },
   {
     id: 'bori',
@@ -266,6 +285,12 @@ export const RESIDENTS: readonly ResidentDef[] = [
     birthdayThanks: '세상에, 생일 선물이에요? 이걸로 내일 특별한 빵을 구울게요. 고마워요!',
     thankLetter: '생일 선물 고마워요! 빵 대신 오늘은 전을 부쳤어요. 밭 채소가 듬뿍 들어갔어요.',
     thankGift: 'veggie_pancake',
+    dislikes: ['catfish', 'eel', 'loach'],
+    giftLines: {
+      love: '어머, 이거 제가 좋아하는 거예요! 내일 이걸로 뭘 구울지 벌써 설레요.',
+      like: '고마워요! 빵 반죽에 넣어 볼 수 있을지 궁리해 볼게요.',
+      meh: '아, 이건… 빵집에 비린내가 배면 큰일이라서요. 마음만 받을게요, 미안해요.',
+    },
   },
   {
     id: 'morak',
@@ -333,6 +358,12 @@ export const RESIDENTS: readonly ResidentDef[] = [
     birthdayThanks: '제 생일을 기억해 줬군요! 이걸로 오늘 저녁은 제가 대접할게요. 고마워요!',
     thankLetter: '약속대로 대접할게요. 조개탕을 한 그릇 담아 보내요. 생일 기억해 줘서 고마워요.',
     thankGift: 'clam_soup',
+    dislikes: ['stone', 'fertilizer', 'snowball'],
+    giftLines: {
+      love: '오, 이건! 제가 아주 좋아하는 거예요. 오늘 저녁 특선은 이걸로 정했어요, 하하.',
+      like: '고마워요. 좋은 재료는 언제 받아도 반가워요.',
+      meh: '하하, 이건 냄비에 넣을 수가 없겠는데요. 그래도 고마워요.',
+    },
   },
   {
     id: 'neoul',
@@ -403,6 +434,12 @@ export const RESIDENTS: readonly ResidentDef[] = [
     birthdayThanks: '이걸 저한테요? 등대 창가에 두고 밤마다 볼게요. 정말 고마워요.',
     thankLetter: '선물은 등대 창가에 잘 두었어요. 밤바람이 찰 때 먹으라고 잣죽을 쑤었어요.',
     thankGift: 'pine_nut_porridge',
+    dislikes: ['berry_jam', 'apple_jam', 'strawberry_syrup'],
+    giftLines: {
+      love: '이걸 저한테요? 마침 꼭 갖고 싶던 거예요. 등대 일이 한결 즐거워지겠어요.',
+      like: '고마워요. 등대까지 찾아오는 사람이 많지 않아서, 이런 게 참 반가워요.',
+      meh: '아이고, 단 건 이가 시려서요… 마음은 고맙게 받을게요.',
+    },
   },
 ];
 
@@ -452,6 +489,8 @@ export interface ResidentBond {
   relayDone?: number;
   /** 마지막으로 꽃다발을 받은 게임 날짜 (flowerBreed.ts — 하루 한 번) */
   bouquetDay?: number;
+  /** 마지막으로 평소 선물을 받은 게임 날짜 (giftTaste — 하루 한 번) */
+  giftDay?: number;
   /** 좋아하는 꽃 색 꽃다발을 준 적이 있음 (도감 주민 탭에 좋아하는 꽃이 보임) */
   favKnown?: boolean;
   /** 좋아하는 꽃 꽃다발을 준 횟수 (FAV_VASE_GIFTS번이면 답례 꽃병) */
@@ -583,6 +622,32 @@ export function treatDue(
   return (day + offset) % TREAT_EVERY_DAYS === 0 ? def.treats[season] : null;
 }
 
+/**
+ * 평소 선물 (하루 한 번, 주민마다): 그날 처음 말을 건 뒤, 농작물·채집물·물고기·요리·만든 것을 들고 한 번 더 말을 걸면 줌.
+ * 좋아하는 것(likes)이면 친밀도 +GIFT_LOVE_POINTS, 보통이면 +GIFT_LIKE_POINTS.
+ * 별로인 것(dislikes)은 받지 않고 마음만 (물건·친밀도 그대로, 그날 다른 것을 줄 수 있음).
+ * 꽃다발(flowerBreed.ts)·생일 선물·이야기에 낼 물건은 따로 (먼저 판정).
+ */
+export const GIFT_LOVE_POINTS = 20;
+export const GIFT_LIKE_POINTS = 5;
+const GIFT_KINDS: readonly string[] = ['crop', 'forage', 'fish', 'food', 'craft'];
+
+/** 이 물건을 이 주민이 평소 선물로 받으면 어떤지 (선물할 수 없는 물건이면 null) */
+export function giftTaste(def: ResidentDef, itemId: string | undefined): GiftTaste | null {
+  const item = itemById(itemId);
+  if (!item || !GIFT_KINDS.includes(item.kind) || item.id.startsWith('bouquet')) return null;
+  if (def.likes.includes(item.id)) return 'love';
+  if (def.dislikes.includes(item.id)) return 'meh';
+  return 'like';
+}
+
+export const giftPoints = (taste: GiftTaste) =>
+  taste === 'love' ? GIFT_LOVE_POINTS : taste === 'like' ? GIFT_LIKE_POINTS : 0;
+
+/** 오늘 평소 선물을 줄 수 있는지: 오늘 이미 말을 걸었고(talkDay), 오늘 아직 선물을 안 줌(giftDay) */
+export const giftReady = (b: ResidentBond | undefined, talkDay: number, gameDay: number) =>
+  !!b && b.talkDay === talkDay && b.giftDay !== gameDay;
+
 /** DB 값 → 사이 (모르는 주민·이상한 값은 버림) */
 export function cleanResidentBonds(raw: unknown): ResidentBonds {
   const out: ResidentBonds = {};
@@ -613,6 +678,7 @@ export function cleanResidentBonds(raw: unknown): ResidentBonds {
       ...(Number.isInteger(o.relay) ? { relay: o.relay as number } : {}),
       ...(Number.isInteger(o.relayDone) ? { relayDone: o.relayDone as number } : {}),
       ...(Number.isInteger(o.bouquetDay) ? { bouquetDay: o.bouquetDay as number } : {}),
+      ...(Number.isInteger(o.giftDay) ? { giftDay: o.giftDay as number } : {}),
       ...(o.favKnown === true ? { favKnown: true } : {}),
       ...(Number.isInteger(o.favGifts) && (o.favGifts as number) > 0
         ? { favGifts: Math.min(99, o.favGifts as number) }
