@@ -489,7 +489,6 @@ export class PrismaStore implements Store {
                       ...(v.bouquetDay !== undefined ? { bouquetDay: v.bouquetDay } : {}),
                       // 평소 선물 받은 날: 빠지면 같은 날 또 줄 수 있음
                       ...(v.giftDay !== undefined ? { giftDay: v.giftDay } : {}),
-                      ...(v.greetDay !== undefined ? { greetDay: v.greetDay } : {}),
                       ...(v.favKnown ? { favKnown: true } : {}),
                       // 좋아하는 꽃 횟수·답례 꽃병: 빠지면 꽃병 편지가 또 오거나 영영 안 옴
                       ...(v.favGifts ? { favGifts: v.favGifts } : {}),

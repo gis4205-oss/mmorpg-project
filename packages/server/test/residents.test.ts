@@ -140,7 +140,6 @@ describe('주민과 친해지기', () => {
         points: 95 + TALK_POINTS,
         talkDay: requestDay(Date.now()),
         gifted: 1,
-        greetDay: expect.any(Number),
       }),
     );
 
@@ -695,15 +694,25 @@ describe('주민과 친해지기', () => {
       await vi.waitFor(() => expect(talk.length + notices.length).toBeGreaterThan(n));
       await new Promise((r) => setTimeout(r, 400));
     };
-    // 그날 처음: 인사만, 선물하는 법을 알려 줌
+    // 빈손으로 말을 건 뒤 그 칸에 물건이 들어와도, 다음 말에 바로 주지 않음 (안내부터)
+    await hit(EMPTY_SLOT);
+    const sim = server.sims.get(room.sessionId)!;
+    sim.eco.inventory[EMPTY_SLOT] = { itemId: 'potato', quantity: 1 };
+    await hit(EMPTY_SLOT);
+    expect(notices.at(-1)).toContain('한 번 더 말을 걸어요');
+    expect(sim.eco.inventory[EMPTY_SLOT]?.quantity).toBe(1);
+    sim.eco.inventory[EMPTY_SLOT] = null; // 처음: 그냥 말 + 선물하는 법을 알려 줌 (주지 않음)
     await hit(1);
     expect(notices.some((n) => n.includes('한 번 더 말을 걸어요'))).toBe(true);
     expect(slots[1]?.quantity).toBe(2);
-    // 별로인 것: 받지 않음
+    // 별로인 것: 든 채로 다시 — 받지 않음
     await hit(1);
     await vi.waitFor(() => expect(talk.at(-1)).toContain(solip.giftLines.meh));
     expect(slots[1]?.quantity).toBe(2);
-    // 좋아하는 것: 받음
+    // 좋아하는 것: 처음 들고 오면 안내만 (그 칸·물건을 기억), 든 채로 한 번 더 말을 걸면 받음
+    await hit(0);
+    expect(notices.at(-1)).toContain('한 번 더 말을 걸어요');
+    expect(slots[0]?.quantity).toBe(2);
     await hit(0);
     await vi.waitFor(() => expect(talk.at(-1)).toContain(solip.giftLines.love));
     await vi.waitFor(() => expect(slots[0]?.quantity).toBe(1));
@@ -716,7 +725,6 @@ describe('주민과 친해지기', () => {
       const r = (await t.store.loadEconomy(u.character.id)).residents?.[solip.id];
       expect(r?.points).toBe(30 + 10 + GIFT_LOVE_POINTS);
       expect(r?.giftDay).toBe(clock.today());
-      expect(r?.greetDay).toBe(clock.today());
     });
   });
   it('평소 선물: 고르기 대화가 남았으면 대화부터 (들고 온 물건은 그대로)', async () => {

@@ -53,6 +53,7 @@ import {
   TOWN3_STORY_NAME,
   type MailboxMessage,
   type TaleNeed,
+  type TaleProgress,
   type TaleStep,
   type SkyEvent,
   type TownFacts,
@@ -306,6 +307,19 @@ export function storyWants(
   );
 }
 
+/**
+ * 평소 선물로 쓰지 않을 물건: 이 주민의 이야기(첫째·둘째 장) 부탁을 들은 뒤(f = 1) 아직 마치지 않았고 그 부탁에 드는 물건이면
+ * (모자라서 아직 건넬 수 없을 때·보여 주기만 할 때도 — storyWants 는 건넬 수 있을 때만 봄)
+ */
+export function storyKeeps(sim: Sim, residentId: string, itemId: string): boolean {
+  const bond = sim.eco.residents?.[residentId];
+  const asked = (p: TaleProgress | undefined, needs: readonly TaleNeed[] | undefined) =>
+    p?.f === 1 && !!needs?.some((n) => n.itemId === itemId);
+  return (
+    asked(bond?.tale, RESIDENT_TALES[residentId]?.needs) ||
+    asked(bond?.tale2, RESIDENT_TALES2[residentId]?.needs)
+  );
+}
 /** 오늘 열린 계절 축제와 마을 합계 (없으면 null) — 축제 날 대사·부탁 (festStories.ts) */
 export function openSeasonFest(
   room: RoomCore,

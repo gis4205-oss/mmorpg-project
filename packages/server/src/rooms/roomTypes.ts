@@ -158,6 +158,8 @@ export interface Sim {
   evicted?: boolean;
   /** 가까이서 말을 걸어 연 고르기 대화 (대답은 이것에만, 한 번) */
   openChat?: { residentId: string; heart: number } | null;
+  /** 평소 선물 안내를 한 칸·물건 (다음 말 걸기에 같은 것을 들었으면 선물 — residents.ts talkResident) */
+  giftOffer?: { residentId: string; slot: number; itemId: string; gameDay: number };
   /** 저장에 실패한 골드 기록 → 다음 경제 저장에 다시 실음 (GoldLog 합계 = 골드가 깨지지 않게) */
   pendingLogs: GoldLogEntry[];
   /** 저장에 실패한 마을 의뢰 기여 → 다음 경제 저장에 다시 실음 (기여량·달성이 사라지지 않게) */

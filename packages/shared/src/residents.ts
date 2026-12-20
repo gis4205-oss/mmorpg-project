@@ -491,8 +491,6 @@ export interface ResidentBond {
   bouquetDay?: number;
   /** 마지막으로 평소 선물을 받은 게임 날짜 (giftTaste — 하루 한 번) */
   giftDay?: number;
-  /** 그 게임 날짜에 처음 인사한 날 (평소 선물은 인사한 뒤에 — talkDay는 실제 날짜라 따로) */
-  greetDay?: number;
   /** 좋아하는 꽃 색 꽃다발을 준 적이 있음 (도감 주민 탭에 좋아하는 꽃이 보임) */
   favKnown?: boolean;
   /** 좋아하는 꽃 꽃다발을 준 횟수 (FAV_VASE_GIFTS번이면 답례 꽃병) */
@@ -625,7 +623,8 @@ export function treatDue(
 }
 
 /**
- * 평소 선물 (하루 한 번, 주민마다): 그날 처음 말을 건 뒤, 농작물·채집물·물고기·요리·만든 것을 들고 한 번 더 말을 걸면 줌.
+ * 평소 선물 (게임 하루 한 번, 주민마다): 농작물·채집물·물고기·요리·만든 것을 들고 말을 걸면 그냥 말 끝에 안내,
+ * 같은 칸에 같은 물건을 든 채 한 번 더 말을 걸면 줌 (서버 sim.giftOffer).
  * 좋아하는 것(likes)이면 친밀도 +GIFT_LOVE_POINTS, 보통이면 +GIFT_LIKE_POINTS.
  * 별로인 것(dislikes)은 받지 않고 마음만 (물건·친밀도 그대로, 그날 다른 것을 줄 수 있음).
  * 꽃다발(flowerBreed.ts)·생일 선물·이야기에 낼 물건은 따로 (먼저 판정).
@@ -647,10 +646,6 @@ export function giftTaste(def: ResidentDef, itemId: string | undefined): GiftTas
 
 export const giftPoints = (taste: GiftTaste) =>
   taste === 'love' ? GIFT_LOVE_POINTS : taste === 'like' ? GIFT_LIKE_POINTS : 0;
-
-/** 오늘 평소 선물을 줄 수 있는지: 이 게임 날짜에 이미 인사했고(greetDay), 아직 안 줌(giftDay) */
-export const giftReady = (b: ResidentBond | undefined, gameDay: number) =>
-  !!b && b.greetDay === gameDay && b.giftDay !== gameDay;
 
 /** DB 값 → 사이 (모르는 주민·이상한 값은 버림) */
 export function cleanResidentBonds(raw: unknown): ResidentBonds {
@@ -683,7 +678,6 @@ export function cleanResidentBonds(raw: unknown): ResidentBonds {
       ...(Number.isInteger(o.relayDone) ? { relayDone: o.relayDone as number } : {}),
       ...(Number.isInteger(o.bouquetDay) ? { bouquetDay: o.bouquetDay as number } : {}),
       ...(Number.isInteger(o.giftDay) ? { giftDay: o.giftDay as number } : {}),
-      ...(Number.isInteger(o.greetDay) ? { greetDay: o.greetDay as number } : {}),
       ...(o.favKnown === true ? { favKnown: true } : {}),
       ...(Number.isInteger(o.favGifts) && (o.favGifts as number) > 0
         ? { favGifts: Math.min(99, o.favGifts as number) }

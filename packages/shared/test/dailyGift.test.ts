@@ -1,4 +1,4 @@
-// 평소 선물 (residents.ts giftTaste·giftReady)
+// 평소 선물 (residents.ts giftTaste)
 import { describe, expect, it } from 'vitest';
 import {
   GIFT_LIKE_POINTS,
@@ -6,7 +6,6 @@ import {
   RESIDENTS,
   cleanResidentBonds,
   giftPoints,
-  giftReady,
   giftTaste,
   itemById,
 } from '../src/index.ts';
@@ -40,24 +39,11 @@ describe('평소 선물', () => {
     expect(giftPoints('like')).toBe(GIFT_LIKE_POINTS);
     expect(giftPoints('meh')).toBe(0);
   });
-  it('이 게임 날짜에 인사한 뒤, 아직 안 줬을 때만 (실제 날짜 talkDay와 따로)', () => {
-    expect(giftReady(undefined, 50)).toBe(false);
-    expect(giftReady({ points: 0, talkDay: 5, gifted: 0 }, 50)).toBe(false);
-    expect(giftReady({ points: 0, talkDay: 5, gifted: 0, greetDay: 49 }, 50)).toBe(false);
-    expect(giftReady({ points: 0, talkDay: 5, gifted: 0, greetDay: 50 }, 50)).toBe(true);
-    expect(giftReady({ points: 0, talkDay: 5, gifted: 0, greetDay: 50, giftDay: 50 }, 50)).toBe(
-      false,
-    );
-    expect(giftReady({ points: 0, talkDay: 5, gifted: 0, greetDay: 50, giftDay: 49 }, 50)).toBe(
-      true,
-    );
-  });
   it('저장 값의 선물 날짜를 지킴', () => {
     const b = cleanResidentBonds({
-      solip: { points: 10, talkDay: 1, gifted: 0, giftDay: 7, greetDay: 8 },
+      solip: { points: 10, talkDay: 1, gifted: 0, giftDay: 7 },
     });
     expect(b.solip?.giftDay).toBe(7);
-    expect(b.solip?.greetDay).toBe(8);
     expect(
       cleanResidentBonds({ solip: { points: 0, giftDay: 'x' } }).solip?.giftDay,
     ).toBeUndefined();
