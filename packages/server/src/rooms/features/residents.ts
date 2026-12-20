@@ -732,18 +732,18 @@ export function handleResidentGift(room: RoomCore, client: Client, msg: unknown)
   const refuse = (text: string) => answer(text, 'info');
   const spawn = room.state.spawns.get(m.id);
   const def = spawn?.kind === 'resident' ? residentById(spawn.item) : undefined;
-  if (!spawn || !def) return answer('벌써 다른 데로 갔어요.', 'error');
+  if (!spawn || !def) return answer('선물할 주민이 벌써 다른 데로 갔어요.', 'error');
   const px = Math.floor(player.x / TILE_SIZE);
   const py = Math.floor(player.y / TILE_SIZE);
   // 주민은 움직이므로 말 걸기와 같은 한 칸 더
   if (Math.max(Math.abs(px - spawn.x), Math.abs(py - spawn.y)) > INTERACT_RANGE + 1)
-    return answer('너무 멀어요. 가까이 가세요.', 'error');
+    return answer('선물하기엔 너무 멀어요. 가까이 가세요.', 'error');
   const held = sim.eco.inventory[slot];
   if (!held || held.itemId !== m.itemId)
-    return answer('가방이 바뀌었어요. 다시 골라 주세요.', 'error');
+    return answer('선물하려던 칸이 바뀌었어요. 다시 말을 걸어 주세요.', 'error');
   const name = itemById(held.itemId)?.name ?? held.itemId;
   const taste = giftTaste(def, held.itemId);
-  if (!taste) return answer(`${name}${josa(name, '은')} 선물할 수 없어요.`, 'error');
+  if (!taste) return answer(`${name}${josa(name, '은')} 주민 선물로 줄 수 없어요.`, 'error');
   const gameDay = room.worldClock.today();
   const bonds = (sim.eco.residents ??= {});
   if (isBirthday(def, gameDay))

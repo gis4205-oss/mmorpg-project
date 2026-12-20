@@ -716,8 +716,8 @@ describe('주민과 친해지기', () => {
     expect(talk.at(-1)).toContain(solip.giftLines.meh);
     expect(slots[1]?.quantity).toBe(2);
     // 칸이 바뀌었으면(다른 물건) 거절, 귀속 물건은 선물 아님
-    await gift(0, 'potato', '가방이 바뀌었어요');
-    await gift(3, 'tteokguk', '선물할 수 없어요');
+    await gift(0, 'potato', '선물하려던 칸이 바뀌었어요');
+    await gift(3, 'tteokguk', '주민 선물로 줄 수 없어요');
     // 좋아하는 것: 받음
     await gift(0, 'mushroom', `+${GIFT_LOVE_POINTS}`);
     expect(talk.at(-1)).toContain(solip.giftLines.love);
