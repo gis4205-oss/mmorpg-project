@@ -623,13 +623,11 @@ export function treatDue(
 }
 
 /**
- * 평소 선물 (게임 하루 한 번, 주민마다): 농작물·채집물·물고기·요리·만든 것을 들고 말을 걸면 그냥 말 끝에 안내,
- * 같은 칸에 같은 물건을 든 채 한 번 더 말을 걸면 줌 (서버 sim.giftOffer).
- * 좋아하는 것(likes)이면 친밀도 +GIFT_LOVE_POINTS, 보통이면 +GIFT_LIKE_POINTS.
- * 별로인 것(dislikes)은 받지 않고 마음만 (물건·친밀도 그대로, 그날 다른 것을 줄 수 있음).
- * 꽃다발(flowerBreed.ts)·생일 선물·이야기에 낼 물건은 따로 (먼저 판정).
- */
-export const GIFT_LOVE_POINTS = 20;
+ * 평소 선물 (게임 하루 한 번, 주민마다 — 메시지 residentGift): 주민에게 말을 건 뒤 화면이 "선물할까요?"를 묻고 고르면 줌.
+ * 농작물·채집물·물고기·요리·만든 것(꽃다발·귀속 물건 빼고). 좋아하는 것(likes)이면 친밀도 +GIFT_LOVE_POINTS,
+ * 보통이면 +GIFT_LIKE_POINTS, 별로인 것(dislikes)은 받지 않고 마음만 (물건·친밀도 그대로, 그날 다른 것을 줄 수 있음).
+ * 생일에는 생일 선물(말 걸기)로, 이야기에 낼 물건은 이야기로.
+ */ export const GIFT_LOVE_POINTS = 20;
 export const GIFT_LIKE_POINTS = 5;
 const GIFT_KINDS: readonly string[] = ['crop', 'forage', 'fish', 'food', 'craft'];
 

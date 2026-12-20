@@ -134,6 +134,8 @@ export const MESSAGE = {
   residentTalk: 'residentTalk',
   /** C→S: 고르기 대화에서 대답 고르기 (ResidentChoiceMessage) */
   residentChoice: 'residentChoice',
+  /** C→S: 평소 선물 — 든 물건 하나를 주민에게 (ResidentGiftMessage, 주민마다 게임 하루 한 번) */
+  residentGift: 'residentGift',
   /** C→S: 문패에 글 새기기 (PlateTextMessage, houseStyle.ts — 마을 상점 목공방에서, 빈 글이면 지움) */
   plateText: 'plateText',
   /** C→S: 가게 주인 심부름 맡기·마치기 (ErrandMessage, keeperStories.ts) — 진행은 residents 메시지의 errands */
@@ -691,6 +693,13 @@ export interface ErrandMessage {
   req: string;
   keeper: string;
   op: 'take' | 'finish';
+}
+
+/** 평소 선물: id = 주민 spawn id, slot·itemId = 든 칸과 그 물건 (바뀌었으면 거절) */
+export interface ResidentGiftMessage {
+  id: string;
+  slot: number;
+  itemId: string;
 }
 
 export interface ResidentChoiceMessage {

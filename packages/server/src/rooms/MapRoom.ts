@@ -276,6 +276,7 @@ import {
   gainXp,
   grantLuck,
   handleResidentChoice,
+  handleResidentGift,
   needTool,
   sendBirthdayThanks,
   sendFlowerThanks,
@@ -846,6 +847,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onLive(MESSAGE.smelt, (client, msg: unknown) => handleSmelt(this, client, msg));
       this.onLive(MESSAGE.residentChoice, (client, msg: unknown) =>
         handleResidentChoice(this, client, msg),
+      );
+      this.onLive(MESSAGE.residentGift, (client, msg: unknown) =>
+        handleResidentGift(this, client, msg),
       );
       this.onLive(MESSAGE.errand, (client, msg: unknown) => handleErrand(this, client, msg));
       this.onLive(MESSAGE.plateText, (client, msg: unknown) => handlePlateText(this, client, msg));
