@@ -252,6 +252,29 @@ const FOOD_ITEMS: ItemDef[] = recipeData.foods.map((f, i) => ({
   ...((f as { bound?: boolean }).bound ? { bound: true } : {}),
 }));
 
+/**
+ * 절임 항아리에서 나오는 것 (smelting.ts JAR_RECIPES, GAME_DATA.md 9장): 작물·열매 3개 → 다음 날 06:00 하나.
+ * 먹을 수도 있음 (음식). 값은 넣은 것의 1.4배쯤. items.png 208번부터
+ */
+const JAR_ITEMS: ItemDef[] = (
+  [
+    ['kimchi', '배추김치', 45, 380, 208],
+    ['kkakdugi', '깍두기', 35, 275, 209],
+    ['strawberry_syrup', '딸기청', 25, 190, 210],
+    ['peach_syrup', '복숭아청', 25, 210, 211],
+    ['tomato_pickle', '토마토 절임', 25, 150, 212],
+    ['apple_syrup', '사과청', 25, 170, 213],
+  ] as const
+).map(([id, name, energy, sellPrice, frame]) => ({
+  id,
+  name,
+  kind: 'food',
+  energy,
+  sellPrice,
+  stack: STACK_MAX,
+  icon: { sheet: 'items', frame },
+}));
+
 /** 제작품 (GAME_DATA.md 9장): 미끼(낚시 게이지 +5%, 1회용), 스프링클러(옆 4칸 매일 물), 주괴(화로 제련, smelting.ts) */
 const CRAFT_ITEMS: ItemDef[] = [
   {
@@ -590,6 +613,7 @@ export const ITEMS: readonly ItemDef[] = [
   ...IRON_TOOLS,
   ...FISH_ITEMS,
   ...FOOD_ITEMS,
+  ...JAR_ITEMS,
   ...CRAFT_ITEMS,
   ...DECOR_ITEMS,
   ...FURNITURE_ITEMS,
@@ -639,7 +663,7 @@ export const ICON_SHEETS: Record<
   ui: { file: 'ui.png', cols: 9, rows: 1 },
   // 0줄 = 흙·덩굴, 그 아래로 작물마다 한 줄
   crops: { file: 'crops.png', cols: 4, rows: CROPS.length + 1 },
-  items: { file: 'items.png', cols: 8, rows: 26 },
+  items: { file: 'items.png', cols: 8, rows: 27 },
   // 수확한 작물 (crops.json 순서)
   produce: { file: 'produce.png', cols: 8, rows: Math.ceil(CROPS.length / 8) },
 };

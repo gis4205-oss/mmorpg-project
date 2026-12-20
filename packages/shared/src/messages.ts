@@ -212,9 +212,9 @@ export const MESSAGE = {
   fishEnd: 'fishEnd',
   /** C→S: 화덕·작업대에서 요리·제작 (CraftMessage) */
   craft: 'craft',
-  /** C→S: 광장 작업대 화로에 광석 넣기 (SmeltMessage) */
+  /** C→S: 광장 작업대 화로(광석)·절임 항아리(작물·열매)에 넣기 (SmeltMessage — 설비는 recipeId로 앎) */
   smelt: 'smelt',
-  /** C→S: 화로 상태 요청 / S→C: 화로에 들어 있는 것 (SmeltingMessage) */
+  /** C→S: 화로·항아리 상태 요청 / S→C: 들어 있는 것 (SmeltingMessage — 두 설비가 한 목록) */
   smelting: 'smelting',
   /** C→S: 음식 먹기 (EatMessage) */
   eat: 'eat',
@@ -1064,7 +1064,7 @@ export interface CraftMessage {
 
 export interface SmeltMessage {
   req: string;
-  /** smelting.ts SMELT_RECIPES id (= 나오는 주괴) */
+  /** smelting.ts SMELT_RECIPES id (= 나오는 주괴·절임) */
   recipeId: string;
   quantity: number;
 }

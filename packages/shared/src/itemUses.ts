@@ -20,7 +20,7 @@ import {
 } from './decor.ts';
 import { SEASON_NAMES } from './gameClock.ts';
 import { itemById, type ItemDef } from './items.ts';
-import { SMELT_RECIPES } from './smelting.ts';
+import { SMELT_DEVICES, SMELT_RECIPES, deviceOf } from './smelting.ts';
 
 const KIND_LABEL: Record<ItemDef['kind'], string> = {
   tool: '도구',
@@ -133,7 +133,11 @@ export function itemUses(itemId: string): string[] {
   const ups = UPGRADES.filter((u) => u.items.some((i) => i.itemId === item.id));
   if (ups.length) out.push(`도구 업그레이드 재료: ${ups.map((u) => nameOf(u.to)).join('·')}`);
   const smelts = SMELT_RECIPES.filter((s) => s.input.some((i) => i.itemId === item.id));
-  if (smelts.length) out.push(`화로에 넣어 ${smelts.map((s) => nameOf(s.id)).join('·')}`);
+  for (const d of ['furnace', 'jar'] as const) {
+    const of = smelts.filter((s) => deviceOf(s) === d);
+    if (of.length)
+      out.push(`${SMELT_DEVICES[d].name}에 넣어 ${of.map((s) => nameOf(s.id)).join('·')}`);
+  }
 
   if (item.sellPrice && !item.bound)
     out.push(

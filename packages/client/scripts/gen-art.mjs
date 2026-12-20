@@ -1118,9 +1118,9 @@ const props = new Pixels(48, 32);
   p.outline(0, 0, 48, 32, '#1b2430');
 }
 
-// ── 아이콘: items.png (16×16, 8열 × 26줄) ──
+// ── 아이콘: items.png (16×16, 8열 × 27줄) ──
 // 순서 = packages/shared/src/items.ts의 FORAGE 순서, 13 도끼, 14 곡괭이
-const items = new Pixels(S * 8, S * 26);
+const items = new Pixels(S * 8, S * 27);
 const itemIconAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -3683,6 +3683,67 @@ FURN_ORDER.slice(8).forEach((kind) => {
     }
   items.blit(icon, (at % 8) * S, Math.floor(at / 8) * S);
 });
+// 절임 항아리 (shared smelting.ts JAR_RECIPES, items.png 208~213): 옹기 두 개(배추김치·깍두기), 유리병 넷(딸기청·복숭아청·토마토 절임·사과청)
+const onggiArt = (fill, bits) => (p) => {
+  p.rect(4, 4, 8, 1, '#5a3a22');
+  p.rect(3, 5, 10, 8, '#7a4a2a');
+  p.rect(4, 13, 8, 1, '#5a3a22');
+  p.rect(4, 5, 8, 1, fill);
+  p.rect(3, 7, 10, 1, '#9a6a40');
+  p.set(4, 8, '#a87a4a');
+  for (const [x, y, c] of bits) p.set(x, y, c);
+};
+const glassJarArt = (fill, lid, bits) => (p) => {
+  p.rect(5, 2, 6, 2, lid);
+  p.rect(4, 4, 8, 10, '#dfe8ec');
+  p.rect(5, 6, 6, 7, fill);
+  p.set(5, 5, '#ffffff');
+  for (const [x, y, c] of bits) p.set(x, y, c);
+};
+itemIconAt(
+  208,
+  onggiArt('#d23a2a', [
+    [6, 4, '#3a8a3a'],
+    [9, 4, '#e8604a'],
+  ]),
+);
+itemIconAt(
+  209,
+  onggiArt('#e86040', [
+    [6, 4, '#f4eee0'],
+    [9, 4, '#f4eee0'],
+    [7, 4, '#c83a2a'],
+  ]),
+);
+itemIconAt(
+  210,
+  glassJarArt('#d8304a', '#e8c890', [
+    [7, 8, '#ff7a8a'],
+    [9, 10, '#a01a2a'],
+  ]),
+);
+itemIconAt(
+  211,
+  glassJarArt('#f4a07a', '#e8c890', [
+    [7, 8, '#ffd0b0'],
+    [9, 10, '#d0704a'],
+  ]),
+);
+itemIconAt(
+  212,
+  glassJarArt('#c84030', '#8aa060', [
+    [6, 8, '#e86a50'],
+    [9, 9, '#4a7a3a'],
+    [8, 11, '#e86a50'],
+  ]),
+);
+itemIconAt(
+  213,
+  glassJarArt('#e8b040', '#e8c890', [
+    [7, 8, '#ffe08a'],
+    [9, 10, '#b07020'],
+  ]),
+);
 writeFileSync(join(OUT, 'items.png'), items.toPng());
 console.log(
   `tiles.png, player.png, props2.png, scatter.png, nodes2.png, crops.png (${crops.w}×${crops.h}), produce.png, edges.png, fx.png, glow.png, giants.png, critters.png, ui.png, emotes.png, props.png, items.png, nodes.png, decor.png, furniture.png → ${OUT}`,

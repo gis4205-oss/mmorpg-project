@@ -493,8 +493,8 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 | C→S  | `fishResult`    | 미니게임에서 누르고 뗀 틱들 (FishResultMessage). 서버가 다시 돌려서 판정                                                               |
 | S→C  | `fishEnd`       | 낚시 결과 (FishEndMessage)                                                                                                             |
 | C→S  | `craft`         | 화덕·작업대에서 요리·제작 (CraftMessage)                                                                                               |
-| C→S  | `smelt`         | 광장 작업대 화로에 광석 넣기 (SmeltMessage)                                                                                            |
-| C→S  | `smelting`      | 화로 상태 요청 / S→C: 화로에 들어 있는 것 (SmeltingMessage)                                                                            |
+| C→S  | `smelt`         | 광장 작업대 화로(광석)·절임 항아리(작물·열매)에 넣기 (SmeltMessage — 설비는 recipeId로 앎)                                             |
+| C→S  | `smelting`      | 화로·항아리 상태 요청 / S→C: 들어 있는 것 (SmeltingMessage — 두 설비가 한 목록)                                                        |
 | C→S  | `eat`           | 음식 먹기 (EatMessage)                                                                                                                 |
 | C→S  | `sitFire`       | 모닥불 바로 옆에서 앉기 (내용 없음 — 움직이면 일어남, shared campfireSit.ts)                                                           |
 | C→S  | `drinkTea`      | 비 오는 저녁 처마 찻집에서 차 한 잔 (DrinkTeaMessage, shared teaStall.ts)                                                              |
@@ -546,7 +546,7 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 
 <!-- 메시지 표 끝 -->
 
-프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 140 — 모닥불 굽기·저녁 모임·함께 앉기·처마 모임·찻집·처마 밑 의자·우산 산책·눈 쓸기·함께 걷기·찻집 단골 수첩·마을 상점(가게 주인 여섯)·세트 가구 아홉·가구 도감 보상·문패·세트 맞추기 도움·가게 주인 심부름·문패 글·주민끼리 심부름·가구 칠·꽃 교배·사진 액자·주민 답장·사진 ♥·꽃다발·칠 색 여덟·좋아하는 꽃·칠 견본 벽지·방명록 사진 ♥·계절 답장·꽃 선물 답례·사진 모음·편지 모음첩·꽃병에 꽃 꽂기·편지 ★·편지 친구·이번 주 사랑받은 사진·사진 공개·꽃병 섞어 꽂기·편지 모음첩 표지·스티커·마을 이야기·주민 이야기·주민 이야기 꾸밈 다섯·광장 첫 등불 나무·주민 별자리·등대 복구 뒤 한마디·마을 이야기 2부·주민 이야기 둘째 장(주민 사이 tale2)·마을 이야기 3부(도감 town3, 마을 룸 seasonLanterns)·축제 날 이야기(도감 fest, 축제 부탁)·잎등 띄우기(MESSAGE.leafLantern, 마을 룸 leafNight·leafTonight)·계절 소풍·소풍 좋아하는 도시락·돗자리 풍성·낚시 대회·아침 인사 산책, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
+프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 142 — 모닥불 굽기·저녁 모임·함께 앉기·처마 모임·찻집·처마 밑 의자·우산 산책·눈 쓸기·함께 걷기·찻집 단골 수첩·마을 상점(가게 주인 여섯)·세트 가구 아홉·가구 도감 보상·문패·세트 맞추기 도움·가게 주인 심부름·문패 글·주민끼리 심부름·가구 칠·꽃 교배·사진 액자·주민 답장·사진 ♥·꽃다발·칠 색 여덟·좋아하는 꽃·칠 견본 벽지·방명록 사진 ♥·계절 답장·꽃 선물 답례·사진 모음·편지 모음첩·꽃병에 꽃 꽂기·편지 ★·편지 친구·이번 주 사랑받은 사진·사진 공개·꽃병 섞어 꽂기·편지 모음첩 표지·스티커·마을 이야기·주민 이야기·주민 이야기 꾸밈 다섯·광장 첫 등불 나무·주민 별자리·등대 복구 뒤 한마디·마을 이야기 2부·주민 이야기 둘째 장(주민 사이 tale2)·마을 이야기 3부(도감 town3, 마을 룸 seasonLanterns)·축제 날 이야기(도감 fest, 축제 부탁)·잎등 띄우기(MESSAGE.leafLantern, 마을 룸 leafNight·leafTonight)·계절 소풍·소풍 좋아하는 도시락·돗자리 풍성·낚시 대회·아침 인사 산책·절임 항아리, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
 
 ---
 
