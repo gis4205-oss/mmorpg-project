@@ -158,6 +158,8 @@ describe('바깥 꾸밈 (섬의 집 지붕·벽 색·우체통·문패)', () => 
     expect(cleanPlateText('ＨＯＭＥ')).toBe('HOME');
     expect(cleanPlateText('\u1100\u1161')).toBe('가');
     expect(cleanPlateText('   ')).toBe('');
+    expect(cleanPlateText('ㅅ\u2060ㅂ집')).toBe('***집');
+    expect(cleanPlateText(cleanPlateText('2\ufe0f\u20e3방'))).toBe('2\ufe0f\u20e3방');
     expect(cleanHouseStyle({ owned: [], plateText: '별빛집' }).plateText).toBe('별빛집');
     expect(cleanHouseStyle({ owned: [], plateText: '' }).plateText).toBeUndefined();
     expect(cleanHouseStyle({ owned: [], plateText: 7 }).plateText).toBeUndefined();
