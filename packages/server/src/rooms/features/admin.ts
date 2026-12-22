@@ -3,8 +3,8 @@ import { type Client } from 'colyseus';
 import type { LiveOp, LiveResult } from '../../admin/hub.ts';
 import { runGmCommand } from '../../admin/commands.ts';
 import {
-  FEEDBACK_CLIENT_MAX,
   cleanFeedback,
+  cleanFeedbackClient,
   formatGameTime,
   isFeedbackKind,
   type FeedbackMessage,
@@ -218,7 +218,7 @@ export async function handleFeedback(room: RoomCore, client: Client, msg: unknow
       tileY: Math.floor(me.y / TILE_SIZE),
       gameTime: formatGameTime(room.worldClock.time()),
       appVersion: room.ctx.version,
-      client: typeof m.client === 'string' ? m.client.slice(0, FEEDBACK_CLIENT_MAX) : undefined,
+      client: cleanFeedbackClient(m.client),
     });
     notice(room, client, '의견 고마워요! 잘 전달했어요.', 'social');
   } catch (err) {

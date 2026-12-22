@@ -1,7 +1,7 @@
 // 우편함: 광장 우편함에서 캐릭터 이름으로 편지를 보냄. 받는 사람이 접속하지 않아도 남아 있다가
 // 우편함에서 받기 (GAME_DATA.md 13장). 판정은 서버, 이 파일은 양쪽이 같이 쓰는 규칙
 import { itemById, type ItemDef } from './items.ts';
-import { filterBadWords } from './social.ts';
+import { cutText, filterBadWords, replaceHidden } from './social.ts';
 import { SendLimiter } from './feedback.ts';
 
 /** 우표값 (골드 소모처) */
@@ -23,13 +23,7 @@ export class MailLimiter extends SendLimiter {
 
 /** 한 줄: 보이지 않는 문자는 공백으로, 공백은 하나로 (채팅과 같지만 길이는 편지 기준) */
 function cleanLine(line: string): string {
-  return (
-    line
-      // eslint-disable-next-line no-control-regex
-      .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-  );
+  return replaceHidden(line, ' ').replace(/\s+/g, ' ').trim();
 }
 
 /** 편지 글 정리 (채팅과 같은 금칙어). 4줄까지, 빈 줄은 하나만 */
@@ -39,9 +33,10 @@ export function cleanLetter(text: unknown): string {
     .slice(0, MAIL_TEXT_MAX * 2)
     .replace(/\r\n?/g, '\n')
     .split('\n')
-    .map((l) => filterBadWords(cleanLine(l)))
+    .map(cleanLine)
     .filter((l, i, all) => l || (i > 0 && all[i - 1]));
-  return lines.slice(0, 4).join('\n').trim().slice(0, MAIL_TEXT_MAX);
+  // 금칙어는 줄을 이은 뒤에 봄 (글자 사이에 줄바꿈을 넣어 피하지 못하게)
+  return cutText(filterBadWords(lines.slice(0, 4).join('\n')).trim(), MAIL_TEXT_MAX);
 }
 
 /**

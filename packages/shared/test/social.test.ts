@@ -5,12 +5,15 @@ import {
   addItem,
   cleanChat,
   countItem,
+  cutText,
   emptyInventory,
   exchange,
   filterBadWords,
   isNear,
   moveSlot,
   removeItem,
+  replaceHidden,
+  takeChars,
   validOffer,
   type Inventory,
 } from '../src/index.ts';
@@ -33,6 +36,82 @@ describe('채팅', () => {
     expect(filterBadWords('씨 . 발')).toBe('*****');
     expect(filterBadWords('FUCK this')).toBe('**** this');
     expect(filterBadWords('감자 시장 가요')).toBe('감자 시장 가요');
+  });
+
+  // 금칙어 사이에 숨기거나 글 방향을 뒤집을 수 있는 문자들
+  const HIDDEN = [
+    0x00, 0x7f, 0x85, 0xad, 0x34f, 0x61c, 0x115f, 0x1160, 0x180e, 0x200b, 0x200d, 0x200f, 0x2028,
+    0x202a, 0x202e, 0x2060, 0x2064, 0x2066, 0x2067, 0x2068, 0x2069, 0x206f, 0x2800, 0x3164, 0xfe00,
+    0xfe0e, 0xfe0f, 0xfeff, 0xffa0, 0xfff9, 0xe0001, 0xe0041, 0xe007f, 0xe0100,
+  ];
+
+  it('보이지 않는 문자와 방향 바꾸기 문자는 공백으로, 금칙어 사이에 숨겨도 가림', () => {
+    for (const c of HIDDEN) {
+      const ch = String.fromCodePoint(c);
+      const at = `U+${c.toString(16)}`;
+      expect(cleanChat(`가${ch}나`), at).toBe('가 나');
+      expect(cleanChat(ch.repeat(5)), at).toBe('');
+      expect(filterBadWords(cleanChat(`시${ch}발`)), at).toBe('***');
+    }
+  });
+
+  it('보통 글자·기호·그림 글자는 그대로', () => {
+    for (const s of [
+      '안녕하세요 Hello 123 ~!?ㅋㅋㅠㅠ',
+      '❤️ 좋아요 ☀️',
+      '🌙별빛🥔',
+      '日本語 ñ é',
+      '[b]<b>',
+    ])
+      expect(cleanChat(s)).toBe(s);
+    expect(replaceHidden('가\u2067나', '')).toBe('가나');
+    // 보이지 않는 문자가 있어야 제 모양인 묶음은 두 번 정리해도 그대로 (저장된 이름표를 다시 읽을 때)
+    const flag = '\u{1f3f4}\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}';
+    for (const s of [
+      '2\ufe0f\u20e3방',
+      '#\ufe0f\u20e3',
+      '👩\u200d🌾',
+      '👩🏽\u200d🌾',
+      '🏳\ufe0f\u200d🌈',
+      '❤\ufe0f\u200d🔥',
+      flag,
+      '葛\u{e0100}집',
+    ])
+      expect(cleanChat(cleanChat(s))).toBe(s);
+    // 묶음이 아닌 자리에 숨긴 것은 거름
+    expect(cleanChat('1\ufe0f가')).toBe('1 가');
+    expect(cleanChat('🌾\u200d가')).toBe('🌾 가');
+    // 진짜 깃발이 아닌 태그 문자는 남기지 않음
+    expect(cleanChat('\u{1f3f4}\u{e0061}\u{e0061}\u{e0061}\u{e007f}')).toBe('\u{1f3f4}');
+  });
+
+  it('길이로 잘라도 그림 글자 묶음을 나누지 않고, 다시 정리해도 같음', () => {
+    for (const mark of ['👩\u200d🌾', '2\ufe0f\u20e3', '🌙', '❤\ufe0f'])
+      for (let n = CHAT_MAX_LENGTH - 6; n <= CHAT_MAX_LENGTH; n++) {
+        const out = cleanChat('가'.repeat(n) + mark);
+        const fits = n + mark.length <= CHAT_MAX_LENGTH;
+        expect(out).toBe('가'.repeat(n) + (fits ? mark : ''));
+        expect(cleanChat(out)).toBe(out);
+      }
+    expect(takeChars('가나👩\u200d🌾다', 4)).toBe('가나');
+    expect(takeChars('가나👩\u200d🌾다', 5)).toBe('가나👩\u200d🌾');
+    expect(cutText('가나 다라', 3)).toBe('가나');
+  });
+
+  it('풀어 쓴 한글·호환 자모·전각 영문도 같은 금칙어로 보고, 다른 글자는 바꾸지 않음', () => {
+    expect(filterBadWords('아 시발 음'.normalize('NFD'))).toBe(
+      `${'아'.normalize('NFD')} ** ${'음'.normalize('NFD')}`,
+    );
+    expect(filterBadWords('시바\u11af')).toBe('**');
+    expect(filterBadWords('ㅅㅣ발')).toBe('**');
+    expect(filterBadWords('시ㅂㅏ\u11af')).toBe('**');
+    expect(filterBadWords('ㅅㅣ\n발')).toBe('*\n*');
+    expect(filterBadWords(cleanChat('시\u2060발'.normalize('NFD')))).toBe('***');
+    expect(filterBadWords('ㅅㅂ')).toBe('**');
+    expect(filterBadWords('ㅅㅂ'.normalize('NFKC'))).toBe('**');
+    expect(filterBadWords('ｆｕｃｋ')).toBe('****');
+    for (const s of ['감자 시장 가요'.normalize('NFD'), 'ㅋㅋㅋ ㈎ ﷺ ①', '🌙별빛 é'])
+      expect(filterBadWords(s)).toBe(s);
   });
 
   it('도배 방지: 5초에 5개, 같은 말 3번까지', () => {

@@ -15,6 +15,7 @@ describe('집 방명록 규칙', () => {
   it('한마디는 한 줄로, 금칙어 가림, 길이 제한', () => {
     expect(cleanGuestNote('  안녕\n하세요​  ')).toBe('안녕 하세요');
     expect(cleanGuestNote('시발 멋져요')).toBe('** 멋져요');
+    expect(cleanGuestNote('시\u2060발 \u2067멋져요\u2069')).toBe('*** 멋져요');
     expect(cleanGuestNote('가'.repeat(100))).toHaveLength(GUEST_NOTE_MAX);
     expect(cleanGuestNote(3)).toBe('');
   });
