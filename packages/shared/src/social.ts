@@ -106,27 +106,38 @@ const BAD_PATTERNS = BAD_WORDS.map(
     ),
 );
 
-/** 한 글자로 합쳐지는 단위: 풀어 쓴 한글(ㅅ+ㅣ — 호환 자모도, 바+받침)은 묶고 나머지는 한 글자씩 */
-const LETTERS =
+/** 화면의 한 글자: 풀어 쓴 한글(초성+중성, 바+받침)은 묶고 나머지는 한 글자씩 */
+const LETTERS = /[\u1100-\u1112][\u1161-\u1175][\u11a8-\u11c2]?|[가-힣][\u11a8-\u11c2]|[^]/gu;
+/** 따로 친 자모(ㅅㅣ)까지 한 글자로 합쳐 보는 단위 */
+const JOINED =
   /[\u1100-\u1112ㄱ-ㅎ][\u1161-\u1175ㅏ-ㅣ][\u11a8-\u11c2]?|[가-힣][\u11a8-\u11c2]|[^]/gu;
 
-export function filterBadWords(text: string): string {
-  // 풀어 쓴 한글·전각 영문도 같은 글자로 보고 견줌. 보내는 글은 원래 글자 그대로 두고 걸린 글자만 가림
-  const letters = text.match(LETTERS) ?? [];
+/** units로 나눠 같은 모양(NFKC)으로 바꾼 글에서 금칙어를 찾아, 걸린 원래 글의 자리를 hit에 넣음 */
+function findBadWords(text: string, units: RegExp, hit: Set<number>): void {
   let plain = '';
-  /** plain의 각 자리가 몇 번째 글자에서 왔는지 */
-  const from: number[] = [];
-  letters.forEach((letter, i) => {
-    const n = letter.normalize('NFKC');
+  /** plain의 각 자리가 온 단위: 원래 글의 [시작, 끝) */
+  const from: [number, number][] = [];
+  for (const m of text.matchAll(units)) {
+    const n = m[0].normalize('NFKC');
     plain += n;
-    for (let k = 0; k < n.length; k++) from.push(i);
-  });
-  const hit = new Set<number>();
+    for (let k = 0; k < n.length; k++) from.push([m.index, m.index + m[0].length]);
+  }
   for (const re of BAD_PATTERNS)
     for (const m of plain.matchAll(re))
-      for (let k = m.index; k < m.index + m[0].length; k++) hit.add(from[k]!);
+      for (const [start, end] of from.slice(m.index, m.index + m[0].length))
+        for (let k = start; k < end; k++) hit.add(k);
+}
+
+export function filterBadWords(text: string): string {
+  // 풀어 쓴 한글·전각 영문도 같은 글자로 보고 견줌. 보내는 글은 원래 글자 그대로 두고 걸린 글자만 가림.
+  // 자모는 합친 것(ㅅㅣ발)과 그대로(ㅅㅂㅠㅠ — 합치면 ㅂㅠ가 뷰가 됨)를 모두 봄
+  const hit = new Set<number>();
+  findBadWords(text, LETTERS, hit);
+  findBadWords(text, JOINED, hit);
   if (hit.size === 0) return text;
-  return letters.map((letter, i) => (hit.has(i) && letter !== '\n' ? '*' : letter)).join('');
+  return text.replace(LETTERS, (letter, at: number) =>
+    hit.has(at) && letter !== '\n' ? '*' : letter,
+  );
 }
 
 /**

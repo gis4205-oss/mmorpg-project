@@ -103,9 +103,12 @@ describe('채팅', () => {
       `${'아'.normalize('NFD')} ** ${'음'.normalize('NFD')}`,
     );
     expect(filterBadWords('시바\u11af')).toBe('**');
-    expect(filterBadWords('ㅅㅣ발')).toBe('**');
-    expect(filterBadWords('시ㅂㅏ\u11af')).toBe('**');
-    expect(filterBadWords('ㅅㅣ\n발')).toBe('*\n*');
+    expect(filterBadWords('ㅅㅣ발')).toBe('***');
+    // 뒤에 모음이 와도 줄임말을 가리고 모음은 남김
+    expect(filterBadWords('ㅅㅂㅠㅠ')).toBe('**ㅠㅠ');
+    expect(filterBadWords('ㅂㅅㅜㅜ')).toBe('**ㅜㅜ');
+    expect(filterBadWords('시ㅂㅏ\u11af')).toBe('****');
+    expect(filterBadWords('ㅅㅣ\n발')).toBe('**\n*');
     expect(filterBadWords(cleanChat('시\u2060발'.normalize('NFD')))).toBe('***');
     expect(filterBadWords('ㅅㅂ')).toBe('**');
     expect(filterBadWords('ㅅㅂ'.normalize('NFKC'))).toBe('**');
