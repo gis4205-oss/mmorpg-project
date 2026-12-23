@@ -8,6 +8,7 @@ import {
   RESIDENT_SCHEDULES,
   RESIDENT_TOPICS,
   TILE,
+  WALK_MIN_MOVE,
   cleanResidentBonds,
   nextRainWalkStop,
   walkTogetherProblem,
@@ -61,6 +62,14 @@ describe('비 오는 날 우산 산책', () => {
       expect(decor[s.puddle.y * map.width + s.puddle.x] ?? 0).toBe(0);
       expect(Math.abs(s.stand.x - s.puddle.x) + Math.abs(s.stand.y - s.puddle.y)).toBe(1);
     }
+  });
+
+  it('이어지는 두 자리는 4칸 이상 떨어짐 (주민이 한 칸 배회해도 곁에서 따라가면 WALK_MIN_MOVE를 넘게)', () => {
+    RAIN_WALK_ROUTE.forEach((s, i) => {
+      const n = RAIN_WALK_ROUTE[(i + 1) % RAIN_WALK_ROUTE.length]!;
+      const far = Math.max(Math.abs(s.stand.x - n.stand.x), Math.abs(s.stand.y - n.stand.y));
+      expect(far, JSON.stringify([s.stand, n.stand])).toBeGreaterThanOrEqual(WALK_MIN_MOVE + 2);
+    });
   });
 
   it('산책하는 주민은 산책 이야기 (시세 단서와 시마다 번갈아), 다른 주민은 없음', () => {

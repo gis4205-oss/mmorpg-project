@@ -102,41 +102,41 @@ describe('마을 전시실', () => {
 
   it('맡기면 하나 빠지고 기록되며, 처음이면 마을 모두에게 알리고 이름이 남음', async () => {
     const a = await join([
-      ['old_coin', 3],
+      ['loach', 3],
       ['wood', 5],
     ]);
-    const b = await join([['old_coin', 1]]);
-    await give(a, 'old_coin');
-    expect(countItem(a.slots, 'old_coin')).toBe(2);
-    expect(a.collection.at(-1)!.museum).toHaveProperty('old_coin');
-    expect(a.museum.at(-1)!.shown.old_coin!.name).toBe(a.u.character.name);
-    expect(b.museum.at(-1)!.shown.old_coin!.name).toBe(a.u.character.name);
+    const b = await join([['loach', 1]]);
+    await give(a, 'loach');
+    expect(countItem(a.slots, 'loach')).toBe(2);
+    expect(a.collection.at(-1)!.museum).toHaveProperty('loach');
+    expect(a.museum.at(-1)!.shown.loach!.name).toBe(a.u.character.name);
+    expect(b.museum.at(-1)!.shown.loach!.name).toBe(a.u.character.name);
     expect(town(b)).toHaveLength(1);
 
     // 또 맡기기·전시품이 아닌 것은 거절, 물건은 그대로
-    await give(a, 'old_coin');
+    await give(a, 'loach');
     expect(a.notices.at(-1)!.text).toContain('이미 하나 맡겼어요');
-    expect(countItem(a.slots, 'old_coin')).toBe(2);
+    expect(countItem(a.slots, 'loach')).toBe(2);
     await give(a, 'wood');
     expect(a.notices.at(-1)!.text).toContain('맡는 물건이 아니');
     expect(countItem(a.slots, 'wood')).toBe(5);
 
     // 나중 사람도 자기 칸을 채움 (이름은 처음 사람 그대로, 마을 알림 없음)
-    await give(b, 'old_coin');
-    expect(countItem(b.slots, 'old_coin')).toBe(0);
-    expect(b.collection.at(-1)!.museum).toHaveProperty('old_coin');
-    expect(b.museum.at(-1)!.shown.old_coin!.name).toBe(a.u.character.name);
+    await give(b, 'loach');
+    expect(countItem(b.slots, 'loach')).toBe(0);
+    expect(b.collection.at(-1)!.museum).toHaveProperty('loach');
+    expect(b.museum.at(-1)!.shown.loach!.name).toBe(a.u.character.name);
     expect(town(a)).toHaveLength(1);
 
     // 가방과 기록이 같이 저장됨 → 다시 켠 서버도 처음 맡긴 사람을 앎
     await vi.waitFor(async () => {
       const saved = await t.store.loadEconomy(b.u.character.id);
-      expect(saved.collection?.museum).toHaveProperty('old_coin');
-      expect(countItem(saved.inventory, 'old_coin')).toBe(0);
+      expect(saved.collection?.museum).toHaveProperty('loach');
+      expect(countItem(saved.inventory, 'loach')).toBe(0);
     });
     const again = new MuseumBoard(t.store);
     await again.ready;
-    expect(again.view().old_coin!.name).toBe(a.u.character.name);
+    expect(again.view().loach!.name).toBe(a.u.character.name);
     await a.room.leave();
     await b.room.leave();
   });
