@@ -252,6 +252,8 @@ export class SpawnView {
 
   add(id: string, s: SpawnState) {
     this.remove(id);
+    // 반려동물은 새 화면(Godot)에서만 그림
+    if (s.kind === 'pet') return;
     const cx = s.x * TILE_SIZE + TILE_SIZE / 2;
     const cy = s.y * TILE_SIZE + TILE_SIZE / 2;
     if (s.kind === 'rare') {

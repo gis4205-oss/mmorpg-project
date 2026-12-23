@@ -11,6 +11,7 @@ import type { GameTime, Season } from './gameClock.ts';
 import type { ChatChannel, EmoteId, TradeOffer } from './social.ts';
 import type { SkillXp } from './skills.ts';
 import type { Perks } from './perks.ts';
+import type { Pet, PetKind } from './pet.ts';
 import type { ToolPose } from './toolPose.ts';
 import type { BagState } from './bag.ts';
 import type { FeedbackKind } from './feedback.ts';
@@ -156,6 +157,14 @@ export const MESSAGE = {
   // ── 친해지기 (critters.ts, docs/GAME_DATA.md 16장) ──
   /** 양방향: C→S 동물 친구 요청(내용 없음), S→C CrittersMessage (먹이를 줄 때마다) */
   critters: 'critters',
+
+  // ── 반려동물 (pet.ts, docs/GAME_DATA.md 31장) ──
+  /** 양방향: C→S 내 반려동물 요청(내용 없음), S→C PetMessage (만나거나 돌볼 때마다) */
+  pet: 'pet',
+  /** C→S: 바구니의 아이를 가족으로 맞기 (PetAdoptMessage) — 답은 pet */
+  petAdopt: 'petAdopt',
+  /** S→C: 방 모두에게: 누군가 쓰다듬거나 간식을 줌 → 머리 위 하트 (PetHappyMessage). 쓰다듬기·간식은 spawnHit */
+  petHappy: 'petHappy',
 
   // ── 도감 (collection.ts, docs/GAME_DATA.md 15장) ──
   /** 양방향: C→S 도감 요청(내용 없음), S→C CollectionMessage (새로 기록될 때마다) */
@@ -744,6 +753,25 @@ export interface CrittersMessage {
   bonds: Record<string, { hearts: number; fedDay: number }>;
   /** 방금 먹이를 받은 동물 (spawn id) → 화면에 하트 */
   fed?: string;
+}
+
+/** 내 반려동물 (없으면 null) */
+export interface PetMessage {
+  pet: Pet | null;
+  /** 방금 바구니를 들여다봄 → 만남 창을 열어도 됨 */
+  meet?: true;
+}
+
+export interface PetAdoptMessage {
+  req: string;
+  kind: PetKind;
+  coat: string;
+  name: string;
+}
+
+export interface PetHappyMessage {
+  /** 반려동물의 spawn id */
+  id: string;
 }
 
 /** 내 도감 (아이템 id → 처음 얻은 시각 ms, 받은 보상 수) */

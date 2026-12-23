@@ -318,6 +318,16 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
     const before = await store.loadEconomy(ch.id);
     expect(before.skills).toEqual(emptySkills());
     expect(before.gathered).toEqual({});
+    expect(before.pet).toBeNull();
+    const pet = {
+      kind: 'cat' as const,
+      coat: 'calico',
+      name: '나비',
+      hearts: 4,
+      petDay: 7,
+      fedDay: 6,
+      giftDay: -1,
+    };
     await store.saveEconomy(
       ch.id,
       {
@@ -330,10 +340,17 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
         // 주민 생일 선물 날짜·물고기 크기 기록도 다시 읽혀야 함 (빠지면 생일 선물을 또 받음)
         residents: { solip: { points: 60, talkDay: 9, gifted: 0, bday: 9, thanked: 9 } },
         collection: { found: { crucian: 1 }, rewarded: 0, filled: true, sizes: { crucian: 23.4 } },
+        pet,
       },
       [],
     );
     const after = await store.loadEconomy(ch.id);
+    expect(after.pet).toEqual(pet);
+    // undefined면 그대로 두고, null이면 지움
+    await store.saveEconomy(ch.id, { ...after, pet: undefined }, []);
+    expect((await store.loadEconomy(ch.id)).pet).toEqual(pet);
+    await store.saveEconomy(ch.id, { ...after, pet: null }, []);
+    expect((await store.loadEconomy(ch.id)).pet).toBeNull();
     expect(after.residents?.solip?.bday).toBe(9);
     expect(after.residents?.solip?.thanked).toBe(9);
     expect(after.collection?.sizes).toEqual({ crucian: 23.4 });

@@ -17,6 +17,7 @@ import {
   type MapId,
   type SkillXp,
   type Perks,
+  type Pet,
   CLASSIC_ISLAND,
   type DerbyRecord,
 } from '@mmo/shared';
@@ -216,6 +217,8 @@ export interface Economy {
   collection?: Collection;
   /** 동물 친구 (critters.ts). 없으면 저장하지 않음 */
   critters?: CritterBonds;
+  /** 반려동물 (pet.ts). null = 아직 없음, undefined(읽을 수 없는 새 모양)면 저장하지 않음 */
+  pet?: Pet | null;
   /** 주민 부탁 진행 (requests.ts). 없으면 저장하지 않음 */
   requests?: RequestProgress;
   /** 주민 친밀도 (residents.ts). 없으면 저장하지 않음 */
@@ -241,6 +244,7 @@ export const emptyEconomy = (): Economy => ({
   farmLevel: 0,
   decor: [],
   bag: emptyBag(),
+  pet: null,
 });
 
 /** 한 캐릭터의 경제 저장 한 건 (거래·선물은 두 명을 한 트랜잭션으로) */

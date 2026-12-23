@@ -105,6 +105,8 @@ model Character {
   collection     Json?
   /// 동물 친구: { 동물 id: { hearts, fedDay } } (packages/shared/src/critters.ts)
   critters       Json?
+  /// 반려동물: { kind, coat, name, hearts, petDay, fedDay, giftDay } (packages/shared/src/pet.ts). 없으면 아직 만나지 않음
+  pet            Json?
   /// 오늘의 주민 부탁: { day(매일 오전 6시 기준 날짜), list, done: [번호] } (packages/shared/src/requests.ts)
   requests       Json?
   /// 주민 친밀도: { 주민 id: { points, talkDay, gifted } } (packages/shared/src/residents.ts)
