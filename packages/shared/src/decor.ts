@@ -129,6 +129,9 @@ export const DECOR_KINDS = [
   'rocking_horse',
   'toy_chest',
   'star_mobile',
+  // 동굴 아래층 주괴로 만드는 불빛 (caveFloors.ts)
+  'silver_candle',
+  'moon_lamp',
   'photo_frame',
 ] as const;
 export type DecorKind = (typeof DECOR_KINDS)[number];
@@ -226,6 +229,8 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   rocking_horse: true,
   toy_chest: true,
   star_mobile: false,
+  silver_candle: true,
+  moon_lamp: true,
   photo_frame: false,
 };
 
@@ -277,6 +282,8 @@ export const FURNITURE: readonly DecorKind[] = [
   'rocking_horse',
   'toy_chest',
   'star_mobile',
+  'silver_candle',
+  'moon_lamp',
   'photo_frame',
 ];
 /** 벽에 거는 것: 집 안 벽(벽지 칸)에만, 벽을 바라보고 걸음 */

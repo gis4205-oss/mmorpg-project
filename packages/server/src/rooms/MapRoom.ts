@@ -77,6 +77,7 @@ import {
   isRipe,
   isSlotIndex,
   isMapId,
+  canGoDown,
   isWatered,
   itemById,
   josa,
@@ -328,6 +329,7 @@ import { handleContribute } from './features/townProjects.ts';
 import { handleExhibit, museumMessage } from './features/museum.ts';
 import { harvestKingRow } from './features/kingCrop.ts';
 import { handleTrapPull, handleTrapSet, sendTraps } from './features/traps.ts';
+import { handleRope } from './features/caveFloors.ts';
 import { handleSitFire, warmSitters } from './features/campfireSit.ts';
 import { handleDrinkTea, handleSitEaves, restUnderEaves } from './features/teaStall.ts';
 import { handleErrand } from './features/keeperStories.ts';
@@ -873,6 +875,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       });
       this.onLive(MESSAGE.trapSet, (client, msg: unknown) => handleTrapSet(this, client, msg));
       this.onLive(MESSAGE.trapPull, (client, msg: unknown) => handleTrapPull(this, client, msg));
+      // 동굴 구덩이
+      this.onLive(MESSAGE.rope, (client, msg: unknown) => handleRope(this, client, msg));
       // 채집·숙련도
       this.onLive(MESSAGE.gather, (client, msg: unknown) => this.handleGather(client, msg));
       this.onLive(MESSAGE.spawnHit, (client, msg: unknown) => handleSpawnHit(this, client, msg));
@@ -1098,6 +1102,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (shared && !from && !moved && fresh.currentMap !== mapId && mapId !== 'town') {
         ctx.sessions.release(claims.sub, client.sessionId);
         throw new ServerError(403, '그곳으로 바로 갈 수 없어요. 마을로 갈게요.');
+      }
+      // 동굴 아래층: 그 층까지 밧줄을 건 사람만 (운영자가 옮긴 사람은 그대로)
+      if (!moved && !canGoDown(mapId, eco.collection?.caveDepth)) {
+        ctx.sessions.release(claims.sub, client.sessionId);
+        throw new ServerError(403, '아직 밧줄을 걸지 않은 곳이에요. 구덩이에 밧줄부터 걸어요.');
       }
       const pos =
         moved && !boxBlocked(this.moveGrid(), moved.x, moved.y)

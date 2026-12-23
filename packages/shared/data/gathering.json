@@ -313,6 +313,36 @@
           "quantity": 3
         }
       ]
+    },
+    {
+      "id": "silver",
+      "name": "은 광맥",
+      "tool": "pickaxe",
+      "hits": 3,
+      "xp": 10,
+      "frame": 34,
+      "emptyFrame": 13,
+      "drops": [
+        {
+          "itemId": "silver_ore",
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "id": "moonstone",
+      "name": "달빛 광맥",
+      "tool": "pickaxe",
+      "hits": 4,
+      "xp": 14,
+      "frame": 35,
+      "emptyFrame": 13,
+      "drops": [
+        {
+          "itemId": "moon_ore",
+          "quantity": 2
+        }
+      ]
     }
   ]
 }

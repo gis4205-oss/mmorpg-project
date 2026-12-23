@@ -45,6 +45,7 @@ import {
   itemById,
   mapInfo,
   portalAt,
+  caveFloor,
   stepSlide,
   sliding,
   onIce,
@@ -1160,6 +1161,16 @@ export class WorldScene extends Phaser.Scene {
         this.game.events.emit('notice', {
           text: '다리가 끊겨 있어요. 마을 의뢰 "숲 다리 수리"를 함께 채우면 건널 수 있어요.',
           kind: 'error',
+        } satisfies NoticeMessage);
+      }
+    } else if (portal && caveFloor(portal.targetMap)?.from === this.mapId) {
+      // 동굴 구덩이 (caveFloors.ts): 이 화면에는 밧줄 걸기가 없어 널빤지로 덮인 채 지나감 (아래층은 새 앱에서)
+      const now = performance.now();
+      if (now - this.gateNoticeAt > 4000) {
+        this.gateNoticeAt = now;
+        this.game.events.emit('notice', {
+          text: '널빤지로 덮인 구덩이예요. 아래층은 새 앱에서 밧줄을 걸고 내려갈 수 있어요.',
+          kind: 'info',
         } satisfies NoticeMessage);
       }
     } else if (portal) {

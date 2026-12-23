@@ -24,6 +24,7 @@ import { itemById, type ItemDef } from './items.ts';
 import { isExhibit } from './museum.ts';
 import { kingName } from './kingCrop.ts';
 import { josa } from './josa.ts';
+import { CAVE_ROPE, DEEP_ORES } from './caveFloors.ts';
 import { SMELT_DEVICES, SMELT_RECIPES, deviceOf } from './smelting.ts';
 
 const KIND_LABEL: Record<ItemDef['kind'], string> = {
@@ -98,6 +99,8 @@ export function itemUses(itemId: string): string[] {
     out.push('낚시할 때 가방에 있으면 게이지가 조금 넓어져요 (1회용)');
     out.push('조개해변·물안개 습지의 통발 자리에 넣어 두면 다음 날 아침 뭔가 걸려요');
   }
+  if (item.id === CAVE_ROPE)
+    out.push('바람골 동굴 구덩이에 걸면 아래층으로 내려갈 수 있어요 (한 번만 걸면 계속)');
   if (item.kind === 'ticket') out.push('툴바에 들고 사용: 가방이 2칸 늘어나요 (거래·판매 불가)');
 
   if (isDecorKind(item.id)) {
@@ -157,7 +160,10 @@ export function itemUses(itemId: string): string[] {
       `${shopKeeperById(buyerOf(item))?.shop ?? '마을 상점'}·출하함에 팔기 ${item.sellPrice.toLocaleString('ko-KR')}G`,
     );
   if (item.bound) out.push('귀속: 거래·선물·판매할 수 없어요');
-  if (item.kind === 'crop' || item.kind === 'fish' || item.kind === 'forage')
+  if (
+    (item.kind === 'crop' || item.kind === 'fish' || item.kind === 'forage') &&
+    !DEEP_ORES.includes(item.id)
+  )
     out.push('마을 게시판 의뢰·주민 부탁에 낼 수도 있어요');
   if (isExhibit(item.id)) out.push('마을회관 앞 전시실에 하나 맡길 수 있어요');
   return out;

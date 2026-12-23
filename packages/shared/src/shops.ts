@@ -180,6 +180,8 @@ const MINERAL = new Set([
   'stone',
   'copper_ore',
   'iron_ore',
+  'silver_ore',
+  'moon_ore',
   'crystal',
   'geode',
   'meteor_shard',

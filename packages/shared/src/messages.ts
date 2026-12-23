@@ -223,6 +223,10 @@ export const MESSAGE = {
   trapPull: 'trapPull',
   /** S→C: 건진 통발에 든 것 (TrapCatchMessage) */
   trapCatch: 'trapCatch',
+  /** C→S: 동굴 구덩이에 밧줄 걸기 (RopeMessage, caveFloors.ts) */
+  rope: 'rope',
+  /** S→C: 밧줄을 걸었음 — 이제 그 층으로 내려갈 수 있음 (RopeHungMessage) */
+  ropeHung: 'ropeHung',
 
   // ── 채집·숙련도 (M8) ──
   /** C→S: 채집 지점에서 채집 (GatherMessage). 도끼·곡괭이는 여러 번 */
@@ -696,6 +700,16 @@ export interface TrapCatchMessage {
   got: { itemId: string; quantity: number }[];
 }
 
+/** 밧줄 걸기 (C→S, MESSAGE.rope). 구덩이는 지금 있는 맵의 것 */
+export interface RopeMessage {
+  req: string;
+}
+
+/** 밧줄을 걸었음 (S→C, MESSAGE.ropeHung): 내려갈 수 있게 된 층 */
+export interface RopeHungMessage {
+  map: string;
+}
+
 /** 오늘의 작은 운·음식 덤 (boosts.ts) */
 export interface BoostsMessage {
   /** 오늘의 작은 운 (느긋한 날은 null) */
@@ -870,6 +884,8 @@ export interface CollectionMessage {
   museum?: MuseumRecord;
   /** 거둔 왕 작물: 작물 id → 거둔 수 (kingCrop.ts) */
   kings?: KingRecord;
+  /** 갈 수 있는 가장 깊은 동굴 층 (caveFloors.ts, 없으면 1층) */
+  caveDepth?: number;
   /** 이 도감이 표지 고르기의 답이면 그 요청 번호 (LetterCoverMessage.q) */
   coverSeq?: number;
 }

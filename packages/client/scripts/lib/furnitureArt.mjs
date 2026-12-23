@@ -757,6 +757,34 @@ function stumpStool(p) {
 }
 
 /** 버섯 등 (이끼숲 오두막): 큰 버섯 갓이 따뜻하게 빛남 */
+/** 은 촛대: 초 셋 (동굴 2층 은) */
+function silverCandle(p) {
+  for (const [x, y] of [
+    [2, 5],
+    [7, 3],
+    [12, 5],
+  ]) {
+    p.rect(x, y, 2, 5, '#fbf6ea');
+    p.set(x, y - 1, '#ff9a3a');
+    p.set(x, y - 2, '#ffd24a');
+  }
+  p.rect(2, 10, 12, 1, '#e4ecf4');
+  p.rect(3, 11, 10, 1, '#8a94a8');
+  p.rect(7, 8, 2, 12, '#c4ccd8');
+  p.rect(4, 20, 8, 1, '#e4ecf4');
+  p.rect(3, 21, 10, 2, '#8a94a8');
+}
+
+/** 달빛 등: 달빛 유리공 (동굴 3층 달빛 광석) */
+function moonLamp(p) {
+  p.circle(8, 8, 6, '#7ad0e4');
+  p.circle(7, 7, 4, '#b8f0f8');
+  p.circle(6, 6, 1.6, '#ffffff');
+  p.rect(6, 14, 4, 2, '#c4ccd8');
+  p.rect(7, 16, 2, 4, '#8a94a8');
+  p.rect(4, 20, 8, 3, '#5a6478');
+}
+
 function mushroomLamp(p) {
   // 갓
   p.rect(2, 4, 12, 6, '#c8553d');
@@ -1233,6 +1261,8 @@ export const BIG_FURNITURE = {
   rocking_horse: { w: 16, h: 20, foot: [1, 1], draw: rockingHorse },
   toy_chest: { w: 16, h: 20, foot: [1, 1], draw: toyChest },
   star_mobile: { w: 16, h: 16, foot: [1, 1], draw: starMobile, wall: true },
+  silver_candle: { w: 16, h: 24, foot: [1, 1], draw: silverCandle },
+  moon_lamp: { w: 16, h: 24, foot: [1, 1], draw: moonLamp },
   photo_frame: { w: 32, h: 24, foot: [2, 1], draw: photoFrame, wall: true },
 };
 

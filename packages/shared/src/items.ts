@@ -304,6 +304,31 @@ const CRAFT_ITEMS: ItemDef[] = [
     icon: { sheet: 'items', frame: 125 },
   },
   {
+    id: 'silver_bar',
+    name: '은 주괴',
+    kind: 'craft',
+    sellPrice: 230,
+    stack: STACK_MAX,
+    icon: { sheet: 'items', frame: 226 },
+  },
+  {
+    id: 'moon_bar',
+    name: '달빛 주괴',
+    kind: 'craft',
+    sellPrice: 360,
+    stack: STACK_MAX,
+    icon: { sheet: 'items', frame: 228 },
+  },
+  {
+    // 동굴 구덩이에 걸어 아래층으로 (caveFloors.ts)
+    id: 'rope',
+    name: '밧줄',
+    kind: 'craft',
+    sellPrice: 20,
+    stack: STACK_MAX,
+    icon: { sheet: 'items', frame: 224 },
+  },
+  {
     // 눈 오는 날 섬에서 맨손으로 빈 땅에 서서 쓰면 하나 (기력 1). 눈사람 재료.
     // 기력만 있으면 끝없이 나오니 팔 수 없음 (부캐 골드 막기)
     id: 'snowball',
@@ -476,6 +501,9 @@ const FURNITURE_DEFS: {
   { id: 'rocking_horse', name: '흔들 목마', frame: 173, sell: 60 },
   { id: 'toy_chest', name: '장난감 상자', frame: 174, buy: 420 },
   { id: 'star_mobile', name: '별 모빌', frame: 175, sell: 120 },
+  // 동굴 아래층 주괴로 (작업대, 재료값보다 낮게)
+  { id: 'silver_candle', name: '은 촛대', frame: 229, sell: 300 },
+  { id: 'moon_lamp', name: '달빛 등', frame: 230, sell: 480 },
   // 사진 액자 (photoFrame.ts — 찍은 사진을 E로 걺)
   { id: 'photo_frame', name: '사진 액자', frame: 177, buy: 300 },
 ];
@@ -577,6 +605,9 @@ const FORAGE: [id: string, name: string, sellPrice: number, frame?: number][] = 
   ['river_snail', '우렁이', 16, 218],
   ['river_shrimp', '민물새우', 18, 219],
   ['mitten_crab', '참게', 130, 220],
+  // 동굴 아래층 (caveFloors.ts)
+  ['silver_ore', '은 광석', 40, 225],
+  ['moon_ore', '달빛 광석', 65, 227],
 ];
 const FORAGE_ITEMS: ItemDef[] = FORAGE.map(([id, name, sellPrice, frame], i) => ({
   id,
@@ -673,7 +704,7 @@ export const ICON_SHEETS: Record<
   ui: { file: 'ui.png', cols: 9, rows: 1 },
   // 0줄 = 흙·덩굴, 그 아래로 작물마다 한 줄
   crops: { file: 'crops.png', cols: 4, rows: CROPS.length + 1 },
-  items: { file: 'items.png', cols: 8, rows: 28 },
+  items: { file: 'items.png', cols: 8, rows: 29 },
   // 수확한 작물 (crops.json 순서)
   produce: { file: 'produce.png', cols: 8, rows: Math.ceil(CROPS.length / 8) },
 };

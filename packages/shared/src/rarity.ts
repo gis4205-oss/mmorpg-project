@@ -66,6 +66,8 @@ export const MAP_TREASURE: Partial<Record<MapId, { rare: string; epic: string }>
   hill: { rare: 'star_flower', epic: 'meteor_shard' },
   marsh: { rare: 'white_lotus', epic: 'golden_lotus' },
   cave: { rare: 'geode', epic: 'rainbow_crystal' },
+  cave2: { rare: 'geode', epic: 'rainbow_crystal' },
+  cave3: { rare: 'geode', epic: 'meteor_shard' },
 };
 
 /** 어디서나 아주 드물게 나오는 전설템 */

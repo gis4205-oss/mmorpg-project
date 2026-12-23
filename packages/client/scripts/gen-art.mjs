@@ -1118,9 +1118,9 @@ const props = new Pixels(48, 32);
   p.outline(0, 0, 48, 32, '#1b2430');
 }
 
-// ── 아이콘: items.png (16×16, 8열 × 28줄) ──
+// ── 아이콘: items.png (16×16, 8열 × 29줄) ──
 // 순서 = packages/shared/src/items.ts의 FORAGE 순서, 13 도끼, 14 곡괭이
-const items = new Pixels(S * 8, S * 28);
+const items = new Pixels(S * 8, S * 29);
 const itemIconAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -1646,6 +1646,10 @@ node(22, (p) => {
     p.set(x + 1, 22 - h, '#8a6ab8');
   }
 });
+
+// 34 은 광맥, 35 달빛 광맥 (동굴 아래층)
+node(34, (p) => oreRock(p, '#e4ecf4', '#ffffff'));
+node(35, (p) => oreRock(p, '#6ad0e0', '#d8ffff'));
 
 // ── 꾸미기·보관 상자 ──
 // 그림: decor.png (16×16, 8열 × 6줄) 0~15 울타리 (이어진 방향: 위 1, 오른쪽 2, 아래 4, 왼쪽 8),
@@ -3876,6 +3880,31 @@ itemIconAt(223, (p) => {
     p.set(11, y + 1, '#b04a30');
   }
 });
+// 동굴 아래층 (shared caveFloors.ts, items.png 224~230)
+const oreArt = (spot, spotL) => (p) => {
+  p.circle(8, 9, 5.5, '#6a7080');
+  p.rect(4, 12, 9, 2, '#4a4e5c');
+  for (const [x, y] of [
+    [5, 7],
+    [9, 8],
+    [7, 11],
+  ]) {
+    p.rect(x, y, 2, 2, spot);
+    p.set(x, y, spotL);
+  }
+};
+itemIconAt(224, (p) => {
+  for (let i = 0; i < 4; i++) {
+    p.rect(3, 4 + i * 2, 10, 1, '#d8b070');
+    p.rect(3, 5 + i * 2, 10, 1, '#a87c44');
+  }
+  p.rect(7, 3, 2, 10, '#7a5630');
+  p.rect(11, 11, 1, 4, '#d8b070');
+});
+itemIconAt(225, oreArt('#e4ecf4', '#ffffff'));
+itemIconAt(226, (p) => barArt(p, '#d4dce8', '#ffffff', '#8a94a8'));
+itemIconAt(227, oreArt('#6ad0e0', '#d8ffff'));
+itemIconAt(228, (p) => barArt(p, '#7ad0e4', '#dcffff', '#3f7ea0'));
 writeFileSync(join(OUT, 'items.png'), items.toPng());
 console.log(
   `tiles.png, player.png, props2.png, scatter.png, nodes2.png, crops.png (${crops.w}×${crops.h}), produce.png, edges.png, fx.png, glow.png, giants.png, critters.png, ui.png, emotes.png, props.png, items.png, nodes.png, decor.png, furniture.png → ${OUT}`,

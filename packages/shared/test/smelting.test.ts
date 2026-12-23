@@ -154,7 +154,12 @@ describe('절임 항아리', () => {
       expect(out.sellPrice!).toBeGreaterThan(cost);
       expect(out.sellPrice!).toBeLessThanOrEqual(cost * 1.5);
     }
-    expect(smeltRecipesOf('furnace').map((r) => r.id)).toEqual(['copper_bar', 'iron_bar']);
+    expect(smeltRecipesOf('furnace').map((r) => r.id)).toEqual([
+      'copper_bar',
+      'iron_bar',
+      'silver_bar',
+      'moon_bar',
+    ]);
   });
 
   it('계절마다 그 계절에 거둔 작물·열매로 담글 것이 하나 이상', () => {
