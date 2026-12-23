@@ -89,7 +89,7 @@ export function ambienceFor(
   weather: string | undefined,
 ): AmbienceKind {
   if (!map || map === 'house' || map === 'shops') return 'none';
-  if (map === 'cave') return 'cave';
+  if (map.startsWith('cave')) return 'cave';
   if (map === 'beach') return 'waves';
   if (season === 'winter' || weather === 'wind') return 'wind';
   if (weather === 'rain') return 'none';

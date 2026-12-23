@@ -80,6 +80,7 @@ export function sendCollection(room: RoomCore, sim: Sim, added?: string[], cover
     ...(c.picnic ? { picnic: { ...c.picnic, seasons: [...c.picnic.seasons] } } : {}),
     ...(c.museum ? { museum: { ...c.museum } } : {}),
     ...(c.kings ? { kings: { ...c.kings } } : {}),
+    ...(c.caveDepth ? { caveDepth: c.caveDepth } : {}),
     ...(coverSeq !== undefined ? { coverSeq } : {}),
   } satisfies CollectionMessage);
 }

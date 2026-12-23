@@ -1456,6 +1456,71 @@
         "itemId": "grilled_shrimp",
         "quantity": 1
       }
+    },
+    {
+      "id": "rope",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "reed",
+            "quantity": 8
+          },
+          {
+            "itemId": "twig",
+            "quantity": 4
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "rope",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "silver_candle",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "silver_bar",
+            "quantity": 2
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "silver_candle",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "moon_lamp",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "moon_bar",
+            "quantity": 2
+          },
+          {
+            "itemId": "crystal",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "moon_lamp",
+        "quantity": 1
+      }
     }
   ]
 }

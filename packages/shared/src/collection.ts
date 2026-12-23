@@ -24,6 +24,7 @@ import { cleanDerbyRecord, type DerbyRecord } from './derby.ts';
 import { cleanMuseum, type MuseumRecord } from './museum.ts';
 import { cleanTraps, type TrapRecord } from './traps.ts';
 import { cleanKings, type KingRecord } from './kingCrop.ts';
+import { cleanCaveDepth } from './caveFloors.ts';
 import { SEASONS, type Season } from './gameClock.ts';
 
 export type CollectionTab = 'fish' | 'forage' | 'crop' | 'food';
@@ -120,6 +121,8 @@ export interface Collection {
   traps?: TrapRecord;
   /** 거둔 왕 작물: 작물 id → 거둔 수 (kingCrop.ts — 밭과 같은 저장) */
   kings?: KingRecord;
+  /** 밧줄을 걸어 갈 수 있는 가장 깊은 동굴 층 (caveFloors.ts — 없으면 1층) */
+  caveDepth?: number;
 }
 
 export const emptyCollection = (): Collection => ({ found: {}, rewarded: 0, filled: false });
@@ -216,6 +219,8 @@ export function cleanCollection(raw: unknown): Collection {
   if (traps) out.traps = traps;
   const kings = cleanKings((raw as { kings?: unknown }).kings);
   if (kings) out.kings = kings;
+  const caveDepth = cleanCaveDepth((raw as { caveDepth?: unknown }).caveDepth);
+  if (caveDepth) out.caveDepth = caveDepth;
   return out;
 }
 

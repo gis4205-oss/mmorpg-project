@@ -51,6 +51,22 @@ export const SMELT_RECIPES: readonly SmeltRecipe[] = [
     ],
     xp: 8,
   },
+  {
+    id: 'silver_bar',
+    input: [
+      { itemId: 'silver_ore', quantity: 5 },
+      { itemId: 'wood', quantity: 2 },
+    ],
+    xp: 12,
+  },
+  {
+    id: 'moon_bar',
+    input: [
+      { itemId: 'moon_ore', quantity: 5 },
+      { itemId: 'wood', quantity: 3 },
+    ],
+    xp: 16,
+  },
   // 절임 항아리 (나오는 것은 items.ts JAR_ITEMS — 넣은 것 값의 1.4배쯤, 계절마다 하나 이상)
   jar('kimchi', 'napa_cabbage', 8),
   jar('kkakdugi', 'winter_radish', 6),

@@ -57,6 +57,7 @@ export * from './boosts.ts';
 export * from './museum.ts';
 export * from './traps.ts';
 export * from './kingCrop.ts';
+export * from './caveFloors.ts';
 export * from './seasonChange.ts';
 export * from './houseVisit.ts';
 export * from './smelting.ts';

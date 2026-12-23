@@ -49,6 +49,7 @@ import {
   stationHas,
   josa,
   slidingOnIce,
+  isCaveMap,
 } from '@mmo/shared';
 import {
   type Cast,
@@ -70,7 +71,7 @@ import type { RoomCore } from '../MapRoom.ts';
 export function fishSpot(room: RoomCore, px: number, py: number): FishSpot {
   // 습지·동굴 호수는 그 맵만의 물고기
   if (room.mapId === 'marsh') return 'marsh';
-  if (room.mapId === 'cave') return 'cave';
+  if (isCaveMap(room.mapId)) return 'cave';
   if (room.mapId !== 'beach') return 'pond';
   const end = room.info.points.dock_end;
   if (end && Math.max(Math.abs(px - end.tileX), Math.abs(py - end.tileY)) <= 1) return 'dock';
