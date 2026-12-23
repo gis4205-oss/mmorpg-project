@@ -11,6 +11,7 @@ import {
   countItem,
   cropById,
   emptyInventory,
+  helpXp,
   tileCenter,
   tileKey,
   type CollectionMessage,
@@ -104,16 +105,17 @@ describe('왕 작물', () => {
     const farm = Array.from({ length: 6 }, (_, y) =>
       Array.from({ length: 9 }, (_, x) => potato(16 + x, 18 + y, { day: 0 })),
     ).flat();
-    const u = await user(farm);
-    const want = advanceFarm(
-      new Map(farm.map((r) => [tileKey(r.x, r.y), r])),
-      DAY,
-      clock.weather,
-      u.account.id,
-    );
+    const grown = (seed: string) =>
+      advanceFarm(new Map(farm.map((r) => [tileKey(r.x, r.y), r])), DAY, clock.weather, seed);
+    const hasKing = (m: ReturnType<typeof grown>) =>
+      [...m.values()].some((r) => r.growth === KING_GROWTH);
+    // 계정 id는 실행마다 달라서, 드물게(0.3%) 한 번도 안 생기는 주인이면 다른 주인으로
+    let u = await user(farm);
+    for (let i = 0; i < 9 && !hasKing(grown(u.account.id)); i++) u = await user(farm);
+    const want = grown(u.account.id);
     const s = await join(u);
     for (const [k, r] of want) expect(s.core.farm.get(k)).toEqual(r);
-    expect([...want.values()].some((r) => r.growth === KING_GROWTH)).toBe(true);
+    expect(hasKing(want)).toBe(true);
     await s.room.leave();
     await vi.waitFor(async () =>
       expect((await t.store.loadFarm(u.account.id)).every((r) => r.day === DAY)).toBe(true),
@@ -186,7 +188,11 @@ describe('왕 작물', () => {
     await guest.use(20, 19);
     expect(owner.bag('potato')).toBe(9);
     expect(guest.bag('potato')).toBe(0);
+    expect(owner.notices.some((x) => x.includes('왕감자를 거둬 줬어요'))).toBe(true);
     expect(owner.sim().eco.collection?.kings).toEqual({ potato: 1 });
+    const xp = cropById('potato')!.xp * KING_XP_TIMES;
+    expect(owner.sim().eco.skills.farming).toBe(xp);
+    expect(guest.sim().eco.skills.farming).toBe(helpXp(xp));
     expect(guest.sim().eco.collection?.kings).toBeUndefined();
     const [mine] = save.mock.calls.at(-1)![0];
     expect(mine!.farm?.tiles.every((r) => !r.crop)).toBe(true);

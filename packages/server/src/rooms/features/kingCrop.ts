@@ -33,6 +33,7 @@ export function harvestKingRow(
 ) {
   const crop = cropById(row[0]!.crop)!;
   const name = KING_CROPS[crop.id]!;
+  const xp = crop.xp * KING_XP_TIMES;
   for (const t of harvestKing(row)) {
     room.farm.set(tileKey(t.x, t.y), t);
     room.syncTile(t);
@@ -47,14 +48,21 @@ export function harvestKingRow(
   const r = addItem(keeper.eco.inventory, crop.id, n);
   keeper.eco.inventory = r.inventory;
   if (keeper === sim) changed.push(...r.changed);
-  else helpedHarvest(room, sim, keeper, crop, n, r.changed);
-  notice(
-    room,
-    keeper.client,
-    `${name}${josa(name, '을')} 거뒀어요! ${crop.name} ${n}개가 나왔어요.`,
-    'harvest',
-  );
-  gainXp(room, keeper, 'farming', crop.xp * KING_XP_TIMES);
+  else helpedHarvest(room, sim, keeper, crop, n, r.changed, xp);
+  // 도운 친구가 거뒀으면 주인에게는 소식으로 (주인 화면이 자기 요청의 답으로 세지 않게)
+  if (keeper === sim)
+    notice(
+      room,
+      sim.client,
+      `${name}${josa(name, '을')} 거뒀어요! ${crop.name} ${n}개가 나왔어요.`,
+      'harvest',
+    );
+  else
+    room.ctx.social.notice(
+      keeper.characterId,
+      `${sim.name}님이 밭의 ${name}${josa(name, '을')} 거둬 줬어요!`,
+    );
+  gainXp(room, keeper, 'farming', xp);
   sendCollection(room, keeper);
   refreshTitle(room, keeper);
   // 그 왕 작물이 처음이면 마을 모두에게

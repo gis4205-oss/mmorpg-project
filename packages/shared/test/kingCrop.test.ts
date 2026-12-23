@@ -122,6 +122,9 @@ describe('왕 작물', () => {
     m.delete(tileKey(11, 5));
     expect(kingRow(m, 10, 5)).toBeNull();
     expect(isRipe(m.get(tileKey(10, 5))!)).toBe(true);
+    // 표시가 일부만 남아도 다시 뽑힐 수 있음
+    const left = farm(tile(10, 5, { growth: KING_GROWTH }), tile(11, 5), tile(12, 5));
+    expect(rollKing(left, 61, lucky(left, 61))).toHaveLength(3);
   });
 
   it('기록과 칭호', () => {

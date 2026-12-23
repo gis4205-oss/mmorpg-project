@@ -102,6 +102,8 @@ export function helpedHarvest(
   crop: Crop,
   quantity: number,
   slots: number[],
+  /** 주인이 받는 농사 XP (왕 작물은 몇 배) */
+  xp = crop.xp,
 ) {
   // 밭과 주인 가방은 주인의 저장 하나에 같이 실림 (collection.ts takeFarm)
   owner.ecoDirty = true;
@@ -127,7 +129,7 @@ export function helpedHarvest(
   if (used >= HELP_XP_DAILY) return;
   sim.eco.gathered = { ...sim.eco.gathered, [mark(used + 1)]: today };
   sim.ecoDirty = true;
-  gainXp(room, sim, 'farming', helpXp(crop.xp));
+  gainXp(room, sim, 'farming', helpXp(xp));
 }
 
 /**

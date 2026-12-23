@@ -82,18 +82,19 @@ function hash01(text: string): number {
 
 /** 이 날 아침 왕 작물이 되는 세 칸 (없으면 null) */
 export function rollKing(tiles: Tiles, day: number, seed: string): FarmTileRecord[] | null {
-  let kings = 0;
+  // 이미 왕 작물인 칸은 빼고 (표시가 일부만 남은 칸은 그냥 다 자란 작물이라 다시 뽑힘)
+  const taken = new Set<string>();
+  for (const t of tiles.values())
+    if (t.growth === KING_GROWTH)
+      for (const s of kingRow(tiles, t.x, t.y) ?? []) taken.add(tileKey(s.x, s.y));
   const rows: { row: FarmTileRecord[]; w: number }[] = [];
   for (const t of tiles.values()) {
-    if (!isKingCrop(t.crop) || !isRipe(t)) continue;
-    if (t.growth >= KING_GROWTH) {
-      if (t.growth === KING_GROWTH && kingRow(tiles, t.x, t.y)) kings++;
-      continue;
-    }
+    if (!isKingCrop(t.crop) || !isRipe(t) || taken.has(tileKey(t.x, t.y))) continue;
     const row = [t];
     for (let i = 1; i < KING_WIDTH; i++) {
-      const s = tiles.get(tileKey(t.x + i, t.y));
-      if (!s || s.crop !== t.crop || !isRipe(s) || s.growth >= KING_GROWTH) break;
+      const key = tileKey(t.x + i, t.y);
+      const s = tiles.get(key);
+      if (!s || s.crop !== t.crop || !isRipe(s) || taken.has(key)) break;
       row.push(s);
     }
     if (row.length < KING_WIDTH) continue;
@@ -102,7 +103,7 @@ export function rollKing(tiles: Tiles, day: number, seed: string): FarmTileRecor
       w: KING_CHANCE + KING_FERT_CHANCE * row.filter((s) => s.fertilized).length,
     });
   }
-  if (!rows.length || kings >= KING_FARM_MAX) return null;
+  if (!rows.length || taken.size >= KING_FARM_MAX * KING_WIDTH) return null;
   // 저장에서 읽은 칸의 차례와 상관없이 같은 결과
   rows.sort((a, b) => a.row[0]!.y - b.row[0]!.y || a.row[0]!.x - b.row[0]!.x);
   const total = rows.reduce((a, r) => a + r.w, 0);
