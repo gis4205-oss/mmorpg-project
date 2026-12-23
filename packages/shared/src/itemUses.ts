@@ -22,6 +22,8 @@ import {
 import { SEASON_NAMES } from './gameClock.ts';
 import { itemById, type ItemDef } from './items.ts';
 import { isExhibit } from './museum.ts';
+import { kingName } from './kingCrop.ts';
+import { josa } from './josa.ts';
 import { SMELT_DEVICES, SMELT_RECIPES, deviceOf } from './smelting.ts';
 
 const KIND_LABEL: Record<ItemDef['kind'], string> = {
@@ -80,6 +82,9 @@ export function itemUses(itemId: string): string[] {
       out.push(
         `내 농장 갈아 둔 흙에 심기 · ${SEASON_NAMES[crop.season]}에만 · ${crop.growDays}일${crop.regrowDays ? `, 그 뒤 ${crop.regrowDays}일마다 다시 열림` : ''}`,
       );
+    const king = kingName(item.crop);
+    if (king)
+      out.push(`다 자란 셋이 가로로 나란하면 아침에 드물게 ${king}${josa(king, '이')} 돼요`);
   }
   if (item.kind === 'food' && item.energy)
     out.push(`먹으면 기력 +${item.energy} (툴바에 들고 사용)`);

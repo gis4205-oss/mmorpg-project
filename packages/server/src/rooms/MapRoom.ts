@@ -44,6 +44,10 @@ import {
   TOOL_COOLDOWN_MS,
   addItem,
   inExpansion,
+  advanceFarm,
+  kingRow,
+  kingYield,
+  KING_CROPS,
   sprinkledKeys,
   gatherAvailableIn,
   gatherKey,
@@ -53,7 +57,6 @@ import {
   harvestDoubleFor,
   fertilize,
   rollGather,
-  advanceTile,
   boxBlocked,
   cleanChat,
   decodeInput,
@@ -323,6 +326,7 @@ import {
 } from './features/spawns.ts';
 import { handleContribute } from './features/townProjects.ts';
 import { handleExhibit, museumMessage } from './features/museum.ts';
+import { harvestKingRow } from './features/kingCrop.ts';
 import { handleTrapPull, handleTrapSet, sendTraps } from './features/traps.ts';
 import { handleSitFire, warmSitters } from './features/campfireSit.ts';
 import { handleDrinkTea, handleSitEaves, restUnderEaves } from './features/teaStall.ts';
@@ -1178,6 +1182,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         sim.eco.collection?.picnic,
         sim.eco.pet,
         sim.eco.collection?.museum,
+        sim.eco.collection?.kings,
       );
       // 남의 섬: 이번 주 방문·여행 수첩 도장 / 주가 바뀌었으면 지난주 예쁜 섬 정산
       if (isOwnedMap(mapId)) void recordIslandVisit(this, sim);
@@ -1487,9 +1492,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (this.ownerHouse) applyOwnerHouse(this, this.ownerHouse, today);
         // 큰 나무 등은 새 날에 새 자리에서 다시
         spawnGiant(this);
-        const wet = sprinkledKeys(this.farm.values());
-        for (const [key, rec] of this.farm)
-          this.farm.set(key, advanceTile(rec, today, clock.weather, wet.has(key)));
+        for (const [key, rec] of advanceFarm(this.farm, today, clock.weather, this.owner ?? ''))
+          this.farm.set(key, rec);
         if (this.farm.size > 0) this.farmDirty = true;
       }
       for (const rec of this.farm.values()) this.syncTile(rec);
@@ -1534,11 +1538,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const records = await ctx.store.loadFarm(owner);
       // 날짜는 다 읽은 뒤에 (읽는 동안 06:00이 지나면, 빈 밭으로 먼저 날이 바뀐 방이 이 밭의 하루를 건너뜀)
       const today = clock.today();
-      const wet = sprinkledKeys(records);
-      for (const rec of records) {
-        const advanced = advanceTile(rec, today, clock.weather, wet.has(tileKey(rec.x, rec.y)));
-        if (advanced !== rec) changed = true;
-        this.farm.set(tileKey(rec.x, rec.y), advanced);
+      const loaded = new Map(records.map((rec) => [tileKey(rec.x, rec.y), rec]));
+      for (const [key, rec] of advanceFarm(loaded, today, clock.weather, owner)) {
+        if (rec !== loaded.get(key)) changed = true;
+        this.farm.set(key, rec);
       }
       syncAllTiles(this);
       // 접속하지 않은 동안 지나간 날을 반영했으면 저장
@@ -1734,12 +1737,24 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (typeof help === 'string') return fail(help);
         keeper = help;
       }
-      if (ripe && !addItem(keeper.eco.inventory, current.crop!, 1).ok) {
+      const king = ripe ? kingRow(this.farm, x, y) : null;
+      const need = king ? kingYield(king) : 1;
+      if (ripe && !addItem(keeper.eco.inventory, current.crop!, need).ok) {
+        if (king)
+          return fail(
+            `${KING_CROPS[current.crop!]}${josa(KING_CROPS[current.crop!]!, '은')} ${need}개가 나와요. ${keeper === sim ? '' : `${keeper.name}님 `}가방에 자리가 더 있어야 거둘 수 있어요.`,
+          );
         return fail(
           keeper === sim
             ? '가방이 가득 찼어요. 자리를 비우고 수확하세요.'
             : `${keeper.name}님의 가방이 가득 차서 거둘 수 없어요.`,
         );
+      }
+      // 왕 작물: 세 칸을 한꺼번에. 여러 칸 도구도 여기서 멈춤 (막 빈 칸에 물을 주거나 하지 않게)
+      if (king) {
+        harvestKingRow(this, sim, keeper, king, need, changed);
+        if (keeper !== sim) helped.add(keeper);
+        return false;
       }
       if (
         current?.sprinkler &&

@@ -79,6 +79,7 @@ export function sendCollection(room: RoomCore, sim: Sim, added?: string[], cover
     ...(c.leaf ? { leaf: { ...c.leaf } } : {}),
     ...(c.picnic ? { picnic: { ...c.picnic, seasons: [...c.picnic.seasons] } } : {}),
     ...(c.museum ? { museum: { ...c.museum } } : {}),
+    ...(c.kings ? { kings: { ...c.kings } } : {}),
     ...(coverSeq !== undefined ? { coverSeq } : {}),
   } satisfies CollectionMessage);
 }
@@ -168,6 +169,7 @@ export function refreshTitle(room: RoomCore, sim: Sim, announce = true) {
     sim.eco.collection?.picnic,
     sim.eco.pet,
     sim.eco.collection?.museum,
+    sim.eco.collection?.kings,
   );
   const p = room.state.players.get(sim.client.sessionId);
   if (!p || p.title === title) return;

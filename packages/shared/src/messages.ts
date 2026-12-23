@@ -7,6 +7,7 @@ import type { LetterNote, LetterCoverChoice } from './residentLetters.ts';
 import type { PhotoAlbumEntry } from './photoFrame.ts';
 import type { BoostKind } from './boosts.ts';
 import type { MuseumRecord, MuseumShown } from './museum.ts';
+import type { KingRecord } from './kingCrop.ts';
 import type { TrapView } from './traps.ts';
 import type { MapId } from './constants.ts';
 import type { Slot } from './items.ts';
@@ -867,6 +868,8 @@ export interface CollectionMessage {
   picnic?: PicnicProgress;
   /** 내가 마을 전시실에 맡긴 것 (museum.ts) */
   museum?: MuseumRecord;
+  /** 거둔 왕 작물: 작물 id → 거둔 수 (kingCrop.ts) */
+  kings?: KingRecord;
   /** 이 도감이 표지 고르기의 답이면 그 요청 번호 (LetterCoverMessage.q) */
   coverSeq?: number;
 }
