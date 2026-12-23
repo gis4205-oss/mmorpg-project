@@ -21,9 +21,9 @@ export class MealBoard {
   }
 
   /** 먹음: 앞의 덤은 새것으로 바뀜 */
-  eat(characterId: string, itemId: string, kind: BoostKind): Meal {
+  eat(characterId: string, itemId: string, kind: BoostKind, ms = MEAL_BOOST_MS): Meal {
     if (this.meals.size >= SWEEP_SIZE) this.sweep();
-    const meal = { itemId, kind, until: this.now() + MEAL_BOOST_MS };
+    const meal = { itemId, kind, until: this.now() + ms };
     this.meals.set(characterId, meal);
     return meal;
   }

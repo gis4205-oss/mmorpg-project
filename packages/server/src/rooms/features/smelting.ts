@@ -8,7 +8,9 @@ import {
   BOOST_EFFECT,
   breakfastEnergy,
   mealBoostOf,
+  MEAL_BOOST_MS,
   mealBoostText,
+  mealPerkMult,
   mealMinutes,
   mealOnlyText,
   isBreakfast,
@@ -125,6 +127,8 @@ export function handleEat(room: RoomCore, client: Client, msg: unknown) {
   const item = itemById(sim.eco.inventory[slot]?.itemId);
   if (item?.kind !== 'food') return notice(room, client, '먹을 수 있는 음식이 아니에요.', 'error');
   const boost = mealBoostOf(item.id);
+  // 특기 「오래가는 온기」면 30분
+  const mealMs = MEAL_BOOST_MS * mealPerkMult(sim.eco.perks);
   // 든든한 아침 (breakfast.ts): 아침에 그날 처음 먹는 요리. 가득해도 먹고, 최대치를 넘어 참
   const today = room.worldClock.today();
   if (
@@ -153,7 +157,7 @@ export function handleEat(room: RoomCore, client: Client, msg: unknown) {
     void queueEconomySave(room, sim, [], { vitals: vitalsOf(sim, player) });
     sendUpdate(room, sim, { slots: [slot] });
     if (boost) {
-      room.ctx.meals.eat(sim.characterId, item.id, boost);
+      room.ctx.meals.eat(sim.characterId, item.id, boost, mealMs);
       sendBoosts(room, sim);
     }
     client.send(MESSAGE.breakfast, {
@@ -171,7 +175,7 @@ export function handleEat(room: RoomCore, client: Client, msg: unknown) {
     notice(
       room,
       client,
-      `${weatherMatch ? '날씨에 딱 맞는 든든한 아침!' : '든든한 아침!'} ${item.name}${josa(item.name, '을')} 먹고 기력 +${gained} (${what})${boost ? ` · ${mealBoostText(boost)}` : ''}`,
+      `${weatherMatch ? '날씨에 딱 맞는 든든한 아침!' : '든든한 아침!'} ${item.name}${josa(item.name, '을')} 먹고 기력 +${gained} (${what})${boost ? ` · ${mealBoostText(boost, mealMs)}` : ''}`,
       'harvest',
     );
     return;
@@ -197,7 +201,7 @@ export function handleEat(room: RoomCore, client: Client, msg: unknown) {
       player.energy + foodEnergy(item, sim.eco.skills.cooking, sim.eco.perks),
     );
   if (boost) {
-    room.ctx.meals.eat(sim.characterId, item.id, boost);
+    room.ctx.meals.eat(sim.characterId, item.id, boost, mealMs);
     sendBoosts(room, sim);
   }
   void queueEconomySave(room, sim, [], { vitals: vitalsOf(sim, player) });
@@ -206,8 +210,8 @@ export function handleEat(room: RoomCore, client: Client, msg: unknown) {
     room,
     client,
     full && boost
-      ? mealOnlyText(item.name, boost)
-      : `${item.name}${josa(item.name, '을')} 먹었어요. 기력 +${player.energy - before}${boost ? ` · ${mealBoostText(boost)}` : ''}`,
+      ? mealOnlyText(item.name, boost, mealMs)
+      : `${item.name}${josa(item.name, '을')} 먹었어요. 기력 +${player.energy - before}${boost ? ` · ${mealBoostText(boost, mealMs)}` : ''}`,
     'harvest',
   );
 }
