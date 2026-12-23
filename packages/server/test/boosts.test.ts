@@ -136,9 +136,10 @@ describe('오늘의 작은 운·음식 덤', () => {
     await s.room.leave();
   });
 
-  it('가득해도 덤이 없으면 먹고, 있으면 배부름. 다시 들어와도 이어짐', async () => {
+  it('가득해도 덤을 받으러 먹고, 같은 덤이 있으면 배부름. 다시 들어와도 이어짐', async () => {
     const who = await user([
       ['grilled_fish', 3],
+      ['apple_pie', 1],
       ['tteokguk', 1],
     ]);
     const s = await join(who);
@@ -160,10 +161,15 @@ describe('오늘의 작은 운·음식 덤', () => {
     expect(countItem(s.slots, 'grilled_fish')).toBe(2);
     expect(s.notices.at(-1)).toContain('배불러요. 지금은 낚시 잡기 칸 +5%');
 
+    // 다른 덤으로는 가득해도 바꿀 수 있음
+    await eat(s, 'apple_pie');
+    expect(countItem(s.slots, 'apple_pie')).toBe(0);
+    expect(s.boosts.at(-1)!.meal).toMatchObject({ kind: 'foraging' });
+
     await s.room.leave();
     await wait(400);
     const again = await join(who);
-    expect(again.boosts.at(-1)!.meal).toMatchObject({ kind: 'fishing' });
+    expect(again.boosts.at(-1)!.meal).toMatchObject({ kind: 'foraging' });
     await again.room.leave();
   });
 

@@ -176,11 +176,11 @@ export function handleEat(room: RoomCore, client: Client, msg: unknown) {
     );
     return;
   }
-  // 기력이 가득하면: 받는 덤이 없을 때 덤을 받으러만 먹음 (다시 구하기 어려운 귀속 음식은 아껴 둠)
+  // 기력이 가득하면: 덤을 받거나 다른 덤으로 바꾸러만 먹음 (같은 덤·다시 구하기 어려운 귀속 음식은 아껴 둠)
   const full = player.energy >= player.energyMax;
   if (full) {
     const meal = room.ctx.meals.of(sim.characterId);
-    if (meal)
+    if (meal && (!boost || item.bound || meal.kind === boost))
       return notice(
         room,
         client,

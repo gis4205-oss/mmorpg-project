@@ -14,8 +14,8 @@ export const BOOST_BONUS = 0.05;
 /** 무엇이 얼마나 좋아지는지 (알림·설명 카드) */
 export const BOOST_EFFECT: Readonly<Record<BoostKind, string>> = {
   fishing: '낚시 잡기 칸 +5%',
-  farming: '수확 2개 확률 +5%p',
-  foraging: '채집 2개 확률 +5%p',
+  farming: '수확 2배 확률 +5%',
+  foraging: '채집 2배 확률 +5%',
 };
 
 // ── 오늘의 작은 운 ───────────────────────────────────────
@@ -88,8 +88,9 @@ export const MEAL_BOOSTS: Readonly<Record<string, BoostKind>> = {
   kimchi: 'farming',
   kkakdugi: 'farming',
   tomato_pickle: 'farming',
+  berry_jam: 'farming',
+  strawberry_syrup: 'farming',
   // 숲에서 얻은 것·나무 열매
-  berry_jam: 'foraging',
   berry_juice: 'foraging',
   mushroom_saute: 'foraging',
   mushroom_skewer: 'foraging',
@@ -102,7 +103,6 @@ export const MEAL_BOOSTS: Readonly<Record<string, BoostKind>> = {
   apple_pie: 'foraging',
   apple_jam: 'foraging',
   fruit_punch: 'foraging',
-  strawberry_syrup: 'foraging',
   peach_syrup: 'foraging',
   apple_syrup: 'foraging',
 };
