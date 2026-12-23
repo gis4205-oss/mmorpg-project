@@ -21,7 +21,7 @@ import { bootTestServer } from './helpers.ts';
 type RoomCore = InstanceType<ReturnType<typeof createMapRoom>>;
 type Booted = Awaited<ReturnType<typeof bootTestServer>>;
 
-const PORT = 2694;
+const PORT = 2695;
 const wait = (ms = 200) => new Promise((r) => setTimeout(r, ms));
 /** 섬 가운데 빈 땅 (islandStars.test와 같은 자리) */
 const AT = { x: 22, y: 10 };
@@ -32,7 +32,8 @@ describe('섬 설비', () => {
   let n = 0;
 
   beforeAll(async () => {
-    clock = new WorldClock(Date.now() - 60 * 5000); // 봄 1일
+    clock = new WorldClock(Date.now() - 60 * 5000);
+    clock.addDays(9); // 며칠 지난 봄 (심은 날이 0보다 앞서지 않게)
     t = await bootTestServer(PORT, { clock, saveIntervalMs: 60_000 });
   });
   afterAll(async () => {
@@ -138,6 +139,12 @@ describe('섬 설비', () => {
     expect(b.sim().eco.skills.cooking).toBe(xp + 8);
     expect(b.sim().eco.collection?.found.dried_namul).toBeGreaterThan(0);
     expect(here(b)?.label).toBeUndefined();
+    // 처음 얻은 것이라 도감 저장이 먼저 일어나도, 저장된 건조대는 비어 있음
+    await vi.waitFor(async () => {
+      const e = await t.store.loadEconomy(b.u.character.id);
+      expect(countItem(e.inventory, 'dried_namul')).toBe(2);
+      expect(e.decor[0]?.label).toBeUndefined();
+    });
     // 또 거둘 것은 없음
     await use(b, null);
     expect(countItem(b.slots, 'dried_namul')).toBe(2);

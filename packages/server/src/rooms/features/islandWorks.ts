@@ -25,7 +25,7 @@ import {
 } from '@mmo/shared';
 import { type Sim } from '../roomTypes.ts';
 import { noteFound } from './collection.ts';
-import { decorChanged } from './decor.ts';
+import { decorChanged, withRoomDecor } from './decor.ts';
 import { notice } from './guestbook.ts';
 import { gainXp } from './residents.ts';
 import { sendUpdate } from './safety.ts';
@@ -33,7 +33,10 @@ import type { RoomCore } from '../MapRoom.ts';
 
 const nameOf = (id: string) => itemById(id)?.name ?? id;
 
-/** 다 된 것을 가방에 (다 들어갈 때만). 들어갔으면 true */
+/**
+ * 다 된 것을 가방에 (다 들어갈 때만). 들어갔으면 true.
+ * 설비를 비우는 일(settle)이 경험치·도감보다 먼저 — 그쪽이 먼저 저장해도 거둔 것과 빈 설비가 한 저장에 들어가게
+ */
 function takeOut(
   room: RoomCore,
   client: Client,
@@ -42,6 +45,7 @@ function takeOut(
   quantity: number,
   skill: Skill,
   xp: number,
+  settle: () => void,
 ): boolean {
   const r = addItem(sim.eco.inventory, itemId, quantity);
   if (!r.ok) {
@@ -49,6 +53,9 @@ function takeOut(
     return false;
   }
   sim.eco.inventory = r.inventory;
+  settle();
+  sim.eco.decor = withRoomDecor(room, sim.eco.decor);
+  sim.decorDirty = true;
   gainXp(room, sim, skill, xp, false);
   noteFound(room, sim, [itemId], false);
   sendUpdate(room, sim, { slots: r.changed });
@@ -82,10 +89,12 @@ function useRack(room: RoomCore, client: Client, sim: Sim, d: DecorRecord, slot:
         `${nameOf(load.recipe.input)}${josa(nameOf(load.recipe.input), '이')} 마르는 중이에요. ${left}일 뒤 아침에 ${name} ${load.n}개가 돼요.`,
         'info',
       );
-    if (!takeOut(room, client, sim, load.recipe.id, load.n, 'cooking', load.recipe.xp * load.n))
-      return;
-    delete d.label;
-    delete d.planted;
+    const clear = () => {
+      delete d.label;
+      delete d.planted;
+    };
+    const xp = load.recipe.xp * load.n;
+    if (!takeOut(room, client, sim, load.recipe.id, load.n, 'cooking', xp, clear)) return;
     decorChanged(room, sim);
     return notice(room, client, `잘 말랐어요! ${name} ${load.n}개를 거뒀어요.`, 'harvest');
   }
@@ -133,8 +142,10 @@ function useHive(room: RoomCore, client: Client, sim: Sim, d: DecorRecord) {
       'info',
     );
   const honey = honeyOf(bedsNear(d, room.decor.values()));
-  if (!takeOut(room, client, sim, honey, HONEY_JARS, 'foraging', HONEY_XP)) return;
-  d.planted = today;
+  const restart = () => {
+    d.planted = today;
+  };
+  if (!takeOut(room, client, sim, honey, HONEY_JARS, 'foraging', HONEY_XP, restart)) return;
   decorChanged(room, sim);
   return notice(room, client, `${nameOf(honey)} ${HONEY_JARS}병을 거뒀어요!`, 'harvest');
 }
