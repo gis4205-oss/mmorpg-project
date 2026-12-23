@@ -260,21 +260,25 @@ describe('반려동물', () => {
     expect(countItem(eco(s).inventory, 'stone')).toBe(1);
     await wait(500);
     expect(countItem(eco(s).inventory, 'stone')).toBe(1);
-    // 반기기가 끝나면 집 앞으로 돌아감
+    // 반기기가 끝나면 쉬던 자리까지 다 돌아감 (한 축으로 여섯 칸 떨어진 곳에서도 멈추지 않음)
     const later = Date.now() + 10 * 60_000;
-    for (let i = 0; i < 40; i++) tickPet(s.core, later);
-    const door = s.core.info.portals.find((q) => q.targetMap === 'house')!;
-    expect(
-      Math.abs(petOf(s)!.x - door.x / TILE_SIZE) + Math.abs(petOf(s)!.y - door.y / TILE_SIZE),
-    ).toBeLessThan(10);
-    // 쉬는 자리에서 한 축으로 여섯 칸 떨어진 곳에 남아도 멈추지 않고 돌아옴
-    const sp = [...s.core.state.spawns.values()].find((v) => v.kind === 'pet')!;
-    const home = { x: sp.x, y: sp.y };
+    // 기본 섬의 쉬는 자리 (문 왼쪽 처마 밑)
+    const home = { x: 8, y: 8 };
+    const goesHome = () => {
+      for (let i = 0; i < 40; i++) {
+        tickPet(s.core, later);
+        const now = petOf(s)!;
+        if (now.x === home.x && now.y === home.y) return true;
+      }
+      return false;
+    };
+    expect(goesHome()).toBe(true);
     p.x = tileCenter({ tileX: home.x, tileY: home.y + 6 }).x;
     p.y = tileCenter({ tileX: home.x, tileY: home.y + 6 }).y;
+    tickPet(s.core);
+    const sp = [...s.core.state.spawns.values()].find((v) => v.kind === 'pet')!;
     sp.y = home.y + 6;
-    for (let i = 0; i < 40; i++) tickPet(s.core, later);
-    expect(sp.y).toBeLessThan(home.y + 6);
+    expect(goesHome()).toBe(true);
     await s.room.leave();
   });
 

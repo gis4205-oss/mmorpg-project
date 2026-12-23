@@ -20,8 +20,8 @@ export const PET_KINDS: Record<PetKind, PetKindDef> = {
     name: '강아지',
     coats: [
       { id: 'brown', name: '밤색' },
-      { id: 'white', name: '하양' },
-      { id: 'black', name: '까망' },
+      { id: 'white', name: '흰색' },
+      { id: 'black', name: '검정' },
       { id: 'spotted', name: '점박이' },
     ],
     likes: ['carrot', 'sweet_potato', 'roasted_sweet_potato', 'baked_potato', 'apple'],
@@ -86,7 +86,7 @@ export function cleanPetName(raw: unknown): string {
 export function petNameProblem(name: string): string | null {
   if (!name) return '이름을 지어 주세요.';
   if (takeChars(name, PET_NAME_MAX) !== name) return `이름은 ${PET_NAME_MAX}글자까지예요.`;
-  if (filterBadWords(name) !== name) return '그 이름은 지어 줄 수 없어요. 다른 이름을 골라 주세요.';
+  if (filterBadWords(name) !== name) return '그 이름은 지어 줄 수 없어요. 다른 이름을 지어 주세요.';
   return null;
 }
 
@@ -149,9 +149,8 @@ export function petHeartNews(pet: Pet): string | null {
   const n = pet.name;
   if (pet.hearts === PET_HOUSE_HEARTS) return `이제 ${n}${josa(n, '이')} 집 안에도 따라 들어와요.`;
   if (pet.hearts === PET_GIFT_HEARTS)
-    return `이제 ${n}${josa(n, '이')} 하루에 한 번 작은 것을 물고 와요.`;
-  if (pet.hearts === PET_MAX_HEARTS)
-    return `${n}${josa(n, '와')} 둘도 없는 단짝이 됐어요! 반려동물 집을 받았어요. 섬이나 집에 놓으면 그 앞에서 쉬어요.`;
+    return `이제 ${n}${josa(n, '이')} 하루에 한 번 작은 선물을 물고 와요.`;
+  if (pet.hearts === PET_MAX_HEARTS) return `${n}${josa(n, '와')} 둘도 없는 단짝이 됐어요!`;
   return null;
 }
 

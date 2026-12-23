@@ -18,7 +18,6 @@ import {
   PET_SIT_MS,
   PET_STEP_MS,
   TILE_SIZE,
-  WANDER_RADIUS,
   addItem,
   cleanPetName,
   distanceField,
@@ -71,6 +70,8 @@ interface PetRun {
   owner: Sim | null;
   followUntil: number;
   sitUntil: number;
+  /** 쉬는 자리로 돌아가는 중 (따라다닌 뒤·쉬는 자리가 바뀐 뒤). 다 가야 다시 놂 */
+  back: boolean;
   steps: number;
 }
 
@@ -126,6 +127,8 @@ function places(room: RoomCore): { tiles: Set<string>; home: Tile } | null {
   }
   const bed = [...room.decor.values()].find((d) => d.kind === PET_HOUSE_ITEM);
   const want = bed ? { x: bed.x, y: bed.y + 1 } : { x: start.x + 2, y: start.y };
+  // 반려동물 집 앞은 주인이 고른 자리라 그대로
+  if (bed && tiles.has(key(want))) return { tiles, home: want };
   // 화면은 남쪽에서 내려다보므로, 바로 아래에 화덕·가구처럼 높은 것이 있으면 뒤에 가려 안 보임 → 앞이 트인 칸부터
   // (화덕·출하함 같은 지점은 막힌 칸이 아니라 따로 봄 — 곁 칸까지 덮음). 문 바로 앞도 비켜 줌
   const points = Object.values(room.info.points);
@@ -170,7 +173,7 @@ function sync(room: RoomCore, owner: Sim | null): PetRun | null {
       if (run) remove(room, run);
       return null;
     }
-    if (run) Object.assign(run, p, { grid: room.grid, goal: null });
+    if (run) Object.assign(run, p, { grid: room.grid, goal: null, back: true });
     else {
       const spawn = new Spawn();
       spawn.kind = 'pet';
@@ -188,6 +191,7 @@ function sync(room: RoomCore, owner: Sim | null): PetRun | null {
         owner: null,
         followUntil: 0,
         sitUntil: 0,
+        back: false,
         steps: 0,
       };
       room.state.spawns.set(run.id, spawn);
@@ -263,6 +267,7 @@ export function tickPet(room: RoomCore, now = Date.now()) {
   const at = owner && now < run.followUntil ? tileOf(room, owner) : null;
   // 갈 수 없는 곳(다락·얼음 위)에 있으면 기다리지 않고 하던 대로
   if (at && run.tiles.has(key(at))) {
+    run.back = true;
     const to = besideOf(run, at);
     if (to) {
       pose(run, PET_POSE.stand);
@@ -272,10 +277,10 @@ export function tickPet(room: RoomCore, now = Date.now()) {
     return pose(run, PET_POSE.sit);
   }
   const asleep = petAsleep(room.worldClock.time().hour);
-  // wanderStep은 반경 밖에서는 한 칸도 못 움직이므로 같은 반경으로 돌아옴
-  const { x, y } = run.home;
-  const far = Math.max(Math.abs(run.spawn.x - x), Math.abs(run.spawn.y - y));
-  if (asleep ? far > 0 : far > WANDER_RADIUS) {
+  // wanderStep은 반경 안에서만 움직이므로, 멀리서나 울타리 너머에서 놀기 시작하면 갇힘 → 쉬는 자리까지 다 간 뒤에 놂
+  const home = gap(run.spawn, run.home) === 0;
+  if (home) run.back = false;
+  if (!home && (asleep || run.back)) {
     pose(run, PET_POSE.stand);
     return walkTo(run, run.home);
   }
@@ -307,8 +312,9 @@ function bringGift(room: RoomCore, owner: Sim, run: PetRun) {
     'harvest',
   );
   void queueEconomySave(room, owner, []);
-  sendUpdate(room, owner, { slots: added.changed });
+  // pet 먼저: 화면이 뒤따르는 가방 갱신을 다른 요청(옮기기·정리)의 답으로 세지 않게
   sendPet(owner);
+  sendUpdate(room, owner, { slots: added.changed });
   happy(room, run.id);
 }
 
@@ -345,12 +351,8 @@ export function handlePetAdopt(room: RoomCore, client: Client, msg: unknown) {
   run.followUntil = Date.now() + PET_GREET_MS;
   sendPet(sim);
   happy(room, run.id);
-  notice(
-    room,
-    client,
-    `${PET_KINDS[kind].name} ${name}${josa(name, '이')} 가족이 됐어요! 하루 한 번 쓰다듬고 좋아하는 간식을 주면 하트가 올라요.`,
-    'town',
-  );
+  notice(room, client, `${PET_KINDS[kind].name} ${name}${josa(name, '이')} 가족이 됐어요!`, 'town');
+  notice(room, client, '하루에 한 번 쓰다듬고 좋아하는 간식을 주면 하트가 올라요.', 'info');
 }
 
 /** 움직이는 것이라 한 칸 더 (spawns.ts handleSpawnHit과 같음) */
@@ -399,7 +401,7 @@ export function careForPet(room: RoomCore, sim: Sim, slot: number, id: string) {
           room,
           sim.client,
           `${who} 뭔가 보여 주고 싶어 해요! 가방을 한 칸 비우고 다시 와 주세요.`,
-          'error',
+          'town',
         );
       inv = added.inventory;
       changed.push(...added.changed);
@@ -409,8 +411,9 @@ export function careForPet(room: RoomCore, sim: Sim, slot: number, id: string) {
     sync(room, sim);
     if (fed) gainXp(room, sim, 'foraging', PET_FEED_XP, false);
     void queueEconomySave(room, sim, []);
-    if (changed.length) sendUpdate(room, sim, { slots: changed });
+    // pet 먼저 (bringGift와 같은 까닭)
     sendPet(sim);
+    if (changed.length) sendUpdate(room, sim, { slots: changed });
     const food = fed ? (itemById(held!.itemId)?.name ?? held!.itemId) : '';
     const heart = r.gained ? ` ♥ ${r.pet.hearts}/${PET_MAX_HEARTS}` : '';
     notice(
@@ -421,7 +424,15 @@ export function careForPet(room: RoomCore, sim: Sim, slot: number, id: string) {
     );
     const news = r.gained ? petHeartNews(r.pet) : null;
     if (news) notice(room, sim.client, news, 'town');
-    if (r.reward) refreshTitle(room, sim);
+    if (r.reward) {
+      notice(
+        room,
+        sim.client,
+        '반려동물 집을 선물로 받았어요. 섬이나 집에 놓으면 그 앞에서 쉬어요.',
+        'info',
+      );
+      refreshTitle(room, sim);
+    }
   } else notice(room, sim.client, `${who} ${joy}`, 'info');
   run.sitUntil = now + PET_SIT_MS;
   run.followUntil = Math.max(run.followUntil, now + PET_SIT_MS + PET_FOLLOW_MS);
