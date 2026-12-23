@@ -1,10 +1,12 @@
 // 함께 농사 (shared farmHelp.ts): 친구에게 밭일 맡기기, 맡은 친구의 갈기·심기·수확. 거둔 것은 주인 가방으로
 import type { Client } from 'colyseus';
 import {
+  GIVE_MIN_XP,
   HELP_XP_DAILY,
   MESSAGE,
   helpToolProblem,
   helpXp,
+  giveProblem,
   itemById,
   type Crop,
   type FarmHelpMessage,
@@ -14,6 +16,7 @@ import {
 } from '@mmo/shared';
 import type { RoomCore } from '../MapRoom.ts';
 import { isLive, type Sim } from '../roomTypes.ts';
+import { queueEconomies } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { gainXp } from './residents.ts';
 import { sendUpdate } from './safety.ts';
@@ -48,7 +51,7 @@ export async function handleFriendHelper(room: RoomCore, client: Client, msg: un
       room,
       client,
       on
-        ? '밭일을 맡겼어요. 내가 섬에 함께 있을 때 갈기·심기·수확을 도와줄 수 있어요.'
+        ? '밭일을 맡겼어요. 내가 섬에 있을 때 도와줄 수 있어요.'
         : '밭일을 그만 맡겼어요. 이제 이 친구는 물주기만 할 수 있어요.',
       'social',
     );
@@ -82,8 +85,11 @@ export function farmHelpFor(
       : '친구 농장에서는 물주기만 할 수 있어요. 밭일을 맡은 친구는 주인이 섬에 있을 때 도울 수 있어요.';
   const problem = helpToolProblem(tool, tile);
   if (problem) return problem;
-  // 주인이 우편처럼 저장이 끝나야 확정되는 일을 하는 중이면 그 가방에 손대지 않음
-  if (ripe && (owner.hold || owner.mailPending))
+  // 부캐의 시작 씨앗·골드를 본캐 밭으로 옮기지 못하게 (선물·거래와 같은 조건)
+  if (!ripe && tool === 'seed' && giveProblem(sim.eco.skills))
+    return `숙련도 합이 ${GIVE_MIN_XP}이 되면 친구 밭에 심을 수 있어요.`;
+  // 주인이 우편처럼 저장이 끝나야 확정되는 일을 하는 중이면 같이 저장할 수 없음
+  if ((ripe || tool === 'seed') && (owner.hold || owner.mailPending))
     return `${owner.name}님이 가방을 정리하는 중이에요. 잠시 뒤에 다시 해 주세요.`;
   return owner;
 }
@@ -122,6 +128,17 @@ export function helpedHarvest(
   sim.eco.gathered = { ...sim.eco.gathered, [mark(used + 1)]: today };
   sim.ecoDirty = true;
   gainXp(room, sim, 'farming', helpXp(crop.xp));
+}
+
+/**
+ * 친구가 심거나 거둠: 밭·주인 가방과 친구 가방(씨앗)·숙련도를 한 트랜잭션에 바로 저장 (거래처럼).
+ * 따로 저장하면 그 사이 서버가 꺼질 때 씨앗이나 작물이 둘이 되거나 사라짐
+ */
+export function saveHelped(room: RoomCore, sim: Sim, owner: Sim) {
+  void queueEconomies(room, [
+    [owner, []],
+    [sim, []],
+  ]);
 }
 
 interface Batch {

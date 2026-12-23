@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
+  GIVE_MIN_XP,
   HELP_XP_DAILY,
   MESSAGE,
   TOOL_COOLDOWN_MS,
@@ -9,6 +10,7 @@ import {
   countItem,
   cropById,
   emptyInventory,
+  emptySkills,
   helpToolProblem,
   helpXp,
   tileCenter,
@@ -91,7 +93,13 @@ describe('함께 농사', () => {
     for (const [id, q] of items) inventory = addItem(inventory, id, q).inventory;
     await t.store.saveEconomy(
       u.character.id,
-      { ...emptyEconomy(), inventoryReady: true, inventory, ...eco },
+      {
+        ...emptyEconomy(),
+        inventoryReady: true,
+        inventory,
+        skills: { ...emptySkills(), cooking: GIVE_MIN_XP },
+        ...eco,
+      },
       [],
     );
     return u;
@@ -179,6 +187,7 @@ describe('함께 농사', () => {
     await helper(owner, guest, true);
     expect(last(owner)).toContain('밭일을 맡겼어요');
     expect(last(guest)).toContain('밭일을 맡겼어요');
+    const joint = vi.spyOn(t.store, 'saveEconomies');
     await vi.waitFor(() => {
       expect(owner.friends[0]).toMatchObject({ helper: true, helps: false });
       expect(guest.friends[0]).toMatchObject({ helper: false, helps: true });
@@ -190,6 +199,12 @@ describe('함께 농사', () => {
     await use(guest, 1, 20, 19);
     expect(tiles(guest).get('20,19')?.crop).toBe('potato');
     expect(bag(guest, 'potato_seed')).toBe(2);
+    // 심은 칸과 친구 가방의 씨앗은 한 트랜잭션에
+    expect(joint).toHaveBeenCalledTimes(1);
+    const [mine, theirs] = joint.mock.calls[0]![0];
+    expect(mine!.farm?.tiles.find((x) => x.x === 20 && x.y === 19)?.crop).toBe('potato');
+    expect(countItem(theirs!.economy.inventory, 'potato_seed')).toBe(2);
+    joint.mockRestore();
     expect(guest.core.state.players.get(guest.room.sessionId)!.energy).toBe(energy - 2);
     expect(guest.core.state.players.get(owner.room.sessionId)!.energy).toBe(ownerEnergy);
 
@@ -207,6 +222,7 @@ describe('함께 농사', () => {
     );
     await helper(owner, guest, true);
     owner.order.length = 0;
+    const save = vi.spyOn(t.store, 'saveEconomies');
     await use(guest, 0, 20, 19);
     await use(guest, 0, 21, 19);
     expect(bag(owner, 'potato')).toBe(2);
@@ -226,14 +242,12 @@ describe('함께 농사', () => {
       `${guestU.character.name}님이 ${POTATO.name} 2개를 거둬 가방에 넣어 줬어요.`,
     ]);
 
-    // 밭의 작물이 없어진 것과 주인 가방이 한 저장에
-    const save = vi.spyOn(t.store, 'saveEconomy');
-    guest.core.flushEconomies();
-    await simOf(owner).saveChain;
-    const mine = save.mock.calls.find(([id]) => id === ownerU.character.id)!;
-    expect(countItem(mine[1].inventory, 'potato')).toBe(2);
-    const extra = mine[4] as { farm?: { tiles: FarmTileRecord[] } };
-    expect(extra.farm?.tiles.every((x) => x.crop === null)).toBe(true);
+    // 밭의 작물이 없어진 것, 주인 가방, 친구 숙련도가 한 트랜잭션에
+    const [mine, theirs] = save.mock.calls.at(-1)![0];
+    expect(mine!.characterId).toBe(ownerU.character.id);
+    expect(countItem(mine!.economy.inventory, 'potato')).toBe(2);
+    expect(mine!.farm?.tiles.every((x) => x.crop === null)).toBe(true);
+    expect(theirs!.economy.skills.farming).toBe(helpXp(POTATO.xp) * 2);
     save.mockRestore();
     await leave(guest, owner);
   });
@@ -323,6 +337,11 @@ describe('함께 농사', () => {
     expect(tiles(guest).has('21,19')).toBe(false);
     await send(back, MESSAGE.unblock, { name: guestU.character.name });
     await use(guest, 0, 21, 19);
+    // 차단하면 맡긴 것이 끝남: 풀어도 다시 맡겨야 함
+    expect(tiles(guest).has('21,19')).toBe(false);
+    expect(back.friends[0]?.helper).toBe(false);
+    await helper(back, guest, true);
+    await use(guest, 0, 21, 19);
     expect(tiles(guest).has('21,19')).toBe(true);
 
     await send(back, MESSAGE.friendRemove, { characterId: guestU.character.id });
@@ -365,6 +384,48 @@ describe('함께 농사', () => {
     expect(social.helps(o, g)).toBe(false);
     expect(await t.store.listHelpers(o)).toEqual([]);
     slow.mockRestore();
+    await leave(guest, owner);
+  });
+
+  it('목록을 읽는 사이 친구를 지우고 다시 맡겨도 허락이 되살아나지 않음', async () => {
+    const { owner, guest, ownerU, guestU } = await pair([['hoe', 1]]);
+    const { social } = owner.core.ctx;
+    const [o, g] = [ownerU.character.id, guestU.character.id];
+    await social.setHelper(o, g, true);
+    const real = t.store.listHelpers.bind(t.store);
+    const slow = vi.spyOn(t.store, 'listHelpers').mockImplementation(async (id) => {
+      const list = await real(id);
+      await wait(150);
+      return list;
+    });
+    await owner.room.leave();
+    const joining = join(ownerU, 'farm');
+    await vi.waitFor(() => expect(slow).toHaveBeenCalled());
+    const removed = social.removeFriend(o, g);
+    const again = social.setHelper(o, g, true);
+    await removed;
+    expect(await again).toBe(false);
+    expect(social.helps(o, g)).toBe(false);
+    slow.mockRestore();
+    await leave(guest, await joining);
+  });
+
+  it('숙련도가 모자란 새 캐릭터는 친구 밭에 심을 수 없음 (갈기는 됨)', async () => {
+    const { owner, guest } = await pair(
+      [
+        ['hoe', 1],
+        ['potato_seed', 1],
+      ],
+      [],
+      [],
+      { skills: emptySkills() },
+    );
+    await helper(owner, guest, true);
+    await use(guest, 0, 20, 19);
+    await use(guest, 1, 20, 19);
+    expect(last(guest)).toContain('숙련도 합이');
+    expect(tiles(guest).get('20,19')?.crop).toBeFalsy();
+    expect(bag(guest, 'potato_seed')).toBe(1);
     await leave(guest, owner);
   });
 });

@@ -324,7 +324,7 @@ import { handleContribute } from './features/townProjects.ts';
 import { handleSitFire, warmSitters } from './features/campfireSit.ts';
 import { handleDrinkTea, handleSitEaves, restUnderEaves } from './features/teaStall.ts';
 import { handleErrand } from './features/keeperStories.ts';
-import { farmHelpFor, handleFriendHelper, helpedHarvest } from './features/farmHelp.ts';
+import { farmHelpFor, handleFriendHelper, helpedHarvest, saveHelped } from './features/farmHelp.ts';
 import { handlePetAdopt, sendPet, tickPet } from './features/pet.ts';
 import { handlePlateText } from './features/houseStyle.ts';
 import { atKeeper } from './features/shopKeepers.ts';
@@ -1641,16 +1641,30 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         asFacing(player.facing)
       ];
       const changed: number[] = [];
+      /** 친구가 심거나 거둔 밭의 주인 */
+      const helped = new Set<Sim>();
       for (let i = 0; i < area; i++) {
         const x = msg.x + d[0]! * i;
         const y = msg.y + d[1]! * i;
-        const ok = this.applyTool(client, sim, player, msg.slot, x, y, guest, i === 0, changed);
+        const ok = this.applyTool(
+          client,
+          sim,
+          player,
+          msg.slot,
+          x,
+          y,
+          guest,
+          i === 0,
+          changed,
+          helped,
+        );
         if (!ok) break;
       }
       if (changed.length > 0) {
         sim.ecoDirty = true;
         sendUpdate(this, sim, { slots: changed });
       }
+      for (const owner of helped) saveHelped(this, sim, owner);
     }
 
     /** 칸 하나에 도구 한 번. 실패하면 false (report면 이유를 알림) */
@@ -1664,6 +1678,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       guest: boolean,
       report: boolean,
       changed: number[],
+      helped: Set<Sim>,
     ): boolean {
       const fail = (text: string) => {
         if (report) notice(this, client, text, 'error');
@@ -1738,6 +1753,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         this.farmDirty = true;
       }
 
+      if (keeper !== sim && (result.harvested || tool === 'seed')) helped.add(keeper);
       // 인벤토리: 심었으면 씨앗 1개 빼고, 수확했으면 작물 1개 넣기
       if (result.harvested) {
         // 숙련도(농사 Lv4부터)·비료 뿌린 칸이면 2개 (가방에 자리가 있을 때)

@@ -38,7 +38,7 @@ export class SocialHub {
   /** 맡기기·거두기·친구 삭제를 주인마다 차례로 (DB와 메모리가 같은 순서로 끝나게) */
   private helperChains = new Map<string, Promise<unknown>>();
   /** "주인→친구"마다 마지막 요청 (늦게 끝난 '맡기기'가 뒤의 '거두기'를 덮지 않게) */
-  private helperWants = new Map<string, { on: boolean }>();
+  private helperWants = new Map<string, symbol>();
 
   constructor(private store: Store) {}
 
@@ -63,8 +63,8 @@ export class SocialHub {
         if (this.byCharacter.has(ownerId))
           this.helperSets.set(
             ownerId,
-            // 거두는 중인 친구는 (아직 저장 전이라 목록에 있어도) 뺌
-            new Set(list.filter((id) => this.helperWants.get(`${ownerId}→${id}`)?.on !== false)),
+            // 바꾸는 중인 친구는 뺌: 이 목록은 바꾸기 전 것이고, 켜기는 그 저장이 끝날 때 넣음
+            new Set(list.filter((id) => !this.helperWants.has(`${ownerId}→${id}`))),
           );
       } catch (err) {
         console.error('[social] 밭일 맡긴 친구 읽기 실패', err);
@@ -121,15 +121,15 @@ export class SocialHub {
     write: () => Promise<boolean>,
   ): Promise<boolean> {
     const key = `${ownerId}→${otherId}`;
-    const want = { on };
+    const want = Symbol(key);
     this.helperWants.set(key, want);
     if (!on) this.helperSets.get(ownerId)?.delete(otherId);
     try {
       return await this.inHelperOrder(ownerId, async () => {
         const ok = await write();
+        if (!on || !ok) this.helperSets.get(ownerId)?.delete(otherId);
         // 뒤에 온 요청이 있으면 그쪽이 정함
-        if (on && ok && this.helperWants.get(key) === want)
-          this.helperSets.get(ownerId)?.add(otherId);
+        else if (this.helperWants.get(key) === want) this.helperSets.get(ownerId)?.add(otherId);
         return ok;
       });
     } finally {
@@ -182,7 +182,14 @@ export class SocialHub {
   }
 
   async setBlock(ownerId: string, otherId: string, on: boolean) {
+    // 차단하면 맡긴 밭일도 끝 (차단을 풀어도 다시 맡겨야 함)
+    const ended = on
+      ? this.setHelper(ownerId, otherId, false).catch((err: unknown) =>
+          console.error('[social] 차단하며 밭일 거두기 실패', err),
+        )
+      : undefined;
     await this.store.setBlock(ownerId, otherId, on);
+    await ended;
     const set = this.blockSets.get(ownerId);
     if (set) {
       if (on) set.add(otherId);

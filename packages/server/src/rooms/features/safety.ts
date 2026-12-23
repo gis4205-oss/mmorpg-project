@@ -66,6 +66,12 @@ export async function handleBlock(room: RoomCore, client: Client, msg: unknown, 
     'social',
   );
   await sendBlocks(room, client);
+  // 차단하면 맡긴 밭일이 끝남 → 친구 목록의 표시도
+  if (on)
+    await Promise.all([
+      room.ctx.social.pushFriends(sim.characterId),
+      room.ctx.social.pushFriends(target.id),
+    ]);
 }
 
 /** 운영자에게 신고 (사유와 함께 DB에, 같은 사람은 10분에 한 번) */
