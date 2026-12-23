@@ -188,9 +188,22 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
         name: b.ch.name,
         added: true,
         addedMe: false,
+        helper: false,
+        helps: false,
         island: 'classic',
       },
     ]);
+    // 밭일 맡기기: 내가 추가한 친구에게만, 친구를 지웠다 다시 추가하면 꺼진 채로
+    expect(await store.setHelper(b.ch.id, a.ch.id, true)).toBe(false);
+    expect(await store.setHelper(a.ch.id, b.ch.id, true)).toBe(true);
+    expect(await store.listHelpers(a.ch.id)).toEqual([b.ch.id]);
+    expect(await store.listFriends(a.ch.id)).toMatchObject([{ helper: true, helps: false }]);
+    expect(await store.listFriends(b.ch.id)).toMatchObject([{ helper: false, helps: true }]);
+    await store.addFriend(a.ch.id, b.ch.id); // 이미 친구면 맡긴 것 그대로
+    expect(await store.listHelpers(a.ch.id)).toEqual([b.ch.id]);
+    await store.removeFriend(a.ch.id, b.ch.id);
+    await store.addFriend(a.ch.id, b.ch.id);
+    expect(await store.listHelpers(a.ch.id)).toEqual([]);
     // b의 목록에도 a가 보임 (나를 추가한 사람)
     expect(await store.listFriends(b.ch.id)).toMatchObject([
       { characterId: a.ch.id, added: false, addedMe: true },

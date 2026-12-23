@@ -307,7 +307,7 @@ Skill       → Character.farmingXp·foragingXp·fishingXp·cookingXp (M8-1, 레
 GatheredPoint (characterId, pointKey, day)  ← M8-1. 플레이어별 채집 리스폰
 InventorySlot (characterId, slotIndex, itemId, quantity)
 FarmTile    (characterId, x, y, state, cropId, growthStage, wateredToday, plantedDay)
-Friendship  (characterId, friendId, createdAt)   ← M6 구현. 한쪽 방향: 주인이 손님을 추가하면 손님이 주인 농장 방문 가능
+Friendship  (characterId, friendId, helper, createdAt)   ← M6 구현. 한쪽 방향: 주인이 손님을 추가하면 손님이 주인 농장 방문 가능. helper = 이 친구에게 밭일을 맡김 (farmHelp.ts)
 TownProject (id, completedAt)                         ← M7 구현. 의뢰 내용은 shared/data/town_projects.json
 Contribution(projectId, characterId, goalIndex, amount) ← 진행률 = 합계 (따로 세지 않음)
 Character.bagSize·bagTickets·bagQuestsDone·bagProgress ← 가방 확장
@@ -467,6 +467,8 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 | C↔S  | `friends`      | C→S 친구 목록 요청(내용 없음), S→C FriendsMessage                                          |
 | C→S  | `friendAdd`    | 이름으로 친구 추가 (FriendAddMessage)                                                      |
 | C→S  | `friendRemove` | 친구 삭제 (FriendRemoveMessage)                                                            |
+| C→S  | `friendHelper` | 친구에게 밭일 맡기기·거두기 (FriendHelperMessage) — 답은 friends·notice                    |
+| S→C  | `farmHelp`     | 섬 주인에게, 친구가 거둬 내 가방에 넣어 줌 (FarmHelpMessage). 바로 뒤에 inventoryUpdate    |
 | C→S  | `tradeRequest` | 같은 맵의 사람에게 거래 신청 (TradeRequestMessage)                                         |
 | S→C  | `tradeInvite`  | 거래 신청이 왔음 (TradeInviteMessage)                                                      |
 | C→S  | `tradeAnswer`  | 거래 신청에 답 (TradeAnswerMessage)                                                        |
@@ -556,7 +558,7 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 
 <!-- 메시지 표 끝 -->
 
-프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 144 — 모닥불 굽기·저녁 모임·함께 앉기·처마 모임·찻집·처마 밑 의자·우산 산책·눈 쓸기·함께 걷기·찻집 단골 수첩·마을 상점(가게 주인 여섯)·세트 가구 아홉·가구 도감 보상·문패·세트 맞추기 도움·가게 주인 심부름·문패 글·주민끼리 심부름·가구 칠·꽃 교배·사진 액자·주민 답장·사진 ♥·꽃다발·칠 색 여덟·좋아하는 꽃·칠 견본 벽지·방명록 사진 ♥·계절 답장·꽃 선물 답례·사진 모음·편지 모음첩·꽃병에 꽃 꽂기·편지 ★·편지 친구·이번 주 사랑받은 사진·사진 공개·꽃병 섞어 꽂기·편지 모음첩 표지·스티커·마을 이야기·주민 이야기·주민 이야기 꾸밈 다섯·광장 첫 등불 나무·주민 별자리·등대 복구 뒤 한마디·마을 이야기 2부·주민 이야기 둘째 장(주민 사이 tale2)·마을 이야기 3부(도감 town3, 마을 룸 seasonLanterns)·축제 날 이야기(도감 fest, 축제 부탁)·잎등 띄우기(MESSAGE.leafLantern, 마을 룸 leafNight·leafTonight)·계절 소풍·소풍 좋아하는 도시락·돗자리 풍성·낚시 대회·아침 인사 산책·절임 항아리·주민 평소 선물·반려동물, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
+프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 145 — 모닥불 굽기·저녁 모임·함께 앉기·처마 모임·찻집·처마 밑 의자·우산 산책·눈 쓸기·함께 걷기·찻집 단골 수첩·마을 상점(가게 주인 여섯)·세트 가구 아홉·가구 도감 보상·문패·세트 맞추기 도움·가게 주인 심부름·문패 글·주민끼리 심부름·가구 칠·꽃 교배·사진 액자·주민 답장·사진 ♥·꽃다발·칠 색 여덟·좋아하는 꽃·칠 견본 벽지·방명록 사진 ♥·계절 답장·꽃 선물 답례·사진 모음·편지 모음첩·꽃병에 꽃 꽂기·편지 ★·편지 친구·이번 주 사랑받은 사진·사진 공개·꽃병 섞어 꽂기·편지 모음첩 표지·스티커·마을 이야기·주민 이야기·주민 이야기 꾸밈 다섯·광장 첫 등불 나무·주민 별자리·등대 복구 뒤 한마디·마을 이야기 2부·주민 이야기 둘째 장(주민 사이 tale2)·마을 이야기 3부(도감 town3, 마을 룸 seasonLanterns)·축제 날 이야기(도감 fest, 축제 부탁)·잎등 띄우기(MESSAGE.leafLantern, 마을 룸 leafNight·leafTonight)·계절 소풍·소풍 좋아하는 도시락·돗자리 풍성·낚시 대회·아침 인사 산책·절임 항아리·주민 평소 선물·반려동물·함께 농사, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
 
 ---
 

@@ -326,6 +326,12 @@ export function queueEconomySave(
     console.warn(`[save] 밀려난 접속의 저장을 건너뜀 ${sim.characterId}`);
     return sim.saveChain;
   }
+  // 두 사람을 곧 한 트랜잭션에 저장할 참 (함께 농사 saveHelped): 도중의 확장권 지급 등은 따로 저장하지 않고 거기에 실음
+  if (room.jointSave) {
+    sim.ecoDirty = true;
+    sim.pendingLogs.push(...newLogs);
+    return sim.saveChain;
+  }
   const snapshot = structuredClone(sim.eco);
   // 꾸미기도 실을지는 저장 차례가 왔을 때 다시 봄: 앞선 꾸미기 저장이 실패해 decorDirty가 돌아왔으면 이 저장
   // (그 뒤의 가방·꾸미기 스냅샷)에 같이 — 가방만 저장되고 꾸미기가 빠지지 않게 (꽃병·어항에 쓴 것이 사라지는 것)
@@ -336,19 +342,7 @@ export function queueEconomySave(
   let contributions: ContributionSave[] = [];
   // 기력·아침 기록은 늘 가방과 같은 때의 값으로 같이 (앞선 먹기 저장이 실패해도 뒤 저장에 먹은 음식만 빠지고
   // 기력은 옛 값으로 남지 않게)
-  const player = room.state.players.get(sim.client.sessionId);
-  const vitals =
-    extra.vitals ??
-    (player
-      ? {
-          energy: player.energy,
-          energyDay: sim.energyDay,
-          breakfastDay: sim.breakfastDay,
-          fireDay: sim.fireDay,
-          fireWarmth: sim.fireWarmth,
-          teaDay: sim.teaDay,
-        }
-      : undefined);
+  const vitals = extra.vitals ?? vitalsOf(room, sim);
   sim.ecoDirty = false;
   sim.decorDirty = false;
   sim.saveChain = sim.saveChain
@@ -373,6 +367,21 @@ export function queueEconomySave(
       console.error(`[save] economy ${sim.characterId} 저장 실패`, err);
     });
   return sim.saveChain;
+}
+
+/** 지금 기력·아침 기록 (가방과 같은 저장에) */
+function vitalsOf(room: RoomCore, sim: Sim): EconomyExtra['vitals'] {
+  const player = room.state.players.get(sim.client.sessionId);
+  return player
+    ? {
+        energy: player.energy,
+        energyDay: sim.energyDay,
+        breakfastDay: sim.breakfastDay,
+        fireDay: sim.fireDay,
+        fireWarmth: sim.fireWarmth,
+        teaDay: sim.teaDay,
+      }
+    : undefined;
 }
 
 /** 이 농장의 주인이고 칸이 바뀌었으면 칸 전부를 주인의 경제 저장에 같이 (실패하면 farmDirty로 되돌림) */
@@ -453,6 +462,7 @@ export function queueEconomies(room: RoomCore, entries: [Sim, GoldLogEntry[]][])
     const withDecor = sim.decorDirty;
     // 농장 주인이면 바뀐 밭도 같이 (수확한 작물을 바로 선물: 밭에서 없어진 것과 받은 사람 가방이 함께)
     const farm = takeFarm(room, sim);
+    const vitals = vitalsOf(room, sim);
     sim.ecoDirty = false;
     sim.decorDirty = false;
     return {
@@ -461,6 +471,7 @@ export function queueEconomies(room: RoomCore, entries: [Sim, GoldLogEntry[]][])
       logs,
       withDecor,
       ...(farm ? { farm } : {}),
+      ...(vitals ? { vitals } : {}),
     };
   });
   const chain = Promise.all(entries.map(([sim]) => sim.saveChain))

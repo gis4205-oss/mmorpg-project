@@ -8,6 +8,7 @@ export * from './data/crops.ts';
 export * from './weather.ts';
 export * from './sky.ts';
 export * from './farm.ts';
+export * from './farmHelp.ts';
 export * from './items.ts';
 export * from './toolPose.ts';
 export * from './social.ts';

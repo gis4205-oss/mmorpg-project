@@ -177,6 +177,10 @@ export const MESSAGE = {
   friendAdd: 'friendAdd',
   /** C→S: 친구 삭제 (FriendRemoveMessage) */
   friendRemove: 'friendRemove',
+  /** C→S: 친구에게 밭일 맡기기·거두기 (FriendHelperMessage) — 답은 friends·notice */
+  friendHelper: 'friendHelper',
+  /** S→C: 섬 주인에게, 친구가 거둬 내 가방에 넣어 줌 (FarmHelpMessage). 바로 뒤에 inventoryUpdate */
+  farmHelp: 'farmHelp',
   /** C→S: 같은 맵의 사람에게 거래 신청 (TradeRequestMessage) */
   tradeRequest: 'tradeRequest',
   /** S→C: 거래 신청이 왔음 (TradeInviteMessage) */
@@ -893,6 +897,10 @@ export interface FriendInfo {
   added: boolean;
   /** 상대가 나를 친구로 추가했음 → 상대 농장에 놀러 갈 수 있음 */
   addedMe: boolean;
+  /** 내가 이 친구에게 밭일을 맡김 (farmHelp.ts) */
+  helper: boolean;
+  /** 이 친구가 나에게 밭일을 맡김 */
+  helps: boolean;
   /** 상대 농장 섬 시드 (island.ts, 놀러 갈 때 지도를 미리 그림) */
   island?: string;
 }
@@ -907,6 +915,18 @@ export interface FriendAddMessage {
 
 export interface FriendRemoveMessage {
   characterId: string;
+}
+
+export interface FriendHelperMessage {
+  characterId: string;
+  on: boolean;
+}
+
+export interface FarmHelpMessage {
+  /** 도와준 친구 이름 */
+  name: string;
+  itemId: string;
+  quantity: number;
 }
 
 export interface TradeRequestMessage {

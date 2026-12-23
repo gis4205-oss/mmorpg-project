@@ -288,6 +288,10 @@ export interface FriendRecord {
   added: boolean;
   /** 상대가 나를 추가함 (상대 농장 방문 가능) */
   addedMe: boolean;
+  /** 내가 이 친구에게 밭일을 맡김 */
+  helper: boolean;
+  /** 이 친구가 나에게 밭일을 맡김 */
+  helps: boolean;
   /** 상대 농장 섬 시드 */
   island: string;
 }
@@ -457,6 +461,10 @@ export interface Store {
   /** characterId가 friendId를 친구로 추가 (이미 있으면 그대로) */
   addFriend(characterId: string, friendId: string): Promise<void>;
   removeFriend(characterId: string, friendId: string): Promise<void>;
+  /** 내가 추가한 친구에게 밭일 맡기기·거두기 (친구가 아니면 false) */
+  setHelper(characterId: string, friendId: string, on: boolean): Promise<boolean>;
+  /** 내가 밭일을 맡긴 친구 캐릭터 id들 */
+  listHelpers(characterId: string): Promise<string[]>;
   /** 내가 추가했거나 나를 추가한 사람들 (이름순) */
   listFriends(characterId: string): Promise<FriendRecord[]>;
   /** 나를 친구로 추가한 캐릭터 id들 */
@@ -618,6 +626,7 @@ export class MemoryStore implements Store {
   logs = new Map<string, GoldLogEntry[]>();
   /** "내 id→친구 id" */
   friendships = new Set<string>();
+  helpers = new Set<string>();
   /** "의뢰|캐릭터|목표" → 합계 */
   contributions = new Map<string, number>();
   completedProjects = new Set<string>();
@@ -1152,6 +1161,22 @@ export class MemoryStore implements Store {
 
   async removeFriend(characterId: string, friendId: string) {
     this.friendships.delete(`${characterId}→${friendId}`);
+    this.helpers.delete(`${characterId}→${friendId}`);
+  }
+
+  async setHelper(characterId: string, friendId: string, on: boolean) {
+    const key = `${characterId}→${friendId}`;
+    if (!this.friendships.has(key)) return false;
+    if (on) this.helpers.add(key);
+    else this.helpers.delete(key);
+    return true;
+  }
+
+  async listHelpers(characterId: string) {
+    return [...this.helpers]
+      .map((k) => k.split('→') as [string, string])
+      .filter(([from]) => from === characterId)
+      .map(([, to]) => to);
   }
 
   async listFriends(characterId: string): Promise<FriendRecord[]> {
@@ -1171,6 +1196,8 @@ export class MemoryStore implements Store {
         name: c.name,
         added: this.friendships.has(`${characterId}→${id}`),
         addedMe: this.friendships.has(`${id}→${characterId}`),
+        helper: this.helpers.has(`${characterId}→${id}`),
+        helps: this.helpers.has(`${id}→${characterId}`),
         island: c.island ?? CLASSIC_ISLAND,
       });
     }
@@ -1400,8 +1427,10 @@ export class MemoryStore implements Store {
   }
 
   async setBlock(ownerId: string, blockedId: string, on: boolean) {
-    if (on) this.blockPairs.add(`${ownerId}→${blockedId}`);
-    else this.blockPairs.delete(`${ownerId}→${blockedId}`);
+    if (on) {
+      this.blockPairs.add(`${ownerId}→${blockedId}`);
+      this.helpers.delete(`${ownerId}→${blockedId}`);
+    } else this.blockPairs.delete(`${ownerId}→${blockedId}`);
   }
 
   async isBlocked(ownerId: string, otherId: string) {

@@ -614,13 +614,32 @@ export class PrismaStore implements Store {
     await this.db.friendship.deleteMany({ where: { characterId, friendId } });
   }
 
+  async setHelper(characterId: string, friendId: string, on: boolean) {
+    const r = await this.db.friendship.updateMany({
+      where: { characterId, friendId },
+      data: { helper: on },
+    });
+    return r.count > 0;
+  }
+
+  async listHelpers(characterId: string) {
+    const rows = await this.db.friendship.findMany({
+      where: { characterId, helper: true },
+      select: { friendId: true },
+    });
+    return rows.map((r) => r.friendId);
+  }
+
   async listFriends(characterId: string): Promise<FriendRecord[]> {
     const pick = { select: { id: true, accountId: true, name: true, island: true } } as const;
     const [mine, theirs] = await Promise.all([
-      this.db.friendship.findMany({ where: { characterId }, select: { friend: pick } }),
+      this.db.friendship.findMany({
+        where: { characterId },
+        select: { friend: pick, helper: true },
+      }),
       this.db.friendship.findMany({
         where: { friendId: characterId },
-        select: { character: pick },
+        select: { character: pick, helper: true },
       }),
     ]);
     const byId = new Map<string, FriendRecord>();
@@ -633,11 +652,14 @@ export class PrismaStore implements Store {
           name: c.name,
           added: false,
           addedMe: false,
+          helper: false,
+          helps: false,
           island: c.island,
         })
         .get(c.id)!;
-    for (const { friend } of mine) row(friend).added = true;
-    for (const { character } of theirs) row(character).addedMe = true;
+    for (const { friend, helper } of mine) Object.assign(row(friend), { added: true, helper });
+    for (const { character, helper } of theirs)
+      Object.assign(row(character), { addedMe: true, helps: helper });
     return [...byId.values()].sort((x, y) => x.name.localeCompare(y.name));
   }
 
@@ -938,11 +960,18 @@ export class PrismaStore implements Store {
 
   async setBlock(ownerId: string, blockedId: string, on: boolean) {
     if (on)
-      await this.db.block.upsert({
-        where: { ownerId_blockedId: { ownerId, blockedId } },
-        create: { ownerId, blockedId },
-        update: {},
-      });
+      await this.db.$transaction([
+        this.db.block.upsert({
+          where: { ownerId_blockedId: { ownerId, blockedId } },
+          create: { ownerId, blockedId },
+          update: {},
+        }),
+        // 차단하면 맡긴 밭일도 끝
+        this.db.friendship.updateMany({
+          where: { characterId: ownerId, friendId: blockedId },
+          data: { helper: false },
+        }),
+      ]);
     else await this.db.block.deleteMany({ where: { ownerId, blockedId } });
   }
 

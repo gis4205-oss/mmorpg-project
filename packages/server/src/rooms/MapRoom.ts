@@ -324,6 +324,7 @@ import { handleContribute } from './features/townProjects.ts';
 import { handleSitFire, warmSitters } from './features/campfireSit.ts';
 import { handleDrinkTea, handleSitEaves, restUnderEaves } from './features/teaStall.ts';
 import { handleErrand } from './features/keeperStories.ts';
+import { farmHelpFor, handleFriendHelper, helpedHarvest, saveHelped } from './features/farmHelp.ts';
 import { handlePetAdopt, sendPet, tickPet } from './features/pet.ts';
 import { handlePlateText } from './features/houseStyle.ts';
 import { atKeeper } from './features/shopKeepers.ts';
@@ -386,6 +387,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     /** 집 안: 사진마다 받은 ♥ (photoKey → 수, PhotoHeart 표) */
     photoHearts = new Map<string, number>();
     farmDirty = false;
+    /** 친구가 밭일을 하는 동안(한 번에 끝나는 처리) — queueEconomySave가 따로 저장하지 않음 */
+    jointSave = false;
     stopClock: (() => void) | null = null;
     stopUnlock: (() => void) | null = null;
     stopLanterns: (() => void) | null = null;
@@ -776,6 +779,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       });
       this.onLive(MESSAGE.friendRemove, (client, msg: unknown) => {
         void this.handleFriendRemove(client, msg);
+      });
+      // 함께 농사: 친구에게 밭일 맡기기·거두기 (features/farmHelp.ts)
+      this.onLive(MESSAGE.friendHelper, (client, msg: unknown) => {
+        void handleFriendHelper(this, client, msg);
       });
       // 이번 주 예쁜 섬 (features/prettyIsland.ts)
       this.onLive(MESSAGE.prettyIslands, (client) => void handlePrettyIslands(this, client));
@@ -1595,7 +1602,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
 
       // 스프링클러 놓기: 갈아 둔 빈 칸에 (주인만)
       if (item?.id === 'sprinkler') {
-        if (guest) return notice(this, client, '친구 농장에서는 물주기만 할 수 있어요.', 'error');
+        if (guest) return notice(this, client, '스프링클러는 농장 주인만 놓을 수 있어요.', 'error');
         const key = tileKey(msg.x, msg.y);
         const t = this.farm.get(key);
         if (!t || t.crop || t.withered || t.sprinkler || decorAt(this, msg.x, msg.y))
@@ -1612,7 +1619,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
 
       // 비료 뿌리기: 갈아 둔 칸에 (주인만), 그 칸 수확 때 2개 나올 확률 +20%
       if (item?.id === 'fertilizer') {
-        if (guest) return notice(this, client, '친구 농장에서는 물주기만 할 수 있어요.', 'error');
+        if (guest) return notice(this, client, '비료는 농장 주인만 뿌릴 수 있어요.', 'error');
         const key = tileKey(msg.x, msg.y);
         const r = fertilize(this.farm.get(key));
         if (!r.ok) return notice(this, client, r.reason, 'error');
@@ -1636,16 +1643,35 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         asFacing(player.facing)
       ];
       const changed: number[] = [];
-      for (let i = 0; i < area; i++) {
-        const x = msg.x + d[0]! * i;
-        const y = msg.y + d[1]! * i;
-        const ok = this.applyTool(client, sim, player, msg.slot, x, y, guest, i === 0, changed);
-        if (!ok) break;
+      /** 친구가 심거나 거둔 밭의 주인 */
+      const helped = new Set<Sim>();
+      this.jointSave = guest;
+      try {
+        for (let i = 0; i < area; i++) {
+          const x = msg.x + d[0]! * i;
+          const y = msg.y + d[1]! * i;
+          const ok = this.applyTool(
+            client,
+            sim,
+            player,
+            msg.slot,
+            x,
+            y,
+            guest,
+            i === 0,
+            changed,
+            helped,
+          );
+          if (!ok) break;
+        }
+      } finally {
+        this.jointSave = false;
       }
       if (changed.length > 0) {
         sim.ecoDirty = true;
         sendUpdate(this, sim, { slots: changed });
       }
+      for (const owner of helped) saveHelped(this, sim, owner);
     }
 
     /** 칸 하나에 도구 한 번. 실패하면 false (report면 이유를 알림) */
@@ -1659,6 +1685,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       guest: boolean,
       report: boolean,
       changed: number[],
+      helped: Set<Sim>,
     ): boolean {
       const fail = (text: string) => {
         if (report) notice(this, client, text, 'error');
@@ -1673,13 +1700,20 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const ripe = !!current && isRipe(current);
       if (!tool && ripe) tool = 'sickle';
       if (!tool) return fail('툴바에서 도구나 씨앗을 골라 주세요.');
-      // 친구 농장의 손님은 물주기만 (수확·갈기·심기는 주인만)
-      if (guest) {
-        if (ripe) return fail('수확은 농장 주인만 할 수 있어요.');
-        if (tool !== 'water') return fail('친구 농장에서는 물주기만 할 수 있어요.');
+      // 친구 농장의 손님은 물주기만. 밭일을 맡은 친구는 주인이 같은 섬에 있을 때 갈기·심기·수확도 (features/farmHelp.ts)
+      // 거둔 것·수확 숙련도는 밭 주인(keeper) 것
+      let keeper = sim;
+      if (guest && (ripe || tool !== 'water')) {
+        const help = farmHelpFor(this, sim, tool, current, ripe);
+        if (typeof help === 'string') return fail(help);
+        keeper = help;
       }
-      if (ripe && !addItem(sim.eco.inventory, current.crop!, 1).ok) {
-        return fail('가방이 가득 찼어요. 자리를 비우고 수확하세요.');
+      if (ripe && !addItem(keeper.eco.inventory, current.crop!, 1).ok) {
+        return fail(
+          keeper === sim
+            ? '가방이 가득 찼어요. 자리를 비우고 수확하세요.'
+            : `${keeper.name}님의 가방이 가득 차서 거둘 수 없어요.`,
+        );
       }
       if (
         current?.sprinkler &&
@@ -1726,24 +1760,27 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         this.farmDirty = true;
       }
 
+      if (keeper !== sim && (result.harvested || tool === 'seed')) helped.add(keeper);
       // 인벤토리: 심었으면 씨앗 1개 빼고, 수확했으면 작물 1개 넣기
       if (result.harvested) {
         // 숙련도(농사 Lv4부터)·비료 뿌린 칸이면 2개 (가방에 자리가 있을 때)
         const chance = harvestDoubleFor(
-          harvestDoubleChance(sim.eco.skills.farming) + harvestPerkBonus(sim.eco.perks),
+          harvestDoubleChance(keeper.eco.skills.farming) + harvestPerkBonus(keeper.eco.perks),
           current?.fertilized,
         );
         const extra = ctx.rand() < chance ? 1 : 0;
         let got = 1 + extra;
-        let r = addItem(sim.eco.inventory, result.harvested.id, got);
+        let r = addItem(keeper.eco.inventory, result.harvested.id, got);
         if (!r.ok) {
           got = 1;
-          r = addItem(sim.eco.inventory, result.harvested.id, 1);
+          r = addItem(keeper.eco.inventory, result.harvested.id, 1);
         }
-        sim.eco.inventory = r.inventory;
-        changed.push(...r.changed);
-        notice(this, client, `+${got} ${result.harvested.name}`, 'harvest');
-        gainXp(this, sim, 'farming', result.harvested.xp);
+        keeper.eco.inventory = r.inventory;
+        if (keeper === sim) {
+          changed.push(...r.changed);
+          notice(this, client, `+${got} ${result.harvested.name}`, 'harvest');
+        } else helpedHarvest(this, sim, keeper, result.harvested, got, r.changed);
+        gainXp(this, keeper, 'farming', result.harvested.xp);
       } else if (tool === 'seed') {
         sim.eco.inventory = removeAt(sim.eco.inventory, slotIndex, 1).inventory;
         changed.push(slotIndex);
@@ -1998,7 +2035,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const id = (msg as Partial<FriendRemoveMessage> | null)?.characterId;
       if (!sim || typeof id !== 'string' || id.length > 64) return;
       try {
-        await ctx.store.removeFriend(sim.characterId, id);
+        await ctx.social.removeFriend(sim.characterId, id);
         await Promise.all([ctx.social.pushFriends(sim.characterId), ctx.social.pushFriends(id)]);
       } catch (err) {
         console.error('[social] 친구 삭제 실패', err);
