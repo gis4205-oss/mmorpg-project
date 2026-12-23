@@ -48,7 +48,13 @@ describe('인벤토리·상점·출하함', () => {
   beforeAll(async () => {
     // 봄 1일 07:00쯤
     clock = new WorldClock(Date.now() - 60 * 5000);
-    t = await bootTestServer(PORT, { clock, devCommands: true, saveIntervalMs: 60_000 });
+    // 난수 고정: 흙이 포근한 날(boosts.ts)에도 거두는 수가 늘 1개
+    t = await bootTestServer(PORT, {
+      clock,
+      devCommands: true,
+      saveIntervalMs: 60_000,
+      rand: () => 0.99,
+    });
   });
   afterAll(async () => {
     await t.colyseus.shutdown();

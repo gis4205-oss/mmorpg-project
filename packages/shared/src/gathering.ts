@@ -63,7 +63,7 @@ export interface GatherResult {
   quantity: number;
   xp: number;
   rare: boolean;
-  /** 숙련도 덕분에 두 배 */
+  /** 두 배로 나옴 (숙련도·특기·오늘의 운·음식 덤) */
   doubled: boolean;
 }
 
@@ -87,11 +87,13 @@ export function rollGather(
   xp: SkillXp,
   rand: () => number = Math.random,
   perks?: Perks,
+  /** 오늘의 운·음식 덤 (boosts.ts) */
+  boost = 0,
 ): GatherResult | null {
   for (const d of kind.drops) {
     if (d.seasons && !d.seasons.includes(season)) continue;
     if (d.chance !== undefined && rand() >= d.chance) continue;
-    const doubled = rand() < doubleChance(levelOf(xp.foraging)) + gatherPerkBonus(perks);
+    const doubled = rand() < doubleChance(levelOf(xp.foraging)) + gatherPerkBonus(perks) + boost;
     return {
       itemId: d.itemId,
       quantity: d.quantity * (doubled ? 2 : 1),

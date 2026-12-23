@@ -5,6 +5,7 @@ import type { LeafProgress } from './leafLantern.ts';
 import type { PicnicProgress } from './picnic.ts';
 import type { LetterNote, LetterCoverChoice } from './residentLetters.ts';
 import type { PhotoAlbumEntry } from './photoFrame.ts';
+import type { BoostKind } from './boosts.ts';
 import type { MapId } from './constants.ts';
 import type { Slot } from './items.ts';
 import type { GameTime, Season } from './gameClock.ts';
@@ -105,6 +106,8 @@ export const MESSAGE = {
   sleep: 'sleep',
   /** S→C: 든든한 아침을 먹음 (BreakfastMessage, breakfast.ts) */
   breakfast: 'breakfast',
+  /** S→C: 오늘의 작은 운과 지금 음식 덤 (BoostsMessage, boosts.ts). 접속·06시·요리를 먹을 때 */
+  boosts: 'boosts',
 
   // ── 집 구경 방명록 (houseVisit.ts, docs/GAME_DATA.md 23장) ──
   /** 양방향: C→S 방명록 요청(내용 없음), S→C GuestbookMessage (바뀔 때마다 집 안 모두에게) */
@@ -649,6 +652,14 @@ export interface BreakfastMessage {
   energy: number;
   /** 날씨에 맞는 요리였는지 (날씨 덤) */
   weatherMatch: boolean;
+}
+
+/** 오늘의 작은 운·음식 덤 (boosts.ts) */
+export interface BoostsMessage {
+  /** 오늘의 작은 운 (느긋한 날은 null) */
+  luck: { kind: BoostKind; name: string; effect: string } | null;
+  /** 먹은 요리의 덤 (없으면 null). leftMs = 남은 시간 — 화면이 받은 때부터 셈 */
+  meal: { kind: BoostKind; itemId: string; effect: string; leftMs: number } | null;
 }
 
 export interface SleptMessage {

@@ -60,6 +60,7 @@ import {
 } from '../roomTypes.ts';
 import { queueEconomySave, sendCollection } from './collection.ts';
 import { notice } from './guestbook.ts';
+import { boostFor } from './boosts.ts';
 import { gainXp, grantLuck } from './residents.ts';
 import { sendUpdate } from './safety.ts';
 import type { RoomCore } from '../MapRoom.ts';
@@ -137,6 +138,7 @@ export function handleFishCast(room: RoomCore, client: Client, msg: unknown) {
     bar: barSize(
       skillGauge(sim.eco.skills.fishing) +
         fishGaugePerkBonus(sim.eco.perks) +
+        boostFor(room, sim, 'fishing') +
         (rod.gauge ?? 0) +
         (bait ? 0.05 : 0),
     ),

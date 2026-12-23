@@ -31,7 +31,13 @@ describe('농장', () => {
   beforeAll(async () => {
     // 월드 첫날 07:00쯤에서 시작하는 시계 (개발 명령으로 앞당김)
     clock = new WorldClock(Date.now() - 60 * 5000);
-    t = await bootTestServer(PORT, { clock, devCommands: true, saveIntervalMs: 60_000 });
+    // 난수 고정: 흙이 포근한 날(boosts.ts)에도 거두는 수가 늘 1개
+    t = await bootTestServer(PORT, {
+      clock,
+      devCommands: true,
+      saveIntervalMs: 60_000,
+      rand: () => 0.99,
+    });
   });
   afterAll(async () => {
     await t.colyseus.shutdown();

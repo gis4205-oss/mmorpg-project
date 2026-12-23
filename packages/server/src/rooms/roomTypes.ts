@@ -35,6 +35,7 @@ import type { DerbyBoard } from '../derby.ts';
 import type { TownBoard } from '../townBoard.ts';
 import type { FarmEvents } from '../farms.ts';
 import type { MarketBoard } from '../marketBoard.ts';
+import type { MealBoard } from '../mealBoard.ts';
 import type { LanternTree } from '../lanternTree.ts';
 import type { ScheduleBoard } from '../schedule.ts';
 import type { CharacterRecord, Economy, ContributionSave, GoldLogEntry, Store } from '../store.ts';
@@ -66,6 +67,8 @@ export interface ServerContext {
   farms: FarmEvents;
   /** 오늘의 귀한 것 (market.ts) */
   market: MarketBoard;
+  /** 먹은 요리의 덤 (boosts.ts) */
+  meals: MealBoard;
   /** 광장 첫 등불 나무: 마을 이야기를 마친 사람 수 (lanternTree.ts) */
   lanterns: LanternTree;
   /** 광장 나무 계절 등불: 마을 이야기 3부를 마친 사람 수 */
