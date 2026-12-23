@@ -99,6 +99,16 @@ export const HOUSE_STYLES: readonly HouseStyleDef[] = [
     rewardText: '잎등 12번 띄우기',
     tiles: [43, 44],
   },
+  // 마을 전시실에 12종을 맡기면 (museum.ts MUSEUM_STYLE)
+  {
+    id: 'wall_museum',
+    part: 'wall',
+    name: '진열장 벽지',
+    price: 0,
+    reward: 1,
+    rewardText: '마을 전시실에 12종 맡기기',
+    tiles: [47, 48],
+  },
   {
     id: 'floor_seasons',
     part: 'floor',

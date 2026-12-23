@@ -6,6 +6,7 @@ import type { PicnicProgress } from './picnic.ts';
 import type { LetterNote, LetterCoverChoice } from './residentLetters.ts';
 import type { PhotoAlbumEntry } from './photoFrame.ts';
 import type { BoostKind } from './boosts.ts';
+import type { MuseumRecord, MuseumShown } from './museum.ts';
 import type { MapId } from './constants.ts';
 import type { Slot } from './items.ts';
 import type { GameTime, Season } from './gameClock.ts';
@@ -208,6 +209,10 @@ export const MESSAGE = {
   projects: 'projects',
   /** C→S: 게시판지기 앞에서 기여 (ContributeMessage) */
   contribute: 'contribute',
+  /** 양방향: C→S 마을 전시 요청(내용 없음), S→C 처음 맡긴 사람들 (MuseumMessage, museum.ts — 바뀌면 마을 모두에게) */
+  museum: 'museum',
+  /** C→S: 마을회관 앞에서 가방의 물건 하나를 전시실에 맡김 (ExhibitMessage) */
+  exhibit: 'exhibit',
 
   // ── 채집·숙련도 (M8) ──
   /** C→S: 채집 지점에서 채집 (GatherMessage). 도끼·곡괭이는 여러 번 */
@@ -654,6 +659,18 @@ export interface BreakfastMessage {
   weatherMatch: boolean;
 }
 
+/** 마을 전시 (S→C, MESSAGE.museum): 아이템 id → 처음 맡긴 사람 */
+export interface MuseumMessage {
+  shown: Record<string, MuseumShown>;
+}
+
+/** 전시실에 맡기기 (C→S, MESSAGE.exhibit). itemId = 화면이 본 그 칸의 물건 (다르면 거절) */
+export interface ExhibitMessage {
+  req: string;
+  slot: number;
+  itemId: string;
+}
+
 /** 오늘의 작은 운·음식 덤 (boosts.ts) */
 export interface BoostsMessage {
   /** 오늘의 작은 운 (느긋한 날은 null) */
@@ -824,6 +841,8 @@ export interface CollectionMessage {
   fest?: FestProgress;
   leaf?: LeafProgress;
   picnic?: PicnicProgress;
+  /** 내가 마을 전시실에 맡긴 것 (museum.ts) */
+  museum?: MuseumRecord;
   /** 이 도감이 표지 고르기의 답이면 그 요청 번호 (LetterCoverMessage.q) */
   coverSeq?: number;
 }

@@ -1,4 +1,4 @@
-import { emptyBag, emptyChest, emptySkills, type DecorRecord } from '@mmo/shared';
+import { emptyBag, emptyChest, emptyCollection, emptySkills, type DecorRecord } from '@mmo/shared';
 // 실제 PostgreSQL로 PrismaStore 확인. DATABASE_URL에 연결되지 않으면 건너뜀
 // (로컬: pnpm db:up 후 실행, CI: postgres 서비스 사용)
 import { afterAll, describe, expect, it } from 'vitest';
@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { createDb } from '../src/db.ts';
 import { PrismaStore } from '../src/prismaStore.ts';
-import { DuplicateError } from '../src/store.ts';
+import { DuplicateError, emptyEconomy } from '../src/store.ts';
 
 const envFile = new URL('../../../.env', import.meta.url);
 if (!process.env.DATABASE_URL && existsSync(envFile)) process.loadEnvFile(envFile);
@@ -29,6 +29,32 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
     await db!.townProject.deleteMany({ where: { id: { startsWith: `test_${tag}` } } });
     await db!.serverState.deleteMany({ where: { key: { startsWith: `test_${tag}` } } });
     await db!.$disconnect();
+  });
+
+  it('마을 전시실에 맡긴 기록이 있는 캐릭터만 읽음', async () => {
+    const ids: string[] = [];
+    for (const k of ['m', 'n']) {
+      const a = await store.createAccount(`t${tag}${k}`, 'x');
+      created.push(a.id);
+      const c = await store.createCharacter({
+        accountId: a.id,
+        name: `${k}${tag}`,
+        look: 0,
+        currentMap: 'town',
+        x: 0,
+        y: 0,
+        facing: 'down',
+        energy: 150,
+        energyDay: -1,
+        water: 40,
+      });
+      ids.push(c.id);
+      const collection = emptyCollection();
+      if (k === 'm') collection.museum = { old_coin: 1234 };
+      await store.saveEconomy(c.id, { ...emptyEconomy(), collection }, []);
+    }
+    const rows = (await store.museumRows()).filter((r) => ids.includes(r.characterId));
+    expect(rows).toEqual([{ characterId: ids[0], name: `m${tag}`, museum: { old_coin: 1234 } }]);
   });
 
   it('계정·캐릭터 만들기, 중복 막기, 위치 저장', async () => {

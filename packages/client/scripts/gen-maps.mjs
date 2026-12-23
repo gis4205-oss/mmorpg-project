@@ -544,6 +544,7 @@ function town() {
   m.spawn(29, 22);
   m.point('shop_door', 17, 10); // 마을 상점 문 (지도 표시 — 가게 주인들은 shops 맵 안)
   m.point('npc_board', 26, 13); // 게시판 옆에 선 게시판지기 (마을 의뢰)
+  m.point('museum', 42, 10); // 마을회관 문 = 마을 전시실 (shared museum.ts, 진열창은 게임이 그림)
   m.point('market', 42, 22); // 빈 장터 자리 (의뢰 1 달성 후 노점)
   m.point('npc_merchant', 42, 23); // 떠돌이 상인 (장터 해금 후 주말)
   m.point('workbench', 34, 16); // 공용 작업대 (요리·제작)

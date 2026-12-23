@@ -295,6 +295,9 @@ WALLS.wall_leaf_lantern = {
   wainscot: '#2c2a3a',
 };
 
+// 진열장 벽지 (마을 전시실): 옛 화면은 나무 판벽 그림을 빌려 씀
+WALLS.wall_museum = WALLS.wall_panel!;
+
 /** 이 벽지의 커튼 색 (테스트·다른 그림에서 씀) */
 export const wallCurtain = (style: string): string => (WALLS[style] ?? WALLS.wall_cream!).curtain;
 
