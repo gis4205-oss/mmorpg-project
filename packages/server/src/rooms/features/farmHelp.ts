@@ -51,14 +51,14 @@ export async function handleFriendHelper(room: RoomCore, client: Client, msg: un
       room,
       client,
       on
-        ? '밭일을 맡겼어요. 내가 섬에 있을 때 도와줄 수 있어요.'
-        : '밭일을 그만 맡겼어요. 이제 이 친구는 물주기만 할 수 있어요.',
+        ? '밭일을 맡겼어요. 내가 농장에 있을 때 친구가 도와줘요.'
+        : '이제 밭일을 맡기지 않아요. 물주기만 할 수 있어요.',
       'social',
     );
     if (on && !social.blocks(id, sim.characterId))
       social.notice(
         id,
-        `${sim.name}님이 밭일을 맡겼어요. ${sim.name}님이 섬에 있을 때 갈기·심기·수확을 도울 수 있어요.`,
+        `${sim.name}님이 밭일을 맡겼어요. 주인이 농장에 있을 때 땅을 갈고, 씨앗을 심고, 거둬서 주인 가방에 넣어 줄 수 있어요.`,
       );
     await Promise.all([social.pushFriends(sim.characterId), social.pushFriends(id)]);
   } catch (err) {
@@ -81,8 +81,8 @@ export function farmHelpFor(
   )?.[1];
   if (!owner || !room.ctx.social.helps(owner.characterId, sim.characterId))
     return ripe
-      ? '수확은 농장 주인만 할 수 있어요.'
-      : '친구 농장에서는 물주기만 할 수 있어요. 밭일을 맡은 친구는 주인이 섬에 있을 때 도울 수 있어요.';
+      ? '수확은 농장 주인만 할 수 있어요. 밭일을 맡은 친구는 주인이 농장에 있을 때 거둘 수 있어요.'
+      : '친구 농장에서는 물주기만 할 수 있어요. 밭일을 맡은 친구는 주인이 농장에 있을 때 도울 수 있어요.';
   const problem = helpToolProblem(tool, tile);
   if (problem) return problem;
   // 부캐의 시작 씨앗·골드를 본캐 밭으로 옮기지 못하게 (선물·거래와 같은 조건)

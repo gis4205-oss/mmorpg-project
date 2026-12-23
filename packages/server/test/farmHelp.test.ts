@@ -437,6 +437,17 @@ describe('함께 농사', () => {
     slow.mockRejectedValueOnce(new Error('DB'));
     await expect(social.setBlock(o, g, true)).rejects.toThrow('DB');
     await vi.waitFor(() => expect(social.helps(o, g)).toBe(true));
+    // 화면의 차단 요청도 저장이 안 되면 까닭을 알리고 서버는 그대로
+    slow.mockRejectedValueOnce(new Error('DB'));
+    owner.room.send(MESSAGE.block, { name: guestU.character.name });
+    await vi.waitFor(() => expect(last(owner)).toContain('바꾸지 못했어요'));
+    // 차단이 저장되는 사이 맡기기가 줄을 서고 주인이 나가도 되살아나지 않음
+    const late = social.setBlock(o, g, true);
+    const revive = social.setHelper(o, g, true);
+    social.unregister(ownerU.account.id, owner.room.sessionId);
+    await late;
+    expect(await revive).toBe(false);
+    expect(await t.store.listHelpers(o)).toEqual([]);
     slow.mockRestore();
     await leave(guest, owner);
   });

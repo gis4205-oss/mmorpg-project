@@ -56,7 +56,12 @@ export async function handleBlock(room: RoomCore, client: Client, msg: unknown, 
     return notice(room, client, '나를 차단할 수는 없어요.', 'error');
   if (on && (await room.ctx.store.listBlocks(sim.characterId)).length >= BLOCK_MAX)
     return notice(room, client, `차단은 ${BLOCK_MAX}명까지예요.`, 'error');
-  await room.ctx.social.setBlock(sim.characterId, target.id, on);
+  try {
+    await room.ctx.social.setBlock(sim.characterId, target.id, on);
+  } catch (err) {
+    console.error('[block] 저장 실패', err);
+    return notice(room, client, '바꾸지 못했어요. 잠시 뒤에 다시 해 주세요.', 'error');
+  }
   notice(
     room,
     client,

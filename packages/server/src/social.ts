@@ -103,7 +103,9 @@ export class SocialHub {
   async setHelper(ownerId: string, otherId: string, on: boolean): Promise<boolean> {
     return this.changeHelper(ownerId, otherId, on, async () =>
       // 앞서 줄 선 차단이 끝난 뒤에 다시 봄 (차단한 사람에게는 못 맡김)
-      on && this.blocks(ownerId, otherId) ? false : this.store.setHelper(ownerId, otherId, on),
+      on && (await this.blocksAsync(ownerId, otherId))
+        ? false
+        : this.store.setHelper(ownerId, otherId, on),
     );
   }
 
