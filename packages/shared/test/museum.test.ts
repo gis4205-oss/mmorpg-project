@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   EXHIBITS,
+  MAP_DATA,
   FISH,
   MUSEUM_FRIEND_AT,
   MUSEUM_FRIEND_TITLE,
@@ -11,6 +12,7 @@ import {
   MUSEUM_WINGS,
   cleanCollection,
   cleanMuseum,
+  collisionGrid,
   emptySkills,
   exhibitProblem,
   houseStyleById,
@@ -80,8 +82,13 @@ describe('마을 전시실', () => {
     expect(style.rewardText).toContain(`${MUSEUM_STYLE_AT}종`);
   });
 
-  it('마을회관 문이 전시실 자리, 물건 설명에도 나옴', () => {
-    expect(mapInfo('town').points.museum).toMatchObject({ tileX: 42, tileY: 10 });
+  it('마을회관 앞 길이 전시실 자리 (진열장은 막힘), 물건 설명에도 나옴', () => {
+    const town = mapInfo('town');
+    expect(town.points.museum).toMatchObject({ tileX: 42, tileY: 12 });
+    const grid = collisionGrid(MAP_DATA.town);
+    const blocked = (x: number, y: number) => grid.blocked[y * grid.width + x] !== 0;
+    for (const y of [11, 12, 13, 14]) expect(blocked(42, y), `길 ${y}`).toBe(false);
+    for (const x of [38, 39, 40, 41, 43, 44, 45, 46, 47]) expect(blocked(x, 13), `${x}`).toBe(true);
     expect(itemUses('old_coin').some((l) => l.includes('전시실'))).toBe(true);
     expect(itemUses('wood').some((l) => l.includes('전시실'))).toBe(false);
   });

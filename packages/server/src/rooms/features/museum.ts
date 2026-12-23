@@ -1,4 +1,4 @@
-// MapRoom 기능: 마을 전시실 (shared/src/museum.ts) — 마을회관 문 앞에서 찾은 것을 종류마다 하나씩 맡김.
+// MapRoom 기능: 마을 전시실 (shared/src/museum.ts) — 마을회관 앞에서 찾은 것을 종류마다 하나씩 맡김.
 // 가방에서 하나 빼기와 내 기록(도감 JSON)을 한 저장으로. 마을 전시는 ctx.museum (메모리)
 import { type Client } from 'colyseus';
 import {
@@ -31,7 +31,7 @@ export function handleExhibit(room: RoomCore, client: Client, msg: unknown) {
   if (!sim || !isReq(m.req) || !isSlotIndex(m.slot)) return;
   if (room.seen(sim, m.req)) return;
   if (!room.near(client, 'museum'))
-    return notice(room, client, '마을회관 문 앞 전시실에서 맡길 수 있어요.', 'error');
+    return notice(room, client, '마을회관 앞 전시실에서 맡길 수 있어요.', 'error');
   const board = room.ctx.museum;
   if (!board.loaded)
     return notice(room, client, '전시실 문을 여는 중이에요. 잠시 뒤에 다시 해 주세요.', 'error');
@@ -45,7 +45,7 @@ export function handleExhibit(room: RoomCore, client: Client, msg: unknown) {
   const why = exhibitProblem(c.museum, item.id);
   if (why) return notice(room, client, why, 'error');
 
-  const now = Date.now();
+  const now = board.timeFor(item.id, Date.now());
   sim.eco.inventory = removeAt(sim.eco.inventory, m.slot, 1).inventory;
   c.museum = { ...c.museum, [item.id]: now };
   void queueEconomySave(room, sim, []);

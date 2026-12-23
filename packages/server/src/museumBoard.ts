@@ -39,6 +39,12 @@ export class MuseumBoard {
     return { ...this.shown };
   }
 
+  /** 맡긴 때로 적을 시각: 이미 맡긴 사람이 있으면 그보다 늘 뒤 (같은 밀리초여도 다시 켰을 때 처음 사람이 바뀌지 않게) */
+  timeFor(itemId: string, now: number): number {
+    const first = this.shown[itemId];
+    return first ? Math.max(now, first.at + 1) : now;
+  }
+
   /** 맡긴 것을 더함. 마을에서 처음이면 true */
   add(itemId: string, name: string, at: number): boolean {
     if (this.shown[itemId]) return false;

@@ -16,7 +16,7 @@ export const RAIN_WALK_ROUTE: readonly RainWalkStop[] = [
   { stand: { x: 12, y: 18 }, puddle: { x: 12, y: 19 } },
   { stand: { x: 31, y: 30 }, puddle: { x: 30, y: 30 } },
   { stand: { x: 44, y: 18 }, puddle: { x: 44, y: 19 } },
-  { stand: { x: 43, y: 14 }, puddle: { x: 42, y: 14 } },
+  { stand: { x: 43, y: 15 }, puddle: { x: 42, y: 15 } },
   { stand: { x: 31, y: 5 }, puddle: { x: 30, y: 5 } },
 ];
 

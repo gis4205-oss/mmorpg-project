@@ -30,7 +30,7 @@ type Booted = Awaited<ReturnType<typeof bootTestServer>>;
 
 const PORT = 2691;
 const DOOR = { tileX: 42, tileY: 11 };
-const FAR = { tileX: 42, tileY: 15 };
+const FAR = { tileX: 42, tileY: 16 };
 const wait = (ms = 200) => new Promise((r) => setTimeout(r, ms));
 
 describe('마을 전시실', () => {
@@ -179,6 +179,8 @@ describe('마을 전시실', () => {
       [
         ['pottery_shard', 1],
         ['arrowhead', 1],
+        ['old_coin', 1],
+        ['shell_fossil', 1],
       ],
       DOOR,
       EXHIBITS.slice(-(MUSEUM_STYLE_AT - 1)),
@@ -186,7 +188,9 @@ describe('마을 전시실', () => {
     await give(old, 'pottery_shard');
     expect(old.sim().eco.house?.owned ?? []).toContain(MUSEUM_STYLE);
     expect(old.notices.some((x) => x.text.includes('진열장 벽지'))).toBe(true);
-    // 앞에서 맡긴 옛 동전·조개 화석과 함께 땅속의 옛것 네 칸이 모두 참
+    // 땅속의 옛것 네 칸이 모두 참 (앞 시험이 남긴 전시와 상관없이 마지막에 처음 맡긴 것이 화살촉)
+    await give(old, 'old_coin');
+    await give(old, 'shell_fossil');
     await give(old, 'arrowhead');
     expect(town(old).at(-1)!.text).toContain("'땅속의 옛것' 칸이 모두 찼어요");
     await old.room.leave();
@@ -211,7 +215,11 @@ describe('전시 기록 읽기', () => {
       expect(b.view()).toEqual({ carp: { name: '가', at: 3 } });
       expect(changed).toHaveBeenCalledTimes(1);
       expect(b.add('carp', '나', 9)).toBe(false);
+      expect(b.timeFor('pearl', 9)).toBe(9);
       expect(b.add('pearl', '나', 9)).toBe(true);
+      // 같은 밀리초에 맡긴 다음 사람은 뒤로 적힘 → 다시 읽어도 처음 사람 그대로
+      expect(b.timeFor('pearl', 9)).toBe(10);
+      expect(b.timeFor('pearl', 50)).toBe(50);
     } finally {
       log.mockRestore();
       vi.useRealTimers();

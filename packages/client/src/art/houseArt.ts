@@ -295,8 +295,32 @@ WALLS.wall_leaf_lantern = {
   wainscot: '#2c2a3a',
 };
 
-// 진열장 벽지 (마을 전시실): 옛 화면은 나무 판벽 그림을 빌려 씀
-WALLS.wall_museum = WALLS.wall_panel!;
+// 진열장 벽지 (마을 전시실 12종, museum.ts MUSEUM_STYLE): 크림색 벽에 작은 나무 액자 — 동전·물고기·보석이 번갈아
+WALLS.wall_museum = {
+  base: '#e6dcc4',
+  pattern: (x, y) => {
+    const row = Math.floor((y - 3) / 13);
+    const xx = x + (row % 2) * 10;
+    const mx = xx % 20;
+    const my = (y - 3) % 13;
+    if (mx < 5 || mx > 13 || my < 1 || my > 9) return null;
+    if (mx === 5 || mx === 13 || my === 1 || my === 9) return '#8a6242';
+    const dx = mx - 9;
+    const dy = my - 5;
+    const kind = (Math.floor(xx / 20) + row) % 3;
+    if (kind === 0 && dx * dx + dy * dy <= 4) return dx === -1 && dy === -1 ? '#fff0b0' : '#d8a83a';
+    if (kind === 1) {
+      if (dx === -1 && dy === 0) return '#2b2233';
+      if ((Math.abs(dx) <= 2 && dy === 0) || (Math.abs(dx) <= 1 && Math.abs(dy) === 1))
+        return '#5a9ac8';
+      if (dx === 3 && Math.abs(dy) <= 1) return '#417aa6';
+    }
+    if (kind === 2 && Math.abs(dx) + Math.abs(dy) <= 2) return dx + dy < 0 ? '#c8f0f4' : '#7ac0d4';
+    return '#f6f0e0';
+  },
+  curtain: '#7a9a8a',
+  wainscot: '#8a6a4c',
+};
 
 /** 이 벽지의 커튼 색 (테스트·다른 그림에서 씀) */
 export const wallCurtain = (style: string): string => (WALLS[style] ?? WALLS.wall_cream!).curtain;
