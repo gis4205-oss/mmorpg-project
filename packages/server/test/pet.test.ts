@@ -257,6 +257,14 @@ describe('반려동물', () => {
     expect(
       Math.abs(petOf(s)!.x - door.x / TILE_SIZE) + Math.abs(petOf(s)!.y - door.y / TILE_SIZE),
     ).toBeLessThan(10);
+    // 쉬는 자리에서 한 축으로 여섯 칸 떨어진 곳에 남아도 멈추지 않고 돌아옴
+    const sp = [...s.core.state.spawns.values()].find((v) => v.kind === 'pet')!;
+    const home = { x: sp.x, y: sp.y };
+    p.x = tileCenter({ tileX: home.x, tileY: home.y + 6 }).x;
+    p.y = tileCenter({ tileX: home.x, tileY: home.y + 6 }).y;
+    sp.y = home.y + 6;
+    for (let i = 0; i < 40; i++) tickPet(s.core, later);
+    expect(sp.y).toBeLessThan(home.y + 6);
     await s.room.leave();
   });
 

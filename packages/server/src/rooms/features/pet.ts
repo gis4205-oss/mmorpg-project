@@ -18,6 +18,7 @@ import {
   PET_SIT_MS,
   PET_STEP_MS,
   TILE_SIZE,
+  WANDER_RADIUS,
   addItem,
   cleanPetName,
   distanceField,
@@ -250,8 +251,10 @@ export function tickPet(room: RoomCore, now = Date.now()) {
     return pose(run, PET_POSE.sit);
   }
   const asleep = petAsleep(room.worldClock.time().hour);
-  const far = gap(run.spawn, run.home);
-  if (asleep ? far > 0 : far > 6) {
+  // wanderStep은 반경 밖에서는 한 칸도 못 움직이므로 같은 반경으로 돌아옴
+  const { x, y } = run.home;
+  const far = Math.max(Math.abs(run.spawn.x - x), Math.abs(run.spawn.y - y));
+  if (asleep ? far > 0 : far > WANDER_RADIUS) {
     pose(run, PET_POSE.stand);
     return walkTo(run, run.home);
   }

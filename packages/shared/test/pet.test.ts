@@ -38,7 +38,7 @@ describe('반려동물', () => {
     for (const k of Object.values(PET_KINDS))
       for (const id of k.likes) expect(itemById(id), id).toBeTruthy();
     for (const id of PET_GIFTS) expect(itemById(id)!.sellPrice, id).toBeLessThanOrEqual(15);
-    expect(itemById(PET_HOUSE_ITEM)).toMatchObject({ kind: 'decor', sellPrice: 0 });
+    expect(itemById(PET_HOUSE_ITEM)).toMatchObject({ kind: 'decor', sellPrice: 0, bound: true });
     expect(itemSources(PET_HOUSE_ITEM)).toEqual(['섬의 반려동물과 하트 10이 되면']);
   });
 
