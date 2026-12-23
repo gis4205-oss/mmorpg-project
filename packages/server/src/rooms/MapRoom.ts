@@ -244,6 +244,7 @@ import {
 import { handleHouseStyle, handleOutfitWear, setHouseStyle } from './features/houseStyle.ts';
 import { applyOwnerHouse, handleHouseFund, settleHouseBuild } from './features/houseGrow.ts';
 import { checkMarketDay, handleMarket, sendMarket } from './features/market.ts';
+import { boostFor, sendBoosts, tellLuck } from './features/boosts.ts';
 import {
   handleMailClaim,
   handleMailDelete,
@@ -562,6 +563,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (sim) void sendResidentLetter(this, sim, client.sessionId);
         // 오늘의 귀한 것 (market.ts) — 팔기 창·게시판이 쓸 값
         if (sim) sendMarket(this, sim);
+        // 오늘의 작은 운·먹은 요리의 덤 (boosts.ts)
+        if (sim) sendBoosts(this, sim);
         if (sim) sim.helloed = true;
         // 가구 도감 모은 수 보상 (한정 벽지·바닥 — 접속할 때 채운 기록으로 닿았으면 여기서 알림과 함께)
         if (sim) grantBookStyles(this, sim);
@@ -599,6 +602,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           clock.today(),
         );
         if (walk) notice(this, client, walk, 'town');
+        tellLuck(this, sim);
         if (wantsMorningNotice(clock.time().hour, sim.breakfastDay >= clock.today()))
           notice(
             this,
@@ -1429,6 +1433,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           // 아침 6시: 아침 인사 산책 (morningWalk.ts) — 오늘 누가 도는지
           const walk = morningWalkNotice(clock.time().hour, this.state.weather as Weather, today);
           if (walk) notice(this, sim.client, walk, 'town');
+          // 아침 6시: 오늘의 작은 운 (boosts.ts)
+          sendBoosts(this, sim);
+          tellLuck(this, sim);
           // 아침 6시: 든든한 아침 알림 (breakfast.ts)
           if (sim.breakfastDay < today)
             notice(
@@ -1765,7 +1772,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (result.harvested) {
         // 숙련도(농사 Lv4부터)·비료 뿌린 칸이면 2개 (가방에 자리가 있을 때)
         const chance = harvestDoubleFor(
-          harvestDoubleChance(keeper.eco.skills.farming) + harvestPerkBonus(keeper.eco.perks),
+          harvestDoubleChance(keeper.eco.skills.farming) +
+            harvestPerkBonus(keeper.eco.perks) +
+            boostFor(this, keeper, 'farming'),
           current?.fertilized,
         );
         const extra = ctx.rand() < chance ? 1 : 0;
@@ -2102,7 +2111,14 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         }
       }
 
-      const r = rollGather(kind, season, sim.eco.skills, ctx.rand, sim.eco.perks);
+      const r = rollGather(
+        kind,
+        season,
+        sim.eco.skills,
+        ctx.rand,
+        sim.eco.perks,
+        boostFor(this, sim, 'foraging'),
+      );
       if (!r) return;
       const added = addItem(sim.eco.inventory, r.itemId, r.quantity);
       if (!added.ok) {
@@ -2128,7 +2144,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         pointIds: [point.id],
       } satisfies GatheredMessage);
       const name = itemById(r.itemId)?.name ?? r.itemId;
-      const bonus = r.doubled ? ' (숙련도 덕분에 2배!)' : r.rare ? ' (희귀!)' : '';
+      const bonus = r.doubled ? ' (덤으로 2배!)' : r.rare ? ' (희귀!)' : '';
       notice(this, client, `+${r.quantity} ${name}${bonus}`, 'harvest');
     }
 

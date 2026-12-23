@@ -53,6 +53,7 @@ export * from './residentSchedule.ts';
 export * from './festival.ts';
 export * from './sleep.ts';
 export * from './breakfast.ts';
+export * from './boosts.ts';
 export * from './seasonChange.ts';
 export * from './houseVisit.ts';
 export * from './smelting.ts';

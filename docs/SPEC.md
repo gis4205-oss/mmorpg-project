@@ -399,10 +399,11 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 
 #### 침대에서 자기 (sleep.ts, docs/GAME_DATA.md 22장)
 
-| 방향 | 메시지      | 내용                                                         |
-| ---- | ----------- | ------------------------------------------------------------ |
-| C↔S  | `sleep`     | C→S 침대에서 자기 (SleepMessage), S→C 잔 결과 (SleptMessage) |
-| S→C  | `breakfast` | 든든한 아침을 먹음 (BreakfastMessage, breakfast.ts)          |
+| 방향 | 메시지      | 내용                                                                               |
+| ---- | ----------- | ---------------------------------------------------------------------------------- |
+| C↔S  | `sleep`     | C→S 침대에서 자기 (SleepMessage), S→C 잔 결과 (SleptMessage)                       |
+| S→C  | `breakfast` | 든든한 아침을 먹음 (BreakfastMessage, breakfast.ts)                                |
+| S→C  | `boosts`    | 오늘의 작은 운과 지금 음식 덤 (BoostsMessage, boosts.ts). 접속·06시·요리를 먹을 때 |
 
 #### 집 구경 방명록 (houseVisit.ts, docs/GAME_DATA.md 23장)
 

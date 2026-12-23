@@ -6,6 +6,7 @@ import {
   isBouquet,
   isFavVase,
 } from './flowerBreed.ts';
+import { BOOST_EFFECT, MEAL_BOOST_MS, mealBoostOf, mealMinutes } from './boosts.ts';
 import { RECIPES, UPGRADES, type Ingredient } from './crafting.ts';
 import { buyerOf, shopKeeperById } from './shops.ts';
 import { cropById } from './data/crops.ts';
@@ -81,6 +82,9 @@ export function itemUses(itemId: string): string[] {
   }
   if (item.kind === 'food' && item.energy)
     out.push(`먹으면 기력 +${item.energy} (툴바에 들고 사용)`);
+  const boost = mealBoostOf(item.id);
+  if (boost)
+    out.push(`먹고 ${mealMinutes(MEAL_BOOST_MS)} 동안 ${BOOST_EFFECT[boost]} (한 번에 하나)`);
   if (item.id === 'fertilizer')
     out.push('갈아 둔 흙에 뿌리면 그 칸 수확 때 2개 나올 확률이 올라요');
   if (item.id === 'sprinkler') out.push('갈아 둔 빈 칸에 놓으면 옆 4칸에 매일 물을 줘요');
