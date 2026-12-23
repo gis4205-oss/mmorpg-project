@@ -44,6 +44,7 @@ export * from './rarity.ts';
 export * from './itemSources.ts';
 export * from './collection.ts';
 export * from './critters.ts';
+export * from './pet.ts';
 export * from './events.ts';
 export * from './requests.ts';
 export * from './residents.ts';

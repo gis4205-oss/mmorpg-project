@@ -22,6 +22,9 @@ import {
   ENERGY_MAX,
   MAP_NAMES,
   NAME_MAX_LENGTH,
+  PET_STEP_MS,
+  petWaiting,
+  type Pet,
   INTERACT_RANGE,
   OVERFULL_MAX,
   morningNotice,
@@ -321,6 +324,7 @@ import { handleContribute } from './features/townProjects.ts';
 import { handleSitFire, warmSitters } from './features/campfireSit.ts';
 import { handleDrinkTea, handleSitEaves, restUnderEaves } from './features/teaStall.ts';
 import { handleErrand } from './features/keeperStories.ts';
+import { handlePetAdopt, sendPet, tickPet } from './features/pet.ts';
 import { handlePlateText } from './features/houseStyle.ts';
 import { atKeeper } from './features/shopKeepers.ts';
 import { cancelWalk, tickWalkTogether } from './features/walkTogether.ts';
@@ -365,6 +369,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     owner: string | null = null;
     /** 주인 캐릭터 id (농장·집을 불러온 뒤) */
     ownerCharacterId: string | null = null;
+    /** 섬·집 주인의 반려동물과 집 앞 바구니 (주인이 와 있으면 그 경제가 원본, features/pet.ts) */
+    pet: Pet | null | undefined = undefined;
+    petWaits = false;
     /** 황금섬 룸: 그 섬에 간 사람 (계정 id), 시간이 끝나 돌려보냈는지 */
     goldenOwner: string | null = null;
     goldenEnded = false;
@@ -491,6 +498,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           syncGoldenWarp(this);
           syncIslandStars(this);
         }, 1000);
+        // 반려동물 (features/pet.ts)
+        this.clock.setInterval(() => tickPet(this), PET_STEP_MS);
       }
       // 황금섬: 나만의 룸, 시간이 끝나면 내 섬으로
       if (isPrivateMap(mapId) && typeof options.owner === 'string') {
@@ -702,6 +711,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         const sim = this.sims.get(client.sessionId);
         if (sim) sendCritters(this, sim);
       });
+      this.onLive(MESSAGE.pet, (client) => {
+        const sim = this.sims.get(client.sessionId);
+        if (sim) sendPet(sim);
+      });
+      this.onLive(MESSAGE.petAdopt, (client, msg: unknown) => handlePetAdopt(this, client, msg));
       this.onLive(MESSAGE.collection, (client) => {
         const sim = this.sims.get(client.sessionId);
         if (sim) sendCollection(this, sim);
@@ -1134,6 +1148,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         sim.eco.collection?.fest,
         sim.eco.collection?.leaf,
         sim.eco.collection?.picnic,
+        sim.eco.pet,
       );
       // 남의 섬: 이번 주 방문·여행 수첩 도장 / 주가 바뀌었으면 지난주 예쁜 섬 정산
       if (isOwnedMap(mapId)) void recordIslandVisit(this, sim);
@@ -1466,6 +1481,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (ownerChar) {
         const eco = await ctx.store.loadEconomy(ownerChar.id);
         this.state.farmLevel = eco.farmLevel;
+        this.pet = eco.pet;
+        this.petWaits = petWaiting(eco.pet, eco.skills);
         // 읽는 사이 주인이 벽지·공사를 바꿨으면(onStyle) 그 값이 더 새것 → 덮지 않음
         if (this.styleEvents === events) {
           if (mapId === 'house') setHouseStyle(this, eco.house ?? emptyHouseStyle());

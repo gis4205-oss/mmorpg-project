@@ -55,6 +55,7 @@ export const DECOR_POINTS: Partial<Record<DecorKind, number>> = {
   leaf_garland: 6,
   picnic_basket: 6,
   derby_trophy: 6,
+  pet_house: 6,
 };
 export const DECOR_POINT_DEFAULT = 3;
 /** 점수가 있는 꾸미기 종류마다 덤 */

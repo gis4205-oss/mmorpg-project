@@ -400,6 +400,8 @@ const DECOR_ITEMS: ItemDef[] = (
     ['picnic_basket', '소풍 바구니', 0, 206],
     // 마을 낚시 대회 1등 (derby.ts DERBY_TROPHY). 팔 수 없음
     ['derby_trophy', '낚시 대회 트로피', 0, 207],
+    // 반려동물과 하트 10이 되면 (pet.ts PET_HOUSE_ITEM). 팔 수 없음
+    ['pet_house', '반려동물 집', 0, 214],
   ] as const
 ).map(([id, name, sellPrice, frame, buy]: readonly [string, string, number, number, number?]) => ({
   id,

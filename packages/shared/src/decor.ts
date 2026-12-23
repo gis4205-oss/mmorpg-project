@@ -77,6 +77,8 @@ export const DECOR_KINDS = [
   'picnic_basket',
   // 마을 낚시 대회 1등이면 물결의 편지로 (derby.ts DERBY_TROPHY)
   'derby_trophy',
+  // 반려동물과 하트 10이 되면 (pet.ts PET_HOUSE_ITEM) — 반려동물이 그 앞에서 쉼
+  'pet_house',
   // 집 안 가구 (잡화점)
   'bed',
   'table',
@@ -173,6 +175,7 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   leaf_garland: true,
   picnic_basket: true,
   derby_trophy: true,
+  pet_house: true,
   flower_bed: true,
   young_tree: true,
   signpost: true,

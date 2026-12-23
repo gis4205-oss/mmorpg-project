@@ -3519,6 +3519,39 @@ const derbyTrophyArt = (p) => {
 decorAt(74, derbyTrophyArt);
 itemIconAt(207, derbyTrophyArt);
 
+// 75 반려동물 집 (shared pet.ts PET_HOUSE_ITEM, 반려동물과 하트 10): 붉은 지붕 나무 집, 둥근 문 안의 푹신한 자리,
+// 지붕 아래 발자국 하나. 아이콘 items.png 214
+const petHouseArt = (p) => {
+  const R = { dark: '#8a3a34', base: '#c0584a', light: '#e08468' };
+  // 벽
+  p.rect(2, 7, 12, 8, WOOD);
+  p.rect(2, 7, 1, 8, '#b8834e');
+  p.rect(13, 7, 1, 8, WOOD_D);
+  p.rect(2, 10, 12, 1, WOOD_D);
+  p.rect(2, 13, 12, 1, WOOD_D);
+  // 지붕 (아래로 넓어짐)
+  for (let i = 0; i < 6; i++) {
+    p.rect(7 - i, 1 + i, 2 + i * 2, 1, R.base);
+    p.set(7 - i, 1 + i, R.light);
+    p.set(8 + i, 1 + i, R.dark);
+  }
+  p.rect(1, 7, 14, 1, R.dark);
+  // 발자국
+  p.set(7, 4, '#ffe8c8');
+  p.set(8, 4, '#ffe8c8');
+  p.set(6, 3, '#ffe8c8');
+  p.set(9, 3, '#ffe8c8');
+  // 둥근 문과 방석
+  p.rect(6, 8, 4, 1, '#3a2620');
+  p.rect(5, 9, 6, 6, '#3a2620');
+  p.rect(5, 13, 6, 2, '#f0d8a8');
+  p.rect(5, 14, 6, 1, '#d0a878');
+  // 그림자
+  p.rect(2, 15, 12, 1, '#00000044');
+};
+decorAt(75, petHouseArt);
+itemIconAt(214, petHouseArt);
+
 // 176 칠 붓 (목공방, 가구 칠하기 — shared furniturePaint.ts): 비스듬한 나무 자루 + 놋쇠 띠 + 하늘빛 칠이 묻은 털
 itemIconAt(176, (p) => {
   // 자루 (오른쪽 아래 → 가운데)
