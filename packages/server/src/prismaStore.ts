@@ -960,11 +960,18 @@ export class PrismaStore implements Store {
 
   async setBlock(ownerId: string, blockedId: string, on: boolean) {
     if (on)
-      await this.db.block.upsert({
-        where: { ownerId_blockedId: { ownerId, blockedId } },
-        create: { ownerId, blockedId },
-        update: {},
-      });
+      await this.db.$transaction([
+        this.db.block.upsert({
+          where: { ownerId_blockedId: { ownerId, blockedId } },
+          create: { ownerId, blockedId },
+          update: {},
+        }),
+        // 차단하면 맡긴 밭일도 끝
+        this.db.friendship.updateMany({
+          where: { characterId: ownerId, friendId: blockedId },
+          data: { helper: false },
+        }),
+      ]);
     else await this.db.block.deleteMany({ where: { ownerId, blockedId } });
   }
 

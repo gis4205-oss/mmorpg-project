@@ -387,6 +387,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     /** 집 안: 사진마다 받은 ♥ (photoKey → 수, PhotoHeart 표) */
     photoHearts = new Map<string, number>();
     farmDirty = false;
+    /** 친구가 밭일을 하는 동안(한 번에 끝나는 처리) — queueEconomySave가 따로 저장하지 않음 */
+    jointSave = false;
     stopClock: (() => void) | null = null;
     stopUnlock: (() => void) | null = null;
     stopLanterns: (() => void) | null = null;
@@ -1643,22 +1645,27 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const changed: number[] = [];
       /** 친구가 심거나 거둔 밭의 주인 */
       const helped = new Set<Sim>();
-      for (let i = 0; i < area; i++) {
-        const x = msg.x + d[0]! * i;
-        const y = msg.y + d[1]! * i;
-        const ok = this.applyTool(
-          client,
-          sim,
-          player,
-          msg.slot,
-          x,
-          y,
-          guest,
-          i === 0,
-          changed,
-          helped,
-        );
-        if (!ok) break;
+      this.jointSave = guest;
+      try {
+        for (let i = 0; i < area; i++) {
+          const x = msg.x + d[0]! * i;
+          const y = msg.y + d[1]! * i;
+          const ok = this.applyTool(
+            client,
+            sim,
+            player,
+            msg.slot,
+            x,
+            y,
+            guest,
+            i === 0,
+            changed,
+            helped,
+          );
+          if (!ok) break;
+        }
+      } finally {
+        this.jointSave = false;
       }
       if (changed.length > 0) {
         sim.ecoDirty = true;

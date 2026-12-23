@@ -101,8 +101,9 @@ export class SocialHub {
 
   /** 밭일 맡기기·거두기. 거두기는 저장을 기다리지 않고 바로 막음. 친구가 아니면 false */
   async setHelper(ownerId: string, otherId: string, on: boolean): Promise<boolean> {
-    return this.changeHelper(ownerId, otherId, on, () =>
-      this.store.setHelper(ownerId, otherId, on),
+    return this.changeHelper(ownerId, otherId, on, async () =>
+      // 앞서 줄 선 차단이 끝난 뒤에 다시 봄 (차단한 사람에게는 못 맡김)
+      on && this.blocks(ownerId, otherId) ? false : this.store.setHelper(ownerId, otherId, on),
     );
   }
 
@@ -132,6 +133,10 @@ export class SocialHub {
         else if (this.helperWants.get(key) === want) this.helperSets.get(ownerId)?.add(otherId);
         return ok;
       });
+    } catch (err) {
+      // 저장하지 못함: DB에 남은 대로 다시 맞춤
+      if (!on && this.byCharacter.has(ownerId)) this.loadHelpers(ownerId);
+      throw err;
     } finally {
       if (this.helperWants.get(key) === want) this.helperWants.delete(key);
     }
@@ -182,19 +187,18 @@ export class SocialHub {
   }
 
   async setBlock(ownerId: string, otherId: string, on: boolean) {
-    // 차단하면 맡긴 밭일도 끝 (차단을 풀어도 다시 맡겨야 함)
-    const ended = on
-      ? this.setHelper(ownerId, otherId, false).catch((err: unknown) =>
-          console.error('[social] 차단하며 밭일 거두기 실패', err),
-        )
-      : undefined;
-    await this.store.setBlock(ownerId, otherId, on);
-    await ended;
-    const set = this.blockSets.get(ownerId);
-    if (set) {
-      if (on) set.add(otherId);
-      else set.delete(otherId);
-    } else if (this.byCharacter.has(ownerId)) this.loadBlocks(ownerId); // 읽는 중이면 바뀐 뒤로 다시 읽음
+    const write = async () => {
+      await this.store.setBlock(ownerId, otherId, on);
+      const set = this.blockSets.get(ownerId);
+      if (set) {
+        if (on) set.add(otherId);
+        else set.delete(otherId);
+      } else if (this.byCharacter.has(ownerId)) this.loadBlocks(ownerId); // 읽는 중이면 바뀐 뒤로 다시 읽음
+      return true;
+    };
+    // 차단·풀기·밭일 맡기기는 주인마다 온 차례대로. 차단하면 맡긴 밭일도 같은 저장에서 끝남 (풀어도 다시 맡겨야 함)
+    if (on) await this.changeHelper(ownerId, otherId, false, write);
+    else await this.inHelperOrder(ownerId, write);
   }
 
   /** 신고 간격 확인 후 기록 (너무 이르면 false) */

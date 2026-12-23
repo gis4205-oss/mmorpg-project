@@ -1427,8 +1427,10 @@ export class MemoryStore implements Store {
   }
 
   async setBlock(ownerId: string, blockedId: string, on: boolean) {
-    if (on) this.blockPairs.add(`${ownerId}→${blockedId}`);
-    else this.blockPairs.delete(`${ownerId}→${blockedId}`);
+    if (on) {
+      this.blockPairs.add(`${ownerId}→${blockedId}`);
+      this.helpers.delete(`${ownerId}→${blockedId}`);
+    } else this.blockPairs.delete(`${ownerId}→${blockedId}`);
   }
 
   async isBlocked(ownerId: string, otherId: string) {

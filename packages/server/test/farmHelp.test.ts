@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
+  BAG_TICKET_ID,
   GIVE_MIN_XP,
   HELP_XP_DAILY,
   MESSAGE,
@@ -13,6 +14,7 @@ import {
   emptySkills,
   helpToolProblem,
   helpXp,
+  levelOf,
   tileCenter,
   type FarmHelpMessage,
   type FarmTileRecord,
@@ -408,6 +410,60 @@ describe('함께 농사', () => {
     expect(social.helps(o, g)).toBe(false);
     slow.mockRestore();
     await leave(guest, await joining);
+  });
+
+  it('차단 저장이 늦어도 온 차례대로: 차단 중에 맡기기는 안 되고, 바로 풀면 풀린 채로', async () => {
+    const { owner, guest, ownerU, guestU } = await pair([['hoe', 1]]);
+    const { social } = owner.core.ctx;
+    const [o, g] = [ownerU.character.id, guestU.character.id];
+    await social.setHelper(o, g, true);
+    const real = t.store.setBlock.bind(t.store);
+    const slow = vi.spyOn(t.store, 'setBlock').mockImplementation(async (a, b, on) => {
+      await wait(on ? 120 : 5);
+      return real(a, b, on);
+    });
+    const block = social.setBlock(o, g, true);
+    expect(social.helps(o, g)).toBe(false);
+    const again = social.setHelper(o, g, true);
+    const free = social.setBlock(o, g, false);
+    await block;
+    expect(await again).toBe(false);
+    await free;
+    expect(social.blocks(o, g)).toBe(false);
+    expect(social.helps(o, g)).toBe(false);
+    expect(await t.store.listHelpers(o)).toEqual([]);
+    // 차단이 저장되지 않으면 맡긴 것도 그대로
+    await social.setHelper(o, g, true);
+    slow.mockRejectedValueOnce(new Error('DB'));
+    await expect(social.setBlock(o, g, true)).rejects.toThrow('DB');
+    await vi.waitFor(() => expect(social.helps(o, g)).toBe(true));
+    slow.mockRestore();
+    await leave(guest, owner);
+  });
+
+  it('거두다가 주인이 가방 확장권을 받아도 저장은 한 번에', async () => {
+    const { owner, guest } = await pair([['sickle', 1]], [ripe(20, 19)]);
+    await helper(owner, guest, true);
+    const sim = simOf(owner);
+    // 이번 수확으로 확장권을 받을 만큼 (받은 수를 하나 적게 되돌림)
+    sim.eco.skills = { ...emptySkills(), farming: 5000, fishing: 5000, foraging: 5000 };
+    sim.eco.bag = { ...sim.eco.bag, tickets: 0 };
+    let next = 0;
+    while (levelOf(next) < 4) next++;
+    sim.eco.skills.farming = next - 1;
+    const alone = vi.spyOn(t.store, 'saveEconomy');
+    const joint = vi.spyOn(t.store, 'saveEconomies');
+    await use(guest, 0, 20, 19);
+    expect(countItem(sim.eco.inventory, BAG_TICKET_ID)).toBeGreaterThan(0);
+    expect(joint).toHaveBeenCalledTimes(1);
+    expect(countItem(joint.mock.calls[0]![0][0]!.economy.inventory, BAG_TICKET_ID)).toBeGreaterThan(
+      0,
+    );
+    const first = joint.mock.invocationCallOrder[0]!;
+    expect(alone.mock.invocationCallOrder.every((x) => x > first)).toBe(true);
+    alone.mockRestore();
+    joint.mockRestore();
+    await leave(guest, owner);
   });
 
   it('숙련도가 모자란 새 캐릭터는 친구 밭에 심을 수 없음 (갈기는 됨)', async () => {

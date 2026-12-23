@@ -326,6 +326,12 @@ export function queueEconomySave(
     console.warn(`[save] 밀려난 접속의 저장을 건너뜀 ${sim.characterId}`);
     return sim.saveChain;
   }
+  // 두 사람을 곧 한 트랜잭션에 저장할 참 (함께 농사 saveHelped): 도중의 확장권 지급 등은 따로 저장하지 않고 거기에 실음
+  if (room.jointSave) {
+    sim.ecoDirty = true;
+    sim.pendingLogs.push(...newLogs);
+    return sim.saveChain;
+  }
   const snapshot = structuredClone(sim.eco);
   // 꾸미기도 실을지는 저장 차례가 왔을 때 다시 봄: 앞선 꾸미기 저장이 실패해 decorDirty가 돌아왔으면 이 저장
   // (그 뒤의 가방·꾸미기 스냅샷)에 같이 — 가방만 저장되고 꾸미기가 빠지지 않게 (꽃병·어항에 쓴 것이 사라지는 것)
