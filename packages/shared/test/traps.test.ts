@@ -98,6 +98,18 @@ describe('통발', () => {
       beach: { n: 999, readyDay: 5, got: [{ itemId: 'octopus', quantity: 9999 }] },
     });
     expect(many?.beach).toEqual({ n: 4, readyDay: 5, got: [{ itemId: 'octopus', quantity: 4 }] });
+    // 같은 것이 겹치거나 통발 수보다 많이 적혀 있으면 통발 수만큼까지만
+    const over = (got: unknown[]) => cleanTraps({ beach: { n: 1, readyDay: 5, got } })?.beach?.got;
+    const four = { itemId: 'octopus', quantity: 4 };
+    expect(over([four, four])).toEqual([{ itemId: 'octopus', quantity: 1 }]);
+    expect(over([{ itemId: 'shrimp', quantity: 2 }, four])).toEqual([
+      { itemId: 'shrimp', quantity: 2 },
+    ]);
+    // 놓을 때 정한 것은 그대로 왕복
+    for (let i = 0; i < 50; i++) {
+      const set = setTraps(trapSpot('marsh')!, 4, 5, 'autumn', 1900);
+      expect(cleanTraps({ marsh: set })).toEqual({ marsh: set });
+    }
     // 도감 JSON에 실려 왕복
     expect(cleanCollection({ found: {}, traps: { beach: good } }).traps).toEqual({ beach: good });
     expect(cleanCollection({ found: {} }).traps).toBeUndefined();

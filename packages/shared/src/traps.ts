@@ -122,25 +122,34 @@ export function setTraps(
   };
 }
 
-/** DB 값 → 통발 기록 (모르는 자리·물건, 이상한 수는 버림. 하나도 없으면 undefined) */
+/** DB 값 → 통발 기록 (모르는 자리·물건, 이상한 수는 버리고, 걸린 것은 통발 수만큼까지만. 하나도 없으면 undefined) */
 export function cleanTraps(raw: unknown): TrapRecord | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const out: TrapRecord = {};
   for (const spot of TRAP_SPOTS) {
     const s = (raw as Record<string, unknown>)[spot.id] as Partial<TrapSet> | undefined;
     if (!s || typeof s !== 'object' || !Array.isArray(s.got)) continue;
-    const n = Math.floor(Number(s.n));
+    const n = Math.min(Math.floor(Number(s.n)), TRAP_LIMIT_MAX);
     const readyDay = Math.floor(Number(s.readyDay));
     if (!(n > 0) || !Number.isFinite(readyDay)) continue;
-    const got = s.got.flatMap((g: unknown) => {
+    // 통발 하나에 한 가지씩 걸리므로, 걸린 것을 통발 수로 셈해 넘치는 것은 버림
+    let left = n;
+    const got = new Map<string, number>();
+    for (const g of s.got as unknown[]) {
       const o = (g ?? {}) as { itemId?: unknown; quantity?: unknown };
       const c = spot.catches.find((x) => x.itemId === o.itemId);
       const q = Math.floor(Number(o.quantity));
-      return c && itemById(c.itemId) && q > 0
-        ? [{ itemId: c.itemId, quantity: Math.min(q, c.quantity * TRAP_LIMIT_MAX) }]
-        : [];
-    });
-    if (got.length) out[spot.id] = { n: Math.min(n, TRAP_LIMIT_MAX), readyDay, got };
+      if (!c || !itemById(c.itemId) || !(q > 0) || left <= 0) continue;
+      const take = Math.min(q, c.quantity * left);
+      left -= Math.ceil(take / c.quantity);
+      got.set(c.itemId, (got.get(c.itemId) ?? 0) + take);
+    }
+    if (got.size)
+      out[spot.id] = {
+        n,
+        readyDay,
+        got: [...got].map(([itemId, quantity]) => ({ itemId, quantity })),
+      };
   }
   return Object.keys(out).length ? out : undefined;
 }
