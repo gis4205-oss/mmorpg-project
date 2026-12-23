@@ -1,0 +1,370 @@
+// 함께 농사 (shared farmHelp.ts, rooms/features/farmHelp.ts): 맡기기·거두기, 주인이 있을 때만, 거둔 것은 주인 가방, 숙련도, 저장
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { Client, type Room } from '@colyseus/sdk';
+import {
+  HELP_XP_DAILY,
+  MESSAGE,
+  TOOL_COOLDOWN_MS,
+  addItem,
+  countItem,
+  cropById,
+  emptyInventory,
+  helpToolProblem,
+  helpXp,
+  tileCenter,
+  type FarmHelpMessage,
+  type FarmTileRecord,
+  type FriendsMessage,
+  type NoticeMessage,
+} from '@mmo/shared';
+import { emptyEconomy, type Economy } from '../src/store.ts';
+import type { createMapRoom, MapState } from '../src/rooms/MapRoom.ts';
+import { HELP_NOTICE } from '../src/rooms/features/farmHelp.ts';
+import { WorldClock } from '../src/worldClock.ts';
+import { bootTestServer } from './helpers.ts';
+
+type RoomCore = InstanceType<ReturnType<typeof createMapRoom>>;
+type Booted = Awaited<ReturnType<typeof bootTestServer>>;
+type User = Awaited<ReturnType<Booted['makeUser']>>;
+
+const PORT = 2689;
+/** 경작지 한 칸 */
+const FIELD = { tileX: 20, tileY: 19 };
+const AT = { map: 'farm', ...tileCenter(FIELD) };
+const POTATO = cropById('potato')!;
+
+interface Session {
+  room: Room;
+  core: RoomCore;
+  user: User;
+  notices: string[];
+  helps: FarmHelpMessage[];
+  /** farmHelp·inventoryUpdate가 온 순서 */
+  order: string[];
+  friends: FriendsMessage['friends'];
+}
+
+const wait = (ms = 200) => new Promise((r) => setTimeout(r, ms));
+
+describe('함께 농사 규칙', () => {
+  const tile = (o: Partial<FarmTileRecord> = {}): FarmTileRecord => ({
+    x: 1,
+    y: 1,
+    crop: null,
+    growth: 0,
+    wateredDay: -1,
+    withered: false,
+    day: 0,
+    ...o,
+  });
+  it('낫으로 할 수 있는 것은 수확·시든 덩굴뿐', () => {
+    expect(helpToolProblem('sickle', tile())).toContain('되돌릴');
+    expect(helpToolProblem('sickle', tile({ sprinkler: true }))).toContain('스프링클러');
+    expect(helpToolProblem('sickle', tile({ withered: true, crop: 'potato' }))).toBeNull();
+    expect(helpToolProblem('sickle', tile({ crop: 'potato', growth: 99 }))).toBeNull();
+    expect(helpToolProblem('sickle', undefined)).toBeNull();
+    for (const tool of ['hoe', 'seed', 'water'] as const)
+      expect(helpToolProblem(tool, tile())).toBeNull();
+  });
+  it('도운 사람 숙련도는 절반 (적어도 1)', () => {
+    expect([0, 1, 5, 8].map(helpXp)).toEqual([0, 1, 2, 4]);
+  });
+});
+
+describe('함께 농사', () => {
+  let t: Booted;
+  let clock: WorldClock;
+  let n = 0;
+
+  beforeAll(async () => {
+    HELP_NOTICE.ms = 300;
+    clock = new WorldClock(Date.now() - 60 * 5000); // 봄 1일 07:00쯤
+    t = await bootTestServer(PORT, { clock, saveIntervalMs: 60_000, rand: () => 0.99 });
+  });
+  afterAll(async () => {
+    await t.colyseus.shutdown();
+  });
+
+  async function user(items: [string, number][] = [], eco: Partial<Economy> = {}) {
+    const u = await t.makeUser(`help${++n}`, AT);
+    let inventory = emptyInventory();
+    for (const [id, q] of items) inventory = addItem(inventory, id, q).inventory;
+    await t.store.saveEconomy(
+      u.character.id,
+      { ...emptyEconomy(), inventoryReady: true, inventory, ...eco },
+      [],
+    );
+    return u;
+  }
+
+  async function join(u: User, map: 'town' | 'farm', owner = u.account.id): Promise<Session> {
+    if (map === 'farm' && owner !== u.account.id) t.visitAt(u, 'farm', owner, tileCenter(FIELD));
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const room = await sdk.joinOrCreate(map, map === 'farm' ? { owner } : {});
+    const s: Session = {
+      room,
+      core: t.colyseus.getRoomById(room.roomId) as unknown as RoomCore,
+      user: u,
+      notices: [],
+      helps: [],
+      order: [],
+      friends: [],
+    };
+    room.onMessage('*', () => {});
+    room.onMessage(MESSAGE.notice, (m: NoticeMessage) => s.notices.push(m.text));
+    room.onMessage(MESSAGE.friends, (m: FriendsMessage) => (s.friends = m.friends));
+    room.onMessage(MESSAGE.farmHelp, (m: FarmHelpMessage) => {
+      s.helps.push(m);
+      s.order.push('help');
+    });
+    room.onMessage(MESSAGE.inventoryUpdate, () => s.order.push('bag'));
+    room.send(MESSAGE.hello);
+    await wait(120);
+    return s;
+  }
+
+  const send = async (s: Session, type: string, msg?: object, ms = 200) => {
+    s.room.send(type, msg);
+    await wait(ms);
+  };
+  const use = (s: Session, slot: number, x: number, y: number) =>
+    send(s, MESSAGE.useTool, { slot, x, y }, TOOL_COOLDOWN_MS + 60);
+  const last = (s: Session) => s.notices.filter((x) => !x.startsWith('도감')).at(-1) ?? '';
+  const tiles = (s: Session) => (s.room.state as unknown as MapState).tiles;
+  const simOf = (s: Session) => s.core.sims.get(s.room.sessionId)!;
+  const bag = (s: Session, id: string) => countItem(simOf(s).eco.inventory, id);
+  const helper = (owner: Session, guest: { user: User }, on: boolean) =>
+    send(owner, MESSAGE.friendHelper, { characterId: guest.user.character.id, on });
+
+  const ripe = (x: number, y: number, o: Partial<FarmTileRecord> = {}): FarmTileRecord => ({
+    x,
+    y,
+    crop: 'potato',
+    growth: 99,
+    wateredDay: -1,
+    withered: false,
+    day: clock.today(),
+    ...o,
+  });
+
+  /** 주인이 자기 섬에 있고, 친구가 놀러 옴 */
+  async function pair(
+    guestItems: [string, number][],
+    farm: FarmTileRecord[] = [],
+    ownerItems: [string, number][] = [],
+    guestEco: Partial<Economy> = {},
+  ) {
+    const ownerU = await user(ownerItems);
+    const guestU = await user(guestItems, guestEco);
+    await t.store.saveFarm(ownerU.account.id, farm);
+    await t.store.addFriend(ownerU.character.id, guestU.character.id);
+    const owner = await join(ownerU, 'farm');
+    const guest = await join(guestU, 'farm', ownerU.account.id);
+    return { owner, guest, ownerU, guestU };
+  }
+  const leave = async (...s: Session[]) => {
+    for (const x of s) await x.room.leave();
+  };
+
+  it('맡기기 전에는 물주기만, 맡기면 갈고 심음 (씨앗·기력은 친구 것), 거두면 바로 막힘', async () => {
+    const { owner, guest } = await pair([
+      ['hoe', 1],
+      ['potato_seed', 3],
+    ]);
+    await use(guest, 0, 20, 19);
+    expect(last(guest)).toContain('물주기만');
+    expect(tiles(guest).size).toBe(0);
+
+    await helper(owner, guest, true);
+    expect(last(owner)).toContain('밭일을 맡겼어요');
+    expect(last(guest)).toContain('밭일을 맡겼어요');
+    await vi.waitFor(() => {
+      expect(owner.friends[0]).toMatchObject({ helper: true, helps: false });
+      expect(guest.friends[0]).toMatchObject({ helper: false, helps: true });
+    });
+
+    const energy = guest.core.state.players.get(guest.room.sessionId)!.energy;
+    const ownerEnergy = guest.core.state.players.get(owner.room.sessionId)!.energy;
+    await use(guest, 0, 20, 19);
+    await use(guest, 1, 20, 19);
+    expect(tiles(guest).get('20,19')?.crop).toBe('potato');
+    expect(bag(guest, 'potato_seed')).toBe(2);
+    expect(guest.core.state.players.get(guest.room.sessionId)!.energy).toBe(energy - 2);
+    expect(guest.core.state.players.get(owner.room.sessionId)!.energy).toBe(ownerEnergy);
+
+    await helper(owner, guest, false);
+    await use(guest, 0, 21, 19);
+    expect(last(guest)).toContain('물주기만');
+    expect(tiles(guest).has('21,19')).toBe(false);
+    await leave(guest, owner);
+  });
+
+  it('거둔 것은 주인 가방으로, 숙련도는 주인 그대로·친구 절반, 주인에게는 모아서 알림, 밭과 가방은 같이 저장', async () => {
+    const { owner, guest, ownerU, guestU } = await pair(
+      [['sickle', 1]],
+      [ripe(20, 19), ripe(21, 19)],
+    );
+    await helper(owner, guest, true);
+    owner.order.length = 0;
+    await use(guest, 0, 20, 19);
+    await use(guest, 0, 21, 19);
+    expect(bag(owner, 'potato')).toBe(2);
+    expect(bag(guest, 'potato')).toBe(0);
+    expect(owner.helps).toEqual([
+      { name: guestU.character.name, itemId: 'potato', quantity: 1 },
+      { name: guestU.character.name, itemId: 'potato', quantity: 1 },
+    ]);
+    // 가방 갱신보다 알림이 먼저 (화면이 자기 요청의 답과 헷갈리지 않게)
+    expect(owner.order).toEqual(['help', 'bag', 'help', 'bag']);
+    expect(simOf(owner).eco.skills.farming).toBe(POTATO.xp * 2);
+    expect(simOf(guest).eco.skills.farming).toBe(helpXp(POTATO.xp) * 2);
+    expect(guest.notices.some((x) => x.includes(`${ownerU.character.name}님 가방`))).toBe(true);
+    await wait(400);
+    const told = owner.notices.filter((x) => x.includes('거둬 가방에'));
+    expect(told).toEqual([
+      `${guestU.character.name}님이 ${POTATO.name} 2개를 거둬 가방에 넣어 줬어요.`,
+    ]);
+
+    // 밭의 작물이 없어진 것과 주인 가방이 한 저장에
+    const save = vi.spyOn(t.store, 'saveEconomy');
+    guest.core.flushEconomies();
+    await simOf(owner).saveChain;
+    const mine = save.mock.calls.find(([id]) => id === ownerU.character.id)!;
+    expect(countItem(mine[1].inventory, 'potato')).toBe(2);
+    const extra = mine[4] as { farm?: { tiles: FarmTileRecord[] } };
+    expect(extra.farm?.tiles.every((x) => x.crop === null)).toBe(true);
+    save.mockRestore();
+    await leave(guest, owner);
+  });
+
+  it('시든 덩굴은 치우지만, 갈아 둔 땅 되돌리기·스프링클러·비료는 주인만', async () => {
+    const day = clock.today();
+    const bare = { crop: null, growth: 0, wateredDay: -1, withered: false, day };
+    const { owner, guest } = await pair(
+      [
+        ['sickle', 1],
+        ['sprinkler', 1],
+        ['fertilizer', 1],
+      ],
+      [
+        { x: 20, y: 18, ...bare },
+        { x: 21, y: 18, ...bare, sprinkler: true },
+        ripe(20, 20, { withered: true, growth: 1 }),
+      ],
+    );
+    await helper(owner, guest, true);
+    await use(guest, 0, 20, 18);
+    expect(last(guest)).toContain('되돌릴');
+    await use(guest, 0, 21, 18);
+    expect(last(guest)).toContain('스프링클러는');
+    await use(guest, 1, 20, 18);
+    expect(last(guest)).toContain('주인만');
+    await use(guest, 2, 20, 18);
+    expect(last(guest)).toContain('주인만');
+    expect(tiles(guest).has('20,18')).toBe(true);
+    expect(guest.core.farm.get('21,18')?.sprinkler).toBe(true);
+    expect(bag(guest, 'sprinkler') + bag(guest, 'fertilizer')).toBe(2);
+    await use(guest, 0, 20, 20);
+    expect(guest.core.farm.get('20,20')).toMatchObject({ crop: null, withered: false });
+    await leave(guest, owner);
+  });
+
+  it('주인 가방이 차거나 우편을 정리하는 중이면 거두지 않음', async () => {
+    const { owner, guest } = await pair([['sickle', 1]], [ripe(20, 19)]);
+    await helper(owner, guest, true);
+    const sim = simOf(owner);
+    const was = sim.eco.inventory;
+    sim.eco.inventory = was.map(() => ({ itemId: 'hoe', quantity: 1 }));
+    await use(guest, 0, 20, 19);
+    expect(last(guest)).toContain('가방이 가득 차서');
+    sim.eco.inventory = was;
+    sim.mailPending = 1;
+    await use(guest, 0, 20, 19);
+    expect(last(guest)).toContain('정리하는 중');
+    sim.mailPending = 0;
+    expect(tiles(guest).get('20,19')?.crop).toBe('potato');
+    expect(owner.helps).toHaveLength(0);
+    await use(guest, 0, 20, 19);
+    expect(bag(owner, 'potato')).toBe(1);
+    await leave(guest, owner);
+  });
+
+  it('친구 몫 숙련도는 하루 20칸까지 (거두는 것은 계속)', async () => {
+    const day = clock.today();
+    const gathered = Object.fromEntries(
+      Array.from({ length: HELP_XP_DAILY - 1 }, (_, i) => [`farmhelp#${i + 1}`, day]),
+    );
+    const { owner, guest } = await pair([['sickle', 1]], [ripe(20, 19), ripe(21, 19)], [], {
+      gathered,
+    });
+    await helper(owner, guest, true);
+    await use(guest, 0, 20, 19);
+    await use(guest, 0, 21, 19);
+    expect(simOf(guest).eco.skills.farming).toBe(helpXp(POTATO.xp));
+    expect(bag(owner, 'potato')).toBe(2);
+    await leave(guest, owner);
+  });
+
+  it('주인이 다른 곳에 있으면 물주기만, 친구 삭제·차단하면 바로 끝', async () => {
+    const { owner, guest, ownerU, guestU } = await pair([['hoe', 1]]);
+    await helper(owner, guest, true);
+    await owner.room.leave();
+    const town = await join(ownerU, 'town');
+    await use(guest, 0, 20, 19);
+    expect(last(guest)).toContain('물주기만');
+    await town.room.leave();
+    const back = await join(ownerU, 'farm');
+    await use(guest, 0, 20, 19);
+    expect(tiles(guest).has('20,19')).toBe(true);
+
+    await send(back, MESSAGE.block, { name: guestU.character.name });
+    await use(guest, 0, 21, 19);
+    expect(tiles(guest).has('21,19')).toBe(false);
+    await send(back, MESSAGE.unblock, { name: guestU.character.name });
+    await use(guest, 0, 21, 19);
+    expect(tiles(guest).has('21,19')).toBe(true);
+
+    await send(back, MESSAGE.friendRemove, { characterId: guestU.character.id });
+    await use(guest, 0, 22, 19);
+    expect(tiles(guest).has('22,19')).toBe(false);
+    // 다시 추가해도 꺼진 채로
+    await t.store.addFriend(ownerU.character.id, guestU.character.id);
+    expect(await t.store.listHelpers(ownerU.character.id)).toEqual([]);
+    await leave(guest, back);
+  });
+
+  it('친구가 아닌 사람에게는 못 맡기고, 손님이 스스로 켤 수도 없음', async () => {
+    const { owner, guest, ownerU } = await pair([['hoe', 1]]);
+    const other = await user();
+    await helper(owner, { user: other }, true);
+    expect(last(owner)).toContain('내가 추가한 친구');
+    await send(guest, MESSAGE.friendHelper, { characterId: ownerU.character.id, on: true });
+    expect(last(guest)).toContain('내가 추가한 친구');
+    for (const bad of [null, {}, { characterId: 3, on: true }, { characterId: 'x', on: 1 }])
+      await send(owner, MESSAGE.friendHelper, bad as object, 40);
+    expect(await t.store.listHelpers(ownerU.character.id)).toEqual([]);
+    await use(guest, 0, 20, 19);
+    expect(tiles(guest).size).toBe(0);
+    await leave(guest, owner);
+  });
+
+  it('저장이 늦어도 마지막에 누른 대로 (맡기기가 늦게 끝나 거두기를 덮지 않음)', async () => {
+    const { owner, guest, ownerU, guestU } = await pair([['hoe', 1]]);
+    const { social } = owner.core.ctx;
+    const [o, g] = [ownerU.character.id, guestU.character.id];
+    const real = t.store.setHelper.bind(t.store);
+    const slow = vi.spyOn(t.store, 'setHelper').mockImplementation(async (a, b, on) => {
+      await wait(on ? 150 : 10);
+      return real(a, b, on);
+    });
+    const on = social.setHelper(o, g, true);
+    const off = social.setHelper(o, g, false);
+    expect(social.helps(o, g)).toBe(false);
+    await Promise.all([on, off]);
+    expect(social.helps(o, g)).toBe(false);
+    expect(await t.store.listHelpers(o)).toEqual([]);
+    slow.mockRestore();
+    await leave(guest, owner);
+  });
+});
