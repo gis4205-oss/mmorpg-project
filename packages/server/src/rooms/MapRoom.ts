@@ -322,6 +322,7 @@ import {
   updateSpawns,
 } from './features/spawns.ts';
 import { handleContribute } from './features/townProjects.ts';
+import { handleExhibit, museumMessage } from './features/museum.ts';
 import { handleSitFire, warmSitters } from './features/campfireSit.ts';
 import { handleDrinkTea, handleSitEaves, restUnderEaves } from './features/teaStall.ts';
 import { handleErrand } from './features/keeperStories.ts';
@@ -393,6 +394,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     stopClock: (() => void) | null = null;
     stopUnlock: (() => void) | null = null;
     stopLanterns: (() => void) | null = null;
+    stopMuseum: (() => void) | null = null;
     stopSeasonLanterns: (() => void) | null = null;
     stopFarm: (() => void) | null = null;
     stopStyle: (() => void) | null = null;
@@ -518,6 +520,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 광장 첫 등불 나무: 마친 사람 수 (늘면 바로)
       if (mapId === 'town') {
         this.state.lanterns = Math.min(65535, ctx.lanterns.count);
+        // 마을 전시실: 전시가 바뀌면 마을에 있는 모두에게
+        this.stopMuseum = ctx.museum.onChange(() =>
+          this.broadcast(MESSAGE.museum, museumMessage(this)),
+        );
         this.stopLanterns = ctx.lanterns.onChange(
           (n) => (this.state.lanterns = Math.min(65535, n)),
         );
@@ -852,6 +858,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onLive(MESSAGE.contribute, (client, msg: unknown) =>
         handleContribute(this, client, msg),
       );
+      // 마을 전시실
+      this.onLive(MESSAGE.museum, (client) => client.send(MESSAGE.museum, museumMessage(this)));
+      this.onLive(MESSAGE.exhibit, (client, msg: unknown) => handleExhibit(this, client, msg));
       // 채집·숙련도
       this.onLive(MESSAGE.gather, (client, msg: unknown) => this.handleGather(client, msg));
       this.onLive(MESSAGE.spawnHit, (client, msg: unknown) => handleSpawnHit(this, client, msg));
@@ -1160,6 +1169,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         sim.eco.collection?.leaf,
         sim.eco.collection?.picnic,
         sim.eco.pet,
+        sim.eco.collection?.museum,
       );
       // 남의 섬: 이번 주 방문·여행 수첩 도장 / 주가 바뀌었으면 지난주 예쁜 섬 정산
       if (isOwnedMap(mapId)) void recordIslandVisit(this, sim);
@@ -1318,6 +1328,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.stopClock?.();
       this.stopUnlock?.();
       this.stopLanterns?.();
+      this.stopMuseum?.();
       this.stopSeasonLanterns?.();
       this.stopFarm?.();
       this.stopStyle?.();

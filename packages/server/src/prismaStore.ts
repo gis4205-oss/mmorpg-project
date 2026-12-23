@@ -28,6 +28,7 @@ import {
   DEFAULT_EXTERIOR,
   EXTERIOR_PARTS,
   cleanDerbyRecord,
+  cleanMuseum,
 } from '@mmo/shared';
 import type { Db } from './db.ts';
 import { PRETTY_MAIL_PREFIX, SAPLING_IDS, type EconomyRaw } from './economyReport.ts';
@@ -65,6 +66,7 @@ import {
   type CharacterSummary,
   type EconomySummary,
   type DerbyRow,
+  type MuseumRow,
 } from './store.ts';
 
 /** 일반 클라이언트와 트랜잭션 안의 클라이언트 둘 다 */
@@ -1268,6 +1270,18 @@ export class PrismaStore implements Store {
 
   async countServerState(prefix: string) {
     return this.db.serverState.count({ where: { key: { startsWith: prefix } } });
+  }
+
+  async museumRows() {
+    const rows = await this.db.$queryRaw<{ id: string; name: string; m: unknown }[]>`
+      SELECT id, name, collection->'museum' AS m FROM "Character"
+      WHERE collection->'museum' IS NOT NULL`;
+    const out: MuseumRow[] = [];
+    for (const r of rows) {
+      const museum = cleanMuseum(r.m);
+      if (museum) out.push({ characterId: r.id, name: r.name, museum });
+    }
+    return out;
   }
 
   async derbyEntries(day: number) {

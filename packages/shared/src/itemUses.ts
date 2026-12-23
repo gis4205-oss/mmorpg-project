@@ -21,6 +21,7 @@ import {
 } from './decor.ts';
 import { SEASON_NAMES } from './gameClock.ts';
 import { itemById, type ItemDef } from './items.ts';
+import { isExhibit } from './museum.ts';
 import { SMELT_DEVICES, SMELT_RECIPES, deviceOf } from './smelting.ts';
 
 const KIND_LABEL: Record<ItemDef['kind'], string> = {
@@ -150,5 +151,6 @@ export function itemUses(itemId: string): string[] {
   if (item.bound) out.push('귀속: 거래·선물·판매할 수 없어요');
   if (item.kind === 'crop' || item.kind === 'fish' || item.kind === 'forage')
     out.push('마을 게시판 의뢰·주민 부탁에 낼 수도 있어요');
+  if (isExhibit(item.id)) out.push('마을회관 앞 전시실에 하나 맡길 수 있어요');
   return out;
 }

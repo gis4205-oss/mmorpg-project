@@ -22,6 +22,7 @@ const NAMES: Record<string, string[]> = {
   wall_lantern: ['WALL_PANEL', 'WINDOW_PANEL'],
   wall_lantern_tree: ['WALL_SKY', 'WINDOW_SKY'],
   wall_leaf_lantern: ['WALL_SKY', 'WINDOW_SKY'],
+  wall_museum: ['WALL_PANEL', 'WINDOW_PANEL'],
   floor_petal: ['FLOOR_DARK'],
   floor_seasons: ['FLOOR'],
 };

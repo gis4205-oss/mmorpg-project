@@ -28,6 +28,9 @@ import {
   town3Done,
   LEAF_STYLE,
   LEAF_STYLE_AT,
+  MUSEUM_STYLE,
+  MUSEUM_STYLE_AT,
+  museumCount,
   TOWN3_STYLE,
   townDone,
   LETTER_STICKERS,
@@ -75,6 +78,7 @@ export function sendCollection(room: RoomCore, sim: Sim, added?: string[], cover
     ...(c.fest ? { fest: structuredClone(c.fest) } : {}),
     ...(c.leaf ? { leaf: { ...c.leaf } } : {}),
     ...(c.picnic ? { picnic: { ...c.picnic, seasons: [...c.picnic.seasons] } } : {}),
+    ...(c.museum ? { museum: { ...c.museum } } : {}),
     ...(coverSeq !== undefined ? { coverSeq } : {}),
   } satisfies CollectionMessage);
 }
@@ -163,6 +167,7 @@ export function refreshTitle(room: RoomCore, sim: Sim, announce = true) {
     sim.eco.collection?.leaf,
     sim.eco.collection?.picnic,
     sim.eco.pet,
+    sim.eco.collection?.museum,
   );
   const p = room.state.players.get(sim.client.sessionId);
   if (!p || p.title === title) return;
@@ -202,6 +207,9 @@ export function grantBookStyles(room: RoomCore, sim: Sim): string[] {
   if (town3Done(sim.eco.collection?.town3) && !owned.includes(TOWN3_STYLE)) due.push(TOWN3_STYLE);
   if ((sim.eco.collection?.leaf?.n ?? 0) >= LEAF_STYLE_AT && !owned.includes(LEAF_STYLE))
     due.push(LEAF_STYLE);
+  // 마을 전시실에 12종을 맡기면 진열장 벽지 (museum.ts)
+  if (museumCount(sim.eco.collection?.museum) >= MUSEUM_STYLE_AT && !owned.includes(MUSEUM_STYLE))
+    due.push(MUSEUM_STYLE);
   if (!due.length) return due;
   const h = (sim.eco.house ??= emptyHouseStyle());
   h.owned = [...h.owned, ...due];
