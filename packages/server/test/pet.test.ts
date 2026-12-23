@@ -13,6 +13,7 @@ import {
   countItem,
   emptySkills,
   islandInfo,
+  tileBlocked,
   tileCenter,
   type NoticeMessage,
   type Pet,
@@ -154,9 +155,16 @@ describe('반려동물', () => {
     const s = await join(u);
     await vi.waitFor(() => expect(petOf(s)?.item).toBe(PET_BASKET));
     await vi.waitFor(() => expect(s.notices.join()).toContain('바구니가 놓여'));
+    // 화덕 같은 높은 것 바로 뒤에 놓여 가려지지 않음
+    for (const d of [1, 2])
+      expect(tileBlocked(s.core.grid, petOf(s)!.x, petOf(s)!.y + d)).toBe(false);
+    const stove = s.core.info.points.stove!;
+    expect(
+      Math.max(Math.abs(stove.tileX - petOf(s)!.x), Math.abs(stove.tileY - petOf(s)!.y)),
+    ).toBeGreaterThan(1);
     // 집 문을 막지 않음
     const door = s.core.info.portals.find((p) => p.targetMap === 'house')!;
-    expect(petOf(s)).not.toMatchObject({ x: door.x / TILE_SIZE, y: door.y / TILE_SIZE });
+    expect(petOf(s)!.x).not.toBe(door.x / TILE_SIZE);
     await hit(s);
     expect(s.pets.at(-1)).toEqual({ pet: null, meet: true });
     // 멀리서는 안 됨
@@ -245,7 +253,9 @@ describe('반려동물', () => {
     await vi.waitFor(() => expect(eco(s).pet!.giftDay).toBe(today), { timeout: 4000 });
     const at = petOf(s)!;
     const me = { x: Math.floor(p.x / TILE_SIZE), y: Math.floor(p.y / TILE_SIZE) };
-    expect(Math.abs(at.x - me.x) + Math.abs(at.y - me.y)).toBeLessThan(2);
+    expect(Math.abs(at.x - me.x) + Math.abs(at.y - me.y)).toBe(1);
+    // 주인 뒤에 가려지지 않게 옆이나 앞에
+    expect(at.y).toBeGreaterThanOrEqual(me.y);
     // rand 0.99 → 목록 끝 (돌)
     expect(countItem(eco(s).inventory, 'stone')).toBe(1);
     await wait(500);

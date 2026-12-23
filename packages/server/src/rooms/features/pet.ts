@@ -126,7 +126,16 @@ function places(room: RoomCore): { tiles: Set<string>; home: Tile } | null {
   }
   const bed = [...room.decor.values()].find((d) => d.kind === PET_HOUSE_ITEM);
   const want = bed ? { x: bed.x, y: bed.y + 1 } : { x: start.x + 2, y: start.y };
-  return { tiles, home: nearestSpot(spots, want) ?? start };
+  // 화면은 남쪽에서 내려다보므로, 바로 아래에 화덕·가구처럼 높은 것이 있으면 뒤에 가려 안 보임 → 앞이 트인 칸부터
+  // (화덕·출하함 같은 지점은 막힌 칸이 아니라 따로 봄 — 곁 칸까지 덮음). 문 바로 앞도 비켜 줌
+  const points = Object.values(room.info.points);
+  const open = spots.filter(
+    (s) =>
+      s !== start &&
+      [1, 2].every((d) => !tileBlocked(room.grid, s.x, s.y + d)) &&
+      !points.some((p) => Math.abs(p.tileX - s.x) <= 1 && p.tileY >= s.y - 1 && p.tileY <= s.y + 2),
+  );
+  return { tiles, home: nearestSpot(open, want) ?? nearestSpot(spots, want) ?? start };
 }
 
 /** 지금 이 룸에 보여야 하는 모습 (Spawn.item). 없으면 null */
@@ -210,6 +219,17 @@ function move(run: PetRun, to: Tile) {
   if (to.y !== run.spawn.y) run.spawn.y = to.y;
 }
 
+/** 주인 곁에 앉으러 갈 칸. 이미 옆이나 앞이면 null. 주인 뒤(위쪽)에 앉으면 몸에 가려 안 보이므로 되도록 옆으로 */
+function besideOf(run: PetRun, at: Tile): Tile | null {
+  if (gap(run.spawn, at) === 1 && run.spawn.y >= at.y) return null;
+  const sides = [-1, 1]
+    .map((d) => ({ x: at.x + d, y: at.y }))
+    .filter((t) => run.tiles.has(key(t)))
+    .sort((a, b) => gap(run.spawn, a) - gap(run.spawn, b));
+  if (sides[0]) return sides[0];
+  return gap(run.spawn, at) > 1 ? at : null;
+}
+
 const pose = (run: PetRun, p: number) => {
   if (run.spawn.hp !== p) run.spawn.hp = p;
 };
@@ -243,9 +263,10 @@ export function tickPet(room: RoomCore, now = Date.now()) {
   const at = owner && now < run.followUntil ? tileOf(room, owner) : null;
   // 갈 수 없는 곳(다락·얼음 위)에 있으면 기다리지 않고 하던 대로
   if (at && run.tiles.has(key(at))) {
-    if (gap(run.spawn, at) > 1) {
+    const to = besideOf(run, at);
+    if (to) {
       pose(run, PET_POSE.stand);
-      return walkTo(run, at);
+      return walkTo(run, to);
     }
     bringGift(room, owner!, run);
     return pose(run, PET_POSE.sit);
