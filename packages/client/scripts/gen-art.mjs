@@ -1120,7 +1120,7 @@ const props = new Pixels(48, 32);
 
 // ── 아이콘: items.png (16×16, 8열 × 29줄) ──
 // 순서 = packages/shared/src/items.ts의 FORAGE 순서, 13 도끼, 14 곡괭이
-const items = new Pixels(S * 8, S * 29);
+const items = new Pixels(S * 8, S * 31);
 const itemIconAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -3669,6 +3669,109 @@ itemIconAt(150, (p) => {
   p.set(12, 7, '#2e3a2a');
 });
 
+// 섬 설비 (shared islandWorks.ts): 말린 것 231~237, 꿀 238·239, 건조대 240, 벌통 241
+const bundleArt = (c, l, d) => (p) => {
+  for (let i = 0; i < 5; i++) {
+    p.rect(3 + i * 2, 5, 1, 8 - (i % 2), i % 2 ? c : d);
+    p.set(3 + i * 2, 6, l);
+  }
+  p.rect(3, 4, 10, 2, '#d8b070');
+  p.rect(7, 2, 2, 2, '#a87c44');
+};
+const stripArt = (c, l, d) => (p) => {
+  for (let i = 0; i < 4; i++) {
+    p.rect(3 + i, 4 + i * 2, 9, 2, c);
+    p.rect(3 + i, 4 + i * 2, 9, 1, l);
+    p.rect(11 + i, 5 + i * 2, 1, 1, d);
+  }
+};
+const honeyArt = (c, l, d, flower) => (p) => {
+  p.rect(4, 5, 8, 9, c);
+  p.rect(5, 6, 2, 6, l);
+  p.rect(4, 13, 8, 1, d);
+  p.rect(11, 6, 1, 7, d);
+  p.rect(4, 3, 8, 2, '#f4ead8');
+  p.rect(5, 2, 6, 1, '#d8b070');
+  if (flower) {
+    p.rect(7, 8, 3, 3, '#f4a8c0');
+    p.set(8, 9, '#ffe38a');
+  }
+};
+itemIconAt(231, bundleArt('#5a7a4a', '#8aa870', '#3f5a36'));
+itemIconAt(232, (p) => {
+  p.rect(3, 7, 8, 6, '#fbf6ea');
+  p.rect(11, 8, 2, 3, '#e0d6c4');
+  p.rect(4, 7, 6, 1, '#d8a850');
+  p.rect(5, 6, 2, 1, '#f4a8c0');
+  p.set(8, 6, '#ffe38a');
+  p.rect(4, 13, 6, 1, '#cfc4b0');
+  p.set(6, 3, '#ffffff');
+  p.set(7, 4, '#ffffff');
+});
+itemIconAt(233, (p) => {
+  p.rect(2, 4, 11, 9, '#22382e');
+  p.rect(2, 4, 11, 1, '#4a6a58');
+  p.rect(4, 7, 3, 1, '#36544a');
+  p.rect(8, 10, 3, 1, '#36544a');
+  p.rect(13, 5, 1, 8, '#16261e');
+});
+itemIconAt(234, (p) => {
+  for (const [x, y] of [
+    [3, 4],
+    [8, 3],
+    [5, 9],
+    [10, 8],
+  ]) {
+    p.rect(x, y, 4, 2, '#8a6242');
+    p.rect(x, y, 4, 1, '#b88a5e');
+    p.rect(x + 1, y + 2, 2, 2, '#e4d0ac');
+  }
+});
+itemIconAt(235, stripArt('#e0963e', '#f6c06a', '#a8622a'));
+itemIconAt(236, stripArt('#e8d8ac', '#fbf2d4', '#b8a070'));
+itemIconAt(237, (p) => {
+  p.rect(5, 2, 6, 5, '#b0584a');
+  p.rect(6, 2, 3, 2, '#d88470');
+  for (let i = 0; i < 4; i++)
+    p.rect(4 + i * 2, 7, 1, 6 - (i % 2) * 2, i % 2 ? '#d88470' : '#b0584a');
+  p.rect(11, 7, 1, 3, '#7e3a34');
+});
+itemIconAt(238, honeyArt('#e8a02e', '#ffd46a', '#b06a1c', false));
+itemIconAt(239, honeyArt('#f0b848', '#ffe38a', '#b8742a', true));
+const dryingRackArt = (p) => {
+  p.rect(2, 3, 2, 12, WOOD);
+  p.rect(12, 3, 2, 12, WOOD);
+  p.rect(3, 3, 1, 12, WOOD_D);
+  p.rect(13, 3, 1, 12, WOOD_D);
+  p.rect(1, 3, 14, 1, WOOD_D);
+  p.rect(1, 8, 14, 1, WOOD_D);
+  for (const [x, y] of [
+    [5, 4],
+    [7, 4],
+    [9, 4],
+    [6, 9],
+    [8, 9],
+    [10, 9],
+  ])
+    p.rect(x, y, 1, 3, '#8aa870');
+};
+const beehiveArt = (p) => {
+  p.rect(3, 5, 10, 8, '#e8c07a');
+  p.rect(3, 5, 10, 1, '#f8dca0');
+  p.rect(3, 9, 10, 1, '#b88a48');
+  p.rect(12, 5, 1, 8, '#b88a48');
+  p.rect(2, 3, 12, 2, WOOD);
+  p.rect(2, 3, 12, 1, '#c8925a');
+  p.rect(6, 11, 4, 1, '#3a2c20');
+  p.rect(4, 13, 2, 2, WOOD_D);
+  p.rect(10, 13, 2, 2, WOOD_D);
+  p.set(14, 8, '#ffd24a');
+  p.set(1, 10, '#ffd24a');
+};
+decorAt(76, dryingRackArt);
+itemIconAt(240, dryingRackArt);
+decorAt(77, beehiveArt);
+itemIconAt(241, beehiveArt);
 writeFileSync(join(OUT, 'decor.png'), decor.toPng());
 // 집 안 가구 (여러 칸): 48 × 48 칸에 아래 가운데 맞춰 그림. 순서 = shared FURNITURE
 const FURN_ORDER = FURNITURE;

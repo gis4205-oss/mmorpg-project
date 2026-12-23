@@ -12,6 +12,7 @@ import {
   decorMapOf,
   isDecorKind,
   isFruitTree,
+  isIslandWork,
   isOwnedMap,
   isPrivateMap,
   type CollisionGrid,
@@ -329,6 +330,7 @@ import { handleContribute } from './features/townProjects.ts';
 import { handleExhibit, museumMessage } from './features/museum.ts';
 import { harvestKingRow } from './features/kingCrop.ts';
 import { handleTrapPull, handleTrapSet, sendTraps } from './features/traps.ts';
+import { useIslandWork } from './features/islandWorks.ts';
 import { handleRope } from './features/caveFloors.ts';
 import { handleSitFire, warmSitters } from './features/campfireSit.ts';
 import { handleDrinkTea, handleSitEaves, restUnderEaves } from './features/teaStall.ts';
@@ -1619,6 +1621,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 어린 나무: 다 자랐으면 흔들어 열매 (낫이 아닌 무엇을 들고 있어도)
       if (decorHere && isFruitTree(decorHere.kind))
         return shakeTree(this, client, sim, decorHere, guest);
+      // 건조대·벌통: 널기·거두기 (주인만)
+      if (decorHere && isIslandWork(decorHere.kind))
+        return useIslandWork(this, client, sim, decorHere, msg.slot, guest);
       // 어항: 물고기를 들고 Space로 넣기 (주인만)
       if (decorHere && isTank(decorHere.kind) && item && fishById(item.id))
         return putFishInTank(this, client, sim, decorHere, msg.slot, guest);

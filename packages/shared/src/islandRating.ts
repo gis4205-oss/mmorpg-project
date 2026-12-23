@@ -30,6 +30,9 @@ export const DECOR_POINTS: Partial<Record<DecorKind, number>> = {
   stone_lantern: 7,
   sunflower_pot: 7,
   birdhouse: 7,
+  // 섬 설비 (islandWorks.ts)
+  drying_rack: 5,
+  beehive: 6,
   // 별자리 보기 보상·찻집 단골 수첩 보상
   telescope: 6,
   tea_table: 6,

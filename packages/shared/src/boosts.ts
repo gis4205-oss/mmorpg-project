@@ -74,6 +74,8 @@ export const MEAL_BOOSTS: Readonly<Record<string, BoostKind>> = {
   grilled_shrimp: 'fishing',
   crab_stew: 'fishing',
   snail_soup: 'fishing',
+  dried_laver: 'fishing',
+  dried_octopus: 'fishing',
   // 밭 작물
   baked_potato: 'farming',
   pumpkin_soup: 'farming',
@@ -93,6 +95,9 @@ export const MEAL_BOOSTS: Readonly<Record<string, BoostKind>> = {
   tomato_pickle: 'farming',
   berry_jam: 'farming',
   strawberry_syrup: 'farming',
+  dried_namul: 'farming',
+  dried_sweet_potato: 'farming',
+  dried_radish: 'farming',
   // 숲에서 얻은 것·나무 열매
   berry_juice: 'foraging',
   mushroom_saute: 'foraging',
@@ -108,6 +113,8 @@ export const MEAL_BOOSTS: Readonly<Record<string, BoostKind>> = {
   fruit_punch: 'foraging',
   peach_syrup: 'foraging',
   apple_syrup: 'foraging',
+  wildflower_tea: 'foraging',
+  dried_mushroom: 'foraging',
 };
 
 /** 이 음식의 덤 (날로 먹는 것은 없음) */

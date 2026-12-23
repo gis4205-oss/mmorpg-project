@@ -9,7 +9,9 @@ import { arrivalTile, mapInfo, tileBlocked, type CollisionGrid } from './world/c
 import { tileKey } from './farm.ts';
 import { cleanChat, filterBadWords, takeChars } from './social.ts';
 import { FISH, fishById, sizeLabel } from './fishing.ts';
+import { josa } from './josa.ts';
 import { encodeVaseBloom, isFavVase, vaseBloom } from './flowerBreed.ts';
+import { DRYING_RACK, encodeRack, isIslandWork, rackLoad } from './islandWorks.ts';
 
 export const DECOR_KINDS = [
   'fence',
@@ -79,6 +81,9 @@ export const DECOR_KINDS = [
   'derby_trophy',
   // 반려동물과 하트 10이 되면 (pet.ts PET_HOUSE_ITEM) — 반려동물이 그 앞에서 쉼
   'pet_house',
+  // 섬 설비 (islandWorks.ts, 작업대에서 만듦, 밖에만)
+  'drying_rack',
+  'beehive',
   // 집 안 가구 (잡화점)
   'bed',
   'table',
@@ -179,6 +184,8 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   picnic_basket: true,
   derby_trophy: true,
   pet_house: true,
+  drying_rack: true,
+  beehive: true,
   flower_bed: true,
   young_tree: true,
   signpost: true,
@@ -321,6 +328,8 @@ const OUTDOOR_ONLY: readonly DecorKind[] = [
   'stone_lantern',
   'sunflower_pot',
   'birdhouse',
+  'drying_rack',
+  'beehive',
 ];
 
 /** 이 꾸미기를 이 맵에 놓을 수 있는지 */
@@ -495,6 +504,11 @@ export function cleanDecorLabel(kind: string, label: unknown): string {
     const b = vaseBloom(kind, label);
     return b ? encodeVaseBloom(b) : '';
   }
+  // 건조대: 널어 둔 것 "나오는 것:벌 수"
+  if (kind === DRYING_RACK) {
+    const l = rackLoad(label);
+    return l ? encodeRack(l) : '';
+  }
   if (kind === 'big_tank') return tankFishes(kind, label).join(',');
   const f = decorFish(kind, label);
   return f ? encodeDecorFish(f) : '';
@@ -661,6 +675,8 @@ export const grownTreeFrame = (kind: DecorKind, season: keyof typeof TREE_FRUIT)
 };
 
 export const isFruitTree = (kind: string): boolean => kind in FRUIT_TREES;
+/** 날짜(planted)를 적는 꾸미기: 열매나무는 심은 날, 섬 설비는 널은 날·꿀을 거둔 날 */
+export const keepsDay = (kind: string): boolean => isFruitTree(kind) || isIslandWork(kind);
 /** 다 자랐는지 (심은 날을 모르는 옛 나무는 다 자란 것으로) */
 export const treeGrown = (d: { kind: string; planted?: number }, today: number) =>
   isFruitTree(d.kind) &&
@@ -725,6 +741,8 @@ export interface PlaceContext {
   count: number;
   /** 열매나무를 놓을 때만: 지금 섬에 있는 열매나무 수 (FRUIT_TREE_MAX) */
   trees?: number;
+  /** 섬 설비를 놓을 때만: 그 종류의 이름·지금 놓인 수·한도 (islandWorks.ts WORK_MAX) */
+  works?: { name: string; count: number; max: number };
   /** 눈사람인데 겨울이 아님 */
   notWinter?: boolean;
 }
@@ -738,6 +756,8 @@ export function placeProblem(c: PlaceContext): string | null {
   if (c.notWinter) return '눈사람은 겨울에만 세울 수 있어요.';
   if (c.trees !== undefined && c.trees >= FRUIT_TREE_MAX)
     return `열매나무(어린 나무·묘목)는 섬에 ${FRUIT_TREE_MAX}그루까지 심을 수 있어요.`;
+  if (c.works && c.works.count >= c.works.max)
+    return `${c.works.name}${josa(c.works.name, '은')} 섬에 ${c.works.max}개까지 놓을 수 있어요.`;
   if (c.mapBlocked || c.water) return '여기에는 놓을 수 없어요.';
   if (c.reserved) return '길목이나 시설 가까이에는 놓을 수 없어요.';
   if (c.occupied) return '이미 무언가 놓여 있어요.';

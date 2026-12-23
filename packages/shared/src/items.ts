@@ -275,6 +275,29 @@ const JAR_ITEMS: ItemDef[] = (
   icon: { sheet: 'items', frame },
 }));
 
+/** 섬 설비에서 나오는 것 (islandWorks.ts, GAME_DATA.md 38장): 건조대에 말린 것, 벌통의 꿀. items.png 231번부터 */
+const WORK_ITEMS: ItemDef[] = (
+  [
+    ['dried_namul', '말린 나물', 30, 160, 231],
+    ['wildflower_tea', '들꽃차', 20, 60, 232],
+    ['dried_laver', '김', 15, 50, 233],
+    ['dried_mushroom', '말린 버섯', 25, 120, 234],
+    ['dried_sweet_potato', '고구마 말랭이', 60, 510, 235],
+    ['dried_radish', '무말랭이', 35, 300, 236],
+    ['dried_octopus', '말린 문어', 60, 690, 237],
+    ['honey', '꿀', 25, 70, 238],
+    ['flower_honey', '꽃꿀', 40, 120, 239],
+  ] as const
+).map(([id, name, energy, sellPrice, frame]) => ({
+  id,
+  name,
+  kind: 'food',
+  energy,
+  sellPrice,
+  stack: STACK_MAX,
+  icon: { sheet: 'items', frame },
+}));
+
 /** 제작품 (GAME_DATA.md 9장): 미끼(낚시 게이지 +5%, 1회용), 스프링클러(옆 4칸 매일 물), 주괴(화로 제련, smelting.ts) */
 const CRAFT_ITEMS: ItemDef[] = [
   {
@@ -391,6 +414,9 @@ const DECOR_ITEMS: ItemDef[] = (
     ['stone_lantern', '돌 등롱', 250, 154],
     ['sunflower_pot', '해바라기 화분', 250, 155],
     ['birdhouse', '새집', 250, 156],
+    // 섬 설비 (islandWorks.ts, 작업대)
+    ['drying_rack', '건조대', 40, 240],
+    ['beehive', '벌통', 90, 241],
     // 별자리 여섯 개를 다 보면 (stars.ts STAR_REWARD). 팔 수 없음
     ['telescope', '작은 망원경', 0, 157],
     // 찻집 단골 수첩 네 계절 도장 (teaStall.ts TEA_STAMP_REWARD). 팔 수 없음
@@ -655,6 +681,7 @@ export const ITEMS: readonly ItemDef[] = [
   ...FISH_ITEMS,
   ...FOOD_ITEMS,
   ...JAR_ITEMS,
+  ...WORK_ITEMS,
   ...CRAFT_ITEMS,
   ...DECOR_ITEMS,
   ...FURNITURE_ITEMS,
@@ -704,7 +731,7 @@ export const ICON_SHEETS: Record<
   ui: { file: 'ui.png', cols: 9, rows: 1 },
   // 0줄 = 흙·덩굴, 그 아래로 작물마다 한 줄
   crops: { file: 'crops.png', cols: 4, rows: CROPS.length + 1 },
-  items: { file: 'items.png', cols: 8, rows: 29 },
+  items: { file: 'items.png', cols: 8, rows: 31 },
   // 수확한 작물 (crops.json 순서)
   produce: { file: 'produce.png', cols: 8, rows: Math.ceil(CROPS.length / 8) },
 };
