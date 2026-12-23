@@ -97,7 +97,9 @@ describe('숙련도 Lv10 특기', () => {
     s.room.send(MESSAGE.skillPerk, { perk: 'easytill' });
     const want = { farming5: 'bumper', farming10: 'easytill' };
     await vi.waitFor(() => expect(s.skills!.perks).toEqual(want));
-    expect(s.notices.some((x) => x.includes('「가벼운 밭일」을'))).toBe(true);
+    await vi.waitFor(() =>
+      expect(s.notices.some((x) => x.includes('「가벼운 밭일」을'))).toBe(true),
+    );
     s.room.send(MESSAGE.skillPerk, { perk: 'seedkeeper' });
     await vi.waitFor(() => expect(s.notices.some((x) => x.includes('이미'))).toBe(true));
     expect(s.skills!.perks).toEqual(want);
@@ -146,7 +148,7 @@ describe('숙련도 Lv10 특기', () => {
     s.room.send(MESSAGE.eat, { slot: 0 });
     await vi.waitFor(() => expect(s.boosts?.meal?.itemId).toBe('baked_potato'));
     expect(s.boosts!.meal!.leftMs).toBeGreaterThan(MEAL_BOOST_MS * 1.5 - 5000);
-    expect(s.notices.some((x) => x.includes('(30분)'))).toBe(true);
+    await vi.waitFor(() => expect(s.notices.some((x) => x.includes('(30분)'))).toBe(true));
     await s.room.leave();
   });
 
@@ -157,7 +159,9 @@ describe('숙련도 Lv10 특기', () => {
     roll = 0.1;
     s.room.send(MESSAGE.craft, { req: 'pot-1', recipeId: 'baked_potato', quantity: 3 });
     await vi.waitFor(() => expect(countItem(s.sim().eco.inventory, 'baked_potato')).toBe(6));
-    expect(s.notices.some((x) => x.includes('6개를 만들었어요. (넉넉한 솥 +3)'))).toBe(true);
+    await vi.waitFor(() =>
+      expect(s.notices.some((x) => x.includes('6개를 만들었어요. (넉넉한 솥 +3)'))).toBe(true),
+    );
     await s.room.leave();
   });
 });
