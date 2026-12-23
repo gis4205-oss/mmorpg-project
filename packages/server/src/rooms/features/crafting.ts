@@ -31,6 +31,9 @@ import {
   simulateCatch,
   skillGauge,
   fishGaugePerkBonus,
+  pairPerkChance,
+  potPerkChance,
+  sparePerkChance,
   validToggles,
   groundOf,
   inToolRange,
@@ -62,7 +65,7 @@ import {
 import { queueEconomySave, sendCollection } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { boostFor } from './boosts.ts';
-import { gainXp, grantLuck } from './residents.ts';
+import { gainXp, grantLuck, spend } from './residents.ts';
 import { sendUpdate } from './safety.ts';
 import type { RoomCore } from '../MapRoom.ts';
 
@@ -119,7 +122,7 @@ export function handleFishCast(room: RoomCore, client: Client, msg: unknown) {
     room.ctx.rand,
   );
   if (!fish) return notice(room, client, '여기서는 아무것도 물지 않아요.', 'error');
-  player.energy -= CAST_ENERGY;
+  spend(room, sim, player, 'fishing', CAST_ENERGY);
   room.broadcastAct(client, player, rod.id);
   // 눈 오는 날 얼어붙은 연못·습지: 얼음낚시
   if (isFrozenWater(room.mapId, room.state.weather as Weather))
@@ -127,10 +130,14 @@ export function handleFishCast(room: RoomCore, client: Client, msg: unknown) {
   // 미끼가 있으면 하나 써서 잡기 칸 +5%
   let bait = false;
   if (countItem(sim.eco.inventory, 'bait') > 0) {
-    const r = removeItem(sim.eco.inventory, 'bait', 1);
-    sim.eco.inventory = r.inventory;
-    sim.ecoDirty = true;
-    sendUpdate(room, sim, { slots: r.changed });
+    // 특기 「알뜰한 낚시꾼」: 절반은 미끼가 그대로
+    const spare = sparePerkChance(sim.eco.perks, 'fishing');
+    if (!(spare > 0 && room.ctx.rand() < spare)) {
+      const r = removeItem(sim.eco.inventory, 'bait', 1);
+      sim.eco.inventory = r.inventory;
+      sim.ecoDirty = true;
+      sendUpdate(room, sim, { slots: r.changed });
+    }
     bait = true;
   }
   const params: CatchParams = {
@@ -183,6 +190,18 @@ export function handleFishResult(room: RoomCore, client: Client, msg: unknown) {
     return notice(room, client, '가방이 가득 차서 놓아줬어요.', 'error');
   }
   sim.eco.inventory = added.inventory;
+  const slots = [...added.changed];
+  // 특기 「겹입질」: 가끔 두 마리 (가방에 자리가 있을 때. 크기·대회 기록은 한 마리로)
+  let caught = 1;
+  const pair = pairPerkChance(sim.eco.perks);
+  if (pair > 0 && room.ctx.rand() < pair) {
+    const more = addItem(sim.eco.inventory, fish.id, 1);
+    if (more.ok) {
+      sim.eco.inventory = more.inventory;
+      slots.push(...more.changed);
+      caught = 2;
+    }
+  }
   gainXp(room, sim, 'fishing', FISH_XP[fish.grade!], false);
   const lucky = grantLuck(room, sim, 'normal', 'fishing');
   // 크기: 기록만 (판매가는 그대로). 그 물고기의 가장 큰 기록을 넘으면 "새 기록!".
@@ -194,7 +213,7 @@ export function handleFishResult(room: RoomCore, client: Client, msg: unknown) {
   // 낚시 대회 중이면 도감 기록에 (그날 가장 좋은 한 마리 — 물고기·XP와 같은 저장본, 실패하면 함께 다시 실림)
   const derby = derbyCatch(room, sim, c, fish.id, size);
   void queueEconomySave(room, sim, []);
-  sendUpdate(room, sim, { slots: [...added.changed, ...lucky] });
+  sendUpdate(room, sim, { slots: [...slots, ...lucky] });
   client.send(MESSAGE.fishEnd, {
     caught: true,
     itemId: fish.id,
@@ -206,7 +225,7 @@ export function handleFishResult(room: RoomCore, client: Client, msg: unknown) {
   notice(
     room,
     client,
-    `+1 ${fish.name} ${sizeLabel(size)}${label}${record ? ' — 새 기록!' : ''}`,
+    `+${caught} ${fish.name} ${sizeLabel(size)}${label}${caught > 1 ? ' (겹입질!)' : ''}${record ? ' — 새 기록!' : ''}`,
     'harvest',
   );
   if (derby)
@@ -278,10 +297,27 @@ export function handleCraft(room: RoomCore, client: Client, msg: unknown) {
     made++;
   }
   if (made === 0) return notice(room, client, reason, 'error');
+  // 특기 「넉넉한 솥」: 요리 하나마다 가끔 하나 더 (가방에 자리가 있을 때)
+  let more = 0;
+  const pot = recipe.station === 'cook' ? potPerkChance(sim.eco.perks) : 0;
+  if (pot > 0)
+    for (let i = 0; i < made; i++) {
+      if (room.ctx.rand() >= pot) continue;
+      const r = addItem(inv, recipe.output.itemId, 1);
+      if (!r.ok) break;
+      inv = r.inventory;
+      for (const c of r.changed) changed.add(c);
+      more++;
+    }
   sim.eco.inventory = inv;
   gainXp(room, sim, recipe.skill, recipe.xp * made, false);
   void queueEconomySave(room, sim, []);
   sendUpdate(room, sim, { slots: [...changed] });
   const out = itemById(recipe.output.itemId)!;
-  notice(room, client, `${out.name} ${recipe.output.quantity * made}개를 만들었어요.`, 'harvest');
+  notice(
+    room,
+    client,
+    `${out.name} ${recipe.output.quantity * made + more}개를 만들었어요.${more ? ` (넉넉한 솥 +${more})` : ''}`,
+    'harvest',
+  );
 }

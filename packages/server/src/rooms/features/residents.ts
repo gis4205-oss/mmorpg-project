@@ -2,10 +2,12 @@
 import { type Client } from 'colyseus';
 import type { MailNew } from '../../store.ts';
 import {
-  PERK_LEVEL,
+  PERK_LEVELS,
   choosePerkProblem,
   perkById,
+  luckPerkMult,
   perkGroup,
+  sparePerkChance,
   type SkillPerkMessage,
   RELAY_POINTS,
   relayOfDay,
@@ -889,7 +891,7 @@ export function dig(room: RoomCore, sim: Sim, player: Player, slot: number, id: 
   const added = addItem(sim.eco.inventory, got.itemId, got.quantity);
   if (!added.ok)
     return notice(room, sim.client, '가방이 가득 찼어요. 자리를 비우고 다시 파세요.', 'error');
-  player.energy -= DIG_ENERGY;
+  spend(room, sim, player, 'foraging', DIG_ENERGY);
   sim.eco.inventory = added.inventory;
   rec.pickedBy.add(sim.characterId);
   if (rec.firstPickAt === null) {
@@ -927,7 +929,7 @@ export function grantLuck(
     source,
     room.ctx.rand,
     luckLevel(sim.eco.skills, skill),
-    room.ctx.events.boost().luck,
+    room.ctx.events.boost().luck * (skill === 'foraging' ? luckPerkMult(sim.eco.perks) : 1),
   );
   if (!r) return [];
   const name = itemById(r.itemId)?.name ?? r.itemId;
@@ -990,7 +992,7 @@ export function hitGiant(room: RoomCore, sim: Sim, player: Player, slot: number,
   if (item?.gatherTool !== def.tool) return needTool(room, sim, def.tool);
   if (player.energy < GIANT_ENERGY)
     return notice(room, sim.client, '기력이 없어요. 내일 아침이면 회복돼요.', 'error');
-  player.energy -= GIANT_ENERGY;
+  spend(room, sim, player, 'foraging', GIANT_ENERGY);
   if (g.hitBy.size === 0)
     for (const [sid, other] of room.sims)
       if (sid !== sim.client.sessionId)
@@ -1068,7 +1070,7 @@ export function sendSkills(room: RoomCore, sim: Sim) {
   } satisfies SkillsMessage);
 }
 
-/** 숙련도 특기 고르기 (perks.ts): Lv5부터 숙련도마다 하나, 바꾸지 않음 */
+/** 숙련도 특기 고르기 (perks.ts): Lv5·Lv10에서 숙련도마다 하나씩, 바꾸지 않음 */
 export function handleSkillPerk(room: RoomCore, client: Client, msg: unknown) {
   const sim = room.sims.get(client.sessionId);
   if (!sim) return;
@@ -1077,10 +1079,29 @@ export function handleSkillPerk(room: RoomCore, client: Client, msg: unknown) {
   const problem = choosePerkProblem(perks, sim.eco.skills, id);
   if (problem) return notice(room, client, problem, 'error');
   const p = perkById(id)!;
-  sim.eco.perks = { ...perks, [perkGroup(p.skill)]: p.id };
+  sim.eco.perks = { ...perks, [perkGroup(p.skill, p.level)]: p.id };
   sim.ecoDirty = true;
   sendSkills(room, sim);
-  notice(room, client, `${SKILL_NAMES[p.skill]} 특기 「${p.name}」를 골랐어요. ${p.desc}`, 'town');
+  notice(
+    room,
+    client,
+    `${SKILL_NAMES[p.skill]} 특기 「${p.name}」${josa(p.name, '을')} 골랐어요. ${p.desc}`,
+    'town',
+  );
+}
+
+/** 기력을 씀 — 특기(가벼운 밭일·가벼운 손·알뜰한 낚시꾼)가 있으면 절반은 그대로 */
+export function spend(
+  room: RoomCore,
+  sim: Sim,
+  player: Player,
+  skill: 'farming' | 'foraging' | 'fishing',
+  cost: number,
+) {
+  if (cost <= 0) return;
+  const spare = sparePerkChance(sim.eco.perks, skill);
+  if (spare > 0 && room.ctx.rand() < spare) return;
+  player.energy = Math.max(0, player.energy - cost);
 }
 
 /** 숙련도 XP. 레벨이 오르면 알림 (보상은 바로 적용: 상점 목록·확률 등은 XP로 계산) */
@@ -1094,11 +1115,11 @@ export function gainXp(room: RoomCore, sim: Sim, skill: Skill, amount: number, m
   sendSkills(room, sim);
   if (r.levelUp) {
     notice(room, sim.client, `${SKILL_NAMES[skill]} 숙련도 Lv${r.levelUp}!`, 'town');
-    if (r.levelUp === PERK_LEVEL)
+    if ((PERK_LEVELS as readonly number[]).includes(r.levelUp))
       notice(
         room,
         sim.client,
-        `${SKILL_NAMES[skill]} 특기를 고를 수 있어요. 숙련도 창을 열어 보세요.`,
+        `${SKILL_NAMES[skill]} ${r.levelUp === PERK_LEVELS[0] ? '' : '두 번째 '}특기를 고를 수 있어요. 숙련도 창을 열어 보세요.`,
         'town',
       );
     grantTickets(room, sim);

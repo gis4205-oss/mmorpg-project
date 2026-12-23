@@ -3,7 +3,15 @@ import {
   LEVEL_XP,
   PERKS,
   PERK_LEVEL,
+  PERK_LEVELS,
+  CROPS,
+  type SkillXp,
   SKILLS,
+  luckPerkMult,
+  mealPerkMult,
+  seedItemId,
+  seedPerkChance,
+  sparePerkChance,
   choosePerkProblem,
   cleanPerks,
   emptySkills,
@@ -25,7 +33,8 @@ const lv5 = LEVEL_XP[PERK_LEVEL - 1]!;
 
 describe('숙련도 특기 (perks.ts)', () => {
   it('숙련도마다 둘씩', () => {
-    for (const s of SKILLS) expect(perksOf(s)).toHaveLength(2);
+    for (const s of SKILLS) for (const lv of PERK_LEVELS) expect(perksOf(s, lv)).toHaveLength(2);
+    expect(PERKS).toHaveLength(SKILLS.length * PERK_LEVELS.length * 2);
     expect(new Set(PERKS.map((p) => p.id)).size).toBe(PERKS.length);
   });
 
@@ -39,7 +48,7 @@ describe('숙련도 특기 (perks.ts)', () => {
     expect(choosePerkProblem(perks, xp, 'market')).toMatch(/이미/);
     // 다른 숙련도는 그 레벨대로
     expect(choosePerkProblem(perks, xp, 'gleaner')).toMatch(/Lv5/);
-    expect(perkPending({}, xp)).toEqual(['farming']);
+    expect(perkPending({}, xp)).toEqual([{ skill: 'farming', level: 5 }]);
     expect(perkPending(perks, xp)).toEqual([]);
   });
 
@@ -59,9 +68,37 @@ describe('숙련도 특기 (perks.ts)', () => {
     expect(cleanPerks(['bumper'])).toEqual({});
   });
 
+  it('Lv10 특기는 Lv5 특기와 따로 고르고, 자리가 바뀐 값은 버림', () => {
+    const xp: SkillXp = { ...emptySkills(), farming: LEVEL_XP[8]! };
+    expect(choosePerkProblem({}, xp, 'seedkeeper')).toMatch(/Lv10/);
+    xp.farming = LEVEL_XP[9]!;
+    expect(choosePerkProblem({}, xp, 'seedkeeper')).toBeNull();
+    expect(choosePerkProblem({ farming5: 'bumper' }, xp, 'seedkeeper')).toBeNull();
+    expect(choosePerkProblem({ farming10: 'easytill' }, xp, 'seedkeeper')).toMatch(/Lv10.*이미/);
+    expect(choosePerkProblem({ farming10: 'easytill' }, xp, 'market')).toBeNull();
+    expect(perkPending({ farming5: 'bumper' }, xp)).toEqual([{ skill: 'farming', level: 10 }]);
+    // Lv5 자리에 Lv10 특기, 그 반대는 버림
+    expect(
+      cleanPerks({ farming5: 'seedkeeper', farming10: 'bumper', cooking10: 'bigpot' }),
+    ).toEqual({
+      cooking10: 'bigpot',
+    });
+    expect(
+      cleanPerks({ farming5: 'market', farming10: 'easytill' }, { ...emptySkills(), farming: lv5 }),
+    ).toEqual({ farming5: 'market' });
+    expect(seedPerkChance({ farming10: 'seedkeeper' })).toBe(0.15);
+    expect(seedPerkChance({ farming5: 'seedkeeper' })).toBe(0);
+    expect(sparePerkChance({ farming10: 'easytill' }, 'farming')).toBe(0.5);
+    expect(sparePerkChance({ farming10: 'easytill' }, 'fishing')).toBe(0);
+    expect(luckPerkMult({ foraging10: 'keeneye' })).toBe(2);
+    expect(luckPerkMult({})).toBe(1);
+    expect(mealPerkMult({ cooking10: 'lasting' })).toBe(1.5);
+    for (const c of CROPS) expect(itemById(seedItemId(c.id))?.crop).toBe(c.id);
+  });
+
   it('효과: 고른 것만', () => {
     const all = Object.fromEntries(
-      PERKS.filter((_, i) => i % 2 === 0).map((p) => [perkGroup(p.skill), p.id]),
+      PERKS.filter((_, i) => i % 2 === 0).map((p) => [perkGroup(p.skill, p.level), p.id]),
     );
     expect(harvestPerkBonus(all)).toBe(0.05);
     expect(gatherPerkBonus(all)).toBe(0.1);

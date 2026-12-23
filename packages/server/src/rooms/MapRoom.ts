@@ -55,6 +55,8 @@ import {
   gatherKind,
   harvestDoubleChance,
   harvestPerkBonus,
+  seedItemId,
+  seedPerkChance,
   harvestDoubleFor,
   fertilize,
   rollGather,
@@ -297,6 +299,7 @@ import {
   sendResidents,
   sendSkills,
   handleSkillPerk,
+  spend,
 } from './features/residents.ts';
 import {
   handleBlock,
@@ -1797,7 +1800,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       });
       if (!result.ok) return fail(result.reason);
 
-      player.energy = Math.max(0, player.energy - result.energyCost);
+      spend(this, sim, player, 'farming', result.energyCost);
       player.water = result.waterAfter;
       if (result.tile === null) {
         this.farm.delete(key);
@@ -1833,10 +1836,24 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           r = addItem(keeper.eco.inventory, result.harvested.id, 1);
         }
         keeper.eco.inventory = r.inventory;
+        const slots = [...r.changed];
+        // 특기 「씨앗 갈무리」: 가끔 씨앗 하나도 (가방에 자리가 있을 때)
+        let seed = '';
+        const keep = seedPerkChance(keeper.eco.perks);
+        const seedItem =
+          keep > 0 && ctx.rand() < keep ? itemById(seedItemId(result.harvested.id)) : undefined;
+        if (seedItem) {
+          const k = addItem(keeper.eco.inventory, seedItem.id, 1);
+          if (k.ok) {
+            keeper.eco.inventory = k.inventory;
+            slots.push(...k.changed);
+            seed = ` · ${seedItem.name} 1개도 챙겼어요`;
+          }
+        }
         if (keeper === sim) {
-          changed.push(...r.changed);
-          notice(this, client, `+${got} ${result.harvested.name}`, 'harvest');
-        } else helpedHarvest(this, sim, keeper, result.harvested, got, r.changed);
+          changed.push(...slots);
+          notice(this, client, `+${got} ${result.harvested.name}${seed}`, 'harvest');
+        } else helpedHarvest(this, sim, keeper, result.harvested, got, slots);
         gainXp(this, keeper, 'farming', result.harvested.xp);
       } else if (tool === 'seed') {
         sim.eco.inventory = removeAt(sim.eco.inventory, slotIndex, 1).inventory;
@@ -2148,7 +2165,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (item?.gatherTool !== kind.tool) return needTool(this, sim, kind.tool);
         if (player.energy < GATHER_ENERGY)
           return notice(this, client, '기력이 없어요. 내일 아침이면 회복돼요.', 'error');
-        player.energy -= GATHER_ENERGY;
+        spend(this, sim, player, 'foraging', GATHER_ENERGY);
         const hits = (sim.hits.get(key) ?? 0) + 1;
         // 구리 도끼·곡괭이는 덜 쳐도 됨
         need = Math.max(1, kind.hits - (item.power ?? 0));

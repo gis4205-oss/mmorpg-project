@@ -125,12 +125,12 @@ export const mealBoostOf = (itemId: string | undefined): BoostKind | null =>
 export const mealMinutes = (leftMs: number) => `${Math.max(1, Math.ceil(leftMs / 60_000))}분`;
 
 /** 먹었을 때 알림 뒤에 붙는 글 */
-export const mealBoostText = (kind: BoostKind) =>
-  `${BOOST_EFFECT[kind]} (${mealMinutes(MEAL_BOOST_MS)})`;
+export const mealBoostText = (kind: BoostKind, ms = MEAL_BOOST_MS) =>
+  `${BOOST_EFFECT[kind]} (${mealMinutes(ms)})`;
 
 /** 기력이 가득할 때 덤만 받으러 먹은 알림 */
-export const mealOnlyText = (name: string, kind: BoostKind) =>
-  `${name}${josa(name, '을')} 먹었어요. ${mealBoostText(kind)}`;
+export const mealOnlyText = (name: string, kind: BoostKind, ms = MEAL_BOOST_MS) =>
+  `${name}${josa(name, '을')} 먹었어요. ${mealBoostText(kind, ms)}`;
 
 /** 운과 음식 덤을 더한 값 (낚시 잡기 칸·2개 나올 확률에 더함) */
 export function boostBonus(
