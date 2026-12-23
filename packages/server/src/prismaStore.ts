@@ -159,10 +159,23 @@ function rethrowDuplicate(err: unknown, field: DuplicateError['field']): never {
   throw err;
 }
 
-/** 도감 → DB Json (편지 모음첩은 인터페이스라 보통 객체로) */
+/** 도감 → DB Json (편지 모음첩·통발은 인터페이스라 보통 객체로) */
 function collectionJson(c: Collection) {
-  const { letters, ...rest } = c;
-  return { ...rest, ...(letters ? { letters: letters.map((n) => ({ ...n })) } : {}) };
+  const { letters, traps, ...rest } = c;
+  return {
+    ...rest,
+    ...(letters ? { letters: letters.map((n) => ({ ...n })) } : {}),
+    ...(traps
+      ? {
+          traps: Object.fromEntries(
+            Object.entries(traps).map(([id, t]) => [
+              id,
+              { ...t, got: t.got.map((g) => ({ ...g })) },
+            ]),
+          ),
+        }
+      : {}),
+  };
 }
 
 export class PrismaStore implements Store {

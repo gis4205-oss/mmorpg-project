@@ -18,6 +18,7 @@ import { MERCHANT_DECOR } from './merchant.ts';
 import { LEGENDARY_ITEM, LUCK_ODDS, MAP_TREASURE, itemGrade, type Grade } from './rarity.ts';
 import { DIG_SPOTS, GIANTS, RARE_SPAWNS, digChance } from './spawns.ts';
 import { mapInfo } from './world/collision.ts';
+import { TRAP_SPOTS } from './traps.ts';
 import { SEASON_NAMES, type Season } from './gameClock.ts';
 import { SMELT_DEVICES, deviceOf, smeltRecipeById } from './smelting.ts';
 import { FRUIT_TREES } from './decor.ts';
@@ -163,6 +164,14 @@ export function itemSources(itemId: string): string[] {
       `낚시: ${fish.spots.map((s) => FISH_PLACE[s] ?? s).join('·')}${cond.length ? ` (${cond.join(', ')})` : ''}`,
     );
   }
+
+  // 통발 (traps.ts)
+  for (const spot of TRAP_SPOTS)
+    for (const c of spot.catches)
+      if (c.itemId === itemId)
+        out.push(
+          `통발: ${spot.name} (미끼를 넣고 다음 날 아침에 건지기${c.seasons ? `, 제철 ${c.seasons.map((s) => SEASON_NAMES[s]).join('·')}` : ''}${c.rare ? ', 드묾' : ''})`,
+        );
 
   // 요리·제작
   for (const r of RECIPES)

@@ -323,6 +323,7 @@ import {
 } from './features/spawns.ts';
 import { handleContribute } from './features/townProjects.ts';
 import { handleExhibit, museumMessage } from './features/museum.ts';
+import { handleTrapPull, handleTrapSet, sendTraps } from './features/traps.ts';
 import { handleSitFire, warmSitters } from './features/campfireSit.ts';
 import { handleDrinkTea, handleSitEaves, restUnderEaves } from './features/teaStall.ts';
 import { handleErrand } from './features/keeperStories.ts';
@@ -861,6 +862,13 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 마을 전시실
       this.onLive(MESSAGE.museum, (client) => client.send(MESSAGE.museum, museumMessage(this)));
       this.onLive(MESSAGE.exhibit, (client, msg: unknown) => handleExhibit(this, client, msg));
+      // 물가 통발
+      this.onLive(MESSAGE.traps, (client) => {
+        const sim = this.sims.get(client.sessionId);
+        if (sim) sendTraps(this, sim);
+      });
+      this.onLive(MESSAGE.trapSet, (client, msg: unknown) => handleTrapSet(this, client, msg));
+      this.onLive(MESSAGE.trapPull, (client, msg: unknown) => handleTrapPull(this, client, msg));
       // 채집·숙련도
       this.onLive(MESSAGE.gather, (client, msg: unknown) => this.handleGather(client, msg));
       this.onLive(MESSAGE.spawnHit, (client, msg: unknown) => handleSpawnHit(this, client, msg));

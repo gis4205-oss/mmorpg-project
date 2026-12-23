@@ -64,7 +64,7 @@ export const SHOP_KEEPERS: readonly ShopKeeper[] = [
     name: '낚시 가게 주인',
     point: 'npc_fish',
     sections: ['fishing', 'sell'],
-    buysText: '물고기·조개·해초·진주·미끼',
+    buysText: '물고기·새우·게·조개·해초·진주·미끼',
     outfit: {
       skin: 2,
       hair: 'curly',
@@ -158,8 +158,21 @@ export const SHOP_KEEPERS: readonly ShopKeeper[] = [
 export const shopKeeperById = (id: unknown): ShopKeeper | undefined =>
   SHOP_KEEPERS.find((k) => k.id === id);
 
-/** 바다에서 나는 채집물 → 낚시 가게 */
-const SEA_FORAGE = new Set(['clam', 'seaweed', 'conch', 'pearl', 'black_pearl']);
+/** 바다·물가에서 나는 채집물 → 낚시 가게 */
+const SEA_FORAGE = new Set([
+  'clam',
+  'seaweed',
+  'conch',
+  'pearl',
+  'black_pearl',
+  // 통발에 걸린 것 (traps.ts)
+  'shrimp',
+  'blue_crab',
+  'octopus',
+  'river_snail',
+  'river_shrimp',
+  'mitten_crab',
+]);
 /** 열매 (열매나무·밤) → 씨앗 가게 */
 const FRUIT = new Set(['apple', 'peach', 'chestnut']);
 /** 돌·광석·옛 물건 → 대장간 */

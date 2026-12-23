@@ -219,6 +219,27 @@
       "sellPrice": 0,
       "frame": 150,
       "bound": true
+    },
+    {
+      "id": "crab_stew",
+      "name": "꽃게탕",
+      "energy": 50,
+      "sellPrice": 115,
+      "frame": 221
+    },
+    {
+      "id": "snail_soup",
+      "name": "우렁이국",
+      "energy": 30,
+      "sellPrice": 75,
+      "frame": 222
+    },
+    {
+      "id": "grilled_shrimp",
+      "name": "새우구이",
+      "energy": 30,
+      "sellPrice": 85,
+      "frame": 223
     }
   ],
   "recipes": [
@@ -1372,6 +1393,67 @@
       ],
       "output": {
         "itemId": "fruit_punch",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "crab_stew",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 4,
+      "xp": 20,
+      "options": [
+        [
+          {
+            "itemId": "blue_crab",
+            "quantity": 1
+          },
+          {
+            "itemId": "seaweed",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "crab_stew",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "snail_soup",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 2,
+      "xp": 10,
+      "options": [
+        [
+          {
+            "itemId": "river_snail",
+            "quantity": 3
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "snail_soup",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "grilled_shrimp",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 2,
+      "xp": 12,
+      "options": [
+        [
+          {
+            "itemId": "shrimp",
+            "quantity": 3
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "grilled_shrimp",
         "quantity": 1
       }
     }

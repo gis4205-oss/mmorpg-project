@@ -55,6 +55,7 @@ export * from './sleep.ts';
 export * from './breakfast.ts';
 export * from './boosts.ts';
 export * from './museum.ts';
+export * from './traps.ts';
 export * from './seasonChange.ts';
 export * from './houseVisit.ts';
 export * from './smelting.ts';

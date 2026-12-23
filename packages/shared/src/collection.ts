@@ -22,6 +22,7 @@ import { cleanLeafProgress, type LeafProgress } from './leafLantern.ts';
 import { cleanPicnicProgress, type PicnicProgress } from './picnic.ts';
 import { cleanDerbyRecord, type DerbyRecord } from './derby.ts';
 import { cleanMuseum, type MuseumRecord } from './museum.ts';
+import { cleanTraps, type TrapRecord } from './traps.ts';
 import { SEASONS, type Season } from './gameClock.ts';
 
 export type CollectionTab = 'fish' | 'forage' | 'crop' | 'food';
@@ -114,6 +115,8 @@ export interface Collection {
   derby?: DerbyRecord;
   /** 마을 전시실에 맡긴 것: 아이템 id → 맡긴 시각 (ms, museum.ts — 마을 전시도 모두의 이 기록에서) */
   museum?: MuseumRecord;
+  /** 물가에 놓아 둔 통발: 자리 → 수·건질 날·걸린 것 (traps.ts — 걸린 것은 건질 때까지 화면에 안 알림) */
+  traps?: TrapRecord;
 }
 
 export const emptyCollection = (): Collection => ({ found: {}, rewarded: 0, filled: false });
@@ -206,6 +209,8 @@ export function cleanCollection(raw: unknown): Collection {
   if (derby) out.derby = derby;
   const museum = cleanMuseum((raw as { museum?: unknown }).museum);
   if (museum) out.museum = museum;
+  const traps = cleanTraps((raw as { traps?: unknown }).traps);
+  if (traps) out.traps = traps;
   return out;
 }
 
