@@ -95,12 +95,16 @@ import {
   BOUQUET_MAX,
   canPickBouquet,
   recordPaint,
+  BEEHIVE,
+  WORK_MAX,
+  isIslandWork,
 } from '@mmo/shared';
 import type { Player } from '../schema.ts';
 import { Decor } from '../schema.ts';
 import { isLive, type Sim } from '../roomTypes.ts';
 import { grantBookStyles, queueEconomySave, refreshTitle, sendCollection } from './collection.ts';
 import { broadcastGuestbook, notice } from './guestbook.ts';
+import { workPickup } from './islandWorks.ts';
 import { sendUpdate } from './safety.ts';
 import type { RoomCore } from '../MapRoom.ts';
 
@@ -266,6 +270,15 @@ export function placeDecor(
         ...(isFruitTree(kind)
           ? { trees: [...room.decor.values()].filter((d) => isFruitTree(d.kind)).length }
           : {}),
+        ...(isIslandWork(kind)
+          ? {
+              works: {
+                name: itemById(kind)?.name ?? kind,
+                count: [...room.decor.values()].filter((d) => d.kind === kind).length,
+                max: WORK_MAX[kind]!,
+              },
+            }
+          : {}),
       });
   if (problem) return notice(room, client, problem, 'error');
   room.decor.set(decorKey({ x, y, kind }), {
@@ -275,7 +288,8 @@ export function placeDecor(
     ...(here === 'house' ? { map: 'house' as const } : {}),
     ...(kind === 'chest' ? { items: emptyChest() } : {}),
     // 어린 나무: 심은 날부터 TREE_GROW_DAYS일 뒤 열매나무
-    ...(isFruitTree(kind) ? { planted: room.state.day } : {}),
+    // 벌통: 놓은 날부터 꿀을 모음
+    ...(isFruitTree(kind) || kind === BEEHIVE ? { planted: room.state.day } : {}),
   });
   sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
   sendUpdate(room, sim, { slots: [slot] });
@@ -292,12 +306,19 @@ export function pickUpDecor(
   if (guest) return notice(room, client, '친구 농장의 꾸미기는 거둘 수 없어요.', 'error');
   if (d.kind === 'chest' && !chestEmpty(d.items))
     return notice(room, client, '상자를 비운 뒤에 거둘 수 있어요.', 'error');
+  // 섬 설비: 다 된 것은 먼저 거둬야 하고, 마르는 중인 것은 널었던 것 그대로 돌려받음
+  const work = isIslandWork(d.kind) ? workPickup(room, d) : { back: null };
+  if ('problem' in work) return notice(room, client, work.problem, 'error');
   // 어항 안 물고기도 같이 가방으로 (모두 들어갈 자리가 있어야)
   const inTank = tankFishes(d.kind, d.label);
   let inv = sim.eco.inventory;
   const changed = new Set<number>();
-  for (const id of [d.kind, ...inTank]) {
-    const r = addItem(inv, id, 1);
+  for (const [id, n] of [
+    [d.kind, 1],
+    ...inTank.map((f) => [f, 1]),
+    ...(work.back ? [[work.back.itemId, work.back.quantity]] : []),
+  ] as [string, number][]) {
+    const r = addItem(inv, id, n);
     if (!r.ok) return notice(room, client, '가방이 가득 찼어요.', 'error');
     inv = r.inventory;
     r.changed.forEach((i) => changed.add(i));
@@ -308,7 +329,10 @@ export function pickUpDecor(
   sendUpdate(room, sim, { slots: [...changed], collect: false });
   decorChanged(room, sim);
   const fishName = inTank.map((id) => ` · +1 ${itemById(id)?.name ?? id}`).join('');
-  notice(room, client, `+1 ${itemById(d.kind)?.name ?? d.kind}${fishName}`, 'harvest');
+  const hung = work.back
+    ? ` · +${work.back.quantity} ${itemById(work.back.itemId)?.name ?? work.back.itemId}`
+    : '';
+  notice(room, client, `+1 ${itemById(d.kind)?.name ?? d.kind}${fishName}${hung}`, 'harvest');
 }
 
 /** 어항에 물고기 넣기 (주인만, 물고기를 들고 Space). 가득 차 있으면 가장 먼저 넣은 물고기를 놓아줌 (작은 어항 1, 큰 어항 BIG_TANK_MAX) */

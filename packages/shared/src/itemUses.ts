@@ -26,6 +26,19 @@ import { kingName } from './kingCrop.ts';
 import { josa } from './josa.ts';
 import { CAVE_ROPE, DEEP_ORES } from './caveFloors.ts';
 import { SMELT_DEVICES, SMELT_RECIPES, deviceOf } from './smelting.ts';
+import {
+  BEEHIVE,
+  DRYING_RACK,
+  DRY_MAX,
+  DRY_RECIPES,
+  DRY_SET,
+  HONEY_BEDS,
+  HONEY_DAYS,
+  HONEY_JARS,
+  HONEY_RANGE,
+  WORK_MAX,
+  dryRecipeOf,
+} from './islandWorks.ts';
 
 const KIND_LABEL: Record<ItemDef['kind'], string> = {
   tool: '도구',
@@ -123,6 +136,18 @@ export function itemUses(itemId: string): string[] {
       out.push(
         `색 꽃다발을 들고 바라보고 사용하면 꽂아요 — 다른 색은 섞어 두 색까지 (${VASE_FRESH_DAYS}일 싱싱, 집 안이면 온기 초록)`,
       );
+    if (item.id === DRYING_RACK) {
+      out.push(
+        `말릴 것(${DRY_RECIPES.map((r) => nameOf(r.input)).join('·')})을 들고 사용하면 ${DRY_SET}개씩 ${DRY_MAX}벌까지 널어요`,
+      );
+      out.push(`1~3일 뒤 아침에 다시 사용해 거두기 · 섬에 ${WORK_MAX[DRYING_RACK]}개까지`);
+    }
+    if (item.id === BEEHIVE) {
+      out.push(`${HONEY_DAYS}일마다 사용하면 꿀 ${HONEY_JARS}병 (겨울에는 벌이 쉬어요)`);
+      out.push(
+        `${HONEY_RANGE}칸 안에 꽃 화단이 ${HONEY_BEDS}개 이상이면 꽃꿀 · 섬에 ${WORK_MAX[BEEHIVE]}개까지`,
+      );
+    }
     const tree = FRUIT_TREES[item.id];
     if (tree) {
       const seasons = (Object.keys(tree.fruit) as (keyof typeof tree.fruit)[])
@@ -154,6 +179,9 @@ export function itemUses(itemId: string): string[] {
     if (of.length)
       out.push(`${SMELT_DEVICES[d].name}에 넣어 ${of.map((s) => nameOf(s.id)).join('·')}`);
   }
+
+  const dry = dryRecipeOf(item.id);
+  if (dry) out.push(`건조대에 널어 ${nameOf(dry.id)} (${DRY_SET}개에 하나, ${dry.days}일)`);
 
   if (item.sellPrice && !item.bound)
     out.push(

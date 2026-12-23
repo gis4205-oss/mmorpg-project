@@ -23,6 +23,15 @@ import { SEASON_NAMES, type Season } from './gameClock.ts';
 import { SMELT_DEVICES, deviceOf, smeltRecipeById } from './smelting.ts';
 import { FRUIT_TREES } from './decor.ts';
 import {
+  DRY_SET,
+  FLOWER_HONEY,
+  HONEY,
+  HONEY_BEDS,
+  HONEY_DAYS,
+  HONEY_JARS,
+  dryRecipeById,
+} from './islandWorks.ts';
+import {
   BOUQUET,
   BOUQUET_MAX,
   FAV_FLOWERS,
@@ -127,6 +136,18 @@ export function itemSources(itemId: string): string[] {
   if (smelt)
     out.push(
       `광장 작업대 ${SMELT_DEVICES[deviceOf(smelt)].name}: ${smelt.input.map((i) => `${itemById(i.itemId)?.name ?? i.itemId} ${i.quantity}`).join(' + ')} → 다음 날 아침`,
+    );
+
+  // 섬 설비 (islandWorks.ts)
+  const dry = dryRecipeById(itemId);
+  if (dry)
+    out.push(
+      `내 섬 건조대: ${itemById(dry.input)?.name ?? dry.input} ${DRY_SET}개 → ${dry.days}일 뒤 아침`,
+    );
+  if (itemId === HONEY) out.push(`내 섬 벌통: ${HONEY_DAYS}일마다 ${HONEY_JARS}병 (겨울에는 쉼)`);
+  if (itemId === FLOWER_HONEY)
+    out.push(
+      `내 섬 벌통: 가까이에 꽃 화단이 ${HONEY_BEDS}개 이상일 때 ${HONEY_DAYS}일마다 ${HONEY_JARS}병`,
     );
 
   // 농사

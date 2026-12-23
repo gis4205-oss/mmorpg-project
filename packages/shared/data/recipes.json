@@ -1521,6 +1521,60 @@
         "itemId": "moon_lamp",
         "quantity": 1
       }
+    },
+    {
+      "id": "drying_rack",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "wood",
+            "quantity": 12
+          },
+          {
+            "itemId": "twig",
+            "quantity": 8
+          },
+          {
+            "itemId": "rope",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "drying_rack",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "beehive",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "wood",
+            "quantity": 15
+          },
+          {
+            "itemId": "copper_bar",
+            "quantity": 1
+          },
+          {
+            "itemId": "wildflower",
+            "quantity": 5
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "beehive",
+        "quantity": 1
+      }
     }
   ]
 }

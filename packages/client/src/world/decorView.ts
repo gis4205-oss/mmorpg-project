@@ -139,6 +139,9 @@ const FRAME: Partial<Record<DecorKind, number>> = {
   picnic_basket: 73,
   derby_trophy: 74,
   pet_house: 75,
+  // 섬 설비 (islandWorks.ts)
+  drying_rack: 76,
+  beehive: 77,
 };
 
 /** 꽃병 그림의 꽃송이 자리 (gen-art.mjs favVaseArt와 같음) */

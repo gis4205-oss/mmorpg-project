@@ -24,7 +24,7 @@ import {
   type GuestbookEntry,
   type GuestVisit,
   type FarmTileRecord,
-  isFruitTree,
+  keepsDay,
   DEFAULT_EXTERIOR,
   EXTERIOR_PARTS,
   cleanDerbyRecord,
@@ -379,7 +379,7 @@ export class PrismaStore implements Store {
                   ...(cleanRot(kind, rot) ? { rot: cleanRot(kind, rot) } : {}),
                   ...(kind === 'chest' ? { items: cleanChest(items) } : {}),
                   ...(cleanDecorLabel(kind, label) ? { label: cleanDecorLabel(kind, label) } : {}),
-                  ...(isFruitTree(kind) && planted >= 0 ? { planted } : {}),
+                  ...(keepsDay(kind) && planted >= 0 ? { planted } : {}),
                   ...(cleanPaint(kind, paint) ? { paint: cleanPaint(kind, paint) } : {}),
                 },
               ]
