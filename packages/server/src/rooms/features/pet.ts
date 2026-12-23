@@ -409,11 +409,11 @@ export function careForPet(room: RoomCore, sim: Sim, slot: number, id: string) {
     sim.eco.inventory = inv;
     sim.eco.pet = r.pet;
     sync(room, sim);
-    if (fed) gainXp(room, sim, 'foraging', PET_FEED_XP, false);
-    void queueEconomySave(room, sim, []);
-    // pet 먼저 (bringGift와 같은 까닭)
+    // pet 먼저 (bringGift와 같은 까닭). 레벨이 오르면 gainXp도 가방 확장권으로 갱신을 보내므로 그 뒤에
     sendPet(sim);
     if (changed.length) sendUpdate(room, sim, { slots: changed });
+    if (fed) gainXp(room, sim, 'foraging', PET_FEED_XP, false);
+    void queueEconomySave(room, sim, []);
     const food = fed ? (itemById(held!.itemId)?.name ?? held!.itemId) : '';
     const heart = r.gained ? ` ♥ ${r.pet.hearts}/${PET_MAX_HEARTS}` : '';
     notice(
