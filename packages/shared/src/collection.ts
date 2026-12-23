@@ -23,6 +23,7 @@ import { cleanPicnicProgress, type PicnicProgress } from './picnic.ts';
 import { cleanDerbyRecord, type DerbyRecord } from './derby.ts';
 import { cleanMuseum, type MuseumRecord } from './museum.ts';
 import { cleanTraps, type TrapRecord } from './traps.ts';
+import { cleanKings, type KingRecord } from './kingCrop.ts';
 import { SEASONS, type Season } from './gameClock.ts';
 
 export type CollectionTab = 'fish' | 'forage' | 'crop' | 'food';
@@ -117,6 +118,8 @@ export interface Collection {
   museum?: MuseumRecord;
   /** 물가에 놓아 둔 통발: 자리 → 수·건질 날·걸린 것 (traps.ts — 걸린 것은 건질 때까지 화면에 안 알림) */
   traps?: TrapRecord;
+  /** 거둔 왕 작물: 작물 id → 거둔 수 (kingCrop.ts — 밭과 같은 저장) */
+  kings?: KingRecord;
 }
 
 export const emptyCollection = (): Collection => ({ found: {}, rewarded: 0, filled: false });
@@ -211,6 +214,8 @@ export function cleanCollection(raw: unknown): Collection {
   if (museum) out.museum = museum;
   const traps = cleanTraps((raw as { traps?: unknown }).traps);
   if (traps) out.traps = traps;
+  const kings = cleanKings((raw as { kings?: unknown }).kings);
+  if (kings) out.kings = kings;
   return out;
 }
 
