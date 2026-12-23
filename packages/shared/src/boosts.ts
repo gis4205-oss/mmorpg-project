@@ -71,6 +71,9 @@ export const MEAL_BOOSTS: Readonly<Record<string, BoostKind>> = {
   seaweed_soup: 'fishing',
   clam_soup: 'fishing',
   grilled_conch: 'fishing',
+  grilled_shrimp: 'fishing',
+  crab_stew: 'fishing',
+  snail_soup: 'fishing',
   // 밭 작물
   baked_potato: 'farming',
   pumpkin_soup: 'farming',

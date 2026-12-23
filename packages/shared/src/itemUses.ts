@@ -89,7 +89,10 @@ export function itemUses(itemId: string): string[] {
   if (item.id === 'fertilizer')
     out.push('갈아 둔 흙에 뿌리면 그 칸 수확 때 2개 나올 확률이 올라요');
   if (item.id === 'sprinkler') out.push('갈아 둔 빈 칸에 놓으면 옆 4칸에 매일 물을 줘요');
-  if (item.id === 'bait') out.push('낚시할 때 가방에 있으면 게이지가 조금 넓어져요 (1회용)');
+  if (item.id === 'bait') {
+    out.push('낚시할 때 가방에 있으면 게이지가 조금 넓어져요 (1회용)');
+    out.push('조개해변·물안개 습지의 통발 자리에 넣어 두면 다음 날 아침 뭔가 걸려요');
+  }
   if (item.kind === 'ticket') out.push('툴바에 들고 사용: 가방이 2칸 늘어나요 (거래·판매 불가)');
 
   if (isDecorKind(item.id)) {

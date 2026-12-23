@@ -790,6 +790,7 @@ function beach() {
   m.d(39, 15, T.LAMP);
   m.d(43, 15, T.LAMP);
   m.point('dock_end', 41, 22); // 선착장 끝 (달빛가오리)
+  m.point('trap', 35, 16); // 통발 자리 (shared traps.ts — 말뚝과 통발은 화면이 앞 물에 그림)
   m.d(27, 4, T.SIGN);
   m.d(12, 9, T.ROCK);
   m.d(50, 8, T.ROCK);
@@ -903,6 +904,7 @@ function marsh() {
   m.fillGround(20, 4, 2, 13, T.PATH);
   m.fillGround(32, 19, 2, 13, T.PATH);
   m.d(46, 16, T.SIGN); // "→ 바람숲"
+  m.point('trap', 29, 20); // 통발 자리 (남쪽 큰 연못 북쪽 물가)
   m.d(31, 31, T.LAMP);
   m.d(34, 31, T.LAMP);
   m.d(22, 4, T.BENCH);

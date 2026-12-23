@@ -41,6 +41,7 @@ export const CAMPFIRE_RECIPES: readonly string[] = [
   'grilled_corn',
   'roasted_sweet_potato',
   'grilled_conch',
+  'grilled_shrimp',
   'roasted_chestnut',
 ];
 

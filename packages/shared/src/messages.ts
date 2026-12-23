@@ -7,6 +7,7 @@ import type { LetterNote, LetterCoverChoice } from './residentLetters.ts';
 import type { PhotoAlbumEntry } from './photoFrame.ts';
 import type { BoostKind } from './boosts.ts';
 import type { MuseumRecord, MuseumShown } from './museum.ts';
+import type { TrapView } from './traps.ts';
 import type { MapId } from './constants.ts';
 import type { Slot } from './items.ts';
 import type { GameTime, Season } from './gameClock.ts';
@@ -213,6 +214,14 @@ export const MESSAGE = {
   museum: 'museum',
   /** C→S: 마을회관 앞에서 가방의 물건 하나를 전시실에 맡김 (ExhibitMessage) */
   exhibit: 'exhibit',
+  /** 양방향: C→S 내 통발 요청(내용 없음), S→C 자리마다 통발 수와 건질 수 있는 날 (TrapsMessage, traps.ts — 놓거나 건지면 다시) */
+  traps: 'traps',
+  /** C→S: 물가 통발 자리에 가진 미끼만큼 통발 놓기 (TrapMessage) */
+  trapSet: 'trapSet',
+  /** C→S: 놓아 둔 통발 건지기 (TrapMessage — 다음 날 06:00부터) */
+  trapPull: 'trapPull',
+  /** S→C: 건진 통발에 든 것 (TrapCatchMessage) */
+  trapCatch: 'trapCatch',
 
   // ── 채집·숙련도 (M8) ──
   /** C→S: 채집 지점에서 채집 (GatherMessage). 도끼·곡괭이는 여러 번 */
@@ -669,6 +678,21 @@ export interface ExhibitMessage {
   req: string;
   slot: number;
   itemId: string;
+}
+
+/** 내 통발 (S→C, MESSAGE.traps). 무엇이 걸렸는지는 건질 때 trapCatch 로 */
+export interface TrapsMessage {
+  traps: TrapView;
+}
+
+/** 통발 놓기·건지기 (C→S, MESSAGE.trapSet·trapPull). 자리는 지금 있는 맵 */
+export interface TrapMessage {
+  req: string;
+}
+
+/** 건진 것 (S→C, MESSAGE.trapCatch) */
+export interface TrapCatchMessage {
+  got: { itemId: string; quantity: number }[];
 }
 
 /** 오늘의 작은 운·음식 덤 (boosts.ts) */

@@ -1118,9 +1118,9 @@ const props = new Pixels(48, 32);
   p.outline(0, 0, 48, 32, '#1b2430');
 }
 
-// ── 아이콘: items.png (16×16, 8열 × 27줄) ──
+// ── 아이콘: items.png (16×16, 8열 × 28줄) ──
 // 순서 = packages/shared/src/items.ts의 FORAGE 순서, 13 도끼, 14 곡괭이
-const items = new Pixels(S * 8, S * 27);
+const items = new Pixels(S * 8, S * 28);
 const itemIconAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -3777,6 +3777,105 @@ itemIconAt(
     [9, 10, '#b07020'],
   ]),
 );
+// 통발에 걸리는 것 (shared traps.ts, items.png 215~220)과 그 요리 (221~223)
+const shrimpArt = (base, light, dark) => (p) => {
+  for (const [x, y, w] of [
+    [5, 4, 5],
+    [4, 5, 8],
+    [3, 6, 5],
+    [9, 6, 4],
+    [3, 7, 4],
+    [10, 7, 3],
+    [10, 8, 3],
+    [9, 9, 4],
+    [7, 10, 5],
+    [5, 11, 5],
+  ])
+    p.rect(x, y, w, 1, base);
+  p.rect(5, 5, 5, 1, light);
+  p.set(4, 6, '#2a2430');
+  for (const [x, y] of [
+    [8, 6],
+    [10, 8],
+    [8, 10],
+  ])
+    p.set(x, y, dark);
+  p.rect(3, 12, 3, 1, dark);
+  p.rect(1, 4, 3, 1, dark);
+  p.rect(1, 9, 2, 1, dark);
+};
+const crabArt = (base, light, dark) => (p) => {
+  p.rect(4, 6, 8, 1, light);
+  p.rect(3, 7, 10, 4, base);
+  p.rect(4, 11, 8, 1, dark);
+  p.set(6, 5, '#2a2430');
+  p.set(9, 5, '#2a2430');
+  for (const x of [1, 12]) {
+    p.rect(x, 3, 3, 2, base);
+    p.set(x + 1, 3, light);
+  }
+  p.rect(2, 5, 1, 2, dark);
+  p.rect(13, 5, 1, 2, dark);
+  for (const y of [9, 11, 13]) {
+    p.rect(1, y, 2, 1, dark);
+    p.rect(13, y, 2, 1, dark);
+  }
+};
+const bowlArt = (fill, bits) => (p) => {
+  p.rect(3, 5, 10, 2, fill);
+  p.rect(2, 7, 12, 3, '#e8dcc8');
+  p.rect(3, 10, 10, 2, '#cdbda4');
+  p.rect(5, 12, 6, 1, '#a8967c');
+  for (const [x, y, c] of bits) p.set(x, y, c);
+};
+itemIconAt(215, shrimpArt('#e89a78', '#f8c8a8', '#b85e4a'));
+itemIconAt(216, crabArt('#4a78a0', '#8ab4d0', '#d06a48'));
+itemIconAt(217, (p) => {
+  p.rect(5, 2, 6, 1, '#e08a80');
+  p.rect(4, 3, 8, 6, '#c8605e');
+  p.rect(5, 3, 3, 2, '#eaa89a');
+  p.set(6, 7, '#2a2430');
+  p.set(9, 7, '#2a2430');
+  for (const x of [2, 5, 8, 11]) {
+    p.rect(x, 9, 2, 4, '#c8605e');
+    p.set(x, 13, '#8e3f44');
+  }
+});
+itemIconAt(218, (p) => {
+  p.rect(6, 2, 4, 2, '#8a7a50');
+  p.rect(5, 4, 6, 3, '#6e6040');
+  p.rect(4, 7, 8, 5, '#8a7a50');
+  p.rect(5, 7, 3, 2, '#b0a070');
+  p.rect(8, 9, 4, 4, '#4a4030');
+  p.rect(5, 13, 7, 1, '#4a4030');
+});
+itemIconAt(219, shrimpArt('#9ab8a0', '#cfe4cc', '#5f8270'));
+itemIconAt(220, crabArt('#7a6a48', '#a89868', '#4e4230'));
+itemIconAt(
+  221,
+  bowlArt('#d85a38', [
+    [5, 5, '#f0a070'],
+    [6, 4, '#e8704a'],
+    [7, 4, '#e8704a'],
+    [10, 5, '#5a8a4a'],
+  ]),
+);
+itemIconAt(
+  222,
+  bowlArt('#b89858', [
+    [5, 5, '#5a4a34'],
+    [8, 6, '#5a4a34'],
+    [10, 5, '#6a9a4a'],
+  ]),
+);
+itemIconAt(223, (p) => {
+  p.rect(7, 1, 1, 14, '#c8a070');
+  for (const y of [3, 7, 11]) {
+    p.rect(4, y, 7, 2, '#e8784a');
+    p.rect(4, y, 5, 1, '#f8b088');
+    p.set(11, y + 1, '#b04a30');
+  }
+});
 writeFileSync(join(OUT, 'items.png'), items.toPng());
 console.log(
   `tiles.png, player.png, props2.png, scatter.png, nodes2.png, crops.png (${crops.w}×${crops.h}), produce.png, edges.png, fx.png, glow.png, giants.png, critters.png, ui.png, emotes.png, props.png, items.png, nodes.png, decor.png, furniture.png → ${OUT}`,

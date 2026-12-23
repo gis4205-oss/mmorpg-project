@@ -51,7 +51,12 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
       ids.push(c.id);
       const collection = emptyCollection();
       if (k === 'm') collection.museum = { old_coin: 1234 };
+      // 통발도 같은 도감 JSON에 (걸린 것까지 그대로 왕복)
+      const traps = { beach: { n: 2, readyDay: 7, got: [{ itemId: 'blue_crab', quantity: 2 }] } };
+      if (k === 'n') collection.traps = traps;
       await store.saveEconomy(c.id, { ...emptyEconomy(), collection }, []);
+      const back = (await store.loadEconomy(c.id)).collection;
+      expect(back?.traps).toEqual(k === 'n' ? traps : undefined);
     }
     const rows = (await store.museumRows()).filter((r) => ids.includes(r.characterId));
     expect(rows).toEqual([{ characterId: ids[0], name: `m${tag}`, museum: { old_coin: 1234 } }]);

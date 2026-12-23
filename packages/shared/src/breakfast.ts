@@ -26,6 +26,8 @@ export const WARM_DISHES: readonly string[] = [
   'catfish_stew',
   'radish_soup',
   'clam_soup',
+  'crab_stew',
+  'snail_soup',
   'roasted_sweet_potato',
   'cabbage_soup',
   'pine_nut_porridge',

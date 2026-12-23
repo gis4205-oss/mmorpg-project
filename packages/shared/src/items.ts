@@ -570,6 +570,13 @@ const FORAGE: [id: string, name: string, sellPrice: number, frame?: number][] = 
   // 계절 채집물: 봄 연꽃 자리의 미나리, 겨울 들꽃 자리의 동백꽃
   ['water_parsley', '미나리', 18, 46],
   ['camellia', '동백꽃', 15, 47],
+  // 물가 통발에 걸리는 것 (traps.ts)
+  ['shrimp', '보리새우', 18, 215],
+  ['blue_crab', '꽃게', 60, 216],
+  ['octopus', '문어', 150, 217],
+  ['river_snail', '우렁이', 16, 218],
+  ['river_shrimp', '민물새우', 18, 219],
+  ['mitten_crab', '참게', 130, 220],
 ];
 const FORAGE_ITEMS: ItemDef[] = FORAGE.map(([id, name, sellPrice, frame], i) => ({
   id,
@@ -666,7 +673,7 @@ export const ICON_SHEETS: Record<
   ui: { file: 'ui.png', cols: 9, rows: 1 },
   // 0줄 = 흙·덩굴, 그 아래로 작물마다 한 줄
   crops: { file: 'crops.png', cols: 4, rows: CROPS.length + 1 },
-  items: { file: 'items.png', cols: 8, rows: 27 },
+  items: { file: 'items.png', cols: 8, rows: 28 },
   // 수확한 작물 (crops.json 순서)
   produce: { file: 'produce.png', cols: 8, rows: Math.ceil(CROPS.length / 8) },
 };
