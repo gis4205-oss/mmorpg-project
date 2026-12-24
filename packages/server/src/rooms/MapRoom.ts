@@ -148,6 +148,7 @@ import {
 import type { TokenClaims } from '../auth/token.ts';
 import { AUTO_SNAPSHOT_MS } from '../snapshot.ts';
 import type { PositionUpdate } from '../store.ts';
+import { forgetShipReport } from '../shipReports.ts';
 import { FarmTile, MapState, Player } from './schema.ts';
 import {
   BUDGET_RATE,
@@ -1354,6 +1355,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         void queueEconomySave(this, sim, []);
         await sim.saveChain;
       }
+      // 끝내 저장하지 못한 정산은 받지 않은 것 → 다음 접속에 팔렸다고 알리지 않음
+      if (sim.pendingLogs.some((l) => l.reason === 'ship')) forgetShipReport(sim.characterId);
     }
 
     override async onDispose() {
