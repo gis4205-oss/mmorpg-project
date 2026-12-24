@@ -11,9 +11,15 @@ import {
   type DecorRecord,
   type FarmTileRecord,
 } from '@mmo/shared';
-import { LEFTOVER_GIVE_UP, LEFTOVER_WAIT_TEXT, LeftoverSaves } from '../src/leftoverSaves.ts';
+import {
+  LEFTOVER_GIVE_UP,
+  LEFTOVER_WAIT,
+  LEFTOVER_WAIT_TEXT,
+  LeftoverSaves,
+} from '../src/leftoverSaves.ts';
 import type { createMapRoom } from '../src/rooms/MapRoom.ts';
 import { MemoryStore, emptyEconomy, type Economy, type EconomySave } from '../src/store.ts';
+import { SessionRegistry } from '../src/sessions.ts';
 import { WorldClock } from '../src/worldClock.ts';
 import { bootTestServer } from './helpers.ts';
 
@@ -37,7 +43,7 @@ describe('맡아 두기 (LeftoverSaves)', () => {
     const store = new MemoryStore();
     const l = new LeftoverSaves(store);
     const spy = vi.spyOn(store, 'saveEconomies').mockRejectedValueOnce(new Error('DB'));
-    vi.spyOn(store, 'getServerState').mockRejectedValueOnce(new Error('DB'));
+    vi.spyOn(store, 'setServerState').mockRejectedValueOnce(new Error('DB'));
     l.park('a', saveOf({ economy: { ...emptyEconomy(), gold: 7 }, logs: [log(7)] }));
     expect(await l.flush('a')).toBe(false);
     expect(l.has('a')).toBe(true);
@@ -76,17 +82,77 @@ describe('맡아 두기 (LeftoverSaves)', () => {
     let now = 0;
     const l = new LeftoverSaves(store, () => now);
     vi.spyOn(store, 'saveEconomies').mockRejectedValue(new Error('거절'));
-    const probe = vi.spyOn(store, 'getServerState').mockRejectedValue(new Error('DB'));
+    const probe = vi.spyOn(store, 'setServerState').mockRejectedValue(new Error('DB'));
     l.park('a', saveOf());
     for (let i = 0; i < 20; i++) {
       now += LEFTOVER_GIVE_UP.ms;
       expect(await l.flush('a')).toBe(false);
     }
-    probe.mockResolvedValue(null);
+    probe.mockResolvedValue(undefined);
     for (let i = 0; i < LEFTOVER_GIVE_UP.tries + 3; i++) expect(await l.flush('a')).toBe(false);
     now += LEFTOVER_GIVE_UP.ms;
     expect(await l.flush('a')).toBe(true);
     expect(l.has('a')).toBe(false);
+  });
+});
+
+describe('맡아 둔 것을 기다리는 쪽', () => {
+  it('DB가 대답하지 않으면 접속은 기다림을 끝내고, 늦게라도 저장되면 비움', async () => {
+    const store = new MemoryStore();
+    const l = new LeftoverSaves(store);
+    const real = store.saveEconomies.bind(store);
+    let go = () => {};
+    vi.spyOn(store, 'saveEconomies').mockImplementationOnce(async (s) => {
+      await new Promise<void>((r) => (go = r));
+      return real(s);
+    });
+    const was = LEFTOVER_WAIT.ms;
+    LEFTOVER_WAIT.ms = 50;
+    try {
+      l.park('a', saveOf());
+      expect(await l.flush('a')).toBe(false);
+      go();
+      expect(await l.flush('a')).toBe(true);
+    } finally {
+      LEFTOVER_WAIT.ms = was;
+    }
+  });
+
+  it('축제에 낸 것이 저장되지 못하고 남아 있으면 알려 줌 (정산을 미루게)', async () => {
+    const store = new MemoryStore();
+    const l = new LeftoverSaves(store);
+    const spy = vi.spyOn(store, 'saveEconomies').mockRejectedValue(new Error('DB'));
+    vi.spyOn(store, 'setServerState').mockRejectedValue(new Error('DB'));
+    l.park(
+      'a',
+      saveOf({
+        contributions: [{ projectId: 'harvest-1', characterId: 'c', goalIndex: 0, add: 5 }],
+      }),
+    );
+    expect(await l.owes('harvest-2')).toBe(false);
+    expect(await l.owes('harvest-1')).toBe(true);
+    spy.mockResolvedValue(undefined);
+    expect(await l.owes('harvest-1')).toBe(false);
+  });
+
+  it('운영자 고치기는 접속·나가는 저장과 겹치지 않고, 그사이 접속은 기다림', async () => {
+    const s = new SessionRegistry();
+    const next = { sessionId: 's1', save: async () => {}, kick: () => {} };
+    await s.claim('a', next);
+    expect(await s.edit('a', async () => 1)).toBeNull();
+    s.release('a', 's1');
+    const order: string[] = [];
+    const edit = s.edit('a', async () => {
+      await wait(40);
+      order.push('고침');
+      return 1;
+    });
+    expect(await s.edit('a', async () => 2)).toBeNull();
+    await s.claim('a', next);
+    await s.edited('a');
+    order.push('접속');
+    expect(await edit).toBe(1);
+    expect(order).toEqual(['고침', '접속']);
   });
 });
 
@@ -158,7 +224,7 @@ describe('손님이 있는 섬', () => {
     const spies = [
       vi.spyOn(t.store, 'saveEconomy').mockImplementation(down),
       vi.spyOn(t.store, 'saveEconomies').mockImplementation(down),
-      vi.spyOn(t.store, 'getServerState').mockImplementation(down),
+      vi.spyOn(t.store, 'setServerState').mockImplementation(down),
     ];
     const farmSave = vi.spyOn(t.store, 'saveFarm');
     owner.room.send(MESSAGE.useTool, { slot: 0, x: 20, y: 19 });
@@ -194,6 +260,92 @@ describe('손님이 있는 섬', () => {
     farmSave.mockRestore();
     await guest.room.leave();
     await back.room.leave();
+  }, 20_000);
+
+  it('나가면서 저장을 다시 해 보는 사이: 밭만 저장하지 않고, 운영자 되돌리기도 막음', async () => {
+    const bare: FarmTileRecord = {
+      x: 20,
+      y: 19,
+      crop: null,
+      growth: 0,
+      wateredDay: -1,
+      withered: false,
+      day: clock.today(),
+    };
+    const { ownerU, owner, guest } = await pair(
+      { inventory: addItem(emptyInventory(), 'potato_seed', 1).inventory },
+      [bare],
+    );
+    const cid = ownerU.character.id;
+    const snap = await t.store.addSnapshot({
+      characterId: cid,
+      characterName: ownerU.character.name,
+      kind: 'manual',
+      takenBy: 'gm',
+      note: '',
+      economy: { ...emptyEconomy(), inventoryReady: true, inventory: emptyInventory() },
+    });
+    const real = t.store.saveEconomy.bind(t.store);
+    let broken = true;
+    const eco = vi.spyOn(t.store, 'saveEconomy').mockImplementation(async (...a) => {
+      if (broken) throw new Error('DB 끊김');
+      return real(...a);
+    });
+    const farmSave = vi.spyOn(t.store, 'saveFarm');
+    owner.room.send(MESSAGE.useTool, { slot: 0, x: 20, y: 19 });
+    await wait(TOOL_COOLDOWN_MS + 60);
+    expect(guest.core.farm.get('20,19')?.crop).toBe('potato');
+    void owner.room.leave();
+    await vi.waitFor(() =>
+      expect(t.adminService['deps'].hub.get(ownerU.account.id)).toBeUndefined(),
+    );
+    await guest.core.saveFarm();
+    expect(farmSave).not.toHaveBeenCalled();
+    const r = await t.adminService.run(
+      { accountId: 'x', name: 'gm', source: 'cli' },
+      { action: 'restore', id: snap } as never,
+      '시험',
+    );
+    expect(r.ok).toBe(false);
+    expect(r.lines.join()).toContain('나가는 중');
+    broken = false;
+    await vi.waitFor(
+      () => expect(t.sessions.isActive(ownerU.account.id, owner.room.sessionId)).toBe(false),
+      { timeout: 3000 },
+    );
+    // 심은 칸과 없어진 씨앗이 같이
+    expect((await t.store.loadFarm(ownerU.account.id))[0]?.crop).toBe('potato');
+    expect(countItem((await t.store.loadEconomy(cid)).inventory, 'potato_seed')).toBe(0);
+    eco.mockRestore();
+    farmSave.mockRestore();
+    await guest.room.leave();
+  }, 20_000);
+
+  it('저장을 끝내 포기하면 열린 룸도 DB대로 — 옛 가방과 룸의 새 상자·밭이 만나 둘이 되지 않음', async () => {
+    const bench: DecorRecord = { x: 24, y: 14, kind: 'bench' };
+    const { ownerU, owner, guest } = await pair({
+      inventory: addItem(emptyInventory(), 'bench', 1).inventory,
+    });
+    const { leftovers } = guest.core.ctx;
+    await owner.room.leave();
+    // 주인이 벤치를 놓고 땅을 갈았는데 저장되지 못한 룸
+    guest.core.decor.set('24,14', bench);
+    guest.core.farm.set('20,19', {
+      x: 20,
+      y: 19,
+      crop: 'potato',
+      growth: 1,
+      wateredDay: -1,
+      withered: false,
+      day: clock.today(),
+    });
+    guest.core.farmDirty = true;
+    await leftovers.onGiveUp!(ownerU.account.id, ownerU.character.id);
+    await wait(20);
+    expect(guest.core.decor.size).toBe(0);
+    expect(guest.core.farm.size).toBe(0);
+    expect(guest.core.farmDirty).toBe(false);
+    await guest.room.leave();
   }, 20_000);
 
   it('손님만 남은 섬의 주인을 스냅샷으로 되돌리면 룸의 꾸미기도 그때로 — 돌아온 주인의 물건이 둘이 되지 않음', async () => {

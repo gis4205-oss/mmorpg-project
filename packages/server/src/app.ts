@@ -32,6 +32,7 @@ import { GoldenBoard } from './golden.ts';
 import { IslandState } from './islandState.ts';
 import { WorldClock } from './worldClock.ts';
 import {
+  emptyHouseStyle,
   FeedbackLimiter,
   MailLimiter,
   GuestNoteLimiter,
@@ -138,7 +139,17 @@ export function createGameServer(options: AppOptions) {
     festival,
     schedule,
     leftovers,
+    sessions,
   });
+  leftovers.onGiveUp = async (accountId, characterId) => {
+    const eco = await options.store.loadEconomy(characterId);
+    const tiles = await options.store.loadFarm(accountId);
+    farms.setStyle(accountId, eco.house ?? emptyHouseStyle());
+    farms.setRestored(accountId, eco, tiles);
+  };
+  // 맡아 둔 저장에 축제에 낸 것이 있으면 그 축제 정산을 미룸
+  for (const fest of [harvest, starlight, blossom, seaside])
+    fest.unsaved = (projectId) => leftovers.owes(projectId);
   const ctx = {
     clock,
     devCommands: options.devCommands ?? false,

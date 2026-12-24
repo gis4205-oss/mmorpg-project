@@ -7,6 +7,8 @@ import type { EconomySave, Store } from './store.ts';
 
 /** 다시 해 보는 간격 */
 export const LEFTOVER_RETRY_MS = 5_000;
+/** 접속·정산이 저장을 기다려 주는 시간 (DB가 대답하지 않아도 접속이 매달려 있지 않게) */
+export const LEFTOVER_WAIT = { ms: 8_000 };
 /** DB는 되는데 이 저장만 계속 안 되면(지워진 캐릭터 등) 이만큼 뒤에 포기 — 영영 접속하지 못하는 일이 없게 */
 export const LEFTOVER_GIVE_UP = { tries: 5, ms: 10 * 60_000 };
 
@@ -26,6 +28,8 @@ export class LeftoverSaves {
   private readonly store: Store;
   private readonly now: () => number;
   private timer: ReturnType<typeof setInterval> | null = null;
+  /** 포기할 때: 열려 있는 그 사람 섬·집 룸을 DB에 있는 대로 되돌림 (룸의 새 상자와 DB의 옛 가방이 만나 물건이 둘이 되지 않게) */
+  onGiveUp: ((accountId: string, characterId: string) => Promise<void>) | null = null;
 
   constructor(store: Store, now: () => number = Date.now) {
     this.store = store;
@@ -60,7 +64,22 @@ export class LeftoverSaves {
   flush(accountId: string): Promise<boolean> {
     const e = this.byAccount.get(accountId);
     if (!e) return Promise.resolve(true);
-    return (e.running ??= this.write(accountId, e).finally(() => (e.running = null)));
+    e.running ??= this.write(accountId, e).finally(() => (e.running = null));
+    let timer: ReturnType<typeof setTimeout>;
+    const late = new Promise<boolean>((r) => {
+      timer = setTimeout(() => r(false), LEFTOVER_WAIT.ms);
+    });
+    return Promise.race([e.running, late]).finally(() => clearTimeout(timer));
+  }
+
+  /** 이 의뢰·축제에 낸 것 중 아직 저장하지 못하고 맡아 둔 것이 있는지 (먼저 저장해 봄) — 있으면 정산을 미룸 */
+  async owes(projectId: string): Promise<boolean> {
+    const mine = () =>
+      [...this.byAccount].filter(([, e]) =>
+        e.save.contributions?.some((c) => c.projectId === projectId),
+      );
+    await Promise.all(mine().map(([id]) => this.flush(id)));
+    return mine().length > 0;
   }
 
   async flushAll() {
@@ -78,6 +97,12 @@ export class LeftoverSaves {
         `[save] ${save.characterId} 맡아 둔 것을 저장할 수 없어 포기 (골드 ${save.economy.gold}G, 기록 ${save.logs.length}줄)`,
         err,
       );
+      try {
+        await this.onGiveUp?.(accountId, save.characterId);
+      } catch (e2) {
+        console.error(`[save] ${save.characterId} 룸을 DB대로 되돌리지 못해 더 맡아 둠`, e2);
+        return false;
+      }
       forgetShipReport(save.characterId);
     }
     // 저장하는 사이 새로 맡긴 것이 있으면 남겨 둠 (방금 저장한 기록·기여는 빼고 — 두 번 남지 않게)
@@ -97,10 +122,11 @@ export class LeftoverSaves {
     return true;
   }
 
-  /** DB가 되는데도 오래 거절되면 true */
+  /** DB에 쓸 수 있는데도 이 저장만 오래 거절되면 true */
   private async refused(e: Entry): Promise<boolean> {
     try {
-      await this.store.getServerState('leftover-probe');
+      // 읽기만 되고 쓰기는 안 되는 때도 있으니 써 봄
+      await this.store.setServerState('leftover-probe', { at: this.now() });
     } catch {
       return false;
     }

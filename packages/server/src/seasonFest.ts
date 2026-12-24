@@ -112,6 +112,8 @@ export class SeasonFestBoard {
   private endedAt = new Map<number, number>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private texts: FestTexts;
+  /** 이 축제에 낸 것 중 아직 저장하지 못한 것이 있는지 (leftoverSaves.ts) — 있으면 정산을 다음 확인으로 */
+  unsaved: ((projectId: string) => Promise<boolean>) | null = null;
   readonly ready: Promise<void>;
 
   constructor(
@@ -234,6 +236,7 @@ export class SeasonFestBoard {
         this.endedAt.set(y, ended);
         if (now - ended < FEST_SETTLE_DELAY_MS) continue;
         try {
+          if (await this.unsaved?.(festProject(this.fest, y))) continue;
           await this.settle(y);
         } catch (err) {
           console.error(`[${this.fest.id}] 정산 실패 (다음 확인 때 다시)`, err);

@@ -524,9 +524,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           applyOwnerHouse(this, style, clock.today());
         });
         // 운영자가 주인을 되돌리면 열려 있는 섬·집도 그때 꾸미기로 (처음 읽기가 끝난 뒤에)
-        this.stopRestore = ctx.farms.onRestore(options.owner, (eco) => {
+        this.stopRestore = ctx.farms.onRestore(options.owner, (eco, tiles) => {
           void this.farmReady.then(
-            () => showRestored(this, eco),
+            () => showRestored(this, eco, tiles),
             () => {},
           );
         });
@@ -1064,6 +1064,16 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
 
     override async onJoin(client: Client, options: Partial<JoinOptions> = {}, auth?: TokenClaims) {
       const claims = auth ?? (client.auth as TokenClaims);
+      try {
+        await this.enter(client, options, claims);
+      } catch (err) {
+        // 경제를 읽기 전에 멈췄으면 접속한 것으로 남지 않게 (남으면 운영자가 고치지 못함)
+        if (!this.sims.has(client.sessionId)) ctx.sessions.release(claims.sub, client.sessionId);
+        throw err;
+      }
+    }
+
+    async enter(client: Client, options: Partial<JoinOptions>, claims: TokenClaims) {
       const character = await ctx.store.findCharacterByAccount(claims.sub);
       if (!character) throw new ServerError(400, '캐릭터를 먼저 만들어 주세요.');
 
@@ -1091,19 +1101,12 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (!ctx.sessions.isActive(claims.sub, client.sessionId))
         throw new ServerError(409, '다른 곳에서 다시 접속했어요.');
       // 지난번에 떠날 때 저장하지 못해 맡아 둔 것이 있으면 먼저 저장 (옛 가방을 읽고 이어 하지 않게)
-      if (!(await ctx.leftovers.flush(claims.sub))) {
-        ctx.sessions.release(claims.sub, client.sessionId);
-        throw new ServerError(503, LEFTOVER_WAIT_TEXT);
-      }
+      if (!(await ctx.leftovers.flush(claims.sub))) throw new ServerError(503, LEFTOVER_WAIT_TEXT);
+      // 운영자가 이 사람을 고치는 중이면 끝난 뒤에 읽음
+      await ctx.sessions.edited(claims.sub);
       // 이전 접속이 방금 저장한 최신 값을 쓰도록 다시 읽음
       const fresh = (await ctx.store.findCharacterByAccount(claims.sub)) ?? character;
-      try {
-        await this.farmReady;
-      } catch (err) {
-        // 이 섬을 읽지 못했으면 접속한 것으로 남지 않게
-        ctx.sessions.release(claims.sub, client.sessionId);
-        throw err;
-      }
+      await this.farmReady;
       // 기다리는 일은 날짜를 정하기 전에 (06:00을 넘겨 로딩이 끝나면 어제 기준으로 기력·출하를 계산하지 않게)
       const account = await ctx.store.findAccount(claims.sub);
       const eco = await ctx.store.loadEconomy(fresh.id);
@@ -1594,8 +1597,13 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         syncTreeShaken(this, eco.gathered);
       }
       if (mapId !== 'farm') return;
+      this.putFarm(await ctx.store.loadFarm(owner));
+    }
+
+    /** DB에서 읽은 밭을 룸에 (지나간 날을 반영해서) */
+    putFarm(records: FarmTileRecord[]) {
+      const owner = this.owner!;
       let changed = false;
-      const records = await ctx.store.loadFarm(owner);
       // 날짜는 다 읽은 뒤에 (읽는 동안 06:00이 지나면, 빈 밭으로 먼저 날이 바뀐 방이 이 밭의 하루를 건너뜀)
       const today = clock.today();
       const loaded = new Map(records.map((rec) => [tileKey(rec.x, rec.y), rec]));
@@ -2292,6 +2300,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         void queueEconomySave(this, owner, []);
         return owner.saveChain;
       }
+      // 주인이 나가거나 다른 곳으로 옮기며 저장하는 중: 그 저장에 밭도 같이 실림 (300ms 뒤 다시 하는 사이에 밭만 저장하지 않게)
+      if ([...this.sims.values()].some((s) => s.accountId === this.owner && !s.dead)) return;
       // 떠난 주인의 가방을 아직 저장하지 못했으면 밭만 먼저 저장하지 않음 (거둔 작물·심은 씨앗이 어긋나지 않게)
       if (!(await ctx.leftovers.flush(this.owner)) || !this.farmDirty) return;
       this.farmDirty = false;

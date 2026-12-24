@@ -6,12 +6,12 @@ import type { FishSpot } from './fishing.ts';
 export type Water = 'pond' | 'sea' | 'marsh' | 'cave';
 export const waterOf = (spot: FishSpot): Water => (spot === 'dock' ? 'sea' : spot);
 
-/** 이만큼까지는 평소대로 (낚는 동안에도 조금씩 풀려서 이어 낚으면 40마리쯤) */
+/** 이만큼까지는 평소대로 (낚는 동안에도 조금씩 풀려서 이어 낚으면 50마리쯤 — 하루 기본 기력만큼) */
 export const FISH_REST_FREE = 30;
-/** 더 쌓이지 않음 (오래 낚은 뒤에도 12분 쉬면 다시 평소대로) */
+/** 더 쌓이지 않음 (오래 낚은 뒤에도 8분 쉬면 다시 평소대로, 18분이면 다 풀림) */
 export const FISH_REST_MAX = 54;
 /** 한 마리 몫이 풀리는 시간 (실제) */
-export const FISH_REST_MS = 30_000;
+export const FISH_REST_MS = 20_000;
 /** 넘은 한 마리마다 늦어지는 입질 */
 export const FISH_REST_STEP_MS = 500;
 

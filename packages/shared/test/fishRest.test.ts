@@ -47,19 +47,19 @@ describe('낚시 쉬엄쉬엄', () => {
     expect(fishRestDelay(999)).toBe(12_000);
   });
 
-  it('30초에 한 마리 몫이 풀리고, 가장 많이 쌓여도 12분 쉬면 평소대로', () => {
+  it('20초에 한 마리 몫이 풀리고, 가장 많이 쌓여도 8분 쉬면 평소대로', () => {
     let r: FishRest | undefined;
     for (let i = 0; i < 200; i++) r = fishRestCaught(r, 1000);
     expect(r!.n).toBe(FISH_REST_MAX);
     expect(fishRestNow(r, 1000 + FISH_REST_MS)).toBe(FISH_REST_MAX - 1);
-    expect(fishRestDelay(fishRestNow(r, 1000 + 12 * 60_000))).toBe(0);
+    expect(fishRestDelay(fishRestNow(r, 1000 + 8 * 60_000))).toBe(0);
     expect(fishRestNow(r, 1000 + HOUR)).toBe(0);
     // 시계가 뒤로 가도 더 쌓이지 않음
     expect(fishRestNow(r, 0)).toBe(FISH_REST_MAX);
   });
 
-  it('5분은 평소와 똑같고, 한 물가에서만 여러 시간이면 절반 아래로 (막히지는 않음)', () => {
-    expect(fishFor(5 * 60_000)).toBe(plain(5 * 60_000));
+  it('하루 기본 기력(50번)은 평소와 똑같고, 한 물가에서만 여러 시간이면 절반 아래로 (막히지는 않음)', () => {
+    expect(fishFor(50 * CAST_MS)).toBe(50);
     const long = fishFor(5 * HOUR) / plain(5 * HOUR);
     expect(long).toBeGreaterThan(0.35);
     expect(long).toBeLessThan(0.5);

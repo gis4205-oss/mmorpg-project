@@ -99,6 +99,7 @@ import {
   WORK_MAX,
   isIslandWork,
   petWaiting,
+  type FarmTileRecord,
 } from '@mmo/shared';
 import type { Player } from '../schema.ts';
 import { Decor } from '../schema.ts';
@@ -172,7 +173,7 @@ export function withRoomDecor(room: RoomCore, all: DecorRecord[]): DecorRecord[]
 }
 
 /** 운영자가 주인을 스냅샷으로 되돌림: 열려 있는 룸의 꾸미기·상자·섬 넓이·반려동물도 그때 것으로 */
-export function showRestored(room: RoomCore, eco: Economy) {
+export function showRestored(room: RoomCore, eco: Economy, tiles?: FarmTileRecord[]) {
   const here = room.mapId === 'house' ? 'house' : 'farm';
   room.decor.clear();
   for (const d of structuredClone(eco.decor))
@@ -182,6 +183,11 @@ export function showRestored(room: RoomCore, eco: Economy) {
   room.petWaits = petWaiting(eco.pet, eco.skills);
   syncDecor(room);
   syncTreeShaken(room, eco.gathered);
+  if (!tiles || room.mapId !== 'farm') return;
+  room.farm.clear();
+  room.state.tiles.clear();
+  room.farmDirty = false;
+  room.putFarm(tiles);
 }
 
 /** 꾸미기가 바뀜: 주인 경제에 넣고 가방과 한 트랜잭션으로 바로 저장 */
