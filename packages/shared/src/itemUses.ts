@@ -24,11 +24,13 @@ import { SEASON_NAMES } from './gameClock.ts';
 import { baseItemId, itemById, type ItemDef } from './items.ts';
 import { isExhibit } from './museum.ts';
 import { kingName } from './kingCrop.ts';
+import { COOP_LEVELS, EGG_DAYS, FEED_PORTIONS, HEN_FEED } from './coop.ts';
 import { josa } from './josa.ts';
 import { CAVE_ROPE, DEEP_ORES } from './caveFloors.ts';
 import { SMELT_DEVICES, SMELT_RECIPES, deviceOf } from './smelting.ts';
 import {
   BEEHIVE,
+  COOP,
   DRYING_RACK,
   DRY_MAX,
   DRY_RECIPES,
@@ -120,6 +122,10 @@ export function itemUses(itemId: string): string[] {
   if (item.id === 'sprinkler') out.push('갈아 둔 빈 칸에 놓으면 옆 4칸에 매일 물을 줘요');
   if (item.id === 'sprinkler_wide')
     out.push('갈아 둔 빈 칸에 놓으면 둘레 8칸에 매일 물을 줘요 (거둘 때는 낫으로)');
+  if (item.id === HEN_FEED)
+    out.push(
+      `내 섬 닭장에 들고 사용: 한 봉지로 알 ${FEED_PORTIONS}개를 낳아요 (작물을 대신 줘도 돼요)`,
+    );
   if (item.id === 'bait') {
     out.push('낚시할 때 가방에 있으면 게이지가 조금 넓어져요 (1회용)');
     out.push('조개해변·물안개 습지의 통발 자리에 넣어 두면 다음 날 아침 뭔가 걸려요');
@@ -159,6 +165,12 @@ export function itemUses(itemId: string): string[] {
       out.push(
         `${HONEY_RANGE}칸 안에 꽃 화단이 ${HONEY_BEDS}개 이상이면 꽃꿀 · 섬에 ${WORK_MAX[BEEHIVE]}개까지`,
       );
+    }
+    if (item.id === COOP) {
+      out.push(
+        `닭을 ${COOP_LEVELS[0]!.hens}마리까지 키워요 · 모이를 먹은 닭이 ${EGG_DAYS}일마다 알 하나 (겨울에는 천천히)`,
+      );
+      out.push('사용하면 모이 넣기·알 거두기, 자세히 보면 닭장 창 · 거둬도 닭과 모이는 그대로예요');
     }
     const tree = FRUIT_TREES[item.id];
     if (tree) {

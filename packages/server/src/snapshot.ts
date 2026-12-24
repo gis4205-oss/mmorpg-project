@@ -6,6 +6,7 @@ import {
   cleanHouseStyle,
   cleanPerks,
   emptyInventory,
+  loadCoop,
   loadPet,
 } from '@mmo/shared';
 import { upgradeEconomy } from './saveMigrate.ts';
@@ -81,6 +82,7 @@ export function economyFromJson(raw: unknown): Economy | null {
   e.perks = cleanPerks(r.perks ?? {}, e.skills);
   // 반려동물이 생기기 전 스냅샷이면 지금 반려동물을 그대로 둠 (undefined는 저장하지 않음)
   e.pet = r.pet === undefined ? undefined : loadPet(r.pet);
+  e.coop = r.coop === undefined ? undefined : loadCoop(r.coop);
   e.inventoryReady = true;
   delete (e as Partial<Economy> & { v?: unknown }).v;
   // 옛 스냅샷: 그때 버전·옛 아이템 id를 지금으로

@@ -54,7 +54,12 @@ export const collectionTab = (item: ItemDef | undefined): CollectionTab | null =
  * 갖고 있으면 쓰고 팔 수 있지만 도감에는 없는 것: 더 구할 수 없는 예전 꽃다발(이제 색 꽃다발이 나옴),
  * 나중에 생긴 비료 갈래 (도감 수와 마지막 보상 조건이 바뀌지 않게)
  */
-const UNLISTED: ReadonlySet<string> = new Set(['bouquet', 'fertilizer_fine', 'fertilizer_quick']);
+const UNLISTED: ReadonlySet<string> = new Set([
+  'bouquet',
+  'fertilizer_fine',
+  'fertilizer_quick',
+  'hen_feed',
+]);
 
 /** 도감에 실리는 아이템 (아이템 목록 순서) */
 export const COLLECTIBLES: readonly ItemDef[] = ITEMS.filter((i) => collectionTab(i) !== null);

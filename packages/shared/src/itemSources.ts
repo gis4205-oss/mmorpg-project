@@ -26,6 +26,7 @@ import { SKILL_NAMES } from './skills.ts';
 import { SMELT_DEVICES, deviceOf, smeltRecipeById } from './smelting.ts';
 import { FRUIT_TREES } from './decor.ts';
 import {
+  COOP,
   DRY_SET,
   FLOWER_HONEY,
   HONEY,
@@ -54,6 +55,7 @@ import { LEAF_GARLAND, LEAF_GARLAND_AT } from './leafLantern.ts';
 import { PICNIC_BASKET, PICNIC_BASKET_AT } from './picnic.ts';
 import { DERBY_TROPHY } from './derby.ts';
 import { PET_HOUSE_ITEM, PET_MAX_HEARTS } from './pet.ts';
+import { BIG_EGG, COOP_LEVELS, EGG, EGG_DAYS, HEN_FEED } from './coop.ts';
 import { TEA_STAMP_REWARD } from './teaStall.ts';
 import { RESIDENT_TALES } from './residentTales.ts';
 import { RESIDENT_TALES2 } from './residentTales2.ts';
@@ -103,7 +105,10 @@ export function itemSources(itemId: string): string[] {
       out.push(
         `씨앗 가게 ${item.buyPrice ?? 0}G (${SEASON_NAMES[crop.season]})${isPremiumSeed(item) ? ' · 농사 Lv2부터' : ''}`,
       );
-  } else if (item.buyPrice && (item.kind === 'tool' || isFertilizer(item.id)))
+  } else if (
+    item.buyPrice &&
+    (item.kind === 'tool' || isFertilizer(item.id) || item.id === HEN_FEED)
+  )
     out.push(`${shopKeeperById(sellerOf(item))?.shop ?? '마을 상점'} ${item.buyPrice}G`);
   else if (item.buyPrice && item.kind === 'decor') {
     const season = furnitureSeason(item.id);
@@ -281,6 +286,16 @@ export function itemSources(itemId: string): string[] {
   if (itemId === LEAF_GARLAND) out.push(`잎등을 ${LEAF_GARLAND_AT}번 띄우면 너울의 편지로`);
   if (itemId === DERBY_TROPHY)
     out.push('여름·가을 16일 마을 낚시 대회에서 1등을 하면 물결의 편지로');
+  // 닭장 (coop.ts)
+  if (itemId === COOP) {
+    const l = COOP_LEVELS[0]!;
+    out.push(
+      `목공방에서 짓기: ${l.gold.toLocaleString('ko-KR')}G + ${l.items.map((i) => `${itemById(i.itemId)?.name ?? i.itemId} ${i.quantity}`).join(' + ')}`,
+    );
+  }
+  if (itemId === EGG) out.push(`내 섬 닭장: 모이를 먹은 닭이 ${EGG_DAYS}일마다 하나`);
+  if (itemId === BIG_EGG)
+    out.push('내 섬 닭장: 하트 3부터 가끔 (하트가 높을수록, 작물을 먹이면 더 자주)');
   if (itemId === PET_HOUSE_ITEM) out.push(`섬의 반려동물과 하트 ${PET_MAX_HEARTS}이 되면`);
   if (itemId === PICNIC_BASKET)
     out.push(`서로 다른 계절 소풍 ${PICNIC_BASKET_AT}번에 도시락을 나누면 보리의 편지로`);

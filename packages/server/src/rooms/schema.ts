@@ -79,13 +79,13 @@ export type Decor = InstanceType<typeof Decor>;
 /** 함께 채집물 (shared/src/spawns.ts): 반짝이는 희귀 채집물 또는 큰 나무·바위·수정 */
 export const Spawn = schema(
   {
-    /** rare | giant | dig | critter | resident | pet */
+    /** rare | giant | dig | critter | resident | pet | hen */
     kind: t.string(),
-    /** rare: 아이템 id, giant: GiantDef id, pet: 'basket' 또는 '종류:무늬' (shared pet.ts petLook) */
+    /** rare: 아이템 id, giant: GiantDef id, pet: 'basket' 또는 '종류:무늬' (shared pet.ts petLook), hen: '털빛:병아리 0·닭 1:이름' (coop.ts henLook) */
     item: t.string(),
     x: t.uint8(),
     y: t.uint8(),
-    /** giant: 남은 체력·최대 체력, pet: 자세(PET_POSE)·하트 */
+    /** giant: 남은 체력·최대 체력, pet: 자세(PET_POSE)·하트, hen: 0·하트 */
     hp: t.uint16(),
     maxHp: t.uint16(),
   },

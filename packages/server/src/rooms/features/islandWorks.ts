@@ -2,6 +2,7 @@
 // 둘 다 도구 쓰기(MESSAGE.useTool)로 바라보고 사용. 가방과 꾸미기(label·planted)를 한 저장으로
 import { type Client } from 'colyseus';
 import {
+  COOP,
   DRYING_RACK,
   DRY_SET,
   HONEY_DAYS,
@@ -25,6 +26,7 @@ import {
 } from '@mmo/shared';
 import { type Sim } from '../roomTypes.ts';
 import { noteFound } from './collection.ts';
+import { coopPickup, useCoop } from './coop.ts';
 import { decorChanged, withRoomDecor } from './decor.ts';
 import { notice } from './guestbook.ts';
 import { gainXp } from './residents.ts';
@@ -62,7 +64,7 @@ function takeOut(
   return true;
 }
 
-/** 건조대·벌통을 바라보고 사용 (주인만) */
+/** 건조대·벌통·닭장을 바라보고 사용 (주인만) */
 export function useIslandWork(
   room: RoomCore,
   client: Client,
@@ -71,6 +73,7 @@ export function useIslandWork(
   slot: number,
   guest: boolean,
 ) {
+  if (d.kind === COOP) return useCoop(room, client, sim, slot, guest);
   if (guest) return notice(room, client, '섬 주인만 쓸 수 있어요.', 'error');
   if (d.kind === DRYING_RACK) return useRack(room, client, sim, d, slot);
   return useHive(room, client, sim, d);
@@ -153,9 +156,11 @@ function useHive(room: RoomCore, client: Client, sim: Sim, d: DecorRecord) {
 /** 낫으로 거둘 때: 다 된 것이 있으면 먼저 거두라는 까닭, 널어 둔 것은 돌려줄 물건으로 */
 export function workPickup(
   room: RoomCore,
+  sim: Sim,
   d: DecorRecord,
 ): { problem: string } | { back: { itemId: string; quantity: number } | null } {
   const today = room.state.day;
+  if (d.kind === COOP) return coopPickup(room, sim);
   if (d.kind !== DRYING_RACK)
     return honeyDays(d.planted, today) >= HONEY_DAYS
       ? { problem: '꿀이 가득 찼어요. 꿀을 먼저 거둔 뒤에 옮겨 주세요.' }

@@ -181,6 +181,7 @@ export function showRestored(room: RoomCore, eco: Economy, tiles?: FarmTileRecor
   room.state.farmLevel = eco.farmLevel;
   room.pet = eco.pet;
   room.petWaits = petWaiting(eco.pet, eco.skills);
+  room.coop = eco.coop;
   syncDecor(room);
   syncTreeShaken(room, eco.gathered);
   if (!tiles || room.mapId !== 'farm') return;
@@ -328,7 +329,7 @@ export function pickUpDecor(
   if (d.kind === 'chest' && !chestEmpty(d.items))
     return notice(room, client, '상자를 비운 뒤에 거둘 수 있어요.', 'error');
   // 섬 설비: 다 된 것은 먼저 거둬야 하고, 마르는 중인 것은 널었던 것 그대로 돌려받음
-  const work = isIslandWork(d.kind) ? workPickup(room, d) : { back: null };
+  const work = isIslandWork(d.kind) ? workPickup(room, sim, d) : { back: null };
   if ('problem' in work) return notice(room, client, work.problem, 'error');
   // 어항 안 물고기도 같이 가방으로 (모두 들어갈 자리가 있어야)
   const inTank = tankFishes(d.kind, d.label);

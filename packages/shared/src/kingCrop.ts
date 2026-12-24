@@ -96,7 +96,7 @@ export const harvestKing = (row: readonly FarmTileRecord[]): FarmTileRecord[] =>
   row.map((t) => ({ ...t, crop: null, growth: 0, missed: 0, fert: FERT.none }));
 
 /** 0 이상 1 미만, 같은 글이면 늘 같은 값 (FNV-1a + 섞기) */
-function hash01(text: string): number {
+export function hash01(text: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
   h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
