@@ -777,7 +777,7 @@ export function handleResidentGift(room: RoomCore, client: Client, msg: unknown)
   }
   const before = bonds[def.id]?.points ?? 0;
   sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
-  addResidentPoints(room, sim, def.id, giftPoints(taste));
+  addResidentPoints(room, sim, def.id, giftPoints(taste, held.itemId));
   bonds[def.id] = { ...bonds[def.id]!, giftDay: gameDay };
   // 하트가 다 찼으면 친밀도는 그대로 — 실제로 오른 만큼만 알림
   const gained = bonds[def.id]!.points - before;

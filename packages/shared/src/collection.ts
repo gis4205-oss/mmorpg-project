@@ -12,7 +12,7 @@ import {
 } from './residentLetters.ts';
 import { FURNITURE_PAINTS } from './furniturePaint.ts';
 import { BASE_FLOWERS, cleanFlower } from './flowerBreed.ts';
-import { ITEMS, type ItemDef, type ItemKind } from './items.ts';
+import { ITEMS, baseItemId, starItemId, type ItemDef, type ItemKind } from './items.ts';
 import { fishById } from './fishing.ts';
 import { CONSTELLATIONS, constellationById } from './stars.ts';
 import { isResidentStar } from './residentStars.ts';
@@ -46,10 +46,15 @@ const KIND_TAB: Partial<Record<ItemKind, CollectionTab>> = {
 
 /** 이 아이템이 도감의 어느 쪽에 들어가는지 (도구·씨앗·꾸미기, 귀속 물건(새해 떡국 등 한 해 한 번 받는 것)은 없음) */
 export const collectionTab = (item: ItemDef | undefined): CollectionTab | null =>
-  item && !item.bound && !RETIRED.has(item.id) ? (KIND_TAB[item.kind] ?? null) : null;
+  item && !item.bound && !item.star && !UNLISTED.has(item.id)
+    ? (KIND_TAB[item.kind] ?? null)
+    : null;
 
-/** 더 구할 수 없는 아이템 — 갖고 있으면 쓰고 팔 수 있지만 도감에는 없음 (예전 꽃다발: 이제 색 꽃다발이 나옴) */
-const RETIRED: ReadonlySet<string> = new Set(['bouquet']);
+/**
+ * 갖고 있으면 쓰고 팔 수 있지만 도감에는 없는 것: 더 구할 수 없는 예전 꽃다발(이제 색 꽃다발이 나옴),
+ * 나중에 생긴 비료 갈래 (도감 수와 마지막 보상 조건이 바뀌지 않게)
+ */
+const UNLISTED: ReadonlySet<string> = new Set(['bouquet', 'fertilizer_fine', 'fertilizer_quick']);
 
 /** 도감에 실리는 아이템 (아이템 목록 순서) */
 export const COLLECTIBLES: readonly ItemDef[] = ITEMS.filter((i) => collectionTab(i) !== null);
@@ -121,6 +126,8 @@ export interface Collection {
   traps?: TrapRecord;
   /** 거둔 왕 작물: 작물 id → 거둔 수 (kingCrop.ts — 밭과 같은 저장) */
   kings?: KingRecord;
+  /** 처음 거둔 반짝 작물: 원래 작물 id → 시각 (ms). 내가 거둔 것만 — 보상 없음, 도감 수에도 안 들어감 */
+  shiny?: Record<string, number>;
   /** 밧줄을 걸어 갈 수 있는 가장 깊은 동굴 층 (caveFloors.ts — 없으면 1층) */
   caveDepth?: number;
 }
@@ -219,6 +226,11 @@ export function cleanCollection(raw: unknown): Collection {
   if (traps) out.traps = traps;
   const kings = cleanKings((raw as { kings?: unknown }).kings);
   if (kings) out.kings = kings;
+  const shiny = (raw as { shiny?: unknown }).shiny;
+  if (shiny && typeof shiny === 'object')
+    for (const [id, at] of Object.entries(shiny as Record<string, unknown>))
+      if (starItemId(id) && typeof at === 'number' && Number.isFinite(at))
+        (out.shiny ??= {})[id] = at;
   const caveDepth = cleanCaveDepth((raw as { caveDepth?: unknown }).caveDepth);
   if (caveDepth) out.caveDepth = caveDepth;
   return out;
@@ -237,6 +249,13 @@ export function recordBloom(c: Collection, color: number, now: number): boolean 
   if (color <= BASE_FLOWERS.length || cleanFlower(color) !== color) return false;
   if (c.blooms?.[String(color)] !== undefined) return false;
   (c.blooms ??= {})[String(color)] = now;
+  return true;
+}
+
+/** 반짝 작물을 처음 거두면 기록하고 true (c를 바꿈, cropId = 원래 작물) */
+export function recordShiny(c: Collection, cropId: string, now: number): boolean {
+  if (!starItemId(cropId) || c.shiny?.[cropId] !== undefined) return false;
+  (c.shiny ??= {})[cropId] = now;
   return true;
 }
 
@@ -270,7 +289,9 @@ export const foundCount = (c: Collection) => Object.keys(c.found).filter(isColle
 /** 새로 얻은 아이템을 기록. 처음 보는 도감 아이템 id만 돌려줌 (c를 바꿈) */
 export function discover(c: Collection, itemIds: Iterable<string>, now: number): string[] {
   const added: string[] = [];
-  for (const id of itemIds) {
+  for (const raw of itemIds) {
+    // 반짝 작물은 원래 작물로
+    const id = baseItemId(raw);
     if (!isCollectible(id) || id in c.found) continue;
     c.found[id] = now;
     added.push(id);

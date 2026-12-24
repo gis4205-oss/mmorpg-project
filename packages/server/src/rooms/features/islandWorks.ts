@@ -9,7 +9,7 @@ import {
   HONEY_XP,
   addItem,
   bedsNear,
-  countItem,
+  countAny,
   dryRecipeOf,
   encodeRack,
   honeyDays,
@@ -19,7 +19,7 @@ import {
   rackDaysLeft,
   rackLoad,
   rackSets,
-  removeItem,
+  removeAny,
   type DecorRecord,
   type Skill,
 } from '@mmo/shared';
@@ -107,15 +107,15 @@ function useRack(room: RoomCore, client: Client, sim: Sim, d: DecorRecord, slot:
       `시금치·들꽃·해초·숲버섯·고구마·겨울무·문어를 ${DRY_SET}개씩 널어 말릴 수 있어요. 들고 바라보며 사용하세요.`,
       'info',
     );
-  const n = rackSets(countItem(sim.eco.inventory, held));
+  const n = rackSets(countAny(sim.eco.inventory, recipe.input));
   if (n < 1)
     return notice(
       room,
       client,
-      `${nameOf(held)}${josa(nameOf(held), '이')} ${DRY_SET}개는 있어야 널 수 있어요.`,
+      `${nameOf(recipe.input)}${josa(nameOf(recipe.input), '이')} ${DRY_SET}개는 있어야 널 수 있어요.`,
       'info',
     );
-  const paid = removeItem(sim.eco.inventory, held, n * DRY_SET);
+  const paid = removeAny(sim.eco.inventory, recipe.input, n * DRY_SET);
   sim.eco.inventory = paid.inventory;
   d.label = encodeRack({ recipe, n });
   d.planted = today;
@@ -124,7 +124,7 @@ function useRack(room: RoomCore, client: Client, sim: Sim, d: DecorRecord, slot:
   return notice(
     room,
     client,
-    `${nameOf(held)} ${n * DRY_SET}개를 널었어요. ${recipe.days}일 뒤 아침에 ${nameOf(recipe.id)} ${n}개가 돼요.`,
+    `${nameOf(recipe.input)} ${n * DRY_SET}개를 널었어요. ${recipe.days}일 뒤 아침에 ${nameOf(recipe.id)} ${n}개가 돼요.`,
     'info',
   );
 }

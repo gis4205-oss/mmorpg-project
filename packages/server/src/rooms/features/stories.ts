@@ -25,11 +25,14 @@ import {
   TOWN_RESIDENTS,
   TOWN_STORY_NAME,
   addItem,
+  baseItemId,
+  countAny,
   countItem,
   emptyCollection,
   josa,
   itemById,
   requestDay,
+  removeAny,
   removeItem,
   residentById,
   taleNeedsText,
@@ -78,7 +81,7 @@ function noticeGift(room: RoomCore, sim: Sim, who: string, item: string) {
 }
 
 const hasNeeds = (sim: Sim, needs: readonly TaleNeed[]) =>
-  needs.every((n) => countItem(sim.eco.inventory, n.itemId) >= n.quantity);
+  needs.every((n) => countAny(sim.eco.inventory, n.itemId) >= n.quantity);
 
 /**
  * 주민 이야기(첫 장 residentTales.ts·둘째 장 residentTales2.ts): 조각·부탁·건네기. 말할 것이 있으면 그 말(주민 이름 뺀), 없으면 null.
@@ -140,7 +143,7 @@ function tellTaleStep(
     let inv = sim.eco.inventory;
     const changed: number[] = [];
     for (const n of tale.needs) {
-      const r = removeItem(inv, n.itemId, n.quantity);
+      const r = removeAny(inv, n.itemId, n.quantity);
       if (!r.ok) return null;
       inv = r.inventory;
       changed.push(...r.changed);
@@ -193,7 +196,7 @@ function townFacts(room: RoomCore, sim: Sim): TownFacts {
     hour: room.worldClock.time().hour,
     weather: room.state.weather as Weather,
     found: Object.keys(sim.eco.collection?.found ?? {}),
-    count: (id) => countItem(sim.eco.inventory, id),
+    count: (id) => countAny(sim.eco.inventory, id),
     bouquet: sim.eco.inventory.some((s) => isBouquet(s?.itemId)),
     season: room.worldClock.time().season,
     sky: room.state.sky as SkyEvent,
@@ -272,6 +275,7 @@ export function storyWants(
   itemId: string,
   day: number,
 ): boolean {
+  itemId = baseItemId(itemId);
   // talkResident의 이야기 차례 그대로: 고르기 대화 → 1부(귀띔 포함) → 2부 → 주민 이야기
   if (pendingChat(residentId, sim.eco.residents?.[residentId])) return false;
   // 축제 부탁을 건넬 수 있으면 그것이 먼저 (talkResident 차례)
@@ -317,6 +321,7 @@ export function storyWants(
  * - 지금 이 주민 차례인 마을 이야기 장(1부 열쇠·2부 이끼꽃·3부 그 장 물건)에 드는 물건
  */
 export function storyKeeps(room: RoomCore, sim: Sim, residentId: string, itemId: string): boolean {
+  itemId = baseItemId(itemId);
   const bond = sim.eco.residents?.[residentId];
   const asked = (p: TaleProgress | undefined, needs: readonly TaleNeed[] | undefined) =>
     p?.f === 1 && !!needs?.some((n) => n.itemId === itemId);
@@ -382,7 +387,7 @@ function festErrandNow(room: RoomCore, sim: Sim, residentId: string) {
     t.absoluteDay,
     t.hour,
     sim.eco.collection?.fest,
-    (id) => countItem(sim.eco.inventory, id),
+    (id) => countAny(sim.eco.inventory, id),
   );
   return step ? { step, fest: open.fest, day: t.absoluteDay } : null;
 }
@@ -402,7 +407,7 @@ export function deliverFestErrand(room: RoomCore, sim: Sim, residentId: string):
   let inv = sim.eco.inventory;
   const changed: number[] = [];
   for (const w of e.wants) {
-    const r = removeItem(inv, w.itemId, w.quantity);
+    const r = removeAny(inv, w.itemId, w.quantity);
     if (!r.ok) return null;
     inv = r.inventory;
     changed.push(...r.changed);
@@ -546,7 +551,7 @@ function tellTown3(
   const changed: number[] = [];
   const use = town3Use(step.ch, facts);
   if (use) {
-    const r = removeItem(inv, use.itemId, use.n);
+    const r = removeAny(inv, use.itemId, use.n);
     if (!r.ok) return null;
     inv = r.inventory;
     changed.push(...r.changed);

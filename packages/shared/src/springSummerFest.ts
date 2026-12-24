@@ -2,6 +2,7 @@
 // 봄 22~28일 광장 꽃수레에 들꽃·봄 작물을 꽂고, 여름 22~28일 광장 모래성에 조개·소라·해초를 붙임.
 // 둘 다 수확 바구니 자리(분수 왼쪽 3×2칸)를 씀 — 계절이 달라 겹치지 않음.
 // 다 채우고 5개 이상 낸 사람에게 끝날 때 기념품 (꽃 아치·조개 풍경, 밖 꾸미기)
+import { baseItemId } from './items.ts';
 import { cropById } from './data/crops.ts';
 import { HARVEST_SPOT, harvestNotice } from './harvest.ts';
 import { festDaysLeft, festStart, festYear, isFestDay, type SeasonFest } from './seasonFest.ts';
@@ -23,7 +24,7 @@ export const BLOSSOM_FEST: SeasonFest = {
   spot: HARVEST_SPOT,
   batch: 5,
   reach: 2,
-  accepts: (id) => BLOSSOM_FLOWERS.includes(id) || cropById(id)?.season === 'spring',
+  accepts: (id) => BLOSSOM_FLOWERS.includes(id) || cropById(baseItemId(id))?.season === 'spring',
   takes: '들꽃·봄 작물(시금치·감자·딸기·벚꽃무)',
   place: '꽃수레',
 };

@@ -1,7 +1,7 @@
 // 소셜 규칙: 채팅(길이·도배·금칙어), 이모트, 1:1 거래·선물 교환. 서버가 판정하고 클라이언트는 같은 규칙으로 미리 보여 줌
 import { VIEW_HEIGHT, VIEW_WIDTH } from './constants.ts';
 import { josa } from './josa.ts';
-import { addItem, itemById, type Inventory } from './items.ts';
+import { addItem, itemById, itemVariants, type Inventory } from './items.ts';
 
 // ── 채팅 ────────────────────────────────────────────────
 
@@ -240,6 +240,35 @@ export function removeItem(
     left -= take;
     if (s.quantity === 0) next[i] = null;
     changed.push(i);
+  }
+  return { ok: true, inventory: next, changed };
+}
+
+/**
+ * 재료·부탁처럼 "그 작물"이면 되는 곳: 반짝도 함께 센 개수.
+ * 거래·우편·판매처럼 물건 그 자체를 옮기는 곳은 countItem·removeItem (반짝이 보통으로, 보통이 반짝으로 바뀌지 않게)
+ */
+export const countAny = (inv: Inventory, itemId: string): number =>
+  itemVariants(itemId).reduce((n, id) => n + countItem(inv, id), 0);
+
+/** 보통부터 빼고 모자라면 반짝으로. 모두 합쳐 모자라면 아무것도 바꾸지 않음 */
+export function removeAny(
+  inv: Inventory,
+  itemId: string,
+  quantity: number,
+): { ok: boolean; inventory: Inventory; changed: number[] } {
+  if (quantity <= 0 || countAny(inv, itemId) < quantity)
+    return { ok: false, inventory: inv, changed: [] };
+  let next = inv;
+  let left = quantity;
+  const changed: number[] = [];
+  for (const id of itemVariants(itemId)) {
+    const take = Math.min(left, countItem(next, id));
+    if (take <= 0) continue;
+    const r = removeItem(next, id, take);
+    next = r.inventory;
+    changed.push(...r.changed);
+    left -= take;
   }
   return { ok: true, inventory: next, changed };
 }

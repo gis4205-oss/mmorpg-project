@@ -4,7 +4,7 @@
 // - 고르는 씨앗은 서버만 앎 (ServerState 'market-seed') → 클라이언트는 오늘 값과 내일 단서 하나만 받음
 // - 사람마다 하루 웃돈 합 MARKET_BONUS_CAP까지 (넘는 것은 기준가)
 // - 가게에서 파는 물건(buyPrice)·희귀 작물·비싼 것(150G 이상)은 고르지 않음 → 사서 되팔기 차익 없음
-import { itemById } from './items.ts';
+import { baseItemId, itemById } from './items.ts';
 import { josa } from './josa.ts';
 import { requestCandidates, requestDay, nextRequestReset } from './requests.ts';
 import type { Season } from './gameClock.ts';
@@ -158,7 +158,8 @@ export function marketPicks(
 
 /** 이 물건의 오늘 배수 (귀하지 않으면 1) */
 export function marketMult(picks: readonly MarketPick[], itemId: string): number {
-  return picks.find((p) => p.itemId === itemId)?.mult ?? 1;
+  const base = baseItemId(itemId);
+  return picks.find((p) => p.itemId === base)?.mult ?? 1;
 }
 
 export interface MarketSale {

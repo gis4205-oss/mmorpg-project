@@ -15,6 +15,8 @@ describe('새 맵 (습지·동굴)', () => {
   it('아이템 아이콘 칸이 겹치지 않음 (items.png 칸 수 안 — ICON_SHEETS)', () => {
     const used = new Map<string, string>();
     for (const item of ITEMS) {
+      // 반짝 작물과 비료 갈래는 바탕 그림을 같이 씀 (화면에서 별·색을 얹음)
+      if (item.star || item.id.startsWith('fertilizer_')) continue;
       const key = `${item.icon.sheet}:${item.icon.frame}`;
       expect(used.get(key), `${item.id}와 ${used.get(key)}`).toBeUndefined();
       used.set(key, item.id);

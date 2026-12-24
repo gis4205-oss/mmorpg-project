@@ -3,8 +3,8 @@
 // 2단계: 확장권을 다 쓴 뒤 잡화점 주인의 특수 의뢰 3개 → 하나 끝낼 때마다 +2칸 (36칸까지)
 import { renameItemId } from './saveData.ts';
 import { josa } from './josa.ts';
-import { countItem, removeItem } from './social.ts';
-import { TOOLBAR_SIZE, itemById, type Inventory } from './items.ts';
+import { countAny, removeAny } from './social.ts';
+import { TOOLBAR_SIZE, baseItemId, itemById, type Inventory } from './items.ts';
 import { SKILLS, levelOf, type SkillXp } from './skills.ts';
 
 export const BAG_BASE = 24;
@@ -141,13 +141,13 @@ export function giveToQuest(
   if (!cur.quest || cur.locked) return { ok: false, reason: cur.locked ?? '' };
   const need = questRemaining(cur.quest, bag, itemId);
   if (need <= 0) return { ok: false, reason: '이미 다 냈어요.' };
-  const given = Math.min(need, countItem(inv, itemId));
+  const given = Math.min(need, countAny(inv, itemId));
   if (given <= 0)
     return {
       ok: false,
       reason: `${itemById(itemId)?.name ?? itemId}${josa(itemById(itemId)?.name ?? itemId, '이')} 가방에 없어요.`,
     };
-  const r = removeItem(inv, itemId, given);
+  const r = removeAny(inv, itemId, given);
   let next: BagState = {
     ...bag,
     progress: { ...bag.progress, [itemId]: (bag.progress[itemId] ?? 0) + given },
@@ -213,11 +213,10 @@ export function sortBag(inv: Inventory, toolbar = TOOLBAR_SIZE): Inventory {
     const i = SORT_KINDS.indexOf(itemById(id)?.kind ?? '');
     return i < 0 ? SORT_KINDS.length : i;
   };
+  // 반짝 작물은 보통 바로 다음 칸에 (이름 앞의 "반짝"으로 따로 모이지 않게)
+  const nameOf = (id: string) => itemById(baseItemId(id))?.name ?? id;
   const ids = [...counts.keys()].sort(
-    (a, b) =>
-      kindRank(a) - kindRank(b) ||
-      (itemById(a)?.name ?? a).localeCompare(itemById(b)?.name ?? b) ||
-      a.localeCompare(b),
+    (a, b) => kindRank(a) - kindRank(b) || nameOf(a).localeCompare(nameOf(b)) || a.localeCompare(b),
   );
   const tail: Inventory = [];
   for (const id of ids) {

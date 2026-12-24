@@ -2,7 +2,7 @@
 // 하루 한 번(매일 오전 6시 기준) 말을 걸면 친밀도 +10, 그 주민의 부탁을 들어주면 +25. 100마다 하트 1 (최대 5).
 // 하트가 오르면 다음에 말을 걸 때 선물을 줌 (가방이 가득하면 다음에)
 import { DAYS_PER_SEASON, DAYS_PER_YEAR, SEASONS, SEASON_NAMES, type Season } from './gameClock.ts';
-import { itemById } from './items.ts';
+import { baseItemId, isFertilizer, itemById } from './items.ts';
 import type { Outfit } from './outfit.ts';
 import type { RequestKind } from './requests.ts';
 import type { Weather } from './weather.ts';
@@ -586,7 +586,10 @@ export const birthdayGiftOk = (
   absoluteDay: number,
   itemId: string | undefined,
 ) =>
-  isBirthday(def, absoluteDay) && !!itemId && def.likes.includes(itemId) && b?.bday !== absoluteDay;
+  isBirthday(def, absoluteDay) &&
+  !!itemId &&
+  def.likes.includes(baseItemId(itemId)) &&
+  b?.bday !== absoluteDay;
 
 /** 06:00·접속할 때 알림: 오늘 생일인 주민 (없으면 null). 오늘 이미 생일 선물을 준 주민은 빼고 */
 export function birthdayNotice(absoluteDay: number, bonds?: ResidentBonds): string | null {
@@ -637,13 +640,22 @@ export function giftTaste(def: ResidentDef, itemId: string | undefined): GiftTas
   // 귀속 물건(떡국 등)은 남에게 줄 수 없음 (items.ts bound)
   if (!item || item.bound || !GIFT_KINDS.includes(item.kind) || item.id.startsWith('bouquet'))
     return null;
-  if (def.likes.includes(item.id)) return 'love';
-  if (def.dislikes.includes(item.id)) return 'meh';
+  // 반짝 작물은 원래 작물로, 비료는 갈래가 달라도 똑같이
+  const id = isFertilizer(item.id) ? 'fertilizer' : baseItemId(item.id);
+  if (def.likes.includes(id)) return 'love';
+  if (def.dislikes.includes(id)) return 'meh';
   return 'like';
 }
 
-export const giftPoints = (taste: GiftTaste) =>
-  taste === 'love' ? GIFT_LOVE_POINTS : taste === 'like' ? GIFT_LIKE_POINTS : 0;
+/** 좋아하는 작물이 반짝이면 더 */
+export const GIFT_STAR_POINTS = 10;
+
+export const giftPoints = (taste: GiftTaste, itemId?: string) =>
+  taste === 'love'
+    ? GIFT_LOVE_POINTS + (itemById(itemId)?.star ? GIFT_STAR_POINTS : 0)
+    : taste === 'like'
+      ? GIFT_LIKE_POINTS
+      : 0;
 
 /** DB 값 → 사이 (모르는 주민·이상한 값은 버림) */
 export function cleanResidentBonds(raw: unknown): ResidentBonds {

@@ -2,7 +2,7 @@
 import data from '../data/town_projects.json' with { type: 'json' };
 import { cropsForSeason } from './data/crops.ts';
 import type { Season } from './gameClock.ts';
-import { itemById, type ItemDef } from './items.ts';
+import { baseItemId, itemById, type ItemDef } from './items.ts';
 import { seasonOfDay } from './weather.ts';
 
 export interface ProjectGoal {
@@ -53,7 +53,7 @@ export const isWeekend = (dayOfSeason: number) => {
 /** 이 아이템이 이 목표에 맞는지 */
 export function goalAccepts(goal: ProjectGoal, item: ItemDef | undefined): boolean {
   if (!item) return false;
-  if (goal.itemId) return goal.itemId === item.id;
+  if (goal.itemId) return goal.itemId === baseItemId(item.id);
   // 귀속 물건(새해 떡국 등)은 "아무거나" 목표에 못 냄 (보상 골드로 바뀌지 않게)
   return !!goal.kind && goal.kind === item.kind && !item.bound;
 }
@@ -84,6 +84,9 @@ export interface ContributionPlan {
   reward: number;
 }
 
+/** 기여 보상의 바탕 값: 반짝 작물을 내도 보통 값으로 */
+export const contributePrice = (itemId: string) => itemById(baseItemId(itemId))?.sellPrice ?? 0;
+
 /**
  * 이 아이템 quantity개를 기여하면 어떻게 되는지.
  * 맞는 목표가 없거나 이미 다 찼으면 null. 남은 양보다 많이 내면 남은 양만 받음.
@@ -105,7 +108,7 @@ export function planContribution(
     return {
       goalIndex: i,
       accepted,
-      reward: Math.floor((item?.sellPrice ?? 0) * accepted * CONTRIBUTE_REWARD_RATE),
+      reward: Math.floor(contributePrice(itemId) * accepted * CONTRIBUTE_REWARD_RATE),
     };
   }
   return null;
