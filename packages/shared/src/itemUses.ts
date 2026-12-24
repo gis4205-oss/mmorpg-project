@@ -20,7 +20,7 @@ import {
   isWallDecor,
 } from './decor.ts';
 import { SEASON_NAMES } from './gameClock.ts';
-import { itemById, type ItemDef } from './items.ts';
+import { baseItemId, itemById, type ItemDef } from './items.ts';
 import { isExhibit } from './museum.ts';
 import { kingName } from './kingCrop.ts';
 import { josa } from './josa.ts';
@@ -62,7 +62,7 @@ const TOOL_USE: Record<string, string> = {
 
 const matches = (ing: Ingredient, item: ItemDef) =>
   ing.itemId
-    ? ing.itemId === item.id
+    ? ing.itemId === baseItemId(item.id)
     : (() => {
         const [kind, grade] = (ing.tag ?? '').split(':');
         return item.kind === kind && (!grade || item.grade === grade);
@@ -107,6 +107,11 @@ export function itemUses(itemId: string): string[] {
     out.push(`먹고 ${mealMinutes(MEAL_BOOST_MS)} 동안 ${BOOST_EFFECT[boost]} (한 번에 하나)`);
   if (item.id === 'fertilizer')
     out.push('갈아 둔 흙에 뿌리면 그 칸 수확 때 2개 나올 확률이 올라요');
+  if (item.id === 'fertilizer_fine')
+    out.push('갈아 둔 흙에 뿌리면 그 칸에서 반짝 작물이 나올 확률이 올라요');
+  if (item.id === 'fertilizer_quick')
+    out.push('씨앗을 심고 싹이 트기 전에 뿌리면 하루나 이틀 빨리 자라요');
+  if (item.star) out.push('보통보다 비싸게 팔리고, 이 작물을 좋아하는 주민은 더 기뻐해요');
   if (item.id === 'sprinkler') out.push('갈아 둔 빈 칸에 놓으면 옆 4칸에 매일 물을 줘요');
   if (item.id === 'bait') {
     out.push('낚시할 때 가방에 있으면 게이지가 조금 넓어져요 (1회용)');
@@ -171,9 +176,9 @@ export function itemUses(itemId: string): string[] {
           '·',
         )}${recipes.length > 6 ? ` 외 ${recipes.length - 6}가지` : ''} (${recipes.some((r) => r.station === 'cook') ? '요리' : '제작'})`,
     );
-  const ups = UPGRADES.filter((u) => u.items.some((i) => i.itemId === item.id));
+  const ups = UPGRADES.filter((u) => u.items.some((i) => i.itemId === baseItemId(item.id)));
   if (ups.length) out.push(`도구 업그레이드 재료: ${ups.map((u) => nameOf(u.to)).join('·')}`);
-  const smelts = SMELT_RECIPES.filter((s) => s.input.some((i) => i.itemId === item.id));
+  const smelts = SMELT_RECIPES.filter((s) => s.input.some((i) => i.itemId === baseItemId(item.id)));
   for (const d of ['furnace', 'jar'] as const) {
     const of = smelts.filter((s) => deviceOf(s) === d);
     if (of.length)

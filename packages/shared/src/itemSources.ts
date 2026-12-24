@@ -1,5 +1,6 @@
 // 아이템을 어디서 얻는지 (운영자 페이지 "아이템 도감"용, 읽기 전용)
 // 데이터 파일·규칙에서 계산하므로 아이템·확률을 바꾸면 도감도 저절로 맞음
+import { josa } from './josa.ts';
 import { MAP_IDS, MAP_NAMES, type MapId } from './constants.ts';
 import { sellerOf, shopKeeperById } from './shops.ts';
 import { RECIPES, UPGRADES } from './crafting.ts';
@@ -13,6 +14,7 @@ import {
   itemById,
   isPremiumSeed,
   type ItemDef,
+  isFertilizer,
 } from './items.ts';
 import { MERCHANT_DECOR } from './merchant.ts';
 import { LEGENDARY_ITEM, LUCK_ODDS, MAP_TREASURE, itemGrade, type Grade } from './rarity.ts';
@@ -100,7 +102,7 @@ export function itemSources(itemId: string): string[] {
       out.push(
         `씨앗 가게 ${item.buyPrice ?? 0}G (${SEASON_NAMES[crop.season]})${isPremiumSeed(item) ? ' · 농사 Lv2부터' : ''}`,
       );
-  } else if (item.buyPrice && (item.kind === 'tool' || item.id === 'fertilizer'))
+  } else if (item.buyPrice && (item.kind === 'tool' || isFertilizer(item.id)))
     out.push(`${shopKeeperById(sellerOf(item))?.shop ?? '마을 상점'} ${item.buyPrice}G`);
   else if (item.buyPrice && item.kind === 'decor') {
     const season = furnitureSeason(item.id);
@@ -152,8 +154,10 @@ export function itemSources(itemId: string): string[] {
 
   // 농사
   if (item.kind === 'crop') {
-    const crop = CROPS.find((c) => c.id === itemId);
-    if (crop)
+    const crop = CROPS.find((c) => c.id === item.crop);
+    if (item.star)
+      out.push(`밭에서 ${crop?.name ?? '작물'}${josa(crop?.name ?? '작물', '을')} 거둘 때 가끔`);
+    else if (crop)
       out.push(
         `밭에서 키움: ${crop.name} 씨앗, ${crop.growDays}일${crop.regrowDays ? ` (다시 ${crop.regrowDays}일마다)` : ''}`,
       );

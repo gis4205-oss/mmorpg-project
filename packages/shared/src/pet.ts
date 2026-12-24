@@ -1,6 +1,7 @@
 // 반려동물 (docs/GAME_DATA.md 31장): 섬 집 앞 바구니에서 만난 강아지·고양이 한 마리와 삶. 골드 없음, 한 사람에 한 마리.
 // 하루 한 번 쓰다듬기·하루 한 번 좋아하는 간식으로 하트가 오르고(최대 10), 찾아오지 않아도 하트가 줄거나 아프지 않음.
 // 판정은 서버, 화면은 같은 규칙으로 안내만. 저장은 Character.pet (JSON)
+import { baseItemId } from './items.ts';
 import { josa } from './josa.ts';
 import type { SkillXp } from './skills.ts';
 import { cleanChat, filterBadWords, takeChars } from './social.ts';
@@ -136,7 +137,7 @@ export const patPet = (pet: Pet, today: number): PetCare | null =>
 
 /** 주인이 간식을 줌. 좋아하지 않거나 오늘 이미 줬으면 null */
 export const feedPet = (pet: Pet, itemId: string | undefined, today: number): PetCare | null =>
-  !itemId || !PET_KINDS[pet.kind].likes.includes(itemId) || pet.fedDay === today
+  !itemId || !PET_KINDS[pet.kind].likes.includes(baseItemId(itemId)) || pet.fedDay === today
     ? null
     : care(pet, { fedDay: today });
 

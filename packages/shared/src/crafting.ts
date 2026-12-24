@@ -1,7 +1,14 @@
 // 요리·제작 레시피, 도구 업그레이드, 농장 확장 (docs/GAME_DATA.md 7~10장)
 import data from '../data/recipes.json' with { type: 'json' };
-import { countItem, removeItem } from './social.ts';
-import { addItem, itemById, type Inventory, type ItemDef } from './items.ts';
+import { countAny, countItem, removeAny, removeItem } from './social.ts';
+import {
+  addItem,
+  baseItemId,
+  itemById,
+  itemVariants,
+  type Inventory,
+  type ItemDef,
+} from './items.ts';
 import { levelOf, type Skill, type SkillXp } from './skills.ts';
 import { foodPerkBonus, type Perks } from './perks.ts';
 
@@ -63,14 +70,14 @@ export function campfireBurning(
 
 const matches = (ing: Ingredient, item: ItemDef | undefined) => {
   if (!item) return false;
-  if (ing.itemId) return ing.itemId === item.id;
+  if (ing.itemId) return ing.itemId === baseItemId(item.id);
   const [kind, grade] = (ing.tag ?? '').split(':');
   return item.kind === kind && (!grade || item.grade === grade);
 };
 
 /** 재료 하나에 맞는 가진 개수 (태그면 여러 아이템 합) */
 function haveFor(inv: Inventory, ing: Ingredient): number {
-  if (ing.itemId) return countItem(inv, ing.itemId);
+  if (ing.itemId) return countAny(inv, ing.itemId);
   const ids = new Set(
     inv.filter((s) => s && matches(ing, itemById(s.itemId))).map((s) => s!.itemId),
   );
@@ -99,7 +106,7 @@ export function craftOnce(recipe: Recipe, inv: Inventory, xp: SkillXp): CraftRes
     let left = ing.quantity;
     // 태그 재료는 맞는 아이템을 칸 순서대로
     const ids = ing.itemId
-      ? [ing.itemId]
+      ? itemVariants(ing.itemId)
       : [
           ...new Set(
             next.filter((s) => s && matches(ing, itemById(s.itemId))).map((s) => s!.itemId),
@@ -255,7 +262,7 @@ export function canPay(
 ): string | null {
   if (gold < cost.gold) return `골드가 모자라요. (${cost.gold.toLocaleString()}G 필요)`;
   for (const it of cost.items) {
-    if (countItem(inv, it.itemId) < it.quantity)
+    if (countAny(inv, it.itemId) < it.quantity)
       return `${itemById(it.itemId)?.name ?? it.itemId} ${it.quantity}개가 필요해요.`;
   }
   return null;
@@ -266,7 +273,7 @@ export function payItems(inv: Inventory, items: { itemId: string; quantity: numb
   let next = inv;
   const changed: number[] = [];
   for (const it of items) {
-    const r = removeItem(next, it.itemId, it.quantity);
+    const r = removeAny(next, it.itemId, it.quantity);
     next = r.inventory;
     changed.push(...r.changed);
   }

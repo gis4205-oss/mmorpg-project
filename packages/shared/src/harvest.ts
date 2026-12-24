@@ -1,6 +1,7 @@
 // 가을 수확제 (docs/GAME_DATA.md 29장): 해마다 가을 22~28일, 마을 광장 수확 바구니에 가을 작물을 모음.
 // 마을이 목표(HARVEST_GOAL)를 채우고 내가 HARVEST_MIN개 이상 냈으면 끝날 때 기념품(호박 허수아비)을 편지로.
 // 서버가 판정하고 클라이언트는 같은 함수로 기간·바구니 자리를 그림. 틀은 계절 축제 공통 (seasonFest.ts)
+import { baseItemId } from './items.ts';
 import { cropById } from './data/crops.ts';
 import {
   festDaysLeft,
@@ -61,7 +62,7 @@ export const harvestDaysLeft = (absoluteDay: number) => festDaysLeft(HARVEST_FES
 
 /** 바구니에 낼 수 있는 것: 가을 작물 */
 export const isHarvestCrop = (itemId: string | undefined) =>
-  !!itemId && cropById(itemId)?.season === 'autumn';
+  !!itemId && cropById(baseItemId(itemId))?.season === 'autumn';
 
 export const nearHarvest = (x: number, y: number) => nearFest(HARVEST_FEST, x, y);
 
