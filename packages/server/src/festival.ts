@@ -8,6 +8,7 @@ import {
   festivalEnd,
   festivalPrize,
   festivalRanking,
+  festivalScore,
   isFestivalActive,
   itemById,
   type Festival,
@@ -45,6 +46,13 @@ export class FestivalBoard {
         const s = cleanFestivalState(raw);
         this.festival = s.festival;
         this.entries = s.entries;
+        // 축제 중에 판매가가 바뀐 새 판으로 켜졌으면 이미 낸 것도 지금 값으로 (새로 내는 것과 같은 잣대)
+        const f = s.festival;
+        if (f && !f.settled && festivalEnd(f) > this.now())
+          this.entries = s.entries.map((e) => ({
+            ...e,
+            score: festivalScore(e.itemId, f.theme) || e.score,
+          }));
         this.lastActive = isFestivalActive(this.festival, this.now());
         this.loaded = true;
       })
