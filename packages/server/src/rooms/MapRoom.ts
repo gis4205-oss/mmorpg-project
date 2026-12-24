@@ -166,6 +166,7 @@ import {
   OWNED_SAVING_TEXT,
   type OwnedRoomSlot,
 } from '../ownedRooms.ts';
+import { JOIN_WAIT_TEXT, beginJoin, joinRefused, withinJoinWait } from './joinWait.ts';
 import { tellRefusal } from './refusal.ts';
 import { FarmTile, MapState, Player } from './schema.ts';
 import {
@@ -1065,8 +1066,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       options: Partial<JoinOptions> = {},
       context: AuthContext,
     ) {
+      beginJoin(client);
       try {
-        const claims = await this.authorize(options, context);
+        const claims = await withinJoinWait(client, this.authorize(options, context));
         // 확인하는 사이 끊겼으면 여기서 거절: 통과시키면 Colyseus가 자리만 지우고 빈 룸을 닫지 않음
         if (client.state === ClientState.LEAVING) throw new ServerError(499, '연결이 끊겼어요.');
         return claims;
@@ -1139,7 +1141,16 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         // 있던 곳의 접속을 넘겨받기 전에 (거절되면 이전 접속은 그대로)
         if (isOwnedMap(mapId) && this.guestsFull(client, claims.sub))
           throw new ServerError(403, OWNED_FULL_TEXT[mapId === 'house' ? 'house' : 'farm']);
-        await this.enter(client, options, claims);
+        // 너무 오래 걸리면 거절. 늦게 이어진 enter는 접속 기록을 잡거나 등록하기 전에 멈춤 (joinRefused·isActive)
+        const entering = this.enter(client, options, claims);
+        const over = entering
+          .then(
+            () => {},
+            () => {},
+          )
+          .finally(() => this.entering.delete(client.sessionId));
+        this.entering.set(client.sessionId, over);
+        await withinJoinWait(client, entering);
       } catch (err) {
         tellRefusal(client, err);
         // 경제를 읽기 전에 멈췄으면 접속한 것으로 남지 않게 (남으면 운영자가 고치지 못함)
@@ -1161,9 +1172,14 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       return guests.size >= OWNED_GUEST_MAX;
     }
 
+    /** 아직 끝나지 않은 입장. 등록한 뒤 첫 저장이 멈춰 거절했으면 onLeave가 이것을 기다림 */
+    entering = new Map<string, Promise<void>>();
+
     async enter(client: Client, options: Partial<JoinOptions>, claims: TokenClaims) {
       const character = await ctx.store.findCharacterByAccount(claims.sub);
       if (!character) throw new ServerError(400, '캐릭터를 먼저 만들어 주세요.');
+      // 이미 거절한 입장이 늦게 이어졌으면 여기서 멈춤 (그사이 다시 들어온 접속을 밀어내지 않게)
+      if (joinRefused(client)) throw new ServerError(503, JOIN_WAIT_TEXT);
 
       // 같은 계정의 이전 접속(다른 창, 또는 맵 이동 전 룸)이 있으면 그 위치를 먼저 저장하고 끊음
       await ctx.sessions.claim(claims.sub, {
@@ -1207,7 +1223,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         while (chain !== this.farmChain);
       }
       // DB를 기다리는 동안 또 다른 접속이 이 접속을 밀어냈으면 여기서 멈춤 (아직 sim이 없어 dead를 못 붙임 → 낡은 경제를 등록·저장하지 않게)
-      if (!ctx.sessions.isActive(claims.sub, client.sessionId))
+      if (joinRefused(client) || !ctx.sessions.isActive(claims.sub, client.sessionId))
         throw new ServerError(409, '다른 곳에서 다시 접속했어요.');
       // 기다리는 동안 섬 주인이 나를 내보냈으면 (onAuth 뒤에 내보내기가 겹침) 들어오지 않음
       if (
@@ -1419,6 +1435,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (sim) cancelMorningHi(sim);
       // 저장을 기다리는 사이 06시가 지나면 정산 소식은 다음 접속에 (이 화면은 이미 떠남)
       if (sim) sim.helloed = false;
+      // 등록한 뒤 입장이 덜 끝난 채 거절했으면 그것부터: 접속 기록을 먼저 놓으면, 늦게 이어진 입장이 새 접속 뒤에
+      // 옛 값을 저장함 (등록하기 전이면 스스로 멈추니 기다리지 않음 — 섬 읽기가 멈춘 룸도 닫히게)
+      const entering = this.entering.get(client.sessionId);
+      if (entering && this.sims.has(client.sessionId)) await entering;
       if (sim) {
         await this.savePlayers([client.sessionId]);
         await sim.saveChain;
@@ -1498,7 +1518,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         ctx.leftovers.park(sim.accountId, takeLeftovers(this, sim));
     }
 
+    /** 닫힌 룸: 늦게 읽힌 밭을 받지 않음 */
+    gone = false;
+
     override async onDispose() {
+      this.gone = true;
       this.stopClock?.();
       this.stopUnlock?.();
       this.stopLanterns?.();
@@ -1734,7 +1758,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         syncTreeShaken(this, eco.gathered);
       }
       if (mapId !== 'farm') return;
-      this.putFarm(await ctx.store.loadFarm(owner));
+      const tiles = await ctx.store.loadFarm(owner);
+      // 기다리던 사람이 모두 거절돼 룸이 닫혔으면 버림 (같은 주인의 새 룸이 그 뒤로 바꾼 밭을 옛 밭으로 덮지 않게)
+      if (this.gone) return;
+      this.putFarm(tiles);
     }
 
     /** DB에서 읽은 밭을 룸에 (지나간 날을 반영해서) */
@@ -2455,7 +2482,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     }
 
     async saveAll() {
-      await this.savePlayers([...this.sims.keys()]);
+      // 아직 다 들어오지 않은 접속은 빼고 (첫 저장이 멈춰 거절된 사람 때문에 방 전체의 저장이 기다리지 않게.
+      // 그 사람의 저장은 입장·onLeave가 함)
+      await this.savePlayers([...this.sims.keys()].filter((id) => !this.entering.has(id)));
       await this.saveFarm();
     }
 
@@ -2466,10 +2495,13 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
 
     async saveFarmOnce() {
       if (!this.owner || !this.farmDirty) return;
-      const owner = [...this.sims].find(
-        ([id, s]) => s.accountId === this.owner && ctx.sessions.isActive(s.accountId, id),
-      )?.[1];
-      if (owner) {
+      const [ownerId, owner] =
+        [...this.sims].find(
+          ([id, s]) => s.accountId === this.owner && ctx.sessions.isActive(s.accountId, id),
+        ) ?? [];
+      if (owner && ownerId) {
+        // 주인이 아직 다 들어오지 않음: 그 저장이 멈췄을 수 있으니 기다리지 않음 (밭은 다음 저장에 주인 가방과 함께)
+        if (this.entering.has(ownerId)) return;
         void queueEconomySave(this, owner, []);
         return owner.saveChain;
       }
