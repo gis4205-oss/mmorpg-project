@@ -238,11 +238,13 @@ function collect(room: RoomCore, client: Client, sim: Sim, coop: Coop) {
     inv = r.inventory;
     changed.push(...r.changed);
   }
-  // 둥지를 비우는 일이 경험치·도감보다 먼저 (그쪽이 먼저 저장해도 알과 빈 둥지가 한 저장에)
+  // 알과 빈 둥지를 먼저 적고 (경험치·도감이 먼저 저장해도 어긋나지 않게), 저장은 경험치까지 다 적은 뒤에
+  const next = takeEggs(coop, room.worldClock.today());
   sim.eco.inventory = inv;
-  commit(room, sim, takeEggs(coop, room.worldClock.today()));
+  sim.eco.coop = next;
   gainXp(room, sim, 'foraging', EGG_XP * (eggs + bigs), false);
   noteFound(room, sim, [...(eggs ? [EGG] : []), ...(bigs ? [BIG_EGG] : [])], false);
+  commit(room, sim, next);
   sendUpdate(room, sim, { slots: changed });
   const got = [eggs ? `달걀 ${eggs}개` : '', bigs ? `큰 달걀 ${bigs}개` : ''].filter(Boolean);
   notice(room, client, `${got.join('와 ')}를 거뒀어요!`, 'harvest');
@@ -290,6 +292,7 @@ export function useCoop(room: RoomCore, client: Client, sim: Sim, slot: number, 
 /** 낫으로 거둘 때: 알이 있으면 먼저 거두게. 닭·모이는 그대로 들고 다님 */
 export function coopPickup(room: RoomCore, sim: Sim): { problem: string } | { back: null } {
   const coop = settle(room, sim);
+  if (coop === undefined) return { problem: UNREADABLE };
   return coop && eggCount(coop)
     ? { problem: '둥지에 알이 있어요. 알을 먼저 거둔 뒤에 옮겨 주세요.' }
     : { back: null };

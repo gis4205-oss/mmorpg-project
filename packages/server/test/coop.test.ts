@@ -14,6 +14,7 @@ import {
   addItem,
   countItem,
   eggCount,
+  emptyCollection,
   emptyInventory,
   newCoop,
   tileCenter,
@@ -306,16 +307,39 @@ describe('닭장', () => {
     s.eco().coop = undefined;
     await use(s, HEN_FEED);
     await act(s, { act: 'chick', name: '콩이', coat: 'white' });
-    expect(s.notices.filter((x) => x.includes('지금은 닭장을 볼 수 없어요')).length).toBe(2);
+    s.eco().inventory[5] = { itemId: 'sickle', quantity: 1 };
+    await use(s, 'sickle');
+    expect(s.notices.filter((x) => x.includes('지금은 닭장을 볼 수 없어요')).length).toBe(3);
+    expect([has(s, COOP), s.core.decor.size]).toEqual([0, 1]);
     expect([s.eco().coop, has(s, HEN_FEED), s.eco().gold]).toEqual([undefined, 2, 9000]);
     await s.room.leave();
   });
 
-  it('스냅샷: 닭장도 담고, 닭장이 생기기 전 스냅샷은 지금 닭장을 둠', () => {
+  it('도감에 이미 있는 알을 거두고 바로 나가도 경험치가 저장됨', async () => {
+    const u = await user({
+      coop: flock({ eggs: 2 }),
+      decor: [PLACED],
+      collection: { ...emptyCollection(), found: { [EGG]: 1 } },
+    });
+    const s = await connect(u);
+    await act(s, { act: 'collect' });
+    expect(s.eco().skills.foraging).toBe(4);
+    await s.room.leave();
+    await wait(400);
+    const e = await t.store.loadEconomy(u.character.id);
+    expect([countItem(e.inventory, EGG), eggCount(e.coop!), e.skills.foraging]).toEqual([2, 0, 4]);
+  });
+
+  it('스냅샷: 닭장도 담고, 닭장이 생기기 전 스냅샷이면 닭장도 없던 때로, 읽을 수 없던 것은 그대로 둠', () => {
     const coop = flock({ eggs: 1 });
     const json = JSON.parse(JSON.stringify(economyToJson({ ...emptyEconomy(), coop }))) as object;
     expect(economyFromJson(json)!.coop).toEqual(coop);
-    expect(economyFromJson({ ...json, coop: undefined })!.coop).toBeUndefined();
+    // 지은 값이 골드로 돌아오므로 닭장이 남으면 안 됨
+    expect(economyFromJson({ ...json, coop: undefined })!.coop).toBeNull();
+    const odd = JSON.parse(
+      JSON.stringify(economyToJson({ ...emptyEconomy(), coop: undefined })),
+    ) as object;
+    expect(economyFromJson(odd)!.coop).toBeUndefined();
     expect(economyFromJson({ ...json, coop: null })!.coop).toBeNull();
   });
 });

@@ -1281,6 +1281,8 @@ export class AdminService {
     const target = economyFromJson(snap.data);
     if (!target) return fail(`스냅샷 #${snapId}${josa(snapId, '이')} 깨져 있어 되돌릴 수 없어요.`);
     const now = await this.deps.store.loadEconomy(t.characterId);
+    // 지금 닭장을 읽을 수 없으면 (새 버전이 적은 모양) 덮어쓰지 않고 그대로 둠
+    if (now.coop === undefined) target.coop = undefined;
     const backup = await this.deps.store.addSnapshot({
       characterId: t.characterId,
       characterName: t.name,

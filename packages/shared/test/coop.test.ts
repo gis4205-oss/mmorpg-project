@@ -116,7 +116,16 @@ describe('닭장', () => {
     expect(advanceCoop(step, at - 5, 'seed')).toBe(step);
     expect(eggCount(step)).toBe(8);
     // 아주 오래 비워도 (둥지는 이미 참) 결과가 같음
-    expect(eggCount(advanceCoop(start, SPRING + 5000, 'seed'))).toBe(8);
+    const { day: _d, ...long } = advanceCoop(start, SPRING + 5000, 'seed');
+    const { day: _e, ...short } = step;
+    expect(long).toEqual(short);
+    // 넉 달 넘게 비운 뒤 한꺼번에 셈해도 알을 낳은 날(큰 알 굴림)이 그대로
+    for (const seed of ['a', 'b', 'c', 'd', 'e', 'f']) {
+      const one = addFeed(grown(1, SPRING), 'crop', 1, SPRING).coop;
+      let days = one;
+      for (let d = SPRING + 1; d <= SPRING + 130; d++) days = advanceCoop(days, d, seed);
+      expect(advanceCoop(one, SPRING + 130, seed)).toEqual(days);
+    }
   });
 
   it('큰 알: 하트 3부터, 작물을 먹이면 더, 처음 닭은 가게 모이로는 안 나옴', () => {
@@ -198,7 +207,15 @@ describe('닭장', () => {
     const c = advanceCoop(grown(2, SPRING, { feed: 5, crop: 2 }), SPRING + 4, 'a');
     expect(cleanCoop(JSON.parse(JSON.stringify(c)))).toEqual(c);
     expect([loadCoop(null), loadCoop(undefined)]).toEqual([null, null]);
-    for (const bad of ['x', [], {}, { ...c, level: 9 }, { ...c, day: 'x' }, { ...c, hens: 3 }])
+    for (const bad of [
+      'x',
+      [],
+      {},
+      { ...c, level: 9 },
+      { ...c, day: 'x' },
+      { ...c, hens: 3 },
+      { ...c, v: 2 },
+    ])
       expect(loadCoop(bad)).toBeUndefined();
     const odd = cleanCoop({
       ...c,

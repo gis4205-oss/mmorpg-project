@@ -88,7 +88,11 @@ export interface Hen {
   prog: number;
 }
 
+/** 저장 모양의 버전: 새 모양을 옛 서버가 읽고 줄여 적지 않게 (다르면 읽지 않고 그대로 둠) */
+export const COOP_FORMAT = 1;
+
 export interface Coop {
+  v: number;
   level: number;
   /** 여기까지 셈한 게임 날짜 */
   day: number;
@@ -104,6 +108,7 @@ export interface Coop {
 }
 
 export const newCoop = (today: number): Coop => ({
+  v: COOP_FORMAT,
   level: 1,
   day: today,
   feed: 0,
@@ -128,6 +133,7 @@ export function cleanCoop(raw: unknown): Coop | null {
   const r = raw as Partial<Record<keyof Coop, unknown>>;
   const int = (v: unknown, lo: number, hi: number, or: number) =>
     Number.isSafeInteger(v) ? Math.max(lo, Math.min(hi, v as number)) : or;
+  if (r.v !== COOP_FORMAT) return null;
   if (!Number.isSafeInteger(r.level) || (r.level as number) < 1) return null;
   // 새 버전이 적은 더 높은 단계를 옛 서버가 낮춰 적지 않게 (loadCoop이 undefined로 둠)
   if ((r.level as number) > COOP_LEVELS.length || !Number.isSafeInteger(r.day)) return null;
@@ -153,6 +159,7 @@ export function cleanCoop(raw: unknown): Coop | null {
   const kept = hens.slice(0, COOP_LEVELS[level - 1]!.hens);
   const most = COOP_LEVELS[level - 1]!.hens * EGGS_PER_HEN + FEED_PORTIONS;
   return {
+    v: COOP_FORMAT,
     level,
     day,
     feed: int(r.feed, 0, most, 0),
@@ -188,14 +195,11 @@ export const bigEggChance = (h: Pick<Hen, 'hearts' | 'meal'>) =>
   (BIG_EGG_CHANCE.find(([hearts]) => h.hearts >= hearts)?.[1] ?? 0) +
   (h.meal === MEAL.crop ? CROP_BIG_BONUS : 0);
 
-/** 이만큼보다 오래된 날은 셈하지 않음 (둥지·모이가 그 전에 다 참 — 겨울이 끼어도) */
-const ADVANCE_MAX = 120;
-
 /** 오늘까지 지난 날을 셈함 (바뀐 것이 없으면 같은 객체). seed = 캐릭터 id */
 export function advanceCoop(coop: Coop, today: number, seed: string): Coop {
   if (today <= coop.day) return coop;
   let c = coop;
-  for (let d = Math.max(coop.day + 1, today - ADVANCE_MAX); d <= today; d++) {
+  for (let d = coop.day + 1; d <= today; d++) {
     const step = seasonOfDay(d) === 'winter' && !coopLevel(c).warm ? 1 : 2;
     let { eggs, bigs } = c;
     const hens = c.hens.map((h): Hen => {
@@ -206,6 +210,8 @@ export function advanceCoop(coop: Coop, today: number, seed: string): Coop {
       return { ...h, meal: MEAL.none, prog: 0 };
     });
     c = startMeals({ ...c, eggs, bigs, hens }, d);
+    // 먹는 닭도 자랄 병아리도 없으면 (모이가 없거나 둥지가 참) 그 뒤로는 달라지지 않음
+    if (c.hens.every((h) => !h.meal && henGrown(h, d))) break;
   }
   return { ...c, day: today };
 }
