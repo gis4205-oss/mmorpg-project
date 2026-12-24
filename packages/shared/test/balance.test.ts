@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DRY_RECIPES,
   DRY_SET,
+  FISH,
   ITEMS,
   RARE_SPAWNS,
   RECIPES,
@@ -71,6 +72,22 @@ describe('수치 점검', () => {
         );
         expect(sell(r.output.itemId) * r.output.quantity, r.id).toBeLessThanOrEqual(least);
       }
+  });
+
+  it('낚시는 횟수 제한이 없으므로 던질 때마다 그냥 팔면 65G, 일반 물고기를 구워 팔면 85G 아래', () => {
+    // 가장 좋은 때(계절·날씨·밤·등대)의 Lv10: 희귀 9.5% · 고급 25% · 나머지 일반
+    const avg = (l: number[]) => l.reduce((a, b) => a + b, 0) / l.length;
+    for (const spot of ['pond', 'sea', 'dock', 'marsh', 'cave']) {
+      const of = (g: string) =>
+        FISH.filter((f) => (f.spots as string[]).includes(spot) && f.grade === g).map((f) =>
+          sell(f.id),
+        );
+      const [common, fine, rare] = [of('common'), of('fine'), of('rare')];
+      const top = 0.25 * avg(fine) + (rare.length ? 0.095 * avg(rare) : 0);
+      const rest = rare.length ? 0.655 : 0.75;
+      expect(top + rest * avg(common), spot).toBeLessThan(65);
+      expect(top + rest * Math.max(sell('grilled_fish'), avg(common)), spot).toBeLessThan(85);
+    }
   });
 
   it('반짝이는 자리의 기본 보상은 맵마다 비슷함 (몇 분마다 다시 나타나므로)', () => {

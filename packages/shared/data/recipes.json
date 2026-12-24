@@ -23,7 +23,7 @@
       "id": "grilled_fish",
       "name": "생선구이",
       "energy": 45,
-      "sellPrice": 90
+      "sellPrice": 60
     },
     {
       "id": "mushroom_saute",
@@ -48,7 +48,7 @@
       "id": "catfish_stew",
       "name": "메기매운탕",
       "energy": 50,
-      "sellPrice": 160,
+      "sellPrice": 120,
       "frame": 61
     },
     {
@@ -160,7 +160,7 @@
       "id": "braised_fish",
       "name": "생선조림",
       "energy": 60,
-      "sellPrice": 230,
+      "sellPrice": 190,
       "frame": 118
     },
     {
