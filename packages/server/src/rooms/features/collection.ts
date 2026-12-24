@@ -1,4 +1,5 @@
 // MapRoom 기능: 도감 (shared/src/collection.ts) ────────────────── (MapRoom.ts에서 나눔)
+import { isDeepStrictEqual } from 'node:util';
 import { type Client } from 'colyseus';
 import {
   MESSAGE,
@@ -378,6 +379,10 @@ interface Tied {
   /** DB는 되는데 이 묶음만 거절된 횟수 */
   refused: number;
 }
+/** 스냅샷을 찍은 뒤 꾸미기가 또 바뀌었는지 (그 변경의 표시는 다음 저장까지 남겨야 함) */
+const decorMoved = (sim: Sim, snapshot: Sim['eco']) =>
+  !isDeepStrictEqual(sim.eco.decor, snapshot.decor);
+
 /** 룸마다, 참여자가 겹치지 않는 묶음들 (다른 사람들의 거래와는 서로 막지 않음) */
 const tiedSaves = new WeakMap<RoomCore, Set<Tied>>();
 /** 이만큼 거듭 거절되면(지워진 캐릭터 등) 묶음을 풀고 따로 — 한 사람 때문에 모두 저장하지 못하는 일이 없게 */
@@ -499,7 +504,7 @@ export function queueEconomySave(
       contributions = sim.pendingContributions.splice(0);
       if (!withDecor && sim.decorDirty) {
         withDecor = true;
-        sim.decorDirty = false;
+        sim.decorDirty = decorMoved(sim, snapshot);
       }
       return room.ctx.store.saveEconomy(sim.characterId, snapshot, logs, withDecor, {
         farm: field.farm(),
@@ -684,7 +689,7 @@ export function queueEconomies(
         // 앞선 꾸미기 저장이 실패해 돌아왔으면 그것도 (queueEconomySave와 같은 까닭)
         if (sims[i]!.decorDirty) {
           saves[i]!.withDecor = true;
-          sims[i]!.decorDirty = false;
+          sims[i]!.decorDirty = decorMoved(sims[i]!, saves[i]!.economy);
         }
       });
       return saveJointly(room, saves);
@@ -705,7 +710,8 @@ export function queueEconomies(
         returnLogs(room, sim, saves[i]!.logs);
       });
       console.error('[save] 거래·선물 저장 실패', err);
-      await tie(room, sims, started);
+      // 미뤄졌을 뿐이면 이 거래의 당사자만 (줄 설 때 같이 넣은 사람은 그사이 저장을 마쳤을 수 있음 — 아직 묶여 있으면 묶음이 합쳐짐)
+      await tie(room, started ? sims : wanted.map(([sim]) => sim), started);
     });
   for (const sim of sims) sim.saveChain = chain;
   return chain;

@@ -662,6 +662,68 @@ describe('함께 농사', () => {
       await leave(...all);
     }, 15_000);
 
+    it('줄 선 뒤에 또 바뀐 꾸미기의 표시는 다음 저장까지 남음', async () => {
+      const { all, core, sims, settle } = await town(2);
+      const [a, b] = sims as [Sim, Sim];
+      const joint = vi.spyOn(t.store, 'saveEconomies');
+      try {
+        void queueEconomies(core, [
+          [a, []],
+          [b, []],
+        ]);
+        a.eco.decor = { ...a.eco.decor, changed: 1 } as unknown as Economy['decor'];
+        a.decorDirty = true;
+        await settle();
+        expect(joint.mock.calls[0]![0][0]!.economy.decor).not.toHaveProperty('changed');
+        expect(a.decorDirty).toBe(true);
+      } finally {
+        joint.mockRestore();
+      }
+      a.decorDirty = false;
+      await leave(...all);
+    });
+
+    it('미뤄진 거래에 그사이 저장을 마친 사람을 다시 묶지 않음', async () => {
+      const { all, core, sims, gold, spend, settle } = await town(4);
+      const [a, b, c, d] = sims as [Sim, Sim, Sim, Sim];
+      const joint = failJoint();
+      const real = Object.getPrototypeOf(t.store).saveEconomies.bind(t.store);
+      try {
+        [0, 1].forEach(spend);
+        // A–B 묶임
+        await queueEconomies(core, [
+          [a, []],
+          [b, []],
+        ]);
+        // 다음 A–B는 되고 C–D는 끝내 실패
+        const cd = new Set([c.characterId, d.characterId]);
+        joint.mockImplementation(async (saves) => {
+          if (saves.some((s) => cd.has(s.characterId))) throw new Error('거절');
+          return real(saves);
+        });
+        void queueEconomySave(core, a, []);
+        void queueEconomies(core, [
+          [c, []],
+          [d, []],
+        ]);
+        void queueEconomies(core, [
+          [b, []],
+          [c, []],
+        ]);
+        await settle();
+        expect(await Promise.all([0, 1].map(gold))).toEqual([7000, 7001]);
+        // D의 우편이 A의 저장을 막지 않음
+        d.mailPending = 1;
+        a.eco.gold = 7100;
+        await queueEconomySave(core, a, []);
+        expect(await gold(0)).toBe(7100);
+        d.mailPending = 0;
+      } finally {
+        joint.mockRestore();
+      }
+      await leave(...all);
+    }, 15_000);
+
     it('앞선 꾸미기 저장이 실패했으면 뒤의 함께 저장에 꾸미기도', async () => {
       const { all, core, sims, settle } = await town(2);
       const [a, b] = sims as [Sim, Sim];
