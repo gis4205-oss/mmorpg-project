@@ -11,6 +11,7 @@ import {
   sortBag,
   type UnshipMessage,
   type DiscardMessage,
+  MARKET_KINDS,
   MESSAGE,
   addItem,
   sellPriceFor,
@@ -266,8 +267,9 @@ export async function settleShipping(room: RoomCore, sim: Sim, today: number) {
     ) * e.quantity;
   const total = due.reduce((sum, e) => sum + valueOf(e), 0);
   // 귀한 값으로 더 받은 것 (경제 탭 "시세로 더 번 골드" — 넣은 때 값 − 지금 기준가)
+  // 시세가 붙지 않는 것(가구 등)은 값이 바뀌어도 웃돈이 아님
   const bonusOf = (e: (typeof due)[number]) =>
-    e.value === undefined
+    e.value === undefined || !isMarketKind(itemById(e.itemId)?.kind)
       ? 0
       : Math.max(
           0,
@@ -293,25 +295,51 @@ export async function settleShipping(room: RoomCore, sim: Sim, today: number) {
   ]);
   sendUpdate(room, sim, { gold: true, shipping: true });
   // 팔린 것: 화면이 아직 준비되지 않았으면 모아 두었다가 hello에서 (sendShipReport)
-  const sold = new Map((sim.shipReport?.entries ?? []).map((e) => [e.itemId, { ...e }]));
-  for (const e of due) {
-    const s = sold.get(e.itemId) ?? { itemId: e.itemId, quantity: 0, value: 0 };
-    s.quantity += e.quantity;
-    s.value += valueOf(e);
-    sold.set(e.itemId, s);
-  }
-  sim.shipReport = { gold: (sim.shipReport?.gold ?? 0) + total, entries: [...sold.values()] };
-  if (sim.helloed) sendShipReport(room, sim, false);
+  const waiting = waitingReports(room);
+  const mine =
+    waiting.get(sim.characterId) ?? new Map<string, ShipReportMessage['entries'][number]>();
+  // 넣은 날·물건으로 적음: 저장되기 전에 접속이 바뀌어 같은 출하를 다시 정산해도 두 번 세지 않음
+  for (const e of due)
+    mine.set(`${e.day}:${e.itemId}`, {
+      itemId: e.itemId,
+      quantity: e.quantity,
+      value: valueOf(e),
+    });
+  waiting.set(sim.characterId, mine);
+  if (sim.helloed && !sim.dead) sendShipReport(room, sim, false);
   await save;
+}
+
+const isMarketKind = (kind: string | undefined) =>
+  (MARKET_KINDS as readonly (string | undefined)[]).includes(kind);
+
+/** 아직 화면에 알리지 못한 출하 정산 (캐릭터 → "넣은 날:물건" → 팔린 것). 접속이 아니라 캐릭터마다 —
+ * 화면이 준비되기 전에 다른 접속으로 바뀌거나 맵을 떠나는 사이 정산돼도 다음 접속의 hello에서 알림 */
+type Waiting = Map<string, Map<string, ShipReportMessage['entries'][number]>>;
+const waitingByServer = new WeakMap<RoomCore['ctx'], Waiting>();
+function waitingReports(room: RoomCore): Waiting {
+  let w = waitingByServer.get(room.ctx);
+  if (!w) waitingByServer.set(room.ctx, (w = new Map()));
+  return w;
 }
 
 /** 아침 출하 정산에서 팔린 것과 알림 (한 번). late = 화면이 준비되기 전에 정산된 것 */
 export function sendShipReport(room: RoomCore, sim: Sim, late: boolean) {
-  const report = sim.shipReport;
-  if (!report) return;
-  sim.shipReport = undefined;
-  sim.client.send(MESSAGE.shipReport, { ...report, late } satisfies ShipReportMessage);
-  notice(room, sim.client, `출하 정산: +${report.gold}G`, 'harvest');
+  const waiting = waitingReports(room);
+  const mine = waiting.get(sim.characterId);
+  if (!mine) return;
+  waiting.delete(sim.characterId);
+  const sold = new Map<string, ShipReportMessage['entries'][number]>();
+  for (const e of mine.values()) {
+    const s = sold.get(e.itemId) ?? { itemId: e.itemId, quantity: 0, value: 0 };
+    s.quantity += e.quantity;
+    s.value += e.value;
+    sold.set(e.itemId, s);
+  }
+  const entries = [...sold.values()];
+  const gold = entries.reduce((sum, e) => sum + e.value, 0);
+  sim.client.send(MESSAGE.shipReport, { gold, entries, late } satisfies ShipReportMessage);
+  notice(room, sim.client, `출하 정산: +${gold}G`, 'harvest');
 }
 
 /** 출하함 한 줄 (넣은 때 정해진 골드 합도) */

@@ -1281,6 +1281,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 떠나면 함께 걷기 약속은 끝 (저장을 기다리는 동안 마지막 자리로 보상받지 않게)
       if (sim) cancelWalk(this, sim);
       if (sim) cancelMorningHi(sim);
+      // 저장을 기다리는 사이 06시가 지나면 정산 소식은 다음 접속에 (이 화면은 이미 떠남)
+      if (sim) sim.helloed = false;
       if (sim) {
         await this.savePlayers([client.sessionId]);
         await sim.saveChain;

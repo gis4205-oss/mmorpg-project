@@ -20,7 +20,6 @@ import {
   type MapId,
   type MapInfo,
   type MoveMessage,
-  type ShipReportMessage,
   type TilePoint,
   type UseToolMessage,
   type Vec,
@@ -175,8 +174,6 @@ export interface Sim {
   freshLogin: boolean;
   /** 접속하지 않은 동안 끝난 집 공사 알림 (onJoin에서 정산, hello에서 보냄) */
   houseNotice?: string;
-  /** 화면이 준비되기 전에 정산된 출하 (onJoin·checkDay에서 정산, hello에서 보냄) */
-  shipReport?: Omit<ShipReportMessage, 'late'>;
   /** 첫 hello를 받음 (그 전에는 화면이 알림을 받을 준비가 안 됨 → houseNotice에 보관) */
   helloed?: boolean;
   name: string;

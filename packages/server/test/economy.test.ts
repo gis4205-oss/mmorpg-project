@@ -364,6 +364,39 @@ describe('인벤토리·상점·출하함', () => {
     await goldMatchesLog(u.account.id);
   });
 
+  it('화면이 준비되기 전에 접속이 끊긴 정산: 다음 접속에서 한 번 (골드는 한 번만), 가구는 웃돈으로 안 셈', async () => {
+    const u = await newUser(AT_BIN);
+    const eco = await t.store.loadEconomy(u.character.id);
+    const day = clock.today() - 1;
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        ...eco,
+        inventoryReady: true,
+        shipping: [
+          { itemId: 'spinach', quantity: 3, day, value: 105 },
+          // 값을 내리기 전에 넣은 가구 (지금 기준가보다 비쌈)
+          { itemId: 'fish_tank', quantity: 1, day, value: 400 },
+        ],
+      },
+      [],
+    );
+    const first = await join(u, 'farm');
+    expect(first.gold).toBe(eco.gold + 505);
+    await first.room.leave();
+    expect(first.shipReports).toHaveLength(0);
+    const again = await join(u, 'farm');
+    expect(again.gold).toBe(eco.gold + 505);
+    again.room.send(MESSAGE.hello);
+    await vi.waitFor(() => expect(again.shipReports).toHaveLength(1));
+    expect(again.shipReports[0]).toMatchObject({ gold: 505, late: true });
+    await again.room.leave();
+    await goldMatchesLog(u.account.id);
+    const ship = (await t.store.goldLogs(u.character.id)).filter((x) => x.reason === 'ship');
+    expect(ship).toHaveLength(1);
+    expect(ship[0]!.detail).toBe('spinach x3 =105, fish_tank x1 =400');
+  });
+
   it('출하함에서 꺼내기 · 가방 버리기(귀속은 안 됨) · 가방 정리', async () => {
     const u = await newUser(AT_BIN);
     const s = await join(u, 'farm');
