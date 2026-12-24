@@ -43,7 +43,7 @@ export function handleTradeRequest(room: RoomCore, client: Client, msg: unknown)
   const target = (msg as Partial<TradeRequestMessage> | null)?.target;
   if (!sim || typeof target !== 'string') return;
   const other = room.sims.get(target);
-  if (!other || target === client.sessionId)
+  if (!other || target === client.sessionId || room.entering.has(target))
     return notice(room, client, '거래할 사람이 없어요.', 'error');
   if (room.ctx.social.blocks(other.characterId, sim.characterId))
     return notice(room, client, '그 사람과는 거래할 수 없어요.', 'error');
@@ -254,7 +254,13 @@ export function handleGift(room: RoomCore, client: Client, msg: unknown) {
     return;
   if (room.seen(sim, m.req)) return;
   const to = room.sims.get(m.target);
-  if (!to || m.target === client.sessionId || !isLive(room.ctx, to, m.target))
+  // 아직 다 들어오지 않은 사람(첫 저장을 기다리는 중)과 저장을 묶으면 주는 사람의 저장까지 기다리게 됨
+  if (
+    !to ||
+    m.target === client.sessionId ||
+    !isLive(room.ctx, to, m.target) ||
+    room.entering.has(m.target)
+  )
     return notice(room, client, '선물할 사람이 없어요.', 'error');
   if (room.ctx.social.blocks(to.characterId, sim.characterId))
     return notice(room, client, '그 사람에게는 선물할 수 없어요.', 'error');
