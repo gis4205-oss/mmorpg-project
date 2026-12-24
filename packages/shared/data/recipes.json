@@ -48,7 +48,7 @@
       "id": "catfish_stew",
       "name": "메기매운탕",
       "energy": 50,
-      "sellPrice": 120,
+      "sellPrice": 130,
       "frame": 61
     },
     {
@@ -160,7 +160,7 @@
       "id": "braised_fish",
       "name": "생선조림",
       "energy": 60,
-      "sellPrice": 190,
+      "sellPrice": 200,
       "frame": 118
     },
     {
