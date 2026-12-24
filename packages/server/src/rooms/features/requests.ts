@@ -2,8 +2,8 @@
 import { type Client } from 'colyseus';
 import {
   MESSAGE,
-  countItem,
-  removeItem,
+  countAny,
+  removeAny,
   itemById,
   type RequestsMessage,
   REQUEST_POINTS,
@@ -79,7 +79,7 @@ export function handleRequestTurnIn(room: RoomCore, client: Client, msg: unknown
   if (progress.done.includes(m.index!))
     return notice(room, client, '오늘은 이미 들어준 부탁이에요.', 'info');
   const name = itemById(r.itemId)?.name ?? r.itemId;
-  const have = countItem(sim.eco.inventory, r.itemId);
+  const have = countAny(sim.eco.inventory, r.itemId);
   if (have < r.quantity)
     return notice(
       room,
@@ -88,7 +88,7 @@ export function handleRequestTurnIn(room: RoomCore, client: Client, msg: unknown
       'error',
     );
   const before = sim.eco.inventory;
-  sim.eco.inventory = removeItem(sim.eco.inventory, r.itemId, r.quantity).inventory;
+  sim.eco.inventory = removeAny(sim.eco.inventory, r.itemId, r.quantity).inventory;
   progress.done.push(m.index!);
   sim.eco.gold += r.reward;
   const logs: GoldLogEntry[] = [

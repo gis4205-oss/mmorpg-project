@@ -206,6 +206,8 @@ const FIBER = new Set([
 /** 만든 것: 비료는 씨앗 가게, 미끼는 낚시 가게, 주괴·스프링클러는 대장간 */
 const CRAFT_BUYER: Record<string, ShopKeeperId> = {
   fertilizer: 'produce',
+  fertilizer_fine: 'produce',
+  fertilizer_quick: 'produce',
   bait: 'fish',
   copper_bar: 'smith',
   iron_bar: 'smith',

@@ -6,7 +6,8 @@ import {
   CONTRIBUTE_REWARD_RATE,
   goalAccepts,
   itemById,
-  countItem,
+  contributePrice,
+  countAny,
   SKILL_NAMES,
   type RequestsMessage,
   type FestivalMessage,
@@ -422,7 +423,7 @@ export class BoardPanel {
     );
     q.list.forEach((x, i) => {
       const def = itemById(x.itemId);
-      const have = countItem(this.inv.slots, x.itemId);
+      const have = countAny(this.inv.slots, x.itemId);
       const row = document.createElement('div');
       row.className = 'trade-row request-row';
       if (x.done) row.classList.add('done');
@@ -503,7 +504,7 @@ export class BoardPanel {
       .filter((x) => x.s && open.some((g) => goalAccepts(g, x.def)));
     if (choices.length === 0) box.append(note('지금 낼 수 있는 물건이 가방에 없어요.'));
     for (const { s, i, def } of choices) {
-      const unit = Math.floor((def!.sellPrice ?? 0) * CONTRIBUTE_REWARD_RATE);
+      const unit = Math.floor(contributePrice(def!.id) * CONTRIBUTE_REWARD_RATE);
       const row = document.createElement('div');
       row.className = 'trade-row';
       const label = document.createElement('span');

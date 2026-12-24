@@ -216,6 +216,8 @@ describe('오늘의 작은 운·음식 덤', () => {
         y: FIELD.tileY,
         crop: 'potato',
         growth: potato.growDays,
+        // 물을 거른 칸 (반짝 확률이 굴림보다 낮게)
+        missed: 1,
         wateredDay: -1,
         withered: false,
         day: s.core.state.day,

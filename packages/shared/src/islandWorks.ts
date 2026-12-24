@@ -43,7 +43,8 @@ export const DRY_RECIPES: readonly DryRecipe[] = [
 export const dryRecipeById = (id: string) => DRY_RECIPES.find((r) => r.id === id);
 /** 이것을 널면 무엇이 되는지 */
 export const dryRecipeOf = (itemId: string | undefined) =>
-  DRY_RECIPES.find((r) => r.input === itemId);
+  // 반짝 작물은 널지 않음 (건조대는 종류와 벌 수만 기억해서, 되찾으면 보통이 됨)
+  itemId ? DRY_RECIPES.find((r) => r.input === itemId) : undefined;
 
 export interface RackLoad {
   recipe: DryRecipe;

@@ -41,6 +41,8 @@ export const GRADE_PRICE: Record<Exclude<Grade, 'common'>, number> = {
 /** 아이템 등급: 물고기는 정해진 등급(일반·고급·희귀), 나머지는 판매가로 */
 export function itemGrade(item: ItemDef | undefined): Grade {
   if (!item) return 'common';
+  // 반짝 작물은 원래 작물과 같은 등급 색 (별 표시로 가름)
+  if (item.star) return itemGrade(itemById(item.crop));
   if (item.grade === 'rare') return 'rare';
   if (item.grade === 'fine') return 'uncommon';
   if (item.grade === 'common') return 'common';

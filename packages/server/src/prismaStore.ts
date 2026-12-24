@@ -27,6 +27,7 @@ import {
   keepsDay,
   DEFAULT_EXTERIOR,
   EXTERIOR_PARTS,
+  FERT,
   cleanDerbyRecord,
   cleanMuseum,
 } from '@mmo/shared';
@@ -250,13 +251,16 @@ export class PrismaStore implements Store {
   async loadFarm(ownerId: string): Promise<FarmTileRecord[]> {
     const rows = await this.db.farmTile.findMany({ where: { ownerId } });
     // 옛 작물 id는 새 id로, 목록에 없는 작물은 시든 덩굴로 (shared saveData.ts)
-    return rows.map(({ ownerId: _o, sprinkler, fertilized, ...t }) =>
-      cleanFarmTile({
+    return rows.map(({ ownerId: _o, sprinkler, fertilized, fert, missed, ...t }) => {
+      // fertilized = 비료 갈래가 생기기 전의 기록 (그 버전으로 되돌렸다가 다시 올려도 비료가 남게 읽고 같이 적음)
+      const kind = fert || (fertilized ? FERT.rich : FERT.none);
+      return cleanFarmTile({
         ...t,
         ...(sprinkler ? { sprinkler } : {}),
-        ...(fertilized ? { fertilized } : {}),
-      }),
-    );
+        ...(kind ? { fert: kind } : {}),
+        ...(missed ? { missed } : {}),
+      });
+    });
   }
 
   async saveFarm(ownerId: string, tiles: FarmTileRecord[]) {
@@ -272,7 +276,9 @@ export class PrismaStore implements Store {
           ownerId,
           ...t,
           sprinkler: t.sprinkler ?? false,
-          fertilized: t.fertilized ?? false,
+          fert: t.fert ?? FERT.none,
+          missed: t.missed ?? 0,
+          fertilized: t.fert === FERT.rich,
         })),
       }),
     ];
