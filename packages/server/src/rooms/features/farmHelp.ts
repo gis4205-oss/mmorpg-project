@@ -80,7 +80,8 @@ export function farmHelpFor(
   ripe: boolean,
 ): Sim | string {
   const owner = [...room.sims].find(
-    ([id, s]) => s.accountId === room.owner && isLive(room.ctx, s, id),
+    // 아직 다 들어오지 않은 주인(첫 저장을 기다리는 중)과 묶이면 친구의 저장·맵 이동까지 기다리게 됨
+    ([id, s]) => s.accountId === room.owner && isLive(room.ctx, s, id) && !room.entering.has(id),
   )?.[1];
   if (!owner || !room.ctx.social.helps(owner.characterId, sim.characterId))
     return ripe

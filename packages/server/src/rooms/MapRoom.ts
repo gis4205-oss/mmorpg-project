@@ -1423,10 +1423,6 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     }
 
     override async onLeave(client: Client) {
-      // 등록한 뒤 입장이 덜 끝난 채 거절했으면 그것부터: 접속 기록을 먼저 놓으면, 늦게 이어진 입장이 새 접속 뒤에
-      // 옛 값을 저장함 (등록하기 전이면 스스로 멈추니 기다리지 않음 — 섬 읽기가 멈춘 룸도 닫히게)
-      const entering = this.entering.get(client.sessionId);
-      if (entering && this.sims.has(client.sessionId)) await entering;
       // 거래 도중 나가면 아무것도 교환하지 않고 끝냄
       closeTrade(this, client.sessionId, '상대가 자리를 떠나서 거래가 취소됐어요.');
       const sim = this.sims.get(client.sessionId);
@@ -1439,6 +1435,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (sim) cancelMorningHi(sim);
       // 저장을 기다리는 사이 06시가 지나면 정산 소식은 다음 접속에 (이 화면은 이미 떠남)
       if (sim) sim.helloed = false;
+      // 등록한 뒤 입장이 덜 끝난 채 거절했으면 그것부터: 접속 기록을 먼저 놓으면, 늦게 이어진 입장이 새 접속 뒤에
+      // 옛 값을 저장함 (등록하기 전이면 스스로 멈추니 기다리지 않음 — 섬 읽기가 멈춘 룸도 닫히게)
+      const entering = this.entering.get(client.sessionId);
+      if (entering && this.sims.has(client.sessionId)) await entering;
       if (sim) {
         await this.savePlayers([client.sessionId]);
         await sim.saveChain;
@@ -2482,7 +2482,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     }
 
     async saveAll() {
-      await this.savePlayers([...this.sims.keys()]);
+      // 아직 다 들어오지 않은 접속은 빼고 (첫 저장이 멈춰 거절된 사람 때문에 방 전체의 저장이 기다리지 않게.
+      // 그 사람의 저장은 입장·onLeave가 함)
+      await this.savePlayers([...this.sims.keys()].filter((id) => !this.entering.has(id)));
       await this.saveFarm();
     }
 
