@@ -179,7 +179,7 @@ model FarmTile {
   /// 마지막으로 물 준 게임 날짜, 안 줬으면 -1
   wateredDay Int     @default(-1)
   withered   Boolean @default(false)
-  /// 스프링클러가 놓인 칸 (옆 4칸에 매일 물)
+  /// 스프링클러가 놓인 칸 (옆 칸에 매일 물). 종류는 growth에 (shared farm.ts SPRINKLERS)
   sprinkler  Boolean @default(false)
   /// 풍성 비료를 뿌린 칸 (비료 갈래가 생기기 전 칸 — fert = 1과 같이 적음)
   fertilized Boolean @default(false)

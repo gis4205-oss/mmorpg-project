@@ -51,6 +51,8 @@ import {
   kingYield,
   KING_CROPS,
   sprinkledKeys,
+  sprinklerKind,
+  sprinklerOf,
   gatherAvailableIn,
   gatherKey,
   gatherKind,
@@ -1838,20 +1840,27 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         );
 
       // 스프링클러 놓기: 갈아 둔 빈 칸에 (주인만)
-      if (item?.id === 'sprinkler') {
+      const sprinkler = sprinklerKind(item?.id);
+      if (sprinkler >= 0) {
         if (guest) return notice(this, client, '스프링클러는 농장 주인만 놓을 수 있어요.', 'error');
         const key = tileKey(msg.x, msg.y);
         const t = this.farm.get(key);
         if (!t || t.crop || t.withered || t.sprinkler || decorAt(this, msg.x, msg.y))
           return notice(this, client, '갈아 둔 빈 땅에 놓을 수 있어요.', 'error');
-        const placed = { ...t, sprinkler: true, wateredDay: -1 };
+        const placed = { ...t, sprinkler: true, growth: sprinkler, wateredDay: -1 };
         this.farm.set(key, placed);
         this.farmDirty = true;
         sim.eco.inventory = removeAt(sim.eco.inventory, msg.slot, 1).inventory;
         sim.ecoDirty = true;
         sendUpdate(this, sim, { slots: [msg.slot] });
         syncAllTiles(this);
-        return notice(this, client, '스프링클러를 놓았어요. 옆 4칸에 매일 물을 줘요.', 'info');
+        const { name, around } = sprinklerOf(placed)!;
+        return notice(
+          this,
+          client,
+          `${name}를 놓았어요. ${around.length > 4 ? '둘레' : '옆'} ${around.length}칸에 매일 물을 줘요.`,
+          'info',
+        );
       }
 
       // 비료 뿌리기: 갈아 둔 칸에 (주인만). 갈래마다 다른 덤 (shared farm.ts FERT)
@@ -1990,11 +1999,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (keeper !== sim) helped.add(keeper);
         return false;
       }
-      if (
-        current?.sprinkler &&
-        tool === 'sickle' &&
-        !addItem(sim.eco.inventory, 'sprinkler', 1).ok
-      ) {
+      const laid = sprinklerOf(current);
+      if (laid && tool === 'sickle' && !addItem(sim.eco.inventory, laid.itemId, 1).ok) {
         return fail('가방이 가득 찼어요. 자리를 비우고 거두세요.');
       }
 
@@ -2024,8 +2030,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         this.farm.delete(key);
         this.state.tiles.delete(key);
         this.farmDirty = true;
-        if (current?.sprinkler) {
-          const r = addItem(sim.eco.inventory, 'sprinkler', 1);
+        if (laid) {
+          const r = addItem(sim.eco.inventory, laid.itemId, 1);
           sim.eco.inventory = r.inventory;
           changed.push(...r.changed);
           syncAllTiles(this);

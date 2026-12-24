@@ -92,7 +92,7 @@ export interface FarmTileRecord {
   y: number;
   /** 심은 작물 id (없으면 빈 경작지) */
   crop: string | null;
-  /** 지금까지 자란 날 수 */
+  /** 지금까지 자란 날 수. 스프링클러 칸은 작물이 없으니 스프링클러 종류를 적음 (SPRINKLERS) */
   growth: number;
   /** 마지막으로 물 준 게임 날짜 (absoluteDay), 안 줬으면 -1 */
   wateredDay: number;
@@ -100,7 +100,7 @@ export interface FarmTileRecord {
   withered: boolean;
   /** 이 칸을 마지막으로 계산한 게임 날짜 */
   day: number;
-  /** 스프링클러가 놓인 칸 (작물 대신, 옆 4칸에 매일 물) */
+  /** 스프링클러가 놓인 칸 (작물 대신, 옆 칸에 매일 물). 종류는 growth */
   sprinkler?: boolean;
   /** 뿌린 비료 (FERT). 한 번 거두는 작물은 수확하면, 다시 열리는 작물은 시들면 다 씀 */
   fert?: number;
@@ -108,19 +108,35 @@ export interface FarmTileRecord {
   missed?: number;
 }
 
-/** 스프링클러 옆 4칸 (위·아래·왼쪽·오른쪽)의 키 */
+type Around = readonly (readonly [number, number])[];
+const CROSS: Around = [
+  [0, -1],
+  [0, 1],
+  [-1, 0],
+  [1, 0],
+];
+const RING: Around = [...CROSS, [-1, -1], [1, -1], [-1, 1], [1, 1]];
+
+/**
+ * 스프링클러 종류. 순서가 곧 칸의 growth에 적는 번호라 바꾸지 말 것 (DB 칸을 늘리지 않으려고 —
+ * 작물이 없는 칸이라 자란 날 수를 쓰지 않음). 모르는 번호는 보통 스프링클러
+ */
+export const SPRINKLERS: readonly { itemId: string; name: string; around: Around }[] = [
+  { itemId: 'sprinkler', name: '스프링클러', around: CROSS },
+  { itemId: 'sprinkler_wide', name: '넓은 스프링클러', around: RING },
+];
+/** 이 아이템을 놓으면 칸의 growth에 적을 번호 (스프링클러가 아니면 -1) */
+export const sprinklerKind = (itemId: string | undefined): number =>
+  SPRINKLERS.findIndex((s) => s.itemId === itemId);
+/** 이 칸에 놓인 스프링클러 (없으면 undefined) */
+export const sprinklerOf = (t: Pick<FarmTileRecord, 'sprinkler' | 'growth'> | undefined) =>
+  t?.sprinkler ? (SPRINKLERS[t.growth] ?? SPRINKLERS[0]!) : undefined;
+
+/** 스프링클러가 물을 주는 칸 (보통은 옆 4칸, 넓은 것은 둘레 8칸)의 키 */
 export function sprinkledKeys(tiles: Iterable<FarmTileRecord>): Set<string> {
   const keys = new Set<string>();
-  for (const t of tiles) {
-    if (!t.sprinkler) continue;
-    for (const [dx, dy] of [
-      [0, -1],
-      [0, 1],
-      [-1, 0],
-      [1, 0],
-    ])
-      keys.add(tileKey(t.x + dx!, t.y + dy!));
-  }
+  for (const t of tiles)
+    for (const [dx, dy] of sprinklerOf(t)?.around ?? []) keys.add(tileKey(t.x + dx, t.y + dy));
   return keys;
 }
 
@@ -253,7 +269,12 @@ export function useToolOn(ctx: ToolContext): ToolResult {
 
   if (tile?.sprinkler) {
     if (tool === 'sickle')
-      return { ok: true, ...base, tile: null, message: '스프링클러를 거뒀어요.' };
+      return {
+        ok: true,
+        ...base,
+        tile: null,
+        message: `${sprinklerOf(tile)!.name}를 거뒀어요.`,
+      };
     return fail('스프링클러가 있어요. 낫으로 거둘 수 있어요.');
   }
   // 물뿌리개 채우기는 기력이 들지 않음 → 기력이 0이어도 됨
