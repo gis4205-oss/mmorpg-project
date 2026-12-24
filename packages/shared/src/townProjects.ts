@@ -84,6 +84,9 @@ export interface ContributionPlan {
   reward: number;
 }
 
+/** 기여 보상의 바탕 값: 반짝 작물을 내도 보통 값으로 */
+export const contributePrice = (itemId: string) => itemById(baseItemId(itemId))?.sellPrice ?? 0;
+
 /**
  * 이 아이템 quantity개를 기여하면 어떻게 되는지.
  * 맞는 목표가 없거나 이미 다 찼으면 null. 남은 양보다 많이 내면 남은 양만 받음.
@@ -105,10 +108,7 @@ export function planContribution(
     return {
       goalIndex: i,
       accepted,
-      // 반짝을 내도 보상은 보통 값으로
-      reward: Math.floor(
-        (itemById(baseItemId(itemId))?.sellPrice ?? 0) * accepted * CONTRIBUTE_REWARD_RATE,
-      ),
+      reward: Math.floor(contributePrice(itemId) * accepted * CONTRIBUTE_REWARD_RATE),
     };
   }
   return null;

@@ -112,7 +112,7 @@ function useRack(room: RoomCore, client: Client, sim: Sim, d: DecorRecord, slot:
     return notice(
       room,
       client,
-      `${nameOf(held)}${josa(nameOf(held), '이')} ${DRY_SET}개는 있어야 널 수 있어요.`,
+      `${nameOf(recipe.input)}${josa(nameOf(recipe.input), '이')} ${DRY_SET}개는 있어야 널 수 있어요.`,
       'info',
     );
   const paid = removeAny(sim.eco.inventory, recipe.input, n * DRY_SET);
@@ -124,7 +124,7 @@ function useRack(room: RoomCore, client: Client, sim: Sim, d: DecorRecord, slot:
   return notice(
     room,
     client,
-    `${nameOf(held)} ${n * DRY_SET}개를 널었어요. ${recipe.days}일 뒤 아침에 ${nameOf(recipe.id)} ${n}개가 돼요.`,
+    `${nameOf(recipe.input)} ${n * DRY_SET}개를 널었어요. ${recipe.days}일 뒤 아침에 ${nameOf(recipe.id)} ${n}개가 돼요.`,
     'info',
   );
 }

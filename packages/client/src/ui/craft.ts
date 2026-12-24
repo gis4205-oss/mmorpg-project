@@ -5,7 +5,7 @@ import {
   SKILL_NAMES,
   SMELT_DEVICES,
   STATION_RECIPES,
-  countItem,
+  countAny,
   itemById,
   smeltJobDevice,
   smeltRecipesOf,
@@ -193,7 +193,7 @@ export class CraftPanel {
   private smeltRow(recipe: SmeltRecipe, room: number) {
     const out = itemById(recipe.id)!;
     const canMake = (q: number) =>
-      q <= room && recipe.input.every((i) => countItem(this.inv.slots, i.itemId) >= i.quantity * q);
+      q <= room && recipe.input.every((i) => countAny(this.inv.slots, i.itemId) >= i.quantity * q);
     const el = document.createElement('div');
     el.className = 'trade-row';
     const name = document.createElement('span');

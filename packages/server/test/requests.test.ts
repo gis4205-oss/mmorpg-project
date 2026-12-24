@@ -40,12 +40,15 @@ describe('주민 부탁', () => {
   });
 
   it('게시판 앞에서 부탁 3개를 들어주면 골드 + 보너스, 같은 부탁은 한 번만', async () => {
-    const u = await t.makeUser('req1', { map: 'town', ...tileCenter(board) });
     const day = requestDay(Date.now());
-    const today = dailyRequests(u.character.id, day, clock.time().season);
+    const ask = (id: string) => dailyRequests(id, day, clock.time().season);
+    // 부탁은 캐릭터마다 달라서, 작물 부탁이 든 사람이 나올 때까지
+    let u = await t.makeUser('crop0', { map: 'town', ...tileCenter(board) });
+    for (let i = 1; !ask(u.character.id).some((r) => starItemId(r.itemId)); i++)
+      u = await t.makeUser(`crop${i}`, { map: 'town', ...tileCenter(board) });
+    const today = ask(u.character.id);
     let inv = emptyInventory();
     // 작물 부탁은 반짝 작물로도 들어줄 수 있음
-    expect(today.some((r) => starItemId(r.itemId))).toBe(true);
     for (const r of today)
       inv = addItem(inv, starItemId(r.itemId) ?? r.itemId, r.quantity).inventory;
     await t.store.saveEconomy(
