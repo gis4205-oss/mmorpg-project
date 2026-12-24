@@ -148,7 +148,7 @@ import {
 import type { TokenClaims } from '../auth/token.ts';
 import { AUTO_SNAPSHOT_MS } from '../snapshot.ts';
 import type { PositionUpdate } from '../store.ts';
-import { forgetShipReport } from '../shipReports.ts';
+import { LEFTOVER_WAIT_TEXT } from '../leftoverSaves.ts';
 import { FarmTile, MapState, Player } from './schema.ts';
 import {
   BUDGET_RATE,
@@ -184,7 +184,9 @@ import {
   grantBookStyles,
   ownedItemIds,
   placedKinds,
+  hasLeftovers,
   ownsDirtyFarm,
+  takeLeftovers,
   queueEconomySave,
   sendCollection,
   handleLetterKeep,
@@ -213,6 +215,7 @@ import {
   syncAllTiles,
   syncDecor,
   syncTreeShaken,
+  showRestored,
   withRoomDecor,
 } from './features/decor.ts';
 import { handleFestivalEnter } from './features/festival.ts';
@@ -340,7 +343,13 @@ import { handleRope } from './features/caveFloors.ts';
 import { handleSitFire, warmSitters } from './features/campfireSit.ts';
 import { handleDrinkTea, handleSitEaves, restUnderEaves } from './features/teaStall.ts';
 import { handleErrand } from './features/keeperStories.ts';
-import { farmHelpFor, handleFriendHelper, helpedHarvest, saveHelped } from './features/farmHelp.ts';
+import {
+  farmHelpFor,
+  handleFriendHelper,
+  harvestTogether,
+  helpedHarvest,
+  saveHelped,
+} from './features/farmHelp.ts';
 import { handlePetAdopt, sendPet, tickPet } from './features/pet.ts';
 import { handlePlateText } from './features/houseStyle.ts';
 import { atKeeper } from './features/shopKeepers.ts';
@@ -412,6 +421,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     stopSeasonLanterns: (() => void) | null = null;
     stopFarm: (() => void) | null = null;
     stopStyle: (() => void) | null = null;
+    stopRestore: (() => void) | null = null;
+    /** 함께 거두기 (features/farmHelp.ts): 계정 → 마지막으로 거둔 때, 함께라고 알린 때 */
+    harvests = new Map<string, number>();
+    togetherTold = 0;
     /** 섬·집 룸: 주인의 집 고치기·넓히기 (houseLevel.ts — 06:00에 공사가 끝났는지 다시 봄) */
     ownerHouse: HouseStyle | null = null;
     /** 이 룸이 마지막으로 본 시세 날 (market.ts — 바뀌면 아침 알림, -1이면 막 열림) */
@@ -499,6 +512,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (isOwnedMap(mapId) && typeof options.owner === 'string') {
         this.owner = options.owner;
         this.farmReady = this.loadFarm(options.owner);
+        // 들어오려던 사람에게는 onJoin이 까닭을 알림 (기다리는 사람이 없어도 서버가 멈추지 않게)
+        this.farmReady.catch((err) => console.error(`[farm] ${options.owner} 섬을 읽지 못함`, err));
         // 잡화점에서 농장을 넓히면 바로 새 땅
         this.stopFarm = ctx.farms.onLevel(options.owner, (level) => (this.state.farmLevel = level));
         // 잡화점에서 벽지·바닥을 바꾸면 열려 있는 집 안도 바로
@@ -508,11 +523,21 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           if (mapId === 'house') setHouseStyle(this, style);
           applyOwnerHouse(this, style, clock.today());
         });
+        // 운영자가 주인을 되돌리면 열려 있는 섬·집도 그때 꾸미기로 (처음 읽기가 끝난 뒤에)
+        this.stopRestore = ctx.farms.onRestore(options.owner, (eco, tiles) => {
+          void this.farmReady.then(
+            () => showRestored(this, eco, tiles),
+            () => {},
+          );
+        });
         // 주인이 섬 이사를 하면 손님을 마을로 (비면 닫히고 다음에 새 섬으로 열림)
         if (mapId === 'farm')
           this.stopIsland = ctx.farms.onIsland(options.owner, () => onOwnerMoved(this));
         // 주인이 접속했는지 (없으면 방문객은 구경만)·황금 워프: 화면 표시용으로 1초마다
-        void this.farmReady.then(() => syncOwnerAway(this));
+        void this.farmReady.then(
+          () => syncOwnerAway(this),
+          () => {},
+        );
         this.clock.setInterval(() => {
           syncOwnerAway(this);
           syncGoldenWarp(this);
@@ -1039,6 +1064,16 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
 
     override async onJoin(client: Client, options: Partial<JoinOptions> = {}, auth?: TokenClaims) {
       const claims = auth ?? (client.auth as TokenClaims);
+      try {
+        await this.enter(client, options, claims);
+      } catch (err) {
+        // 경제를 읽기 전에 멈췄으면 접속한 것으로 남지 않게 (남으면 운영자가 고치지 못함)
+        if (!this.sims.has(client.sessionId)) ctx.sessions.release(claims.sub, client.sessionId);
+        throw err;
+      }
+    }
+
+    async enter(client: Client, options: Partial<JoinOptions>, claims: TokenClaims) {
       const character = await ctx.store.findCharacterByAccount(claims.sub);
       if (!character) throw new ServerError(400, '캐릭터를 먼저 만들어 주세요.');
 
@@ -1065,6 +1100,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 기다리는 동안 더 새 접속이 들어와 이 접속이 밀려났으면 여기서 멈춤 (낡은 경제를 읽지 않게)
       if (!ctx.sessions.isActive(claims.sub, client.sessionId))
         throw new ServerError(409, '다른 곳에서 다시 접속했어요.');
+      // 지난번에 떠날 때 저장하지 못해 맡아 둔 것이 있으면 먼저 저장 (옛 가방을 읽고 이어 하지 않게)
+      if (!(await ctx.leftovers.flush(claims.sub))) throw new ServerError(503, LEFTOVER_WAIT_TEXT);
+      // 운영자가 이 사람을 고치는 중이면 끝난 뒤에 읽음
+      await ctx.sessions.edited(claims.sub);
       // 이전 접속이 방금 저장한 최신 값을 쓰도록 다시 읽음
       const fresh = (await ctx.store.findCharacterByAccount(claims.sub)) ?? character;
       await this.farmReady;
@@ -1339,24 +1378,27 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
      * 나가거나 다른 곳으로 넘어가기 전: 실패해서 다시 실을 경제·꾸미기·밭·기여가 남았으면 몇 번 더 저장
      * (잠깐 DB가 안 될 때 마지막 저장이 빠지지 않게). 밀려난 접속은 저장하지 않음
      */
-    async flushLeftovers(sim: Sim) {
+    flushLeftovers(sim: Sim): Promise<void> {
+      // 나가기와 접속 인계가 겹쳐도 하나만: 한쪽이 맡긴 뒤 다른 쪽이 꾸미기를 뺀 가방만 저장하지 않게
+      return (sim.flushing ??= this.flushOnce(sim).finally(() => (sim.flushing = null)));
+    }
+
+    async flushOnce(sim: Sim) {
       for (let i = 0; i < LEAVE_SAVE_TRIES; i++) {
         // 다른 쪽(나가기·접속 인계)이 이미 줄 세운 저장이 끝난 뒤에 남은 것을 봄
         // (그 저장이 실패하면 다시 실을 것이 생기는데, 진행 중일 때 보면 "남은 것 없음"으로 끝나서 새 접속이 옛 가방을 읽음)
-        await sim.saveChain;
-        const left =
-          sim.ecoDirty ||
-          sim.decorDirty ||
-          sim.pendingContributions.length > 0 ||
-          sim.pendingLogs.length > 0 ||
-          ownsDirtyFarm(this, sim);
-        if (!left || sim.dead) return;
+        // 기다리는 사이 새로 줄 선 저장이 있으면 그것까지
+        let chain: Promise<void>;
+        do await (chain = sim.saveChain);
+        while (chain !== sim.saveChain);
+        if (!hasLeftovers(this, sim) || sim.dead) return;
         if (i > 0) await new Promise((r) => setTimeout(r, LEAVE_SAVE_GAP_MS));
         void queueEconomySave(this, sim, []);
         await sim.saveChain;
       }
-      // 끝내 저장하지 못한 정산은 받지 않은 것 → 다음 접속에 팔렸다고 알리지 않음
-      if (sim.pendingLogs.some((l) => l.reason === 'ship')) forgetShipReport(sim.characterId);
+      // 그래도 안 되면 버리지 않고 맡김 (leftoverSaves.ts — 될 때까지 다시 저장, 그 전에는 다시 접속하지 못함)
+      if (hasLeftovers(this, sim) && !sim.dead)
+        ctx.leftovers.park(sim.accountId, takeLeftovers(this, sim));
     }
 
     override async onDispose() {
@@ -1368,7 +1410,12 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.stopFarm?.();
       this.stopStyle?.();
       this.stopIsland?.();
-      await this.saveAll();
+      try {
+        await this.saveAll();
+      } finally {
+        // 마지막 저장 중에 맡아 둔 것을 포기하면 이 룸도 DB대로 되돌려야 해서 끝난 뒤에 끊음
+        this.stopRestore?.();
+      }
     }
 
     /** 테스트에서 직접 부를 수 있게 공개 */
@@ -1524,6 +1571,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     // ── 농장 ─────────────────────────────────────────────
 
     async loadFarm(owner: string) {
+      // 주인이 떠날 때 저장하지 못해 맡아 둔 가방·꾸미기·밭이 있으면 그것부터 (옛 섬을 열지 않게)
+      if (!(await ctx.leftovers.flush(owner)))
+        throw new ServerError(503, '이 섬을 아직 저장하는 중이에요. 잠시 뒤에 다시 와 주세요.');
       // 읽기 시작 전 기준 (읽는 사이 주인이 벽지·공사를 바꾸면(onStyle) 그 값이 더 새것)
       const events = this.styleEvents;
       const ownerChar = await ctx.store.findCharacterByAccount(owner);
@@ -1556,8 +1606,13 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         syncTreeShaken(this, eco.gathered);
       }
       if (mapId !== 'farm') return;
+      this.putFarm(await ctx.store.loadFarm(owner));
+    }
+
+    /** DB에서 읽은 밭을 룸에 (지나간 날을 반영해서) */
+    putFarm(records: FarmTileRecord[]) {
+      const owner = this.owner!;
       let changed = false;
-      const records = await ctx.store.loadFarm(owner);
       // 날짜는 다 읽은 뒤에 (읽는 동안 06:00이 지나면, 빈 밭으로 먼저 날이 바뀐 방이 이 밭의 하루를 건너뜀)
       const today = clock.today();
       const loaded = new Map(records.map((rec) => [tileKey(rec.x, rec.y), rec]));
@@ -1830,13 +1885,16 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 인벤토리: 심었으면 씨앗 1개 빼고, 수확했으면 작물 1개 넣기
       if (result.harvested) {
         // 숙련도(농사 Lv4부터)·비료 뿌린 칸이면 2개 (가방에 자리가 있을 때)
-        const chance = harvestDoubleFor(
+        // 함께 거두기: 주인과 친구가 잇따라 같이 거두는 중이면 조금 더
+        const alone = harvestDoubleFor(
           harvestDoubleChance(keeper.eco.skills.farming) +
             harvestPerkBonus(keeper.eco.perks) +
             boostFor(this, keeper, 'farming'),
           current?.fertilized,
         );
-        const extra = ctx.rand() < chance ? 1 : 0;
+        const roll = ctx.rand();
+        const chance = Math.min(1, alone + harvestTogether(this, sim));
+        const extra = roll < chance ? 1 : 0;
         let got = 1 + extra;
         let r = addItem(keeper.eco.inventory, result.harvested.id, got);
         if (!r.ok) {
@@ -1845,6 +1903,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         }
         keeper.eco.inventory = r.inventory;
         const slots = [...r.changed];
+        const both = got > 1 && roll >= alone ? ' (함께 거두기 덤!)' : '';
         // 특기 「씨앗 갈무리」: 가끔 씨앗 하나도 (가방에 자리가 있을 때)
         let seed = '';
         const keep = seedPerkChance(keeper.eco.perks);
@@ -1860,8 +1919,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         }
         if (keeper === sim) {
           changed.push(...slots);
-          notice(this, client, `+${got} ${result.harvested.name}${seed}`, 'harvest');
-        } else helpedHarvest(this, sim, keeper, result.harvested, got, slots);
+          notice(this, client, `+${got} ${result.harvested.name}${both}${seed}`, 'harvest');
+        } else helpedHarvest(this, sim, keeper, result.harvested, got, slots, undefined, both);
         gainXp(this, keeper, 'farming', result.harvested.xp);
       } else if (tool === 'seed') {
         sim.eco.inventory = removeAt(sim.eco.inventory, slotIndex, 1).inventory;
@@ -2250,6 +2309,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         void queueEconomySave(this, owner, []);
         return owner.saveChain;
       }
+      // 주인이 나가거나 다른 곳으로 옮기며 저장하는 중: 그 저장에 밭도 같이 실림 (300ms 뒤 다시 하는 사이에 밭만 저장하지 않게)
+      if ([...this.sims.values()].some((s) => s.accountId === this.owner && !s.dead)) return;
+      // 떠난 주인의 가방을 아직 저장하지 못했으면 밭만 먼저 저장하지 않음 (거둔 작물·심은 씨앗이 어긋나지 않게)
+      if (!(await ctx.leftovers.flush(this.owner)) || !this.farmDirty) return;
       this.farmDirty = false;
       try {
         await ctx.store.saveFarm(this.owner, [...this.farm.values()]);

@@ -406,6 +406,32 @@ export function ownsDirtyFarm(room: RoomCore, sim: Sim) {
   return !!room.owner && room.farmDirty && sim.accountId === room.owner;
 }
 
+/** 아직 저장하지 못한 것이 남았는지 (가방·꾸미기·밭·기여·골드 기록) */
+export const hasLeftovers = (room: RoomCore, sim: Sim) =>
+  sim.ecoDirty ||
+  sim.decorDirty ||
+  sim.pendingContributions.length > 0 ||
+  sim.pendingLogs.length > 0 ||
+  ownsDirtyFarm(room, sim);
+
+/** 남은 것을 모두 한 저장으로 가져감 (떠날 때 끝내 저장하지 못하면 LeftoverSaves에 맡김) */
+export function takeLeftovers(room: RoomCore, sim: Sim): EconomySave {
+  const farm = takeFarm(room, sim);
+  const vitals = vitalsOf(room, sim);
+  const save: EconomySave = {
+    characterId: sim.characterId,
+    economy: structuredClone(sim.eco),
+    logs: takeLogs(room, sim, []),
+    withDecor: sim.decorDirty,
+    contributions: sim.pendingContributions.splice(0),
+    ...(farm ? { farm } : {}),
+    ...(vitals ? { vitals } : {}),
+  };
+  sim.ecoDirty = false;
+  sim.decorDirty = false;
+  return save;
+}
+
 /** 못 실은 골드 기록 + 새 기록을 이번 저장에 (실패하면 returnLogs로 되돌림) */
 export function takeLogs(room: RoomCore, sim: Sim, logs: GoldLogEntry[]): GoldLogEntry[] {
   const all = [...sim.pendingLogs, ...logs];

@@ -4,6 +4,9 @@ import {
   GIVE_MIN_XP,
   HELP_XP_DAILY,
   MESSAGE,
+  TOGETHER_BONUS,
+  TOGETHER_MS,
+  TOGETHER_TEXT,
   helpToolProblem,
   helpXp,
   giveProblem,
@@ -94,6 +97,23 @@ export function farmHelpFor(
   return owner;
 }
 
+/** 이 섬에서 한 칸 거둠: 다른 사람(주인·밭일 맡은 친구)도 방금 거뒀으면 2개 확률 덤. 함께가 시작되면 둘에게 알림 */
+export function harvestTogether(room: RoomCore, sim: Sim): number {
+  const now = Date.now();
+  room.harvests.set(sim.accountId, now);
+  const partners = [...room.sims.values()].filter(
+    (s) =>
+      s !== sim &&
+      s.accountId !== sim.accountId &&
+      now - (room.harvests.get(s.accountId) ?? -Infinity) <= TOGETHER_MS,
+  );
+  if (!partners.length) return 0;
+  if (now - room.togetherTold > TOGETHER_MS)
+    for (const s of [sim, ...partners]) notice(room, s.client, TOGETHER_TEXT, 'social');
+  room.togetherTold = now;
+  return TOGETHER_BONUS;
+}
+
 /** 도운 친구가 거둔 것을 주인 가방에 넣은 뒤: 주인 화면·저장, 알림, 친구 몫 숙련도 */
 export function helpedHarvest(
   room: RoomCore,
@@ -104,6 +124,8 @@ export function helpedHarvest(
   slots: number[],
   /** 주인이 받는 농사 XP (왕 작물은 몇 배) */
   xp = crop.xp,
+  /** 알림 뒤에 붙일 말 (함께 거두기 덤) */
+  tail = '',
 ) {
   // 밭과 주인 가방은 주인의 저장 하나에 같이 실림 (collection.ts takeFarm)
   owner.ecoDirty = true;
@@ -117,7 +139,7 @@ export function helpedHarvest(
   notice(
     room,
     sim.client,
-    `${crop.name} ${quantity}개를 ${owner.name}님 가방에 넣었어요.`,
+    `${crop.name} ${quantity}개를 ${owner.name}님 가방에 넣었어요.${tail}`,
     'harvest',
   );
   tellOwner(room, sim, owner, crop.id, quantity);

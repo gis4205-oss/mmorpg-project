@@ -16,6 +16,9 @@ import {
   CATCH_TICK_MS,
   FISH_SPEED,
   FISH_XP,
+  FISH_REST_TEXT,
+  fishRestDelay,
+  waterOf,
   isFrozenWater,
   MESSAGE,
   TILE_GID,
@@ -110,8 +113,9 @@ export function handleFishCast(room: RoomCore, client: Client, msg: unknown) {
 
   room.checkDay();
   const t = room.worldClock.time();
+  const spot = fishSpot(room, px, py);
   const fish = rollFish(
-    fishSpot(room, px, py),
+    spot,
     {
       weather: room.worldClock.weather(room.state.day),
       season: t.season,
@@ -151,12 +155,17 @@ export function handleFishCast(room: RoomCore, client: Client, msg: unknown) {
         (bait ? 0.05 : 0),
     ),
   };
+  const water = waterOf(spot);
   const cast: Cast = {
     id: Math.floor(room.ctx.rand() * 2 ** 31).toString(36),
     fish: fish.id,
     params,
-    biteMs: Math.round(1000 + room.ctx.rand() * 2000),
+    // 한 물가에서 오래 낚았으면 입질이 늦음 (shared fishRest.ts)
+    biteMs: Math.round(
+      1000 + room.ctx.rand() * 2000 + fishRestDelay(room.ctx.fishRest.of(sim.characterId, water)),
+    ),
     startedAt: now,
+    water,
   };
   sim.cast = cast;
   client.send(MESSAGE.fishStart, {
@@ -165,6 +174,8 @@ export function handleFishCast(room: RoomCore, client: Client, msg: unknown) {
     ...params,
     bait,
   } satisfies FishStartMessage);
+  const news = room.ctx.fishRest.news(sim.characterId, water);
+  if (news) notice(room, client, FISH_REST_TEXT[news], 'info');
 }
 
 /** 미니게임 결과: 클라이언트가 보낸 "누르고 뗀 틱"으로 서버가 다시 돌려서 판정 */
@@ -190,6 +201,7 @@ export function handleFishResult(room: RoomCore, client: Client, msg: unknown) {
     return notice(room, client, '가방이 가득 차서 놓아줬어요.', 'error');
   }
   sim.eco.inventory = added.inventory;
+  room.ctx.fishRest.caught(sim.characterId, cast.water);
   const slots = [...added.changed];
   // 특기 「겹입질」: 가끔 두 마리 (가방에 자리가 있을 때. 크기·대회 기록은 한 마리로)
   let caught = 1;

@@ -15,7 +15,7 @@ import {
 import type { Sim } from '../roomTypes.ts';
 import type { RoomCore } from '../MapRoom.ts';
 import { refreshTitle, sendCollection } from './collection.ts';
-import { helpedHarvest } from './farmHelp.ts';
+import { harvestTogether, helpedHarvest } from './farmHelp.ts';
 import { notice } from './guestbook.ts';
 import { gainXp } from './residents.ts';
 
@@ -31,6 +31,8 @@ export function harvestKingRow(
   n: number,
   changed: number[],
 ) {
+  // 왕 작물은 늘 정해진 수 — 함께 거두는 중이라는 것만 이어 줌
+  harvestTogether(room, sim);
   const crop = cropById(row[0]!.crop)!;
   const name = KING_CROPS[crop.id]!;
   const xp = crop.xp * KING_XP_TIMES;

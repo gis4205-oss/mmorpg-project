@@ -61,6 +61,30 @@ export class SessionRegistry {
     }
   }
 
+  /** 접속하지 않은 사람의 DB를 운영자가 고치는 중 */
+  private edits = new Map<string, Promise<unknown>>();
+
+  /**
+   * 접속하지 않은 사람의 저장된 경제를 읽고 고침. 접속 중이거나 나가면서 저장하는 중이거나 다른 고치기 중이면 null.
+   * 고치는 동안 들어온 접속은 끝날 때까지 기다림(edited) — 옛 값을 읽거나 늦은 저장이 고친 것을 덮지 않게
+   */
+  async edit<T>(accountId: string, fn: () => Promise<T>): Promise<T | null> {
+    if (this.byAccount.has(accountId) || this.handoff.has(accountId) || this.edits.has(accountId))
+      return null;
+    const run = fn();
+    this.edits.set(accountId, run);
+    try {
+      return await run;
+    } finally {
+      this.edits.delete(accountId);
+    }
+  }
+
+  /** 운영자가 고치는 중이면 끝날 때까지 */
+  async edited(accountId: string): Promise<void> {
+    await this.edits.get(accountId)?.catch(() => {});
+  }
+
   /** 맵을 떠남 (onLeave 시작, 또는 다른 곳에서 다시 접속해 인계할 때) */
   noteExit(accountId: string, exit: MapExit): void {
     this.exits.set(accountId, exit);

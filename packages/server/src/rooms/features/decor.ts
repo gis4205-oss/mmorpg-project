@@ -98,6 +98,8 @@ import {
   BEEHIVE,
   WORK_MAX,
   isIslandWork,
+  petWaiting,
+  type FarmTileRecord,
 } from '@mmo/shared';
 import type { Player } from '../schema.ts';
 import { Decor } from '../schema.ts';
@@ -107,6 +109,7 @@ import { broadcastGuestbook, notice } from './guestbook.ts';
 import { workPickup } from './islandWorks.ts';
 import { sendUpdate } from './safety.ts';
 import type { RoomCore } from '../MapRoom.ts';
+import type { Economy } from '../../store.ts';
 
 // ── 꾸미기·보관 상자 ─────────────────────────────────
 /** 꾸미기 상태·충돌을 room.decor에 맞춤 */
@@ -167,6 +170,24 @@ export function syncTreeShaken(room: RoomCore, gathered: Record<string, number>)
 export function withRoomDecor(room: RoomCore, all: DecorRecord[]): DecorRecord[] {
   const here = room.mapId === 'house' ? 'house' : 'farm';
   return [...all.filter((d) => decorMapOf(d) !== here), ...room.decor.values()];
+}
+
+/** 운영자가 주인을 스냅샷으로 되돌림: 열려 있는 룸의 꾸미기·상자·섬 넓이·반려동물도 그때 것으로 */
+export function showRestored(room: RoomCore, eco: Economy, tiles?: FarmTileRecord[]) {
+  const here = room.mapId === 'house' ? 'house' : 'farm';
+  room.decor.clear();
+  for (const d of structuredClone(eco.decor))
+    if (decorMapOf(d) === here) room.decor.set(decorKey(d), d);
+  room.state.farmLevel = eco.farmLevel;
+  room.pet = eco.pet;
+  room.petWaits = petWaiting(eco.pet, eco.skills);
+  syncDecor(room);
+  syncTreeShaken(room, eco.gathered);
+  if (!tiles || room.mapId !== 'farm') return;
+  room.farm.clear();
+  room.state.tiles.clear();
+  room.farmDirty = false;
+  room.putFarm(tiles);
 }
 
 /** 꾸미기가 바뀜: 주인 경제에 넣고 가방과 한 트랜잭션으로 바로 저장 */
