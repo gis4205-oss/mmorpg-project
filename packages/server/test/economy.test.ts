@@ -15,9 +15,11 @@ import {
   type InventoryUpdateMessage,
   type NoticeMessage,
   type SellMessage,
+  type ShipReportMessage,
   itemById,
 } from '@mmo/shared';
 import type { MapState } from '../src/rooms/MapRoom.ts';
+import type { ShippingRecord } from '../src/store.ts';
 import { WorldClock } from '../src/worldClock.ts';
 import { atKeeper, bootTestServer } from './helpers.ts';
 
@@ -37,6 +39,7 @@ interface Session {
   slots: Inventory;
   shipping: { itemId: string; quantity: number }[];
   notices: NoticeMessage[];
+  shipReports: ShipReportMessage[];
 }
 
 describe('인벤토리·상점·출하함', () => {
@@ -76,12 +79,20 @@ describe('인벤토리·상점·출하함', () => {
   ): Promise<Session> {
     const sdk = new Client(`http://localhost:${PORT}`);
     sdk.auth.token = u.token;
-    const session: Session = { room: null!, gold: -1, slots: [], shipping: [], notices: [] };
+    const session: Session = {
+      room: null!,
+      gold: -1,
+      slots: [],
+      shipping: [],
+      notices: [],
+      shipReports: [],
+    };
     const ready = new Promise<void>((resolve) => {
       sdk.joinOrCreate(map, map === 'farm' ? { owner: u.account.id } : {}).then((room) => {
         session.room = room;
         room.onMessage(MESSAGE.clock, () => {});
         room.onMessage(MESSAGE.notice, (m: NoticeMessage) => session.notices.push(m));
+        room.onMessage(MESSAGE.shipReport, (m: ShipReportMessage) => session.shipReports.push(m));
         room.onMessage(MESSAGE.inventory, (m: InventoryMessage) => {
           Object.assign(session, { gold: m.gold, slots: m.slots, shipping: m.shipping });
           resolve();
@@ -117,7 +128,10 @@ describe('인벤토리·상점·출하함', () => {
 
   function serverSim(s: Session) {
     const server = t.colyseus.getRoomById(s.room.roomId)! as unknown as {
-      sims: Map<string, { eco: { inventory: Inventory; gold: number } }>;
+      sims: Map<
+        string,
+        { eco: { inventory: Inventory; gold: number; shipping: ShippingRecord[] } }
+      >;
     };
     return server.sims.get(s.room.sessionId)!;
   }
@@ -284,6 +298,7 @@ describe('인벤토리·상점·출하함', () => {
   it('출하함에 넣은 작물은 다음 날 06:00에 골드로 (접속 중)', async () => {
     const u = await newUser(AT_BIN);
     const s = await join(u, 'farm');
+    await send(s, MESSAGE.hello, {});
     const sim = serverSim(s);
     sim.eco.inventory = addItem(sim.eco.inventory, 'spinach', 3).inventory;
     const slot = sim.eco.inventory.findIndex((x) => x?.itemId === 'spinach');
@@ -296,9 +311,90 @@ describe('인벤토리·상점·출하함', () => {
     clock.addDays(1);
     await vi.waitFor(() => expect(s.gold).toBe(START_GOLD + 105));
     expect(s.shipping).toEqual([]);
-    expect(s.notices.some((x) => x.text.includes('출하 정산'))).toBe(true);
+    await vi.waitFor(() =>
+      expect(s.notices.filter((x) => x.text.includes('출하 정산'))).toHaveLength(1),
+    );
+    expect(s.shipReports).toEqual([
+      { gold: 105, entries: [{ itemId: 'spinach', quantity: 3, value: 105 }], late: false },
+    ]);
     await s.room.leave();
     await goldMatchesLog(u.account.id);
+  });
+
+  it('접속하지 않은 사이 정산된 출하: 다시 들어오면 무엇이 팔렸는지 한 번 (같은 물건은 합침)', async () => {
+    const u = await newUser(AT_BIN);
+    const eco = await t.store.loadEconomy(u.character.id);
+    const day = clock.today();
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        ...eco,
+        inventoryReady: true,
+        shipping: [
+          { itemId: 'spinach', quantity: 3, day: day - 2, value: 105 },
+          { itemId: 'potato', quantity: 1, day: day - 1, value: 77 },
+          { itemId: 'spinach', quantity: 2, day: day - 1, value: 70 },
+          { itemId: 'potato', quantity: 5, day, value: 385 },
+        ],
+      },
+      [],
+    );
+    const s = await join(u, 'farm');
+    // 화면이 준비됐다고(hello) 하기 전에는 보내지 않음
+    expect(s.gold).toBe(eco.gold + 252);
+    expect(s.shipReports).toHaveLength(0);
+    s.room.send(MESSAGE.hello);
+    await vi.waitFor(() => expect(s.shipReports).toHaveLength(1));
+    expect(s.shipReports[0]).toEqual({
+      gold: 252,
+      entries: [
+        { itemId: 'spinach', quantity: 5, value: 175 },
+        { itemId: 'potato', quantity: 1, value: 77 },
+      ],
+      late: true,
+    });
+    expect(serverSim(s).eco.gold).toBe(eco.gold + 252);
+    // 오늘 넣은 것은 그대로, 다시 hello 해도 또 오지 않음
+    expect(serverSim(s).eco.shipping).toHaveLength(1);
+    s.room.send(MESSAGE.hello);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(s.shipReports).toHaveLength(1);
+    expect(s.notices.filter((x) => x.text.includes('출하 정산'))).toHaveLength(1);
+    await s.room.leave();
+    await goldMatchesLog(u.account.id);
+  });
+
+  it('화면이 준비되기 전에 접속이 끊긴 정산: 다음 접속에서 한 번 (골드는 한 번만), 가구는 웃돈으로 안 셈', async () => {
+    const u = await newUser(AT_BIN);
+    const eco = await t.store.loadEconomy(u.character.id);
+    const day = clock.today() - 1;
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        ...eco,
+        inventoryReady: true,
+        shipping: [
+          { itemId: 'spinach', quantity: 3, day, value: 105 },
+          // 값을 내리기 전에 넣은 가구 (지금 기준가보다 비쌈)
+          { itemId: 'fish_tank', quantity: 1, day, value: 400 },
+        ],
+      },
+      [],
+    );
+    const first = await join(u, 'farm');
+    expect(first.gold).toBe(eco.gold + 505);
+    await first.room.leave();
+    expect(first.shipReports).toHaveLength(0);
+    const again = await join(u, 'farm');
+    expect(again.gold).toBe(eco.gold + 505);
+    again.room.send(MESSAGE.hello);
+    await vi.waitFor(() => expect(again.shipReports).toHaveLength(1));
+    expect(again.shipReports[0]).toMatchObject({ gold: 505, late: true });
+    await again.room.leave();
+    await goldMatchesLog(u.account.id);
+    const ship = (await t.store.goldLogs(u.character.id)).filter((x) => x.reason === 'ship');
+    expect(ship).toHaveLength(1);
+    expect(ship[0]!.detail).toBe('spinach x3 =105, fish_tank x1 =400');
   });
 
   it('출하함에서 꺼내기 · 가방 버리기(귀속은 안 됨) · 가방 정리', async () => {

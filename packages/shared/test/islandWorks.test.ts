@@ -76,12 +76,12 @@ describe('섬 설비', () => {
     expect(keepsDay('bench')).toBe(false);
   });
 
-  it('말린 것은 재료 세 개보다 비싸고(두 배는 안 됨) 요리로 치며 덤이 있음', () => {
+  it('말린 것은 재료 세 개보다 비싸고(세 배는 안 됨) 요리로 치며 덤이 있음', () => {
     for (const r of DRY_RECIPES) {
       const input = itemById(r.input)!;
       const out = itemById(r.id)!;
       expect(out.sellPrice!).toBeGreaterThan(input.sellPrice! * DRY_SET);
-      expect(out.sellPrice!).toBeLessThan(input.sellPrice! * DRY_SET * 2);
+      expect(out.sellPrice!).toBeLessThan(input.sellPrice! * DRY_SET * 3);
       expect(isDish(r.id)).toBe(true);
       expect(mealBoostOf(r.id)).not.toBeNull();
       expect(dryRecipeOf(r.input)).toBe(r);

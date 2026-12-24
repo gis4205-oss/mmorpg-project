@@ -101,7 +101,7 @@ export const PERKS: readonly PerkDef[] = [
     skill: 'cooking',
     level: 10,
     name: '오래가는 온기',
-    desc: '요리를 먹고 받는 덤이 20분 대신 30분',
+    desc: '요리를 먹고 받는 덤이 20분 대신 40분',
   },
 ];
 
@@ -172,8 +172,8 @@ export const luckPerkMult = (perks?: Perks) => (hasPerk(perks, 'keeneye') ? 2 : 
 export const pairPerkChance = (perks?: Perks) => (hasPerk(perks, 'pair') ? 0.15 : 0);
 /** 요리가 하나 더 나올 확률 (만드는 하나마다) */
 export const potPerkChance = (perks?: Perks) => (hasPerk(perks, 'bigpot') ? 0.15 : 0);
-/** 음식 덤이 이어지는 시간 배율 (20분 → 30분) */
-export const mealPerkMult = (perks?: Perks) => (hasPerk(perks, 'lasting') ? 1.5 : 1);
+/** 음식 덤이 이어지는 시간 배율 (20분 → 40분) */
+export const mealPerkMult = (perks?: Perks) => (hasPerk(perks, 'lasting') ? 2 : 1);
 /** 이 일에 드는 것(기력·미끼)이 그대로일 확률 */
 export const SPARE_PERKS = {
   farming: 'easytill',

@@ -340,28 +340,29 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 
 #### 기본
 
-| 방향 | 메시지            | 내용                                                                               |
-| ---- | ----------------- | ---------------------------------------------------------------------------------- |
-| C→S  | `hello`           | 준비 완료, 접속 정보 요청                                                          |
-| S→C  | `welcome`         | hello에 대한 답                                                                    |
-| C→S  | `move`            | 이동 입력 (MoveMessage). 위치는 보내지 않음 — 서버가 계산                          |
-| C→S  | `useTool`         | 도구 사용 (UseToolMessage)                                                         |
-| C→S  | `dev`             | 채팅창의 "/" 운영자 명령 (/지급 등, gm.ts). 권한은 서버가 확인, 결과는 gmReply     |
-| S→C  | `notice`          | 화면 알림 (NoticeMessage)                                                          |
-| S→C  | `clock`           | 서버 시계가 바뀜 (개발 명령). ClockMessage                                         |
-| C→S  | `moveItem`        | 인벤토리 칸 옮기기 (MoveItemMessage)                                               |
-| C→S  | `buy`             | 잡화점에서 사기 (BuyMessage)                                                       |
-| C→S  | `sell`            | 잡화점에 팔기 (SellMessage)                                                        |
-| C→S  | `ship`            | 출하함에 넣기 (ShipMessage)                                                        |
-| C→S  | `block`           | 이 사람 차단 (BlockMessage) — 귓속말·채팅·이모트·편지·방명록·거래·선물을 받지 않음 |
-| C→S  | `unblock`         | 차단 풀기 (BlockMessage)                                                           |
-| C↔S  | `blocks`          | C→S 차단 목록 요청(내용 없음), S→C BlocksMessage                                   |
-| C→S  | `report`          | 운영자에게 신고 (ReportMessage)                                                    |
-| C→S  | `unship`          | 출하함에 넣은 것 되찾기 (UnshipMessage, 아침 6시 전까지)                           |
-| C→S  | `discard`         | 가방 칸 버리기 (DiscardMessage)                                                    |
-| C→S  | `sortBag`         | 가방 정리 (내용 없음, 툴바 칸은 그대로)                                            |
-| S→C  | `inventory`       | 내 인벤토리 전체. 클라이언트가 같은 이름으로 요청하면 다시 보냄. InventoryMessage  |
-| S→C  | `inventoryUpdate` | 바뀐 칸·골드만. InventoryUpdateMessage                                             |
+| 방향 | 메시지            | 내용                                                                                                    |
+| ---- | ----------------- | ------------------------------------------------------------------------------------------------------- |
+| C→S  | `hello`           | 준비 완료, 접속 정보 요청                                                                               |
+| S→C  | `welcome`         | hello에 대한 답                                                                                         |
+| C→S  | `move`            | 이동 입력 (MoveMessage). 위치는 보내지 않음 — 서버가 계산                                               |
+| C→S  | `useTool`         | 도구 사용 (UseToolMessage)                                                                              |
+| C→S  | `dev`             | 채팅창의 "/" 운영자 명령 (/지급 등, gm.ts). 권한은 서버가 확인, 결과는 gmReply                          |
+| S→C  | `notice`          | 화면 알림 (NoticeMessage)                                                                               |
+| S→C  | `clock`           | 서버 시계가 바뀜 (개발 명령). ClockMessage                                                              |
+| C→S  | `moveItem`        | 인벤토리 칸 옮기기 (MoveItemMessage)                                                                    |
+| C→S  | `buy`             | 잡화점에서 사기 (BuyMessage)                                                                            |
+| C→S  | `sell`            | 잡화점에 팔기 (SellMessage)                                                                             |
+| C→S  | `ship`            | 출하함에 넣기 (ShipMessage)                                                                             |
+| C→S  | `block`           | 이 사람 차단 (BlockMessage) — 귓속말·채팅·이모트·편지·방명록·거래·선물을 받지 않음                      |
+| C→S  | `unblock`         | 차단 풀기 (BlockMessage)                                                                                |
+| C↔S  | `blocks`          | C→S 차단 목록 요청(내용 없음), S→C BlocksMessage                                                        |
+| C→S  | `report`          | 운영자에게 신고 (ReportMessage)                                                                         |
+| C→S  | `unship`          | 출하함에 넣은 것 되찾기 (UnshipMessage, 아침 6시 전까지)                                                |
+| S→C  | `shipReport`      | 아침 출하 정산에서 팔린 것 (ShipReportMessage). 06시, 접속하기 전·맵을 옮기는 사이 정산된 것은 hello 뒤 |
+| C→S  | `discard`         | 가방 칸 버리기 (DiscardMessage)                                                                         |
+| C→S  | `sortBag`         | 가방 정리 (내용 없음, 툴바 칸은 그대로)                                                                 |
+| S→C  | `inventory`       | 내 인벤토리 전체. 클라이언트가 같은 이름으로 요청하면 다시 보냄. InventoryMessage                       |
+| S→C  | `inventoryUpdate` | 바뀐 칸·골드만. InventoryUpdateMessage                                                                  |
 
 #### 소셜 (M6)
 
@@ -567,7 +568,7 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 
 <!-- 메시지 표 끝 -->
 
-프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 152 — 모닥불 굽기·저녁 모임·함께 앉기·처마 모임·찻집·처마 밑 의자·우산 산책·눈 쓸기·함께 걷기·찻집 단골 수첩·마을 상점(가게 주인 여섯)·세트 가구 아홉·가구 도감 보상·문패·세트 맞추기 도움·가게 주인 심부름·문패 글·주민끼리 심부름·가구 칠·꽃 교배·사진 액자·주민 답장·사진 ♥·꽃다발·칠 색 여덟·좋아하는 꽃·칠 견본 벽지·방명록 사진 ♥·계절 답장·꽃 선물 답례·사진 모음·편지 모음첩·꽃병에 꽃 꽂기·편지 ★·편지 친구·이번 주 사랑받은 사진·사진 공개·꽃병 섞어 꽂기·편지 모음첩 표지·스티커·마을 이야기·주민 이야기·주민 이야기 꾸밈 다섯·광장 첫 등불 나무·주민 별자리·등대 복구 뒤 한마디·마을 이야기 2부·주민 이야기 둘째 장(주민 사이 tale2)·마을 이야기 3부(도감 town3, 마을 룸 seasonLanterns)·축제 날 이야기(도감 fest, 축제 부탁)·잎등 띄우기(MESSAGE.leafLantern, 마을 룸 leafNight·leafTonight)·계절 소풍·소풍 좋아하는 도시락·돗자리 풍성·낚시 대회·아침 인사 산책·절임 항아리·주민 평소 선물·반려동물·함께 농사·오늘의 작은 운과 음식 덤·마을 전시실·통발·왕 작물·동굴 층·섬 설비(건조대·벌통)·숙련도 Lv10 특기, 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
+프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 153 — 모닥불 굽기·저녁 모임·함께 앉기·처마 모임·찻집·처마 밑 의자·우산 산책·눈 쓸기·함께 걷기·찻집 단골 수첩·마을 상점(가게 주인 여섯)·세트 가구 아홉·가구 도감 보상·문패·세트 맞추기 도움·가게 주인 심부름·문패 글·주민끼리 심부름·가구 칠·꽃 교배·사진 액자·주민 답장·사진 ♥·꽃다발·칠 색 여덟·좋아하는 꽃·칠 견본 벽지·방명록 사진 ♥·계절 답장·꽃 선물 답례·사진 모음·편지 모음첩·꽃병에 꽃 꽂기·편지 ★·편지 친구·이번 주 사랑받은 사진·사진 공개·꽃병 섞어 꽂기·편지 모음첩 표지·스티커·마을 이야기·주민 이야기·주민 이야기 꾸밈 다섯·광장 첫 등불 나무·주민 별자리·등대 복구 뒤 한마디·마을 이야기 2부·주민 이야기 둘째 장(주민 사이 tale2)·마을 이야기 3부(도감 town3, 마을 룸 seasonLanterns)·축제 날 이야기(도감 fest, 축제 부탁)·잎등 띄우기(MESSAGE.leafLantern, 마을 룸 leafNight·leafTonight)·계절 소풍·소풍 좋아하는 도시락·돗자리 풍성·낚시 대회·아침 인사 산책·절임 항아리·주민 평소 선물·반려동물·함께 농사·오늘의 작은 운과 음식 덤·마을 전시실·통발·왕 작물·동굴 층·섬 설비(건조대·벌통)·숙련도 Lv10 특기·출하 정산 내역(shipReport), 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
 
 ---
 

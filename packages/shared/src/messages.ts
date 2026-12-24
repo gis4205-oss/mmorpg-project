@@ -60,6 +60,8 @@ export const MESSAGE = {
   report: 'report',
   /** C→S: 출하함에 넣은 것 되찾기 (UnshipMessage, 아침 6시 전까지) */
   unship: 'unship',
+  /** S→C: 아침 출하 정산에서 팔린 것 (ShipReportMessage). 06시, 접속하기 전·맵을 옮기는 사이 정산된 것은 hello 뒤 */
+  shipReport: 'shipReport',
   /** C→S: 가방 칸 버리기 (DiscardMessage) */
   discard: 'discard',
   /** C→S: 가방 정리 (내용 없음, 툴바 칸은 그대로) */
@@ -490,6 +492,16 @@ export interface UnshipMessage {
   req: string;
   /** 출하함 목록의 몇 번째 */
   index: number;
+}
+
+/** 아침 출하 정산 카드 (safety.ts settleShipping) */
+export interface ShipReportMessage {
+  /** 받은 골드 합 */
+  gold: number;
+  /** 팔린 것 (같은 물건은 합침), value = 그 물건으로 받은 골드 */
+  entries: { itemId: string; quantity: number; value: number }[];
+  /** 접속하기 전·맵을 옮기는 사이 정산됨 → 골드는 이미 처음 받은 가방에 들어 있음 */
+  late: boolean;
 }
 
 export interface DiscardMessage {

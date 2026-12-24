@@ -148,6 +148,7 @@ import {
 import type { TokenClaims } from '../auth/token.ts';
 import { AUTO_SNAPSHOT_MS } from '../snapshot.ts';
 import type { PositionUpdate } from '../store.ts';
+import { forgetShipReport } from '../shipReports.ts';
 import { FarmTile, MapState, Player } from './schema.ts';
 import {
   BUDGET_RATE,
@@ -311,6 +312,7 @@ import {
   sendBlocks,
   sendInventory,
   sendUpdate,
+  sendShipReport,
   settleShipping,
 } from './features/safety.ts';
 import {
@@ -599,6 +601,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           notice(this, client, sim.houseNotice, 'town');
           sim.houseNotice = undefined;
         }
+        // 접속하기 전·맵을 옮기는 사이 정산된 출하: 무엇이 팔렸는지 (골드는 이미 받음)
+        if (sim) sendShipReport(this, sim, true);
         if (!sim?.freshLogin) return;
         sim.freshLogin = false;
         // 오늘 생일인 주민 (residents.ts)
@@ -1278,6 +1282,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 떠나면 함께 걷기 약속은 끝 (저장을 기다리는 동안 마지막 자리로 보상받지 않게)
       if (sim) cancelWalk(this, sim);
       if (sim) cancelMorningHi(sim);
+      // 저장을 기다리는 사이 06시가 지나면 정산 소식은 다음 접속에 (이 화면은 이미 떠남)
+      if (sim) sim.helloed = false;
       if (sim) {
         await this.savePlayers([client.sessionId]);
         await sim.saveChain;
@@ -1349,6 +1355,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         void queueEconomySave(this, sim, []);
         await sim.saveChain;
       }
+      // 끝내 저장하지 못한 정산은 받지 않은 것 → 다음 접속에 팔렸다고 알리지 않음
+      if (sim.pendingLogs.some((l) => l.reason === 'ship')) forgetShipReport(sim.characterId);
     }
 
     override async onDispose() {

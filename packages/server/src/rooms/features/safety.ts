@@ -11,6 +11,7 @@ import {
   sortBag,
   type UnshipMessage,
   type DiscardMessage,
+  MARKET_KINDS,
   MESSAGE,
   addItem,
   sellPriceFor,
@@ -22,6 +23,7 @@ import {
   type InventoryMessage,
   type InventoryUpdateMessage,
   type SellMessage,
+  type ShipReportMessage,
 } from '@mmo/shared';
 import { type Sim, isQty, isReq } from '../roomTypes.ts';
 import { marketSaleFor, sendMarket, takeMarketBonus } from './market.ts';
@@ -32,6 +34,7 @@ import {
   sendCollection,
   takeGains,
 } from './collection.ts';
+import { addShipReport, takeShipReport } from '../../shipReports.ts';
 import { notice } from './guestbook.ts';
 import { resetConfirms } from './trade.ts';
 import type { RoomCore } from '../MapRoom.ts';
@@ -265,8 +268,9 @@ export async function settleShipping(room: RoomCore, sim: Sim, today: number) {
     ) * e.quantity;
   const total = due.reduce((sum, e) => sum + valueOf(e), 0);
   // 귀한 값으로 더 받은 것 (경제 탭 "시세로 더 번 골드" — 넣은 때 값 − 지금 기준가)
+  // 시세가 붙지 않는 것(가구 등)은 값이 바뀌어도 웃돈이 아님
   const bonusOf = (e: (typeof due)[number]) =>
-    e.value === undefined
+    e.value === undefined || !isMarketKind(itemById(e.itemId)?.kind)
       ? 0
       : Math.max(
           0,
@@ -291,8 +295,26 @@ export async function settleShipping(room: RoomCore, sim: Sim, today: number) {
     { reason: 'ship', delta: total, balance: sim.eco.gold, detail },
   ]);
   sendUpdate(room, sim, { gold: true, shipping: true });
-  notice(room, sim.client, `출하 정산: +${total}G`, 'harvest');
+  // 팔린 것: 화면이 아직 준비되지 않았으면 모아 두었다가 hello에서 (sendShipReport)
+  for (const e of due)
+    addShipReport(sim.characterId, e.day, {
+      itemId: e.itemId,
+      quantity: e.quantity,
+      value: valueOf(e),
+    });
+  if (sim.helloed && !sim.dead) sendShipReport(room, sim, false);
   await save;
+}
+
+const isMarketKind = (kind: string | undefined) =>
+  (MARKET_KINDS as readonly (string | undefined)[]).includes(kind);
+
+/** 아침 출하 정산에서 팔린 것과 알림 (한 번). late = 화면이 준비되기 전에 정산된 것 */
+export function sendShipReport(room: RoomCore, sim: Sim, late: boolean) {
+  const report = takeShipReport(sim.characterId);
+  if (!report) return;
+  sim.client.send(MESSAGE.shipReport, { ...report, late } satisfies ShipReportMessage);
+  notice(room, sim.client, `출하 정산: +${report.gold}G`, 'harvest');
 }
 
 /** 출하함 한 줄 (넣은 때 정해진 골드 합도) */

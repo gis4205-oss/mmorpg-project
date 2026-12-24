@@ -56,6 +56,7 @@ import {
 } from '@mmo/shared';
 import type { AdminActionEntry, CharacterSummary, Economy, Store } from '../store.ts';
 import { DuplicateError } from '../store.ts';
+import { forgetShipReport } from '../shipReports.ts';
 import type { SocialHub } from '../social.ts';
 import type { EventBoard } from '../events.ts';
 import { FestivalError, type FestivalBoard } from '../festival.ts';
@@ -1258,6 +1259,8 @@ export class AdminService {
         : [],
       true,
     );
+    // 되돌리기 전에 정산된 출하는 없던 일
+    forgetShipReport(t.characterId);
     // 열려 있는 섬·집 룸(손님만 남은)도 되돌린 집 단계·벽지로
     this.deps.farms?.setStyle(t.accountId, target.house ?? emptyHouseStyle());
     const id = await this.record(
