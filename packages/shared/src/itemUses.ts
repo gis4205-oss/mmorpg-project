@@ -118,6 +118,8 @@ export function itemUses(itemId: string): string[] {
     out.push('딸기처럼 다시 열리는 작물에는 시들 때까지 가고, 효과는 절반이에요');
   if (item.star) out.push('보통보다 비싸게 팔리고, 이 작물을 좋아하는 주민은 더 기뻐해요');
   if (item.id === 'sprinkler') out.push('갈아 둔 빈 칸에 놓으면 옆 4칸에 매일 물을 줘요');
+  if (item.id === 'sprinkler_wide')
+    out.push('갈아 둔 빈 칸에 놓으면 둘레 8칸에 매일 물을 줘요 (거둘 때는 낫으로)');
   if (item.id === 'bait') {
     out.push('낚시할 때 가방에 있으면 게이지가 조금 넓어져요 (1회용)');
     out.push('조개해변·물안개 습지의 통발 자리에 넣어 두면 다음 날 아침 뭔가 걸려요');

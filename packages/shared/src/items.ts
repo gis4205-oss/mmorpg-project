@@ -399,6 +399,15 @@ const CRAFT_ITEMS: ItemDef[] = [
     stack: STACK_MAX,
     icon: { sheet: 'items', frame: 31 },
   },
+  {
+    // 둘레 8칸에 매일 물 (farm.ts SPRINKLERS)
+    id: 'sprinkler_wide',
+    name: '넓은 스프링클러',
+    kind: 'craft',
+    sellPrice: 300,
+    stack: STACK_MAX,
+    icon: { sheet: 'items', frame: 31 },
+  },
 ];
 
 /** 꾸미기·보관 상자 (GAME_DATA.md 9장): 작업대에서 만들어 내 농장에 놓음. items.png 37번부터 */

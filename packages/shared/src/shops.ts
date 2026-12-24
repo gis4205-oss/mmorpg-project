@@ -212,6 +212,7 @@ const CRAFT_BUYER: Record<string, ShopKeeperId> = {
   copper_bar: 'smith',
   iron_bar: 'smith',
   sprinkler: 'smith',
+  sprinkler_wide: 'smith',
 };
 
 /** 이 물건을 사 주는 가게 (팔 수 없는 물건이면 null) */

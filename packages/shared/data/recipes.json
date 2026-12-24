@@ -414,6 +414,29 @@
       }
     },
     {
+      "id": "sprinkler_wide",
+      "station": "craft",
+      "skill": "farming",
+      "level": 9,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "sprinkler",
+            "quantity": 1
+          },
+          {
+            "itemId": "silver_bar",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "sprinkler_wide",
+        "quantity": 1
+      }
+    },
+    {
       "id": "fence",
       "station": "craft",
       "skill": "foraging",

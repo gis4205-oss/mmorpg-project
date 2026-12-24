@@ -1,4 +1,11 @@
-import { emptyBag, emptyChest, emptyCollection, emptySkills, type DecorRecord } from '@mmo/shared';
+import {
+  emptyBag,
+  emptyChest,
+  emptyCollection,
+  emptySkills,
+  sprinklerOf,
+  type DecorRecord,
+} from '@mmo/shared';
 // 실제 PostgreSQL로 PrismaStore 확인. DATABASE_URL에 연결되지 않으면 건너뜀
 // (로컬: pnpm db:up 후 실행, CI: postgres 서비스 사용)
 import { afterAll, describe, expect, it } from 'vitest';
@@ -415,10 +422,22 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
         sprinkler: true,
       },
       { x: 5, y: 18, crop: 'potato', growth: 1, wateredDay: -1, withered: false, day: 7 },
+      // 넓은 스프링클러: 종류는 growth에
+      {
+        x: 9,
+        y: 9,
+        crop: null,
+        growth: 1,
+        wateredDay: -1,
+        withered: false,
+        day: 7,
+        sprinkler: true,
+      },
     ];
     await store.saveFarm(acc.id, tiles);
     const farm = await store.loadFarm(acc.id);
-    expect(farm.find((t) => t.y === 19)).toMatchObject({ sprinkler: true });
+    expect(sprinklerOf(farm.find((t) => t.y === 19))?.itemId).toBe('sprinkler');
+    expect(sprinklerOf(farm.find((t) => t.y === 9))?.itemId).toBe('sprinkler_wide');
     expect(farm.find((t) => t.y === 18)?.sprinkler).toBeUndefined();
   });
 
