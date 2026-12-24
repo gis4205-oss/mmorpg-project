@@ -23,6 +23,7 @@ import {
   type TilePoint,
   type UseToolMessage,
   type Vec,
+  type Water,
   type WelcomeMessage,
 } from '@mmo/shared';
 import type { TokenService } from '../auth/token.ts';
@@ -36,6 +37,8 @@ import type { TownBoard } from '../townBoard.ts';
 import type { FarmEvents } from '../farms.ts';
 import type { MarketBoard } from '../marketBoard.ts';
 import type { MealBoard } from '../mealBoard.ts';
+import type { FishRestBoard } from '../fishRestBoard.ts';
+import type { LeftoverSaves } from '../leftoverSaves.ts';
 import type { MuseumBoard } from '../museumBoard.ts';
 import type { LanternTree } from '../lanternTree.ts';
 import type { ScheduleBoard } from '../schedule.ts';
@@ -70,6 +73,10 @@ export interface ServerContext {
   market: MarketBoard;
   /** 먹은 요리의 덤 (boosts.ts) */
   meals: MealBoard;
+  /** 낚시 쉬엄쉬엄 (fishRest.ts) */
+  fishRest: FishRestBoard;
+  /** 떠날 때 저장하지 못해 맡아 둔 것 */
+  leftovers: LeftoverSaves;
   /** 마을 전시실 (museum.ts) */
   museum: MuseumBoard;
   /** 광장 첫 등불 나무: 마을 이야기를 마친 사람 수 (lanternTree.ts) */
@@ -198,6 +205,8 @@ export interface Cast {
   params: CatchParams;
   biteMs: number;
   startedAt: number;
+  /** 던진 물가 (낚시 쉬엄쉬엄 — fishRest.ts) */
+  water: Water;
 }
 
 /** 클라이언트가 결과를 실제 시간보다 이만큼 일찍 보내도 봐줌 (시계 오차) */

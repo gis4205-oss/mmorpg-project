@@ -15,6 +15,8 @@ import { TownBoard } from './townBoard.ts';
 import { FarmEvents } from './farms.ts';
 import { MarketBoard } from './marketBoard.ts';
 import { MealBoard } from './mealBoard.ts';
+import { FishRestBoard } from './fishRestBoard.ts';
+import { LeftoverSaves } from './leftoverSaves.ts';
 import { MuseumBoard } from './museumBoard.ts';
 import { DerbyBoard } from './derby.ts';
 import { LanternTree, TOWN3_MARK_PREFIX } from './lanternTree.ts';
@@ -110,6 +112,10 @@ export function createGameServer(options: AppOptions) {
     void market.load().catch((err) => console.error('[market] 씨앗을 읽지 못함', err));
   /** 먹은 요리의 덤 (맵을 옮겨도 이어지게 룸 밖에) */
   const meals = new MealBoard();
+  /** 낚시 쉬엄쉬엄 (물가마다 이어 낚은 수) */
+  const fishRest = new FishRestBoard();
+  /** 떠날 때 저장하지 못해 맡아 둔 것 */
+  const leftovers = new LeftoverSaves(options.store);
   /** 마을 전시실: 처음 맡긴 사람들 (서버가 켜질 때 모두의 도감 기록에서 모음) */
   const museum = new MuseumBoard(options.store);
   /** 광장 첫 등불 나무 (마친 사람 수는 서버가 켜질 때 읽음) */
@@ -131,6 +137,7 @@ export function createGameServer(options: AppOptions) {
     events,
     festival,
     schedule,
+    leftovers,
   });
   const ctx = {
     clock,
@@ -152,6 +159,8 @@ export function createGameServer(options: AppOptions) {
     farms,
     market,
     meals,
+    fishRest,
+    leftovers,
     museum,
     lanterns,
     seasonLanterns,
@@ -213,6 +222,8 @@ export function createGameServer(options: AppOptions) {
       app.use('/api', apiRouter({ store: options.store, tokens, guard }));
     },
   });
+  // 룸이 모두 닫힌 뒤: 맡아 둔 것을 마지막으로 한 번 더
+  server.onShutdown(() => leftovers.flushAll());
   return {
     server,
     tokens,
@@ -234,6 +245,8 @@ export function createGameServer(options: AppOptions) {
     islandState,
     market,
     meals,
+    fishRest,
+    leftovers,
     visits,
     lanterns,
     seasonLanterns,

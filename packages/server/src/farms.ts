@@ -1,4 +1,5 @@
 import type { HouseStyle } from '@mmo/shared';
+import type { Economy } from './store.ts';
 
 /**
  * 열려 있는 농장 룸에 알리기 (서버 1대 기준).
@@ -37,6 +38,23 @@ export class FarmEvents {
 
   setStyle(owner: string, style: HouseStyle) {
     for (const fn of this.styleListeners.get(owner) ?? []) fn(style);
+  }
+
+  private restoreListeners = new Map<string, Set<(eco: Economy) => void>>();
+
+  /** 운영자가 주인을 스냅샷으로 되돌리면 fn (손님만 남은 섬·집 룸이 옛 꾸미기를 들고 있다가 돌아온 주인에게 다시 싣지 않게) */
+  onRestore(owner: string, fn: (eco: Economy) => void): () => void {
+    let set = this.restoreListeners.get(owner);
+    if (!set) this.restoreListeners.set(owner, (set = new Set()));
+    set.add(fn);
+    return () => {
+      set.delete(fn);
+      if (set.size === 0) this.restoreListeners.delete(owner);
+    };
+  }
+
+  setRestored(owner: string, eco: Economy) {
+    for (const fn of this.restoreListeners.get(owner) ?? []) fn(eco);
   }
 
   private islandListeners = new Map<string, Set<(island: string) => void>>();

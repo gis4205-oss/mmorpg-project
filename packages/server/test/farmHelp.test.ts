@@ -6,6 +6,8 @@ import {
   GIVE_MIN_XP,
   HELP_XP_DAILY,
   MESSAGE,
+  TOGETHER_MS,
+  TOGETHER_TEXT,
   TOOL_COOLDOWN_MS,
   addItem,
   countItem,
@@ -319,6 +321,39 @@ describe('함께 농사', () => {
     await use(guest, 0, 21, 19);
     expect(simOf(guest).eco.skills.farming).toBe(helpXp(POTATO.xp));
     expect(bag(owner, 'potato')).toBe(2);
+    await leave(guest, owner);
+  });
+
+  it('함께 거두기: 주인과 친구가 잇따라 거두면 2개 확률이 조금 높고, 시작할 때 둘에게 한 번 알림', async () => {
+    const { owner, guest } = await pair(
+      [['sickle', 1]],
+      [ripe(20, 19), ripe(21, 19), ripe(20, 20), ripe(21, 20)],
+      [['sickle', 1]],
+    );
+    await helper(owner, guest, true);
+    const ctx = owner.core.ctx as { rand: () => number };
+    const was = ctx.rand;
+    // 숙련도 0이면 혼자서는 2개가 나오지 않는 값
+    ctx.rand = () => 0.05;
+    try {
+      await use(guest, 0, 20, 19);
+      expect(bag(owner, 'potato')).toBe(1);
+      expect(owner.notices).not.toContain(TOGETHER_TEXT);
+      await use(owner, 0, 21, 19);
+      expect(bag(owner, 'potato')).toBe(3);
+      expect(owner.notices.some((x) => x.includes('함께 거두기 덤'))).toBe(true);
+      await use(guest, 0, 20, 20);
+      expect(bag(owner, 'potato')).toBe(5);
+      expect(guest.notices.some((x) => x.includes('함께 거두기 덤'))).toBe(true);
+      for (const s of [owner, guest])
+        expect(s.notices.filter((x) => x === TOGETHER_TEXT)).toHaveLength(1);
+      // 상대가 거둔 지 오래면 덤 없음
+      owner.core.harvests.set(guest.user.account.id, Date.now() - TOGETHER_MS - 1);
+      await use(owner, 0, 21, 20);
+      expect(bag(owner, 'potato')).toBe(6);
+    } finally {
+      ctx.rand = was;
+    }
     await leave(guest, owner);
   });
 

@@ -8,6 +8,12 @@ export const HELP_XP_DAILY = 20;
 /** 도운 사람이 받는 숙련도: 주인이 받는 것의 절반 (적어도 1) */
 export const helpXp = (xp: number): number => (xp > 0 ? Math.max(1, Math.floor(xp / 2)) : 0);
 
+/** 함께 거두기: 주인과 친구가 이 시간 안에 같이 거두면 */
+export const TOGETHER_MS = 20_000;
+/** 2개 나올 확률이 이만큼 높음 (거둔 것은 평소처럼 모두 주인 가방) */
+export const TOGETHER_BONUS = 0.1;
+export const TOGETHER_TEXT = '함께 거두는 중이에요! 한 칸에서 2개 나올 확률이 10% 더 높아요.';
+
 /** 밭일을 맡은 친구가 이 칸에 이 도구를 쓸 수 없으면 까닭 */
 export function helpToolProblem(tool: Tool, tile: FarmTileRecord | undefined): string | null {
   if (tool !== 'sickle' || !tile) return null;

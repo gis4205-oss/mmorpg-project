@@ -65,6 +65,7 @@ import type { WorldClock } from '../worldClock.ts';
 import { SNAPSHOT_KIND_LABEL, economyFromJson, itemCount } from '../snapshot.ts';
 import type { ScheduleBoard } from '../schedule.ts';
 import type { FarmEvents } from '../farms.ts';
+import type { LeftoverSaves } from '../leftoverSaves.ts';
 import type { AdminHub, LiveInfo, LivePlayer, Location } from './hub.ts';
 
 export interface Actor {
@@ -120,6 +121,8 @@ export interface AdminDeps {
   schedule: ScheduleBoard;
   /** 열린 섬·집 룸에 주인 집 상태 알림 (스냅샷 복원 뒤 — 넓힌 집·공사를 되돌렸을 때) */
   farms?: FarmEvents;
+  /** 떠날 때 저장하지 못해 맡아 둔 것 (되돌리기 전에 먼저 저장) */
+  leftovers?: LeftoverSaves;
 }
 
 /** 요청 하나 (웹·명령이 같은 모양으로 부름) */
@@ -1124,6 +1127,7 @@ export class AdminService {
     let r: { ok: true; before?: unknown; after?: unknown } | { ok: false; reason: string };
     if (live) r = live.apply({ kind: 'residentPoints', residentId: def.id, delta });
     else {
+      if (!(await this.settled(t))) return this.unsettled(t);
       const eco = await this.deps.store.loadEconomy(t.characterId);
       const bond = eco.residents?.[def.id] ?? emptyBond();
       const points = Math.max(0, Math.min(RESIDENT_MAX_POINTS, bond.points + delta));
@@ -1168,6 +1172,7 @@ export class AdminService {
     let r: { ok: true; before?: unknown; after?: unknown } | { ok: false; reason: string };
     if (live) r = live.apply({ kind: 'smeltFinish' });
     else {
+      if (!(await this.settled(t))) return this.unsettled(t);
       const eco = await this.deps.store.loadEconomy(t.characterId);
       const jobs = eco.smelting ?? [];
       if (!jobs.length) r = { ok: false, reason: '화로·항아리가 비어 있어요.' };
@@ -1196,10 +1201,19 @@ export class AdminService {
     );
   }
 
+  /** 접속하지 않은 사람의 DB를 읽고 고치기 전: 떠날 때 저장하지 못해 맡아 둔 것부터 (나중에 저장되어 덮지 않게) */
+  private async settled(t: CharacterSummary): Promise<boolean> {
+    return (await this.deps.leftovers?.flush(t.accountId)) ?? true;
+  }
+
+  private unsettled(t: CharacterSummary) {
+    return fail(`${t.name}님의 저장이 밀려 있어요. 잠시 뒤에 다시 해 주세요.`);
+  }
+
   /** 지금 경제 (접속 중이면 서버 메모리, 아니면 DB) */
   private async economyNow(t: CharacterSummary): Promise<Economy | null> {
     const live = this.deps.hub.get(t.accountId);
-    if (!live) return this.deps.store.loadEconomy(t.characterId);
+    if (!live) return (await this.settled(t)) ? this.deps.store.loadEconomy(t.characterId) : null;
     const r = live.apply({ kind: 'economy' });
     return r.ok ? (r.after as Economy) : null;
   }
@@ -1208,7 +1222,7 @@ export class AdminService {
     const t = await this.target(name);
     if (!t) return this.notFound(name);
     const economy = await this.economyNow(t);
-    if (!economy) return fail(`${t.name}: 방금 나갔어요. 다시 해 주세요.`);
+    if (!economy) return fail(`${t.name}: 방금 나갔거나 저장이 밀려 있어요. 다시 해 주세요.`);
     const memo = note.trim().slice(0, 100);
     const snapId = await this.deps.store.addSnapshot({
       characterId: t.characterId,
@@ -1238,6 +1252,8 @@ export class AdminService {
       return fail(
         `${t.name}${josa(t.name, '이')} 접속 중이에요. /추방 으로 내보낸 뒤 되돌려 주세요.`,
       );
+    // 떠날 때 저장하지 못해 맡아 둔 것이 있으면 먼저 (되돌린 뒤에 저장되어 덮지 않게)
+    if (!(await this.settled(t))) return this.unsettled(t);
     const target = economyFromJson(snap.data);
     if (!target) return fail(`스냅샷 #${snapId}${josa(snapId, '이')} 깨져 있어 되돌릴 수 없어요.`);
     const now = await this.deps.store.loadEconomy(t.characterId);
@@ -1263,6 +1279,8 @@ export class AdminService {
     forgetShipReport(t.characterId);
     // 열려 있는 섬·집 룸(손님만 남은)도 되돌린 집 단계·벽지로
     this.deps.farms?.setStyle(t.accountId, target.house ?? emptyHouseStyle());
+    // 꾸미기·상자·섬 넓이·반려동물도 (돌아온 주인이 룸의 옛 꾸미기를 이어받아 물건이 둘이 되지 않게)
+    this.deps.farms?.setRestored(t.accountId, target);
     const id = await this.record(
       actor,
       'restore',
