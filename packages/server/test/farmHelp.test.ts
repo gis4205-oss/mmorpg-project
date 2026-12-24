@@ -27,7 +27,8 @@ import {
 } from '@mmo/shared';
 import { emptyEconomy, type Economy } from '../src/store.ts';
 import type { createMapRoom, MapState } from '../src/rooms/MapRoom.ts';
-import { queueEconomySave } from '../src/rooms/features/collection.ts';
+import type { Sim } from '../src/rooms/roomTypes.ts';
+import { JOINT_RETRY, queueEconomies, queueEconomySave } from '../src/rooms/features/collection.ts';
 import { HELP_NOTICE } from '../src/rooms/features/farmHelp.ts';
 import { WorldClock } from '../src/worldClock.ts';
 import { bootTestServer } from './helpers.ts';
@@ -582,6 +583,107 @@ describe('함께 농사', () => {
     }
     await leave(owner);
   }, 25_000);
+
+  describe('거래 저장이 실패한 묶음', () => {
+    /** 마을에 n명. gold(i) = DB의 골드, spend = 가방(골드)만 바꿈 */
+    async function town(n: number) {
+      const all: Session[] = [];
+      for (let i = 0; i < n; i++) all.push(await join(await user(), 'town'));
+      const core = all[0]!.core;
+      const sims = all.map(simOf);
+      const gold = async (i: number) => (await t.store.loadEconomy(all[i]!.user.character.id)).gold;
+      const spend = (i: number) => (sims[i]!.eco.gold = 7000 + i);
+      const settle = () => Promise.all(sims.map((s) => s.saveChain));
+      return { all, core, sims, gold, spend, settle };
+    }
+
+    it('이어진 거래(A–B, B–C)는 셋이 함께, 상관없는 거래(D–E)는 막히지 않음', async () => {
+      const { all, core, sims, gold, spend, settle } = await town(5);
+      const [a, b, c, d, e] = sims as [Sim, Sim, Sim, Sim, Sim];
+      const before = await Promise.all([0, 1, 2].map(gold));
+      const joint = failJoint();
+      try {
+        [0, 1, 2, 3, 4].forEach(spend);
+        void queueEconomies(core, [
+          [a, []],
+          [b, []],
+        ]);
+        void queueEconomies(core, [
+          [b, []],
+          [c, []],
+        ]);
+        await settle();
+        // C만 따로 저장하려 해도 셋이 함께가 아니면 저장되지 않음
+        expect(await Promise.all([0, 1, 2].map(gold))).toEqual(before);
+        a.mailPending = 1;
+        void queueEconomySave(core, c, []);
+        void queueEconomies(core, [
+          [d, []],
+          [e, []],
+        ]);
+        await settle();
+        expect(await Promise.all([0, 1, 2].map(gold))).toEqual(before);
+        expect(await Promise.all([3, 4].map(gold))).toEqual([7003, 7004]);
+        a.mailPending = 0;
+        void queueEconomySave(core, c, []);
+        await settle();
+        expect(await Promise.all([0, 1, 2].map(gold))).toEqual([7000, 7001, 7002]);
+      } finally {
+        joint.mockRestore();
+      }
+      await leave(...all);
+    }, 15_000);
+
+    it('DB가 안 될 때의 실패는 세지 않고, DB는 되는데 거듭 거절되면 풀어 따로 저장', async () => {
+      const { all, core, sims, gold, spend } = await town(2);
+      const [a, b] = sims as [Sim, Sim];
+      const joint = vi.spyOn(t.store, 'saveEconomies').mockRejectedValue(new Error('거절'));
+      const probe = vi.spyOn(t.store, 'setServerState').mockRejectedValue(new Error('DB 끊김'));
+      const ms = JOINT_RETRY.ms;
+      JOINT_RETRY.ms = 1;
+      try {
+        [0, 1].forEach(spend);
+        for (let i = 0; i < 6; i++)
+          await queueEconomies(core, [
+            [a, []],
+            [b, []],
+          ]);
+        probe.mockRestore();
+        for (let i = 0; i < 4; i++) await queueEconomySave(core, a, []);
+        expect(await gold(0)).not.toBe(7000);
+        await queueEconomySave(core, a, []); // 다섯 번째 거절: 풀림
+        await queueEconomySave(core, a, []);
+        expect(await gold(0)).toBe(7000);
+      } finally {
+        JOINT_RETRY.ms = ms;
+        joint.mockRestore();
+        probe.mockRestore();
+      }
+      await leave(...all);
+    }, 15_000);
+
+    it('앞선 꾸미기 저장이 실패했으면 뒤의 함께 저장에 꾸미기도', async () => {
+      const { all, core, sims, settle } = await town(2);
+      const [a, b] = sims as [Sim, Sim];
+      const single = vi.spyOn(t.store, 'saveEconomy').mockRejectedValueOnce(new Error('끊김'));
+      const joint = vi.spyOn(t.store, 'saveEconomies');
+      try {
+        a.decorDirty = true;
+        void queueEconomySave(core, a, []);
+        void queueEconomies(core, [
+          [a, []],
+          [b, []],
+        ]);
+        await settle();
+        expect(joint.mock.calls[0]![0].map((s) => s.withDecor)).toEqual([true, false]);
+        expect(a.decorDirty).toBe(false);
+      } finally {
+        single.mockRestore();
+        joint.mockRestore();
+      }
+      await leave(...all);
+    });
+  });
 
   it('함께 저장이 실패하면 뒤따른 도감 보상 저장도 가방만 저장하지 않음 (같은 작물을 다시 거두지 못하게)', async () => {
     const found = Object.fromEntries(

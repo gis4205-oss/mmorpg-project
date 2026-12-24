@@ -193,6 +193,7 @@ import {
   grantBookStyles,
   ownedItemIds,
   placedKinds,
+  dropEmptyTies,
   hasLeftovers,
   ownsDirtyFarm,
   takeLeftovers,
@@ -1364,6 +1365,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       }
       this.state.players.delete(client.sessionId);
       this.sims.delete(client.sessionId);
+      dropEmptyTies(this);
     }
 
     /** 맵을 떠나는 자리를 적어 둠 (다음 룸이 from을 믿어도 되는지, sessions.cameFrom) */

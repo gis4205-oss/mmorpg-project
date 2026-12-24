@@ -375,58 +375,80 @@ function claimFarm(room: RoomCore, sim: Sim) {
  */
 interface Tied {
   sims: Set<Sim>;
-  failures: number;
+  /** DB는 되는데 이 묶음만 거절된 횟수 */
+  refused: number;
 }
-const tiedSaves = new WeakMap<RoomCore, Tied>();
-/** 이만큼 거듭 안 되는데 DB는 되면(지워진 캐릭터 등) 묶음을 풀고 따로 — 한 사람 때문에 모두 저장하지 못하는 일이 없게 */
-const TIED_FAILURES = 5;
+/** 룸마다, 참여자가 겹치지 않는 묶음들 (다른 사람들의 거래와는 서로 막지 않음) */
+const tiedSaves = new WeakMap<RoomCore, Set<Tied>>();
+/** 이만큼 거듭 거절되면(지워진 캐릭터 등) 묶음을 풀고 따로 — 한 사람 때문에 모두 저장하지 못하는 일이 없게 */
+const TIED_REFUSALS = 5;
+
+const tiesOf = (room: RoomCore, sims: Sim[]) =>
+  [...(tiedSaves.get(room) ?? [])].filter((t) => sims.some((s) => t.sims.has(s)));
 
 /** sims 가운데 누구와라도 묶여 있고 아직 이 방에 있는 다른 사람들 */
 function tiedWith(room: RoomCore, sims: Sim[]): Sim[] {
-  const tied = tiedSaves.get(room)?.sims;
-  if (!tied || !sims.some((s) => tied.has(s))) return [];
-  return [...room.sims.values()].filter((s) => tied.has(s) && !s.dead && !sims.includes(s));
+  const ties = tiesOf(room, sims);
+  if (!ties.length) return [];
+  return [...room.sims.values()].filter(
+    (s) => !s.dead && !sims.includes(s) && ties.some((t) => t.sims.has(s)),
+  );
 }
 
 /** 저장 차례가 왔을 때: 묶인 사람이 빠져 있으면 저장하지 않음 (다시 실어 다음 주기에 모두 함께) */
 async function waitForTied(room: RoomCore, saving: Sim[]) {
-  const tied = tiedSaves.get(room)?.sims;
-  if (!tied || !saving.some((s) => tied.has(s))) return;
+  const ties = tiesOf(room, saving);
+  if (!ties.length) return;
   if (tiedWith(room, saving).length)
     throw new Error('함께 저장할 사람이 더 있어 다음 주기에 같이 저장');
   // 떠난 사람이 맡겨 둔 것(LeftoverSaves)부터
-  for (const s of [...tied]) {
-    if (saving.includes(s)) continue;
-    if (!(await room.ctx.leftovers.flush(s.accountId)))
-      throw new Error('떠난 사람의 저장이 남아 있어 다음 주기에 다시');
-    tied.delete(s);
-  }
+  for (const t of ties)
+    for (const s of [...t.sims]) {
+      if (saving.includes(s)) continue;
+      if (!(await room.ctx.leftovers.flush(s.accountId)))
+        throw new Error('떠난 사람의 저장이 남아 있어 다음 주기에 다시');
+      t.sims.delete(s);
+    }
 }
 
 function untie(room: RoomCore, saved: Sim[]) {
-  const tied = tiedSaves.get(room);
-  if (!tied) return;
-  for (const s of saved) tied.sims.delete(s);
-  if (tied.sims.size === 0) tiedSaves.delete(room);
+  for (const t of tiesOf(room, saved)) {
+    for (const s of saved) t.sims.delete(s);
+    if (t.sims.size === 0) tiedSaves.get(room)!.delete(t);
+  }
 }
 
-/** 함께 저장이 실패함: 다음부터 늘 같이 */
-async function tie(room: RoomCore, sims: Sim[]) {
-  const tied = tiedSaves.get(room) ?? { sims: new Set<Sim>(), failures: 0 };
-  for (const s of sims) tied.sims.add(s);
-  tied.failures++;
-  tiedSaves.set(room, tied);
-  if (tied.failures < TIED_FAILURES) return;
+/** 떠난 뒤: 남은 사람이 없는 묶음은 버림 (저마다 맡긴 저장은 LeftoverSaves가 이어서) */
+export function dropEmptyTies(room: RoomCore) {
+  const here = new Set(room.sims.values());
+  for (const t of tiedSaves.get(room) ?? [])
+    if (![...t.sims].some((s) => here.has(s))) tiedSaves.get(room)!.delete(t);
+}
+
+/** 함께 저장이 안 됨: 다음부터 늘 같이. tried = DB에 써 보고 실패한 것 (묶인 사람이 빠져 미룬 것은 거절로 세지 않음) */
+async function tie(room: RoomCore, sims: Sim[], tried: boolean) {
+  const all = tiedSaves.get(room) ?? new Set<Tied>();
+  tiedSaves.set(room, all);
+  // 겹치는 묶음은 하나로
+  const mine: Tied = { sims: new Set(sims), refused: 0 };
+  for (const t of tiesOf(room, sims)) {
+    for (const s of t.sims) mine.sims.add(s);
+    mine.refused = Math.max(mine.refused, t.refused);
+    all.delete(t);
+  }
+  all.add(mine);
+  if (!tried) return;
   try {
     await room.ctx.store.setServerState('leftover-probe', { at: Date.now() });
   } catch {
     return; // DB가 안 되는 것: 될 때까지 묶어 둠
   }
+  if (++mine.refused < TIED_REFUSALS) return;
   console.error(
     '[save] 함께 저장이 거듭 거절되어 따로 저장',
-    sims.map((s) => s.characterId),
+    [...mine.sims].map((s) => s.characterId),
   );
-  tiedSaves.delete(room);
+  all.delete(mine);
 }
 
 /** 지금 상태를 찍어서 저장 큐에 넣음. 같은 플레이어의 저장은 들어온 순서대로 실행 */
@@ -659,6 +681,11 @@ export function queueEconomies(
         // 앞선 저장이 실패해 돌려놓은 기여도 (가방에서는 이미 빠졌으니)
         const contributions = sims[i]!.pendingContributions.splice(0);
         if (contributions.length) saves[i]!.contributions = contributions;
+        // 앞선 꾸미기 저장이 실패해 돌아왔으면 그것도 (queueEconomySave와 같은 까닭)
+        if (sims[i]!.decorDirty) {
+          saves[i]!.withDecor = true;
+          sims[i]!.decorDirty = false;
+        }
       });
       return saveJointly(room, saves);
     })
@@ -678,7 +705,7 @@ export function queueEconomies(
         returnLogs(room, sim, saves[i]!.logs);
       });
       console.error('[save] 거래·선물 저장 실패', err);
-      if (started) await tie(room, sims);
+      await tie(room, sims, started);
     });
   for (const sim of sims) sim.saveChain = chain;
   return chain;
