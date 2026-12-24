@@ -2,7 +2,7 @@
 import data from '../data/town_projects.json' with { type: 'json' };
 import { cropsForSeason } from './data/crops.ts';
 import type { Season } from './gameClock.ts';
-import { itemById, type ItemDef } from './items.ts';
+import { baseItemId, itemById, type ItemDef } from './items.ts';
 import { seasonOfDay } from './weather.ts';
 
 export interface ProjectGoal {
@@ -53,7 +53,7 @@ export const isWeekend = (dayOfSeason: number) => {
 /** 이 아이템이 이 목표에 맞는지 */
 export function goalAccepts(goal: ProjectGoal, item: ItemDef | undefined): boolean {
   if (!item) return false;
-  if (goal.itemId) return goal.itemId === item.id;
+  if (goal.itemId) return goal.itemId === baseItemId(item.id);
   // 귀속 물건(새해 떡국 등)은 "아무거나" 목표에 못 냄 (보상 골드로 바뀌지 않게)
   return !!goal.kind && goal.kind === item.kind && !item.bound;
 }
@@ -105,7 +105,10 @@ export function planContribution(
     return {
       goalIndex: i,
       accepted,
-      reward: Math.floor((item?.sellPrice ?? 0) * accepted * CONTRIBUTE_REWARD_RATE),
+      // 반짝을 내도 보상은 보통 값으로
+      reward: Math.floor(
+        (itemById(baseItemId(itemId))?.sellPrice ?? 0) * accepted * CONTRIBUTE_REWARD_RATE,
+      ),
     };
   }
   return null;

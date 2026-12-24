@@ -1,5 +1,6 @@
 // 친해지기 (docs/GAME_DATA.md 16장): 맵마다 작은 동물이 돌아다님. 좋아하는 먹이를 주면 하트가 오름
 // (동물마다 하루 한 번). 하트 3·6·10에 선물, 10(단짝)부터는 먹이를 줄 때 가끔 선물. 동물을 해치지 않음
+import { baseItemId } from './items.ts';
 import type { MapId } from './constants.ts';
 import { josa } from './josa.ts';
 
@@ -199,7 +200,7 @@ export function feed(
   day: number,
   rand: () => number,
 ): FeedResult {
-  if (!def.likes.includes(itemId)) return { ok: false, reason: 'dislike' };
+  if (!def.likes.includes(baseItemId(itemId))) return { ok: false, reason: 'dislike' };
   const b = bond ?? { hearts: 0, fedDay: -1 };
   if (b.fedDay === day) return { ok: false, reason: 'fed_today' };
   if (b.hearts >= MAX_HEARTS) {

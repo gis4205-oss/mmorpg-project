@@ -5,11 +5,12 @@ import {
   MESSAGE,
   REQUEST_BONUS_GOLD,
   addItem,
-  countItem,
+  countAny,
   dailyRequests,
   REQUEST_POINTS,
   residentOfKind,
   requestDay,
+  starItemId,
   emptyBag,
   emptyInventory,
   emptySkills,
@@ -43,7 +44,10 @@ describe('주민 부탁', () => {
     const day = requestDay(Date.now());
     const today = dailyRequests(u.character.id, day, clock.time().season);
     let inv = emptyInventory();
-    for (const r of today) inv = addItem(inv, r.itemId, r.quantity).inventory;
+    // 작물 부탁은 반짝 작물로도 들어줄 수 있음
+    expect(today.some((r) => starItemId(r.itemId))).toBe(true);
+    for (const r of today)
+      inv = addItem(inv, starItemId(r.itemId) ?? r.itemId, r.quantity).inventory;
     await t.store.saveEconomy(
       u.character.id,
       {
@@ -96,7 +100,7 @@ describe('주민 부탁', () => {
     today.forEach((_, i) => room.send(MESSAGE.requestTurnIn, { req: `r${i}`, index: i, day }));
     const total = today.reduce((a, r) => a + r.reward, 0) + REQUEST_BONUS_GOLD;
     await vi.waitFor(() => expect(s.gold).toBe(total));
-    for (const r of today) expect(countItem(s.slots, r.itemId)).toBe(0);
+    for (const r of today) expect(countAny(s.slots, r.itemId)).toBe(0);
     await vi.waitFor(() => expect(s.req?.list.every((x) => x.done)).toBe(true));
     expect(s.notices.some((n) => n.includes('모두 들어줬어요'))).toBe(true);
 
