@@ -497,47 +497,93 @@ describe('함께 농사', () => {
     return spy;
   };
 
-  it('친구가 심은 밭의 저장이 실패하면 다음 주인 저장에 친구 가방도 같이 (씨앗이 둘이 되지 않게)', async () => {
+  /** DB에 저장된 [밭에 심긴 것, 친구 씨앗] */
+  const saved = async (owner: Session, guest: Session) => {
+    const farm = await t.store.loadFarm(owner.user.account.id);
+    const eco = await t.store.loadEconomy(guest.user.character.id);
+    return [
+      farm.find((x) => x.x === 20 && x.y === 19)?.crop ?? null,
+      countItem(eco.inventory, 'potato_seed'),
+    ];
+  };
+
+  it.each(['주인 저장이 먼저 줄 섬', '친구 저장이 먼저 줄 섬', '다음 주기'])(
+    '친구가 심은 뒤 함께 저장이 실패하면 밭과 친구 가방은 늘 같이 저장 (%s)',
+    async (when) => {
+      const { owner, guest } = await pair(
+        [['potato_seed', 2]],
+        [ripe(20, 19, { crop: null, growth: 0 })],
+      );
+      await helper(owner, guest, true);
+      const joint = failJoint();
+      const seen: unknown[] = [];
+      const real = t.store.saveEconomy.bind(t.store);
+      // 함께 저장(메모리 저장소는 안에서 한 사람씩 부름)이 아닌 한 사람 저장만 셈
+      let inside = false;
+      const single = vi.spyOn(t.store, 'saveEconomy').mockImplementation(async (...a) => {
+        await real(...a);
+        if (!inside) seen.push(a[0]);
+      });
+      const realJoint = Object.getPrototypeOf(t.store).saveEconomies.bind(t.store);
+      joint.mockImplementation(async (saves) => {
+        inside = true;
+        await realJoint(saves).finally(() => (inside = false));
+      });
+      try {
+        await use(guest, 0, 20, 19);
+        expect(bag(guest, 'potato_seed')).toBe(1);
+        const core = owner.core;
+        const [o, g] = [simOf(owner), simOf(guest)];
+        if (when === '주인 저장이 먼저 줄 섬') void queueEconomySave(core, o, []);
+        if (when === '친구 저장이 먼저 줄 섬') void queueEconomySave(core, g, []);
+        await Promise.all([o.saveChain, g.saveChain]);
+        // 실패한 뒤 바로 줄 서 있던 저장도 혼자 저장되지 않음
+        expect(await saved(owner, guest)).toEqual([null, 2]);
+        core.flushEconomies();
+        await Promise.all([o.saveChain, g.saveChain]);
+        expect(await saved(owner, guest)).toEqual(['potato', 1]);
+        expect(seen).toEqual([]);
+        expect([o.ecoDirty, g.ecoDirty]).toEqual([false, false]);
+        // 묶음이 풀려 다시 따로
+        await queueEconomySave(core, g, []);
+        expect(seen).toEqual([guest.user.character.id]);
+      } finally {
+        joint.mockRestore();
+        single.mockRestore();
+      }
+      await leave(guest, owner);
+    },
+  );
+
+  it('심은 친구가 저장하지 못하고 떠나면 그 친구 것이 저장된 뒤에야 밭을 저장', async () => {
     const { owner, guest } = await pair(
       [['potato_seed', 2]],
       [ripe(20, 19, { crop: null, growth: 0 })],
     );
     await helper(owner, guest, true);
-    const joint = failJoint();
-    const single = vi.spyOn(t.store, 'saveEconomy');
+    const joint = vi.spyOn(t.store, 'saveEconomies').mockRejectedValue(new Error('DB 끊김'));
+    const single = vi.spyOn(t.store, 'saveEconomy').mockRejectedValue(new Error('DB 끊김'));
     try {
       await use(guest, 0, 20, 19);
-      expect(bag(guest, 'potato_seed')).toBe(1);
-      const sim = owner.core.sims.get(owner.room.sessionId)!;
-      void queueEconomySave(owner.core, sim, []);
-      await vi.waitFor(
-        async () => {
-          const saved = await t.store.loadFarm(owner.user.account.id);
-          expect(saved.find((x) => x.x === 20 && x.y === 19)?.crop).toBe('potato');
-        },
-        { timeout: 6000 },
-      );
-      const eco = await t.store.loadEconomy(guest.user.character.id);
-      expect(countItem(eco.inventory, 'potato_seed')).toBe(1);
-      expect(joint).toHaveBeenCalledTimes(4);
-      expect(joint.mock.calls[3]![0].map((s) => s.characterId).sort()).toEqual(
-        [owner.user.character.id, guest.user.character.id].sort(),
-      );
-      // (메모리 저장소의 saveEconomies는 안에서 한 사람씩 saveEconomy를 부름)
-      single.mockClear();
-      // 친구의 다음 저장도 그대로 이어짐
-      const friend = guest.core.sims.get(guest.room.sessionId)!;
-      expect(friend.ecoDirty).toBe(false);
-      await queueEconomySave(guest.core, friend, []);
-      expect(single).toHaveBeenCalledTimes(1);
+      const o = simOf(owner);
+      await guest.room.leave();
+      await vi.waitFor(() => expect(owner.core.sims.size).toBe(1), { timeout: 15_000 });
+      single.mockRestore();
+      owner.core.flushEconomies();
+      await o.saveChain;
+      expect(await saved(owner, guest)).toEqual([null, 2]);
+      joint.mockRestore();
+      owner.core.flushEconomies();
+      await o.saveChain;
+      expect(await saved(owner, guest)).toEqual(['potato', 1]);
     } finally {
       joint.mockRestore();
       single.mockRestore();
     }
-    await leave(guest, owner);
-  });
+    await leave(owner);
+  }, 25_000);
 
-  it('함께 저장이 실패해도 뒤따른 도감 보상 저장에 밭이 같이 실림 (같은 작물을 다시 거두지 못하게)', async () => {
+  it('함께 저장이 실패하면 뒤따른 도감 보상 저장도 가방만 저장하지 않음 (같은 작물을 다시 거두지 못하게)', async () => {
     const found = Object.fromEntries(
       COLLECTIBLES.filter((c) => c.id !== 'potato')
         .slice(0, 9)
@@ -550,15 +596,21 @@ describe('함께 농사', () => {
     try {
       await use(guest, 0, 20, 19);
       expect(bag(owner, 'potato')).toBe(1);
-      await vi.waitFor(
-        async () => {
-          const eco = await t.store.loadEconomy(owner.user.character.id);
-          expect(countItem(eco.inventory, 'potato')).toBe(1);
-        },
-        { timeout: 6000 },
-      );
-      const saved = await t.store.loadFarm(owner.user.account.id);
-      expect(saved.find((x) => x.x === 20 && x.y === 19)?.crop).toBeNull();
+      const inDb = async () => {
+        const eco = await t.store.loadEconomy(owner.user.character.id);
+        const farm = await t.store.loadFarm(owner.user.account.id);
+        return [
+          countItem(eco.inventory, 'potato'),
+          farm.find((x) => x.x === 20 && x.y === 19)?.crop ?? null,
+        ];
+      };
+      const o = simOf(owner);
+      await o.saveChain;
+      // 바로 뒤에 줄 서 있던 도감 보상 저장이 가방만 저장하지 않음
+      expect(await inDb()).toEqual([0, 'potato']);
+      owner.core.flushEconomies();
+      await o.saveChain;
+      expect(await inDb()).toEqual([1, null]);
     } finally {
       joint.mockRestore();
     }

@@ -370,58 +370,63 @@ function claimFarm(room: RoomCore, sim: Sim) {
 }
 
 /**
- * 밭을 실은 함께 저장(심기·거두기 돕기·거래)이 실패해, 아직 저장되지 않은 가방이 그 밭과 짝인 사람들.
- * 다음에 그 밭을 실을 때 이 사람들 가방도 한 트랜잭션에 (심은 밭만 저장되고 친구의 씨앗이 남지 않게)
+ * 함께 저장(거래·선물·함께 농사)이 끝내 실패한 사람들. 한 사람 것만 먼저 저장되면 물건이 둘이 되거나 사라지니
+ * (심은 밭만 저장되고 친구 가방에 씨앗이 남는 등), 이 저장이 될 때까지 늘 모두를 한 트랜잭션으로 저장함
  */
-const farmDebts = new WeakMap<RoomCore, Set<Sim>>();
-/** 줄 서 있거나 저장 중인 경제 저장 수 */
-const savesInFlight = new WeakMap<Sim, number>();
+interface Tied {
+  sims: Set<Sim>;
+  failures: number;
+}
+const tiedSaves = new WeakMap<RoomCore, Tied>();
+/** 이만큼 거듭 안 되는데 DB는 되면(지워진 캐릭터 등) 묶음을 풀고 따로 — 한 사람 때문에 모두 저장하지 못하는 일이 없게 */
+const TIED_FAILURES = 5;
 
-const saveStarted = (sims: Sim[]) => {
-  for (const s of sims) savesInFlight.set(s, (savesInFlight.get(s) ?? 0) + 1);
-};
-const saveEnded = (room: RoomCore, sims: Sim[], ok: boolean) => {
-  for (const s of sims) {
-    savesInFlight.set(s, (savesInFlight.get(s) ?? 1) - 1);
-    if (ok) farmDebts.get(room)?.delete(s);
+/** sims 가운데 누구와라도 묶여 있고 아직 이 방에 있는 다른 사람들 */
+function tiedWith(room: RoomCore, sims: Sim[]): Sim[] {
+  const tied = tiedSaves.get(room)?.sims;
+  if (!tied || !sims.some((s) => tied.has(s))) return [];
+  return [...room.sims.values()].filter((s) => tied.has(s) && !s.dead && !sims.includes(s));
+}
+
+/** 저장 차례가 왔을 때: 묶인 사람이 빠져 있으면 저장하지 않음 (다시 실어 다음 주기에 모두 함께) */
+async function waitForTied(room: RoomCore, saving: Sim[]) {
+  const tied = tiedSaves.get(room)?.sims;
+  if (!tied || !saving.some((s) => tied.has(s))) return;
+  if (tiedWith(room, saving).length)
+    throw new Error('함께 저장할 사람이 더 있어 다음 주기에 같이 저장');
+  // 떠난 사람이 맡겨 둔 것(LeftoverSaves)부터
+  for (const s of [...tied]) {
+    if (saving.includes(s)) continue;
+    if (!(await room.ctx.leftovers.flush(s.accountId)))
+      throw new Error('떠난 사람의 저장이 남아 있어 다음 주기에 다시');
+    tied.delete(s);
   }
-};
+}
 
-/**
- * 밭을 실은 저장을 시작하기 바로 전에, 그 밭과 짝인 사람들의 지금 가방도 가져감 (saving: 이미 이 저장에 있는 사람들).
- * 그 사람의 저장이 따로 줄 서 있거나 우편이 확정되기 전이면 이번에는 저장하지 않고 다음 주기에 다시
- */
-function takeDebtors(room: RoomCore, saving: Sim[]) {
-  const debts = farmDebts.get(room);
-  const here = new Set(room.sims.values());
-  const taken: { sim: Sim; save: EconomySave }[] = [];
-  const sims = [...(debts ?? [])].filter((s) => {
-    if (saving.includes(s)) return false;
-    // 떠난 사람의 가방은 떠날 때의 저장(LeftoverSaves)이 맡음
-    if (s.dead || !here.has(s)) debts!.delete(s);
-    return debts!.has(s);
-  });
-  if (sims.some((s) => s.mailPending || (savesInFlight.get(s) ?? 0) > 0))
-    throw new Error('밭과 같이 저장할 친구의 저장이 끝나지 않아 다음에 다시');
-  for (const sim of sims) taken.push({ sim, save: takeLeftovers(room, sim) });
-  return {
-    saves: taken.map((t) => t.save),
-    /** 저장이 끝날 때까지 그 사람들의 다음 저장도 기다리게 */
-    follow(run: Promise<unknown>) {
-      saveStarted(sims);
-      for (const { sim, save } of taken)
-        sim.saveChain = run.then(
-          () => saveEnded(room, [sim], true),
-          () => {
-            saveEnded(room, [sim], false);
-            sim.ecoDirty = true;
-            if (save.withDecor) sim.decorDirty = true;
-            sim.pendingContributions = [...(save.contributions ?? []), ...sim.pendingContributions];
-            returnLogs(room, sim, save.logs);
-          },
-        );
-    },
-  };
+function untie(room: RoomCore, saved: Sim[]) {
+  const tied = tiedSaves.get(room);
+  if (!tied) return;
+  for (const s of saved) tied.sims.delete(s);
+  if (tied.sims.size === 0) tiedSaves.delete(room);
+}
+
+/** 함께 저장이 실패함: 다음부터 늘 같이 */
+async function tie(room: RoomCore, sims: Sim[]) {
+  const tied = tiedSaves.get(room) ?? { sims: new Set<Sim>(), failures: 0 };
+  for (const s of sims) tied.sims.add(s);
+  tied.failures++;
+  tiedSaves.set(room, tied);
+  if (tied.failures < TIED_FAILURES) return;
+  try {
+    await room.ctx.store.setServerState('leftover-probe', { at: Date.now() });
+  } catch {
+    return; // DB가 안 되는 것: 될 때까지 묶어 둠
+  }
+  console.error(
+    '[save] 함께 저장이 거듭 거절되어 따로 저장',
+    sims.map((s) => s.characterId),
+  );
+  tiedSaves.delete(room);
 }
 
 /** 지금 상태를 찍어서 저장 큐에 넣음. 같은 플레이어의 저장은 들어온 순서대로 실행 */
@@ -443,6 +448,16 @@ export function queueEconomySave(
     sim.pendingLogs.push(...newLogs);
     return sim.saveChain;
   }
+  const tied = tiedWith(room, [sim]);
+  if (tied.length) {
+    // 묶인 사람의 우편이 아직 확정되지 않았으면 그 뒤에
+    if (tied.some((s) => s.mailPending)) {
+      sim.ecoDirty = true;
+      sim.pendingLogs.push(...newLogs);
+      return sim.saveChain;
+    }
+    return queueEconomies(room, [[sim, newLogs]], extra);
+  }
   const snapshot = structuredClone(sim.eco);
   // 꾸미기도 실을지는 저장 차례가 왔을 때 다시 봄: 앞선 꾸미기 저장이 실패해 decorDirty가 돌아왔으면 이 저장
   // (그 뒤의 가방·꾸미기 스냅샷)에 같이 — 가방만 저장되고 꾸미기가 빠지지 않게 (꽃병·어항에 쓴 것이 사라지는 것)
@@ -456,37 +471,26 @@ export function queueEconomySave(
   const vitals = extra.vitals ?? vitalsOf(room, sim);
   sim.ecoDirty = false;
   sim.decorDirty = false;
-  saveStarted([sim]);
   sim.saveChain = sim.saveChain
+    .then(() => waitForTied(room, [sim]))
     .then(() => {
-      const farm = field.farm();
-      const debtors = farm && takeDebtors(room, [sim]);
       contributions = sim.pendingContributions.splice(0);
       if (!withDecor && sim.decorDirty) {
         withDecor = true;
         sim.decorDirty = false;
       }
-      const more = {
-        farm,
+      return room.ctx.store.saveEconomy(sim.characterId, snapshot, logs, withDecor, {
+        farm: field.farm(),
         contributions: contributions.length ? contributions : undefined,
         ...(vitals ? { vitals } : {}),
-      };
-      if (!debtors?.saves.length)
-        return room.ctx.store.saveEconomy(sim.characterId, snapshot, logs, withDecor, more);
-      const run = room.ctx.store.saveEconomies([
-        { characterId: sim.characterId, economy: snapshot, logs, withDecor, ...more },
-        ...debtors.saves,
-      ]);
-      debtors.follow(run);
-      return run;
+      });
     })
     .then(() => {
       field.done(true);
-      saveEnded(room, [sim], true);
+      untie(room, [sim]);
     })
     .catch((err: unknown) => {
       field.done(false);
-      saveEnded(room, [sim], false);
       sim.ecoDirty = true;
       if (withDecor) sim.decorDirty = true;
       sim.pendingContributions = [...contributions, ...sim.pendingContributions];
@@ -604,19 +608,36 @@ async function saveJointly(room: RoomCore, saves: EconomySave[]) {
   }
 }
 
-/** 두 사람(거래·선물)을 한 트랜잭션으로. 두 사람의 이전 저장이 끝난 뒤에 실행 */
-export function queueEconomies(room: RoomCore, entries: [Sim, GoldLogEntry[]][]): Promise<void> {
+/**
+ * 두 사람(거래·선물)을 한 트랜잭션으로. 두 사람의 이전 저장이 끝난 뒤에 실행.
+ * 앞선 함께 저장이 실패해 묶인 사람이 있으면 그 사람도 같이 (extra: 첫 사람의 기력 기록)
+ */
+export function queueEconomies(
+  room: RoomCore,
+  wanted: [Sim, GoldLogEntry[]][],
+  extra: Pick<EconomyExtra, 'vitals'> = {},
+): Promise<void> {
+  const entries: typeof wanted = [
+    ...wanted,
+    ...tiedWith(
+      room,
+      wanted.map(([sim]) => sim),
+    )
+      .filter((s) => !s.mailPending)
+      .map((s): [Sim, GoldLogEntry[]] => [s, []]),
+  ];
   if (entries.some(([sim]) => sim.dead)) {
     console.warn('[save] 밀려난 접속이 낀 거래·선물 저장을 건너뜀');
     return Promise.all(entries.map(([sim]) => sim.saveChain)).then(() => {});
   }
   const fields: ReturnType<typeof claimFarm>[] = [];
-  const saves: EconomySave[] = entries.map(([sim, newLogs]) => {
+  const sims = entries.map(([sim]) => sim);
+  const saves: EconomySave[] = entries.map(([sim, newLogs], i) => {
     const logs = takeLogs(room, sim, newLogs);
     const withDecor = sim.decorDirty;
     // 농장 주인이면 바뀐 밭도 같이 (수확한 작물을 바로 선물: 밭에서 없어진 것과 받은 사람 가방이 함께)
     fields.push(claimFarm(room, sim));
-    const vitals = vitalsOf(room, sim);
+    const vitals = (i === 0 ? extra.vitals : undefined) ?? vitalsOf(room, sim);
     sim.ecoDirty = false;
     sim.decorDirty = false;
     return {
@@ -627,38 +648,38 @@ export function queueEconomies(room: RoomCore, entries: [Sim, GoldLogEntry[]][])
       ...(vitals ? { vitals } : {}),
     };
   });
-  const sims = entries.map(([sim]) => sim);
-  saveStarted(sims);
+  let started = false;
   const chain = Promise.all(sims.map((sim) => sim.saveChain))
+    .then(() => waitForTied(room, sims))
     .then(() => {
+      started = true;
       fields.forEach((f, i) => {
         const farm = f.farm();
         if (farm) saves[i]!.farm = farm;
+        // 앞선 저장이 실패해 돌려놓은 기여도 (가방에서는 이미 빠졌으니)
+        const contributions = sims[i]!.pendingContributions.splice(0);
+        if (contributions.length) saves[i]!.contributions = contributions;
       });
-      const debtors = saves.some((s) => s.farm) ? takeDebtors(room, sims) : undefined;
-      const run = saveJointly(room, [...saves, ...(debtors?.saves ?? [])]);
-      debtors?.follow(run);
-      return run;
+      return saveJointly(room, saves);
     })
     .then(() => {
       fields.forEach((f) => f.done(true));
-      saveEnded(room, sims, true);
+      untie(room, sims);
     })
-    .catch((err: unknown) => {
+    .catch(async (err: unknown) => {
       fields.forEach((f) => f.done(false));
-      saveEnded(room, sims, false);
-      if (saves.some((s) => s.farm)) {
-        const debts = farmDebts.get(room) ?? new Set<Sim>();
-        for (const s of sims) if (s.accountId !== room.owner) debts.add(s);
-        farmDebts.set(room, debts);
-      }
       entries.forEach(([sim], i) => {
         sim.ecoDirty = true;
         if (saves[i]!.withDecor) sim.decorDirty = true;
+        sim.pendingContributions = [
+          ...(saves[i]!.contributions ?? []),
+          ...sim.pendingContributions,
+        ];
         returnLogs(room, sim, saves[i]!.logs);
       });
       console.error('[save] 거래·선물 저장 실패', err);
+      if (started) await tie(room, sims);
     });
-  for (const [sim] of entries) sim.saveChain = chain;
+  for (const sim of sims) sim.saveChain = chain;
   return chain;
 }
