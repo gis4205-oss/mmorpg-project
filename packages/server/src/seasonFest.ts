@@ -255,7 +255,15 @@ export class SeasonFestBoard {
     const f = this.fest;
     // 메모리가 아니라 DB에서: 저장에 성공한 기여만, 지워진 캐릭터는 빠짐 (편지 받는 사람이 없어 실패하지 않게)
     const by = (await this.readYears()).get(year);
-    if (sum(this.years.get(year)) > sum(by)) {
+    // 사람마다 비교 (한 사람 것이 두 번 저장돼도 다른 사람의 늦은 저장을 가리지 않게)
+    if ([...(this.years.get(year) ?? [])].some(([id, v]) => v.count > (by?.get(id)?.count ?? 0))) {
+      try {
+        await this.store.setServerState('fest-probe', { at: this.now() });
+      } catch (err) {
+        // DB에 쓸 수 없는 동안은 기다린 시간으로 치지 않음
+        this.lateAt.delete(year);
+        throw err;
+      }
       const late = this.lateAt.get(year) ?? this.now();
       this.lateAt.set(year, late);
       if (this.now() - late < FEST_LATE_MS) return;

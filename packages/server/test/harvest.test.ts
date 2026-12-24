@@ -156,10 +156,20 @@ describe('가을 수확제 바구니 (보관·정산)', () => {
     await board.ready;
     await give(store, board, 'a', '가', HARVEST_GOAL - 5);
     const late = board.offer('b', '나', 5);
-    day = harvestEnd(2) + 1;
-    await settleLater(board);
-    expect(sysMail(store)).toHaveLength(0);
     if (!late.ok) throw new Error(late.reason);
+    day = harvestEnd(2) + 1;
+    // 다른 사람 것이 두 번 저장돼 합계가 같아 보여도, DB에 쓸 수 없는 채로 오래 지나도 기다림
+    await store.saveContribution(
+      { projectId: late.contribution.projectId, characterId: 'a', goalIndex: 0, add: 5 },
+      { characterId: 'a', economy: ECO, logs: [] },
+    );
+    await settleLater(board);
+    const down = vi.spyOn(store, 'setServerState').mockRejectedValue(new Error('쓰기 안 됨'));
+    ms += FEST_LATE_MS * 2;
+    await board.check();
+    down.mockRestore();
+    await board.check();
+    expect(sysMail(store)).toHaveLength(0);
     await store.saveContribution(late.contribution, { characterId: 'b', economy: ECO, logs: [] });
     await board.check();
     expect(sysMail(store).map((m) => m.itemId)).toEqual([
