@@ -1,4 +1,4 @@
-import { Room, ServerError, type AuthContext, type Client } from 'colyseus';
+import { ClientState, Room, ServerError, type AuthContext, type Client } from 'colyseus';
 import { banMessage } from '../admin/ban.ts';
 import { tokenCurrent } from '../auth/token.ts';
 import {
@@ -157,7 +157,16 @@ import {
 import type { TokenClaims } from '../auth/token.ts';
 import { AUTO_SNAPSHOT_MS } from '../snapshot.ts';
 import type { PositionUpdate } from '../store.ts';
-import { LEFTOVER_WAIT_TEXT } from '../leftoverSaves.ts';
+import { LEFTOVER_GIVE_UP, LEFTOVER_WAIT, LEFTOVER_WAIT_TEXT } from '../leftoverSaves.ts';
+import {
+  OWNED_FARM_RETRY,
+  OWNED_FULL_TEXT,
+  OWNED_GUEST_MAX,
+  OWNED_OPEN_TEXT,
+  OWNED_SAVING_TEXT,
+  type OwnedRoomSlot,
+} from '../ownedRooms.ts';
+import { tellRefusal } from './refusal.ts';
 import { FarmTile, MapState, Player } from './schema.ts';
 import {
   BUDGET_RATE,
@@ -410,7 +419,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
   const { clock } = ctx;
 
   return class MapRoom extends Room<{ state: MapState }> {
-    override maxClients = isOwnedMap(mapId) ? 8 : 100;
+    /** 섬·집은 잠그지 않음: 잠기면 Colyseus가 같은 주인의 두 번째 룸을 엶. 손님 수는 onJoin에서 셈 (ownedRooms.ts) */
+    override maxClients = isOwnedMap(mapId) ? Infinity : 100;
+    /** 섬·집: 주인마다 하나뿐인 이 룸의 자리 */
+    slot: OwnedRoomSlot | null = null;
     override state = new MapState();
     readonly mapId = mapId;
     readonly ctx = ctx;
@@ -440,6 +452,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     /** 맵 충돌 + 지나갈 수 없는 꾸미기 */
     grid: CollisionGrid = this.info.grid;
     farmReady: Promise<void> = Promise.resolve();
+    /** farmReady가 실패함 (다음에 들어오는 사람이 다시 읽음) */
+    farmFailed = false;
+    /** 밭만 저장하기는 한 번에 하나 (닫힐 때 진행 중인 저장까지 기다리게) */
+    farmChain: Promise<void> = Promise.resolve();
     /** 집 안: 사진마다 받은 ♥ (photoKey → 수, PhotoHeart 표) */
     photoHearts = new Map<string, number>();
     farmDirty = false;
@@ -493,6 +509,13 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     giant: { id: string; hp: number; hitBy: Set<string>; down: boolean } | null = null;
 
     override onCreate(options: Partial<JoinOptions> = {}) {
+      if (isOwnedMap(mapId) && typeof options.owner === 'string') {
+        // 인원 제한이 없는 룸이 자리가 없다고 하면 닫히는 중이라는 뜻 (Room.hasReachedMaxClients)
+        this.slot = ctx.ownedRooms.open(`${mapId}:${options.owner}`, () =>
+          this.hasReachedMaxClients(),
+        );
+        if (!this.slot) throw new ServerError(409, OWNED_OPEN_TEXT);
+      }
       // 함께 쓰는 맵(마을·숲·해변…)은 아무도 없어도 닫지 않음: 닫혔다가 다시 열리면 반짝이는 자리·땅 파기 자리·
       // 큰 나무가 새로 생겨서, 맵을 나갔다 들어오기만 해도 또 주울 수 있었음 (서버를 다시 켤 때만 새로)
       if (!isOwnedMap(mapId) && !isPrivateMap(mapId)) this.autoDispose = false;
@@ -542,9 +565,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
 
       if (isOwnedMap(mapId) && typeof options.owner === 'string') {
         this.owner = options.owner;
-        this.farmReady = this.loadFarm(options.owner);
-        // 들어오려던 사람에게는 onJoin이 까닭을 알림 (기다리는 사람이 없어도 서버가 멈추지 않게)
-        this.farmReady.catch((err) => console.error(`[farm] ${options.owner} 섬을 읽지 못함`, err));
+        this.startFarm(options.owner);
         // 잡화점에서 농장을 넓히면 바로 새 땅
         this.stopFarm = ctx.farms.onLevel(options.owner, (level) => (this.state.farmLevel = level));
         // 잡화점에서 벽지·바닥을 바꾸면 열려 있는 집 안도 바로
@@ -1040,10 +1061,22 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     }
 
     override async onAuth(
-      _client: Client,
+      client: Client,
       options: Partial<JoinOptions> = {},
       context: AuthContext,
     ) {
+      try {
+        const claims = await this.authorize(options, context);
+        // 확인하는 사이 끊겼으면 여기서 거절: 통과시키면 Colyseus가 자리만 지우고 빈 룸을 닫지 않음
+        if (client.state === ClientState.LEAVING) throw new ServerError(499, '연결이 끊겼어요.');
+        return claims;
+      } catch (err) {
+        tellRefusal(client, err);
+        throw err;
+      }
+    }
+
+    async authorize(options: Partial<JoinOptions>, context: AuthContext) {
       const claims = await ctx.tokens.verify(context.token);
       if (!claims) throw new ServerError(401, '다시 로그인해 주세요.');
       const account = await ctx.store.findAccount(claims.sub);
@@ -1063,6 +1096,13 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
             '숲 다리가 아직 끊겨 있어요. 마을 의뢰 "숲 다리 수리"를 함께 채워 주세요.',
           );
       }
+      // 룸 번호로 바로 들어오면(joinById) 주인을 걸러 주지 않음 — 다른 주인의 출입 자격으로 이 룸에 들어오지 못하게
+      if (
+        (isOwnedMap(mapId) || isPrivateMap(mapId)) &&
+        typeof options.owner === 'string' &&
+        options.owner !== (this.owner ?? this.goldenOwner)
+      )
+        throw new ServerError(403, '그곳으로 갈 수 없어요.');
       if (isPrivateMap(mapId)) {
         const until =
           options.owner === claims.sub ? ctx.golden.visitUntil(claims.sub, Date.now()) : null;
@@ -1096,12 +1136,29 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     override async onJoin(client: Client, options: Partial<JoinOptions> = {}, auth?: TokenClaims) {
       const claims = auth ?? (client.auth as TokenClaims);
       try {
+        // 있던 곳의 접속을 넘겨받기 전에 (거절되면 이전 접속은 그대로)
+        if (isOwnedMap(mapId) && this.guestsFull(client, claims.sub))
+          throw new ServerError(403, OWNED_FULL_TEXT[mapId === 'house' ? 'house' : 'farm']);
         await this.enter(client, options, claims);
       } catch (err) {
+        tellRefusal(client, err);
         // 경제를 읽기 전에 멈췄으면 접속한 것으로 남지 않게 (남으면 운영자가 고치지 못함)
         if (!this.sims.has(client.sessionId)) ctx.sessions.release(claims.sub, client.sessionId);
         throw err;
       }
+    }
+
+    /** 손님 자리가 다 찼는지: 나보다 먼저 온 다른 손님(계정마다 하나)을 셈. 주인과 운영자가 옮긴 사람은 늘 들어옴 */
+    guestsFull(client: Client, me: string): boolean {
+      if (!this.owner || me === this.owner) return false;
+      if (ctx.admin.hasPendingFarm(me, this.owner, mapId)) return false;
+      const guests = new Set<string>();
+      for (const c of this.clients) {
+        if (c === client) break;
+        const id = (c.auth as TokenClaims | undefined)?.sub;
+        if (id && id !== me && id !== this.owner) guests.add(id);
+      }
+      return guests.size >= OWNED_GUEST_MAX;
     }
 
     async enter(client: Client, options: Partial<JoinOptions>, claims: TokenClaims) {
@@ -1137,10 +1194,18 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       await ctx.sessions.edited(claims.sub);
       // 이전 접속이 방금 저장한 최신 값을 쓰도록 다시 읽음
       const fresh = (await ctx.store.findCharacterByAccount(claims.sub)) ?? character;
+      // 앞서 섬을 읽지 못했으면 (옛 룸 저장·DB를 기다리다 넘김) 다시 읽음 — 룸이 남아 있는 동안 계속 막히지 않게
+      if (this.farmFailed && this.owner) this.startFarm(this.owner);
       await this.farmReady;
       // 기다리는 일은 날짜를 정하기 전에 (06:00을 넘겨 로딩이 끝나면 어제 기준으로 기력·출하를 계산하지 않게)
       const account = await ctx.store.findAccount(claims.sub);
       const eco = await ctx.store.loadEconomy(fresh.id);
+      // 주인: 손님만 있을 때 시작한 밭 저장이 끝난 뒤에 (주인이 밭을 바꿔 가방과 저장한 것을 늦은 옛 밭이 덮지 않게)
+      if (this.owner === claims.sub) {
+        let chain: Promise<void>;
+        do await (chain = this.farmChain).catch(() => {});
+        while (chain !== this.farmChain);
+      }
       // DB를 기다리는 동안 또 다른 접속이 이 접속을 밀어냈으면 여기서 멈춤 (아직 sim이 없어 dead를 못 붙임 → 낡은 경제를 등록·저장하지 않게)
       if (!ctx.sessions.isActive(claims.sub, client.sessionId))
         throw new ServerError(409, '다른 곳에서 다시 접속했어요.');
@@ -1441,13 +1506,30 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.stopSeasonLanterns?.();
       this.stopFarm?.();
       this.stopStyle?.();
-      this.stopIsland?.();
+      const done = () => {
+        // 마지막 저장 중에 맡아 둔 것을 포기하거나 주인이 이사하면 이 룸의 밭도 바뀌어야 해서 끝난 뒤에 끊음
+        this.stopRestore?.();
+        this.stopIsland?.();
+        // 이제 같은 주인의 새 룸이 읽어도 됨
+        this.slot?.closed();
+      };
       try {
         await this.saveAll();
       } finally {
-        // 마지막 저장 중에 맡아 둔 것을 포기하면 이 룸도 DB대로 되돌려야 해서 끝난 뒤에 끊음
-        this.stopRestore?.();
+        // 밭을 저장하지 못했으면 될 때까지 자리를 쥐고 다시 (서버 끄기가 기다리지 않게 따로)
+        if (this.farmDirty) void this.keepSavingFarm().finally(done);
+        else done();
       }
+    }
+
+    /** 닫힌 룸의 밭을 다시 저장. 오래 안 되면 포기 — 손님이 거둔 것은 그때그때 같이 저장되므로 잃는 것은 물 준 것 정도 */
+    async keepSavingFarm() {
+      const until = Date.now() + LEFTOVER_GIVE_UP.ms;
+      while (this.farmDirty && Date.now() < until) {
+        await new Promise<void>((r) => void setTimeout(r, OWNED_FARM_RETRY.ms).unref());
+        await this.saveFarm();
+      }
+      if (this.farmDirty) console.error(`[save] farm ${this.owner} 닫힌 뒤에도 저장하지 못해 포기`);
     }
 
     /** 테스트에서 직접 부를 수 있게 공개 */
@@ -1602,10 +1684,22 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
 
     // ── 농장 ─────────────────────────────────────────────
 
+    startFarm(owner: string) {
+      this.farmFailed = false;
+      this.farmReady = this.loadFarm(owner);
+      // 들어오려던 사람에게는 onJoin이 까닭을 알림 (기다리는 사람이 없어도 서버가 멈추지 않게)
+      this.farmReady.catch((err) => {
+        this.farmFailed = true;
+        console.error(`[farm] ${owner} 섬을 읽지 못함`, err);
+      });
+    }
+
     async loadFarm(owner: string) {
+      // 방금 닫힌 같은 섬·집 룸이 마지막 저장을 마친 뒤에 읽음 (손님이 물 준 밭을 옛 밭으로 덮지 않게)
+      if (this.slot && !(await this.slot.ready(LEFTOVER_WAIT.ms)))
+        throw new ServerError(503, OWNED_SAVING_TEXT);
       // 주인이 떠날 때 저장하지 못해 맡아 둔 가방·꾸미기·밭이 있으면 그것부터 (옛 섬을 열지 않게)
-      if (!(await ctx.leftovers.flush(owner)))
-        throw new ServerError(503, '이 섬을 아직 저장하는 중이에요. 잠시 뒤에 다시 와 주세요.');
+      if (!(await ctx.leftovers.flush(owner))) throw new ServerError(503, OWNED_SAVING_TEXT);
       // 읽기 시작 전 기준 (읽는 사이 주인이 벽지·공사를 바꾸면(onStyle) 그 값이 더 새것)
       const events = this.styleEvents;
       const ownerChar = await ctx.store.findCharacterByAccount(owner);
@@ -1633,6 +1727,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         const here = mapId === 'house' ? 'house' : 'farm';
         if (mapId === 'house')
           this.photoHearts = new Map(Object.entries(await ctx.store.photoHearts(ownerChar.id)));
+        // 앞서 읽다 만 것(밭 읽기만 실패)이 남아 있으면 비우고: 그사이 되돌린 꾸미기가 둘이 되지 않게
+        this.decor.clear();
         for (const d of eco.decor) if (decorMapOf(d) === here) this.decor.set(decorKey(d), d);
         syncDecor(this);
         syncTreeShaken(this, eco.gathered);
@@ -2364,7 +2460,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     }
 
     /** 주인이 없을 때(손님만 물을 줌, 룸이 닫힘) 농장 칸만. 주인이 있으면 경제 저장에 같이 실림 */
-    async saveFarm() {
+    saveFarm(): Promise<void> {
+      return (this.farmChain = this.farmChain.catch(() => {}).then(() => this.saveFarmOnce()));
+    }
+
+    async saveFarmOnce() {
       if (!this.owner || !this.farmDirty) return;
       const owner = [...this.sims].find(
         ([id, s]) => s.accountId === this.owner && ctx.sessions.isActive(s.accountId, id),

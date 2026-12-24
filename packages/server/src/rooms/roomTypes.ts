@@ -39,6 +39,7 @@ import type { MarketBoard } from '../marketBoard.ts';
 import type { MealBoard } from '../mealBoard.ts';
 import type { FishRestBoard } from '../fishRestBoard.ts';
 import type { LeftoverSaves } from '../leftoverSaves.ts';
+import type { OwnedRooms } from '../ownedRooms.ts';
 import type { MuseumBoard } from '../museumBoard.ts';
 import type { LanternTree } from '../lanternTree.ts';
 import type { ScheduleBoard } from '../schedule.ts';
@@ -77,6 +78,8 @@ export interface ServerContext {
   fishRest: FishRestBoard;
   /** 떠날 때 저장하지 못해 맡아 둔 것 */
   leftovers: LeftoverSaves;
+  /** 열려 있는 섬·집 룸 (주인마다 하나) */
+  ownedRooms: OwnedRooms;
   /** 마을 전시실 (museum.ts) */
   museum: MuseumBoard;
   /** 광장 첫 등불 나무: 마을 이야기를 마친 사람 수 (lanternTree.ts) */

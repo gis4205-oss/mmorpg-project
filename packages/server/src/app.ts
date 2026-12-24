@@ -17,6 +17,7 @@ import { MarketBoard } from './marketBoard.ts';
 import { MealBoard } from './mealBoard.ts';
 import { FishRestBoard } from './fishRestBoard.ts';
 import { LeftoverSaves } from './leftoverSaves.ts';
+import { OwnedRooms } from './ownedRooms.ts';
 import { MuseumBoard } from './museumBoard.ts';
 import { DerbyBoard } from './derby.ts';
 import { LanternTree, TOWN3_MARK_PREFIX } from './lanternTree.ts';
@@ -169,6 +170,7 @@ export function createGameServer(options: AppOptions) {
     meals,
     fishRest,
     leftovers,
+    ownedRooms: new OwnedRooms(),
     museum,
     lanterns,
     seasonLanterns,
