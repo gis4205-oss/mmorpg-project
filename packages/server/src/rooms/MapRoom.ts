@@ -1378,7 +1378,12 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
      * 나가거나 다른 곳으로 넘어가기 전: 실패해서 다시 실을 경제·꾸미기·밭·기여가 남았으면 몇 번 더 저장
      * (잠깐 DB가 안 될 때 마지막 저장이 빠지지 않게). 밀려난 접속은 저장하지 않음
      */
-    async flushLeftovers(sim: Sim) {
+    flushLeftovers(sim: Sim): Promise<void> {
+      // 나가기와 접속 인계가 겹쳐도 하나만: 한쪽이 맡긴 뒤 다른 쪽이 꾸미기를 뺀 가방만 저장하지 않게
+      return (sim.flushing ??= this.flushOnce(sim).finally(() => (sim.flushing = null)));
+    }
+
+    async flushOnce(sim: Sim) {
       for (let i = 0; i < LEAVE_SAVE_TRIES; i++) {
         // 다른 쪽(나가기·접속 인계)이 이미 줄 세운 저장이 끝난 뒤에 남은 것을 봄
         // (그 저장이 실패하면 다시 실을 것이 생기는데, 진행 중일 때 보면 "남은 것 없음"으로 끝나서 새 접속이 옛 가방을 읽음)
@@ -1404,9 +1409,13 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.stopSeasonLanterns?.();
       this.stopFarm?.();
       this.stopStyle?.();
-      this.stopRestore?.();
       this.stopIsland?.();
-      await this.saveAll();
+      try {
+        await this.saveAll();
+      } finally {
+        // 마지막 저장 중에 맡아 둔 것을 포기하면 이 룸도 DB대로 되돌려야 해서 끝난 뒤에 끊음
+        this.stopRestore?.();
+      }
     }
 
     /** 테스트에서 직접 부를 수 있게 공개 */

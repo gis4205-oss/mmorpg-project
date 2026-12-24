@@ -30,6 +30,7 @@ import {
 const sysMail = (s: MemoryStore) =>
   s.mail.filter((m) => !Object.values(FEST_LETTERS).includes(m.text));
 import { HARVEST_SETTLE_DELAY_MS, HarvestBoard, harvestSettledKey } from '../src/harvest.ts';
+import { FEST_LATE_MS } from '../src/seasonFest.ts';
 import { SocialHub } from '../src/social.ts';
 import { MemoryStore } from '../src/store.ts';
 import { WorldClock } from '../src/worldClock.ts';
@@ -134,9 +135,37 @@ describe('가을 수확제 바구니 (보관·정산)', () => {
     expect(board.offer('c', '다', 50).ok).toBe(true);
     day = harvestEnd(1) + 3;
     await settleLater(board);
+    // 저장이 늦는 것일 수 있어 기다림. 끝내 저장되지 않으면 저장된 것만
+    expect(sysMail(store)).toHaveLength(0);
+    ms += FEST_LATE_MS;
+    await board.check();
     expect(sysMail(store)).toHaveLength(1);
     expect(sysMail(store)[0]!.itemId ?? null).toBeNull();
     expect(sysMail(store)[0]!.text).toContain(`10/${HARVEST_GOAL}`);
+  });
+
+  it('마지막에 낸 것의 저장이 늦어도 기다렸다가 셈에 넣음 (기념품을 잃지 않게)', async () => {
+    const store = new MemoryStore();
+    let day = harvestStart(2);
+    const board = new HarvestBoard(
+      store,
+      new SocialHub(store),
+      () => day,
+      () => ms,
+    );
+    await board.ready;
+    await give(store, board, 'a', '가', HARVEST_GOAL - 5);
+    const late = board.offer('b', '나', 5);
+    day = harvestEnd(2) + 1;
+    await settleLater(board);
+    expect(sysMail(store)).toHaveLength(0);
+    if (!late.ok) throw new Error(late.reason);
+    await store.saveContribution(late.contribution, { characterId: 'b', economy: ECO, logs: [] });
+    await board.check();
+    expect(sysMail(store).map((m) => m.itemId)).toEqual([
+      HARVEST_REWARD.itemId,
+      HARVEST_REWARD.itemId,
+    ]);
   });
 
   it('여러 해 지나 다시 켜도 정산 안 된 해를 찾아 보냄', async () => {

@@ -160,6 +160,8 @@ export interface Sim {
   decorDirty: boolean;
   /** 이 플레이어의 저장을 차례대로 (늦게 끝난 저장이 새 값을 덮어쓰지 않게) */
   saveChain: Promise<void>;
+  /** 나가기 전 남은 것 저장이 진행 중 (MapRoom.flushLeftovers) */
+  flushing?: Promise<void> | null;
   /**
    * 편지 받기처럼 저장이 끝나야 확정되는 일이 진행 중이면, 그동안 온 이 사람의 요청은 끝난 뒤에 차례로 처리
    * (MapRoom.onLive). 받은 골드·물건을 저장이 확정되기 전에 써 버리지 못하게

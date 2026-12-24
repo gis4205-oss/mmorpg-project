@@ -26,6 +26,11 @@ import type { ContributionSave, MailNew, Store } from './store.ts';
 export const festSettledKey = (f: SeasonFest, year: number) => `${f.id}-settled:${year}`;
 /** 축제가 끝나고 이만큼 지나서 정산 (마지막 날 늦게 낸 것의 저장·재시도가 끝나도록) */
 export const FEST_SETTLE_DELAY_MS = 60_000;
+/**
+ * 접수했는데 아직 저장되지 않은 기여가 있으면 이만큼까지 정산을 미룸 (DB가 다시 된 때부터.
+ * 맡아 둔 저장을 포기하는 10분보다 길게 — 지워진 캐릭터의 기여도 저장되지 않은 것처럼 보여서 끝은 있어야 함)
+ */
+export const FEST_LATE_MS = 12 * 60_000;
 
 /** 축제마다 다른 말 (모인 곳·낸 것 이름은 SeasonFest) */
 interface FestTexts {
@@ -112,8 +117,8 @@ export class SeasonFestBoard {
   private endedAt = new Map<number, number>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private texts: FestTexts;
-  /** 이 축제에 낸 것 중 아직 저장하지 못한 것이 있는지 (leftoverSaves.ts) — 있으면 정산을 다음 확인으로 */
-  unsaved: ((projectId: string) => Promise<boolean>) | null = null;
+  /** 해 → 낸 것이 아직 다 저장되지 않은 것을 처음 본 시각 */
+  private lateAt = new Map<number, number>();
   readonly ready: Promise<void>;
 
   constructor(
@@ -236,7 +241,6 @@ export class SeasonFestBoard {
         this.endedAt.set(y, ended);
         if (now - ended < FEST_SETTLE_DELAY_MS) continue;
         try {
-          if (await this.unsaved?.(festProject(this.fest, y))) continue;
           await this.settle(y);
         } catch (err) {
           console.error(`[${this.fest.id}] 정산 실패 (다음 확인 때 다시)`, err);
@@ -251,6 +255,11 @@ export class SeasonFestBoard {
     const f = this.fest;
     // 메모리가 아니라 DB에서: 저장에 성공한 기여만, 지워진 캐릭터는 빠짐 (편지 받는 사람이 없어 실패하지 않게)
     const by = (await this.readYears()).get(year);
+    if (sum(this.years.get(year)) > sum(by)) {
+      const late = this.lateAt.get(year) ?? this.now();
+      this.lateAt.set(year, late);
+      if (this.now() - late < FEST_LATE_MS) return;
+    }
     if (!by?.size) {
       this.settled.add(year);
       return;

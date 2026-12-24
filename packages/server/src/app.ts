@@ -147,9 +147,6 @@ export function createGameServer(options: AppOptions) {
     farms.setStyle(accountId, eco.house ?? emptyHouseStyle());
     farms.setRestored(accountId, eco, tiles);
   };
-  // 맡아 둔 저장에 축제에 낸 것이 있으면 그 축제 정산을 미룸
-  for (const fest of [harvest, starlight, blossom, seaside])
-    fest.unsaved = (projectId) => leftovers.owes(projectId);
   const ctx = {
     clock,
     devCommands: options.devCommands ?? false,

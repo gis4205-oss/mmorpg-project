@@ -118,23 +118,6 @@ describe('맡아 둔 것을 기다리는 쪽', () => {
     }
   });
 
-  it('축제에 낸 것이 저장되지 못하고 남아 있으면 알려 줌 (정산을 미루게)', async () => {
-    const store = new MemoryStore();
-    const l = new LeftoverSaves(store);
-    const spy = vi.spyOn(store, 'saveEconomies').mockRejectedValue(new Error('DB'));
-    vi.spyOn(store, 'setServerState').mockRejectedValue(new Error('DB'));
-    l.park(
-      'a',
-      saveOf({
-        contributions: [{ projectId: 'harvest-1', characterId: 'c', goalIndex: 0, add: 5 }],
-      }),
-    );
-    expect(await l.owes('harvest-2')).toBe(false);
-    expect(await l.owes('harvest-1')).toBe(true);
-    spy.mockResolvedValue(undefined);
-    expect(await l.owes('harvest-1')).toBe(false);
-  });
-
   it('운영자 고치기는 접속·나가는 저장과 겹치지 않고, 그사이 접속은 기다림', async () => {
     const s = new SessionRegistry();
     const next = { sessionId: 's1', save: async () => {}, kick: () => {} };
@@ -318,6 +301,40 @@ describe('손님이 있는 섬', () => {
     expect(countItem((await t.store.loadEconomy(cid)).inventory, 'potato_seed')).toBe(0);
     eco.mockRestore();
     farmSave.mockRestore();
+    await guest.room.leave();
+  }, 20_000);
+
+  it('나가기와 다시 접속하기가 겹쳐도: 꾸미기를 뺀 가방만 저장되지 않음', async () => {
+    const { ownerU, owner, guest } = await pair({
+      inventory: addItem(emptyInventory(), 'bench', 1).inventory,
+    });
+    const real = t.store.saveEconomy.bind(t.store);
+    let broken = true;
+    // 꾸미기가 든 저장만 실패
+    const spy = vi.spyOn(t.store, 'saveEconomy').mockImplementation(async (id, e, l, decor, x) => {
+      if (broken && decor) throw new Error('꾸미기 저장 실패');
+      return real(id, e, l, decor, x);
+    });
+    const slot = [...owner.core.sims.values()]
+      .find((s) => s.accountId === ownerU.account.id)!
+      .eco.inventory.findIndex((s) => s?.itemId === 'bench');
+    owner.room.send(MESSAGE.useTool, { slot, x: 20, y: 20 });
+    await wait(TOOL_COOLDOWN_MS + 60);
+    expect(guest.core.decor.size).toBe(1);
+    void owner.room.leave();
+    await wait(60);
+    const again = join(ownerU, 'farm', ownerU.account.id).catch((e: Error) => e.message);
+    await wait(1500);
+    const mid = await t.store.loadEconomy(ownerU.character.id);
+    expect(countItem(mid.inventory, 'bench') + mid.decor.length).toBe(1);
+    broken = false;
+    const b = await again;
+    const { leftovers } = guest.core.ctx;
+    await vi.waitFor(async () => expect(await leftovers.flush(ownerU.account.id)).toBe(true));
+    const end = await t.store.loadEconomy(ownerU.character.id);
+    expect([countItem(end.inventory, 'bench'), end.decor.length]).toEqual([0, 1]);
+    spy.mockRestore();
+    if (typeof b !== 'string') await b.room.leave();
     await guest.room.leave();
   }, 20_000);
 

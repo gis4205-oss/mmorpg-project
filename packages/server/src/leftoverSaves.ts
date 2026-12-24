@@ -72,16 +72,6 @@ export class LeftoverSaves {
     return Promise.race([e.running, late]).finally(() => clearTimeout(timer));
   }
 
-  /** 이 의뢰·축제에 낸 것 중 아직 저장하지 못하고 맡아 둔 것이 있는지 (먼저 저장해 봄) — 있으면 정산을 미룸 */
-  async owes(projectId: string): Promise<boolean> {
-    const mine = () =>
-      [...this.byAccount].filter(([, e]) =>
-        e.save.contributions?.some((c) => c.projectId === projectId),
-      );
-    await Promise.all(mine().map(([id]) => this.flush(id)));
-    return mine().length > 0;
-  }
-
   async flushAll() {
     await Promise.all([...this.byAccount.keys()].map((id) => this.flush(id)));
   }
