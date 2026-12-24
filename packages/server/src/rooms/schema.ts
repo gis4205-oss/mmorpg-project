@@ -45,8 +45,8 @@ export const FarmTile = schema(
     withered: t.boolean(),
     /** 스프링클러가 놓인 칸 */
     sprinkler: t.boolean(),
-    /** 비료를 뿌린 칸 (흙이 짙어 보임) */
-    fertilized: t.boolean(),
+    /** 뿌린 비료 (shared FERT, 0 = 없음) — 흙이 짙어 보임 */
+    fert: t.uint8(),
   },
   'FarmTile',
 );

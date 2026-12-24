@@ -3,6 +3,7 @@ import { Client, type Room } from '@colyseus/sdk';
 import {
   DAYS_PER_SEASON,
   ENERGY_MAX,
+  FERT,
   MESSAGE,
   tileCenter,
   tileKey,
@@ -193,7 +194,7 @@ describe('농장', () => {
     expect(notices.some((n) => n.text.includes('갈아 둔 땅'))).toBe(true);
     await use(room, { tool: 'hoe', ...SOIL });
     await use(room, { tool: 'slot', slot, ...SOIL });
-    expect(tile(room)?.fertilized).toBe(true);
+    expect(tile(room)?.fert).toBe(FERT.rich);
     expect(notices.some((n) => n.text.includes('비료를 뿌렸어요'))).toBe(true);
     await use(room, { tool: 'slot', slot, ...SOIL });
     expect(notices.some((n) => n.text.includes('이미 비료'))).toBe(true);
@@ -204,7 +205,7 @@ describe('농장', () => {
     await room.leave();
     await vi.waitFor(async () => {
       const tiles = await t.store.loadFarm(u.account.id);
-      expect(tiles.find((x) => x.x === SOIL.x && x.y === SOIL.y)?.fertilized).toBe(true);
+      expect(tiles.find((x) => x.x === SOIL.x && x.y === SOIL.y)?.fert).toBe(FERT.rich);
     });
   });
 

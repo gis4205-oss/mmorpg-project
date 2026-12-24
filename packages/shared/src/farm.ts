@@ -19,22 +19,71 @@ export const TOOLS = ['hoe', 'water', 'seed', 'sickle'] as const;
 export type Tool = (typeof TOOLS)[number];
 export const ENERGY_COST: Record<Tool, number> = { hoe: 2, water: 1, seed: 0, sickle: 0 };
 
+/** 비료 갈래 (FarmTileRecord.fert): 한 칸에 하나 */
+export const FERT = { none: 0, rich: 1, fine: 2, quick: 3 } as const;
+const FERT_OF: Readonly<Record<string, number>> = {
+  fertilizer: FERT.rich,
+  fertilizer_fine: FERT.fine,
+  fertilizer_quick: FERT.quick,
+};
+/** 비료 물건 → 갈래 (비료가 아니면 0) */
+export const fertOf = (itemId: string | undefined): number =>
+  itemId !== undefined && Object.hasOwn(FERT_OF, itemId) ? FERT_OF[itemId]! : FERT.none;
+
 /** 비료 뿌린 칸: 수확 때 2개 나올 확률에 더함 (숙련도 확률과 합) */
 export const FERTILIZER_BONUS = 0.2;
+/** 고운 비료 뿌린 칸: 반짝 작물이 나올 확률에 더함 */
+export const FINE_STAR_BONUS = 0.3;
+/** 다시 열리는 작물은 비료가 시들 때까지 가는 대신 효과가 이만큼 */
+export const REGROW_FERT = 0.5;
+const fertPower = (crop: Pick<Crop, 'regrowDays'> | undefined) =>
+  crop && crop.regrowDays > 0 ? REGROW_FERT : 1;
+
+/** 빠른 비료가 줄여 주는 날: 성장일 5일마다 하루 (1~2일) */
+export const quickDays = (growDays: number) => Math.min(2, Math.max(1, Math.floor(growDays / 5)));
 
 /** 이 칸 수확에서 2개 나올 확률 (숙련도 + 비료) */
-export const harvestDoubleFor = (skillChance: number, fertilized: boolean | undefined) =>
-  Math.min(1, skillChance + (fertilized ? FERTILIZER_BONUS : 0));
+export const harvestDoubleFor = (
+  skillChance: number,
+  fert: number | undefined,
+  crop?: Pick<Crop, 'regrowDays'>,
+) => Math.min(1, skillChance + (fert === FERT.rich ? FERTILIZER_BONUS * fertPower(crop) : 0));
+
+/** 자라는 동안 물을 하루도 거르지 않은 칸: 반짝 확률 덤 */
+export const CARE_STAR_BONUS = 0.05;
+
+/** 반짝 작물이 나올 확률: 농사 Lv1 3% ~ Lv10 12% + 정성 5% + 고운 비료 */
+export const starChanceFor = (
+  farmingLevel: number,
+  tile: Pick<FarmTileRecord, 'fert' | 'missed'>,
+  crop: Pick<Crop, 'regrowDays'>,
+) =>
+  (2 + farmingLevel) / 100 +
+  (tile.missed ? 0 : CARE_STAR_BONUS) +
+  (tile.fert === FERT.fine ? FINE_STAR_BONUS * fertPower(crop) : 0);
 
 export type FertilizeResult = { ok: true; tile: FarmTileRecord } | { ok: false; reason: string };
 
-/** 비료 뿌리기: 갈아 둔 칸(작물이 있어도 됨)에, 시든 덩굴·스프링클러·이미 뿌린 칸은 안 됨 */
-export function fertilize(tile: FarmTileRecord | undefined): FertilizeResult {
+/**
+ * 비료 뿌리기: 갈아 둔 칸(작물이 있어도 됨)에, 시든 덩굴·스프링클러·이미 뿌린 칸은 안 됨.
+ * 빠른 비료는 심은 씨앗이 싹트기 전에만 — 그 자리에서 하루이틀 자람
+ */
+export function fertilize(
+  tile: FarmTileRecord | undefined,
+  fert: number = FERT.rich,
+): FertilizeResult {
   if (!tile) return { ok: false, reason: '괭이로 갈아 둔 땅에 뿌릴 수 있어요.' };
   if (tile.sprinkler || tile.withered)
     return { ok: false, reason: '여기엔 비료를 뿌릴 수 없어요.' };
-  if (tile.fertilized) return { ok: false, reason: '이미 비료를 뿌린 칸이에요.' };
-  return { ok: true, tile: { ...tile, fertilized: true } };
+  if (tile.fert) return { ok: false, reason: '이미 비료를 뿌린 칸이에요.' };
+  if (fert === FERT.quick) {
+    const crop = cropById(tile.crop);
+    if (!crop) return { ok: false, reason: '빠른 비료는 씨앗을 심은 다음에 뿌려 주세요.' };
+    if (tile.growth > 0)
+      return { ok: false, reason: '벌써 싹이 텄어요. 빠른 비료는 싹이 트기 전에 뿌려야 해요.' };
+    return { ok: true, tile: { ...tile, fert, growth: quickDays(crop.growDays) } };
+  }
+  return { ok: true, tile: { ...tile, fert } };
 }
 
 /** 경작한 칸 하나. DB에 이 모양 그대로 저장 */
@@ -53,8 +102,10 @@ export interface FarmTileRecord {
   day: number;
   /** 스프링클러가 놓인 칸 (작물 대신, 옆 4칸에 매일 물) */
   sprinkler?: boolean;
-  /** 비료를 뿌린 칸: 수확 때 2개 나올 확률 +FERTILIZER_BONUS, 수확하면 다 씀 */
-  fertilized?: boolean;
+  /** 뿌린 비료 (FERT). 한 번 거두는 작물은 수확하면, 다시 열리는 작물은 시들면 다 씀 */
+  fert?: number;
+  /** 자라는 동안 물을 거른 날 수 (심을 때·거둘 때 0부터) — 0이면 반짝 확률 덤 */
+  missed?: number;
 }
 
 /** 스프링클러 옆 4칸 (위·아래·왼쪽·오른쪽)의 키 */
@@ -122,7 +173,10 @@ export function advanceTile(
     const crop = cropById(next.crop);
     if (!crop || next.withered) continue;
     const watered = sprinkled || next.wateredDay === d || watersCrops(weather(d));
-    if (watered && next.growth < crop.growDays) next.growth++;
+    if (next.growth < crop.growDays) {
+      if (watered) next.growth++;
+      else next.missed = Math.min(99, (next.missed ?? 0) + 1);
+    }
     if (seasonOfDay(d + 1) !== crop.season) next.withered = true;
   }
   next.day = today;
@@ -184,11 +238,16 @@ export function useToolOn(ctx: ToolContext): ToolResult {
   // 다 자란 작물은 어떤 도구로든 수확 (기력 소모 없음)
   if (tile && isRipe(tile)) {
     const crop = cropById(tile.crop)!;
-    // 비료는 수확하면 다 씀 (다시 자라는 작물도)
+    // 비료는 수확하면 다 씀. 다시 자라는 작물은 시들 때까지 감 (빠른 비료는 첫 수확까지)
     const after: FarmTileRecord =
       crop.regrowDays > 0
-        ? { ...tile, growth: crop.growDays - crop.regrowDays, fertilized: false }
-        : { ...tile, crop: null, growth: 0, fertilized: false };
+        ? {
+            ...tile,
+            growth: crop.growDays - crop.regrowDays,
+            missed: 0,
+            fert: tile.fert === FERT.quick ? FERT.none : (tile.fert ?? FERT.none),
+          }
+        : { ...tile, crop: null, growth: 0, missed: 0, fert: FERT.none };
     return { ok: true, tile: after, energyCost: 0, waterAfter: ctx.water, harvested: crop };
   }
 
@@ -240,11 +299,28 @@ export function useToolOn(ctx: ToolContext): ToolResult {
         return fail(`${crop.name}${josa(crop.name, '은')} 지금 계절에 심을 수 없어요.`);
       if (!tile) return fail('먼저 괭이로 땅을 갈아 주세요.');
       if (tile.crop || tile.withered) return fail('이미 무언가 있어요.');
-      return { ok: true, ...base, tile: { ...tile, crop: crop.id, growth: 0, withered: false } };
+      return {
+        ok: true,
+        ...base,
+        tile: { ...tile, crop: crop.id, growth: 0, missed: 0, withered: false },
+      };
     }
     case 'sickle':
       if (tile?.withered) {
-        return { ok: true, ...base, tile: { ...tile, crop: null, growth: 0, withered: false } };
+        // 다시 열리는 작물에 준 비료와 빠른 비료는 이미 쓴 것
+        const used = tile.fert === FERT.quick || !!cropById(tile.crop)?.regrowDays;
+        return {
+          ok: true,
+          ...base,
+          tile: {
+            ...tile,
+            crop: null,
+            growth: 0,
+            missed: 0,
+            withered: false,
+            fert: used ? FERT.none : (tile.fert ?? FERT.none),
+          },
+        };
       }
       if (tile && !tile.crop)
         return { ok: true, ...base, tile: null, message: '땅을 평평하게 골랐어요.' };

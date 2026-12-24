@@ -116,7 +116,9 @@ describe('반짝 작물', () => {
     expect(isHarvestCrop('pumpkin_star')).toBe(true);
     expect(isHarvestCrop('potato_star')).toBe(false);
     expect(BLOSSOM_FEST.accepts('potato_star')).toBe(true);
-    expect(dryRecipeOf('spinach_star')?.id).toBe('dried_namul');
+    // 건조대만 보통 것만 (되찾으면 보통이 되므로)
+    expect(dryRecipeOf('spinach')?.id).toBe('dried_namul');
+    expect(dryRecipeOf('spinach_star')).toBeUndefined();
     expect(dryRecipeOf(undefined)).toBeUndefined();
     const picks = [{ itemId: 'carrot', kind: 'crop' as const, mult: 1.4 }];
     expect(marketMult(picks, 'carrot_star')).toBe(1.4);
@@ -151,10 +153,8 @@ describe('반짝 작물', () => {
     expect(ids).toEqual(['potato', 'carrot', 'carrot_star', 'corn', 'corn_star']);
   });
 
-  it('아직 새 비료는 팔지 않음 (알아보기만)', () => {
-    const ids = shopStock('spring', 0).map((i) => i.id);
-    expect(ids).toContain('fertilizer');
-    expect(ids).not.toContain('fertilizer_fine');
-    expect(ids).not.toContain('fertilizer_quick');
+  it('씨앗 가게에서 비료 세 갈래', () => {
+    const price = (id: string) => shopStock('spring', 0).find((i) => i.id === id)?.buyPrice;
+    expect(['fertilizer', 'fertilizer_fine', 'fertilizer_quick'].map(price)).toEqual([20, 15, 20]);
   });
 });

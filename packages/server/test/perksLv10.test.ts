@@ -158,7 +158,9 @@ describe('숙련도 Lv10 특기', () => {
       const s = await join(has ? { farming10: 'seedkeeper' } : {}, 'farming', [['sickle', 1]]);
       const at = { x: 12, y: 13 };
       const day = s.core.state.day;
-      const tile = { ...at, crop: 'spinach', growth: 99, wateredDay: -1, withered: false, day };
+      // 물을 거른 칸 (반짝 12%가 굴림보다 낮게)
+      const crop = { crop: 'spinach', growth: 99, missed: 1 };
+      const tile = { ...at, ...crop, wateredDay: -1, withered: false, day };
       s.core.farm.set(tileKey(at.x, at.y), tile);
       roll = 0.14;
       await wait(320);

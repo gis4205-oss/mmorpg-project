@@ -10,6 +10,7 @@ import { BOOST_EFFECT, MEAL_BOOST_MS, mealBoostOf, mealMinutes } from './boosts.
 import { RECIPES, UPGRADES, type Ingredient } from './crafting.ts';
 import { buyerOf, shopKeeperById } from './shops.ts';
 import { cropById } from './data/crops.ts';
+import { FERT, fertOf } from './farm.ts';
 import { DECOR_POINTS, DECOR_POINT_DEFAULT } from './islandRating.ts';
 import {
   FRUIT_TREES,
@@ -106,11 +107,15 @@ export function itemUses(itemId: string): string[] {
   if (boost)
     out.push(`먹고 ${mealMinutes(MEAL_BOOST_MS)} 동안 ${BOOST_EFFECT[boost]} (한 번에 하나)`);
   if (item.id === 'fertilizer')
-    out.push('갈아 둔 흙에 뿌리면 그 칸 수확 때 2개 나올 확률이 올라요');
+    out.push('갈아 둔 흙에 뿌리면 그 칸 수확 때 2개 나올 확률이 올라요 (비싼 작물일수록 이득)');
   if (item.id === 'fertilizer_fine')
-    out.push('갈아 둔 흙에 뿌리면 그 칸에서 반짝 작물이 나올 확률이 올라요');
+    out.push('갈아 둔 흙에 뿌리면 그 칸에서 반짝 작물이 나올 확률이 올라요 (선물·품평회에 좋아요)');
   if (item.id === 'fertilizer_quick')
-    out.push('씨앗을 심고 싹이 트기 전에 뿌리면 하루나 이틀 빨리 자라요');
+    out.push(
+      '씨앗을 심고 싹이 트기 전에 뿌리면 하루나 이틀 빨리 자라요 (호박·별참외·딸기에 좋아요)',
+    );
+  if (fertOf(item.id) && fertOf(item.id) !== FERT.quick)
+    out.push('딸기처럼 다시 열리는 작물에는 시들 때까지 가고, 효과는 절반이에요');
   if (item.star) out.push('보통보다 비싸게 팔리고, 이 작물을 좋아하는 주민은 더 기뻐해요');
   if (item.id === 'sprinkler') out.push('갈아 둔 빈 칸에 놓으면 옆 4칸에 매일 물을 줘요');
   if (item.id === 'bait') {
