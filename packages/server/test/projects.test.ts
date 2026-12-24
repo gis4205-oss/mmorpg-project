@@ -365,6 +365,12 @@ describe('마을 의뢰', () => {
       (await t.store.loadTownProjects()).contributions
         .filter((c) => c.projectId === week.id && c.characterId === id)
         .reduce((a, c) => a + c.amount, 0);
+    const server = t.colyseus.getRoomById(s.room.roomId) as unknown as {
+      flushEconomies(): void;
+      sims: Map<string, { saveChain: Promise<void> }>;
+    };
+    // 5초마다 도는 저장이 확인하는 사이에 끼어들지 않게 (PC가 바쁘면 그 전에 다시 저장해 버림)
+    const flush = vi.spyOn(server, 'flushEconomies').mockImplementation(() => {});
     const spy = vi
       .spyOn(t.store, 'saveContribution')
       .mockRejectedValueOnce(new Error('DB 잠깐 끊김'));
@@ -373,10 +379,7 @@ describe('마을 의뢰', () => {
       expect(spy).toHaveBeenCalledTimes(1);
       expect(await mine()).toBe(0);
       // 다음 경제 저장(5초 주기)에 기여와 골드 기록이 함께
-      const server = t.colyseus.getRoomById(s.room.roomId) as unknown as {
-        flushEconomies(): void;
-        sims: Map<string, { saveChain: Promise<void> }>;
-      };
+      flush.mockRestore();
       server.flushEconomies();
       await server.sims.get(s.room.sessionId)!.saveChain;
       expect(await mine()).toBe(1);
@@ -385,6 +388,7 @@ describe('마을 의뢰', () => {
       const eco = await t.store.loadEconomy(id);
       expect(logs.reduce((a, l) => a + l.delta, 0)).toBe(eco.gold);
     } finally {
+      flush.mockRestore();
       spy.mockRestore();
     }
     await s.room.leave();

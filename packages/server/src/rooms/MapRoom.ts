@@ -166,6 +166,7 @@ import {
   OWNED_SAVING_TEXT,
   type OwnedRoomSlot,
 } from '../ownedRooms.ts';
+import { beginJoin, withinJoinWait } from './joinWait.ts';
 import { tellRefusal } from './refusal.ts';
 import { FarmTile, MapState, Player } from './schema.ts';
 import {
@@ -1065,8 +1066,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       options: Partial<JoinOptions> = {},
       context: AuthContext,
     ) {
+      beginJoin(client);
       try {
-        const claims = await this.authorize(options, context);
+        const claims = await withinJoinWait(client, this.authorize(options, context));
         // 확인하는 사이 끊겼으면 여기서 거절: 통과시키면 Colyseus가 자리만 지우고 빈 룸을 닫지 않음
         if (client.state === ClientState.LEAVING) throw new ServerError(499, '연결이 끊겼어요.');
         return claims;
@@ -1139,7 +1141,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         // 있던 곳의 접속을 넘겨받기 전에 (거절되면 이전 접속은 그대로)
         if (isOwnedMap(mapId) && this.guestsFull(client, claims.sub))
           throw new ServerError(403, OWNED_FULL_TEXT[mapId === 'house' ? 'house' : 'farm']);
-        await this.enter(client, options, claims);
+        // 너무 오래 걸리면 거절. 아래에서 접속 기록을 놓으므로, 늦게 이어진 enter는 등록하기 전에 멈춤 (isActive)
+        await withinJoinWait(client, this.enter(client, options, claims), () =>
+          this.sims.has(client.sessionId),
+        );
       } catch (err) {
         tellRefusal(client, err);
         // 경제를 읽기 전에 멈췄으면 접속한 것으로 남지 않게 (남으면 운영자가 고치지 못함)
