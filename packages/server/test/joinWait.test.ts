@@ -1,6 +1,8 @@
 // DB가 대답하지 않을 때 입장이 매달리지 않음 (rooms/joinWait.ts)
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client } from '@colyseus/sdk';
+import { START_GOLD } from '@mmo/shared';
+import { matchMaker } from 'colyseus';
 import { JOIN_WAIT, JOIN_WAIT_TEXT } from '../src/rooms/joinWait.ts';
 import { bootTestServer } from './helpers.ts';
 
@@ -69,6 +71,140 @@ describe('입장을 기다려 주는 시간', () => {
     expect(core.sims.size).toBe(2);
     await again.leave();
     await keep.leave();
+  });
+
+  it.each(['town', 'farm'] as const)(
+    '%s: 캐릭터를 읽다 멈춰 거절된 입장이 늦게 이어져도, 다시 들어온 접속을 밀어내지 않음',
+    async (map) => {
+      const u = await user();
+      const owner = map === 'farm' ? await user() : null;
+      if (owner) vi.spyOn(t.store, 'canVisitFarm').mockResolvedValue(true);
+      const enter = async (who: User) => {
+        const c = new Client(t.url);
+        c.auth.token = who.token;
+        const room = await c.joinOrCreate(map, owner ? { owner: owner.account.id } : {});
+        room.onMessage('*', () => {});
+        return room;
+      };
+      const keep = await enter(owner ?? (await user())); // 룸을 열어 둠
+      const core = t.colyseus.getRoomById(keep.roomId) as unknown as {
+        sims: Map<string, unknown>;
+        state: { players: Map<string, unknown> };
+      };
+      const g = gate();
+      const real = t.store.findCharacterByAccount.bind(t.store);
+      const spy = vi.spyOn(t.store, 'findCharacterByAccount').mockImplementationOnce(async (id) => {
+        await g.opened;
+        return real(id);
+      });
+      await short(() => expect(enter(u)).rejects.toThrow(JOIN_WAIT_TEXT));
+      const again = await enter(u);
+      const left = vi.fn();
+      again.onLeave(left);
+      g.open();
+      await wait(200);
+      expect(left).not.toHaveBeenCalled();
+      expect(t.sessions.isActive(u.account.id, again.sessionId)).toBe(true);
+      expect(core.sims.size).toBe(2);
+      expect(core.state.players.size).toBe(2);
+      spy.mockRestore();
+      await again.leave();
+      await keep.leave();
+      vi.restoreAllMocks();
+    },
+  );
+
+  it('등록한 뒤 첫 저장이 멈춰도 손님 자리는 비고, 저장이 끝나기 전에는 다시 읽지 않음', async () => {
+    const owner = await user();
+    const u = await user();
+    vi.spyOn(t.store, 'canVisitFarm').mockResolvedValue(true);
+    const enter = async (who: User) => {
+      const c = new Client(t.url);
+      c.auth.token = who.token;
+      const room = await c.joinOrCreate('farm', { owner: owner.account.id });
+      room.onMessage('*', () => {});
+      return room;
+    };
+    const keep = await enter(owner);
+    const core = t.colyseus.getRoomById(keep.roomId) as unknown as {
+      sims: Map<string, unknown>;
+      entering: Map<string, unknown>;
+      clients: unknown[];
+    };
+    const g = gate();
+    const real = t.store.savePositions.bind(t.store);
+    const save = vi.spyOn(t.store, 'savePositions').mockImplementationOnce(async (list) => {
+      await g.opened;
+      return real(list);
+    });
+    await short(() => expect(enter(u)).rejects.toThrow(JOIN_WAIT_TEXT));
+    expect(save).toHaveBeenCalled();
+    // 접속 기록은 하던 입장이 끝난 뒤에만 놓음
+    let early = false;
+    const release = t.sessions.release.bind(t.sessions);
+    vi.spyOn(t.sessions, 'release').mockImplementation((acc, id) => {
+      if (acc === u.account.id && core.entering.has(id) && core.sims.has(id)) early = true;
+      release(acc, id);
+    });
+    expect(core.clients.length).toBe(1); // 자리는 비었고
+    expect(t.sessions.size).toBe(2); // 접속 기록은 저장이 끝날 때까지
+    const load = vi.spyOn(t.store, 'loadEconomy');
+    await short(() => expect(enter(u)).rejects.toThrow(JOIN_WAIT_TEXT));
+    expect(load).not.toHaveBeenCalled();
+    g.open();
+    await vi.waitFor(() => expect(t.sessions.size).toBe(1));
+    await vi.waitFor(() => expect(core.sims.size).toBe(1));
+    expect(core.entering.size).toBe(0);
+    expect(early).toBe(false);
+    const again = await enter(u);
+    expect(t.sessions.isActive(u.account.id, again.sessionId)).toBe(true);
+    // 처음 받는 골드는 한 번만
+    expect((await t.store.loadEconomy(u.character.id)).gold).toBe(START_GOLD);
+    await again.leave();
+    await keep.leave();
+    vi.restoreAllMocks();
+  });
+
+  it('섬을 읽다 멈춰 룸이 닫혔으면 늦게 읽힌 옛 밭을 버림', async () => {
+    const u = await user();
+    const enter = async () => {
+      const c = new Client(t.url);
+      c.auth.token = u.token;
+      const room = await c.joinOrCreate('farm', { owner: u.account.id });
+      room.onMessage('*', () => {});
+      return room;
+    };
+    // 하루 지난 밭이라 읽으면 저장할 것이 생김
+    const old = { x: 5, y: 5, crop: null, growth: 0, wateredDay: -1, withered: false, day: 0 };
+    t.store.farms.set(u.account.id, [old]);
+    const g = gate();
+    vi.spyOn(t.store, 'loadFarm').mockImplementationOnce(async () => {
+      await g.opened;
+      return [old];
+    });
+    const saved = vi.spyOn(t.store, 'saveFarm');
+    let closed: { farm: Map<string, unknown> } | undefined;
+    await short(async () => {
+      const refused = expect(enter()).rejects.toThrow(JOIN_WAIT_TEXT);
+      await vi.waitFor(async () => {
+        const [listing] = await matchMaker.query({ name: 'farm' });
+        closed = matchMaker.getLocalRoomById(listing!.roomId) as unknown as typeof closed;
+        expect(closed).toBeTruthy();
+      });
+      await refused;
+    });
+    const again = await enter();
+    const core = t.colyseus.getRoomById(again.roomId) as unknown as { farm: Map<string, unknown> };
+    expect(core.farm.size).toBe(1);
+    await again.leave();
+    t.store.farms.set(u.account.id, []); // 그 뒤로 바뀐 밭
+    saved.mockClear();
+    g.open();
+    await wait(300);
+    expect(saved).not.toHaveBeenCalled();
+    expect(await t.store.loadFarm(u.account.id)).toEqual([]);
+    expect(closed!.farm.size).toBe(0);
+    vi.restoreAllMocks();
   });
 
   it('계정을 확인하다 멈춰도 거절', async () => {
