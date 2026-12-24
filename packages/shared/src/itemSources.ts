@@ -204,9 +204,7 @@ export function itemSources(itemId: string): string[] {
   // 요리·제작
   for (const r of RECIPES)
     if (r.output.itemId === itemId)
-      out.push(
-        `${STATION_TEXT[r.station]} · ${SKILL_NAMES[r.skill]} Lv${r.level}`,
-      );
+      out.push(`${STATION_TEXT[r.station]} · ${SKILL_NAMES[r.skill]} Lv${r.level}`);
 
   // 함께 채집
   for (const id of MAP_IDS) {
