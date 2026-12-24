@@ -108,6 +108,49 @@ describe('반짝 작물 거두기', () => {
     await f.room.leave();
   });
 
+  it('보통이 나왔는데 못 거둔 칸도 다시 굴리지 않음 (반짝 자리만 남긴 가방으로 되풀이해도 보통)', async () => {
+    const f = await farm();
+    f.eco.inventory = f.eco.inventory.map((s, i) =>
+      i === 3 ? { itemId: 'potato_star', quantity: 5 } : (s ?? { itemId: 'hoe', quantity: 1 }),
+    );
+    await f.pick();
+    expect(f.notices.some((x) => x.includes('가방이 가득'))).toBe(true);
+    roll = 0.01;
+    await f.pick();
+    roll = 0.99;
+    expect(countItem(f.eco.inventory, 'potato_star')).toBe(5);
+    f.eco.inventory[10] = null;
+    roll = 0.01;
+    await f.pick();
+    roll = 0.99;
+    expect(countItem(f.eco.inventory, 'potato')).toBeGreaterThan(0);
+    expect(countItem(f.eco.inventory, 'potato_star')).toBe(5);
+    await f.room.leave();
+  });
+
+  it('반짝이 나온 칸이 왕 작물로 합쳐져도 그 반짝은 남음', async () => {
+    const f = await farm();
+    f.eco.inventory = f.eco.inventory.map((s, i) =>
+      i === 3 ? { itemId: 'potato', quantity: 5 } : (s ?? { itemId: 'hoe', quantity: 1 }),
+    );
+    roll = 0.01;
+    await f.pick();
+    roll = 0.99;
+    for (let i = 0; i < 3; i++)
+      f.core.farm.set(tileKey(20 + i, 18), {
+        ...f.core.farm.get(tileKey(20, 18))!,
+        x: 20 + i,
+        growth: 200 + i,
+      });
+    f.eco.inventory[10] = null;
+    await f.pick();
+    expect([
+      countItem(f.eco.inventory, 'potato'),
+      countItem(f.eco.inventory, 'potato_star'),
+    ]).toEqual([12, 1]);
+    await f.room.leave();
+  });
+
   it('반짝 넣을 자리가 없으면 밭은 그대로, 다시 뽑지 않고 자리를 비우면 그 반짝을 거둠', async () => {
     const f = await farm();
     f.eco.inventory = f.eco.inventory.map((s, i) =>

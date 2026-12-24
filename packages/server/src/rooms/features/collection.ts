@@ -340,6 +340,35 @@ export function noteFound(room: RoomCore, sim: Sim, itemIds: Iterable<string>, q
   sendUpdate(room, sim, { gold: true });
 }
 
+/** 줄 서 있거나 끝난 밭 저장 하나 */
+interface FarmTry {
+  farm: FarmSave;
+  pending: boolean;
+  ok: boolean;
+}
+const farmTries = new WeakMap<RoomCore, FarmTry>();
+
+/**
+ * 이 저장에 실을 밭. 밭이 그대로라 실을 것이 없어도, 앞에 줄 선 밭 저장이 실패하면 그 밭을 이 저장에 같이 실음
+ * (이 가방 스냅샷은 그 밭에서 거둔 뒤의 것 — 가방만 저장되고 서버가 꺼지면 같은 작물을 다시 거둘 수 있음)
+ */
+function claimFarm(room: RoomCore, sim: Sim) {
+  const own = takeFarm(room, sim);
+  const mine: FarmTry | undefined = own && { farm: own, pending: true, ok: false };
+  const last = farmTries.get(room);
+  const ahead = !own && sim.accountId === room.owner && last?.pending ? last : undefined;
+  if (mine) farmTries.set(room, mine);
+  return {
+    /** 저장이 실제로 시작될 때 */
+    farm: () => own ?? (ahead && !ahead.ok ? ahead.farm : undefined),
+    done(ok: boolean) {
+      if (mine) Object.assign(mine, { pending: false, ok });
+      if (ahead && ok) ahead.ok = true;
+      if (own && !ok) room.farmDirty = true;
+    },
+  };
+}
+
 /** 지금 상태를 찍어서 저장 큐에 넣음. 같은 플레이어의 저장은 들어온 순서대로 실행 */
 export function queueEconomySave(
   room: RoomCore,
@@ -364,7 +393,7 @@ export function queueEconomySave(
   // (그 뒤의 가방·꾸미기 스냅샷)에 같이 — 가방만 저장되고 꾸미기가 빠지지 않게 (꽃병·어항에 쓴 것이 사라지는 것)
   let withDecor = sim.decorDirty;
   const logs = takeLogs(room, sim, newLogs);
-  const farm = takeFarm(room, sim);
+  const field = claimFarm(room, sim);
   // 기여는 저장이 실제로 시작될 때 가져감: 앞선 축제·의뢰 저장이 실패해 돌려놓은 기여도 이 저장(가방에서 이미 빠진 스냅샷)에 같이
   let contributions: ContributionSave[] = [];
   // 기력·아침 기록은 늘 가방과 같은 때의 값으로 같이 (앞선 먹기 저장이 실패해도 뒤 저장에 먹은 음식만 빠지고
@@ -380,15 +409,16 @@ export function queueEconomySave(
         sim.decorDirty = false;
       }
       return room.ctx.store.saveEconomy(sim.characterId, snapshot, logs, withDecor, {
-        farm,
+        farm: field.farm(),
         contributions: contributions.length ? contributions : undefined,
         ...(vitals ? { vitals } : {}),
       });
     })
+    .then(() => field.done(true))
     .catch((err: unknown) => {
+      field.done(false);
       sim.ecoDirty = true;
       if (withDecor) sim.decorDirty = true;
-      if (farm) room.farmDirty = true;
       sim.pendingContributions = [...contributions, ...sim.pendingContributions];
       returnLogs(room, sim, logs);
       console.error(`[save] economy ${sim.characterId} 저장 실패`, err);
@@ -510,11 +540,12 @@ export function queueEconomies(room: RoomCore, entries: [Sim, GoldLogEntry[]][])
     console.warn('[save] 밀려난 접속이 낀 거래·선물 저장을 건너뜀');
     return Promise.all(entries.map(([sim]) => sim.saveChain)).then(() => {});
   }
+  const fields: ReturnType<typeof claimFarm>[] = [];
   const saves: EconomySave[] = entries.map(([sim, newLogs]) => {
     const logs = takeLogs(room, sim, newLogs);
     const withDecor = sim.decorDirty;
     // 농장 주인이면 바뀐 밭도 같이 (수확한 작물을 바로 선물: 밭에서 없어진 것과 받은 사람 가방이 함께)
-    const farm = takeFarm(room, sim);
+    fields.push(claimFarm(room, sim));
     const vitals = vitalsOf(room, sim);
     sim.ecoDirty = false;
     sim.decorDirty = false;
@@ -523,17 +554,23 @@ export function queueEconomies(room: RoomCore, entries: [Sim, GoldLogEntry[]][])
       economy: structuredClone(sim.eco),
       logs,
       withDecor,
-      ...(farm ? { farm } : {}),
       ...(vitals ? { vitals } : {}),
     };
   });
   const chain = Promise.all(entries.map(([sim]) => sim.saveChain))
-    .then(() => saveJointly(room, saves))
+    .then(() => {
+      fields.forEach((f, i) => {
+        const farm = f.farm();
+        if (farm) saves[i]!.farm = farm;
+      });
+      return saveJointly(room, saves);
+    })
+    .then(() => fields.forEach((f) => f.done(true)))
     .catch((err: unknown) => {
+      fields.forEach((f) => f.done(false));
       entries.forEach(([sim], i) => {
         sim.ecoDirty = true;
         if (saves[i]!.withDecor) sim.decorDirty = true;
-        if (saves[i]!.farm) room.farmDirty = true;
         returnLogs(room, sim, saves[i]!.logs);
       });
       console.error('[save] 거래·선물 저장 실패', err);

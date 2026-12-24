@@ -3,7 +3,6 @@
 // - 벌통: 사흘마다 꿀 두 병. 가까이에 꽃 화단이 셋 이상이면 꽃꿀. 겨울에는 벌이 쉬어 날을 세지 않음
 // 상태는 꾸미기의 label("나오는 것:벌 수")과 planted(널은 날·꿀을 거둔 날)에 적음 — DB 칸을 늘리지 않음.
 // 서버가 판정하고 화면은 그림·안내에 같은 함수를 씀
-import { baseItemId } from './items.ts';
 import { isFlowerBed } from './flowerBreed.ts';
 import { seasonOfDay } from './weather.ts';
 
@@ -44,7 +43,8 @@ export const DRY_RECIPES: readonly DryRecipe[] = [
 export const dryRecipeById = (id: string) => DRY_RECIPES.find((r) => r.id === id);
 /** 이것을 널면 무엇이 되는지 */
 export const dryRecipeOf = (itemId: string | undefined) =>
-  itemId ? DRY_RECIPES.find((r) => r.input === baseItemId(itemId)) : undefined;
+  // 반짝 작물은 널지 않음 (건조대는 종류와 벌 수만 기억해서, 되찾으면 보통이 됨)
+  itemId ? DRY_RECIPES.find((r) => r.input === itemId) : undefined;
 
 export interface RackLoad {
   recipe: DryRecipe;

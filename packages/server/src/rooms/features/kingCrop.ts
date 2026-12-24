@@ -31,6 +31,7 @@ export function harvestKingRow(
   sim: Sim,
   keeper: Sim,
   row: readonly FarmTileRecord[],
+  promised: (tile: FarmTileRecord) => boolean,
   changed: number[],
 ) {
   // 왕 작물은 늘 정해진 수 — 함께 거두는 중이라는 것만 이어 줌
@@ -39,7 +40,8 @@ export function harvestKingRow(
   const name = KING_CROPS[crop.id]!;
   const xp = crop.xp * KING_XP_TIMES;
   const n = kingYield(row);
-  const stars = kingStars(row);
+  const items = kingItems(row, promised);
+  const stars = kingStars(row, promised);
   const tail = stars ? ` (그중 반짝 ${stars}개)` : '';
   for (const t of harvestKing(row)) {
     room.farm.set(tileKey(t.x, t.y), t);
@@ -52,7 +54,7 @@ export function harvestKingRow(
   c.kings = { ...c.kings, [crop.id]: before + 1 };
   keeper.ecoDirty = true;
 
-  const r = addItems(keeper.eco.inventory, kingItems(row));
+  const r = addItems(keeper.eco.inventory, items);
   keeper.eco.inventory = r.inventory;
   if (keeper === sim) changed.push(...r.changed);
   else helpedHarvest(room, sim, keeper, crop, n, r.changed, xp, tail);

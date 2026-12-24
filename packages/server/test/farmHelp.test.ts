@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
   BAG_TICKET_ID,
+  COLLECTIBLES,
   GIVE_MIN_XP,
   HELP_XP_DAILY,
   MESSAGE,
@@ -12,6 +13,7 @@ import {
   addItem,
   countItem,
   cropById,
+  emptyCollection,
   emptyInventory,
   emptySkills,
   helpToolProblem,
@@ -484,6 +486,34 @@ describe('함께 농사', () => {
     expect(await revive).toBe(false);
     expect(await t.store.listHelpers(o)).toEqual([]);
     slow.mockRestore();
+    await leave(guest, owner);
+  });
+
+  it('함께 저장이 실패해도 뒤따른 도감 보상 저장에 밭이 같이 실림 (같은 작물을 다시 거두지 못하게)', async () => {
+    const found = Object.fromEntries(
+      COLLECTIBLES.filter((c) => c.id !== 'potato')
+        .slice(0, 9)
+        .map((c) => [c.id, 1]),
+    );
+    const { owner, guest } = await pair([['sickle', 1]], [ripe(20, 19)]);
+    owner.core.sims.get(owner.room.sessionId)!.eco.collection = { ...emptyCollection(), found };
+    await helper(owner, guest, true);
+    const joint = vi.spyOn(t.store, 'saveEconomies').mockRejectedValue(new Error('DB 잠깐 끊김'));
+    try {
+      await use(guest, 0, 20, 19);
+      expect(bag(owner, 'potato')).toBe(1);
+      await vi.waitFor(
+        async () => {
+          const eco = await t.store.loadEconomy(owner.user.character.id);
+          expect(countItem(eco.inventory, 'potato')).toBe(1);
+        },
+        { timeout: 6000 },
+      );
+      const saved = await t.store.loadFarm(owner.user.account.id);
+      expect(saved.find((x) => x.x === 20 && x.y === 19)?.crop).toBeNull();
+    } finally {
+      joint.mockRestore();
+    }
     await leave(guest, owner);
   });
 

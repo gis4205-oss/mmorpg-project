@@ -116,7 +116,9 @@ describe('반짝 작물', () => {
     expect(isHarvestCrop('pumpkin_star')).toBe(true);
     expect(isHarvestCrop('potato_star')).toBe(false);
     expect(BLOSSOM_FEST.accepts('potato_star')).toBe(true);
-    expect(dryRecipeOf('spinach_star')?.id).toBe('dried_namul');
+    // 건조대만 보통 것만 (되찾으면 보통이 되므로)
+    expect(dryRecipeOf('spinach')?.id).toBe('dried_namul');
+    expect(dryRecipeOf('spinach_star')).toBeUndefined();
     expect(dryRecipeOf(undefined)).toBeUndefined();
     const picks = [{ itemId: 'carrot', kind: 'crop' as const, mult: 1.4 }];
     expect(marketMult(picks, 'carrot_star')).toBe(1.4);

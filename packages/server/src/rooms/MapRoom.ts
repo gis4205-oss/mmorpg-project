@@ -385,10 +385,12 @@ export { ECO_FLUSH_MS, SAVE_INTERVAL_MS, startPosition, type ServerContext } fro
 export type RoomCore = InstanceType<ReturnType<typeof createMapRoom>>;
 
 /**
- * 반짝이 나왔는데 가방에 빈칸이 없어 아직 못 거둔 칸 ("주인:x,y"). 가게에 다녀오느라 농장 방이 닫혔다
- * 다시 열려도 그 반짝을 거둘 수 있게 방 바깥에 둠 (서버가 꺼지면 다시 굴림)
+ * 가방에 자리가 없어 못 거둔 칸의 굴림 ("주인:x,y" → 0~1, 이미 반짝이 나왔으면 STAR_SURE).
+ * 다시 거둘 때 새로 굴리지 않게: 가방을 채워 두고 반짝이 나올 때까지 되풀이하거나, 나온 반짝이 사라지지 않음.
+ * 농장 방이 닫혔다 열려도 남게 방 바깥에 둠 (서버가 꺼지면 다시 굴림)
  */
-const heldStars = new Set<string>();
+const heldRolls = new Map<string, number>();
+const STAR_SURE = -1;
 
 export function createMapRoom(mapId: MapId, ctx: ServerContext) {
   const { clock } = ctx;
@@ -1841,20 +1843,21 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const need = king ? kingYield(king) : 1;
       // 거두기 전에 반짝인지부터 정함 (가방 자리를 그 물건으로 봐야 하니)
       let harvestId = current?.crop ?? '';
-      const starKey = `${this.owner}:${key}`;
+      const rollKey = `${this.owner}:${key}`;
+      const promised = (t: FarmTileRecord) =>
+        heldRolls.get(`${this.owner}:${tileKey(t.x, t.y)}`) === STAR_SURE;
+      let roll = 1;
       if (ripe && !king) {
         const level = levelOf(keeper.eco.skills.farming);
-        if (
-          heldStars.has(starKey) ||
-          ctx.rand() < starChanceFor(level, current, cropById(harvestId)!)
-        )
+        roll = heldRolls.get(rollKey) ?? ctx.rand();
+        if (roll < starChanceFor(level, current, cropById(harvestId)!))
           harvestId = starItemId(harvestId) ?? harvestId;
       }
-      const wanted = king ? kingItems(king) : [{ itemId: harvestId, quantity: 1 }];
+      const wanted = king ? kingItems(king, promised) : [{ itemId: harvestId, quantity: 1 }];
       if (ripe && !addItems(keeper.eco.inventory, wanted).ok) {
         const found = itemById(harvestId);
+        if (!king) heldRolls.set(rollKey, found?.star ? STAR_SURE : roll);
         if (found?.star && addItem(keeper.eco.inventory, current.crop!, 1).ok) {
-          heldStars.add(starKey);
           return fail(
             `${found.name}${josa(found.name, '이')} 나왔어요! ${keeper === sim ? '' : `${keeper.name}님 `}가방에 빈칸을 하나 만들고 거두세요.`,
           );
@@ -1871,8 +1874,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       }
       // 왕 작물: 세 칸을 한꺼번에. 여러 칸 도구도 여기서 멈춤 (막 빈 칸에 물을 주거나 하지 않게)
       if (king) {
-        for (const t of king) heldStars.delete(`${this.owner}:${tileKey(t.x, t.y)}`);
-        harvestKingRow(this, sim, keeper, king, changed);
+        harvestKingRow(this, sim, keeper, king, promised, changed);
+        for (const t of king) heldRolls.delete(`${this.owner}:${tileKey(t.x, t.y)}`);
         if (keeper !== sim) helped.add(keeper);
         return false;
       }
@@ -1902,7 +1905,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         capacity: item?.capacity,
       });
       if (!result.ok) return fail(result.reason);
-      if (result.harvested || result.tile?.crop !== current?.crop) heldStars.delete(starKey);
+      if (result.harvested || result.tile?.crop !== current?.crop) heldRolls.delete(rollKey);
 
       spend(this, sim, player, 'farming', result.energyCost);
       player.water = result.waterAfter;

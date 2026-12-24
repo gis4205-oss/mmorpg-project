@@ -69,14 +69,22 @@ export function kingRow(tiles: Tiles, x: number, y: number): FarmTileRecord[] | 
 export const kingYield = (row: readonly Pick<FarmTileRecord, 'fert'>[]) =>
   KING_YIELD + row.filter((t) => t.fert).length;
 
-/** 그 가운데 반짝: 고운 비료를 뿌린 칸마다 하나 */
-export const kingStars = (row: readonly Pick<FarmTileRecord, 'fert'>[]) =>
-  row.filter((t) => t.fert === FERT.fine).length;
+/**
+ * 그 가운데 반짝: 고운 비료를 뿌린 칸마다 하나.
+ * promised = 합쳐지기 전에 반짝이 나왔는데 가방에 자리가 없어 남겨 둔 칸 (그 칸도 하나)
+ */
+export const kingStars = <T extends Pick<FarmTileRecord, 'fert'>>(
+  row: readonly T[],
+  promised: (tile: T) => boolean = () => false,
+) => row.filter((t) => t.fert === FERT.fine || promised(t)).length;
 
 /** 거두면 가방에 들어올 것 */
-export function kingItems(row: readonly FarmTileRecord[]): { itemId: string; quantity: number }[] {
+export function kingItems(
+  row: readonly FarmTileRecord[],
+  promised?: (tile: FarmTileRecord) => boolean,
+): { itemId: string; quantity: number }[] {
   const crop = row[0]!.crop!;
-  const stars = kingStars(row);
+  const stars = kingStars(row, promised);
   return [
     { itemId: crop, quantity: kingYield(row) - stars },
     ...(stars ? [{ itemId: starItemId(crop)!, quantity: stars }] : []),
