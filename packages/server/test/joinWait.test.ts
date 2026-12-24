@@ -4,7 +4,12 @@ import { Client } from '@colyseus/sdk';
 import { START_GOLD } from '@mmo/shared';
 import { matchMaker } from 'colyseus';
 import { JOIN_WAIT, JOIN_WAIT_TEXT } from '../src/rooms/joinWait.ts';
+import type { createMapRoom } from '../src/rooms/MapRoom.ts';
+import { farmHelpFor } from '../src/rooms/features/farmHelp.ts';
+import { handleGift } from '../src/rooms/features/trade.ts';
 import { bootTestServer } from './helpers.ts';
+
+type RoomCore = InstanceType<ReturnType<typeof createMapRoom>>;
 
 type Booted = Awaited<ReturnType<typeof bootTestServer>>;
 type User = Awaited<ReturnType<Booted['makeUser']>>;
@@ -161,6 +166,58 @@ describe('입장을 기다려 주는 시간', () => {
     // 처음 받는 골드는 한 번만
     expect((await t.store.loadEconomy(u.character.id)).gold).toBe(START_GOLD);
     await again.leave();
+    await keep.leave();
+    vi.restoreAllMocks();
+  });
+
+  it('첫 저장이 멈춘 접속이 있어도 방의 주기 저장은 되고, 덜 들어온 주인과는 밭일을 묶지 않음', async () => {
+    const owner = await user();
+    const guest = await user();
+    vi.spyOn(t.store, 'canVisitFarm').mockResolvedValue(true);
+    const enter = async (who: User) => {
+      const c = new Client(t.url);
+      c.auth.token = who.token;
+      const room = await c.joinOrCreate('farm', { owner: owner.account.id });
+      room.onMessage('*', () => {});
+      return room;
+    };
+    const keep = await enter(guest);
+    const core = t.colyseus.getRoomById(keep.roomId) as unknown as RoomCore;
+    vi.spyOn(core.ctx.social, 'helps').mockReturnValue(true);
+    const friend = core.sims.get(keep.sessionId)!;
+    const g = gate();
+    const real = t.store.savePositions.bind(t.store);
+    const save = vi.spyOn(t.store, 'savePositions').mockImplementationOnce(async (list) => {
+      await g.opened;
+      return real(list);
+    });
+    await short(() => expect(enter(owner)).rejects.toThrow(JOIN_WAIT_TEXT));
+    expect(core.sims.size).toBe(2); // 저장이 끝날 때까지 남아 있음
+    expect(farmHelpFor(core, friend, 'sickle', undefined, true)).toBeTypeOf('string');
+    const said = vi.spyOn(friend.client, 'send');
+    const ownerId = [...core.sims.keys()].find((id) => id !== keep.sessionId)!;
+    handleGift(core, friend.client, { req: 'gift-1', target: ownerId, slot: 0, quantity: 1 });
+    expect(said).toHaveBeenLastCalledWith(
+      'notice',
+      expect.objectContaining({ text: '선물할 사람이 없어요.' }),
+    );
+    save.mockClear();
+    core.farmDirty = true; // 그사이 밭이 바뀌었어도
+    const done = vi.fn();
+    void core.saveAll().then(done);
+    await vi.waitFor(() => expect(done).toHaveBeenCalled());
+    expect(save.mock.calls.flatMap(([list]) => list.map((p) => p.characterId))).toEqual([
+      guest.character.id,
+    ]);
+    expect(core.farmDirty).toBe(true); // 잊지 않고 주인의 저장에 함께
+    g.open();
+    await vi.waitFor(() => expect(core.sims.size).toBe(1));
+    expect(core.farmDirty).toBe(false);
+    const back = await enter(owner);
+    expect(farmHelpFor(core, friend, 'sickle', undefined, true)).toBe(
+      core.sims.get(back.sessionId),
+    );
+    await back.leave();
     await keep.leave();
     vi.restoreAllMocks();
   });
