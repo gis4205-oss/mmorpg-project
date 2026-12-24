@@ -22,6 +22,7 @@ import { DIG_SPOTS, GIANTS, RARE_SPAWNS, digChance } from './spawns.ts';
 import { mapInfo } from './world/collision.ts';
 import { TRAP_SPOTS } from './traps.ts';
 import { SEASON_NAMES, type Season } from './gameClock.ts';
+import { SKILL_NAMES } from './skills.ts';
 import { SMELT_DEVICES, deviceOf, smeltRecipeById } from './smelting.ts';
 import { FRUIT_TREES } from './decor.ts';
 import {
@@ -204,7 +205,7 @@ export function itemSources(itemId: string): string[] {
   for (const r of RECIPES)
     if (r.output.itemId === itemId)
       out.push(
-        `${STATION_TEXT[r.station]} · ${r.skill === 'cooking' ? '요리' : '제작'} Lv${r.level}`,
+        `${STATION_TEXT[r.station]} · ${SKILL_NAMES[r.skill]} Lv${r.level}`,
       );
 
   // 함께 채집

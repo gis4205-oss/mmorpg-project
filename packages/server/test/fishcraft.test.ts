@@ -520,9 +520,11 @@ describe('낚시·요리·제작·업그레이드·확장', () => {
     farm = await join(u, 'farm');
     await vi.waitFor(() => expect(tiles(farm).get('6,20')?.watered).toBe(true));
     farm.room.send(MESSAGE.useTool, { slot: slotOf(farm, 'sickle'), x: 5, y: 19 });
-    await vi.waitFor(() => expect(countItem(farm.slots, 'sprinkler_wide')).toBe(1));
+    await vi.waitFor(() => {
+      expect(countItem(farm.slots, 'sprinkler_wide')).toBe(1);
+      expect(tiles(farm).get('6,20')?.watered).toBe(false);
+    });
     expect(countItem(farm.slots, 'sprinkler')).toBe(0);
-    expect(tiles(farm).get('6,20')?.watered).toBe(false);
     await farm.room.leave();
   });
 });
