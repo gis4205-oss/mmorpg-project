@@ -16,6 +16,7 @@ import type { ChatChannel, EmoteId, TradeOffer } from './social.ts';
 import type { SkillXp } from './skills.ts';
 import type { Perks } from './perks.ts';
 import type { Pet, PetKind } from './pet.ts';
+import type { Coop } from './coop.ts';
 import type { ToolPose } from './toolPose.ts';
 import type { BagState } from './bag.ts';
 import type { FeedbackKind } from './feedback.ts';
@@ -173,6 +174,12 @@ export const MESSAGE = {
   petAdopt: 'petAdopt',
   /** S→C: 방 모두에게: 누군가 쓰다듬거나 간식을 줌 → 머리 위 하트 (PetHappyMessage). 쓰다듬기·간식은 spawnHit */
   petHappy: 'petHappy',
+
+  // ── 닭장 (coop.ts, docs/GAME_DATA.md 40장) ──
+  /** 양방향: C→S 내 닭장 요청(내용 없음), S→C CoopMessage (바뀔 때마다) */
+  coop: 'coop',
+  /** C→S: 짓기·병아리·모이·알·보내기 (CoopActMessage) — 답은 coop. 쓰다듬기는 spawnHit, 하트는 petHappy */
+  coopAct: 'coopAct',
 
   // ── 도감 (collection.ts, docs/GAME_DATA.md 15장) ──
   /** 양방향: C→S 도감 요청(내용 없음), S→C CollectionMessage (새로 기록될 때마다) */
@@ -855,6 +862,24 @@ export interface PetAdoptMessage {
 export interface PetHappyMessage {
   /** 반려동물의 spawn id */
   id: string;
+}
+
+/** 내 닭장 (아직 짓지 않았으면 null) */
+export interface CoopMessage {
+  coop: Coop | null;
+}
+
+export interface CoopActMessage {
+  req: string;
+  /** build: 목수 앞에서 짓기 / 나머지는 놓은 닭장 곁에서 */
+  act: 'build' | 'chick' | 'feed' | 'collect' | 'send';
+  /** chick: 이름·털빛 */
+  name?: string;
+  coat?: string;
+  /** feed: 넣을 것 (닭 모이·작물) */
+  itemId?: string;
+  /** send: 닭 번호 */
+  hen?: number;
 }
 
 /** 내 도감 (아이템 id → 처음 얻은 시각 ms, 받은 보상 수) */

@@ -289,6 +289,9 @@ const WORK_ITEMS: ItemDef[] = (
     ['dried_octopus', '말린 문어', 60, 690, 237],
     ['honey', '꿀', 25, 70, 238],
     ['flower_honey', '꽃꿀', 40, 120, 239],
+    // 닭장의 알 (coop.ts, GAME_DATA.md 40장). 옛 화면 그림은 비슷한 것으로
+    ['egg', '달걀', 15, 60, 238],
+    ['big_egg', '큰 달걀', 25, 90, 238],
   ] as const
 ).map(([id, name, energy, sellPrice, frame]) => ({
   id,
@@ -309,6 +312,16 @@ const CRAFT_ITEMS: ItemDef[] = [
     kind: 'craft',
     buyPrice: 20,
     sellPrice: 10,
+    stack: STACK_MAX,
+    icon: { sheet: 'items', frame: 126 },
+  },
+  {
+    // 닭장 모이통에 넣는 모이 (coop.ts): 한 봉지로 알 네 개
+    id: 'hen_feed',
+    name: '닭 모이',
+    kind: 'craft',
+    buyPrice: 20,
+    sellPrice: 5,
     stack: STACK_MAX,
     icon: { sheet: 'items', frame: 126 },
   },
@@ -448,6 +461,8 @@ const DECOR_ITEMS: ItemDef[] = (
     // 섬 설비 (islandWorks.ts, 작업대)
     ['drying_rack', '건조대', 40, 240],
     ['beehive', '벌통', 90, 241],
+    // 닭장 (coop.ts, 목공방에서 지음). 한 사람에 하나라 귀속
+    ['coop', '닭장', 0, 241],
     // 별자리 여섯 개를 다 보면 (stars.ts STAR_REWARD). 팔 수 없음
     ['telescope', '작은 망원경', 0, 157],
     // 찻집 단골 수첩 네 계절 도장 (teaStall.ts TEA_STAMP_REWARD). 팔 수 없음
@@ -493,7 +508,7 @@ const DECOR_ITEMS: ItemDef[] = (
   stack: STACK_MAX,
   icon: { sheet: 'items', frame },
   ...(buy ? { buyPrice: buy } : {}),
-  ...(id === 'pet_house' ? { bound: true } : {}),
+  ...(id === 'pet_house' || id === 'coop' ? { bound: true } : {}),
 }));
 
 /** 잡화점 섬 꾸미기 (내 농장 밖에 놓는 것) */
@@ -786,6 +801,7 @@ export const shopStock = (season: Season, farmingXp = 0): ItemDef[] => [
   ),
   ...GATHER_TOOL_ITEMS,
   ...FERTILIZER_IDS.map((id) => itemById(id)!),
+  itemById('hen_feed')!,
   ...TOOL_ITEMS,
   ...PAINT_TOOLS,
 ];
