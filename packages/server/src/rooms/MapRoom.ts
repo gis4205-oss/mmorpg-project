@@ -3,6 +3,7 @@ import { banMessage } from '../admin/ban.ts';
 import { tokenCurrent } from '../auth/token.ts';
 import {
   CLOSE_CODE,
+  DAYS_PER_YEAR,
   type GuestVisitsMessage,
   visitsView,
   inBag,
@@ -389,8 +390,20 @@ export type RoomCore = InstanceType<ReturnType<typeof createMapRoom>>;
  * 다시 거둘 때 새로 굴리지 않게: 가방을 채워 두고 반짝이 나올 때까지 되풀이하거나, 나온 반짝이 사라지지 않음.
  * 농장 방이 닫혔다 열려도 남게 방 바깥에 둠 (서버가 꺼지면 다시 굴림)
  */
-const heldRolls = new Map<string, number>();
+const heldRolls = new Map<string, { roll: number; day: number }>();
 const STAR_SURE = -1;
+/** 거두지 않고 떠난 칸의 굴림이 쌓이지 않게: 게임 1년이 지난 것은 버림 (그 안에 계절이 바뀌어 작물은 시듦) */
+const HELD_DAYS = DAYS_PER_YEAR;
+
+function holdRoll(key: string, roll: number, day: number) {
+  for (const [k, v] of heldRolls) {
+    // 넣은 순서대로라 오래된 것부터
+    if (day - v.day <= HELD_DAYS) break;
+    heldRolls.delete(k);
+  }
+  heldRolls.delete(key);
+  heldRolls.set(key, { roll, day });
+}
 
 export function createMapRoom(mapId: MapId, ctx: ServerContext) {
   const { clock } = ctx;
@@ -1845,18 +1858,18 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       let harvestId = current?.crop ?? '';
       const rollKey = `${this.owner}:${key}`;
       const promised = (t: FarmTileRecord) =>
-        heldRolls.get(`${this.owner}:${tileKey(t.x, t.y)}`) === STAR_SURE;
+        heldRolls.get(`${this.owner}:${tileKey(t.x, t.y)}`)?.roll === STAR_SURE;
       let roll = 1;
       if (ripe && !king) {
         const level = levelOf(keeper.eco.skills.farming);
-        roll = heldRolls.get(rollKey) ?? ctx.rand();
+        roll = heldRolls.get(rollKey)?.roll ?? ctx.rand();
         if (roll < starChanceFor(level, current, cropById(harvestId)!))
           harvestId = starItemId(harvestId) ?? harvestId;
       }
       const wanted = king ? kingItems(king, promised) : [{ itemId: harvestId, quantity: 1 }];
       if (ripe && !addItems(keeper.eco.inventory, wanted).ok) {
         const found = itemById(harvestId);
-        if (!king) heldRolls.set(rollKey, found?.star ? STAR_SURE : roll);
+        if (!king) holdRoll(rollKey, found?.star ? STAR_SURE : roll, this.state.day);
         if (found?.star && addItem(keeper.eco.inventory, current.crop!, 1).ok) {
           return fail(
             `${found.name}${josa(found.name, '이')} 나왔어요! ${keeper === sim ? '' : `${keeper.name}님 `}가방에 빈칸을 하나 만들고 거두세요.`,

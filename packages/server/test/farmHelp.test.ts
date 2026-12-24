@@ -27,6 +27,7 @@ import {
 } from '@mmo/shared';
 import { emptyEconomy, type Economy } from '../src/store.ts';
 import type { createMapRoom, MapState } from '../src/rooms/MapRoom.ts';
+import { queueEconomySave } from '../src/rooms/features/collection.ts';
 import { HELP_NOTICE } from '../src/rooms/features/farmHelp.ts';
 import { WorldClock } from '../src/worldClock.ts';
 import { bootTestServer } from './helpers.ts';
@@ -489,6 +490,53 @@ describe('함께 농사', () => {
     await leave(guest, owner);
   });
 
+  /** 함께 저장 한 번(다시 하기까지 세 번)을 모두 실패시킴 */
+  const failJoint = () => {
+    const spy = vi.spyOn(t.store, 'saveEconomies');
+    for (let i = 0; i < 3; i++) spy.mockRejectedValueOnce(new Error('DB 잠깐 끊김'));
+    return spy;
+  };
+
+  it('친구가 심은 밭의 저장이 실패하면 다음 주인 저장에 친구 가방도 같이 (씨앗이 둘이 되지 않게)', async () => {
+    const { owner, guest } = await pair(
+      [['potato_seed', 2]],
+      [ripe(20, 19, { crop: null, growth: 0 })],
+    );
+    await helper(owner, guest, true);
+    const joint = failJoint();
+    const single = vi.spyOn(t.store, 'saveEconomy');
+    try {
+      await use(guest, 0, 20, 19);
+      expect(bag(guest, 'potato_seed')).toBe(1);
+      const sim = owner.core.sims.get(owner.room.sessionId)!;
+      void queueEconomySave(owner.core, sim, []);
+      await vi.waitFor(
+        async () => {
+          const saved = await t.store.loadFarm(owner.user.account.id);
+          expect(saved.find((x) => x.x === 20 && x.y === 19)?.crop).toBe('potato');
+        },
+        { timeout: 6000 },
+      );
+      const eco = await t.store.loadEconomy(guest.user.character.id);
+      expect(countItem(eco.inventory, 'potato_seed')).toBe(1);
+      expect(joint).toHaveBeenCalledTimes(4);
+      expect(joint.mock.calls[3]![0].map((s) => s.characterId).sort()).toEqual(
+        [owner.user.character.id, guest.user.character.id].sort(),
+      );
+      // (메모리 저장소의 saveEconomies는 안에서 한 사람씩 saveEconomy를 부름)
+      single.mockClear();
+      // 친구의 다음 저장도 그대로 이어짐
+      const friend = guest.core.sims.get(guest.room.sessionId)!;
+      expect(friend.ecoDirty).toBe(false);
+      await queueEconomySave(guest.core, friend, []);
+      expect(single).toHaveBeenCalledTimes(1);
+    } finally {
+      joint.mockRestore();
+      single.mockRestore();
+    }
+    await leave(guest, owner);
+  });
+
   it('함께 저장이 실패해도 뒤따른 도감 보상 저장에 밭이 같이 실림 (같은 작물을 다시 거두지 못하게)', async () => {
     const found = Object.fromEntries(
       COLLECTIBLES.filter((c) => c.id !== 'potato')
@@ -498,7 +546,7 @@ describe('함께 농사', () => {
     const { owner, guest } = await pair([['sickle', 1]], [ripe(20, 19)]);
     owner.core.sims.get(owner.room.sessionId)!.eco.collection = { ...emptyCollection(), found };
     await helper(owner, guest, true);
-    const joint = vi.spyOn(t.store, 'saveEconomies').mockRejectedValue(new Error('DB 잠깐 끊김'));
+    const joint = failJoint();
     try {
       await use(guest, 0, 20, 19);
       expect(bag(owner, 'potato')).toBe(1);
