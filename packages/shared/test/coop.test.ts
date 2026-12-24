@@ -116,9 +116,8 @@ describe('닭장', () => {
     expect(advanceCoop(step, at - 5, 'seed')).toBe(step);
     expect(eggCount(step)).toBe(8);
     // 아주 오래 비워도 (둥지는 이미 참) 결과가 같음
-    const { day: _d, ...long } = advanceCoop(start, SPRING + 5000, 'seed');
-    const { day: _e, ...short } = step;
-    expect(long).toEqual(short);
+    const long = advanceCoop(start, SPRING + 5000, 'seed');
+    expect({ ...long, day: 0 }).toEqual({ ...step, day: 0 });
     // 넉 달 넘게 비운 뒤 한꺼번에 셈해도 알을 낳은 날(큰 알 굴림)이 그대로
     for (const seed of ['a', 'b', 'c', 'd', 'e', 'f']) {
       const one = addFeed(grown(1, SPRING), 'crop', 1, SPRING).coop;
