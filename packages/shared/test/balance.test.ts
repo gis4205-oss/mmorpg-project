@@ -7,7 +7,9 @@ import {
   RARE_SPAWNS,
   RECIPES,
   SMELT_RECIPES,
+  fishAvailable,
   itemById,
+  rareChance,
   type Ingredient,
 } from '../src/index.ts';
 
@@ -71,6 +73,34 @@ describe('수치 점검', () => {
         );
         expect(sell(r.output.itemId) * r.output.quantity, r.id).toBeLessThanOrEqual(least);
       }
+  });
+
+  it('낚시는 횟수 제한이 없으므로 던질 때마다 그냥 팔면 65G, 일반 물고기를 구워 팔면 85G 아래', () => {
+    const grilled = sell('grilled_fish');
+    const rare = rareChance(1e9); // Lv10
+    const avg = (l: number[]) => l.reduce((a, b) => a + b, 0) / l.length;
+    for (const spot of ['pond', 'sea', 'dock', 'marsh', 'cave'] as const)
+      for (const season of ['spring', 'summer', 'autumn', 'winter'] as const)
+        for (const weather of ['sunny', 'rain'] as const)
+          for (const hour of [12, 22]) {
+            const pool = fishAvailable(spot, { weather, season, hour, unlocks: ['lighthouse'] });
+            /** 그 등급이 없으면 한 단계 낮은 등급 (rollFish와 같음) */
+            const worth = (grades: string[], cook: boolean) => {
+              const g = grades.map((x) => pool.filter((f) => f.grade === x)).find((l) => l.length)!;
+              return avg(
+                g.map((f) =>
+                  cook && f.grade === 'common' ? Math.max(grilled, sell(f.id)) : sell(f.id),
+                ),
+              );
+            };
+            const cast = (cook: boolean) =>
+              rare * worth(['rare', 'fine', 'common'], cook) +
+              0.25 * worth(['fine', 'common'], cook) +
+              (0.75 - rare) * worth(['common'], cook);
+            const when = `${spot} ${season} ${weather} ${hour}`;
+            expect(cast(false), when).toBeLessThan(65);
+            expect(cast(true), when).toBeLessThan(85);
+          }
   });
 
   it('반짝이는 자리의 기본 보상은 맵마다 비슷함 (몇 분마다 다시 나타나므로)', () => {
