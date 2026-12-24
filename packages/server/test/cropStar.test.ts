@@ -35,8 +35,9 @@ describe('반짝 작물 거두기', () => {
     await t.colyseus.shutdown();
   });
 
-  async function farm(extra: Partial<FarmTileRecord> = {}) {
-    const u = await t.makeUser(`star${++n}`, NEAR_SOIL);
+  type User = Awaited<ReturnType<typeof t.makeUser>>;
+  async function farm(extra: Partial<FarmTileRecord> = {}, again?: User) {
+    const u = again ?? (await t.makeUser(`star${++n}`, NEAR_SOIL));
     const sdk = new Client(`http://localhost:${PORT}`);
     sdk.auth.token = u.token;
     const room: Room = await sdk.joinOrCreate('farm', { owner: u.account.id });
@@ -119,10 +120,22 @@ describe('반짝 작물 거두기', () => {
     await f.pick();
     expect(f.core.farm.get(tileKey(20, 18))?.crop).toBe('potato');
     expect(countItem(f.eco.inventory, 'potato')).toBe(5);
-    f.eco.inventory[10] = null;
-    await f.pick();
-    expect(countItem(f.eco.inventory, 'potato_star')).toBe(1);
-    expect(f.core.farm.get(tileKey(20, 18))?.crop).toBeNull();
+    // 가게에 다녀오느라 농장 방이 새로 열려도 그 반짝은 남음
     await f.room.leave();
+    await vi.waitFor(() => expect(t.colyseus.getRoomById(f.room.roomId)).toBeUndefined());
+    const g = await farm({}, f.u);
+    g.eco.inventory[10] = null;
+    await g.pick();
+    expect(countItem(g.eco.inventory, 'potato_star')).toBe(1);
+    expect(g.core.farm.get(tileKey(20, 18))?.crop).toBeNull();
+    // 다음 작물은 다시 굴림
+    g.core.farm.set(tileKey(20, 18), {
+      ...g.core.farm.get(tileKey(20, 18))!,
+      crop: 'potato',
+      growth: 5,
+    });
+    await g.pick();
+    expect(countItem(g.eco.inventory, 'potato_star')).toBe(1);
+    await g.room.leave();
   });
 });
