@@ -156,7 +156,9 @@ export function itemSources(itemId: string): string[] {
   if (item.kind === 'crop') {
     const crop = CROPS.find((c) => c.id === item.crop);
     if (item.star)
-      out.push(`밭에서 ${crop?.name ?? '작물'}${josa(crop?.name ?? '작물', '을')} 거둘 때 가끔`);
+      out.push(
+        `밭에서 ${crop?.name ?? '작물'}${josa(crop?.name ?? '작물', '을')} 거둘 때 가끔 (물을 거르지 않거나 고운 비료를 주면 더 자주)`,
+      );
     else if (crop)
       out.push(
         `밭에서 키움: ${crop.name} 씨앗, ${crop.growDays}일${crop.regrowDays ? ` (다시 ${crop.regrowDays}일마다)` : ''}`,

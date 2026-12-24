@@ -333,8 +333,8 @@ describe('함께 농사', () => {
     await helper(owner, guest, true);
     const ctx = owner.core.ctx as { rand: () => number };
     const was = ctx.rand;
-    // 숙련도 0이면 혼자서는 2개가 나오지 않는 값
-    ctx.rand = () => 0.05;
+    // 숙련도 0이면 혼자서는 2개도 반짝(8%)도 나오지 않는 값
+    ctx.rand = () => 0.09;
     try {
       await use(guest, 0, 20, 19);
       expect(bag(owner, 'potato')).toBe(1);

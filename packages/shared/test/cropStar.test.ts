@@ -151,10 +151,8 @@ describe('반짝 작물', () => {
     expect(ids).toEqual(['potato', 'carrot', 'carrot_star', 'corn', 'corn_star']);
   });
 
-  it('아직 새 비료는 팔지 않음 (알아보기만)', () => {
-    const ids = shopStock('spring', 0).map((i) => i.id);
-    expect(ids).toContain('fertilizer');
-    expect(ids).not.toContain('fertilizer_fine');
-    expect(ids).not.toContain('fertilizer_quick');
+  it('씨앗 가게에서 비료 세 갈래', () => {
+    const price = (id: string) => shopStock('spring', 0).find((i) => i.id === id)?.buyPrice;
+    expect(['fertilizer', 'fertilizer_fine', 'fertilizer_quick'].map(price)).toEqual([20, 15, 20]);
   });
 });

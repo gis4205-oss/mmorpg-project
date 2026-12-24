@@ -57,7 +57,7 @@ describe('왕 작물', () => {
     ...o,
   });
   const king = (x = 19, y = 19) =>
-    [0, 1, 2].map((i) => potato(x + i, y, { growth: KING_GROWTH + i, fertilized: i === 0 }));
+    [0, 1, 2].map((i) => potato(x + i, y, { growth: KING_GROWTH + i, fert: i === 0 ? 1 : 0 }));
 
   async function user(farm: FarmTileRecord[], items: [string, number][] = [['watering_can', 1]]) {
     const u = await t.makeUser(`king${++n}`, { map: 'farm', ...tileCenter(FIELD) });
@@ -130,7 +130,7 @@ describe('왕 작물', () => {
     await s.use(21, 19);
     expect(s.bag('potato')).toBe(9);
     for (const x of [19, 20, 21])
-      expect(s.tile(x, 19)).toMatchObject({ crop: '', growth: 0, fertilized: false });
+      expect(s.tile(x, 19)).toMatchObject({ crop: '', growth: 0, fert: 0 });
     // 여러 칸 도구도 왕 작물에서 멈춤: 옆 감자는 그대로
     expect(s.tile(22, 19)?.crop).toBe('potato');
     expect(s.sim().eco.skills.farming).toBe(cropById('potato')!.xp * KING_XP_TIMES);

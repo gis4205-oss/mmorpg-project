@@ -896,6 +896,8 @@ export interface CollectionMessage {
   museum?: MuseumRecord;
   /** 거둔 왕 작물: 작물 id → 거둔 수 (kingCrop.ts) */
   kings?: KingRecord;
+  /** 처음 거둔 반짝 작물: 원래 작물 id → 시각 (ms) */
+  shiny?: Record<string, number>;
   /** 갈 수 있는 가장 깊은 동굴 층 (caveFloors.ts, 없으면 1층) */
   caveDepth?: number;
   /** 이 도감이 표지 고르기의 답이면 그 요청 번호 (LetterCoverMessage.q) */

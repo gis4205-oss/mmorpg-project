@@ -5,6 +5,7 @@
 // - 굴림은 밭 주인·날짜로 정해짐 → 섬을 나갔다 들어와도 다시 뽑히지 않음
 import { cropById } from './data/crops.ts';
 import {
+  FERT,
   advanceTile,
   isRipe,
   sprinkledKeys,
@@ -13,6 +14,7 @@ import {
   type WeatherFn,
 } from './farm.ts';
 import { DAYS_PER_SEASON } from './gameClock.ts';
+import { starItemId } from './items.ts';
 
 /** 왕 작물이 되는 것 (한 번 거두는 것 중 계절마다 하나 이상) → 이름 */
 export const KING_CROPS: Readonly<Record<string, string>> = {
@@ -64,12 +66,26 @@ export function kingRow(tiles: Tiles, x: number, y: number): FarmTileRecord[] | 
 }
 
 /** 거두는 수 */
-export const kingYield = (row: readonly Pick<FarmTileRecord, 'fertilized'>[]) =>
-  KING_YIELD + row.filter((t) => t.fertilized).length;
+export const kingYield = (row: readonly Pick<FarmTileRecord, 'fert'>[]) =>
+  KING_YIELD + row.filter((t) => t.fert).length;
+
+/** 그 가운데 반짝: 고운 비료를 뿌린 칸마다 하나 */
+export const kingStars = (row: readonly Pick<FarmTileRecord, 'fert'>[]) =>
+  row.filter((t) => t.fert === FERT.fine).length;
+
+/** 거두면 가방에 들어올 것 */
+export function kingItems(row: readonly FarmTileRecord[]): { itemId: string; quantity: number }[] {
+  const crop = row[0]!.crop!;
+  const stars = kingStars(row);
+  return [
+    { itemId: crop, quantity: kingYield(row) - stars },
+    ...(stars ? [{ itemId: starItemId(crop)!, quantity: stars }] : []),
+  ];
+}
 
 /** 거둔 뒤의 세 칸: 빈 경작지, 비료는 다 씀 */
 export const harvestKing = (row: readonly FarmTileRecord[]): FarmTileRecord[] =>
-  row.map((t) => ({ ...t, crop: null, growth: 0, fertilized: false }));
+  row.map((t) => ({ ...t, crop: null, growth: 0, missed: 0, fert: FERT.none }));
 
 /** 0 이상 1 미만, 같은 글이면 늘 같은 값 (FNV-1a + 섞기) */
 function hash01(text: string): number {
@@ -100,7 +116,7 @@ export function rollKing(tiles: Tiles, day: number, seed: string): FarmTileRecor
     if (row.length < KING_WIDTH) continue;
     rows.push({
       row,
-      w: KING_CHANCE + KING_FERT_CHANCE * row.filter((s) => s.fertilized).length,
+      w: KING_CHANCE + KING_FERT_CHANCE * row.filter((s) => s.fert).length,
     });
   }
   if (!rows.length || taken.size >= KING_FARM_MAX * KING_WIDTH) return null;

@@ -7,6 +7,8 @@ import {
   type LetterKeepMessage,
   type CollectionMessage,
   COLLECTIBLES,
+  recordShiny,
+  starItemId,
   claimMilestones,
   discover,
   discoverFurniture,
@@ -80,6 +82,7 @@ export function sendCollection(room: RoomCore, sim: Sim, added?: string[], cover
     ...(c.picnic ? { picnic: { ...c.picnic, seasons: [...c.picnic.seasons] } } : {}),
     ...(c.museum ? { museum: { ...c.museum } } : {}),
     ...(c.kings ? { kings: { ...c.kings } } : {}),
+    ...(c.shiny ? { shiny: { ...c.shiny } } : {}),
     ...(c.caveDepth ? { caveDepth: c.caveDepth } : {}),
     ...(coverSeq !== undefined ? { coverSeq } : {}),
   } satisfies CollectionMessage);
@@ -261,6 +264,19 @@ export function noteFurniture(
   grantBookStyles(room, sim);
   refreshTitle(room, sim, !quiet);
   return added;
+}
+
+/** 밭에서 반짝 작물을 처음 거둠: 도감 작물 칸에 별 (보상 없음, 밭 주인 keeper의 기록) */
+export function noteShiny(room: RoomCore, sim: Sim, keeper: Sim, cropId: string) {
+  const c = (keeper.eco.collection ??= emptyCollection());
+  if (!recordShiny(c, cropId, Date.now())) return;
+  keeper.ecoDirty = true;
+  const name = itemById(starItemId(cropId))?.name ?? cropId;
+  const text = `${name}${josa(name, '을')} 처음 거뒀어요! 도감 작물 칸에 별이 붙었어요.`;
+  // 친구가 거뒀으면 소식으로 (주인 화면이 자기 요청의 답으로 세지 않게)
+  if (keeper === sim) notice(room, keeper.client, text, 'harvest');
+  else room.ctx.social.notice(keeper.characterId, text);
+  sendCollection(room, keeper);
 }
 
 /** 놓아 둔 꾸미기 종류 (가구 도감 채우기 — 도감 아이템은 아님) */
