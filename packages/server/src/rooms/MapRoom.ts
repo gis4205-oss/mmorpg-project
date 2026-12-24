@@ -311,6 +311,7 @@ import {
   sendBlocks,
   sendInventory,
   sendUpdate,
+  sendShipReport,
   settleShipping,
 } from './features/safety.ts';
 import {
@@ -599,6 +600,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           notice(this, client, sim.houseNotice, 'town');
           sim.houseNotice = undefined;
         }
+        // 접속하기 전·맵을 옮기는 사이 정산된 출하: 무엇이 팔렸는지 (골드는 이미 받음)
+        if (sim) sendShipReport(this, sim, true);
         if (!sim?.freshLogin) return;
         sim.freshLogin = false;
         // 오늘 생일인 주민 (residents.ts)

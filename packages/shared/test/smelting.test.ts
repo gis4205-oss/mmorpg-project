@@ -152,7 +152,8 @@ describe('절임 항아리', () => {
         0,
       );
       expect(out.sellPrice!).toBeGreaterThan(cost);
-      expect(out.sellPrice!).toBeLessThanOrEqual(cost * 1.5);
+      // 열매 청은 바로 하는 잼·주스보다 재료 하나 값이 높게 (balance.test.ts) → 1.5배를 조금 넘음
+      expect(out.sellPrice!).toBeLessThanOrEqual(cost * 1.65);
     }
     expect(smeltRecipesOf('furnace').map((r) => r.id)).toEqual([
       'copper_bar',

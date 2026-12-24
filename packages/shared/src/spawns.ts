@@ -28,8 +28,8 @@ export const RARE_SPAWNS: Partial<Record<MapId, RareSpawnDef>> = {
   hill: { base: { itemId: 'wildflower', quantity: 3 }, count: 2 },
   marsh: { base: { itemId: 'lotus_root', quantity: 2 }, count: 2 },
   cave: { base: { itemId: 'cave_mushroom', quantity: 2 }, count: 2 },
-  cave2: { base: { itemId: 'silver_ore', quantity: 2 }, count: 2 },
-  cave3: { base: { itemId: 'moon_ore', quantity: 2 }, count: 2 },
+  cave2: { base: { itemId: 'silver_ore', quantity: 1 }, count: 2 },
+  cave3: { base: { itemId: 'moon_ore', quantity: 1 }, count: 2 },
 };
 
 export interface DigDrop {

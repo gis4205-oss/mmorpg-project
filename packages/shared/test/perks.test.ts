@@ -92,7 +92,7 @@ describe('숙련도 특기 (perks.ts)', () => {
     expect(sparePerkChance({ farming10: 'easytill' }, 'fishing')).toBe(0);
     expect(luckPerkMult({ foraging10: 'keeneye' })).toBe(2);
     expect(luckPerkMult({})).toBe(1);
-    expect(mealPerkMult({ cooking10: 'lasting' })).toBe(1.5);
+    expect(mealPerkMult({ cooking10: 'lasting' })).toBe(2);
     for (const c of CROPS) expect(itemById(seedItemId(c.id))?.crop).toBe(c.id);
   });
 

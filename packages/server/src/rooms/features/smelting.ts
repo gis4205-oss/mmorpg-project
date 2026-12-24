@@ -127,7 +127,7 @@ export function handleEat(room: RoomCore, client: Client, msg: unknown) {
   const item = itemById(sim.eco.inventory[slot]?.itemId);
   if (item?.kind !== 'food') return notice(room, client, '먹을 수 있는 음식이 아니에요.', 'error');
   const boost = mealBoostOf(item.id);
-  // 특기 「오래가는 온기」면 30분
+  // 특기 「오래가는 온기」면 40분
   const mealMs = MEAL_BOOST_MS * mealPerkMult(sim.eco.perks);
   // 든든한 아침 (breakfast.ts): 아침에 그날 처음 먹는 요리. 가득해도 먹고, 최대치를 넘어 참
   const today = room.worldClock.today();
