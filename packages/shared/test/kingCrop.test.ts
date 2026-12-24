@@ -76,7 +76,7 @@ describe('왕 작물', () => {
       return n / 20000;
     };
     expect(rate(farm(...row(5)))).toBeCloseTo(0.01, 2);
-    expect(rate(farm(...row(5, 3, { fertilized: true })))).toBeCloseTo(0.04, 1);
+    expect(rate(farm(...row(5, 3, { fert: 1 })))).toBeCloseTo(0.04, 1);
     const wide = farm(...Array.from({ length: 8 }, (_, y) => row(y, 10)).flat());
     expect(Math.abs(rate(wide) - KING_DAY_MAX)).toBeLessThan(0.02);
   });
@@ -113,11 +113,10 @@ describe('왕 작물', () => {
   });
 
   it('거두기: 8개에 비료 칸마다 +1, 세 칸 모두 빈 땅', () => {
-    const m = farm(...row(5).map((t, i) => ({ ...t, growth: 200 + i, fertilized: i === 1 })));
+    const m = farm(...row(5).map((t, i) => ({ ...t, growth: 200 + i, fert: i === 1 ? 2 : 0 })));
     const r = kingRow(m, 12, 5)!;
     expect(kingYield(r)).toBe(9);
-    for (const t of harvestKing(r))
-      expect(t).toMatchObject({ crop: null, growth: 0, fertilized: false });
+    for (const t of harvestKing(r)) expect(t).toMatchObject({ crop: null, growth: 0, fert: 0 });
     // 한 칸이 없어지면 왕 작물이 아니라 그냥 다 자란 작물
     m.delete(tileKey(11, 5));
     expect(kingRow(m, 10, 5)).toBeNull();

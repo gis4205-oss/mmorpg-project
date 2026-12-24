@@ -303,11 +303,11 @@ const WORK_ITEMS: ItemDef[] = (
 /** 제작품 (GAME_DATA.md 9장): 미끼(낚시 게이지 +5%, 1회용), 스프링클러(옆 4칸 매일 물), 주괴(화로 제련, smelting.ts) */
 const CRAFT_ITEMS: ItemDef[] = [
   {
-    // 잡화점에서 사는 소모품: 갈아 둔 칸에 뿌리면 그 칸 수확 때 2개 나올 확률 +20% (수확하면 다 씀)
+    // 씨앗 가게에서 사는 소모품: 갈아 둔 칸에 뿌리면 그 칸 수확 때 2개 나올 확률 +20% (farm.ts FERT)
     id: 'fertilizer',
-    name: '비료',
+    name: '풍성 비료',
     kind: 'craft',
-    buyPrice: 30,
+    buyPrice: 20,
     sellPrice: 10,
     stack: STACK_MAX,
     icon: { sheet: 'items', frame: 126 },
@@ -776,7 +776,7 @@ export const shopStock = (season: Season, farmingXp = 0): ItemDef[] => [
     (s) => !isPremiumSeed(s) || levelOf(farmingXp) >= PREMIUM_FARMING_LEVEL,
   ),
   ...GATHER_TOOL_ITEMS,
-  itemById('fertilizer')!,
+  ...FERTILIZER_IDS.map((id) => itemById(id)!),
   ...TOOL_ITEMS,
   ...PAINT_TOOLS,
 ];
@@ -834,6 +834,22 @@ export interface Slot {
 export type Inventory = (Slot | null)[];
 
 export const emptyInventory = (): Inventory => Array.from({ length: INVENTORY_SIZE }, () => null);
+
+/** 여러 물건을 한 번에 넣기. 하나라도 안 들어가면 아무것도 바꾸지 않음 */
+export function addItems(
+  inv: Inventory,
+  items: readonly { itemId: string; quantity: number }[],
+): { ok: boolean; inventory: Inventory; changed: number[] } {
+  let next = inv;
+  const changed: number[] = [];
+  for (const it of items) {
+    const r = addItem(next, it.itemId, it.quantity);
+    if (!r.ok) return { ok: false, inventory: inv, changed: [] };
+    next = r.inventory;
+    changed.push(...r.changed);
+  }
+  return { ok: true, inventory: next, changed };
+}
 
 /** 같은 아이템 칸에 먼저 채우고, 남으면 빈 칸에. 다 못 넣으면 아무것도 바꾸지 않음 (all-or-nothing) */
 export function addItem(
