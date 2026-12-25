@@ -20,6 +20,9 @@ const at = (level: number) => LEVEL_XP[level - 1]!;
 describe('숙련도 레벨 보상', () => {
   it('모든 숙련도의 Lv9에 보상이 있고, 농사·채집·낚시는 Lv2~10이 비지 않음', () => {
     for (const s of SKILLS) expect(LEVEL_REWARDS[s]?.[9], s).toBeTruthy();
+    // 물건 id가 그대로 보이지 않게
+    for (const text of Object.values(LEVEL_REWARDS.cooking ?? {}))
+      expect(text).not.toMatch(/[a-z]{3,}/);
     for (const s of ['farming', 'foraging', 'fishing'] as const)
       for (let lv = 2; lv <= 10; lv++) expect(LEVEL_REWARDS[s]?.[lv], `${s} Lv${lv}`).toBeTruthy();
   });

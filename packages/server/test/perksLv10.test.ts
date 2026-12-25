@@ -193,6 +193,11 @@ describe('숙련도 Lv10 특기', () => {
     await vi.waitFor(() =>
       expect(s.notices.some((x) => x.includes('6개를 만들었어요. (넉넉한 솥 +3)'))).toBe(true),
     );
+    // 버터는 요리가 아니라 재료라 덤이 없음 (우유 하나에 버터 하나)
+    s.sim().eco.inventory = addItem(s.sim().eco.inventory, 'milk', 2).inventory;
+    s.room.send(MESSAGE.craft, { req: 'pot-2', recipeId: 'butter', quantity: 2 });
+    await vi.waitFor(() => expect(countItem(s.sim().eco.inventory, 'milk')).toBe(0));
+    expect(countItem(s.sim().eco.inventory, 'butter')).toBe(2);
     await s.room.leave();
   });
 

@@ -92,7 +92,11 @@ export const titleOf = (xp: SkillXp): string => titlesOf(xp)[0] ?? '';
 
 /** 요리 숙련도 보상: 레벨마다 새로 만들 수 있는 요리 (recipes.json에서) + Lv5 기력 회복 +10% */
 function cookingRewards(): Record<number, string> {
-  const names = new Map(recipeData.foods.map((f) => [f.id, f.name]));
+  // 버터는 음식이 아니라 요리 재료 (items.ts — 여기서 읽으면 서로 물림)
+  const names = new Map([
+    ...recipeData.foods.map((f) => [f.id, f.name] as const),
+    ['butter', '버터'],
+  ]);
   const byLevel = new Map<number, string[]>();
   for (const r of recipeData.recipes) {
     if (r.station !== 'cook') continue;
