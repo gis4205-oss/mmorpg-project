@@ -24,6 +24,7 @@ import {
   type InventoryUpdateMessage,
   type SellMessage,
   type ShipReportMessage,
+  logGains,
 } from '@mmo/shared';
 import { type Sim, isQty, isReq } from '../roomTypes.ts';
 import { marketSaleFor, sendMarket, takeMarketBonus } from './market.ts';
@@ -32,6 +33,7 @@ import {
   noteFurniture,
   queueEconomySave,
   sendCollection,
+  dayLog,
   takeGains,
 } from './collection.ts';
 import { addShipReport, takeShipReport } from '../../shipReports.ts';
@@ -347,6 +349,8 @@ export function sendUpdate(
     bag?: boolean;
     /** false: 늘어난 아이템을 도감에 기록하지 않음 (거래·선물·편지·상자에서 꺼냄) */
     collect?: boolean;
+    /** true: 내가 한 일로 얻음 (거두기·줍기·낚시 — 「오늘 하루」 카드에 적음) */
+    did?: boolean;
     /** false: 가구 도감에도 기록하지 않음 (우편 받기 — 저장이 확정된 뒤에 따로 기록) */
     furniture?: boolean;
   },
@@ -365,7 +369,12 @@ export function sendUpdate(
   if (trade && (what.slots?.length || what.gold)) resetConfirms(room, trade);
   // 늘어난 아이템 → 도감 (내가 채집·낚시·수확·요리·땅 파기로 얻은 것만, 거래·선물·편지·상자는 빼고).
   // 얻은 알림("+1 산딸기")이 먼저 보이도록 지금 처리가 끝난 뒤에
-  const gained = takeGains(room, sim);
+  const gains = takeGains(room, sim);
+  const gained = gains.map(([id]) => id);
+  if (what.did && gains.length) {
+    logGains(dayLog(room, sim), gains);
+    sim.ecoDirty = true;
+  }
   if (what.collect !== false && gained.length)
     queueMicrotask(() => {
       if (room.sims.get(sim.client.sessionId) === sim) noteFound(room, sim, gained);

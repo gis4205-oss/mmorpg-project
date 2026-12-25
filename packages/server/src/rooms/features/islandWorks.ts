@@ -62,7 +62,7 @@ function takeOut(
   sim.decorDirty = true;
   gainXp(room, sim, skill, xp, false);
   noteFound(room, sim, [itemId], false);
-  sendUpdate(room, sim, { slots: r.changed });
+  sendUpdate(room, sim, { slots: r.changed, did: true });
   return true;
 }
 

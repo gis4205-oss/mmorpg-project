@@ -7,6 +7,9 @@ import {
   PET_HOUSE_ITEM,
   PET_MEET_XP,
   PET_TITLE,
+  PET_TRICKS,
+  PET_TRICK_MS,
+  PET_TRICK_TITLE,
   REAL_MS_PER_GAME_DAY,
   TILE_SIZE,
   addItem,
@@ -18,6 +21,7 @@ import {
   type NoticeMessage,
   type Pet,
   type PetMessage,
+  type PetTrickShow,
 } from '@mmo/shared';
 import { economyFromJson, economyToJson } from '../src/snapshot.ts';
 import { emptyEconomy, type Economy } from '../src/store.ts';
@@ -47,6 +51,7 @@ interface Session {
   notices: string[];
   pets: PetMessage[];
   happy: string[];
+  shows: PetTrickShow[];
   charId: string;
   accountId: string;
 }
@@ -100,12 +105,14 @@ describe('반려동물', () => {
       notices: [],
       pets: [],
       happy: [],
+      shows: [],
       charId: u.character.id,
       accountId: u.account.id,
     };
     room.onMessage('*', () => {});
     room.onMessage(MESSAGE.notice, (m: NoticeMessage) => s.notices.push(m.text));
     room.onMessage(MESSAGE.pet, (m: PetMessage) => s.pets.push(m));
+    room.onMessage(MESSAGE.petTrick, (m: PetTrickShow) => s.shows.push(m));
     room.onMessage(MESSAGE.petHappy, (m: { id: string }) => s.happy.push(m.id));
     room.send(MESSAGE.hello);
     await wait(100);
@@ -291,6 +298,81 @@ describe('반려동물', () => {
     await vi.waitFor(() => expect(petOf(s)?.item).toBe('dog:brown'));
     await hit(s);
     expect(eco(s).pet!.hearts).toBe(4);
+    await s.room.leave();
+  });
+
+  it('재주: 하루 한 번 연습해 배우고, 배운 것은 언제든. 다 배우면 별 목줄과 칭호', async () => {
+    const [sit, paw] = PET_TRICKS as [(typeof PET_TRICKS)[0], (typeof PET_TRICKS)[0]];
+    const last = PET_TRICKS.at(-1)!;
+    const tricks = Object.fromEntries(PET_TRICKS.map((x) => [x.id, x.need]));
+    const u = await user({
+      pet: { ...PET, hearts: 9, giftDay: 9e6, tricks: { ...tricks, sit: 1, paw: 0 } },
+    });
+    const s = await join(u);
+    await vi.waitFor(() => expect(petOf(s)).not.toBeNull());
+    const ask = async (trick: string) => {
+      near(s);
+      s.room.send(MESSAGE.petTrick, { trick });
+      await wait();
+    };
+    await ask(sit.id);
+    expect(eco(s).pet!.tricks!.sit).toBe(sit.need);
+    expect(s.notices.at(-1)).toContain('배웠어요');
+    expect(s.shows).toEqual([{ id: petOf(s)!.id, trick: sit.id }]);
+    // 보여 주는 동안에는 다음 재주를 기다림
+    await ask(last.id);
+    expect(s.shows).toHaveLength(1);
+    await wait(PET_TRICK_MS);
+    // 배운 것은 연습 날짜와 상관없이
+    await ask(last.id);
+    expect(s.shows).toHaveLength(2);
+    await wait(PET_TRICK_MS);
+    // 오늘 연습은 끝
+    await ask(paw.id);
+    expect(s.shows).toHaveLength(2);
+    expect(s.notices.at(-1)).toContain('내일');
+    // 별 목줄은 아직
+    s.room.send(MESSAGE.petCollar, { collar: 'star' });
+    await wait();
+    expect(eco(s).pet!.collar).toBeUndefined();
+    for (let day = 1; day <= paw.need; day++) {
+      offset += REAL_MS_PER_GAME_DAY;
+      await ask(paw.id);
+      expect(s.shows.at(-1)!.learning).toBe(day < paw.need ? true : undefined);
+      await wait(PET_TRICK_MS);
+    }
+    expect(s.core.state.players.get(s.room.sessionId)!.title).toBe(PET_TRICK_TITLE);
+    near(s);
+    s.room.send(MESSAGE.petCollar, { collar: 'star' });
+    await wait();
+    expect(petOf(s)!.item).toBe('dog:brown:star');
+    await s.room.leave();
+    expect((await t.store.loadEconomy(s.charId)).pet).toMatchObject({
+      collar: 'star',
+      tricks,
+    });
+  }, 25_000);
+
+  it('재주·목줄은 주인이 곁에서만', async () => {
+    const owner = await user({ pet: { ...PET, hearts: 5 } });
+    const s = await join(owner);
+    const g = await user({});
+    await t.store.addFriend(owner.character.id, g.character.id);
+    const guest = await join(g, owner.account.id);
+    await vi.waitFor(() => expect(petOf(guest)).not.toBeNull());
+    near(guest);
+    guest.room.send(MESSAGE.petTrick, { trick: 'sit' });
+    guest.room.send(MESSAGE.petCollar, { collar: 'blue' });
+    const p = s.core.state.players.get(s.room.sessionId)!;
+    p.x += 12 * TILE_SIZE;
+    for (const bad of [null, 3, { trick: 'fly' }, { trick: 'sit' }])
+      s.room.send(MESSAGE.petTrick, bad);
+    await wait();
+    expect(eco(s).pet).toMatchObject({ hearts: 5 });
+    expect(eco(s).pet!.tricks).toBeUndefined();
+    expect(eco(s).pet!.collar).toBeUndefined();
+    expect(s.notices.at(-1)).toContain('가까이');
+    await guest.room.leave();
     await s.room.leave();
   });
 

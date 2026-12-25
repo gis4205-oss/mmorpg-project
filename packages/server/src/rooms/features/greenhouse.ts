@@ -307,7 +307,7 @@ function harvest(room: RoomCore, client: Client, sim: Sim, g: Greenhouse) {
   noteFound(room, sim, [...got.keys()], false);
   gainXp(room, sim, 'farming', xp, false);
   commit(room, sim, next);
-  sendUpdate(room, sim, { slots: [...new Set(changed)] });
+  sendUpdate(room, sim, { slots: [...new Set(changed)], did: true });
   const left = ripeBeds(next);
   notice(
     room,

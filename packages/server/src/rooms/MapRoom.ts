@@ -49,6 +49,9 @@ import {
   addItem,
   inExpansion,
   advanceFarm,
+  NEIGHBOR_TEND_LEVEL,
+  tendedKeys,
+  tendedNotice,
   kingRow,
   kingYield,
   KING_CROPS,
@@ -378,7 +381,13 @@ import {
   helpedHarvest,
   saveHelped,
 } from './features/farmHelp.ts';
-import { handlePetAdopt, sendPet, tickPet } from './features/pet.ts';
+import {
+  handlePetAdopt,
+  handlePetCollar,
+  handlePetTrick,
+  sendPet,
+  tickPet,
+} from './features/pet.ts';
 import { handleCoop, handleCoopAct, tickHens } from './features/coop.ts';
 import { handleGreenhouse, handleGreenhouseAct, tickGreenhouse } from './features/greenhouse.ts';
 import { handlePlateText } from './features/houseStyle.ts';
@@ -461,6 +470,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     /** 집 방명록: 손님 캐릭터 id → 주인에게 마지막으로 알린 때 */
     guestNoticeAt = new Map<string, number>();
     farm = new Map<string, FarmTileRecord>();
+    /** 주인의 농사 레벨 (밭을 읽을 때 — 이웃의 물주기), 이웃이 물을 준 칸 수 (주인이 들어오면 알리고 0) */
+    ownerFarming = NEIGHBOR_TEND_LEVEL;
+    tended = 0;
     /** 꾸미기·상자 (농장 룸이 원본. 주인이 바꾸면 주인 경제와 같이 저장) */
     decor = new Map<string, DecorRecord>();
     /** 맵 충돌 + 지나갈 수 없는 꾸미기 */
@@ -716,6 +728,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         }
         // 접속하기 전·맵을 옮기는 사이 정산된 출하: 무엇이 팔렸는지 (골드는 이미 받음)
         if (sim) sendShipReport(this, sim, true);
+        // 섬을 비운 사이 이웃이 물을 줌 (farm.ts tendedKeys)
+        if (this.tended && sim?.accountId === this.owner) {
+          notice(this, client, tendedNotice(this.tended), 'town');
+          this.tended = 0;
+        }
         if (!sim?.freshLogin) return;
         sim.freshLogin = false;
         // 오늘 생일인 주민 (residents.ts)
@@ -858,6 +875,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (sim) sendPet(sim);
       });
       this.onLive(MESSAGE.petAdopt, (client, msg: unknown) => handlePetAdopt(this, client, msg));
+      this.onLive(MESSAGE.petTrick, (client, msg: unknown) => handlePetTrick(this, client, msg));
+      this.onLive(MESSAGE.petCollar, (client, msg: unknown) => handlePetCollar(this, client, msg));
       this.onLive(MESSAGE.coop, (client) => handleCoop(this, client));
       this.onLive(MESSAGE.coopAct, (client, msg: unknown) => handleCoopAct(this, client, msg));
       this.onLive(MESSAGE.greenhouse, (client) => handleGreenhouse(this, client));
@@ -1769,6 +1788,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (ownerChar) {
         const eco = await ctx.store.loadEconomy(ownerChar.id);
         this.state.farmLevel = eco.farmLevel;
+        this.ownerFarming = levelOf(eco.skills.farming);
         this.pet = eco.pet;
         this.petWaits = petWaiting(eco.pet, eco.skills);
         this.coop = eco.coop;
@@ -1802,8 +1822,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 날짜는 다 읽은 뒤에 (읽는 동안 06:00이 지나면, 빈 밭으로 먼저 날이 바뀐 방이 이 밭의 하루를 건너뜀)
       const today = clock.today();
       const loaded = new Map(records.map((rec) => [tileKey(rec.x, rec.y), rec]));
-      for (const [key, rec] of advanceFarm(loaded, today, clock.weather, owner)) {
-        if (rec !== loaded.get(key)) changed = true;
+      const helped = tendedKeys(records, this.ownerFarming);
+      for (const [key, rec] of advanceFarm(loaded, today, clock.weather, owner, helped)) {
+        const old = loaded.get(key)!;
+        if (rec !== old) changed = true;
+        if (helped.has(key) && !rec.withered && today - old.day > 1) this.tended++;
         this.farm.set(key, rec);
       }
       syncAllTiles(this);
@@ -1985,7 +2008,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       }
       if (changed.length > 0) {
         sim.ecoDirty = true;
-        sendUpdate(this, sim, { slots: changed });
+        sendUpdate(this, sim, { slots: changed, did: true });
       }
       for (const owner of helped) saveHelped(this, sim, owner);
     }
@@ -2501,7 +2524,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 행운 굴림: 낮은 확률로 이 맵의 희귀·진귀템, 극악의 확률로 전설템 (rarity.ts)
       const lucky = grantLuck(this, sim, 'normal', 'foraging');
       void queueEconomySave(this, sim, []);
-      sendUpdate(this, sim, { slots: [...added.changed, ...lucky] });
+      sendUpdate(this, sim, { slots: [...added.changed, ...lucky], did: true });
       client.send(MESSAGE.gathered, {
         reset: false,
         pointIds: [point.id],

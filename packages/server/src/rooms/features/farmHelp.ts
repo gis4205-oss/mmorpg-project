@@ -136,7 +136,7 @@ export function helpedHarvest(
     itemId: crop.id,
     quantity,
   } satisfies FarmHelpMessage);
-  sendUpdate(room, owner, { slots });
+  sendUpdate(room, owner, { slots, did: true });
   notice(
     room,
     sim.client,

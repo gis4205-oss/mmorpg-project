@@ -16,6 +16,7 @@ import type { ChatChannel, EmoteId, TradeOffer } from './social.ts';
 import type { SkillXp } from './skills.ts';
 import type { Perks } from './perks.ts';
 import type { Pet, PetKind } from './pet.ts';
+import type { DayLog } from './dayLog.ts';
 import type { Coop } from './coop.ts';
 import type { Greenhouse } from './greenhouse.ts';
 import type { ToolPose } from './toolPose.ts';
@@ -177,6 +178,10 @@ export const MESSAGE = {
   petAdopt: 'petAdopt',
   /** S→C: 방 모두에게: 누군가 쓰다듬거나 간식을 줌 → 머리 위 하트 (PetHappyMessage). 쓰다듬기·간식은 spawnHit */
   petHappy: 'petHappy',
+  /** C→S: 내 반려동물에게 재주 시키기·연습 (PetTrickMessage) — 답은 pet. S→C: 방 모두에게 재주를 보임 (PetTrickShow) */
+  petTrick: 'petTrick',
+  /** C→S: 목줄 고르기 (PetCollarMessage) — 답은 pet */
+  petCollar: 'petCollar',
 
   // ── 닭장 (coop.ts, docs/GAME_DATA.md 40장) ──
   /** 양방향: C→S 내 닭장 요청(내용 없음), S→C CoopMessage (바뀔 때마다) */
@@ -750,6 +755,8 @@ export interface BoostsMessage {
 
 export interface SleptMessage {
   energy: number;
+  /** 「오늘 하루」 카드 (dayLog.ts) */
+  day: DayLog;
 }
 
 /** 내 주민 친밀도 (주민 id → 친밀도·마지막으로 말 건 날·받은 선물 수) */
@@ -868,6 +875,22 @@ export interface PetAdoptMessage {
   kind: PetKind;
   coat: string;
   name: string;
+}
+
+export interface PetTrickMessage {
+  trick: string;
+}
+
+export interface PetTrickShow {
+  /** 반려동물의 spawn id */
+  id: string;
+  trick: string;
+  /** 아직 배우는 중 (갸우뚱하고 끝남) */
+  learning?: true;
+}
+
+export interface PetCollarMessage {
+  collar: string;
 }
 
 export interface PetHappyMessage {

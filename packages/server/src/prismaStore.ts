@@ -169,9 +169,10 @@ function rethrowDuplicate(err: unknown, field: DuplicateError['field']): never {
 
 /** 도감 → DB Json (편지 모음첩·통발은 인터페이스라 보통 객체로) */
 function collectionJson(c: Collection) {
-  const { letters, traps, ...rest } = c;
+  const { letters, traps, day, ...rest } = c;
   return {
     ...rest,
+    ...(day ? { day: { ...day } } : {}),
     ...(letters ? { letters: letters.map((n) => ({ ...n })) } : {}),
     ...(traps
       ? {

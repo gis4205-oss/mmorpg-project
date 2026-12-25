@@ -28,6 +28,8 @@ import {
   type TitlePickMessage,
   type TitlesMessage,
   allPaintsTried,
+  dayLogOf,
+  logGold,
   PAINT_BOOK_STYLE,
   LETTER_BOOK_STYLE,
   TOWN_STYLE,
@@ -143,12 +145,18 @@ export function handleLetterCover(room: RoomCore, client: Client, msg: unknown) 
   sendCollection(room, sim, undefined, seq);
 }
 
-/** 지난번보다 가방에서 개수가 늘어난 아이템 (기록을 지금 개수로 바꿈) */
-export function takeGains(room: RoomCore, sim: Sim): string[] {
+/** 「오늘 하루」 기록 (dayLog.ts). 바꾼 뒤 저장은 부른 쪽이 (경제 저장에 실림) */
+export const dayLog = (room: RoomCore, sim: Sim) =>
+  dayLogOf((sim.eco.collection ??= emptyCollection()), room.worldClock.today());
+
+/** 지난번보다 가방에서 개수가 늘어난 아이템과 늘어난 수 (기록을 지금 개수로 바꿈) */
+export function takeGains(room: RoomCore, sim: Sim): [string, number][] {
   const now = new Map<string, number>();
   for (const s of sim.eco.inventory)
     if (s) now.set(s.itemId, (now.get(s.itemId) ?? 0) + s.quantity);
-  const gained = [...now].filter(([id, n]) => n > (sim.counts.get(id) ?? 0)).map(([id]) => id);
+  const gained = [...now]
+    .map(([id, n]): [string, number] => [id, n - (sim.counts.get(id) ?? 0)])
+    .filter(([, n]) => n > 0);
   sim.counts = now;
   return gained;
 }
@@ -520,6 +528,11 @@ export function queueEconomySave(
   if (sim.dead) {
     console.warn(`[save] 밀려난 접속의 저장을 건너뜀 ${sim.characterId}`);
     return sim.saveChain;
+  }
+  // 「오늘 하루」 카드의 번·쓴 골드 (저장이 실패해 다시 실릴 때 두 번 세지 않게 여기서 한 번만)
+  if (newLogs.length) {
+    const day = dayLog(room, sim);
+    for (const l of newLogs) logGold(day, l.reason, l.delta);
   }
   // 두 사람을 곧 한 트랜잭션에 저장할 참 (함께 농사 saveHelped): 도중의 확장권 지급 등은 따로 저장하지 않고 거기에 실음
   if (room.jointSave) {

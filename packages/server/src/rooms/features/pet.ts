@@ -17,9 +17,12 @@ import {
   PET_POSE,
   PET_SIT_MS,
   PET_STEP_MS,
+  PET_COLLARS,
+  PET_TRICK_MS,
   TILE_SIZE,
   addItem,
   cleanPetName,
+  collarProblem,
   distanceField,
   feedPet,
   isPetCoat,
@@ -33,15 +36,23 @@ import {
   petHeartNews,
   petLook,
   petNameProblem,
+  petTrick,
+  petTricksDone,
   petWaiting,
+  practiceProblem,
+  practiceTrick,
   removeAt,
   stepToward,
   tileBlocked,
+  trickKnown,
   wanderStep,
   type CollisionGrid,
   type PetAdoptMessage,
+  type PetCollarMessage,
   type PetHappyMessage,
   type PetMessage,
+  type PetTrickMessage,
+  type PetTrickShow,
 } from '@mmo/shared';
 import type { RoomCore } from '../MapRoom.ts';
 import { isLive, isReq, type Sim } from '../roomTypes.ts';
@@ -70,6 +81,8 @@ interface PetRun {
   owner: Sim | null;
   followUntil: number;
   sitUntil: number;
+  /** 재주를 보이는 중 (다음 재주는 그 뒤에) */
+  trickUntil: number;
   /** 쉬는 자리로 돌아가는 중 (따라다닌 뒤·쉬는 자리가 바뀐 뒤). 다 가야 다시 놂 */
   back: boolean;
   steps: number;
@@ -191,6 +204,7 @@ function sync(room: RoomCore, owner: Sim | null): PetRun | null {
         owner: null,
         followUntil: 0,
         sitUntil: 0,
+        trickUntil: 0,
         back: false,
         steps: 0,
       };
@@ -314,7 +328,7 @@ function bringGift(room: RoomCore, owner: Sim, run: PetRun) {
   void queueEconomySave(room, owner, []);
   // pet 먼저: 화면이 뒤따르는 가방 갱신을 다른 요청(옮기기·정리)의 답으로 세지 않게
   sendPet(owner);
-  sendUpdate(room, owner, { slots: added.changed });
+  sendUpdate(room, owner, { slots: added.changed, did: true });
   happy(room, run.id);
 }
 
@@ -353,6 +367,85 @@ export function handlePetAdopt(room: RoomCore, client: Client, msg: unknown) {
   happy(room, run.id);
   notice(room, client, `${PET_KINDS[kind].name} ${name}${josa(name, '이')} 가족이 됐어요!`, 'town');
   notice(room, client, '하루에 한 번 쓰다듬고 좋아하는 간식을 주면 하트가 올라요.', 'info');
+}
+
+/** 내 반려동물과 이 룸에서 보이는 모습 (주인이 곁에 있을 때만, 아니면 까닭을 알림) */
+function mineHere(room: RoomCore, client: Client) {
+  const sim = room.sims.get(client.sessionId);
+  if (!sim || sim.accountId !== room.owner || !sim.eco.pet) return null;
+  const run = sync(room, sim);
+  const at = tileOf(room, sim);
+  if (!run || !at || !inReach(at, run.spawn)) {
+    notice(room, client, `${sim.eco.pet.name} 가까이로 가 주세요.`, 'error');
+    return null;
+  }
+  return { sim, pet: sim.eco.pet, run };
+}
+
+/** 재주: 배운 것은 바로 보여 주고, 아직이면 오늘 한 번 연습 */
+export function handlePetTrick(room: RoomCore, client: Client, msg: unknown) {
+  const trick = petTrick((msg as Partial<PetTrickMessage> | null | undefined)?.trick);
+  const here = trick && mineHere(room, client);
+  if (!here) return;
+  const { sim, pet, run } = here;
+  const now = Date.now();
+  if (now < run.trickUntil) return;
+  const known = trickKnown(pet, trick);
+  if (!known) {
+    const today = room.worldClock.today();
+    const problem = practiceProblem(pet, trick, today);
+    if (problem) return notice(room, client, problem, 'info');
+    sim.eco.pet = practiceTrick(pet, trick, today);
+    sync(room, sim);
+    void queueEconomySave(room, sim, []);
+    sendPet(sim);
+  }
+  const learned = !known && trickKnown(sim.eco.pet!, trick);
+  run.trickUntil = now + PET_TRICK_MS;
+  run.sitUntil = Math.max(run.sitUntil, now + PET_TRICK_MS + 400);
+  run.followUntil = Math.max(run.followUntil, now + PET_TRICK_MS + PET_FOLLOW_MS);
+  pose(run, PET_POSE.sit);
+  room.broadcast(MESSAGE.petTrick, {
+    id: run.id,
+    trick: trick.id,
+    ...(known || learned ? {} : { learning: true as const }),
+  } satisfies PetTrickShow);
+  if (known) return;
+  const who = `${pet.name}${josa(pet.name, '이')}`;
+  if (!learned)
+    return notice(
+      room,
+      client,
+      `${who} 고개를 갸우뚱해요. '${trick.name}' 연습 ${sim.eco.pet!.tricks![trick.id]}/${trick.need} — 내일 또 해 봐요.`,
+      'harvest',
+    );
+  notice(room, client, `${who} '${trick.name}'${josa(trick.name, '을')} 배웠어요!`, 'town');
+  if (!petTricksDone(sim.eco.pet)) return;
+  notice(room, client, '재주를 다 배웠어요! 이제 별 목줄을 맬 수 있어요.', 'town');
+  refreshTitle(room, sim);
+}
+
+/** 목줄 고르기 */
+export function handlePetCollar(room: RoomCore, client: Client, msg: unknown) {
+  const id = (msg as Partial<PetCollarMessage> | null | undefined)?.collar;
+  const here = mineHere(room, client);
+  if (!here) return;
+  const { sim, pet, run } = here;
+  const problem = collarProblem(pet, id);
+  if (problem) return notice(room, client, problem, 'error');
+  if (pet.collar === id) return;
+  sim.eco.pet = { ...pet, collar: id };
+  sync(room, sim);
+  // 색을 이리저리 골라 볼 때마다 저장하지 않게 다음 경제 저장에 실림
+  sim.ecoDirty = true;
+  sendPet(sim);
+  // 색을 고르는 동안 곁을 떠나지 않게
+  const now = Date.now();
+  run.sitUntil = Math.max(run.sitUntil, now + PET_SIT_MS);
+  run.followUntil = Math.max(run.followUntil, now + PET_SIT_MS + PET_FOLLOW_MS);
+  happy(room, run.id);
+  const name = PET_COLLARS.find((c) => c.id === id)!.name;
+  notice(room, client, `${pet.name}에게 ${name} 목줄을 매 줬어요.`, 'harvest');
 }
 
 /** 움직이는 것이라 한 칸 더 (spawns.ts handleSpawnHit과 같음) */

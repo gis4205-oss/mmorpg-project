@@ -142,18 +142,22 @@ export function rollKing(tiles: Tiles, day: number, seed: string): FarmTileRecor
 
 /**
  * 밭 전체를 오늘까지: 칸마다 자라고(advanceTile), 아침마다 왕 작물을 한 번 굴림.
- * 바뀐 칸만 새 객체. seed = 밭 주인
+ * 바뀐 칸만 새 객체. seed = 밭 주인, tended = 이웃이 물을 준 칸 (farm.ts tendedKeys — 마지막으로 본 날 다음부터)
  */
 export function advanceFarm(
   tiles: Tiles,
   today: number,
   weather: WeatherFn,
   seed: string,
+  tended?: ReadonlySet<string>,
 ): Map<string, FarmTileRecord> {
   const out = new Map(tiles);
   const wet = sprinkledKeys(out.values());
   const to = (day: number) => {
-    for (const [key, t] of out) out.set(key, advanceTile(t, day, weather, wet.has(key)));
+    for (const [key, t] of out) {
+      const from = tended?.has(key) ? tiles.get(key)!.day + 1 : undefined;
+      out.set(key, advanceTile(t, day, weather, wet.has(key), from));
+    }
   };
   let from = today;
   let any = false;

@@ -127,11 +127,12 @@ import {
   PICNIC_SEATS,
   picnicGathers,
   picnicLine,
+  logNear,
 } from '@mmo/shared';
 import { Player, Spawn } from '../schema.ts';
 import { isLive, type Sim } from '../roomTypes.ts';
 import { grantTickets } from './bag.ts';
-import { queueEconomySave, refreshTitle, sendCollection } from './collection.ts';
+import { dayLog, queueEconomySave, refreshTitle, sendCollection } from './collection.ts';
 import { treeNightOf } from './leafLantern.ts';
 import { offerWalkTogether } from './walkTogether.ts';
 import { deliverErrand } from './keeperStories.ts';
@@ -166,8 +167,10 @@ export function addResidentPoints(room: RoomCore, sim: Sim, residentId: string, 
   const def = residentById(residentId);
   if (!def) return;
   const bonds = (sim.eco.residents ??= {});
-  const before = residentHearts(bonds[residentId]?.points ?? 0);
+  const had = bonds[residentId]?.points ?? 0;
+  const before = residentHearts(had);
   bonds[residentId] = addPoints(bonds[residentId], n);
+  logNear(dayLog(room, sim), residentId, bonds[residentId].points - had);
   const after = residentHearts(bonds[residentId].points);
   sim.ecoDirty = true;
   if (after > before)
@@ -891,7 +894,7 @@ export function feedCritter(room: RoomCore, sim: Sim, slot: number, id: string, 
       'town',
     );
   void queueEconomySave(room, sim, []);
-  sendUpdate(room, sim, { slots: changed });
+  sendUpdate(room, sim, { slots: changed, did: true });
   sendCritters(room, sim, id);
 }
 
@@ -929,7 +932,7 @@ export function dig(room: RoomCore, sim: Sim, player: Player, slot: number, id: 
   notice(room, sim.client, `땅을 팠어요: +${got.quantity} ${name}`, 'harvest');
   const lucky = grantLuck(room, sim, 'dig', 'foraging');
   void queueEconomySave(room, sim, []);
-  sendUpdate(room, sim, { slots: [...added.changed, ...lucky] });
+  sendUpdate(room, sim, { slots: [...added.changed, ...lucky], did: true });
   sim.client.send(MESSAGE.spawnPicked, { id } satisfies SpawnPickedMessage);
 }
 

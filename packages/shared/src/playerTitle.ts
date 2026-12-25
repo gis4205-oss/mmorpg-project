@@ -12,7 +12,7 @@ import { town3Done, TOWN3_TITLE } from './townStory3.ts';
 import { allFestErrandsDone, FEST_HELPER_TITLE, type FestProgress } from './festStories.ts';
 import { leafTitleDone, LEAF_TITLE, type LeafProgress } from './leafLantern.ts';
 import { picnicTitleDone, PICNIC_TITLE, type PicnicProgress } from './picnic.ts';
-import { petTitleDone, PET_TITLE, type Pet } from './pet.ts';
+import { petTitleDone, petTricksDone, PET_TITLE, PET_TRICK_TITLE, type Pet } from './pet.ts';
 import { henTitleDone, HEN_TITLE, type Coop } from './coop.ts';
 import { greenhouseTitleDone, GREENHOUSE_TITLE, type Greenhouse } from './greenhouse.ts';
 import {
@@ -61,6 +61,7 @@ const titleRules = (
   [FEST_HELPER_TITLE, allFestErrandsDone(fest)],
   [LEAF_TITLE, leafTitleDone(leaf)],
   [PICNIC_TITLE, picnicTitleDone(picnic)],
+  [PET_TRICK_TITLE, petTricksDone(pet)],
   [PET_TITLE, petTitleDone(pet)],
   [HEN_TITLE, henTitleDone(coop)],
   [GREENHOUSE_TITLE, greenhouseTitleDone(greenhouse)],

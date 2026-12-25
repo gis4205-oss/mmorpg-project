@@ -113,7 +113,7 @@ export function handleTrapPull(room: RoomCore, client: Client, msg: unknown) {
     false,
   );
   void queueEconomySave(room, sim, []);
-  sendUpdate(room, sim, { slots: [...changed] });
+  sendUpdate(room, sim, { slots: [...changed], did: true });
   sendTraps(room, sim);
   client.send(MESSAGE.trapCatch, { got: set.got } satisfies TrapCatchMessage);
   notice(room, client, `통발을 건졌어요! ${smeltText(set.got)}`, 'harvest');

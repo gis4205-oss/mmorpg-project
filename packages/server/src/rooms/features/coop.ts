@@ -288,7 +288,7 @@ function collect(room: RoomCore, client: Client, sim: Sim, coop: Coop) {
   gainXp(room, sim, 'foraging', EGG_XP * (eggs + bigs), false);
   noteFound(room, sim, [...(eggs ? [EGG] : []), ...(bigs ? [BIG_EGG] : [])], false);
   commit(room, sim, next);
-  sendUpdate(room, sim, { slots: changed });
+  sendUpdate(room, sim, { slots: changed, did: true });
   const got = [eggs ? `달걀 ${eggs}개` : '', bigs ? `큰 달걀 ${bigs}개` : ''].filter(Boolean);
   notice(room, client, `${got.join('와 ')}를 거뒀어요!`, 'harvest');
 }

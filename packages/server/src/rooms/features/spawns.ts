@@ -329,7 +329,7 @@ export function pickRare(room: RoomCore, sim: Sim, id: string, spawn: Spawn) {
   notice(room, sim.client, `반짝이는 자리: +${def.base.quantity} ${name}`, 'harvest');
   const lucky = grantLuck(room, sim, 'sparkle', 'foraging');
   void queueEconomySave(room, sim, []);
-  sendUpdate(room, sim, { slots: [...added.changed, ...lucky] });
+  sendUpdate(room, sim, { slots: [...added.changed, ...lucky], did: true });
   sim.client.send(MESSAGE.spawnPicked, { id } satisfies SpawnPickedMessage);
   void spawn;
 }

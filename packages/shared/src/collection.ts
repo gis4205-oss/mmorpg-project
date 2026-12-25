@@ -26,6 +26,7 @@ import { cleanMuseum, type MuseumRecord } from './museum.ts';
 import { cleanTraps, type TrapRecord } from './traps.ts';
 import { cleanKings, type KingRecord } from './kingCrop.ts';
 import { cleanCaveDepth } from './caveFloors.ts';
+import { cleanDayLog, type DayLog } from './dayLog.ts';
 import { SEASONS, type Season } from './gameClock.ts';
 
 export type CollectionTab = 'fish' | 'forage' | 'crop' | 'food';
@@ -138,6 +139,8 @@ export interface Collection {
   caveDepth?: number;
   /** 이름 아래에 보이기로 고른 칭호 (playerTitle.ts — 없으면 맨 앞 칭호, TITLE_NONE이면 안 보임) */
   title?: string;
+  /** 「오늘 하루」 카드: 오늘 한 일 (dayLog.ts — 하루치만, 잘 때 sleep 메시지로만 알림) */
+  day?: DayLog;
 }
 
 export const emptyCollection = (): Collection => ({ found: {}, rewarded: 0, filled: false });
@@ -243,6 +246,8 @@ export function cleanCollection(raw: unknown): Collection {
   if (caveDepth) out.caveDepth = caveDepth;
   const title = cleanTitlePick((raw as { title?: unknown }).title);
   if (title) out.title = title;
+  const day = cleanDayLog((raw as { day?: unknown }).day);
+  if (day) out.day = day;
   return out;
 }
 
