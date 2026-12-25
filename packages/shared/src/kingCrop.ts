@@ -147,14 +147,14 @@ export function rollKing(tiles: Tiles, day: number, seed: string): FarmTileRecor
  * 밭 전체를 오늘까지: 칸마다 자라고(advanceTile), 아침마다 왕 작물을 한 번 굴림.
  * 바뀐 칸만 새 객체. seed = 밭 주인.
  * tend = 섬이 비어 있었음: 마지막으로 본 날 다음부터 날마다 이웃이 물을 줌 (farm.ts tendedKeys),
- * tend.keys에 정말 물을 준 칸을 적음 (비 온 날은 빼고)
+ * tend.keys에 정말 물을 준 칸을 적음 (비 온 날은 빼고). away = 이날부터 주인이 없었음 (손님이 열어 둔 방)
  */
 export function advanceFarm(
   tiles: Tiles,
   today: number,
   weather: WeatherFn,
   seed: string,
-  tend?: { farmingLevel: number; keys: Set<string> },
+  tend?: { farmingLevel: number; keys: Set<string>; away?: number },
 ): Map<string, FarmTileRecord> {
   const out = new Map(tiles);
   const wet = sprinkledKeys(out.values());
@@ -164,7 +164,12 @@ export function advanceFarm(
     const helped =
       tend && !watersCrops(weather(y))
         ? tendedKeys(
-            [...out].filter(([key, t]) => t.day === y && y > tiles.get(key)!.day).map(([, t]) => t),
+            [...out]
+              .filter(
+                ([key, t]) =>
+                  t.day === y && (y > tiles.get(key)!.day || y >= (tend.away ?? Infinity)),
+              )
+              .map(([, t]) => t),
             tend.farmingLevel,
             wet,
           )

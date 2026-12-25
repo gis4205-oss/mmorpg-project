@@ -80,6 +80,10 @@ describe('이웃의 물주기', () => {
     expect(wet.keys.size).toBe(0);
   });
 
+  it('한 번만 도는 목록(Map.values)도 됨', () => {
+    expect(tendedKeys(farm([tile(0, 0), tile(1, 0)]).values(), 1).size).toBe(2);
+  });
+
   it('하루씩 끊어 저장하지 않으면 언제 열어 봐도 같음', () => {
     const f = farm([tile(0, 0), tile(1, 0)]);
     advanceFarm(f, 3, sunny, 'a', help());

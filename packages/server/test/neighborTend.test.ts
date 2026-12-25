@@ -2,19 +2,21 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
-  DAYS_PER_SEASON,
   MESSAGE,
   emptyBag,
   emptyInventory,
   emptySkills,
+  seasonOfDay,
   tileCenter,
+  watersCrops,
   type FarmTileRecord,
   type NoticeMessage,
 } from '@mmo/shared';
-import type { MapState } from '../src/rooms/MapRoom.ts';
+import type { MapState, createMapRoom } from '../src/rooms/MapRoom.ts';
 import { WorldClock } from '../src/worldClock.ts';
 import { bootTestServer } from './helpers.ts';
 
+type Core = InstanceType<ReturnType<typeof createMapRoom>>;
 const PORT = 2743;
 const wait = (ms = 300) => new Promise((r) => setTimeout(r, ms));
 
@@ -24,16 +26,25 @@ describe('이웃의 물주기', () => {
 
   beforeAll(async () => {
     t = await bootTestServer(PORT, { clock, saveIntervalMs: 60_000 });
-    // 비가 오지 않는 며칠 (봄 안에서)
-    let from = 1;
-    const dry = (d: number) => [0, 1, 2, 3, 4, 5, 6].every((i) => clock.weather(d + i) !== 'rain');
-    while (!dry(from) && from < DAYS_PER_SEASON - 8) from++;
-    expect(dry(from)).toBe(true);
-    clock.addDays(from);
   });
   afterAll(async () => {
     await t.colyseus.shutdown();
   });
+
+  /** 감자가 자라는 봄에서 비가 오지 않는 n일 앞으로 */
+  function dryDays(n: number) {
+    const today = clock.today();
+    const ok = (from: number) =>
+      Array.from({ length: n + 1 }, (_, i) => from + i).every(
+        (d) => seasonOfDay(d) === seasonOfDay(1) && !watersCrops(clock.weather(d)),
+      );
+    let from = today + 1;
+    while (!ok(from)) {
+      from++;
+      if (from > today + 1000) throw new Error('마른 날이 없음');
+    }
+    clock.addDays(from - today);
+  }
 
   async function join(token: string, owner: string) {
     const sdk = new Client(`http://localhost:${PORT}`);
@@ -82,6 +93,7 @@ describe('이웃의 물주기', () => {
   }
 
   it('거절된 사람·손님이 날마다 다녀가도 이웃이 물 줄 날이 줄지 않음', async () => {
+    dryDays(4);
     const newbie = await owner('nt3', 0);
     const guest = await owner('nt4', 0);
     const stranger = await owner('nt5', 0);
@@ -102,7 +114,42 @@ describe('이웃의 물주기', () => {
     await wait(400);
   });
 
+  it('손님이 06시를 넘겨 머물러도 이웃이 물을 주고, 주인이 있던 날은 빼고', async () => {
+    dryDays(5);
+    const newbie = await owner('nt6', 0);
+    const guest = await owner('nt7', 0);
+    await t.store.addFriend(newbie.character.id, guest.character.id);
+    // 1일째: 주인이 있다가 나감 (손님은 남음)
+    const a = await join(newbie.token, newbie.account.id);
+    const g = await join(guest.token, newbie.account.id);
+    await a.room.leave();
+    await wait(400);
+    const nextDay = async () => {
+      clock.addDays(1);
+      (t.colyseus.getRoomById(g.room.roomId) as unknown as Core).checkDay();
+      await wait();
+    };
+    await nextDay();
+    expect(growth(g.room).every((n) => n === 0)).toBe(true);
+    await nextDay();
+    await nextDay();
+    expect(growth(g.room).filter((n) => n === 2)).toHaveLength(12);
+    // 손님만 있는 동안은 저장하지 않음
+    expect((await t.store.loadFarm(newbie.account.id)).every((x) => x.growth === 0)).toBe(true);
+    const back = await join(newbie.token, newbie.account.id);
+    expect(back.notices.filter((n) => n.includes('밭 12칸에 물을'))).toHaveLength(1);
+    // 주인이 있는 동안 지나간 날은 스스로 물을 줘야 함
+    await nextDay();
+    expect(growth(back.room).filter((n) => n === 2)).toHaveLength(12);
+    await back.room.leave();
+    await g.room.leave();
+    await wait(400);
+    const saved = await t.store.loadFarm(newbie.account.id);
+    expect(saved.filter((x) => x.growth === 2)).toHaveLength(12);
+  });
+
   it('Lv7 전이면 12칸이 자라고 알림 한 번, Lv7부터는 그대로', async () => {
+    dryDays(4);
     const newbie = await owner('nt1', 0);
     const expert = await owner('nt2', 5000);
     clock.addDays(3);

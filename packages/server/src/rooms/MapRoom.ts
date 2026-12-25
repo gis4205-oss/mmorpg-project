@@ -470,11 +470,13 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     /** 집 방명록: 손님 캐릭터 id → 주인에게 마지막으로 알린 때 */
     guestNoticeAt = new Map<string, number>();
     farm = new Map<string, FarmTileRecord>();
-    /** 주인의 농사 레벨 (밭을 읽을 때 — 이웃의 물주기), 이웃이 물을 준 칸 수 (주인이 들어오면 알리고 0) */
+    /** 주인의 농사 레벨 (밭을 읽을 때 — 이웃의 물주기), 이웃이 물을 준 칸 (주인이 들어오면 알리고 비움) */
     ownerFarming = NEIGHBOR_TEND_LEVEL;
-    tended = 0;
-    /** 읽을 때 지나간 날을 반영함 — 주인이 들어오면 저장 */
+    tended = new Set<string>();
+    /** 주인 없이 지나간 날을 반영함 — 주인이 들어오면 저장 */
     farmCaughtUp = false;
+    /** 주인이 이 섬에 마지막으로 있던 날 */
+    ownerDay = 0;
     /** 꾸미기·상자 (농장 룸이 원본. 주인이 바꾸면 주인 경제와 같이 저장) */
     decor = new Map<string, DecorRecord>();
     /** 맵 충돌 + 지나갈 수 없는 꾸미기 */
@@ -731,9 +733,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         // 접속하기 전·맵을 옮기는 사이 정산된 출하: 무엇이 팔렸는지 (골드는 이미 받음)
         if (sim) sendShipReport(this, sim, true);
         // 섬을 비운 사이 이웃이 물을 줌 (farm.ts tendedKeys)
-        if (this.tended && sim?.accountId === this.owner) {
-          notice(this, client, tendedNotice(this.tended), 'town');
-          this.tended = 0;
+        if (this.tended.size && sim?.accountId === this.owner) {
+          notice(this, client, tendedNotice(this.tended.size), 'town');
+          this.tended.clear();
         }
         if (!sim?.freshLogin) return;
         sim.freshLogin = false;
@@ -1750,9 +1752,14 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (this.ownerHouse) applyOwnerHouse(this, this.ownerHouse, today);
         // 큰 나무 등은 새 날에 새 자리에서 다시
         spawnGiant(this);
-        for (const [key, rec] of advanceFarm(this.farm, today, clock.weather, this.owner ?? ''))
-          this.farm.set(key, rec);
-        if (this.farm.size > 0) this.farmDirty = true;
+        // 손님만 있으면 비어 있던 것과 같음: 이웃이 물을 주고, 저장은 주인이 들어올 때
+        const home = this.ownerHere();
+        this.advanceTiles(this.farm, today, !home);
+        if (home) this.ownerDay = today;
+        if (this.farm.size > 0) {
+          if (home) this.farmDirty = true;
+          else this.farmCaughtUp = true;
+        }
       }
       for (const rec of this.farm.values()) this.syncTile(rec);
     }
@@ -1820,25 +1827,40 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
 
     /** DB에서 읽은 밭을 룸에 (지나간 날을 반영해서) */
     putFarm(records: FarmTileRecord[]) {
-      const owner = this.owner!;
-      let changed = false;
       // 날짜는 다 읽은 뒤에 (읽는 동안 06:00이 지나면, 빈 밭으로 먼저 날이 바뀐 방이 이 밭의 하루를 건너뜀)
       const today = clock.today();
       const loaded = new Map(records.map((rec) => [tileKey(rec.x, rec.y), rec]));
-      const tend = { farmingLevel: this.ownerFarming, keys: new Set<string>() };
-      for (const [key, rec] of advanceFarm(loaded, today, clock.weather, owner, tend)) {
-        if (rec !== loaded.get(key)) changed = true;
-        if (tend.keys.has(key) && !rec.withered) this.tended++;
-        this.farm.set(key, rec);
-      }
+      this.ownerDay = Math.max(0, ...records.map((rec) => rec.day));
+      const changed = this.advanceTiles(loaded, today, true);
       syncAllTiles(this);
       // 접속하지 않은 동안 지나간 날을 반영했으면 저장 — 주인이 들어왔을 때만.
       // 손님·거절된 입장이 연 룸이 날짜만 넘겨 저장하면 이웃이 물 줄 날이 하루씩 사라짐 (저장 안 해도 다음에 똑같이 셈)
       if (changed) this.farmCaughtUp = true;
-      if ([...this.sims.values()].some((s) => s.accountId === owner)) this.saveCaughtUp();
+      if (this.ownerHere()) this.saveCaughtUp();
     }
 
+    ownerHere() {
+      return !!this.owner && [...this.sims.values()].some((s) => s.accountId === this.owner);
+    }
+
+    /** 밭을 오늘까지 (away = 주인이 없었음 → 이웃이 물을 줌). 바뀐 칸이 있으면 true */
+    advanceTiles(tiles: Map<string, FarmTileRecord>, today: number, away: boolean): boolean {
+      const keys = new Set<string>();
+      const tend = away
+        ? { farmingLevel: this.ownerFarming, keys, away: this.ownerDay + 1 }
+        : undefined;
+      let changed = false;
+      for (const [key, rec] of advanceFarm(tiles, today, clock.weather, this.owner ?? '', tend)) {
+        if (rec !== tiles.get(key)) changed = true;
+        if (keys.has(key) && !rec.withered) this.tended.add(key);
+        this.farm.set(key, rec);
+      }
+      return changed;
+    }
+
+    /** 주인이 들어옴: 주인 없이 지나간 날을 이제 저장 */
     saveCaughtUp() {
+      this.ownerDay = this.state.day;
       if (this.farmCaughtUp) this.farmDirty = true;
       this.farmCaughtUp = false;
     }

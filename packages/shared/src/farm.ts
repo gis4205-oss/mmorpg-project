@@ -149,11 +149,13 @@ export const NEIGHBOR_TEND_LEVEL = 7;
 export function tendedKeys(
   tiles: Iterable<FarmTileRecord>,
   farmingLevel: number,
-  wet: ReadonlySet<string> = sprinkledKeys(tiles),
+  sprinkled?: ReadonlySet<string>,
 ): Set<string> {
   if (farmingLevel >= NEIGHBOR_TEND_LEVEL) return new Set();
+  const all = [...tiles];
+  const wet = sprinkled ?? sprinkledKeys(all);
   return new Set(
-    [...tiles]
+    all
       .filter((t) => cropById(t.crop) && !t.withered && !isRipe(t) && !wet.has(tileKey(t.x, t.y)))
       .sort((a, b) => a.y - b.y || a.x - b.x)
       .slice(0, NEIGHBOR_TEND_TILES)
