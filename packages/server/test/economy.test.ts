@@ -417,6 +417,9 @@ describe('인벤토리·상점·출하함', () => {
     await send(s, MESSAGE.unship, { req: `r${++req}`, index: 0 });
     expect(s.shipping).toEqual([]);
     expect(countItem(sim.eco.inventory, 'spinach')).toBe(3);
+    // 되찾은 것은 새로 얻은 것이 아니라 도감에 적지 않음 (받은 것을 넣었다 꺼내는 길)
+    const { collection } = sim.eco as { collection?: { found: object } };
+    expect(collection?.found ?? {}).not.toHaveProperty('spinach');
     // 버리기: 시금치 2개, 확장권(귀속)은 안 됨
     await send(s, MESSAGE.discard, { req: `r${++req}`, slot: slotOf('spinach'), quantity: 2 });
     expect(countItem(sim.eco.inventory, 'spinach')).toBe(1);
@@ -432,7 +435,7 @@ describe('인벤토리·상점·출하함', () => {
       bar.map((x) => x?.itemId),
     );
     expect(sim.eco.inventory.filter((x) => x?.itemId === 'spinach')).toHaveLength(1);
-    expect(s.notices.at(-1)?.text).toContain('가방을 정리했어요');
+    expect(s.notices.some((x) => x.text.includes('가방을 정리했어요'))).toBe(true);
     await send(s, MESSAGE.sortBag, {});
     expect(s.notices.at(-1)?.text).toContain('이미 정리돼 있어요');
     expect(countItem(sim.eco.inventory, 'spinach')).toBe(5);

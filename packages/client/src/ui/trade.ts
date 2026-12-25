@@ -677,7 +677,8 @@ export class TradePanel {
         r.append(tabBar(shopTabs(keeper), this.tab as ShopTab, pickTab));
       // 가게 물건 중 이 가게가 파는 것 (씨앗·농기구 / 낚싯대 / 도끼·곡괭이 — shops.ts sellerOf)
       const stock = shopStock(this.season, this.skills()?.farming ?? 0).filter(
-        (i) => sellerOf(i) === keeper.id,
+        // 잠자리채·악기는 새 화면(Godot)에서만 쓸 수 있어 여기서는 팔지 않음
+        (i) => sellerOf(i) === keeper.id && !i.net && !i.instrument,
       );
       if (show('seeds')) {
         r.append(section('이번 계절 씨앗 · 농기구'));
@@ -694,9 +695,9 @@ export class TradePanel {
           r.append(this.buyRow(item, item.buyPrice ?? 0, `${item.buyPrice ?? 0}G`, false));
       }
       // 목공방 칠 붓 (furniturePaint.ts — 가구 탭 위에)
-      const brushes = stock.filter((i) => i.brush || i.instrument);
+      const brushes = stock.filter((i) => i.brush);
       if (show('furniture') && brushes.length) {
-        r.append(section('칠 붓 (들고 내 집 가구를 바라보고 쓰면 색이 바뀌어요) · 악기'));
+        r.append(section('칠 붓 (들고 내 집 가구를 바라보고 쓰면 색이 바뀌어요)'));
         for (const item of brushes)
           r.append(this.buyRow(item, item.buyPrice ?? 0, `${item.buyPrice ?? 0}G`, false));
       }

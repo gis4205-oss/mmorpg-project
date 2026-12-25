@@ -33,6 +33,7 @@ export const LOOK_ONLY_BLOCKED: ReadonlySet<string> = new Set([
   MESSAGE.spawnHit,
   MESSAGE.fishCast,
   MESSAGE.fishResult,
+  MESSAGE.bugCatch,
   MESSAGE.chestOpen,
   MESSAGE.chestMove,
   MESSAGE.chestLabel,

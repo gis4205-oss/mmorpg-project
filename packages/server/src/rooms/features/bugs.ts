@@ -30,7 +30,7 @@ import {
 } from '@mmo/shared';
 import type { RoomCore } from '../MapRoom.ts';
 import type { Sim } from '../roomTypes.ts';
-import { noteDid, queueEconomySave } from './collection.ts';
+import { noteDid, noteFound, queueEconomySave } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { gainXp, spend } from './residents.ts';
 import { sendUpdate } from './safety.ts';
@@ -89,8 +89,9 @@ export function sendBugs(room: RoomCore, sim: Sim) {
 
 /** 1초마다: 시간대가 바뀌었으면 모두에게 새 곤충 */
 export function tickBugs(room: RoomCore) {
-  const old = room.bugs;
-  if (roomBugs(room) === old) return;
+  const b = roomBugs(room);
+  if (room.bugsTold === b) return;
+  room.bugsTold = b;
   for (const sim of room.sims.values()) if (sim.helloed) sendBugs(room, sim);
 }
 
@@ -134,6 +135,8 @@ export function handleBugCatch(room: RoomCore, client: Client, msg: unknown) {
   sim.eco.inventory = added.inventory;
   noteDid(room, sim, [[def.id, 1]]);
   gainXp(room, sim, 'foraging', BUG_XP[def.grade], false);
+  // 도감도 가방과 같은 저장본에 (저장 직후 서버가 꺼져도 곤충만 남지 않게)
+  noteFound(room, sim, [def.id], false);
   void queueEconomySave(room, sim, []);
   sendUpdate(room, sim, { slots: added.changed });
   client.send(MESSAGE.bugResult, {

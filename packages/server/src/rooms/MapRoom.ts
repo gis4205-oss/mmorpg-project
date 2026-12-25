@@ -545,6 +545,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     critterHomes = new Map<string, { x: number; y: number }>();
     /** 지금 시간대의 곤충 (features/bugs.ts) */
     bugs: RoomBugs | null = null;
+    /** 방 모두에게 마지막으로 알린 곤충 목록 (tickBugs — 누가 먼저 새 시간대를 읽어도 나머지에게 알리게) */
+    bugsTold: RoomBugs | null = null;
     /** 동물이 설 수 있는 칸 (spawnSpots, 처음 쓸 때 만듦) */
     walkable: Set<string> | null = null;
     /** 주민 일과 자리 → 실제 칸, 그 칸까지 걸음 수 (자리마다 한 번만 계산) */
@@ -631,7 +633,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         // 운영자가 주인을 되돌리면 열려 있는 섬·집도 그때 꾸미기로 (처음 읽기가 끝난 뒤에)
         this.stopRestore = ctx.farms.onRestore(options.owner, (eco, tiles) => {
           void this.farmReady.then(
-            () => showRestored(this, eco, tiles),
+            () => {
+              showRestored(this, eco, tiles);
+              this.bugs = null;
+            },
             () => {},
           );
         });
@@ -1824,7 +1829,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
 
     startFarm(owner: string) {
       this.farmFailed = false;
-      this.farmReady = this.loadFarm(owner);
+      // 다 읽기 전에(기본 지도로) 정한 곤충은 버리고 이 섬의 땅·꾸미기로 다시
+      this.farmReady = this.loadFarm(owner).then(() => {
+        this.bugs = null;
+      });
       // 들어오려던 사람에게는 onJoin이 까닭을 알림 (기다리는 사람이 없어도 서버가 멈추지 않게)
       this.farmReady.catch((err) => {
         this.farmFailed = true;

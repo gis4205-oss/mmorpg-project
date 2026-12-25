@@ -125,7 +125,8 @@ export function handleUnship(room: RoomCore, client: Client, msg: unknown) {
   sim.eco.inventory = r.inventory;
   sim.eco.shipping = sim.eco.shipping.filter((_, i) => i !== m.index);
   void queueEconomySave(room, sim, []);
-  sendUpdate(room, sim, { slots: r.changed, shipping: true });
+  // 되찾은 것은 새로 얻은 것이 아님 (받은 물고기·곤충을 넣었다 꺼내 도감에 적지 못하게)
+  sendUpdate(room, sim, { slots: r.changed, shipping: true, collect: false });
   notice(
     room,
     client,

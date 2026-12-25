@@ -22,6 +22,7 @@ import {
   type NoticeMessage,
 } from '@mmo/shared';
 import { BugBoard } from '../src/bugBoard.ts';
+import { LOOK_ONLY_BLOCKED } from '../src/rooms/features/invites.ts';
 import type { MapState, createMapRoom } from '../src/rooms/MapRoom.ts';
 import { WorldClock } from '../src/worldClock.ts';
 import { bootTestServer } from './helpers.ts';
@@ -176,6 +177,55 @@ describe('잠자리채', () => {
     await again.room.leave();
     await b.room.leave();
   }, 20_000);
+
+  it('새 시간대 목록을 누가 먼저 읽어도 (막 들어온 사람 등) 1초 안에 모두에게 감', async () => {
+    const s = await join(await user());
+    const c = core(s);
+    await vi.waitFor(() => expect(c.bugsTold).toBe(c.bugs));
+    const before = s.bugs.length;
+    // 시간대가 바뀐 뒤 1초 확인보다 먼저 누가 읽은 것과 같음
+    c.bugs = { ...c.bugs!, list: [] };
+    await vi.waitFor(() => expect(s.bugs.length).toBeGreaterThan(before), { timeout: 3000 });
+    expect(s.bugs.at(-1)!.list).toEqual([]);
+    c.bugs = null;
+    await vi.waitFor(() => expect(s.bugs.at(-1)!.list.length).toBeGreaterThan(0), {
+      timeout: 3000,
+    });
+    await s.room.leave();
+  });
+
+  it('잡은 것의 첫 저장본에 도감 기록도 같이 들어감', async () => {
+    const u = await user();
+    const s = await join(u);
+    const bug = s.bugs.at(-1)!.list[3]!;
+    const saved: string[][] = [];
+    const spy = vi.spyOn(t.store, 'saveEconomy').mockImplementation(async (_id, eco) => {
+      if (countItem(eco.inventory, bug.id)) saved.push(Object.keys(eco.collection?.found ?? {}));
+    });
+    goTo(s, bug);
+    await swing(s, bug.i);
+    spy.mockRestore();
+    expect(saved.length).toBeGreaterThan(0);
+    expect(saved[0]).toContain(bug.id);
+    await s.room.leave();
+  });
+
+  it('섬 곤충은 섬을 다 읽은 뒤의 땅으로 정함 (읽는 동안 정한 것은 버림)', async () => {
+    const s = await join(await user());
+    const c = core(s);
+    const old = c.bugs;
+    const load = vi.spyOn(c, 'loadFarm').mockResolvedValue(undefined);
+    c.startFarm('누군가');
+    expect(c.bugs).toBe(old);
+    await c.farmReady;
+    expect(c.bugs).toBeNull();
+    load.mockRestore();
+    await s.room.leave();
+  });
+
+  it('주인이 없는 섬에서는 구경만 (낚시·채집처럼 잡기도 막음)', () => {
+    expect(LOOK_ONLY_BLOCKED.has(MESSAGE.bugCatch)).toBe(true);
+  });
 
   it('세 번 놓치면 날아감', async () => {
     const u = await user();
