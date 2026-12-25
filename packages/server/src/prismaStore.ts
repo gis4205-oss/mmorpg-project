@@ -603,6 +603,9 @@ export class PrismaStore implements Store {
                       ...(v.starSaid ? { starSaid: true } : {}),
                       // 등대 한마디: 빠지면 같은 말을 또 함
                       ...(v.lightSaid ? { lightSaid: true } : {}),
+                      // 알아본 새 놀이: 빠지면 다시 접속해 같은 말을 또 함
+                      ...(v.news?.length ? { news: v.news } : {}),
+                      ...(v.newsDay !== undefined ? { newsDay: v.newsDay } : {}),
                     },
                   ]),
                 ),

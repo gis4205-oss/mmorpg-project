@@ -10,6 +10,7 @@ import {
   RESIDENT_NEWS,
   addChick,
   addStock,
+  advanceCoop,
   animalGoods,
   cleanRequestProgress,
   cleanResidentBonds,
@@ -118,11 +119,12 @@ describe('새 놀이를 알아보는 주민', () => {
 
 describe('달걀·우유·양털 부탁', () => {
   it('오늘 얻을 수 있는 것만: 모아 둔 것·곧 나오는 것·가방에 있는 것', () => {
-    expect(animalGoods({}, [{ itemId: 'milk' }], 5)).toEqual([]);
+    const goods = (o: NewsOwner, bag: ({ itemId: string } | null)[], today: number, left = 12) =>
+      animalGoods(o, bag, today, today + left, 'c');
+    expect(goods({}, [{ itemId: 'milk' }], 5)).toEqual([]);
     // 어리고 굶은 동물뿐이면 없음
-    expect(animalGoods(all, [], 1)).toEqual([]);
-    expect(animalGoods(all, [null, { itemId: 'wool' }], 1)).toEqual(['wool']);
-    expect(animalGoods({ coop: { ...coop(), feed: 2 } }, [], 20)).toEqual(['egg']);
+    expect(goods(all, [], 1)).toEqual([]);
+    expect(goods(all, [null, { itemId: 'wool' }], 1)).toEqual(['wool']);
     const b = barn();
     const fed = (prog: number): Barn => ({
       ...b,
@@ -130,8 +132,38 @@ describe('달걀·우유·양털 부탁', () => {
       animals: b.animals.map((a) => ({ ...a, fed: true, prog })),
     });
     // 소는 엿새면 나오고, 양은 여드레라 이틀 지난 뒤부터
-    expect(animalGoods({ barn: fed(0) }, [], 20)).toEqual(['milk']);
-    expect(animalGoods({ barn: fed(0) }, [], 22)).toEqual(['milk', 'wool']);
+    expect(goods({ barn: fed(0) }, [], 20)).toEqual(['milk']);
+    expect(goods({ barn: fed(0) }, [], 22)).toEqual(['milk', 'wool']);
+    // 오전 6시(부탁이 바뀜)까지 남은 게임 날 안에 나오지 않으면 부탁하지 않음
+    expect(goods({ barn: fed(0) }, [], 20, 5)).toEqual([]);
+    expect(goods({ barn: fed(5) }, [], 20, 0)).toEqual([]);
+    expect(goods({ barn: fed(5) }, [], 20, 1)).toEqual(['milk']);
+  });
+
+  it('달걀: 그사이 보통 달걀이 정말 나오는 닭장에만 (큰 달걀만 나오면 부탁하지 않음)', () => {
+    const seeds = Array.from({ length: 200 }, (_, i) => `c${i}`);
+    const start = (seed: string, left: number) => {
+      // 겨울 닭장, 하트 10, 모이통은 비었지만 이미 작물 모이를 먹은 닭
+      const c = { ...coop(), day: 90, feed: 0, crop: 0 };
+      const hens = c.hens.map((h) => ({ ...h, born: 0, hearts: 10, meal: 2 as const, prog: 0 }));
+      const mine = { ...c, hens };
+      const asked = animalGoods({ coop: mine }, [], 90, 90 + left, seed).includes('egg');
+      return { asked, made: advanceCoop(mine, 90 + Math.min(6, left), seed) };
+    };
+    let yes = 0;
+    let bigOnly = 0;
+    for (const seed of seeds) {
+      const { asked, made } = start(seed, 12);
+      expect(asked, seed).toBe(made.eggs > 0);
+      if (asked) yes++;
+      else if (made.bigs > 0) bigOnly++;
+      expect(start(seed, 1).asked, '마감이 코앞').toBe(false);
+    }
+    expect(yes).toBeGreaterThan(0);
+    expect(bigOnly).toBeGreaterThan(0);
+    // 모아 둔 보통 달걀은 바로
+    expect(animalGoods({ coop: { ...coop(), eggs: 1 } }, [], 90, 90, 'c')).toEqual(['egg']);
+    expect(animalGoods({ coop: { ...coop(), bigs: 1 } }, [], 90, 90, 'c')).toEqual([]);
   });
 
   it('기르지 않으면 예전과 같은 목록, 기르면 가끔 그 주민이 부탁', () => {

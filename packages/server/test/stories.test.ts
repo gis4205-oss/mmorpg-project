@@ -708,7 +708,7 @@ describe('이야기', () => {
     expect(await talkTo(s, 'bori')).toContain('닭장이 생겼다면서요');
     await vi.waitFor(() => expect(s.bonds!.bonds.bori).toMatchObject({ news: ['coop'] }));
     // 소 이야기는 다음 날에
-    expect(await talkTo(s, 'bori')).not.toContain('소가 산다고요');
+    expect(await talkTo(s, 'bori')).not.toContain('소가 산다는');
     await s.room.leave();
     await vi.waitFor(async () => {
       const saved = await t.store.loadEconomy(u.character.id);

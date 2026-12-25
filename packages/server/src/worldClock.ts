@@ -43,6 +43,11 @@ export class WorldClock {
     return this.time().absoluteDay;
   }
 
+  /** 지금부터 실제 ms 만큼 지난 때의 게임 날 */
+  dayIn(ms: number): number {
+    return toGameTime(this.now() + ms, this.epochMs).absoluteDay;
+  }
+
   weather = (absoluteDay: number): Weather =>
     this.weatherOverride.get(absoluteDay) ?? baseWeather(absoluteDay);
 
