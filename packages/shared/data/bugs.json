@@ -1,0 +1,193 @@
+{
+  "$comment": "곤충 (docs/GAME_DATA.md 48장). maps = 나오는 맵, seasons = 계절, when = day(06~20시)·night(20~06시), rain = 비 오는 날만 (없으면 비 오는 날에는 안 나옴)",
+  "bugs": [
+    {
+      "id": "cabbage_white",
+      "name": "배추흰나비",
+      "grade": "common",
+      "sellPrice": 9,
+      "maps": ["farm", "town", "forest", "hill"],
+      "seasons": ["spring", "summer"],
+      "when": "day"
+    },
+    {
+      "id": "ladybug",
+      "name": "무당벌레",
+      "grade": "common",
+      "sellPrice": 9,
+      "maps": ["farm", "town", "forest", "hill", "marsh"],
+      "seasons": ["spring", "autumn"],
+      "when": "day"
+    },
+    {
+      "id": "swallowtail",
+      "name": "호랑나비",
+      "grade": "fine",
+      "sellPrice": 28,
+      "maps": ["farm", "town", "forest", "hill"],
+      "seasons": ["spring", "summer"],
+      "when": "day"
+    },
+    {
+      "id": "tiger_beetle",
+      "name": "길앞잡이",
+      "grade": "fine",
+      "sellPrice": 30,
+      "maps": ["beach", "hill", "forest", "deep_forest"],
+      "seasons": ["spring", "summer"],
+      "when": "day"
+    },
+    {
+      "id": "mayfly",
+      "name": "하루살이",
+      "grade": "common",
+      "sellPrice": 10,
+      "maps": ["farm", "town", "forest", "deep_forest", "marsh", "beach", "hill"],
+      "seasons": ["spring"],
+      "when": "night"
+    },
+    {
+      "id": "luna_moth",
+      "name": "긴꼬리산누에나방",
+      "grade": "rare",
+      "sellPrice": 82,
+      "maps": ["forest", "deep_forest", "hill"],
+      "seasons": ["spring", "summer"],
+      "when": "night"
+    },
+    {
+      "id": "damselfly",
+      "name": "실잠자리",
+      "grade": "common",
+      "sellPrice": 11,
+      "maps": ["marsh", "farm", "beach", "deep_forest"],
+      "seasons": ["spring", "summer"],
+      "when": "day"
+    },
+    {
+      "id": "cicada",
+      "name": "매미",
+      "grade": "common",
+      "sellPrice": 12,
+      "maps": ["town", "forest", "deep_forest", "hill"],
+      "seasons": ["summer"],
+      "when": "day"
+    },
+    {
+      "id": "firefly",
+      "name": "반딧불이",
+      "grade": "fine",
+      "sellPrice": 34,
+      "maps": ["marsh", "forest", "deep_forest", "farm"],
+      "seasons": ["summer"],
+      "when": "night"
+    },
+    {
+      "id": "longhorn_beetle",
+      "name": "하늘소",
+      "grade": "common",
+      "sellPrice": 13,
+      "maps": ["farm", "town", "forest", "deep_forest", "marsh", "beach", "hill"],
+      "seasons": ["summer"],
+      "when": "night"
+    },
+    {
+      "id": "stag_beetle",
+      "name": "사슴벌레",
+      "grade": "rare",
+      "sellPrice": 88,
+      "maps": ["forest", "deep_forest"],
+      "seasons": ["summer"],
+      "when": "night"
+    },
+    {
+      "id": "grasshopper",
+      "name": "메뚜기",
+      "grade": "common",
+      "sellPrice": 11,
+      "maps": ["farm", "town", "forest", "hill", "beach"],
+      "seasons": ["summer", "autumn"],
+      "when": "day"
+    },
+    {
+      "id": "red_dragonfly",
+      "name": "고추잠자리",
+      "grade": "common",
+      "sellPrice": 12,
+      "maps": ["farm", "town", "marsh", "beach", "hill", "deep_forest"],
+      "seasons": ["autumn"],
+      "when": "day"
+    },
+    {
+      "id": "mantis",
+      "name": "사마귀",
+      "grade": "fine",
+      "sellPrice": 31,
+      "maps": ["farm", "forest", "deep_forest", "hill"],
+      "seasons": ["autumn"],
+      "when": "day"
+    },
+    {
+      "id": "cricket",
+      "name": "귀뚜라미",
+      "grade": "common",
+      "sellPrice": 12,
+      "maps": ["farm", "town", "forest", "deep_forest", "marsh", "beach", "hill"],
+      "seasons": ["autumn"],
+      "when": "night"
+    },
+    {
+      "id": "bell_cricket",
+      "name": "방울벌레",
+      "grade": "rare",
+      "sellPrice": 85,
+      "maps": ["farm", "hill", "deep_forest", "marsh"],
+      "seasons": ["autumn"],
+      "when": "night"
+    },
+    {
+      "id": "snow_fly",
+      "name": "눈각다귀",
+      "grade": "common",
+      "sellPrice": 12,
+      "maps": ["farm", "town", "forest", "deep_forest", "marsh", "beach", "hill"],
+      "seasons": ["winter"]
+    },
+    {
+      "id": "brimstone",
+      "name": "각시멧노랑나비",
+      "grade": "fine",
+      "sellPrice": 33,
+      "maps": ["farm", "town", "forest", "hill"],
+      "seasons": ["winter"],
+      "when": "day"
+    },
+    {
+      "id": "frost_moth",
+      "name": "서리나방",
+      "grade": "rare",
+      "sellPrice": 90,
+      "maps": ["forest", "deep_forest", "hill"],
+      "seasons": ["winter"],
+      "when": "night"
+    },
+    {
+      "id": "snail",
+      "name": "달팽이",
+      "grade": "common",
+      "sellPrice": 11,
+      "maps": ["farm", "town", "forest", "deep_forest", "marsh", "beach", "hill"],
+      "seasons": ["spring", "summer", "autumn"],
+      "rain": true
+    },
+    {
+      "id": "rainbow_snail",
+      "name": "무지개달팽이",
+      "grade": "rare",
+      "sellPrice": 84,
+      "maps": ["farm", "town", "forest", "deep_forest", "marsh", "hill"],
+      "seasons": ["spring", "summer", "autumn"],
+      "rain": true
+    }
+  ]
+}

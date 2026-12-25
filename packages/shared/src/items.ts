@@ -2,6 +2,7 @@
 // 서버가 판정하고 클라이언트는 표시·안내에 같은 함수를 씀
 import { CROPS, cropById, type Crop } from './data/crops.ts';
 import fishData from '../data/fish.json' with { type: 'json' };
+import bugData from '../data/bugs.json' with { type: 'json' };
 import recipeData from '../data/recipes.json' with { type: 'json' };
 import type { Tool } from './farm.ts';
 import type { Season } from './gameClock.ts';
@@ -19,7 +20,7 @@ export const STACK_MAX = 99;
 export const START_GOLD = 500;
 
 export type ItemKind =
-  'tool' | 'seed' | 'crop' | 'forage' | 'fish' | 'food' | 'craft' | 'decor' | 'ticket';
+  'tool' | 'seed' | 'crop' | 'forage' | 'fish' | 'bug' | 'food' | 'craft' | 'decor' | 'ticket';
 export type FishGrade = 'common' | 'fine' | 'rare';
 
 export interface ItemDef {
@@ -32,6 +33,8 @@ export interface ItemDef {
   gatherTool?: GatherTool;
   /** 낚싯대 */
   rod?: boolean;
+  /** 잠자리채 (bugs.ts) */
+  net?: boolean;
   /** 구리·철 도구: 괭이·물뿌리개가 한 번에 닿는 칸 수 (앞으로) */
   area?: number;
   /** 구리·철 물뿌리개 용량 */
@@ -42,7 +45,7 @@ export interface ItemDef {
   brush?: boolean;
   /** 낚싯대 게이지 보너스 (0.1 = +10%) */
   gauge?: number;
-  /** 물고기 등급 */
+  /** 물고기·곤충 등급 */
   grade?: FishGrade;
   /** 음식: 먹으면 회복하는 기력 */
   energy?: number;
@@ -121,6 +124,15 @@ const GATHER_TOOL_ITEMS: ItemDef[] = [
     kind: 'tool',
     rod: true,
     buyPrice: 400,
+    stack: 1,
+    icon: { sheet: 'items', frame: 15 },
+  },
+  {
+    id: 'bug_net',
+    name: '잠자리채',
+    kind: 'tool',
+    net: true,
+    buyPrice: 300,
     stack: 1,
     icon: { sheet: 'items', frame: 15 },
   },
@@ -239,6 +251,17 @@ const FISH_ITEMS: ItemDef[] = fishData.fish.map((f, i) => ({
   sellPrice: f.sellPrice,
   stack: STACK_MAX,
   icon: { sheet: 'items', frame: (f as { frame?: number }).frame ?? 16 + i },
+}));
+
+/** 곤충 (GAME_DATA.md 48장). 옛 화면에는 그림이 없어 같은 칸을 같이 씀 */
+const BUG_ITEMS: ItemDef[] = bugData.bugs.map((b) => ({
+  id: b.id,
+  name: b.name,
+  kind: 'bug',
+  grade: b.grade as FishGrade,
+  sellPrice: b.sellPrice,
+  stack: STACK_MAX,
+  icon: { sheet: 'items', frame: 16 },
 }));
 
 /** 음식 (GAME_DATA.md 8장). items.png 24번부터 (frame이 있으면 그 칸: 60번부터) */
@@ -833,6 +856,7 @@ export const ITEMS: readonly ItemDef[] = [
   ...UPGRADED_TOOLS,
   ...IRON_TOOLS,
   ...FISH_ITEMS,
+  ...BUG_ITEMS,
   ...FOOD_ITEMS,
   ...JAR_ITEMS,
   ...WORK_ITEMS,

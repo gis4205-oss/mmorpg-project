@@ -45,7 +45,7 @@ export const SHOP_KEEPERS: readonly ShopKeeper[] = [
     name: '씨앗 가게 주인',
     point: 'npc_produce',
     sections: ['seeds', 'farm', 'sell'],
-    buysText: '작물·씨앗·과일·비료',
+    buysText: '작물·씨앗·과일·비료·곤충',
     outfit: {
       skin: 0,
       hair: 'short',
@@ -229,6 +229,7 @@ export function buyerOf(item: ItemDef | string | undefined): ShopKeeperId | null
   switch (def.kind) {
     case 'crop':
     case 'seed':
+    case 'bug': // 밭에 풀어 주면 꽃가루를 나르고 진딧물을 먹음
       return 'produce';
     case 'fish':
       return 'fish';
@@ -255,7 +256,7 @@ export function sellerOf(item: ItemDef | string | undefined): ShopKeeperId | nul
   const def = typeof item === 'string' ? itemById(item) : item;
   if (!def?.buyPrice) return null;
   if (def.kind === 'decor' || def.brush) return 'carpenter';
-  if (def.rod) return 'fish';
+  if (def.rod || def.net) return 'fish';
   if (def.gatherTool) return 'smith';
   return 'produce';
 }

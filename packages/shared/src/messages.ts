@@ -22,7 +22,7 @@ import type { DayLog } from './dayLog.ts';
 import type { Barn } from './barn.ts';
 import type { Coop } from './coop.ts';
 import type { Greenhouse } from './greenhouse.ts';
-import type { ToolPose } from './toolPose.ts';
+import type { ActPose } from './toolPose.ts';
 import type { BagState } from './bag.ts';
 import type { FeedbackKind } from './feedback.ts';
 import type { GuestbookEntry, GuestVisit } from './houseVisit.ts';
@@ -292,6 +292,12 @@ export const MESSAGE = {
   fishResult: 'fishResult',
   /** S→C: 낚시 결과 (FishEndMessage) */
   fishEnd: 'fishEnd',
+  /** S→C: 이 맵에 지금 있는 곤충 가운데 내가 아직 안 잡은 것 (BugsMessage, bugs.ts) — 들어올 때와 시간대가 바뀔 때 */
+  bugs: 'bugs',
+  /** C→S: 잠자리채 휘두르기 (BugCatchMessage) */
+  bugCatch: 'bugCatch',
+  /** S→C: 잡았는지 (BugResultMessage) */
+  bugResult: 'bugResult',
   /** C→S: 화덕·작업대에서 요리·제작 (CraftMessage) */
   craft: 'craft',
   /** C→S: 광장 작업대 화로(광석)·절임 항아리(작물·열매)에 넣기 (SmeltMessage — 설비는 recipeId로 앎) */
@@ -617,7 +623,7 @@ export interface EmoteMessage {
 export interface ActMessage {
   session: string;
   /** 동작 모양 (shared toolPose — 든 아이템 id는 보내지 않음), 없으면 맨손 */
-  pose?: ToolPose;
+  pose?: ActPose;
 }
 
 export interface SpawnHitMessage {
@@ -1386,6 +1392,28 @@ export interface FishEndMessage {
   size?: number;
   /** 그 물고기의 가장 큰 기록을 넘음 (처음 잡은 것은 아님) */
   record?: boolean;
+}
+
+export interface BugsMessage {
+  /** 시간대 번호 (bugCatch의 at으로 돌려줌) */
+  slot: number;
+  list: { i: number; id: string; x: number; y: number }[];
+}
+
+export interface BugCatchMessage {
+  /** 잠자리채가 있는 툴바 칸 */
+  slot: number;
+  /** 시간대 번호와 곤충 번호 (BugsMessage) */
+  at: number;
+  i: number;
+}
+
+export interface BugResultMessage {
+  i: number;
+  caught: boolean;
+  /** 이제 없음 (잡았거나 날아가 버림) */
+  gone: boolean;
+  itemId?: string;
 }
 
 export interface CraftMessage {

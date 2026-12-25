@@ -6,6 +6,7 @@ import { sellerOf, shopKeeperById } from './shops.ts';
 import { RECIPES, UPGRADES } from './crafting.ts';
 import { CROPS, cropById } from './data/crops.ts';
 import { FISH } from './fishing.ts';
+import { BUG_MAPS, bugById } from './bugs.ts';
 import { GATHER_KINDS } from './gathering.ts';
 import {
   ITEMS,
@@ -209,6 +210,22 @@ export function itemSources(itemId: string): string[] {
     out.push(
       `낚시: ${fish.spots.map((s) => FISH_PLACE[s] ?? s).join('·')}${cond.length ? ` (${cond.join(', ')})` : ''}`,
     );
+  }
+
+  // 곤충 채집 (bugs.ts)
+  const bug = bugById(itemId);
+  if (bug) {
+    const cond = [
+      bug.rain ? '비 오는 날' : '',
+      bug.when === 'night' ? '밤' : bug.when === 'day' ? '낮' : '',
+      bug.seasons.map((s) => SEASON_NAMES[s]).join('·'),
+    ].filter(Boolean);
+    // 바깥 어디서나 나오면 맵 이름을 늘어놓지 않음
+    const where =
+      bug.maps.length === BUG_MAPS.size
+        ? '바깥 어디서나'
+        : bug.maps.map((m) => MAP_NAMES[m]).join('·');
+    out.push(`곤충 채집: ${where} (${cond.join(', ')})`);
   }
 
   // 통발 (traps.ts)

@@ -54,6 +54,7 @@ const KIND_LABEL: Record<ItemDef['kind'], string> = {
   crop: '작물',
   forage: '채집물',
   fish: '물고기',
+  bug: '곤충',
   food: '음식',
   craft: '재료·제작품',
   decor: '꾸미기·가구',
@@ -88,6 +89,7 @@ export function itemUses(itemId: string): string[] {
   if (item.gatherTool === 'axe') out.push('도끼: 나무·큰 나무를 쳐서 나무를 얻어요');
   if (item.gatherTool === 'pickaxe') out.push('곡괭이: 바위·광맥을 깨서 돌·광석을 얻어요');
   if (item.rod) out.push('낚싯대: 물가를 바라보고 던져 물고기를 낚아요');
+  if (item.net) out.push('잠자리채: 바깥에서 곤충 곁(2칸)에 다가가 휘둘러 잡아요');
   if (item.brush) out.push('칠 붓: 내 집 가구를 바라보고 쓰면 색이 바뀌어요');
   if (isBouquet(item.id))
     out.push(

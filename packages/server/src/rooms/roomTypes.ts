@@ -38,6 +38,7 @@ import type { FarmEvents } from '../farms.ts';
 import type { MarketBoard } from '../marketBoard.ts';
 import type { MealBoard } from '../mealBoard.ts';
 import type { FishRestBoard } from '../fishRestBoard.ts';
+import type { BugBoard } from '../bugBoard.ts';
 import type { LeftoverSaves } from '../leftoverSaves.ts';
 import type { OwnedRooms } from '../ownedRooms.ts';
 import type { MuseumBoard } from '../museumBoard.ts';
@@ -76,6 +77,8 @@ export interface ServerContext {
   meals: MealBoard;
   /** 낚시 쉬엄쉬엄 (fishRest.ts) */
   fishRest: FishRestBoard;
+  /** 곤충 채집: 이 시간대에 잡은 것 (bugs.ts) */
+  bugs: BugBoard;
   /** 떠날 때 저장하지 못해 맡아 둔 것 */
   leftovers: LeftoverSaves;
   /** 열려 있는 섬·집 룸 (주인마다 하나) */

@@ -188,8 +188,19 @@ export function cleanBag(raw: Partial<BagState> | null | undefined): BagState {
 
 // ── 가방 정리 (툴바 칸은 그대로) ──
 
-/** 정리 순서: 도구 → 씨앗 → 작물 → 채집물 → 물고기 → 요리 → 제작품 → 꾸미기 → 그 밖 */
-const SORT_KINDS = ['tool', 'seed', 'crop', 'forage', 'fish', 'food', 'craft', 'decor', 'ticket'];
+/** 정리 순서: 도구 → 씨앗 → 작물 → 채집물 → 물고기 → 곤충 → 요리 → 제작품 → 꾸미기 → 그 밖 */
+const SORT_KINDS = [
+  'tool',
+  'seed',
+  'crop',
+  'forage',
+  'fish',
+  'bug',
+  'food',
+  'craft',
+  'decor',
+  'ticket',
+];
 
 /**
  * 툴바(앞 TOOLBAR_SIZE칸)는 자리 그대로 두고(같은 물건이 가방에 있으면 그 칸을 묶음 최대까지 채움)

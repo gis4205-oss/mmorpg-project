@@ -49,6 +49,7 @@ const KIND_TAB: Record<ItemKind, Exclude<ItemTab, 'all'>> = {
   crop: 'crop',
   forage: 'gather',
   fish: 'fish',
+  bug: 'gather',
   food: 'food',
   craft: 'make',
   decor: 'make',

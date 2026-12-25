@@ -33,10 +33,11 @@ import { cleanCaveDepth } from './caveFloors.ts';
 import { cleanDayLog, type DayLog } from './dayLog.ts';
 import { SEASONS, type Season } from './gameClock.ts';
 
-export type CollectionTab = 'fish' | 'forage' | 'crop' | 'food';
+export type CollectionTab = 'fish' | 'bug' | 'forage' | 'crop' | 'food';
 
 export const COLLECTION_TABS: readonly { id: CollectionTab; label: string }[] = [
   { id: 'fish', label: '물고기' },
+  { id: 'bug', label: '곤충' },
   { id: 'forage', label: '채집물' },
   { id: 'crop', label: '작물' },
   { id: 'food', label: '요리·제작' },
@@ -44,6 +45,7 @@ export const COLLECTION_TABS: readonly { id: CollectionTab; label: string }[] = 
 
 const KIND_TAB: Partial<Record<ItemKind, CollectionTab>> = {
   fish: 'fish',
+  bug: 'bug',
   forage: 'forage',
   crop: 'crop',
   food: 'food',
