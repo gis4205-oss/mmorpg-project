@@ -161,6 +161,17 @@ describe('달걀·우유·양털 부탁', () => {
     }
     expect(yes).toBeGreaterThan(0);
     expect(bigOnly).toBeGreaterThan(0);
+    // 섬에 들르기 전이라 지난 날이 안 셈해져 있어도, 이미 둥지에 있을 달걀은 지금 하트로
+    let waiting = 0;
+    for (const seed of seeds) {
+      const c = coop();
+      const hens = c.hens.map((h) => ({ ...h, born: 0, meal: 1 as const, prog: 0 }));
+      const old = { ...c, day: 5, hens };
+      if (advanceCoop(old, 8, seed).eggs === 0) continue;
+      waiting++;
+      expect(animalGoods({ coop: old }, [], 8, 8, seed), seed).toEqual(['egg']);
+    }
+    expect(waiting).toBeGreaterThan(100);
     // 모아 둔 보통 달걀은 바로
     expect(animalGoods({ coop: { ...coop(), eggs: 1 } }, [], 90, 90, 'c')).toEqual(['egg']);
     expect(animalGoods({ coop: { ...coop(), bigs: 1 } }, [], 90, 90, 'c')).toEqual([]);

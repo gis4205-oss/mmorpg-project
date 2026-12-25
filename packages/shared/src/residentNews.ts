@@ -233,7 +233,9 @@ export function animalGoods(
     ...c,
     hens: c.hens.map((h) => ({ ...h, hearts: HEN_MAX_HEARTS })),
   });
-  if (coop && (held(EGG) || coop.eggs > 0 || advanceCoop(fond(coop), end, seed).eggs > 0))
+  // 오늘까지는 지금 하트로 셈해 두고 (섬에 들르기 전이면 지난 날이 아직 안 셈해져 있음)
+  const nest = coop ? advanceCoop(coop, today, seed) : null;
+  if (nest && (held(EGG) || nest.eggs > 0 || advanceCoop(fond(nest), end, seed).eggs > 0))
     out.push(EGG);
   const barn = o.barn ? advanceBarn(o.barn, end) : null;
   for (const [kind, id] of [
