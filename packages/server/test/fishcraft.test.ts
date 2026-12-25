@@ -510,7 +510,9 @@ describe('낚시·요리·제작·업그레이드·확장', () => {
     let farm = await join(u, 'farm');
     farm.room.send(MESSAGE.useTool, { slot: slotOf(farm, 'sprinkler_wide'), x: 5, y: 19 });
     await vi.waitFor(() => expect(tiles(farm).get('5,19')?.sprinkler).toBe(true));
-    expect(lastNotice(farm)).toBe('넓은 스프링클러를 놓았어요. 둘레 8칸에 매일 물을 줘요.');
+    expect(lastNotice(farm)).toBe(
+      '넓은 스프링클러를 놓았어요. 둘레 8칸에 매일 물을 줘요. (섬에서 적시는 칸 8/120)',
+    );
     expect(countItem(farm.slots, 'sprinkler_wide')).toBe(0);
     const wet = [...tiles(farm).entries()].filter(([, v]) => v.watered).map(([k]) => k);
     expect(wet).toHaveLength(8);
@@ -525,6 +527,43 @@ describe('낚시·요리·제작·업그레이드·확장', () => {
       expect(tiles(farm).get('6,20')?.watered).toBe(false);
     });
     expect(countItem(farm.slots, 'sprinkler')).toBe(0);
+    await farm.room.leave();
+  });
+
+  it('스프링클러는 섬에서 120칸까지만: 넘으면 놓이지 않고 물건도 그대로, 하나 거두면 다시 놓임', async () => {
+    const at = { map: 'farm', facing: 'down', ...tileCenter({ tileX: 5, tileY: 19 }) };
+    const u = await user(at, [
+      ['sickle', 1],
+      ['sprinkler', 1],
+      ['sprinkler_wide', 1],
+    ]);
+    const bare = { crop: null, growth: 0, wateredDay: -1, withered: false, day: clock.today() };
+    // 멀리 넓은 것 14개(112칸)와, 곁에 (4,19) 넓은 것 하나 = 120칸
+    t.store.farms.set(u.account.id, [
+      ...Array.from({ length: 14 }, (_, i) => ({
+        ...bare,
+        x: 40 + (i % 7) * 3,
+        y: 40 + Math.floor(i / 7) * 3,
+        sprinkler: true,
+        growth: 1,
+      })),
+      { ...bare, x: 4, y: 19, sprinkler: true, growth: 1 },
+      { ...bare, x: 6, y: 19 },
+    ]);
+    const farm = await join(u, 'farm');
+    for (const id of ['sprinkler', 'sprinkler_wide']) {
+      farm.room.send(MESSAGE.useTool, { slot: slotOf(farm, id), x: 6, y: 19 });
+      await wait();
+      expect(lastNotice(farm)).toContain('120칸까지만 적실 수 있어요. (지금 120칸)');
+      expect(tiles(farm).get('6,19')?.sprinkler).toBe(false);
+      expect(countItem(farm.slots, id)).toBe(1);
+    }
+    farm.room.send(MESSAGE.useTool, { slot: slotOf(farm, 'sickle'), x: 4, y: 19 });
+    await vi.waitFor(() => expect(countItem(farm.slots, 'sprinkler_wide')).toBe(2));
+    await wait();
+    farm.room.send(MESSAGE.useTool, { slot: slotOf(farm, 'sprinkler_wide'), x: 6, y: 19 });
+    await vi.waitFor(() => expect(tiles(farm).get('6,19')?.sprinkler).toBe(true));
+    expect(lastNotice(farm)).toContain('적시는 칸 120/120');
     await farm.room.leave();
   });
 });
