@@ -18,7 +18,7 @@ describe('새 맵 (습지·동굴)', () => {
       // 반짝 작물·비료 갈래·넓은 스프링클러·닭장 물건은 바탕 그림을 같이 씀 (화면에서 별·색을 얹음)
       if (
         item.star ||
-        /^(fertilizer|sprinkler)_|^(egg|big_egg|hen_feed|coop|greenhouse|barn|milk|cheese|butter|fodder)$/.test(
+        /^(fertilizer|sprinkler)_|^(egg|big_egg|hen_feed|coop|greenhouse|barn|milk|cheese|butter|fodder|wool|yarn|wool_earmuffs|pet_beanie|wool_rug|knit_hanging|yarn_basket)$/.test(
           item.id,
         )
       )

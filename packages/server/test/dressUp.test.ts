@@ -191,6 +191,59 @@ describe('꾸미기와 덤 (164)', () => {
     await vi.waitFor(async () => expect((await stored(u)).outfit).toBe(on));
   });
 
+  it('털실 귀마개·털모자: 들고 쓰면 가방에서 빠지고 옷장에. 이미 있거나 반려동물이 없으면 그대로', async () => {
+    let inventory: Inventory = addItem(emptyInventory(), 'wool_earmuffs', 2).inventory;
+    inventory = addItem(inventory, 'pet_beanie', 2).inventory;
+    const u = await user(atKeeper('tailor'), { inventory });
+    const s = await enter(u, 'shops');
+    const left = (id: string) => countItem(s.sim().eco.inventory, id);
+    const slot = (id: string) => s.sim().eco.inventory.findIndex((x) => x?.itemId === id);
+    const wear = (id: string, r = `r${++req}`) => ({ req: r, slot: slot(id), itemId: id });
+    for (const bad of [null, {}, { req: 'x', slot: 99 }, { req: 'y', slot: '0' }, { slot: 0 }])
+      s.room.send(MESSAGE.knitWear, bad);
+    // 그사이 칸이 바뀌었으면 엉뚱한 것을 쓰지 않음
+    await s.send(MESSAGE.knitWear, { ...wear('wool_earmuffs'), slot: slot('pet_beanie') });
+    expect([s.notices.at(-1), left('wool_earmuffs'), left('pet_beanie')]).toEqual([
+      '가방이 바뀌었어요. 다시 골라 주세요.',
+      2,
+      2,
+    ]);
+    await s.send(MESSAGE.knitWear, wear('wool_earmuffs', 'one'));
+    // 같은 요청이 두 번 와도 하나만
+    await s.send(MESSAGE.knitWear, wear('wool_earmuffs', 'one'));
+    expect(left('wool_earmuffs')).toBe(1);
+    expect(s.wardrobe!.owned).toContain('earmuffs_white');
+    await s.send(MESSAGE.knitWear, wear('wool_earmuffs'));
+    expect([s.notices.at(-1)!.includes('이미'), left('wool_earmuffs')]).toEqual([true, 1]);
+    const look = [...t.store.characters.values()].find((c) => c.id === u.character.id)!.look;
+    const on = encodeOutfit({ ...outfitFromLook(look), acc: 'earmuffs', accColor: 'white' });
+    await s.send(MESSAGE.outfitWear, { outfit: on });
+    expect(s.player().outfit).toBe(on);
+    // 가게에서는 살 수 없음
+    await s.send(MESSAGE.outfitBuy, { req: `r${++req}`, itemId: 'earmuffs_white' });
+    await s.send(MESSAGE.petClothesBuy, { req: `r${++req}`, id: 'beanie' });
+    expect(s.sim().eco.gold).toBe(5000);
+
+    await s.send(MESSAGE.knitWear, wear('pet_beanie'));
+    expect([s.notices.at(-1)!.includes('반려동물이 생기면'), left('pet_beanie')]).toEqual([
+      true,
+      2,
+    ]);
+    s.sim().eco.pet = PET;
+    await s.send(MESSAGE.knitWear, wear('pet_beanie'));
+    expect([s.pet!.pet!.clothes, left('pet_beanie')]).toEqual([['beanie'], 1]);
+    await s.room.leave();
+    await vi.waitFor(async () => {
+      const e = await stored(u);
+      expect(e.outfit).toBe(on);
+      expect(e.pet!.clothes).toEqual(['beanie']);
+      expect([
+        countItem(e.inventory, 'wool_earmuffs'),
+        countItem(e.inventory, 'pet_beanie'),
+      ]).toEqual([1, 1]);
+    });
+  });
+
   it('시세 찜: 하루 하나만, 그 값으로 팔리고 다시 들어와도 남음', async () => {
     const pick = t.market.picks().find((p) => p.kind === 'crop')!;
     const other = t.market.picks().find((p) => p.kind === 'fish')!;

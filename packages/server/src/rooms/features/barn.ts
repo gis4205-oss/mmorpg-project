@@ -76,7 +76,10 @@ interface Tile {
 
 const nameOf = (id: string) => itemById(id)?.name ?? id;
 const UNREADABLE = '지금은 외양간을 볼 수 없어요. 잠시 뒤 다시 들어와 주세요.';
-const NO_STOCK = '아직 소가 없어요. 외양간 창에서 송아지를 데려와 주세요.';
+const NO_STOCK = '아직 동물이 없어요. 외양간 창에서 송아지나 새끼 양을 데려와 주세요.';
+/** 함께 사는 동물에게서 얻는 것 이름 (우유·양털) */
+const yields = (animals: readonly Stock[]) =>
+  [...new Set(animals.map((a) => nameOf(stockDef(a.kind).product)))].join('·');
 
 /** 이 룸에 놓인 외양간 */
 const placedBarn = (room: RoomCore): DecorRecord | undefined =>
@@ -224,7 +227,7 @@ function feed(room: RoomCore, client: Client, sim: Sim, barn: Barn, itemId: unkn
   notice(
     room,
     client,
-    `${nameOf(itemId)} ${put.n}개를 여물통에 넣었어요. (우유 ${put.barn.feed}개 몫)`,
+    `${nameOf(itemId)} ${put.n}개를 여물통에 넣었어요. (${yields(barn.animals)} ${put.barn.feed}개 몫)`,
     'info',
   );
 }
@@ -246,7 +249,7 @@ function collect(room: RoomCore, client: Client, sim: Sim, barn: Barn) {
     inv = r.inventory;
     changed.push(...r.changed);
   }
-  // 우유와 비운 외양간을 먼저 적고 (경험치·도감이 먼저 저장해도 어긋나지 않게), 저장은 경험치까지 다 적은 뒤에
+  // 거둔 것과 비운 외양간을 먼저 적고 (경험치·도감이 먼저 저장해도 어긋나지 않게), 저장은 경험치까지 다 적은 뒤에
   const next = takeBarn(barn, room.worldClock.today());
   sim.eco.inventory = inv;
   sim.eco.barn = next;
@@ -288,11 +291,23 @@ function send(room: RoomCore, client: Client, sim: Sim, barn: Barn, id: unknown)
 function waitText(room: RoomCore, b: Barn): string {
   const today = room.worldClock.today();
   if (!b.animals.length) return NO_STOCK;
-  const left = b.animals.flatMap((a) => stockDaysLeft(a) ?? []);
-  if (left.length) return `소가 여물을 되새기고 있어요. ${Math.min(...left)}일 뒤면 우유가 나와요.`;
+  /** 먼저 되는 동물 */
+  const soonest = (days: (a: Stock) => number | null) =>
+    b.animals
+      .flatMap((a) => {
+        const left = days(a);
+        return left === null ? [] : [{ def: stockDef(a.kind), left }];
+      })
+      .sort((x, y) => x.left - y.left)[0];
+  const next = soonest(stockDaysLeft);
+  if (next) {
+    const got = nameOf(next.def.product);
+    return `${next.def.name}${josa(next.def.name, '이')} 여물을 되새기고 있어요. ${next.left}일 뒤면 ${got}${josa(got, '이')} 나와요.`;
+  }
   if (b.animals.some((a) => stockGrown(a, today)))
-    return `여물통이 비었어요. 여물이나 작물을 들고 사용하면 채워요. (하나에 우유 ${FODDER_PORTIONS}개 몫)`;
-  return `송아지가 음매 하고 울어요. ${Math.min(...b.animals.map((a) => youngDaysLeft(a, today)))}일 뒤면 다 자라요.`;
+    return `여물통이 비었어요. 여물이나 작물을 들고 사용하면 채워요. (하나에 ${yields(b.animals)} ${FODDER_PORTIONS}개 몫)`;
+  const baby = soonest((a) => youngDaysLeft(a, today))!;
+  return `${baby.def.young}${josa(baby.def.young, '이')} ${baby.def.cry} 하고 울어요. ${baby.left}일 뒤면 다 자라요.`;
 }
 
 /** 외양간을 바라보고 사용: 여물·작물을 들었으면 채우고, 아니면 거둠 */
@@ -317,9 +332,9 @@ export function useBarn(room: RoomCore, client: Client, sim: Sim, slot: number, 
 export function barnPickup(room: RoomCore, sim: Sim): { problem: string } | { back: null } {
   const barn = settle(room, sim);
   if (barn === undefined) return { problem: UNREADABLE };
-  return barn && barnReady(barn)
-    ? { problem: '모아 둔 우유가 있어요. 우유를 먼저 거둔 뒤에 옮겨 주세요.' }
-    : { back: null };
+  if (!barn || !barnReady(barn)) return { back: null };
+  const got = yields(barn.animals.filter((a) => a.ready));
+  return { problem: `모아 둔 ${got}${josa(got, '이')} 있어요. 먼저 거둔 뒤에 옮겨 주세요.` };
 }
 
 // ── 섬에서 거니는 동물 (Spawn kind 'livestock') ────────────
@@ -336,7 +351,7 @@ interface StockRun {
 const runs = new WeakMap<RoomCore, Map<number, StockRun>>();
 /** 걷는 걸음 수 (tickBarnWalk) */
 const walks = new WeakMap<RoomCore, number>();
-/** 소는 반려동물 두 걸음에 한 걸음 */
+/** 소와 양은 반려동물 두 걸음에 한 걸음 */
 const WALK_EVERY = 2;
 /** 따라 걷다 이만큼 가까우면 멈춰 섬 (바로 곁에 붙으면 말 걸기·사용을 가리므로) */
 const FOLLOW_GAP = 2;
@@ -406,7 +421,7 @@ export function tickBarn(room: RoomCore) {
         map.set(a.id, run);
       }
     } else if (!walking) {
-      // 소는 닭보다 느긋하게 (두 번에 한 번)
+      // 닭보다 느긋하게 (두 번에 한 번)
       const to =
         room.ctx.rand() < 0.5
           ? wanderStep(run!.spawn, home, room.ctx.rand, (x, y) => off(x, y) || taken(x, y))

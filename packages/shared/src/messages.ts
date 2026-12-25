@@ -191,6 +191,8 @@ export const MESSAGE = {
   petClothesBuy: 'petClothesBuy',
   /** C→S: 반려동물 옷 입히기·벗기기 (PetWearMessage) — 답은 pet */
   petWear: 'petWear',
+  /** C→S: 털실로 짠 입을 것을 옷장(반려동물 옷장)에 넣기 (KnitWearMessage, knit.ts) — 답은 wardrobe 또는 pet */
+  knitWear: 'knitWear',
 
   // ── 닭장 (coop.ts, docs/GAME_DATA.md 40장) ──
   /** 양방향: C→S 내 닭장 요청(내용 없음), S→C CoopMessage (바뀔 때마다) */
@@ -934,6 +936,14 @@ export interface PetClothesBuyMessage {
   req: string;
   /** PET_CLOTHES id */
   id: string;
+}
+
+export interface KnitWearMessage {
+  req: string;
+  /** 가방 칸 */
+  slot: number;
+  /** 화면이 고른 물건 (그사이 칸이 바뀌었으면 쓰지 않음) */
+  itemId: string;
 }
 
 export interface PetWearMessage {

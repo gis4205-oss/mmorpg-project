@@ -5,11 +5,15 @@ import {
   BARN_LEVELS,
   BRUSH_DAYS,
   FODDER,
+  ITEMS,
+  KNIT_WEAR,
   MILK,
   RECIPES,
   STOCK,
   STOCK_KEEP,
   STOCK_MAX_HEARTS,
+  WOOL,
+  YARN,
   YOUNG_DAYS,
   addChick,
   addFodder,
@@ -25,15 +29,24 @@ import {
   decorAllowed,
   decorFoot,
   fodderRoom,
+  isCollectible,
   isDish,
   isFodder,
+  isUnderlay,
+  isWallDecor,
   itemById,
   itemSources,
   itemUses,
+  knitWearProblem,
   loadBarn,
   mealBoostOf,
   newBarn,
   newCoop,
+  outfitItemById,
+  outfitStock,
+  petClothesById,
+  petClothesProblem,
+  petClothesStock,
   sellerOf,
   sendStock,
   shopStock,
@@ -46,6 +59,7 @@ import {
   suitsWeather,
   takeBarn,
   type Barn,
+  type Pet,
 } from '../src/index.ts';
 
 const DAY = 40;
@@ -174,7 +188,7 @@ describe('외양간', () => {
     expect(itemSources(BARN).join()).toContain('30,000G');
     expect(itemUses(BARN).join()).toContain('뒤를 따라');
     expect(itemUses(MILK).join()).toContain('치즈');
-    expect(itemUses(FODDER).join()).toContain('우유 4개');
+    expect(itemUses(FODDER).join()).toContain('우유나 양털 4개');
     expect([MILK, 'butter', FODDER].map((id) => collectionTab(itemById(id)))).toEqual([
       'food',
       'food',
@@ -216,6 +230,93 @@ describe('외양간', () => {
     expect(suitsWeather('mushroom_cream_soup', 'snow', 'winter')).toBe(true);
   });
 
+  it('양: 여드레마다 양털 하나, 소와 함께 두 마리까지, 넷까지 모임', () => {
+    const born = DAY - YOUNG_DAYS;
+    const two = addStock(
+      addStock(newBarn(DAY), 'cow', '별이', 'spotted', born),
+      'sheep',
+      '솜이',
+      'black',
+      born,
+    );
+    expect(stockProblem(two)).toContain('2마리');
+    expect(stockLook(two.animals[1]!, DAY)).toBe('sheep:black:1:솜이');
+    const fed = addFodder(two, 2, DAY).barn;
+    expect(fed.animals.map((a) => stockDaysLeft(a))).toEqual([6, 8]);
+    const at = (d: number) => new Map(barnYield(advanceBarn(fed, DAY + d)));
+    expect([7, 8, 16, 32, 90].map((d) => at(d).get(WOOL) ?? 0)).toEqual([0, 1, 2, 4, 4]);
+    expect(at(24).get(MILK)).toBe(4);
+    // 네 개가 모이는 데 게임 32일 (실제 이틀 반 넘게)
+    expect(STOCK.sheep.days * STOCK_KEEP).toBe(32);
+    expect([STOCK.sheep.price, itemById(WOOL)!.sellPrice]).toEqual([3000, 190]);
+    expect(loadBarn(JSON.parse(JSON.stringify(fed)))).toEqual(fed);
+    const odd = cleanBarn({ ...two, animals: [{ id: 1, kind: 'sheep', coat: 'spotted' }] })!;
+    expect(odd.animals[0]).toMatchObject({ name: '매애', coat: 'white' });
+  });
+
+  it('털실 꾸미기: 작업대에서만, 재료값보다 비싸지 않게, 가게에서는 안 팖', () => {
+    const made = RECIPES.filter((r) =>
+      r.options[0]!.some((i) => i.itemId === WOOL || i.itemId === YARN),
+    );
+    expect(made.map((r) => r.id)).toEqual([
+      YARN,
+      'wool_rug',
+      'knit_hanging',
+      'yarn_basket',
+      'wool_earmuffs',
+      'pet_beanie',
+    ]);
+    for (const r of made) {
+      const item = itemById(r.output.itemId)!;
+      expect(r.station).toBe('craft');
+      const cost = r.options[0]!.reduce(
+        (n, i) => n + itemById(i.itemId)!.sellPrice! * i.quantity,
+        0,
+      );
+      expect(item.sellPrice, r.id).toBeLessThanOrEqual(cost);
+      expect([item.buyPrice, sellerOf(item)], r.id).toEqual([undefined, null]);
+      expect(itemSources(item.id).join(), r.id).toContain('작업대');
+      expect(isDish(item.id)).toBe(false);
+    }
+    expect(itemById(YARN)!.sellPrice).toBe(380);
+    expect([WOOL, YARN].map((id) => [buyerOf(id), isCollectible(id)])).toEqual([
+      ['tailor', true],
+      ['tailor', true],
+    ]);
+    expect(itemSources(WOOL).join()).toContain('양이 8일');
+    expect(itemUses(WOOL).join()).toContain('털실');
+    expect([isUnderlay('wool_rug'), isWallDecor('knit_hanging')]).toEqual([true, true]);
+    expect(['wool_rug', 'knit_hanging', 'yarn_basket'].map((id) => buyerOf(id))).toEqual([
+      'carpenter',
+      'carpenter',
+      'carpenter',
+    ]);
+  });
+
+  it('귀마개·털모자: 옷장에 있는 옷으로 이어지고 옷가게에는 없음, 이미 있으면 물건이 남음', () => {
+    const pet = { kind: 'dog', coat: 'brown', name: '콩이' } as Pet;
+    for (const [id, w] of Object.entries(KNIT_WEAR)) {
+      expect(ITEMS.some((i) => i.id === id && !i.bound)).toBe(true);
+      expect(isCollectible(id)).toBe(false);
+      if ('outfit' in w) expect(outfitItemById(w.outfit)?.made).toBe(true);
+      else expect(petClothesById(w.pet)?.made).toBe(true);
+    }
+    for (const s of ['spring', 'summer', 'autumn', 'winter'] as const) {
+      expect(outfitStock(s).some((i) => i.made)).toBe(false);
+      expect(petClothesStock(s).some((i) => i.made)).toBe(false);
+      expect(petClothesProblem(pet, 'beanie', s)).toContain('작업대');
+    }
+    expect(outfitItemById('earmuffs_white')!.name).toBe('흰색 털실 귀마개');
+    expect(knitWearProblem('wool_earmuffs', [], null)).toBeNull();
+    expect(knitWearProblem('wool_earmuffs', ['earmuffs_white'], null)).toContain('이미');
+    expect(knitWearProblem('pet_beanie', [], null)).toContain('반려동물이 생기면');
+    expect(knitWearProblem('pet_beanie', [], pet)).toBeNull();
+    expect(knitWearProblem('pet_beanie', [], { ...pet, clothes: ['beanie'] })).toContain('이미');
+    for (const id of [WOOL, 'toString', '']) expect(knitWearProblem(id, [], pet)).not.toBeNull();
+    expect(itemUses('wool_earmuffs').join()).toContain('옷장');
+    expect(itemUses('pet_beanie').join()).toContain('반려동물 옷장');
+  });
+
   it('저장 값 정리: 모르는 모양·동물은 undefined(저장 안 함), 이상한 값은 범위 안으로', () => {
     const b = advanceBarn(addFodder(herd(), 9, DAY).barn, DAY + 9);
     expect(barnYield(b)).toEqual([[MILK, 2]]);
@@ -230,7 +331,7 @@ describe('외양간', () => {
       { ...b, level: 0 },
       { ...b, day: 'x' },
       { ...b, animals: 3 },
-      { ...b, animals: [{ ...b.animals[0], kind: 'sheep' }] },
+      { ...b, animals: [{ ...b.animals[0], kind: 'goat' }] },
     ])
       expect(loadBarn(bad)).toBeUndefined();
     const odd = cleanBarn({

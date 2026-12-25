@@ -1805,6 +1805,132 @@
       }
     },
     {
+      "id": "yarn",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "wool",
+            "quantity": 2
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "yarn",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "wool_rug",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "wool",
+            "quantity": 4
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "wool_rug",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "knit_hanging",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "yarn",
+            "quantity": 2
+          },
+          {
+            "itemId": "twig",
+            "quantity": 4
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "knit_hanging",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "yarn_basket",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "yarn",
+            "quantity": 1
+          },
+          {
+            "itemId": "reed",
+            "quantity": 6
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "yarn_basket",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "wool_earmuffs",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "yarn",
+            "quantity": 1
+          },
+          {
+            "itemId": "wool",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "wool_earmuffs",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "pet_beanie",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "yarn",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "pet_beanie",
+        "quantity": 1
+      }
+    },
+    {
       "id": "drying_rack",
       "station": "craft",
       "skill": "foraging",

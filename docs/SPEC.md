@@ -469,6 +469,7 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 | C→S  | `petCollar`     | 목줄 고르기 (PetCollarMessage) — 답은 pet                                                                           |
 | C→S  | `petClothesBuy` | 옷가게에서 반려동물 옷 사기 (PetClothesBuyMessage) — 답은 pet                                                       |
 | C→S  | `petWear`       | 반려동물 옷 입히기·벗기기 (PetWearMessage) — 답은 pet                                                               |
+| C→S  | `knitWear`      | 털실로 짠 입을 것을 옷장(반려동물 옷장)에 넣기 (KnitWearMessage, knit.ts) — 답은 wardrobe 또는 pet                  |
 
 #### 닭장 (coop.ts, docs/GAME_DATA.md 40장)
 

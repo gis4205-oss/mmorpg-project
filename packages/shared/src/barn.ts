@@ -1,7 +1,7 @@
-// 외양간 (docs/GAME_DATA.md 47장): 섬에 외양간 하나를 짓고 소를 키움. 여물을 먹은 소가 게임 엿새에 우유 하나를 내고,
+// 외양간 (docs/GAME_DATA.md 47장): 섬에 외양간 하나를 짓고 소와 양을 키움. 여물을 먹은 소는 게임 엿새에 우유 하나, 양은 여드레에 양털 하나를 내고,
 // 넷까지 모아 두므로 실제 이틀에 한 번 들러도 잃는 것이 없음. 돌보지 못해도 아프거나 떠나지 않음.
 // 빗질하면 하트가 오르고(거른 만큼 한 번에 셋까지), 잠깐 뒤를 따라 걸음 (서버 rooms/features/barn.ts).
-// 건물은 꾸미기 'barn' (decor.ts)이고, 동물·여물·우유는 Character.barn (JSON) — 건물을 들고 다녀도 그대로.
+// 건물은 꾸미기 'barn' (decor.ts)이고, 동물·여물·모아 둔 것은 Character.barn (JSON) — 건물을 들고 다녀도 그대로.
 // 닭장(coop.ts)과 달리 겨울에도 쉬지 않고 확률이 없어서, 지난 날 셈(advanceBarn)은 날짜만으로 정해짐
 import { henTitleDone, type Coop } from './coop.ts';
 import type { ItemDef } from './items.ts';
@@ -10,6 +10,9 @@ import { cleanPetName, PET_NAME_MAX } from './pet.ts';
 import { filterBadWords, takeChars } from './social.ts';
 
 export const MILK = 'milk';
+export const WOOL = 'wool';
+/** 양털 둘로 만드는 꾸미기 재료 (작업대) */
+export const YARN = 'yarn';
 export const FODDER = 'fodder';
 
 /** 외양간 단계: 값은 그 단계로 짓는 값 */
@@ -42,6 +45,8 @@ export interface StockDef {
   /** 다 자란 이름 / 어린 이름 */
   name: string;
   young: string;
+  /** 우는 소리 (이름을 읽을 수 없을 때의 이름으로도 씀) */
+  cry: string;
   price: number;
   /** 얻는 것과 걸리는 날 */
   product: string;
@@ -52,12 +57,25 @@ export const STOCK = {
   cow: {
     name: '소',
     young: '송아지',
+    cry: '음매',
     price: 4000,
     product: MILK,
     days: 6,
     coats: [
       { id: 'spotted', name: '얼룩소' },
       { id: 'brown', name: '갈색 소' },
+    ],
+  },
+  sheep: {
+    name: '양',
+    young: '새끼 양',
+    cry: '매애',
+    price: 3000,
+    product: WOOL,
+    days: 8,
+    coats: [
+      { id: 'white', name: '흰 얼굴 양' },
+      { id: 'black', name: '검은 얼굴 양' },
     ],
   },
 } as const satisfies Record<string, StockDef>;
@@ -77,9 +95,9 @@ export const BRUSH_DAYS = 6;
 export const BRUSH_MAX_GAIN = 3;
 /** 동물 하나가 모아 두는 수, 여물통에 쌓아 두는 몫 */
 export const STOCK_KEEP = 4;
-/** 여물 한 단·작물 하나 = 우유 몇 개 몫 */
+/** 여물 한 단·작물 하나 = 우유(양털) 몇 개 몫 */
 export const FODDER_PORTIONS = 4;
-/** 우유 하나를 거둘 때 채집 XP */
+/** 우유·양털 하나를 거둘 때 채집 XP */
 export const MILK_XP = 4;
 /** 빗질한 뒤 뒤를 따라 걷는 시간 */
 export const STOCK_FOLLOW_MS = 20_000;
@@ -94,11 +112,11 @@ export interface Stock {
   hearts: number;
   /** 하트를 셈한 마지막 날 (-1이면 아직 빗질한 적 없음) */
   brushDay: number;
-  /** 여물을 먹고 우유가 되는 중 */
+  /** 여물을 먹고 우유·양털이 되는 중 */
   fed: boolean;
   /** 먹은 뒤 지난 날 */
   prog: number;
-  /** 모아 둔 우유 */
+  /** 모아 둔 우유·양털 */
   ready: number;
 }
 
@@ -110,7 +128,7 @@ export interface Barn {
   level: number;
   /** 여기까지 셈한 게임 날짜 */
   day: number;
-  /** 여물통 (우유 몇 개 몫) */
+  /** 여물통 (우유·양털 몇 개 몫) */
   feed: number;
   /** 다음 동물 번호 */
   next: number;
@@ -166,7 +184,7 @@ export function cleanBarn(raw: unknown): Barn | null {
       id: a.id as number,
       kind: a.kind,
       coat: isStockCoat(a.kind, a.coat) ? a.coat : def.coats[0]!.id,
-      name: takeChars(filterBadWords(cleanPetName(a.name)), PET_NAME_MAX) || '음매',
+      name: takeChars(filterBadWords(cleanPetName(a.name)), PET_NAME_MAX) || def.cry,
       born: int(a.born, 0, MAX, 0),
       hearts: int(a.hearts, 0, STOCK_MAX_HEARTS, 0),
       brushDay: int(a.brushDay, -1, MAX, -1),

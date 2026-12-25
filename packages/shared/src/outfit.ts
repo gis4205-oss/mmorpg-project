@@ -22,7 +22,7 @@ export type BottomKind = (typeof BOTTOM_KINDS)[number];
 export const HAT_KINDS = ['none', 'straw', 'flower', 'beanie', 'cap'] as const;
 export type HatKind = (typeof HAT_KINDS)[number];
 /** 얼굴·머리 장식 */
-export const ACC_KINDS = ['none', 'glasses', 'hairpin', 'ribbon'] as const;
+export const ACC_KINDS = ['none', 'glasses', 'hairpin', 'ribbon', 'earmuffs'] as const;
 export type AccKind = (typeof ACC_KINDS)[number];
 /** 메는 가방 (꾸미기 — 가방 칸 수와는 상관없음) */
 export const PACK_KINDS = ['none', 'backpack', 'satchel'] as const;
@@ -51,6 +51,7 @@ export const KIND_LABEL: Record<WearKind, string> = {
   glasses: '동그란 안경',
   hairpin: '꽃 머리핀',
   ribbon: '큰 리본',
+  earmuffs: '털실 귀마개',
   backpack: '배낭',
   satchel: '어깨 가방',
 };
@@ -125,6 +126,8 @@ export interface OutfitItem {
   price: number;
   /** 이 계절에만 팖 (없으면 언제나) */
   seasons?: readonly Season[];
+  /** 가게에서 팔지 않고 만들어서 얻음 (knit.ts) */
+  made?: true;
 }
 
 export const outfitItemId = (kind: string, color: string) => `${kind}_${color}`;
@@ -192,6 +195,7 @@ export const OUTFIT_ITEMS: readonly OutfitItem[] = [
   item('acc', 'hairpin', 'blue', 400, ['summer']),
   item('acc', 'ribbon', 'red', 600, ['winter', 'spring']),
   item('acc', 'ribbon', 'purple', 600, ['summer', 'autumn']),
+  { ...item('acc', 'earmuffs', 'white', 0), made: true },
   // 가방
   item('pack', 'satchel', 'brown', 900),
   item('pack', 'satchel', 'navy', 900, ['autumn', 'winter']),
@@ -204,7 +208,7 @@ export const outfitItemById = (id: string | undefined) => (id ? byId.get(id) : u
 
 /** 이번 계절 잡화점에서 파는 옷 */
 export const outfitStock = (season: Season) =>
-  OUTFIT_ITEMS.filter((i) => !i.seasons || i.seasons.includes(season));
+  OUTFIT_ITEMS.filter((i) => !i.made && (!i.seasons || i.seasons.includes(season)));
 
 /** 외형 프리셋(캐릭터 만들 때 고른 것)의 옷. 처음 옷장 = 이 옷들 (무료) */
 const LOOK_OUTFITS: readonly Outfit[] = [

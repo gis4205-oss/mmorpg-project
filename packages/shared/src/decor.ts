@@ -148,6 +148,10 @@ export const DECOR_KINDS = [
   'silver_candle',
   'moon_lamp',
   'photo_frame',
+  // 외양간 양털로 만드는 것 (barn.ts)
+  'wool_rug',
+  'knit_hanging',
+  'yarn_basket',
 ] as const;
 export type DecorKind = (typeof DECOR_KINDS)[number];
 export const isDecorKind = (v: unknown): v is DecorKind => DECOR_KINDS.includes(v as DecorKind);
@@ -254,12 +258,21 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   silver_candle: true,
   moon_lamp: true,
   photo_frame: false,
+  wool_rug: false,
+  knit_hanging: false,
+  yarn_basket: true,
 };
 
 /** 꾸미기를 놓는 맵 */
 export type DecorMap = 'farm' | 'house';
 /** 바닥에 까는 꾸미기 (캐릭터 아래에 그림) */
-export const DECOR_FLAT: readonly DecorKind[] = ['stone_path', 'rug', 'pastel_rug', 'maple_rug'];
+export const DECOR_FLAT: readonly DecorKind[] = [
+  'stone_path',
+  'rug',
+  'pastel_rug',
+  'maple_rug',
+  'wool_rug',
+];
 /** 집 안 가구 (집 안에만) */
 export const FURNITURE: readonly DecorKind[] = [
   'bed',
@@ -307,6 +320,9 @@ export const FURNITURE: readonly DecorKind[] = [
   'silver_candle',
   'moon_lamp',
   'photo_frame',
+  'wool_rug',
+  'knit_hanging',
+  'yarn_basket',
 ];
 /** 벽에 거는 것: 집 안 벽(벽지 칸)에만, 벽을 바라보고 걸음 */
 export const WALL_DECOR: readonly DecorKind[] = [
@@ -319,6 +335,7 @@ export const WALL_DECOR: readonly DecorKind[] = [
   'ink_scroll',
   'star_mobile',
   'photo_frame',
+  'knit_hanging',
 ];
 export const isWallDecor = (kind: DecorKind) => WALL_DECOR.includes(kind);
 /** 밖에만 놓는 꾸미기 (나머지 화분·상자·등불·벤치는 어디든) */
@@ -373,6 +390,7 @@ export const DECOR_FOOT: Partial<Record<DecorKind, readonly [number, number]>> =
   pastel_rug: [3, 2],
   hammock: [2, 1],
   maple_rug: [3, 2],
+  wool_rug: [3, 2],
   fireplace: [2, 1],
   cupboard: [2, 1],
   study_desk: [2, 1],
@@ -403,6 +421,7 @@ export const DECOR_TURNS: Partial<Record<DecorKind, 2 | 3>> = {
   pastel_rug: 2,
   hammock: 2,
   maple_rug: 2,
+  wool_rug: 2,
   fireplace: 3,
   // 눈사람: 돌리면 꾸밈이 바뀜 (0 모자, 1 목도리, 2 양동이)
   snowman: 3,
@@ -418,7 +437,7 @@ export const cleanRot = (kind: DecorKind, raw: unknown): number =>
 
 /** 바닥에 깔려서 위에 다른 가구를 놓을 수 있는 것 (러그). 러그끼리는 겹치지 않음 */
 export const isUnderlay = (kind: DecorKind) =>
-  kind === 'rug' || kind === 'pastel_rug' || kind === 'maple_rug';
+  kind === 'rug' || kind === 'pastel_rug' || kind === 'maple_rug' || kind === 'wool_rug';
 
 /** 룸·상태에서 꾸미기를 찾는 키: 왼쪽 위 칸 (러그는 위에 놓인 가구와 겹치지 않게 따로) */
 export const decorKey = (d: { x: number; y: number; kind: DecorKind }) =>

@@ -1217,6 +1217,40 @@ function starMobile(p) {
   p.rect(1, 14, 14, 1, '#00000022');
 }
 
+/** 양털 깔개 (외양간): 둥글둥글한 양털 */
+function woolRug(p) {
+  p.rect(3, 2, 42, 28, '#d8ccb8');
+  p.rect(1, 6, 46, 20, '#d8ccb8');
+  p.rect(4, 3, 40, 25, '#f6efe0');
+  p.rect(2, 7, 44, 17, '#f6efe0');
+  for (let y = 6; y < 26; y += 5)
+    for (let x = 6 + ((y / 5) % 2) * 3; x < 42; x += 6) {
+      p.rect(x, y, 3, 1, '#ffffff');
+      p.set(x + 3, y + 1, '#e4d8c4');
+      p.rect(x, y + 2, 3, 1, '#e4d8c4');
+    }
+}
+
+/** 벽걸이 뜨개 (외양간): 막대에 건 줄무늬 뜨개와 술 */
+function knitHanging(p) {
+  p.rect(1, 2, 14, 1, WOOD);
+  p.rect(3, 3, 10, 8, '#f6efe0');
+  p.rect(3, 5, 10, 1, '#d8806a');
+  p.rect(3, 8, 10, 1, '#7a9ab8');
+  for (let x = 3; x < 13; x += 2) p.rect(x, 11, 1, 3, '#e4d8c4');
+}
+
+/** 털실 바구니 (외양간): 바구니에 담긴 털실 뭉치 */
+function yarnBasket(p) {
+  p.rect(3, 6, 5, 5, '#d8806a');
+  p.rect(8, 5, 5, 6, '#f6efe0');
+  p.rect(6, 8, 5, 4, '#7a9ab8');
+  p.rect(2, 11, 12, 8, WOOD);
+  p.rect(2, 11, 12, 1, WOOD_L);
+  p.rect(3, 15, 10, 1, WOOD_D);
+  p.rect(2, 19, 12, 1, SHADOW);
+}
+
 /** 집 안 가구. foot = 차지하는 칸, flat = 바닥에 깔림, wall = 벽에 걺 */
 export const BIG_FURNITURE = {
   bed: { w: 32, h: 40, foot: [2, 2], draw: bigBed },
@@ -1264,6 +1298,9 @@ export const BIG_FURNITURE = {
   silver_candle: { w: 16, h: 24, foot: [1, 1], draw: silverCandle },
   moon_lamp: { w: 16, h: 24, foot: [1, 1], draw: moonLamp },
   photo_frame: { w: 32, h: 24, foot: [2, 1], draw: photoFrame, wall: true },
+  wool_rug: { w: 48, h: 32, foot: [3, 2], draw: woolRug, flat: true },
+  knit_hanging: { w: 16, h: 16, foot: [1, 1], draw: knitHanging, wall: true },
+  yarn_basket: { w: 16, h: 20, foot: [1, 1], draw: yarnBasket },
 };
 
 /**
@@ -1282,4 +1319,5 @@ export const SIDE_FURNITURE = {
   hammock: { w: 16, h: 40, foot: [1, 2], draw: sideHammock },
   maple_rug: { w: 32, h: 48, foot: [2, 3], rotate: true, flat: true },
   fireplace: { w: 16, h: 48, foot: [1, 2], draw: sideFireplace },
+  wool_rug: { w: 32, h: 48, foot: [2, 3], rotate: true, flat: true },
 };

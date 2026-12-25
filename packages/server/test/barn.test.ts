@@ -10,6 +10,7 @@ import {
   STOCK,
   STOCK_FOLLOW_MS,
   TILE_SIZE,
+  WOOL,
   YOUNG_DAYS,
   addChick,
   addItem,
@@ -194,6 +195,7 @@ describe('외양간', () => {
     await bring('');
     await bring('별이', 'gold');
     await bring('별이', 'spotted', 'sheep');
+    await bring('별이', 'white', 'goat');
     expect([s.eco().gold, s.eco().barn!.animals.length]).toEqual([9000, 0]);
     await bring('별이');
     await bring('별이', 'brown');
@@ -258,6 +260,47 @@ describe('외양간', () => {
     await vi.waitFor(async () => {
       const e = await t.store.loadEconomy(s.u.character.id);
       expect([countItem(e.inventory, MILK), e.barn!.feed, barnReady(e.barn!)]).toEqual([3, 4, 0]);
+    });
+  });
+
+  it('양과 소를 함께: 새끼 양 값, 거두기·여물·옮기기 글이 가진 동물에 맞음', async () => {
+    const s = await connect(
+      await user({ gold: 5000, barn: newBarn(clock.today()), decor: [PLACED] }, [
+        [FODDER, 4],
+        ['sickle', 1],
+      ]),
+    );
+    await use(s, null);
+    expect(s.notices.at(-1)).toContain('송아지나 새끼 양');
+    await act(s, { act: 'bring', kind: 'sheep', name: '솜이', coat: 'black' });
+    expect(s.notices.at(-1)).toContain('새끼 양 솜이가 왔어요');
+    expect(s.eco().gold).toBe(5000 - STOCK.sheep.price);
+    await use(s, null);
+    expect(s.notices.at(-1)).toContain('새끼 양이 매애 하고 울어요');
+    noon(s);
+    expect(stock(s).map(([, v]) => v.item)).toEqual(['sheep:black:0:솜이']);
+
+    const born = clock.today() - YOUNG_DAYS;
+    let b = addStock(newBarn(clock.today()), 'cow', '별이', 'spotted', born);
+    b = addStock(b, 'sheep', '솜이', 'white', born);
+    b.animals[0]!.ready = 1;
+    b.animals[1]!.ready = 2;
+    s.eco().barn = b;
+    await use(s, 'sickle');
+    expect(s.notices.at(-1)).toContain('모아 둔 우유·양털이 있어요');
+    await act(s, { act: 'feed', itemId: FODDER });
+    expect(s.notices.at(-1)).toContain('우유·양털 6개 몫');
+    await use(s, null);
+    expect(s.notices.at(-1)).toBe('우유 1개와 양털 2개를 거뒀어요!');
+    expect([has(s, MILK), has(s, WOOL)]).toEqual([1, 2]);
+    expect(s.eco().collection!.found[WOOL]).toBeTruthy();
+    s.eco().barn!.animals[1]!.prog = 5;
+    await use(s, null);
+    expect(s.notices.at(-1)).toContain('양이 여물을 되새기고 있어요. 3일 뒤면 양털이 나와요');
+    await s.room.leave();
+    await vi.waitFor(async () => {
+      const e = await t.store.loadEconomy(s.u.character.id);
+      expect(countItem(e.inventory, WOOL)).toBe(2);
     });
   });
 

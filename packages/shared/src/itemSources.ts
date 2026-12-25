@@ -66,7 +66,7 @@ import {
   HEN_GIFT_ITEM,
   HEN_MAX_HEARTS,
 } from './coop.ts';
-import { BARN_LEVELS, FODDER, MILK, STOCK } from './barn.ts';
+import { BARN_LEVELS, FODDER, MILK, STOCK, WOOL } from './barn.ts';
 import { GREENHOUSE_LEVELS, greenhousePot } from './greenhouse.ts';
 import { TEA_STAMP_REWARD } from './teaStall.ts';
 import { SECRETS, SECRET_PRIZE } from './secrets.ts';
@@ -320,6 +320,7 @@ export function itemSources(itemId: string): string[] {
     );
   if (itemId === HEN_GIFT_ITEM) out.push(`내 섬의 닭과 처음 하트 ${HEN_MAX_HEARTS}이 되면`);
   if (itemId === MILK) out.push(`내 섬 외양간: 여물을 먹은 소가 ${STOCK.cow.days}일마다 하나`);
+  if (itemId === WOOL) out.push(`내 섬 외양간: 여물을 먹은 양이 ${STOCK.sheep.days}일마다 하나`);
   if (itemId === EGG) out.push(`내 섬 닭장: 모이를 먹은 닭이 ${EGG_DAYS}일마다 하나`);
   if (itemId === BIG_EGG)
     out.push('내 섬 닭장: 하트 3부터 가끔 (하트가 높을수록, 작물을 먹이면 더 자주)');

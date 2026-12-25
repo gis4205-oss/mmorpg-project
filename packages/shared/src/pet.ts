@@ -121,6 +121,8 @@ export interface PetClothes {
   name: string;
   price: number;
   seasons?: readonly Season[];
+  /** 옷가게에서 팔지 않고 만들어서 얻음 (knit.ts) */
+  made?: true;
 }
 export const PET_CLOTHES: readonly PetClothes[] = [
   { id: 'bow', name: '나비 리본', price: 300 },
@@ -129,12 +131,13 @@ export const PET_CLOTHES: readonly PetClothes[] = [
   { id: 'wreath', name: '들꽃 화관', price: 600, seasons: ['spring'] },
   { id: 'raincoat', name: '노란 비옷', price: 800, seasons: ['spring', 'summer'] },
   { id: 'knit', name: '줄무늬 뜨개옷', price: 900, seasons: ['autumn', 'winter'] },
+  { id: 'beanie', name: '방울 털모자', price: 0, made: true },
 ];
 export const petClothesById = (id: unknown): PetClothes | undefined =>
   PET_CLOTHES.find((c) => c.id === id);
 /** 이번 계절 옷가게에서 파는 반려동물 옷 */
 export const petClothesStock = (season: Season) =>
-  PET_CLOTHES.filter((c) => !c.seasons || c.seasons.includes(season));
+  PET_CLOTHES.filter((c) => !c.made && (!c.seasons || c.seasons.includes(season)));
 
 /** 이 옷을 살 수 없으면 이유 (골드는 따로) */
 export function petClothesProblem(
@@ -146,6 +149,7 @@ export function petClothesProblem(
   if (!c) return '없는 옷이에요.';
   if (!pet) return '함께 사는 반려동물이 생기면 살 수 있어요.';
   if (pet.clothes?.includes(c.id)) return '이미 가지고 있는 옷이에요.';
+  if (c.made) return '옷가게에서는 팔지 않는 옷이에요. 작업대에서 만들어요.';
   if (!petClothesStock(season).includes(c)) return '이번 계절에는 팔지 않는 옷이에요.';
   return null;
 }

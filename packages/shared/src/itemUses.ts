@@ -27,6 +27,7 @@ import { kingName } from './kingCrop.ts';
 import { BARN_LEVELS, FODDER, FODDER_PORTIONS, STOCK, STOCK_KEEP } from './barn.ts';
 import { COOP_LEVELS, EGG_DAYS, FEED_PORTIONS, HEN_FEED } from './coop.ts';
 import { GREENHOUSE_LEVELS, GREENHOUSE_WATER_DAYS, greenhouseCrop } from './greenhouse.ts';
+import { KNIT_WEAR, isKnitWear } from './knit.ts';
 import { josa } from './josa.ts';
 import { CAVE_ROPE, DEEP_ORES } from './caveFloors.ts';
 import { SMELT_DEVICES, SMELT_RECIPES, deviceOf } from './smelting.ts';
@@ -139,7 +140,13 @@ export function itemUses(itemId: string): string[] {
     );
   if (item.id === FODDER)
     out.push(
-      `내 섬 외양간에 들고 사용: 한 단으로 우유 ${FODDER_PORTIONS}개 몫이에요 (작물을 대신 줘도 돼요)`,
+      `내 섬 외양간에 들고 사용: 한 단으로 우유나 양털 ${FODDER_PORTIONS}개 몫이에요 (작물을 대신 줘도 돼요)`,
+    );
+  if (isKnitWear(item.id))
+    out.push(
+      'outfit' in KNIT_WEAR[item.id]!
+        ? '들고 사용하면 옷장(장식 칸)에 들어가요 · 그대로 두면 친구에게 선물할 수 있어요'
+        : '들고 사용하면 반려동물 옷장에 들어가요 · 그대로 두면 친구에게 선물할 수 있어요',
     );
   if (item.id === 'bait') {
     out.push('낚시할 때 가방에 있으면 게이지가 조금 넓어져요 (1회용)');
@@ -202,11 +209,11 @@ export function itemUses(itemId: string): string[] {
     }
     if (item.id === BARN) {
       out.push(
-        `소를 ${BARN_LEVELS[0]!.animals}마리까지 키워요 · 여물을 먹은 소가 ${STOCK.cow.days}일마다 우유 하나, ${STOCK_KEEP}개까지 모아 둬요`,
+        `소와 양을 모두 ${BARN_LEVELS[0]!.animals}마리까지 키워요 · 여물을 먹으면 소는 ${STOCK.cow.days}일마다 우유, 양은 ${STOCK.sheep.days}일마다 양털 하나, ${STOCK_KEEP}개까지 모아 둬요`,
       );
       out.push('빗질하면 잠깐 뒤를 따라 걸어요 · 며칠 비워도 아프거나 떠나지 않아요');
       out.push(
-        '사용하면 여물 넣기·우유 거두기, 자세히 보면 외양간 창 · 거둬도 소와 여물은 그대로예요',
+        '사용하면 여물 넣기·거두기, 자세히 보면 외양간 창 · 건물을 옮겨도 동물과 여물은 그대로예요',
       );
     }
     const tree = FRUIT_TREES[item.id];
