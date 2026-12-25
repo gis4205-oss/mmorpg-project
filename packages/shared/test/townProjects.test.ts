@@ -17,12 +17,28 @@ import {
   itemById,
   planContribution,
   projectDone,
+  residentHelp,
   scaleProjects,
 } from '../src/index.ts';
 
 const market = TOWN_PROJECTS[0]!;
 
 describe('마을 의뢰', () => {
+  it('주민들의 손길: 고정 의뢰는 게임 하루 1%씩 70%까지, 이번 주 목표는 10%씩 (혼자 다 차지는 않음)', () => {
+    const bridge = TOWN_PROJECTS[1]!; // 나무 800, 돌 400
+    expect(residentHelp(bridge, -3)).toEqual([0, 0]);
+    expect(residentHelp(bridge, 0)).toEqual([0, 0]);
+    expect(residentHelp(bridge, 7)).toEqual([56, 28]);
+    expect(residentHelp(bridge, 70)).toEqual([560, 280]);
+    expect(residentHelp(bridge, 5000)).toEqual([560, 280]);
+    for (let w = 0; w < 32; w++) {
+      const p = weeklyProject(w);
+      const last = residentHelp(p, WEEK_DAYS - 1);
+      p.goals.forEach((g, i) => expect(last[i]).toBe(Math.floor(g.amount * 0.6 + 1e-6)));
+      expect(projectDone(p, last)).toBe(false);
+    }
+  });
+
   it('이번 주 목표: 같은 주면 같은 목표, 그 계절 작물 + 하나, 기한 7일', () => {
     expect(weeklyProject(30)).toEqual(weeklyProject(30));
     for (let w = 0; w < 32; w++) {
