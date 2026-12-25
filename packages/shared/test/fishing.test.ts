@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BASE_BAR,
   CAMPFIRE_RECIPES,
+  FISH,
   campfireBurning,
   stationHas,
   FISH_SPEED,
@@ -26,6 +27,8 @@ import {
   validToggles,
   type CatchParams,
   type Inventory,
+  type FishConditions,
+  type FishSpot,
 } from '../src/index.ts';
 
 const day = { weather: 'sunny' as const, season: 'spring' as const, hour: 12, unlocks: [] };

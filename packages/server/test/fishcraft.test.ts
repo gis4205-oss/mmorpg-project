@@ -165,17 +165,17 @@ describe('낚시·요리·제작·업그레이드·확장', () => {
       await wait(start.biteMs + played.ticks * CATCH_TICK_MS);
       s.room.send(MESSAGE.fishResult, { castId: start.castId, toggles: played.toggles });
       await vi.waitFor(() => expect(s.ends).toHaveLength(1), { timeout: 3000 });
-      // 크기는 붕어 범위 안, 첫 마리는 "새 기록"으로 치지 않음 (그래도 도감에 기록은 남음)
+      // 봄 연못의 일반은 붕어·버들치 — 굴림 0.5면 버들치. 크기는 그 물고기 범위 안, 첫 마리는 "새 기록"으로 치지 않음 (그래도 도감에 기록은 남음)
       const end = s.ends[0]!;
-      expect(end).toMatchObject({ caught: true, itemId: 'crucian' });
+      expect(end).toMatchObject({ caught: true, itemId: 'minnow' });
       expect(end.record).toBeUndefined();
-      const [lo, hi] = fishById('crucian')!.size;
+      const [lo, hi] = fishById('minnow')!.size;
       expect(end.size).toBeGreaterThanOrEqual(lo);
       expect(end.size).toBeLessThanOrEqual(hi);
       // 알림·가방·숙련도는 결과(fishEnd) 뒤에 따로 오는 메시지 — 지연 중에는 조금 늦게 닿을 수 있어 기다림
       await vi.waitFor(() => {
         expect(s.notices.some((n) => n.text.includes(sizeLabel(end.size!)))).toBe(true);
-        expect(countItem(s.slots, 'crucian')).toBe(1);
+        expect(countItem(s.slots, 'minnow')).toBe(1);
         expect(s.skills?.fishing).toBe(10);
       });
       await s.room.leave();
@@ -192,7 +192,7 @@ describe('낚시·요리·제작·업그레이드·확장', () => {
     s.room.send(MESSAGE.fishResult, { castId: start.castId, toggles: play(start).toggles });
     await vi.waitFor(() => expect(s.ends).toHaveLength(1));
     expect(s.ends[0]!.caught).toBe(false);
-    expect(countItem(s.slots, 'crucian')).toBe(0);
+    expect(countItem(s.slots, 'minnow')).toBe(0);
     // 낚싯대 없이, 물이 아닌 곳에는 못 던짐
     s.room.send(MESSAGE.fishCast, { slot: 1, x: 32, y: 22 });
     await wait();

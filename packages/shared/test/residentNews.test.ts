@@ -48,7 +48,7 @@ const all: NewsOwner = {
     caveDepth: 2,
   },
   decor: [{ kind: BEEHIVE }],
-  wardrobe: [...starterWardrobe(0), 'hat_straw:brown'],
+  wardrobe: [...starterWardrobe(0), 'jacket_navy'],
   look: 0,
 };
 

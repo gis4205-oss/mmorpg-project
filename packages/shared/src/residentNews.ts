@@ -11,7 +11,7 @@ import { BEEHIVE } from './islandWorks.ts';
 import { josa } from './josa.ts';
 import type { KingRecord } from './kingCrop.ts';
 import { museumCount, type MuseumRecord } from './museum.ts';
-import { starterWardrobe } from './outfit.ts';
+import { outfitItemById, starterWardrobe } from './outfit.ts';
 import type { Pet } from './pet.ts';
 import { lineRoll, type ResidentBond } from './residents.ts';
 import type { TrapRecord } from './traps.ts';
@@ -91,8 +91,9 @@ export const RESIDENT_NEWS: Record<string, Partial<Record<NewsId, News>>> = {
       often: '벌은 꽃을 고를 때 서두르지 않아요. 저도 약초 캘 때 그렇게 하려고요.',
     },
     deep: {
-      once: '동굴 아래층까지 다녀왔다면서요? 거기 이끼는 빛이 거의 없어도 자란대요. 참 조용한 힘이죠.',
-      often: '나무뿌리는 우리가 못 보는 데까지 내려가요. 당신은 그 길을 걸어서 가 본 거고요.',
+      once: '동굴 아래로 밧줄을 걸었다면서요? 거기 이끼는 빛이 거의 없어도 자란대요. 참 조용한 힘이죠.',
+      often:
+        '나무뿌리는 우리가 못 보는 데까지 내려가요. 이제 당신한테는 거기로 가는 길이 있는 거고요.',
     },
   },
   mulgyeol: {
@@ -189,7 +190,7 @@ export const RESIDENT_NEWS: Record<string, Partial<Record<NewsId, News>>> = {
       often: '꿀은 뚜껑만 잘 닫아 두면 오래가요. 서두르지 않아도 되는 재료라 마음이 편해요.',
     },
     deep: {
-      once: '동굴 깊은 데를 다녀왔다면서요? 내려가기 전엔 꼭 든든히 먹어요. 저랑 약속한 거예요.',
+      once: '동굴 깊은 데로 내려가는 밧줄을 걸었다면서요? 내려가기 전엔 꼭 든든히 먹어요. 저랑 약속한 거예요.',
       often: '땅속에서 먹는 도시락은 맛이 다르다면서요? 어두우면 냄새가 먼저 오니까 그런가 봐요.',
     },
   },
@@ -218,7 +219,7 @@ export const RESIDENT_NEWS: Record<string, Partial<Record<NewsId, News>>> = {
       often: '전시실에 있으면 시간이 천천히 가요. 등대 일지도 언젠가 거기 놓이려나요.',
     },
     deep: {
-      once: '동굴 아래층까지 내려갔다면서요? 깊은 데서 올라온 사람은 햇빛을 더 반가워하더라고요.',
+      once: '동굴에 밧줄을 걸었다면서요? 깊은 데서 올라온 사람은 햇빛을 더 반가워하더라고요.',
       often: '깊은 굴이랑 밤바다는 닮았어요. 조용하고, 어둡고, 그런데 꼭 어디선가 반짝이죠.',
     },
     clothes: {
@@ -228,11 +229,14 @@ export const RESIDENT_NEWS: Record<string, Partial<Record<NewsId, News>>> = {
   },
 };
 
-/** 처음 옷 말고 새로 산 옷이 있는지 */
+/** 처음 옷 말고 새로 산 옷이 있는지 (직접 만든 귀마개는 빼고) */
 function boughtClothes(o: NewsOwner): boolean {
   if (o.look === undefined || !o.wardrobe) return false;
   const first = new Set(starterWardrobe(o.look));
-  return o.wardrobe.some((id) => !first.has(id));
+  return o.wardrobe.some((id) => {
+    const item = outfitItemById(id);
+    return !!item && !item.made && !first.has(id);
+  });
 }
 
 /** 지금 내게 있는 것 가운데 이야깃거리 */

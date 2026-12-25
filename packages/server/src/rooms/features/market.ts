@@ -50,7 +50,7 @@ export function marketMessage(room: RoomCore, sim: Sim): MarketMessage {
     })),
     bonusLeft: marketBonusLeft(sim.eco.market, day),
     bonusCap: MARKET_BONUS_CAP,
-    fav: marketFavToday(sim.eco.collection?.marketFav, day),
+    fav: marketFavToday(sim.eco.collection?.marketFav, day, market.picks(day)),
   };
 }
 

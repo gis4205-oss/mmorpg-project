@@ -177,8 +177,11 @@ export function cleanMarketFav(raw: unknown): MarketFav | undefined {
 }
 
 /** 오늘 찜한 물건 (없으면 null) */
-export const marketFavToday = (f: MarketFav | undefined, day: number): string | null =>
-  f?.day === day ? f.itemId : null;
+export const marketFavToday = (
+  f: MarketFav | undefined,
+  day: number,
+  picks: readonly MarketPick[],
+): string | null => (f?.day === day && picks.some((p) => p.itemId === f.itemId) ? f.itemId : null);
 
 /** 이 물건을 찜할 수 없으면 이유 */
 export function marketFavProblem(
@@ -189,7 +192,9 @@ export function marketFavProblem(
 ): string | null {
   if (!picks.some((p) => p.itemId === itemId)) return '오늘의 귀한 것만 찜할 수 있어요.';
   // 더 뒤 날의 기록이 있으면(운영자가 시계를 되돌림) 웃돈처럼 다시 열리지 않음
-  if (f && f.day >= day) return '오늘은 벌써 찜했어요. 내일 아침 6시에 새로 골라요.';
+  // 오늘 찜한 것이 오늘의 귀한 것에 없으면(업데이트로 후보가 바뀜) 다시 고를 수 있음
+  const stale = f?.day === day && !picks.some((p) => p.itemId === f.itemId);
+  if (f && f.day >= day && !stale) return '오늘은 벌써 찜했어요. 내일 아침 6시에 새로 골라요.';
   return null;
 }
 
@@ -199,7 +204,7 @@ export const marketPicksFor = (
   f: MarketFav | undefined,
   day: number,
 ): MarketPick[] => {
-  const fav = marketFavToday(f, day);
+  const fav = marketFavToday(f, day, picks);
   return picks.map((p) =>
     p.itemId === fav ? { ...p, mult: Math.round((p.mult + MARKET_FAV_BONUS) * 100) / 100 } : p,
   );
