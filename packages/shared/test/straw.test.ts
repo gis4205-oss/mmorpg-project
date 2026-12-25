@@ -135,9 +135,9 @@ describe('걸음 덤', () => {
     expect(walkSpeedFor(0, WALK_BOOST_PCT)).toBeCloseTo(walkSpeedFor(0) * 1.15, 9);
   });
 
-  it('마실 것 일곱 가지, 다른 덤도 넉넉히 남음, 오늘의 운에는 없음', () => {
+  it('마실 것 여덟 가지, 다른 덤도 넉넉히 남음, 오늘의 운에는 없음', () => {
     const count = (k: string) => Object.values(MEAL_BOOSTS).filter((v) => v === k).length;
-    expect(count('walking')).toBe(7);
+    expect(count('walking')).toBe(8);
     for (const k of BOOST_KINDS) expect(count(k)).toBeGreaterThanOrEqual(7);
     for (let d = 0; d < 40; d++) expect(dayLuck(d).id).not.toBe('walking');
   });

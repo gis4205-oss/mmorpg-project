@@ -361,13 +361,12 @@ export const ownerHere = (room: RoomCore): Sim | null =>
     ([id, s]) => s.accountId === room.owner && isLive(room.ctx, s, id),
   )?.[1] ?? null;
 
-/** 닭이 밟지 않는 칸: 막힌 곳과 밭 */
-const offLimits = (room: RoomCore) => (x: number, y: number) =>
+/** 닭·소가 밟지 않는 칸: 막힌 곳과 밭 */
+export const offLimits = (room: RoomCore) => (x: number, y: number) =>
   tileBlocked(room.grid, x, y) || room.farm.has(tileKey(x, y));
 
-/** 닭장 앞마당에서 설 수 있는 칸, 문 앞에서 가까운 차례 */
-function yard(room: RoomCore, d: DecorRecord): { x: number; y: number }[] {
-  const home = { x: d.x + 1, y: d.y + 2 };
+/** 문 앞(home) 마당에서 설 수 있는 칸, 가까운 차례 */
+export function yard(room: RoomCore, home: { x: number; y: number }): { x: number; y: number }[] {
   const off = offLimits(room);
   const out: { x: number; y: number }[] = [];
   for (let y = home.y - 1; y <= home.y + 2; y++)
@@ -415,7 +414,7 @@ export function tickHens(room: RoomCore) {
       Math.abs(run.spawn.x - home.x) > WANDER_RADIUS ||
       Math.abs(run.spawn.y - home.y) > WANDER_RADIUS;
     if (lost) {
-      spots ??= yard(room, d);
+      spots ??= yard(room, home);
       const at = spots[i * 2] ?? spots[0];
       if (!at) {
         // 둘레가 꽉 막혔으면 안에 있음

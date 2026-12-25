@@ -1282,9 +1282,15 @@ export class AdminService {
     const target = economyFromJson(snap.data);
     if (!target) return fail(`스냅샷 #${snapId}${josa(snapId, '이')} 깨져 있어 되돌릴 수 없어요.`);
     const now = await this.deps.store.loadEconomy(t.characterId);
-    // 지금 닭장·온실을 읽을 수 없으면 (새 버전이 적은 모양) 골드만 되돌고 그것은 남게 되므로 아예 하지 않음
+    // 지금 닭장·온실·외양간을 읽을 수 없으면 (새 버전이 적은 모양) 골드만 되돌고 그것은 남게 되므로 아예 하지 않음
     const unreadable = (e: Economy) =>
-      e.coop === undefined ? '닭장' : e.greenhouse === undefined ? '온실' : null;
+      e.coop === undefined
+        ? '닭장'
+        : e.greenhouse === undefined
+          ? '온실'
+          : e.barn === undefined
+            ? '외양간'
+            : null;
     const nowOdd = unreadable(now);
     if (nowOdd)
       return fail(

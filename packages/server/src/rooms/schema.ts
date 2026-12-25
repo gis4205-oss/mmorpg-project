@@ -83,7 +83,7 @@ export const Spawn = schema(
   {
     /** rare | giant | dig | critter | resident | pet | hen */
     kind: t.string(),
-    /** rare: 아이템 id, giant: GiantDef id, pet: 'basket' 또는 '종류:무늬' (shared pet.ts petLook), hen: '털빛:병아리 0·닭 1:이름' (coop.ts henLook) */
+    /** rare: 아이템 id, giant: GiantDef id, pet: 'basket' 또는 '종류:무늬' (shared pet.ts petLook), hen: '털빛:병아리 0·닭 1:이름' (coop.ts henLook), livestock: '종류:털빛:어린 0·다 자란 1:이름' (barn.ts stockLook) */
     item: t.string(),
     x: t.uint8(),
     y: t.uint8(),

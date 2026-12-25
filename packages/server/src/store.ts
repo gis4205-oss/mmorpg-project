@@ -17,6 +17,7 @@ import {
   type MapId,
   type SkillXp,
   type Perks,
+  type Barn,
   type Coop,
   type Greenhouse,
   type Pet,
@@ -187,6 +188,7 @@ export interface GoldLogEntry {
     | 'houseFund'
     | 'coop'
     | 'greenhouse'
+    | 'barn'
     | 'island'
     | 'collection'
     | 'request'
@@ -228,6 +230,8 @@ export interface Economy {
   coop?: Coop | null;
   /** 유리 온실 (greenhouse.ts). null = 아직 없음, undefined(읽을 수 없는 새 모양)면 저장하지 않음 */
   greenhouse?: Greenhouse | null;
+  /** 외양간 (barn.ts). null = 아직 없음, undefined(읽을 수 없는 새 모양)면 저장하지 않음 */
+  barn?: Barn | null;
   /** 주민 부탁 진행 (requests.ts). 없으면 저장하지 않음 */
   requests?: RequestProgress;
   /** 주민 친밀도 (residents.ts). 없으면 저장하지 않음 */
@@ -256,6 +260,7 @@ export const emptyEconomy = (): Economy => ({
   pet: null,
   coop: null,
   greenhouse: null,
+  barn: null,
 });
 
 /** 한 캐릭터의 경제 저장 한 건 (거래·선물은 두 명을 한 트랜잭션으로) */

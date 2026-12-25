@@ -98,6 +98,9 @@ export const MEAL_BOOSTS: Readonly<Record<string, BoostKind>> = {
   berry_jam: 'farming',
   egg_roll: 'farming',
   strawberry_cake: 'farming',
+  cheese: 'farming',
+  potato_gratin: 'farming',
+  spinach_quiche: 'farming',
   strawberry_syrup: 'farming',
   dried_namul: 'farming',
   dried_sweet_potato: 'farming',
@@ -107,6 +110,7 @@ export const MEAL_BOOSTS: Readonly<Record<string, BoostKind>> = {
   mushroom_skewer: 'foraging',
   mushroom_omelet: 'foraging',
   steamed_egg: 'foraging',
+  mushroom_cream_soup: 'foraging',
   lotus_braise: 'foraging',
   pine_nut_porridge: 'foraging',
   roasted_chestnut: 'foraging',
@@ -126,6 +130,7 @@ export const MEAL_BOOSTS: Readonly<Record<string, BoostKind>> = {
   watermelon_punch: 'walking',
   camellia_tea: 'walking',
   wildflower_tea: 'walking',
+  strawberry_milk: 'walking',
 };
 
 /** 이 음식의 덤 (날로 먹는 것은 없음) */

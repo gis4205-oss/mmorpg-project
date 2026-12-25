@@ -257,7 +257,10 @@ describe('닭장', () => {
   });
 
   it('달걀 요리 넷: 재료보다 비싸고, 큰 달걀도 달걀 하나로 (보통 달걀부터 씀)', () => {
-    const dishes = RECIPES.filter((r) => r.options[0]!.some((i) => i.itemId === EGG));
+    // 시금치 키슈는 외양간 버터도 드는 요리 (barn.test.ts)
+    const dishes = RECIPES.filter(
+      (r) => r.id !== 'spinach_quiche' && r.options[0]!.some((i) => i.itemId === EGG),
+    );
     expect(dishes.map((r) => r.id)).toEqual([
       'steamed_egg',
       'egg_roll',

@@ -141,7 +141,7 @@ describe('절임 항아리', () => {
 
   it('나오는 것은 모두 먹을 수 있는 음식이고 넣은 것보다 비쌈, 레시피마다 다른 작물', () => {
     const jars = smeltRecipesOf('jar');
-    expect(jars.length).toBe(8);
+    expect(jars.length).toBe(9);
     expect(new Set(jars.map((r) => r.input[0]!.itemId)).size).toBe(jars.length);
     for (const r of jars) {
       const out = itemById(r.id)!;

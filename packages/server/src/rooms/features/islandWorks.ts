@@ -2,6 +2,7 @@
 // 둘 다 도구 쓰기(MESSAGE.useTool)로 바라보고 사용. 가방과 꾸미기(label·planted)를 한 저장으로
 import { type Client } from 'colyseus';
 import {
+  BARN,
   COOP,
   DRYING_RACK,
   DRY_SET,
@@ -27,6 +28,7 @@ import {
 } from '@mmo/shared';
 import { type Sim } from '../roomTypes.ts';
 import { noteFound, noteDid } from './collection.ts';
+import { barnPickup, useBarn } from './barn.ts';
 import { coopPickup, useCoop } from './coop.ts';
 import { useGreenhouse } from './greenhouse.ts';
 import { decorChanged, withRoomDecor } from './decor.ts';
@@ -67,7 +69,7 @@ function takeOut(
   return true;
 }
 
-/** 건조대·벌통·닭장·온실을 바라보고 사용 (주인만) */
+/** 건조대·벌통·닭장·온실·외양간을 바라보고 사용 (주인만) */
 export function useIslandWork(
   room: RoomCore,
   client: Client,
@@ -78,6 +80,7 @@ export function useIslandWork(
 ) {
   if (d.kind === COOP) return useCoop(room, client, sim, slot, guest);
   if (d.kind === GREENHOUSE) return useGreenhouse(room, client, sim, slot, guest);
+  if (d.kind === BARN) return useBarn(room, client, sim, slot, guest);
   if (guest) return notice(room, client, '섬 주인만 쓸 수 있어요.', 'error');
   if (d.kind === DRYING_RACK) return useRack(room, client, sim, d, slot);
   return useHive(room, client, sim, d);
@@ -165,6 +168,7 @@ export function workPickup(
 ): { problem: string } | { back: { itemId: string; quantity: number } | null } {
   const today = room.state.day;
   if (d.kind === COOP) return coopPickup(room, sim);
+  if (d.kind === BARN) return barnPickup(room, sim);
   // 온실에 심은 것은 그대로 들고 다님
   if (d.kind === GREENHOUSE) return { back: null };
   if (d.kind !== DRYING_RACK)

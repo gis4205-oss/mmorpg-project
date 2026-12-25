@@ -210,6 +210,7 @@ export function showRestored(room: RoomCore, eco: Economy, tiles?: FarmTileRecor
   room.petWaits = petWaiting(eco.pet, eco.skills);
   room.coop = eco.coop;
   room.greenhouse = eco.greenhouse;
+  room.barn = eco.barn;
   syncDecor(room);
   syncTreeShaken(room, eco.gathered);
   if (!tiles || room.mapId !== 'farm') return;

@@ -65,6 +65,7 @@ const UNLISTED: ReadonlySet<string> = new Set([
   'fertilizer_fine',
   'fertilizer_quick',
   'hen_feed',
+  'fodder',
 ]);
 
 /** 도감에 실리는 아이템 (아이템 목록 순서) */

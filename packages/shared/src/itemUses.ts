@@ -24,6 +24,7 @@ import { SEASON_NAMES } from './gameClock.ts';
 import { baseItemId, cookItemId, itemById, type ItemDef } from './items.ts';
 import { isExhibit } from './museum.ts';
 import { kingName } from './kingCrop.ts';
+import { BARN_LEVELS, FODDER, FODDER_PORTIONS, STOCK, STOCK_KEEP } from './barn.ts';
 import { COOP_LEVELS, EGG_DAYS, FEED_PORTIONS, HEN_FEED } from './coop.ts';
 import { GREENHOUSE_LEVELS, GREENHOUSE_WATER_DAYS, greenhouseCrop } from './greenhouse.ts';
 import { josa } from './josa.ts';
@@ -31,6 +32,7 @@ import { CAVE_ROPE, DEEP_ORES } from './caveFloors.ts';
 import { SMELT_DEVICES, SMELT_RECIPES, deviceOf } from './smelting.ts';
 import {
   BEEHIVE,
+  BARN,
   COOP,
   DRYING_RACK,
   DRY_MAX,
@@ -135,6 +137,10 @@ export function itemUses(itemId: string): string[] {
     out.push(
       `내 섬 닭장에 들고 사용: 한 봉지로 알 ${FEED_PORTIONS}개를 낳아요 (작물을 대신 줘도 돼요)`,
     );
+  if (item.id === FODDER)
+    out.push(
+      `내 섬 외양간에 들고 사용: 한 단으로 우유 ${FODDER_PORTIONS}개 몫이에요 (작물을 대신 줘도 돼요)`,
+    );
   if (item.id === 'bait') {
     out.push('낚시할 때 가방에 있으면 게이지가 조금 넓어져요 (1회용)');
     out.push('조개해변·물안개 습지의 통발 자리에 넣어 두면 다음 날 아침 뭔가 걸려요');
@@ -193,6 +199,15 @@ export function itemUses(itemId: string): string[] {
       );
       out.push(`물통을 채우면 ${GREENHOUSE_WATER_DAYS}일 동안 저절로 물을 줘요 (비어도 멈출 뿐)`);
       out.push('사용하면 거두기·심기·물 채우기, 자세히 보면 온실 창 · 거둬도 심은 것은 그대로예요');
+    }
+    if (item.id === BARN) {
+      out.push(
+        `소를 ${BARN_LEVELS[0]!.animals}마리까지 키워요 · 여물을 먹은 소가 ${STOCK.cow.days}일마다 우유 하나, ${STOCK_KEEP}개까지 모아 둬요`,
+      );
+      out.push('빗질하면 잠깐 뒤를 따라 걸어요 · 며칠 비워도 아프거나 떠나지 않아요');
+      out.push(
+        '사용하면 여물 넣기·우유 거두기, 자세히 보면 외양간 창 · 거둬도 소와 여물은 그대로예요',
+      );
     }
     const tree = FRUIT_TREES[item.id];
     if (tree) {
