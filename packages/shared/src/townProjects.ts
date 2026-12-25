@@ -122,6 +122,24 @@ export function scaleProjects(defs: readonly TownProjectDef[], scale: number): T
   }));
 }
 
+// ── 주민들의 손길: 사람이 적은 마을에서도 의뢰가 끝나게 주민들이 날마다 조금씩 보탬 (docs/GAME_DATA.md 11장) ──
+
+/** 고정 의뢰: 열린 뒤 게임 하루마다 목표의 이만큼 */
+export const RESIDENT_HELP_DAILY = 0.01;
+/** 이번 주 목표: 주 첫날 뒤 게임 하루마다 */
+export const RESIDENT_HELP_WEEKLY = 0.1;
+/** 주민들이 보태는 몫의 끝 (나머지는 사람들이) */
+export const RESIDENT_HELP_MAX = 0.7;
+export const RESIDENT_HELP_TEXT = '주민들도 날마다 조금씩 보태요.';
+
+/** 열린 지 days일 된 의뢰에 주민들이 보탠 양 (목표마다, 내림) */
+export function residentHelp(def: TownProjectDef, days: number): number[] {
+  const daily = weeklyWeek(def.id) === null ? RESIDENT_HELP_DAILY : RESIDENT_HELP_WEEKLY;
+  const share = Math.min(RESIDENT_HELP_MAX, daily * Math.max(0, Math.floor(days)));
+  // 0.07 × 100 = 7.000000000000001 같은 소수 오차에 걸리지 않게 아주 조금 더해 내림
+  return def.goals.map((g) => Math.floor(g.amount * share + 1e-6));
+}
+
 // ── 이번 주 마을 목표 (고정 의뢰 4개를 다 끝낸 뒤, 게임 7일마다 새로) ──
 
 /** 한 주 = 게임 7일 (계절 28일 = 4주, 계절 첫날이 주의 첫날) */

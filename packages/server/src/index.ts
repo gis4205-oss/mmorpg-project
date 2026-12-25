@@ -39,6 +39,7 @@ const {
   derby,
   schedule,
   islandState,
+  board,
 } = createGameServer({
   worldEpochMs: config.worldEpochMs,
   dbStatus: () => (dbOk ? 'ok' : 'unavailable'),
@@ -86,6 +87,9 @@ try {
 } catch (err) {
   console.error('[admin] 저장된 시계를 불러오지 못함', err);
 }
+
+// 마을 의뢰: 주민들이 날마다 보태는 몫을 30초마다 확인 (열린 날을 적으므로 시계를 되돌린 뒤에)
+board.start();
 
 // 웹 관리 페이지의 Cloudflare Access 확인 (공개 전 필수, docs/GM_GUIDE.md 6장)
 if (!!config.cfAccessTeamDomain !== !!config.cfAccessAud) {

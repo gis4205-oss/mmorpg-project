@@ -20,9 +20,91 @@ import {
   type ProjectsMessage,
 } from '@mmo/shared';
 import { SocialHub } from '../src/social.ts';
-import { TOWN_RELOAD_MS, TownBoard } from '../src/townBoard.ts';
+import { MemoryStore } from '../src/store.ts';
+import { TOWN_OPEN_KEY, TOWN_RELOAD_MS, TownBoard } from '../src/townBoard.ts';
 import { WorldClock } from '../src/worldClock.ts';
 import { bootTestServer } from './helpers.ts';
+
+describe('마을 의뢰 — 주민들의 손길', () => {
+  const boot = async (store: MemoryStore, day: { n: number }) => {
+    const board = new TownBoard(store, new SocialHub(store), TOWN_PROJECTS, { today: () => day.n });
+    await board.ready;
+    await board.check();
+    return board;
+  };
+  const goals = (b: TownBoard, id: string) =>
+    b
+      .view('nobody')
+      .projects.find((p) => p.id === id)!
+      .goals.map((g) => g.current);
+
+  it('열린 날부터 날마다 1%씩, 다시 켜도 이어지고, 남은 만큼만 받음', async () => {
+    const store = new MemoryStore();
+    const day = { n: 100 };
+    const board = await boot(store, day);
+    expect(await store.getServerState(TOWN_OPEN_KEY)).toEqual({ id: 'market', day: 100 });
+    expect(goals(board, 'market')).toEqual([0]);
+    day.n = 110;
+    expect(goals(board, 'market')).toEqual([30]); // 300의 10%
+    // 다시 켜도 열린 날이 그대로
+    const again = await boot(store, day);
+    expect(goals(again, 'market')).toEqual([30]);
+    day.n = 1000;
+    expect(goals(again, 'market')).toEqual([210]); // 70%에서 멈춤
+    await again.check();
+    expect(again.isUnlocked('market')).toBe(false);
+    // 남은 90개만 받고 달성, 내 기여량은 낸 만큼만
+    const r = again.contribute('c1', '하나', 'potato', 200);
+    expect(r.ok && r.plan.accepted).toBe(90);
+    expect(r.ok && r.completed).toBe(true);
+    expect(goals(again, 'market')).toEqual([300]);
+    // 다음 의뢰는 그날부터 새로
+    expect(goals(again, 'bridge')).toEqual([0, 0]);
+    await again.check();
+    expect(await store.getServerState(TOWN_OPEN_KEY)).toEqual({ id: 'bridge', day: 1000 });
+    day.n = 1007;
+    expect(goals(again, 'bridge')).toEqual([56, 28]);
+  });
+
+  it('주민들 몫으로 마지막이 차면 그날 달성하고 감사 편지는 한 번만', async () => {
+    const store = new MemoryStore();
+    const day = { n: 10 };
+    const board = await boot(store, day);
+    const r = board.contribute('c1', '하나', 'potato', 270);
+    expect(r.ok && r.completed).toBe(false);
+    day.n = 19;
+    await board.check();
+    expect(board.isUnlocked('market')).toBe(false); // 270 + 27
+    day.n = 20;
+    await Promise.all([board.check(), board.check()]);
+    expect(board.isUnlocked('market')).toBe(true); // 270 + 30
+    await board.check();
+    const mail = await store.listMail('c1');
+    expect(mail).toHaveLength(1);
+    expect(mail[0]!.gold).toBe(300);
+    expect((await store.loadTownProjects()).completed).toEqual(['market']);
+  });
+
+  it('저장이 안 되면 다음에 다시, 시계를 되돌리면 그날부터', async () => {
+    const store = new MemoryStore();
+    const day = { n: 50 };
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const set = vi.spyOn(store, 'setServerState').mockRejectedValueOnce(new Error('DB 잠깐 안 됨'));
+    try {
+      const board = await boot(store, day);
+      day.n = 60;
+      expect(goals(board, 'market')).toEqual([0]); // 열린 날을 아직 못 적음
+      await board.check();
+      expect(await store.getServerState(TOWN_OPEN_KEY)).toEqual({ id: 'market', day: 60 });
+      day.n = 5;
+      await board.check();
+      expect(await store.getServerState(TOWN_OPEN_KEY)).toEqual({ id: 'market', day: 5 });
+    } finally {
+      set.mockRestore();
+      errors.mockRestore();
+    }
+  });
+});
 
 const PORT = 2603;
 /** 목표량 × 0.01 → 의뢰 1 "작물 아무거나" 3개 */
