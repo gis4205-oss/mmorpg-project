@@ -14,6 +14,7 @@ import { leafTitleDone, LEAF_TITLE, type LeafProgress } from './leafLantern.ts';
 import { picnicTitleDone, PICNIC_TITLE, type PicnicProgress } from './picnic.ts';
 import { petTitleDone, petTricksDone, PET_TITLE, PET_TRICK_TITLE, type Pet } from './pet.ts';
 import { henTitleDone, HEN_TITLE, type Coop } from './coop.ts';
+import { BARN_TITLE, barnTitleDone, type Barn } from './barn.ts';
 import { greenhouseTitleDone, GREENHOUSE_TITLE, type Greenhouse } from './greenhouse.ts';
 import {
   museumDone,
@@ -55,6 +56,7 @@ const titleRules = (
   secrets?: SecretRecord,
   secretTale?: TownStoryProgress,
   festLantern?: FestLanternRecord,
+  barn?: Barn | null,
 ): readonly (readonly [title: string, done: boolean])[] => [
   [STORYTELLER_TITLE, storytellerDone(town, town2, bonds)],
   [TOWN3_TITLE, town3Done(town3)],
@@ -70,6 +72,7 @@ const titleRules = (
   [PICNIC_TITLE, picnicTitleDone(picnic)],
   [PET_TRICK_TITLE, petTricksDone(pet)],
   [PET_TITLE, petTitleDone(pet)],
+  [BARN_TITLE, barnTitleDone(barn)],
   [HEN_TITLE, henTitleDone(coop)],
   [GREENHOUSE_TITLE, greenhouseTitleDone(greenhouse)],
   [MUSEUM_TITLE, museumDone(museum)],

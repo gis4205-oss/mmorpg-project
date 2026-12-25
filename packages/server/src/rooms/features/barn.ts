@@ -1,4 +1,4 @@
-// MapRoom 기능: 외양간 (shared barn.ts, docs/GAME_DATA.md 47장) — 짓기(목공방)·데려오기·여물·거두기·빗질·보내기.
+// MapRoom 기능: 외양간 (shared barn.ts, docs/GAME_DATA.md 47장) — 짓기·넓히기(목공방)·데려오기·여물·거두기·빗질·보내기.
 // 닭장(coop.ts)과 같은 짜임: 주인의 경제(sim.eco.barn)가 원본이고, 주인이 없으면 룸을 열 때 읽은 값(room.barn)으로 보임.
 // 빗질한 동물은 잠깐 주인 뒤를 따라 걷다가 외양간으로 돌아감 (한 마리만, 반려동물이 따라올 때는 제자리에서)
 import { type Client } from 'colyseus';
@@ -9,7 +9,6 @@ import {
   INTERACT_RANGE,
   MESSAGE,
   MILK_XP,
-  STOCK_FOLLOW_MS,
   STOCK_MAX_HEARTS,
   TILE_SIZE,
   WANDER_RADIUS,
@@ -35,6 +34,7 @@ import {
   itemById,
   josa,
   newBarn,
+  nextBarnLevel,
   payItems,
   petNameProblem,
   removeItem,
@@ -42,6 +42,7 @@ import {
   stepToward,
   stockDaysLeft,
   stockDef,
+  stockFollowMs,
   stockGrown,
   stockHeartNews,
   stockLook,
@@ -61,8 +62,9 @@ import type { RoomCore } from '../MapRoom.ts';
 import type { GoldLogEntry } from '../../store.ts';
 import { isReq, type Sim } from '../roomTypes.ts';
 import { Spawn } from '../schema.ts';
-import { noteDid, noteFound, queueEconomySave } from './collection.ts';
+import { noteDid, noteFound, queueEconomySave, refreshTitle } from './collection.ts';
 import { hasBuilding, offLimits, ownerHere, yard } from './coop.ts';
+import { showDecorLook } from './decor.ts';
 import { notice } from './guestbook.ts';
 import { petFollowing } from './pet.ts';
 import { gainXp } from './residents.ts';
@@ -129,6 +131,7 @@ export function handleBarnAct(room: RoomCore, client: Client, msg: unknown) {
   if (!sim || !isReq(m.req)) return;
   if (room.seen(sim, m.req)) return;
   if (m.act === 'build') return build(room, client, sim);
+  if (m.act === 'upgrade') return upgrade(room, client, sim, m.level);
   if (m.act !== 'bring' && m.act !== 'feed' && m.act !== 'collect' && m.act !== 'send') return;
   if (room.mapId !== 'farm' || sim.accountId !== room.owner) return;
   const d = placedBarn(room);
@@ -181,6 +184,40 @@ function build(room: RoomCore, client: Client, sim: Sim) {
     'town',
   );
   notice(room, client, '가방에서 외양간을 들고 내 섬의 너른 자리에 놓아 주세요.', 'info');
+}
+
+/** 외양간 넓히기: 건물은 그대로 두고 단계만 올림 (섬에 놓여 있어도 됨). 동물·여물·모아 둔 것도 그대로 */
+function upgrade(room: RoomCore, client: Client, sim: Sim, want: unknown) {
+  if (!atKeeper(room, client, 'carpenter', '외양간을 넓힐 수 있어요')) return;
+  const barn = settle(room, sim);
+  if (barn === undefined) return notice(room, client, UNREADABLE, 'error');
+  if (!barn || !hasBuilding(room, sim, BARN))
+    return notice(room, client, '먼저 외양간을 지어 주세요.', 'info');
+  const next = nextBarnLevel(barn);
+  if (!next) return notice(room, client, '더 넓힐 곳이 없어요. 가장 좋은 외양간이에요!', 'info');
+  // 이미 넓힌 뒤에 늦게 온 요청
+  if (want !== barn.level + 1) return sendBarn(sim);
+  const short = canPay(sim.eco.inventory, sim.eco.gold, next);
+  if (short) return notice(room, client, short, 'error');
+  const paid = payItems(sim.eco.inventory, next.items);
+  sim.eco.inventory = paid.inventory;
+  sim.eco.gold -= next.gold;
+  const level = barn.level + 1;
+  const wide: Barn = { ...barn, level };
+  commit(room, sim, wide, [
+    { reason: 'barn', delta: -next.gold, balance: sim.eco.gold, detail: `build ${level}` },
+  ]);
+  // 저장되는 사이에 옛 값을 읽고 열린 섬도 맞게 저장이 끝나면 한 번 더
+  const tell = () => room.ctx.farms.setBarn(sim.accountId, sim.eco.barn ?? wide);
+  tell();
+  void sim.saveChain.then(tell, () => {});
+  sendUpdate(room, sim, { slots: paid.changed, gold: true });
+  notice(
+    room,
+    client,
+    `${next.name}${josa(next.name, '이')} 됐어요! 소와 양을 ${next.animals}마리까지 키울 수 있어요.`,
+    'town',
+  );
 }
 
 function bring(room: RoomCore, client: Client, sim: Sim, barn: Barn, m: Partial<BarnActMessage>) {
@@ -373,6 +410,8 @@ export function tickBarn(room: RoomCore) {
   let map = runs.get(room);
   if (!map) runs.set(room, (map = new Map()));
   const d = placedBarn(room);
+  // 목공방에서 넓히고 돌아왔을 때 (손님에게도)
+  if (d) showDecorLook(room, d);
   const out = d && hensOutside(room.worldClock.time().hour, room.state.weather);
   const animals: Stock[] = out ? (room.barn?.animals ?? []) : [];
   for (const [id, run] of map)
@@ -496,22 +535,37 @@ export function brushSpawn(room: RoomCore, sim: Sim, spawnId: string, now = Date
   const who = `${a.name}${josa(a.name, '이')}`;
   if (!mine) return notice(room, sim.client, `${who} 큰 눈을 끔뻑이며 인사해요.`, 'info');
   const today = room.worldClock.today();
+  const r = brushStock(barn, a.id, today);
+  let changed: number[] = [];
+  if (r?.reward) {
+    // 선물이 들어갈 자리가 없으면 하트도 미룸 (한 번뿐인 선물을 잃지 않게 — coop.ts petHen과 같음)
+    const added = addItem(sim.eco.inventory, r.reward, 1);
+    if (!added.ok)
+      return notice(
+        room,
+        sim.client,
+        `${who} 뭔가 주고 싶어 해요! 가방을 한 칸 비우고 다시 와 주세요.`,
+        'town',
+      );
+    sim.eco.inventory = added.inventory;
+    changed = added.changed;
+  }
   const follows = !petFollowing(room, now);
   if (follows) {
     // 한 마리만: 앞서 따라오던 친구는 외양간으로
     for (const r of map!.values())
       if (r !== run && r.followUntil) Object.assign(r, { followUntil: 0, back: true });
     run.back = false;
-    run.followUntil = now + STOCK_FOLLOW_MS;
+    run.followUntil = now + stockFollowMs(r?.animal ?? a);
   }
   const joy = follows
     ? stockGrown(a, today)
       ? '기분 좋게 고개를 끄덕이고 뒤를 따라와요.'
       : '폴짝거리며 뒤를 따라와요.'
     : '기분 좋게 고개를 끄덕여요.';
-  const r = brushStock(barn, a.id, today);
   if (!r) return notice(room, sim.client, `${who} ${joy}`, 'info');
   commit(room, sim, r.barn);
+  if (changed.length) sendUpdate(room, sim, { slots: changed });
   run.spawn.maxHp = r.animal.hearts;
   notice(
     room,
@@ -521,4 +575,14 @@ export function brushSpawn(room: RoomCore, sim: Sim, spawnId: string, now = Date
   );
   const news = stockHeartNews(r.animal, a.hearts);
   if (news) notice(room, sim.client, news, 'town');
+  if (r.reward) {
+    const gift = nameOf(r.reward);
+    notice(
+      room,
+      sim.client,
+      `${who} ${a.kind === 'cow' ? '제 것과 똑같은 워낭을 물어다 줬어요.' : '제 털로 만든 인형을 물어다 줬어요.'} ${gift}${josa(gift, '을')} 섬이나 집에 놓아 보세요.`,
+      'info',
+    );
+    refreshTitle(room, sim);
+  }
 }

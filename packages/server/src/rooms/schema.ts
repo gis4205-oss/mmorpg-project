@@ -69,7 +69,7 @@ export const Decor = schema(
     planted: t.int32(),
     /** 열매나무를 마지막으로 흔든 게임 날짜 (-1 = 없음): 바람 부는 날 떨어진 열매 그림 */
     shaken: t.int32(),
-    /** 가구 칠 (shared furniturePaint.ts, 0 = 본래 색). 닭장은 단계 (coop.ts — 손님에게도 보임) */
+    /** 가구 칠 (shared furniturePaint.ts, 0 = 본래 색). 닭장·온실·외양간은 단계 (coop.ts — 손님에게도 보임) */
     paint: t.uint8(),
     /** 사진 액자: 걸린 사진이 받은 ♥ (shared photoFrame.ts photoKey — 가장 많은 액자에 리본) */
     hearts: t.uint16(),

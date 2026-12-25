@@ -66,7 +66,7 @@ import {
   HEN_GIFT_ITEM,
   HEN_MAX_HEARTS,
 } from './coop.ts';
-import { BARN_LEVELS, FODDER, MILK, STOCK, WOOL } from './barn.ts';
+import { BARN_LEVELS, FODDER, MILK, STOCK, STOCK_MAX_HEARTS, WOOL } from './barn.ts';
 import { GREENHOUSE_LEVELS, greenhousePot } from './greenhouse.ts';
 import { TEA_STAMP_REWARD } from './teaStall.ts';
 import { SECRETS, SECRET_PRIZE } from './secrets.ts';
@@ -319,6 +319,11 @@ export function itemSources(itemId: string): string[] {
       `내 섬 넓은 온실·별빛 온실의 ${pot.pot} (${pot.price.toLocaleString('ko-KR')}G, ${pot.growDays}일 뒤 첫 열매, 그 뒤 ${pot.regrowDays}일마다)`,
     );
   if (itemId === HEN_GIFT_ITEM) out.push(`내 섬의 닭과 처음 하트 ${HEN_MAX_HEARTS}이 되면`);
+  for (const s of Object.values(STOCK))
+    if (itemId === s.gift)
+      out.push(
+        `내 섬 외양간의 ${s.name}${josa(s.name, '와')} 처음 하트 ${STOCK_MAX_HEARTS}이 되면`,
+      );
   if (itemId === MILK) out.push(`내 섬 외양간: 여물을 먹은 소가 ${STOCK.cow.days}일마다 하나`);
   if (itemId === WOOL) out.push(`내 섬 외양간: 여물을 먹은 양이 ${STOCK.sheep.days}일마다 하나`);
   if (itemId === EGG) out.push(`내 섬 닭장: 모이를 먹은 닭이 ${EGG_DAYS}일마다 하나`);

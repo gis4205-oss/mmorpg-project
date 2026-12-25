@@ -9,6 +9,8 @@ import {
   PET_GREET_MS,
   STOCK,
   STOCK_FOLLOW_MS,
+  STOCK_FRIEND_FOLLOW_MS,
+  STOCK_MAX_HEARTS,
   TILE_SIZE,
   WOOL,
   YOUNG_DAYS,
@@ -17,6 +19,7 @@ import {
   addStock,
   barnReady,
   countItem,
+  decorKey,
   emptyInventory,
   newBarn,
   newCoop,
@@ -180,6 +183,97 @@ describe('외양간', () => {
     await act(s, { act: 'build' });
     expect([s.eco().gold, has(s, BARN), s.eco().barn!.animals.length]).toEqual([10, 1, 2]);
     await s.room.leave();
+  });
+
+  it('넓히기: 본 단계만, 값이 있어야, 동물·여물은 그대로, 손님만 남은 섬에서도 단계가 보임', async () => {
+    const b = herd({ feed: 5 });
+    b.animals[0]!.ready = 2;
+    const items: [string, number][] = [
+      ['wood', 210],
+      ['silver_bar', 5],
+    ];
+    const u = await user({ gold: 80_000, barn: b, decor: [PLACED] }, items, 'shops');
+    const friend = await user({});
+    await t.store.addFriend(u.character.id, friend.character.id);
+    const g = await connect(friend, 'farm', u.account.id);
+    const key = decorKey(PLACED);
+    await vi.waitFor(() => expect(g.core.state.decor.get(key)?.paint).toBe(1));
+    const s = await connect(u, 'shops');
+    await act(s, { act: 'upgrade', level: 3 });
+    expect([s.eco().gold, s.eco().barn!.level]).toEqual([80_000, 1]);
+    s.eco().gold = 69_999;
+    await act(s, { act: 'upgrade', level: 2 });
+    expect([said(s, '골드가 모자라요'), s.eco().barn!.level]).toEqual([true, 1]);
+    s.eco().gold = 80_000;
+    await act(s, { act: 'upgrade', level: 2 }, 'wide');
+    await act(s, { act: 'upgrade', level: 2 }, 'wide');
+    await act(s, { act: 'upgrade', level: 2 });
+    expect([s.eco().gold, has(s, 'wood'), has(s, 'silver_bar')]).toEqual([10_000, 10, 0]);
+    expect(s.eco().barn).toMatchObject({ level: 2, feed: 5 });
+    expect([barnReady(s.eco().barn!), s.eco().barn!.animals.length]).toEqual([2, 2]);
+    expect(said(s, '넓은 외양간이 됐어요! 소와 양을 4마리까지')).toBe(true);
+    await act(s, { act: 'upgrade', level: 3 });
+    expect(said(s, '더 넓힐 곳이 없어요')).toBe(true);
+    await vi.waitFor(() => {
+      tickBarn(g.core);
+      expect(g.core.state.decor.get(key)?.paint).toBe(2);
+    });
+    await g.room.leave();
+    await s.room.leave();
+    await vi.waitFor(async () =>
+      expect((await t.store.loadEconomy(u.character.id)).barn).toMatchObject({ level: 2 }),
+    );
+  });
+
+  it('짓지 않았거나 가게 밖이면 넓힐 수 없음', async () => {
+    const no = await connect(await user({ gold: 90_000 }, [], 'shops'), 'shops');
+    await act(no, { act: 'upgrade', level: 2 });
+    expect([said(no, '먼저 외양간을'), no.eco().gold]).toEqual([true, 90_000]);
+    await no.room.leave();
+    const s = await connect(await user({ gold: 90_000, barn: herd(), decor: [PLACED] }));
+    await act(s, { act: 'upgrade', level: 2 });
+    expect([s.eco().gold, s.eco().barn!.level]).toEqual([90_000, 1]);
+    await s.room.leave();
+  });
+
+  it('하트 10 선물: 가방이 꽉 찼으면 미루고, 비우면 워낭과 칭호, 둘째 소는 하트만, 더 오래 따라옴', async () => {
+    const b = herd();
+    for (const a of b.animals) Object.assign(a, { hearts: 9, brushDay: clock.today() - 6 });
+    const s = await connect(await user({ barn: b, decor: [PLACED] }));
+    noon(s);
+    const [one, a] = stock(s)[0]!;
+    const [two, c] = stock(s)[1]!;
+    const keep = s.eco().inventory;
+    s.eco().inventory = keep.map(() => ({ itemId: 'hoe', quantity: 1 }));
+    stand(s, a.x, a.y);
+    await brush(s, one);
+    expect(said(s, '가방을 한 칸 비우고')).toBe(true);
+    expect([s.eco().barn!.animals[0]!.hearts, s.eco().barn!.gifts]).toEqual([9, undefined]);
+    s.eco().inventory = keep;
+    await brush(s, one);
+    const gift = STOCK.cow.gift;
+    expect([a.maxHp, has(s, gift), s.eco().barn!.gifts]).toEqual([STOCK_MAX_HEARTS, 1, ['cow']]);
+    expect([said(s, '꽃 화관'), said(s, '워낭 걸이를'), said(s, '새 칭호: "목장지기"')]).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    // 하트 10이면 두 배 오래 따라 걸음
+    const far = { x: AT.x - 6, y: AT.y + 5 };
+    stand(s, far.x, far.y);
+    const late = Date.now() + STOCK_FOLLOW_MS + 2000;
+    for (let i = 0; i < 60; i++) tickBarnWalk(s.core, late);
+    expect(Math.abs(a.x - far.x) + Math.abs(a.y - far.y)).toBe(2);
+    for (let i = 0; i < 60; i++) tickBarnWalk(s.core, Date.now() + STOCK_FRIEND_FOLLOW_MS + 1);
+    expect(Math.abs(a.x - far.x) + Math.abs(a.y - far.y)).toBeGreaterThan(2);
+    stand(s, c.x, c.y);
+    await brush(s, two);
+    expect([c.maxHp, has(s, gift)]).toEqual([STOCK_MAX_HEARTS, 1]);
+    await s.room.leave();
+    await vi.waitFor(async () => {
+      const e = await t.store.loadEconomy(s.u.character.id);
+      expect([countItem(e.inventory, gift), e.barn!.gifts]).toEqual([1, ['cow']]);
+    });
   });
 
   it('섬에 놓고 데려옴: 두 마리까지, 이름·골드 확인, 비가 오면 안으로, 보내기', async () => {

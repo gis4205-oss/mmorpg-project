@@ -211,6 +211,9 @@ export function itemUses(itemId: string): string[] {
       out.push(
         `소와 양을 모두 ${BARN_LEVELS[0]!.animals}마리까지 키워요 · 여물을 먹으면 소는 ${STOCK.cow.days}일마다 우유, 양은 ${STOCK.sheep.days}일마다 양털 하나, ${STOCK_KEEP}개까지 모아 둬요`,
       );
+      out.push(
+        `목공방에서 넓히면 ${BARN_LEVELS.at(-1)!.animals}마리까지 · 처음 하트 10이 된 소와 양이 선물을 하나씩 줘요`,
+      );
       out.push('빗질하면 잠깐 뒤를 따라 걸어요 · 며칠 비워도 아프거나 떠나지 않아요');
       out.push(
         '사용하면 여물 넣기·거두기, 자세히 보면 외양간 창 · 건물을 옮겨도 동물과 여물은 그대로예요',
