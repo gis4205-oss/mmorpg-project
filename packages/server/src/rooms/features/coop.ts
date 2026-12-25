@@ -1,4 +1,4 @@
-// MapRoom 기능: 닭장 (shared coop.ts, docs/GAME_DATA.md 40장) — 짓기(목공방)·병아리·모이·알·쓰다듬기·보내기.
+// MapRoom 기능: 닭장 (shared coop.ts, docs/GAME_DATA.md 40장) — 짓기·넓히기(목공방)·병아리·모이·알·쓰다듬기·보내기.
 // 주인의 경제(sim.eco.coop)가 원본이고 룸은 보여 주기만 함. 주인이 없으면 룸을 열 때 읽은 값(room.coop)으로 닭을 보임.
 // 지난 날 셈(advanceCoop)은 정해진 값으로만 구르므로, 만질 때마다·1초마다 오늘까지 당겨 놓기만 함
 import { type Client } from 'colyseus';
@@ -11,6 +11,7 @@ import {
   EGG,
   EGG_XP,
   FEED_PORTIONS,
+  HEN_GIFT_ITEM,
   HEN_MAX_HEARTS,
   INTERACT_RANGE,
   MESSAGE,
@@ -38,6 +39,7 @@ import {
   itemById,
   josa,
   newCoop,
+  nextCoopLevel,
   patHen,
   payItems,
   petNameProblem,
@@ -58,7 +60,13 @@ import type { RoomCore } from '../MapRoom.ts';
 import type { GoldLogEntry } from '../../store.ts';
 import { isLive, isReq, type Sim } from '../roomTypes.ts';
 import { Spawn } from '../schema.ts';
-import { noteFound, ownedItemIds, placedKinds, queueEconomySave } from './collection.ts';
+import {
+  noteFound,
+  ownedItemIds,
+  placedKinds,
+  queueEconomySave,
+  refreshTitle,
+} from './collection.ts';
 import { notice } from './guestbook.ts';
 import { gainXp } from './residents.ts';
 import { sendUpdate } from './safety.ts';
@@ -119,6 +127,7 @@ export function handleCoopAct(room: RoomCore, client: Client, msg: unknown) {
   if (!sim || !isReq(m.req)) return;
   if (room.seen(sim, m.req)) return;
   if (m.act === 'build') return build(room, client, sim);
+  if (m.act === 'upgrade') return upgrade(room, client, sim, m.level);
   if (m.act !== 'chick' && m.act !== 'feed' && m.act !== 'collect' && m.act !== 'send') return;
   if (room.mapId !== 'farm' || sim.accountId !== room.owner) return;
   const d = placedCoop(room);
@@ -164,6 +173,36 @@ function build(room: RoomCore, client: Client, sim: Sim) {
   sendUpdate(room, sim, { slots: [...paid.changed, ...added.changed], gold: true });
   notice(room, client, again ? '닭장을 다시 세워 드렸어요.' : `${level.name}을 지었어요!`, 'town');
   notice(room, client, '가방에서 닭장을 들고 내 섬의 너른 자리에 놓아 주세요.', 'info');
+}
+
+/** 닭장 넓히기: 건물은 그대로 두고 단계만 올림 (섬에 놓여 있어도 됨). 닭·모이·알도 그대로 */
+function upgrade(room: RoomCore, client: Client, sim: Sim, want: unknown) {
+  if (!atKeeper(room, client, 'carpenter', '닭장을 넓힐 수 있어요')) return;
+  // 오늘까지는 지금 단계로 셈한 뒤에 넓힘 (포근한 닭장의 겨울이 지난 날까지 거슬러 가지 않게)
+  const coop = settle(room, sim);
+  if (coop === undefined) return notice(room, client, UNREADABLE, 'error');
+  if (!coop || !hasBuilding(room, sim))
+    return notice(room, client, '먼저 닭장을 지어 주세요.', 'info');
+  const next = nextCoopLevel(coop);
+  if (!next) return notice(room, client, '더 넓힐 곳이 없어요. 가장 좋은 닭장이에요!', 'info');
+  // 이미 넓힌 뒤에 늦게 온 요청
+  if (want !== coop.level + 1) return sendCoop(sim);
+  const short = canPay(sim.eco.inventory, sim.eco.gold, next);
+  if (short) return notice(room, client, short, 'error');
+  const paid = payItems(sim.eco.inventory, next.items);
+  sim.eco.inventory = paid.inventory;
+  sim.eco.gold -= next.gold;
+  const level = coop.level + 1;
+  commit(room, sim, { ...coop, level }, [
+    { reason: 'coop', delta: -next.gold, balance: sim.eco.gold, detail: `build ${level}` },
+  ]);
+  sendUpdate(room, sim, { slots: paid.changed, gold: true });
+  notice(
+    room,
+    client,
+    `${next.name}${josa(next.name, '이')} 됐어요! 닭을 ${next.hens}마리까지 키울 수 있어요.`,
+    'town',
+  );
 }
 
 function bringChick(
@@ -327,6 +366,13 @@ function yard(room: RoomCore, d: DecorRecord): { x: number; y: number }[] {
   return out.sort((a, b) => far(a) - far(b));
 }
 
+/** 놓인 닭장의 단계를 모두에게 (목공방에서 넓히고 돌아왔을 때) */
+function showLevel(room: RoomCore, d: DecorRecord | undefined) {
+  const v = d && room.state.decor.get(`${d.x},${d.y}`);
+  const level = room.coop?.level;
+  if (v && level && v.paint !== level) v.paint = level;
+}
+
 /** 1초마다: 낮에 날이 좋으면 닭들이 닭장 둘레를 돌아다님. 밤·비·눈에는 닭장 안에 */
 export function tickHens(room: RoomCore) {
   if (!room.owner || !room.ownerCharacterId || room.mapId !== 'farm') return;
@@ -338,6 +384,7 @@ export function tickHens(room: RoomCore) {
   let map = runs.get(room);
   if (!map) runs.set(room, (map = new Map()));
   const d = placedCoop(room);
+  showLevel(room, d);
   const out = d && hensOutside(room.worldClock.time().hour, room.state.weather);
   const hens: Hen[] = out ? (room.coop?.hens ?? []) : [];
   for (const [id, run] of map)
@@ -404,10 +451,36 @@ export function petHen(room: RoomCore, sim: Sim, spawnId: string) {
   const joy = henGrown(hen, today) ? '꼬꼬꼬 하고 몸을 부풀려요.' : '삐약거리며 손에 볼을 비벼요.';
   const r = mine ? patHen(coop, hen.id, today) : null;
   if (!r) return notice(room, sim.client, `${who} ${joy}`, 'info');
+  let changed: number[] = [];
+  if (r.reward) {
+    // 깃털이 들어갈 자리가 없으면 하트도 미룸 (한 번뿐인 선물을 잃지 않게 — pet.ts와 같음)
+    const added = addItem(sim.eco.inventory, HEN_GIFT_ITEM, 1);
+    if (!added.ok)
+      return notice(
+        room,
+        sim.client,
+        `${who} 뭔가 주고 싶어 해요! 가방을 한 칸 비우고 다시 와 주세요.`,
+        'town',
+      );
+    sim.eco.inventory = added.inventory;
+    changed = added.changed;
+  }
   commit(room, sim, r.coop);
+  if (changed.length) sendUpdate(room, sim, { slots: changed });
   const run = runs.get(room)?.get(hen.id);
   if (run) run.spawn.maxHp = r.hen.hearts;
-  notice(room, sim.client, `${who} ${joy} ♥ ${r.hen.hearts}/${HEN_MAX_HEARTS}`, 'harvest');
-  const news = henHeartNews(r.hen);
+  const heart = r.gained ? ` ♥ ${r.hen.hearts}/${HEN_MAX_HEARTS}` : '';
+  notice(room, sim.client, `${who} ${joy}${heart}`, 'harvest');
+  const news = r.gained ? henHeartNews(r.hen) : null;
   if (news) notice(room, sim.client, news, 'town');
+  if (r.reward) {
+    const gift = nameOf(HEN_GIFT_ITEM);
+    notice(
+      room,
+      sim.client,
+      `${who} 고운 깃털을 물어다 줬어요. ${gift}${josa(gift, '을')} 섬이나 집에 놓아 보세요.`,
+      'info',
+    );
+    refreshTitle(room, sim);
+  }
 }

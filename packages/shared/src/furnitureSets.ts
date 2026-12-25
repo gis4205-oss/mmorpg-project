@@ -15,6 +15,7 @@ import { allFestErrandsDone, FEST_HELPER_TITLE, type FestProgress } from './fest
 import { leafTitleDone, LEAF_TITLE, type LeafProgress } from './leafLantern.ts';
 import { picnicTitleDone, PICNIC_TITLE, type PicnicProgress } from './picnic.ts';
 import { petTitleDone, PET_TITLE, type Pet } from './pet.ts';
+import { henTitleDone, HEN_TITLE, type Coop } from './coop.ts';
 import {
   museumDone,
   museumFriend,
@@ -225,6 +226,7 @@ export const playerTitle = (
   pet?: Pet | null,
   museum?: MuseumRecord,
   kings?: KingRecord,
+  coop?: Coop | null,
 ): string =>
   titleOf(xp) ||
   (storytellerDone(town, town2, bonds) ? STORYTELLER_TITLE : '') ||
@@ -239,6 +241,7 @@ export const playerTitle = (
   (leafTitleDone(leaf) ? LEAF_TITLE : '') ||
   (picnicTitleDone(picnic) ? PICNIC_TITLE : '') ||
   (petTitleDone(pet) ? PET_TITLE : '') ||
+  (henTitleDone(coop) ? HEN_TITLE : '') ||
   (museumDone(museum) ? MUSEUM_TITLE : '') ||
   (kingsDone(kings) ? KING_TITLE : '') ||
   (allVasesSent(bonds) ? VASE_OWNER_TITLE : '') ||

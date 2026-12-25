@@ -1361,6 +1361,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         sim.eco.pet,
         sim.eco.collection?.museum,
         sim.eco.collection?.kings,
+        sim.eco.coop,
       );
       // 남의 섬: 이번 주 방문·여행 수첩 도장 / 주가 바뀌었으면 지난주 예쁜 섬 정산
       if (isOwnedMap(mapId)) void recordIslandVisit(this, sim);

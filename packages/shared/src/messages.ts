@@ -871,8 +871,8 @@ export interface CoopMessage {
 
 export interface CoopActMessage {
   req: string;
-  /** build: 목수 앞에서 짓기 / 나머지는 놓은 닭장 곁에서 */
-  act: 'build' | 'chick' | 'feed' | 'collect' | 'send';
+  /** build·upgrade: 목수 앞에서 짓기·넓히기 / 나머지는 놓은 닭장 곁에서 */
+  act: 'build' | 'upgrade' | 'chick' | 'feed' | 'collect' | 'send';
   /** chick: 이름·털빛 */
   name?: string;
   coat?: string;
@@ -880,6 +880,8 @@ export interface CoopActMessage {
   itemId?: string;
   /** send: 닭 번호 */
   hen?: number;
+  /** upgrade: 넓힐 단계 (화면이 본 다음 단계 — 두 번 눌러도 두 단계를 사지 않게) */
+  level?: number;
 }
 
 /** 내 도감 (아이템 id → 처음 얻은 시각 ms, 받은 보상 수) */

@@ -1,6 +1,7 @@
-// 닭장 (docs/GAME_DATA.md 41장): 섬에 닭장 하나를 짓고 닭을 키움. 모이를 먹은 닭이 게임 사흘에 알 하나를 낳고,
+// 닭장 (docs/GAME_DATA.md 40장): 섬에 닭장 하나를 짓고 닭을 키움. 모이를 먹은 닭이 게임 사흘에 알 하나를 낳고,
 // 쓰다듬으면 하트가 올라 큰 알이 가끔 나옴. 돌보지 못해도 아프거나 떠나지 않음 — 그동안 알이 없을 뿐.
 // 건물은 꾸미기 'coop' (decor.ts, 놓기·옮기기·거두기)이고, 닭·모이·알은 Character.coop (JSON) — 건물을 들고 다녀도 그대로.
+// 목공방에서 넓은 닭장(네 마리)·포근한 닭장(여섯 마리, 겨울에도 사흘)으로 넓힘. 처음 하트 10이 된 닭이 깃털을 줌.
 // 날이 지난 셈(advanceCoop)은 정해진 값으로만 굴려서(hash01), 언제 어느 룸에서 셈해도 결과가 같음
 import { josa } from './josa.ts';
 import { hash01 } from './kingCrop.ts';
@@ -13,7 +14,7 @@ export const EGG = 'egg';
 export const BIG_EGG = 'big_egg';
 export const HEN_FEED = 'hen_feed';
 
-/** 닭장 단계 (지금은 작은 닭장만 — 넓은·포근한 닭장은 다음에) */
+/** 닭장 단계: 값은 그 단계로 짓는·넓히는 값 */
 export interface CoopLevel {
   name: string;
   /** 키울 수 있는 닭 */
@@ -34,9 +35,32 @@ export const COOP_LEVELS: readonly CoopLevel[] = [
     ],
     warm: false,
   },
+  {
+    name: '넓은 닭장',
+    hens: 4,
+    gold: 12_000,
+    items: [
+      { itemId: 'wood', quantity: 100 },
+      { itemId: 'iron_bar', quantity: 2 },
+    ],
+    warm: false,
+  },
+  {
+    name: '포근한 닭장',
+    hens: 6,
+    gold: 25_000,
+    items: [
+      { itemId: 'wood', quantity: 150 },
+      { itemId: 'silver_bar', quantity: 3 },
+    ],
+    warm: true,
+  },
 ];
 export const coopLevel = (c: Pick<Coop, 'level'>): CoopLevel =>
   COOP_LEVELS[c.level - 1] ?? COOP_LEVELS.at(-1)!;
+/** 다음에 넓힐 단계 (가장 좋은 닭장이면 undefined) */
+export const nextCoopLevel = (c: Pick<Coop, 'level'>): CoopLevel | undefined =>
+  COOP_LEVELS[c.level];
 
 export const HEN_COATS = [
   { id: 'white', name: '흰 닭' },
@@ -51,6 +75,9 @@ export const CHICK_PRICE = 800;
 /** 병아리가 닭이 되는 날 수 */
 export const CHICK_DAYS = 5;
 export const HEN_MAX_HEARTS = 10;
+/** 처음으로 하트 10이 된 닭이 주는 꾸미기와 칭호 (한 번) */
+export const HEN_GIFT_ITEM = 'feather_stand';
+export const HEN_TITLE = '닭장지기';
 /** 쓰다듬어 하트가 오르는 간격 (게임 날, 실제 6시간) */
 export const HEN_PAT_DAYS = 3;
 /** 알 하나에 드는 날 (겨울에는 두 배) */
@@ -105,7 +132,11 @@ export interface Coop {
   /** 다음 닭 번호 */
   next: number;
   hens: Hen[];
+  /** 하트 10 선물을 받았음 (닭을 보내도 남음 — 칭호). 못 받았으면 칸이 없음 */
+  friend?: boolean;
 }
+
+export const henTitleDone = (c: Pick<Coop, 'friend'> | null | undefined): boolean => !!c?.friend;
 
 export const newCoop = (today: number): Coop => ({
   v: COOP_FORMAT,
@@ -168,6 +199,7 @@ export function cleanCoop(raw: unknown): Coop | null {
     bigs: int(r.bigs, 0, most, 0),
     next: Math.max(int(r.next, 1, Number.MAX_SAFE_INTEGER, 1), ...hens.map((h) => h.id + 1)),
     hens: kept,
+    ...(r.friend === true ? { friend: true } : {}),
   };
 }
 
@@ -263,13 +295,23 @@ export function addFeed(
 export const takeEggs = (c: Coop, today: number): Coop =>
   startMeals({ ...c, eggs: 0, bigs: 0 }, today);
 
-/** 주인이 쓰다듬음. 아직 하트가 오를 때가 아니면 null (반응만) */
-export function patHen(c: Coop, id: number, today: number): { coop: Coop; hen: Hen } | null {
+/**
+ * 주인이 쓰다듬음. 하트가 오를 때도 선물을 줄 때도 아니면 null (반응만).
+ * gained = 하트가 오름, reward = 첫 단짝의 선물 (이미 하트 10인 닭이 있는데 아직 못 받았어도)
+ */
+export function patHen(
+  c: Coop,
+  id: number,
+  today: number,
+): { coop: Coop; hen: Hen; gained: boolean; reward: boolean } | null {
   const h = c.hens.find((x) => x.id === id);
-  if (!h || h.hearts >= HEN_MAX_HEARTS) return null;
-  if (h.patDay >= 0 && today - h.patDay < HEN_PAT_DAYS) return null;
-  const hen: Hen = { ...h, hearts: h.hearts + 1, patDay: today };
-  return { coop: { ...c, hens: c.hens.map((x) => (x.id === id ? hen : x)) }, hen };
+  if (!h) return null;
+  const gained = h.hearts < HEN_MAX_HEARTS && (h.patDay < 0 || today - h.patDay >= HEN_PAT_DAYS);
+  const hen: Hen = gained ? { ...h, hearts: h.hearts + 1, patDay: today } : h;
+  const reward = hen.hearts >= HEN_MAX_HEARTS && !c.friend;
+  if (!gained && !reward) return null;
+  const hens = c.hens.map((x) => (x.id === id ? hen : x));
+  return { coop: { ...c, hens, ...(reward ? { friend: true } : {}) }, hen, gained, reward };
 }
 
 /** 하트가 이 수가 됐을 때 달라지는 것 (없으면 null) */

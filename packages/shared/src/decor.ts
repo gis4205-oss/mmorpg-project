@@ -81,6 +81,8 @@ export const DECOR_KINDS = [
   'derby_trophy',
   // 반려동물과 하트 10이 되면 (pet.ts PET_HOUSE_ITEM) — 반려동물이 그 앞에서 쉼
   'pet_house',
+  // 닭과 처음 하트 10이 되면 (coop.ts HEN_GIFT_ITEM)
+  'feather_stand',
   // 섬 설비 (islandWorks.ts, 작업대에서 만듦, 밖에만)
   'drying_rack',
   'beehive',
@@ -186,6 +188,7 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   picnic_basket: true,
   derby_trophy: true,
   pet_house: true,
+  feather_stand: true,
   drying_rack: true,
   beehive: true,
   coop: true,

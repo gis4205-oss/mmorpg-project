@@ -139,6 +139,7 @@ const FRAME: Partial<Record<DecorKind, number>> = {
   picnic_basket: 73,
   derby_trophy: 74,
   pet_house: 75,
+  feather_stand: 72,
   // 섬 설비 (islandWorks.ts)
   drying_rack: 76,
   beehive: 77,

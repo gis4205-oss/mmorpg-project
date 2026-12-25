@@ -3,22 +3,32 @@ import {
   BIG_EGG,
   CHICK_DAYS,
   COOP,
+  COOP_LEVELS,
   EGG,
   EGGS_PER_HEN,
   HEN_FEED,
+  HEN_GIFT_ITEM,
   HEN_MAX_HEARTS,
+  HEN_TITLE,
   MEAL,
+  RECIPES,
   WORK_MAX,
   addChick,
   addFeed,
+  addItem,
   advanceCoop,
   bigEggChance,
   buyerOf,
   chickProblem,
   cleanCoop,
+  cookVariants,
+  countItem,
+  craftOnce,
   decorAllowed,
   decorFoot,
   eggCount,
+  emptyInventory,
+  emptySkills,
   feedKind,
   feedLeft,
   feedRoom,
@@ -30,7 +40,10 @@ import {
   itemUses,
   loadCoop,
   newCoop,
+  nextCoopLevel,
   patHen,
+  playerTitle,
+  recipeById,
   seasonOfDay,
   sellerOf,
   sendHen,
@@ -192,9 +205,81 @@ describe('닭장', () => {
     expect(patHen(a.coop, 1, SPRING + 3)!.hen.hearts).toBe(2);
     expect(patHen(c, 9, SPRING)).toBeNull();
     const best = { ...c, hens: [{ ...c.hens[0]!, hearts: HEN_MAX_HEARTS }] };
-    expect(patHen(best, 1, SPRING + 90)).toBeNull();
+    // 이미 하트 10이면 하트는 안 오르고, 아직 못 받은 선물만 한 번
+    const late = patHen(best, 1, SPRING + 90)!;
+    expect([late.gained, late.reward, late.coop.friend]).toEqual([false, true, true]);
+    expect(patHen(late.coop, 1, SPRING + 99)).toBeNull();
     const news = [1, 3, 5, 6, 10].map((hearts) => henHeartNews({ name: '콩이', hearts }));
     expect(news.map((x) => !!x)).toEqual([false, true, false, true, true]);
+  });
+
+  it('하트 10 선물: 첫 단짝에게 한 번, 닭을 보내도 칭호는 남음, 저장됨', () => {
+    let c = grown(2, SPRING);
+    c.hens = c.hens.map((h) => ({ ...h, hearts: HEN_MAX_HEARTS - 1 }));
+    const first = patHen(c, 1, SPRING)!;
+    expect([first.gained, first.reward]).toEqual([true, true]);
+    const second = patHen(first.coop, 2, SPRING)!;
+    expect([second.gained, second.reward]).toEqual([true, false]);
+    c = sendHen(sendHen(second.coop, 1), 2);
+    const u = undefined;
+    const title = (x: Coop | null) =>
+      playerTitle(emptySkills(), u, u, u, u, u, u, u, u, u, u, u, u, u, u, x);
+    expect([title(c), title(grown(1, SPRING)), title(null)]).toEqual([HEN_TITLE, '', '']);
+    expect(loadCoop(JSON.parse(JSON.stringify(c)))).toEqual(c);
+    expect(itemById(HEN_GIFT_ITEM)).toMatchObject({ kind: 'decor', sellPrice: 0, bound: true });
+    expect(itemSources(HEN_GIFT_ITEM).join()).toContain('하트 10');
+  });
+
+  it('넓은·포근한 닭장: 네·여섯 마리, 포근한 닭장만 겨울에도 사흘에 하나', () => {
+    expect(COOP_LEVELS.map((l) => [l.hens, l.gold, l.warm])).toEqual([
+      [2, 5000, false],
+      [4, 12_000, false],
+      [6, 25_000, true],
+    ]);
+    for (const l of COOP_LEVELS) for (const i of l.items) expect(itemById(i.itemId)).toBeTruthy();
+    expect([1, 2, 3].map((level) => nextCoopLevel({ level })?.name)).toEqual([
+      '넓은 닭장',
+      '포근한 닭장',
+      undefined,
+    ]);
+    const six = grown(6, WINTER, { level: 3 });
+    expect(chickProblem(six)).toContain('6마리');
+    expect(chickProblem(grown(3, WINTER, { level: 2 }))).toBeNull();
+    expect(feedRoom(six)).toBe(6);
+    const fed = addFeed(six, 'feed', 6, WINTER).coop;
+    expect(eggCount(advanceCoop(fed, WINTER + 3, 'a'))).toBe(6);
+    const wide = addFeed(grown(4, WINTER, { level: 2 }), 'feed', 4, WINTER).coop;
+    expect(eggCount(advanceCoop(wide, WINTER + 3, 'a'))).toBe(0);
+    expect(eggCount(advanceCoop(wide, WINTER + 6, 'a'))).toBe(4);
+    expect(loadCoop(JSON.parse(JSON.stringify(fed)))).toEqual(fed);
+  });
+
+  it('달걀 요리 넷: 재료보다 비싸고, 큰 달걀도 달걀 하나로 (보통 달걀부터 씀)', () => {
+    const dishes = RECIPES.filter((r) => r.options[0]!.some((i) => i.itemId === EGG));
+    expect(dishes.map((r) => r.id)).toEqual([
+      'steamed_egg',
+      'egg_roll',
+      'mushroom_omelet',
+      'strawberry_cake',
+    ]);
+    for (const r of dishes) {
+      const cost = r.options[0]!.reduce(
+        (n, i) => n + itemById(i.itemId)!.sellPrice! * i.quantity,
+        0,
+      );
+      const price = itemById(r.output.itemId)!.sellPrice!;
+      expect(price).toBeGreaterThan(cost * 1.2);
+      expect(price).toBeLessThan(cost * 1.3);
+    }
+    expect(cookVariants(EGG)).toEqual([EGG, BIG_EGG]);
+    let inv = addItem(emptyInventory(), BIG_EGG, 3).inventory;
+    inv = addItem(inv, EGG, 1).inventory;
+    const r = craftOnce(recipeById('steamed_egg')!, inv, emptySkills());
+    if (!r.ok) throw new Error(r.reason);
+    expect([EGG, BIG_EGG, 'steamed_egg'].map((id) => countItem(r.inventory, id))).toEqual([
+      0, 2, 1,
+    ]);
+    expect(itemUses(BIG_EGG).join()).toContain('딸기 케이크');
   });
 
   it('밤과 비·눈 오는 날에는 닭장 안에', () => {

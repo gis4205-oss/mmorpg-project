@@ -38,6 +38,7 @@ export const WARM_DISHES: readonly string[] = [
   'roasted_chestnut',
   'chestnut_potato',
   'tteokguk',
+  'steamed_egg',
 ];
 /** 시원한 요리 (주스·샐러드): 여름 맑은 날 */
 export const COOL_DISHES: readonly string[] = [
