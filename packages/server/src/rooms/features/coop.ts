@@ -196,7 +196,10 @@ function upgrade(room: RoomCore, client: Client, sim: Sim, want: unknown) {
   commit(room, sim, { ...coop, level }, [
     { reason: 'coop', delta: -next.gold, balance: sim.eco.gold, detail: `build ${level}` },
   ]);
-  room.ctx.farms.setCoop(sim.accountId, sim.eco.coop!);
+  // 저장되는 사이에 옛 값을 읽고 열린 섬도 맞게 저장이 끝나면 한 번 더
+  const tell = () => room.ctx.farms.setCoop(sim.accountId, sim.eco.coop!);
+  tell();
+  void sim.saveChain.then(tell, () => {});
   sendUpdate(room, sim, { slots: paid.changed, gold: true });
   notice(
     room,

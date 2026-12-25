@@ -590,6 +590,8 @@ export interface SpawnHitMessage {
   id: string;
   /** 큰 나무 등: 들고 있는 도구 칸 */
   slot: number;
+  /** 할 말이 남은 주민을 몇 칸 밖에서 부르기 (하트 고르기 대화만 — 들고 있는 물건은 보지 않음) */
+  call?: boolean;
 }
 
 export interface SpawnPickedMessage {
@@ -904,7 +906,7 @@ export interface GreenhouseActMessage {
   act: 'build' | 'upgrade' | 'plant' | 'pot' | 'water' | 'harvest' | 'clear';
   /** plant: 심을 씨앗 / pot: 들일 과일나무 (GREENHOUSE_POTS id) */
   itemId?: string;
-  /** plant: 심을 자리 하나 (없으면 빈 자리에 가진 만큼) / pot: 놓을 자리 (없으면 첫 빈 자리) / clear: 뽑을 자리 */
+  /** plant: 심을 자리 하나 (없으면 빈 자리에 가진 만큼) / pot: 놓을 자리 (꼭) / clear: 뽑을 자리 */
   bed?: number;
   /** upgrade: 넓힐 단계 (화면이 본 다음 단계 — 두 번 눌러도 두 단계를 사지 않게) */
   level?: number;

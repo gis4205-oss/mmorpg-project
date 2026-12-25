@@ -174,8 +174,8 @@ describe('주민과 친해지기', () => {
         farmLevel: 0,
         decor: [],
         bag: emptyBag(),
-        // 하트 2, 선물은 다 받았고 하트 1 대화는 끝냄, 오늘 이미 말을 걸었음 (친밀도는 대답으로만 오름)
-        residents: { bori: { points: 200, talkDay: day, gifted: 2, chats: [1] } },
+        // 하트 2, 선물은 다 받았고 하트 1 대화는 끝냄, 오늘은 아직 말을 걸지 않음
+        residents: { bori: { points: 200, talkDay: day - 1, gifted: 2, chats: [1] } },
       },
       [],
     );
@@ -198,12 +198,26 @@ describe('주민과 친해지기', () => {
       }
     });
     const bori = server.state.spawns.get(boriId)!;
-    room.send(MESSAGE.spawnHit, { id: boriId, slot: 0 });
-    await new Promise((r) => setTimeout(r, 400));
-    expect(talk).toHaveLength(0);
+    const sims = (server as unknown as RoomCore).sims;
+    const wait = () => new Promise((r) => setTimeout(r, 400));
+    room.send(MESSAGE.spawnHit, { id: boriId, slot: 0, call: true });
+    await wait();
     bori.y = town.spawn.tileY - HEART_CALL_RANGE;
     room.send(MESSAGE.spawnHit, { id: boriId, slot: 0 });
+    await wait();
+    expect(talk).toHaveLength(0);
+    // 부르면 대화만 열리고 하루 친밀도는 그대로 (곁에서 말을 걸 때). 가까이서 불러도 같음
+    const sim = [...sims.values()][0]!;
+    const before = structuredClone(sim.eco.residents);
+    room.send(MESSAGE.spawnHit, { id: boriId, slot: 0, call: true });
     await vi.waitFor(() => expect(talk[0]?.chat?.heart).toBe(2));
+    bori.y = town.spawn.tileY - 2;
+    await wait();
+    room.send(MESSAGE.spawnHit, { id: boriId, slot: 0, call: true });
+    await vi.waitFor(() => expect(talk[1]?.chat?.heart).toBe(2));
+    expect(sim.eco.residents).toEqual(before);
+    talk.shift();
+    bori.y = town.spawn.tileY - HEART_CALL_RANGE;
     const chat = RESIDENT_CHATS.bori![2]!;
     expect(talk[0]!.text).toContain(chat.question);
     expect(talk[0]!.chat!.options).toEqual(chat.options.map((o) => o.text));

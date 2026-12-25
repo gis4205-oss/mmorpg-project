@@ -169,24 +169,22 @@ export function apiRouter(deps: ApiDeps) {
     if (err) return fail(res, 400, err);
     const start = tileCenter(mapInfo('town').spawn);
     try {
-      const c = await store.createCharacter({
+      // 새로 고른 섬: 밭 입구에 다 자란 제철 작물 (첫날 거두기를 해 보게) — 캐릭터와 한 번에 저장
+      const farm = island === undefined ? [] : starterField(island as string, today());
+      const born = {
         accountId: claims.sub,
         name: (rawName as string).trim(),
         look: look as number,
         currentMap: 'town',
         x: start.x,
         y: start.y,
-        facing: 'down',
+        facing: 'down' as const,
         energy: ENERGY_MAX,
         energyDay: -1,
         water: WATER_CAN_CAPACITY,
         ...(island === undefined ? {} : { island: island as string }),
-      });
-      // 새로 고른 섬: 밭 입구에 다 자란 제철 작물 (첫날 거두기를 해 보게). 못 넣어도 캐릭터는 만들어짐
-      if (island !== undefined)
-        await store
-          .saveFarm(claims.sub, starterField(island as string, today()))
-          .catch((e: unknown) => console.error('[api] 첫 밭을 저장하지 못함', e));
+      };
+      const c = await store.createCharacter(born, farm);
       res.status(201).json(toCharacterInfo(c));
     } catch (e) {
       if (e instanceof DuplicateError) {

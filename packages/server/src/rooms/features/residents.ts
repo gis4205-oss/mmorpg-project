@@ -473,6 +473,34 @@ function deliverRelay(room: RoomCore, sim: Sim, residentId: string, day: number)
   return r.reply;
 }
 
+/** 하트 고르기 대화를 엶: 질문과 대답 셋 */
+function askHeartChat(
+  sim: Sim,
+  id: string,
+  def: NonNullable<ReturnType<typeof residentById>>,
+  pending: NonNullable<ReturnType<typeof pendingChat>>,
+) {
+  sim.openChat = { residentId: def.id, heart: pending.heart };
+  sim.client.send(MESSAGE.residentTalk, {
+    id,
+    text: `${def.name}: ${pending.chat.question}`,
+    chat: {
+      residentId: def.id,
+      heart: pending.heart,
+      options: pending.chat.options.map((o) => o.text),
+    },
+  } satisfies ResidentTalkMessage);
+}
+
+/** 할 말이 남은 주민을 몇 칸 밖에서 부름 (화면에서 걸어옴): 고르기 대화만 — 심부름·하루 친밀도·선물은 곁에서 말을 걸 때 */
+export function callResident(sim: Sim, id: string, spawn: Spawn): boolean {
+  const def = residentById(spawn.item);
+  const pending = def && pendingChat(def.id, sim.eco.residents?.[def.id]);
+  if (!pending) return false;
+  askHeartChat(sim, id, def, pending);
+  return true;
+}
+
 /** 주민에게 말 걸기: 그날의 말 + 하루 한 번 친밀도, 하트가 올랐으면 선물 */
 export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slot = -1) {
   // 말 걸기 전에 든 물건 (대화로 받은 답례가 그 칸에 들어와도 선물로 묻지 않게)
@@ -585,16 +613,7 @@ function talkResidentNow(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slo
     // 3부를 방금 마쳤으면 광장 나무 계절 등불 (같은 차례)
     void sendTown3Mark(room, sim, sim.client.sessionId);
   } else if (pending) {
-    sim.openChat = { residentId: def.id, heart: pending.heart };
-    sim.client.send(MESSAGE.residentTalk, {
-      id,
-      text: `${def.name}: ${pending.chat.question}`,
-      chat: {
-        residentId: def.id,
-        heart: pending.heart,
-        options: pending.chat.options.map((o) => o.text),
-      },
-    } satisfies ResidentTalkMessage);
+    askHeartChat(sim, id, def, pending);
   } else {
     const ctx = {
       ...talkContext(room, sim, def.requestKind, day, def.id, spawn),

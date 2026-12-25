@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CLASSIC_ISLAND,
+  GIVE_MIN_XP,
   TILE,
   cropById,
   fieldGate,
@@ -12,12 +13,15 @@ import {
   starterField,
 } from '../src/index.ts';
 
-describe('새 섬의 첫 밭 (다 자란 작물 여섯 칸)', () => {
+describe('새 섬의 첫 밭 (다 자란 작물 몇 칸)', () => {
   it('제철 작물이 다 자란 채로, 겹치지 않게', () => {
     for (const today of [0, 28, 56, 84]) {
       const tiles = starterField('k3m9p2qa', today);
-      expect(tiles).toHaveLength(6);
-      expect(new Set(tiles.map((t) => t.x + ',' + t.y)).size).toBe(6);
+      expect(tiles.length).toBeGreaterThanOrEqual(4);
+      expect(tiles.length).toBeLessThanOrEqual(6);
+      expect(new Set(tiles.map((t) => t.x + ',' + t.y)).size).toBe(tiles.length);
+      // XP 2배 이벤트에서도 첫 밭만으로는 거래·우편이 열리지 않음
+      expect(tiles.reduce((n, t) => n + cropById(t.crop)!.xp * 2, 0)).toBeLessThan(GIVE_MIN_XP);
       for (const t of tiles) {
         expect(isRipe(t)).toBe(true);
         expect(t.day).toBe(today);

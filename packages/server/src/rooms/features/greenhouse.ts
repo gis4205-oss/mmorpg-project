@@ -173,7 +173,10 @@ function upgrade(room: RoomCore, client: Client, sim: Sim, want: unknown) {
       detail: `build ${wide.level}`,
     },
   ]);
-  room.ctx.farms.setGreenhouse(sim.accountId, wide);
+  // 손님만 있는 섬에도 바로. 저장되는 사이에 옛 값을 읽고 열린 섬도 맞게 저장이 끝나면 한 번 더
+  const tell = () => room.ctx.farms.setGreenhouse(sim.accountId, sim.eco.greenhouse ?? wide);
+  tell();
+  void sim.saveChain.then(tell, () => {});
   sendUpdate(room, sim, { slots: paid.changed, gold: true });
   notice(
     room,
@@ -184,21 +187,21 @@ function upgrade(room: RoomCore, client: Client, sim: Sim, want: unknown) {
   refreshTitle(room, sim);
 }
 
-/** 과일나무 화분 하나를 골드로 들임 (고른 자리, 없으면 첫 빈 자리) */
+/** 과일나무 화분 하나를 골드로 화면이 고른 자리에 들임 (자리가 꼭 있어야 — 같은 요청이 다시 와도 두 번 사지 않게) */
 function bringPot(
   room: RoomCore,
   client: Client,
   sim: Sim,
   g: Greenhouse,
   id: unknown,
-  bed?: unknown,
+  bed: unknown,
 ) {
   const pot = greenhousePot(id);
-  if (!pot || (bed !== undefined && !Number.isInteger(bed))) return;
+  if (!pot || !Number.isInteger(bed)) return;
   const problem =
     potProblem(g) ?? canPay(sim.eco.inventory, sim.eco.gold, { gold: pot.price, items: [] });
   if (problem) return notice(room, client, problem, 'error');
-  const put = plantBeds(g, pot.id, 1, bed as number | undefined);
+  const put = plantBeds(g, pot.id, 1, bed as number);
   if (!put.n) return notice(room, client, '빈 자리가 없어요.', 'error');
   sim.eco.gold -= pot.price;
   commit(room, sim, put.greenhouse, [

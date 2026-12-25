@@ -214,7 +214,7 @@ describe('유리 온실', () => {
   it('과일나무 화분: 넓은 온실부터 골드로 하나씩, 거두면 다시 열리고, 치우면 빈 자리', async () => {
     const small = newGreenhouse(clock.today());
     const s = await connect(await user({ gold: 4_600, greenhouse: small, decor: [PLACED] }));
-    await act(s, { act: 'pot', itemId: 'tangerine' });
+    await act(s, { act: 'pot', itemId: 'tangerine', bed: 1 });
     expect([s.eco().gold, said(s, '넓은 온실부터')]).toEqual([4_600, true]);
     s.eco().greenhouse = widenGreenhouse(s.eco().greenhouse!);
     await act(s, { act: 'pot', itemId: 'corn' });
@@ -222,8 +222,11 @@ describe('유리 온실', () => {
     await act(s, { act: 'pot', itemId: 'tangerine', bed: 8 }, 'pot1');
     await act(s, { act: 'pot', itemId: 'tangerine', bed: 8 });
     expect(said(s, '빈 자리가 없어요')).toBe(true);
+    // 자리를 정하지 않으면 사지 않음, 같은 자리로 다시 와도(다시 접속해 보낸 늦은 요청) 한 번만
     await act(s, { act: 'pot', itemId: 'lemon' });
-    await act(s, { act: 'pot', itemId: 'lemon' });
+    expect(s.eco().gold).toBe(2_600);
+    await act(s, { act: 'pot', itemId: 'lemon', bed: 0 });
+    await act(s, { act: 'pot', itemId: 'lemon', bed: 0 });
     expect(s.eco().gold).toBe(100);
     const beds = () => s.eco().greenhouse!.beds;
     expect([beds()[8], beds()[0], beds()[1]]).toEqual([

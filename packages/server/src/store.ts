@@ -416,7 +416,11 @@ export interface Store {
   findAccountByUsername(username: string): Promise<AccountRecord | null>;
   findAccount(id: string): Promise<AccountRecord | null>;
   touchLogin(accountId: string): Promise<void>;
-  createCharacter(data: Omit<CharacterRecord, 'id'>): Promise<CharacterRecord>;
+  /** 캐릭터와 첫 밭(starter.ts)을 한 번에. 밭에 이미 무엇이 있으면 밭은 그대로 둠 */
+  createCharacter(
+    data: Omit<CharacterRecord, 'id'>,
+    farm?: FarmTileRecord[],
+  ): Promise<CharacterRecord>;
   findCharacterByAccount(accountId: string): Promise<CharacterRecord | null>;
   savePositions(updates: PositionUpdate[]): Promise<void>;
   /** 농장 주인(계정)의 경작한 칸 전부 */
@@ -674,7 +678,7 @@ export class MemoryStore implements Store {
 
   async touchLogin() {}
 
-  async createCharacter(data: Omit<CharacterRecord, 'id'>) {
+  async createCharacter(data: Omit<CharacterRecord, 'id'>, farm: FarmTileRecord[] = []) {
     const all = [...this.characters.values()];
     if (all.some((c) => c.accountId === data.accountId)) throw new DuplicateError('character');
     if (all.some((c) => c.name.toLowerCase() === data.name.toLowerCase())) {
@@ -682,6 +686,8 @@ export class MemoryStore implements Store {
     }
     const c = { id: randomUUID(), ...data };
     this.characters.set(c.id, c);
+    if (farm.length && !this.farms.get(data.accountId)?.length)
+      await this.saveFarm(data.accountId, farm);
     return { ...c };
   }
 
