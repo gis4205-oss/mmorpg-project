@@ -600,6 +600,8 @@ const DECOR_ITEMS: ItemDef[] = (
     ['tale2_signal', '불빛 편지 등', 0, 203],
     // 마을 이야기 3부를 마치면 (townStory3.ts TOWN3_GIFT). 팔 수 없음
     ['season_lantern', '계절 등불', 0, 204],
+    // 마을 이야기 4부를 마치면 (townStory4.ts TOWN4_GIFT). 팔 수 없음, 옛 화면에는 그림이 없어 잎등 줄 칸을 같이 씀
+    ['song_chime', '다섯 소리 풍경', 0, 205],
     // 잎등을 네 번 띄우면 (leafLantern.ts LEAF_GARLAND). 팔 수 없음
     ['leaf_garland', '잎등 줄', 0, 205],
     // 서로 다른 계절 소풍 넷에 도시락을 나누면 (picnic.ts PICNIC_BASKET). 팔 수 없음

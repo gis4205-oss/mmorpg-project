@@ -86,6 +86,7 @@ export const WARMTH_PART_OF: Partial<Record<DecorKind, WarmthPart>> = {
   tale2_brazier: 'light',
   tale2_signal: 'light',
   season_lantern: 'light',
+  song_chime: 'life',
   leaf_garland: 'light',
   picnic_basket: 'life',
   derby_trophy: 'life',

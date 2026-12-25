@@ -28,6 +28,10 @@ import {
   TOWN3_POINTS,
   TOWN3_STYLE,
   TOWN3_TITLE,
+  TOWN4_GIFT,
+  TOWN4_POINTS,
+  TOWN4_SHELL,
+  TOWN4_TITLE,
   addChick,
   addItem,
   addStock,
@@ -87,6 +91,7 @@ describe('이야기', () => {
       town?: TownStoryProgress;
       town2?: TownStoryProgress;
       town3?: TownStoryProgress;
+      town4?: TownStoryProgress;
       stars?: string[];
     } = {},
   ) {
@@ -112,6 +117,7 @@ describe('이야기', () => {
           ...(opts.town ? { town: opts.town } : {}),
           ...(opts.town2 ? { town2: opts.town2 } : {}),
           ...(opts.town3 ? { town3: opts.town3 } : {}),
+          ...(opts.town4 ? { town4: opts.town4 } : {}),
           ...(opts.stars ? { stars: Object.fromEntries(opts.stars.map((s) => [s, 1])) } : {}),
         },
       },
@@ -585,6 +591,91 @@ describe('이야기', () => {
       expect(eco.house?.owned).toContain(TOWN3_STYLE);
     });
   });
+
+  it('마을 이야기 4부: 네 집 소절, 악기는 남고 조개는 다섯만, 끝 장 저녁 모락 → 풍경·칭호·친밀도, 가방이 차면 넘어가지 않음', async () => {
+    const u = await t.makeUser('t4a');
+    const day = requestDay(Date.now());
+    const bonds = Object.fromEntries(TOWN_RESIDENTS.map((id) => [id, full(4)])) as ResidentBonds;
+    const before = {
+      town: { ch: 8, day: day - 20, sent: true as const },
+      town2: { ch: 8, day: day - 15 },
+      town3: { ch: 8, day: day - 9, sent: true as const },
+    };
+    // 3장: 세 집은 들었고 마지막 한 집
+    await setup(u.character.id, bonds, {
+      ...before,
+      town4: { ch: 2, day: day - 1, met: ['solip', 'bori'] },
+      items: [['ocarina', 1]],
+    });
+    const s = await join(u.token);
+    expect(await talkTo(s, 'mulgyeol')).toContain('노 젓는 노래');
+    await vi.waitFor(() =>
+      expect(s.col?.town4).toEqual({ ch: 2, day: day - 1, met: ['solip', 'bori', 'mulgyeol'] }),
+    );
+    expect(await talkTo(s, 'morak')).toContain('국 저으면서 부르던');
+    await vi.waitFor(() => expect(s.col?.town4).toEqual({ ch: 3, day }));
+    await s.room.leave();
+    // 4장: 악기는 보여 주기만
+    await setup(u.character.id, bonds, {
+      ...before,
+      town4: { ch: 3, day: day - 1 },
+      items: [['ocarina', 1]],
+    });
+    const s4 = await join(u.token);
+    expect(await talkTo(s4, 'solip')).toContain('하루가 지나가요');
+    await vi.waitFor(() => expect(s4.col?.town4?.ch).toBe(4));
+    expect(countItem(s4.slots, 'ocarina')).toBe(1);
+    await s4.room.leave();
+    // 7장: 조개 다섯을 씀 (손에 들고 있어도 선물이 아님)
+    await setup(u.character.id, bonds, {
+      ...before,
+      town4: { ch: 6, day: day - 1 },
+      items: [[TOWN4_SHELL, 7]],
+    });
+    const s7 = await join(u.token);
+    expect(await talkTo(s7, 'bori', 0)).toContain('소리도 다 달라요');
+    await vi.waitFor(() => expect(s7.col?.town4?.ch).toBe(7));
+    expect(countItem(s7.slots, TOWN4_SHELL)).toBe(2);
+    await s7.room.leave();
+    // 끝 장: 가방이 차면 그대로, 비우면 풍경
+    clock.setTime(18, 0);
+    try {
+      const packed = Array.from(
+        { length: emptyInventory().length },
+        () => ['axe', 1] as [string, number],
+      );
+      await setup(u.character.id, bonds, {
+        ...before,
+        town4: { ch: 7, day: day - 1 },
+        items: packed,
+      });
+      const f = await join(u.token);
+      await talkTo(f, 'morak');
+      expect(f.notices.some((n) => n.includes('가방이 가득'))).toBe(true);
+      expect(f.col?.town4?.ch).toBe(7);
+      await f.room.leave();
+      await setup(u.character.id, bonds, { ...before, town4: { ch: 7, day: day - 1 } });
+      const e = await join(u.token);
+      expect(await talkTo(e, 'morak')).toContain('끝까지 불렀어요');
+      await vi.waitFor(() => expect(e.col?.town4?.ch).toBe(8));
+      expect(countItem(e.slots, TOWN4_GIFT)).toBe(1);
+      await vi.waitFor(() =>
+        expect(e.notices.some((n) => n.includes(`새 칭호: "${TOWN4_TITLE}"`))).toBe(true),
+      );
+      for (const id of TOWN_RESIDENTS)
+        expect(e.bonds!.bonds[id]!.points).toBeGreaterThanOrEqual(400 + TOWN4_POINTS);
+      // 다시 말을 걸어도 한 번만
+      await talkTo(e, 'morak');
+      expect(countItem(e.slots, TOWN4_GIFT)).toBe(1);
+      await e.room.leave();
+    } finally {
+      clock.setTime(8, 0);
+    }
+    await vi.waitFor(async () => {
+      const eco = await t.store.loadEconomy(u.character.id);
+      expect(eco.collection?.town4).toEqual({ ch: 8, day });
+    });
+  }, 40_000);
 
   it('마을 이야기 2부: 1부 다음 날 보리, 이끼꽃 둘을 쓰는 솔잎, 끝 장 저녁 모락 → 묘목·벽지·칭호·친밀도', async () => {
     const u = await t.makeUser('t2a');

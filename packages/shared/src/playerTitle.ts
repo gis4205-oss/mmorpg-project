@@ -9,6 +9,7 @@ import { allLettersFrom, LETTER_TITLE, type LetterNote } from './residentLetters
 import { allTalesDone, TALE_TITLE } from './residentTales.ts';
 import { allTales2Done, TALE2_TITLE } from './residentTales2.ts';
 import { town3Done, TOWN3_TITLE } from './townStory3.ts';
+import { town4Done, TOWN4_TITLE } from './townStory4.ts';
 import { allFestErrandsDone, FEST_HELPER_TITLE, type FestProgress } from './festStories.ts';
 import { leafTitleDone, LEAF_TITLE, type LeafProgress } from './leafLantern.ts';
 import { picnicTitleDone, PICNIC_TITLE, type PicnicProgress } from './picnic.ts';
@@ -57,8 +58,10 @@ const titleRules = (
   secretTale?: TownStoryProgress,
   festLantern?: FestLanternRecord,
   barn?: Barn | null,
+  town4?: TownStoryProgress,
 ): readonly (readonly [title: string, done: boolean])[] => [
   [STORYTELLER_TITLE, storytellerDone(town, town2, bonds)],
+  [TOWN4_TITLE, town4Done(town4)],
   [TOWN3_TITLE, town3Done(town3)],
   [TOWN2_TITLE, town2Done(town2)],
   [TOWN_TITLE, townDone(town)],
