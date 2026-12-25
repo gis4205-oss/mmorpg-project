@@ -1,5 +1,5 @@
 {
-  "$comment": "물고기 16종 (docs/GAME_DATA.md 5장). spots: pond(연못), sea(바다), dock(선착장 끝), marsh(물안개 습지), cave(바람골 동굴 호수). frame = items.png 칸 (없으면 16번부터 순서대로). 확률: 일반 70 / 고급 25 / 희귀 5 + 낚시 숙련도. size = 잡을 때 크기 [최소, 최대] cm (큰 것일수록 드묾)",
+  "$comment": "물고기 24종 (docs/GAME_DATA.md 5장). spots: pond(연못), sea(바다), dock(선착장 끝), marsh(물안개 습지), cave(바람골 동굴 호수). frame = items.png 칸 (없으면 16번부터 순서대로). 확률: 일반 70 / 고급 25 / 희귀 5 + 낚시 숙련도. size = 잡을 때 크기 [최소, 최대] cm (큰 것일수록 드묾)",
   "fish": [
     {
       "id": "crucian",
@@ -142,6 +142,87 @@
       "size": [8, 15],
       "seasons": ["winter"],
       "frame": 45
+    },
+    {
+      "id": "minnow",
+      "name": "버들치",
+      "grade": "common",
+      "spots": ["pond"],
+      "sellPrice": 20,
+      "size": [6, 15],
+      "seasons": ["spring", "summer"],
+      "frame": 16
+    },
+    {
+      "id": "mandarin_fish",
+      "name": "쏘가리",
+      "grade": "fine",
+      "spots": ["pond"],
+      "sellPrice": 62,
+      "size": [20, 60],
+      "seasons": ["summer"],
+      "frame": 55
+    },
+    {
+      "id": "cherry_trout",
+      "name": "산천어",
+      "grade": "fine",
+      "spots": ["pond"],
+      "sellPrice": 60,
+      "size": [18, 40],
+      "seasons": ["autumn"],
+      "frame": 17
+    },
+    {
+      "id": "sturgeon",
+      "name": "철갑상어",
+      "grade": "rare",
+      "spots": ["marsh"],
+      "sellPrice": 175,
+      "size": [80, 200],
+      "rain": true,
+      "frame": 56
+    },
+    {
+      "id": "anchovy",
+      "name": "멸치",
+      "grade": "common",
+      "spots": ["sea", "dock"],
+      "sellPrice": 25,
+      "size": [5, 15],
+      "seasons": ["summer"],
+      "frame": 19
+    },
+    {
+      "id": "mullet",
+      "name": "숭어",
+      "grade": "common",
+      "spots": ["sea", "dock"],
+      "sellPrice": 28,
+      "size": [30, 80],
+      "seasons": ["spring"],
+      "frame": 20
+    },
+    {
+      "id": "cod",
+      "name": "대구",
+      "grade": "fine",
+      "spots": ["sea", "dock"],
+      "sellPrice": 78,
+      "size": [40, 110],
+      "seasons": ["winter"],
+      "frame": 21
+    },
+    {
+      "id": "squid",
+      "name": "오징어",
+      "grade": "fine",
+      "spots": ["dock"],
+      "sellPrice": 80,
+      "size": [20, 50],
+      "seasons": ["summer", "autumn"],
+      "night": true,
+      "frame": 58
     }
   ]
 }

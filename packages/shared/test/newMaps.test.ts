@@ -30,6 +30,9 @@ describe('새 맵 (습지·동굴)', () => {
         )
       )
         continue;
+      // 나중에 더한 물고기 여덟도 옛 화면에서는 닮은 물고기 그림
+      if (/^(minnow|mandarin_fish|cherry_trout|sturgeon|anchovy|mullet|cod|squid)$/.test(item.id))
+        continue;
       const key = `${item.icon.sheet}:${item.icon.frame}`;
       expect(used.get(key), `${item.id}와 ${used.get(key)}`).toBeUndefined();
       used.set(key, item.id);

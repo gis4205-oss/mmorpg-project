@@ -153,8 +153,8 @@ describe('시세 찜', () => {
     expect(marketMult(mine, 'potato_star')).toBe(1.7);
     expect(marketMult(mine, 'carp')).toBe(1.3);
     expect(marketPicksFor(picks, f, 11)).toEqual(picks);
-    expect(marketFavToday(f, 10)).toBe('potato');
-    expect(marketFavToday(f, 11)).toBeNull();
+    expect(marketFavToday(f, 10, picks)).toBe('potato');
+    expect(marketFavToday(f, 11, picks)).toBeNull();
     expect(MARKET_FAV_BONUS).toBeLessThanOrEqual(0.3);
   });
   it('하루 한 번, 오늘의 셋 가운데서만. 시계를 되돌려도 다시 열리지 않음', () => {
@@ -164,6 +164,10 @@ describe('시세 찜', () => {
     expect(marketFavProblem({ day: 10, itemId: 'potato' }, picks, 'carp', 10)).toContain('벌써');
     expect(marketFavProblem({ day: 12, itemId: 'potato' }, picks, 'carp', 10)).toContain('벌써');
     expect(marketFavProblem({ day: 9, itemId: 'potato' }, picks, 'carp', 10)).toBeNull();
+    // 업데이트로 후보가 바뀌어 오늘 찜한 것이 귀한 것에서 빠졌으면 다시 고름
+    const gone = { day: 10, itemId: 'corn' };
+    expect(marketFavToday(gone, 10, picks)).toBeNull();
+    expect(marketFavProblem(gone, picks, 'carp', 10)).toBeNull();
   });
 });
 
