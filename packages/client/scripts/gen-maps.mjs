@@ -867,8 +867,8 @@ function beach() {
     gate: [56, 5],
     thing: [54, 2],
     gathers: [
-      ['shell', 58, 4],
-      ['shell', 53, 4],
+      ['shell', 57, 2],
+      ['shell', 55, 2],
     ],
   });
   return m;
@@ -955,10 +955,7 @@ function hill() {
     trees: [[6, 3]],
     gate: [3, 5],
     thing: [2, 2],
-    gathers: [
-      ['flower', 5, 2],
-      ['flower', 1, 4],
-    ],
+    gathers: [['flower', 4, 2]],
   });
   return m;
 }
@@ -1035,10 +1032,7 @@ function marsh() {
     trees: [[43, 3]],
     gate: [46, 5],
     thing: [47, 2],
-    gathers: [
-      ['flower', 44, 4],
-      ['bush', 48, 4],
-    ],
+    gathers: [['flower', 45, 2]],
   });
   return m;
 }
