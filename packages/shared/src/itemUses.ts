@@ -21,7 +21,7 @@ import {
   isWallDecor,
 } from './decor.ts';
 import { SEASON_NAMES } from './gameClock.ts';
-import { baseItemId, itemById, type ItemDef } from './items.ts';
+import { baseItemId, cookItemId, itemById, type ItemDef } from './items.ts';
 import { isExhibit } from './museum.ts';
 import { kingName } from './kingCrop.ts';
 import { COOP_LEVELS, EGG_DAYS, FEED_PORTIONS, HEN_FEED } from './coop.ts';
@@ -65,7 +65,7 @@ const TOOL_USE: Record<string, string> = {
 
 const matches = (ing: Ingredient, item: ItemDef) =>
   ing.itemId
-    ? ing.itemId === baseItemId(item.id)
+    ? ing.itemId === cookItemId(item.id)
     : (() => {
         const [kind, grade] = (ing.tag ?? '').split(':');
         return item.kind === kind && (!grade || item.grade === grade);
@@ -169,6 +169,9 @@ export function itemUses(itemId: string): string[] {
     if (item.id === COOP) {
       out.push(
         `닭을 ${COOP_LEVELS[0]!.hens}마리까지 키워요 · 모이를 먹은 닭이 ${EGG_DAYS}일마다 알 하나 (겨울에는 천천히)`,
+      );
+      out.push(
+        `목공방에서 넓히면 ${COOP_LEVELS.at(-1)!.hens}마리까지, 가장 좋은 닭장은 겨울에도 그대로`,
       );
       out.push('사용하면 모이 넣기·알 거두기, 자세히 보면 닭장 창 · 거둬도 닭과 모이는 그대로예요');
     }

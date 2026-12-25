@@ -8,6 +8,9 @@ import {
   COOP,
   EGG,
   HEN_FEED,
+  HEN_GIFT_ITEM,
+  HEN_MAX_HEARTS,
+  HEN_TITLE,
   MESSAGE,
   TILE_SIZE,
   addChick,
@@ -159,6 +162,103 @@ describe('닭장', () => {
     await act(s, { act: 'build' });
     expect([s.eco().gold, has(s, COOP), s.eco().coop!.hens.length]).toEqual([10, 1, 2]);
     await s.room.leave();
+  });
+
+  it('넓히기: 본 단계만, 값이 있어야, 닭·모이는 그대로, 섬에서 단계가 보임', async () => {
+    const owner = await user(
+      { gold: 40_000, coop: flock({ feed: 3 }), decor: [PLACED] },
+      [
+        ['wood', 260],
+        ['iron_bar', 2],
+      ],
+      'shops',
+    );
+    const s = await connect(owner, 'shops');
+    // 주인이 없는 섬에 남아 있는 손님
+    const friend = await user({});
+    await t.store.addFriend(owner.character.id, friend.character.id);
+    const guest = await connect(friend, 'farm', owner.account.id);
+    tickHens(guest.core);
+    const seen = () => {
+      tickHens(guest.core);
+      return guest.core.state.decor.get(`${AT.x},${AT.y}`)?.paint;
+    };
+    expect(seen()).toBe(1);
+    // 본 단계가 아니면 (늦게 온 요청) 아무 일도 없음
+    await act(s, { act: 'upgrade', level: 3 });
+    await act(s, { act: 'upgrade' });
+    expect([s.eco().gold, s.eco().coop!.level]).toEqual([40_000, 1]);
+    await act(s, { act: 'upgrade', level: 2 });
+    await act(s, { act: 'upgrade', level: 2 });
+    expect([s.eco().gold, s.eco().coop!.level, has(s, 'wood'), has(s, 'iron_bar')]).toEqual([
+      28_000, 2, 160, 0,
+    ]);
+    expect(s.eco().coop!.hens.map((h) => h.name)).toEqual(['콩이', '팥이']);
+    expect(said(s, '4마리까지')).toBe(true);
+    expect(seen()).toBe(2);
+    await guest.room.leave();
+    // 은 주괴가 없으면 그대로
+    await act(s, { act: 'upgrade', level: 3 });
+    expect([s.eco().gold, s.eco().coop!.level]).toEqual([28_000, 2]);
+    s.eco().inventory = addItem(s.eco().inventory, 'silver_bar', 3).inventory;
+    await act(s, { act: 'upgrade', level: 3 });
+    expect([s.eco().gold, s.eco().coop!.level]).toEqual([3000, 3]);
+    await act(s, { act: 'upgrade', level: 4 });
+    expect(said(s, '더 넓힐 곳이 없어요')).toBe(true);
+    await s.room.leave();
+    await vi.waitFor(async () =>
+      expect((await t.store.loadEconomy(owner.character.id)).coop).toMatchObject({ level: 3 }),
+    );
+    const f = await connect(await user({ coop: flock({ level: 3 }), decor: [PLACED] }));
+    tickHens(f.core);
+    expect(f.core.state.decor.get(`${AT.x},${AT.y}`)!.paint).toBe(3);
+    await f.room.leave();
+  });
+
+  it('짓지 않았거나 가게 밖이면 넓힐 수 없음', async () => {
+    const s = await connect(await user({ gold: 40_000 }, [['wood', 200]], 'shops'), 'shops');
+    await act(s, { act: 'upgrade', level: 2 });
+    expect(said(s, '먼저 닭장을')).toBe(true);
+    expect([s.eco().gold, s.eco().coop]).toEqual([40_000, null]);
+    await s.room.leave();
+    const f = await connect(await user({ gold: 40_000, coop: flock(), decor: [PLACED] }));
+    await act(f, { act: 'upgrade', level: 2 });
+    expect([f.eco().gold, f.eco().coop!.level]).toEqual([40_000, 1]);
+    await f.room.leave();
+  });
+
+  it('하트 10 선물: 가방이 꽉 찼으면 미루고, 비우면 깃털 꽂이와 칭호', async () => {
+    const inventory = emptyInventory().map(() => ({ itemId: 'hoe', quantity: 1 })) as Inventory;
+    const coop = flock();
+    coop.hens = coop.hens.slice(0, 1).map((h) => ({ ...h, hearts: HEN_MAX_HEARTS - 1 }));
+    const owner = await user({ inventory, coop, decor: [PLACED] });
+    const s = await connect(owner);
+    vi.spyOn(clock, 'time').mockReturnValue({ ...clock.time(), hour: 12 });
+    s.core.state.weather = 'sunny';
+    tickHens(s.core);
+    const pat = async () => {
+      const [id, v] = hens(s)[0]!;
+      const c = tileCenter({ tileX: v.x, tileY: v.y });
+      Object.assign(s.core.state.players.get(s.room.sessionId)!, c);
+      await wait(320);
+      s.room.send(MESSAGE.spawnHit, { id, slot: 5 });
+      await wait(150);
+    };
+    await pat();
+    expect(said(s, '한 칸 비우고')).toBe(true);
+    expect([s.eco().coop!.hens[0]!.hearts, s.eco().coop!.friend]).toEqual([9, undefined]);
+    s.eco().inventory[0] = null;
+    await pat();
+    await pat();
+    expect([s.eco().coop!.hens[0]!.hearts, s.eco().coop!.friend]).toEqual([10, true]);
+    expect(has(s, HEN_GIFT_ITEM)).toBe(1);
+    expect(s.core.state.players.get(s.room.sessionId)!.title).toBe(HEN_TITLE);
+    vi.restoreAllMocks();
+    await s.room.leave();
+    await vi.waitFor(async () => {
+      const e = await t.store.loadEconomy(owner.character.id);
+      expect([e.coop!.friend, countItem(e.inventory, HEN_GIFT_ITEM)]).toEqual([true, 1]);
+    });
   });
 
   it('섬에 놓고 병아리를 데려옴: 두 마리까지, 이름·골드 확인, 마당에 보임', async () => {

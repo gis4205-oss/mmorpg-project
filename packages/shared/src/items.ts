@@ -499,6 +499,8 @@ const DECOR_ITEMS: ItemDef[] = (
     ['derby_trophy', '낚시 대회 트로피', 0, 207],
     // 반려동물과 하트 10이 되면 (pet.ts PET_HOUSE_ITEM). 한 사람에 하나라 귀속 (팔기·거래·선물·버리기 불가)
     ['pet_house', '반려동물 집', 0, 214],
+    // 처음으로 하트 10이 된 닭이 주는 깃털 (coop.ts HEN_GIFT_ITEM). 한 사람에 하나라 귀속
+    ['feather_stand', '깃털 꽂이', 0, 205],
   ] as const
 ).map(([id, name, sellPrice, frame, buy]: readonly [string, string, number, number, number?]) => ({
   id,
@@ -508,7 +510,7 @@ const DECOR_ITEMS: ItemDef[] = (
   stack: STACK_MAX,
   icon: { sheet: 'items', frame },
   ...(buy ? { buyPrice: buy } : {}),
-  ...(id === 'pet_house' || id === 'coop' ? { bound: true } : {}),
+  ...(id === 'pet_house' || id === 'coop' || id === 'feather_stand' ? { bound: true } : {}),
 }));
 
 /** 잡화점 섬 꾸미기 (내 농장 밖에 놓는 것) */
@@ -771,6 +773,17 @@ export function itemVariants(itemId: string): string[] {
   const star = starItemId(itemId);
   return star ? [itemId, star] : [itemId];
 }
+
+/** 요리에서만 다른 재료로도 쳐 주는 것: 큰 달걀은 달걀 하나로 (도감·선물에서는 다른 물건) */
+const COOKS_AS: Readonly<Record<string, string>> = { big_egg: 'egg' };
+/** 요리 재료로 볼 때의 물건 id (반짝 작물은 원래 작물, 큰 달걀은 달걀) */
+export const cookItemId = (itemId: string): string =>
+  Object.hasOwn(COOKS_AS, itemId) ? COOKS_AS[itemId]! : baseItemId(itemId);
+/** 이 재료 자리에 쓸 수 있는 것 (쓰는 차례: 보통 → 반짝·큰 것) */
+export const cookVariants = (itemId: string): string[] => [
+  ...itemVariants(itemId),
+  ...Object.keys(COOKS_AS).filter((id) => COOKS_AS[id] === itemId),
+];
 
 /** 비료 갈래 */
 export const FERTILIZER_IDS = ['fertilizer', 'fertilizer_fine', 'fertilizer_quick'] as const;

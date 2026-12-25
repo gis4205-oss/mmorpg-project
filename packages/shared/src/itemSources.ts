@@ -55,7 +55,15 @@ import { LEAF_GARLAND, LEAF_GARLAND_AT } from './leafLantern.ts';
 import { PICNIC_BASKET, PICNIC_BASKET_AT } from './picnic.ts';
 import { DERBY_TROPHY } from './derby.ts';
 import { PET_HOUSE_ITEM, PET_MAX_HEARTS } from './pet.ts';
-import { BIG_EGG, COOP_LEVELS, EGG, EGG_DAYS, HEN_FEED } from './coop.ts';
+import {
+  BIG_EGG,
+  COOP_LEVELS,
+  EGG,
+  EGG_DAYS,
+  HEN_FEED,
+  HEN_GIFT_ITEM,
+  HEN_MAX_HEARTS,
+} from './coop.ts';
 import { TEA_STAMP_REWARD } from './teaStall.ts';
 import { RESIDENT_TALES } from './residentTales.ts';
 import { RESIDENT_TALES2 } from './residentTales2.ts';
@@ -293,6 +301,7 @@ export function itemSources(itemId: string): string[] {
       `목공방에서 짓기: ${l.gold.toLocaleString('ko-KR')}G + ${l.items.map((i) => `${itemById(i.itemId)?.name ?? i.itemId} ${i.quantity}`).join(' + ')}`,
     );
   }
+  if (itemId === HEN_GIFT_ITEM) out.push(`내 섬의 닭과 처음 하트 ${HEN_MAX_HEARTS}이 되면`);
   if (itemId === EGG) out.push(`내 섬 닭장: 모이를 먹은 닭이 ${EGG_DAYS}일마다 하나`);
   if (itemId === BIG_EGG)
     out.push('내 섬 닭장: 하트 3부터 가끔 (하트가 높을수록, 작물을 먹이면 더 자주)');

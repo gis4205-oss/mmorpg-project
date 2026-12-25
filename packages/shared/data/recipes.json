@@ -240,6 +240,34 @@
       "energy": 30,
       "sellPrice": 85,
       "frame": 223
+    },
+    {
+      "id": "steamed_egg",
+      "name": "달걀찜",
+      "energy": 35,
+      "sellPrice": 150,
+      "frame": 87
+    },
+    {
+      "id": "egg_roll",
+      "name": "시금치 달걀말이",
+      "energy": 45,
+      "sellPrice": 190,
+      "frame": 115
+    },
+    {
+      "id": "mushroom_omelet",
+      "name": "버섯 오믈렛",
+      "energy": 55,
+      "sellPrice": 215,
+      "frame": 115
+    },
+    {
+      "id": "strawberry_cake",
+      "name": "딸기 케이크",
+      "energy": 75,
+      "sellPrice": 400,
+      "frame": 141
     }
   ],
   "recipes": [
@@ -1477,6 +1505,94 @@
       ],
       "output": {
         "itemId": "grilled_shrimp",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "steamed_egg",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 1,
+      "xp": 8,
+      "options": [
+        [
+          {
+            "itemId": "egg",
+            "quantity": 2
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "steamed_egg",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "egg_roll",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 2,
+      "xp": 12,
+      "options": [
+        [
+          {
+            "itemId": "egg",
+            "quantity": 2
+          },
+          {
+            "itemId": "spinach",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "egg_roll",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "mushroom_omelet",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 3,
+      "xp": 15,
+      "options": [
+        [
+          {
+            "itemId": "egg",
+            "quantity": 2
+          },
+          {
+            "itemId": "mushroom",
+            "quantity": 2
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "mushroom_omelet",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "strawberry_cake",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 5,
+      "xp": 25,
+      "options": [
+        [
+          {
+            "itemId": "egg",
+            "quantity": 3
+          },
+          {
+            "itemId": "strawberry",
+            "quantity": 3
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "strawberry_cake",
         "quantity": 1
       }
     },

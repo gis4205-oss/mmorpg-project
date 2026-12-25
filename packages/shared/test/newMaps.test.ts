@@ -18,6 +18,9 @@ describe('새 맵 (습지·동굴)', () => {
       // 반짝 작물·비료 갈래·넓은 스프링클러·닭장 물건은 바탕 그림을 같이 씀 (화면에서 별·색을 얹음)
       if (item.star || /^(fertilizer|sprinkler)_|^(egg|big_egg|hen_feed|coop)$/.test(item.id))
         continue;
+      // 달걀 요리·깃털 꽂이도 옛 화면에서는 비슷한 그림을 같이 씀
+      if (/^(steamed_egg|egg_roll|mushroom_omelet|strawberry_cake|feather_stand)$/.test(item.id))
+        continue;
       const key = `${item.icon.sheet}:${item.icon.frame}`;
       expect(used.get(key), `${item.id}와 ${used.get(key)}`).toBeUndefined();
       used.set(key, item.id);

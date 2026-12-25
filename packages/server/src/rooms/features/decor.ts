@@ -34,6 +34,7 @@ import {
   DECOR_BLOCKS,
   PLAYER_BOX,
   chestEmpty,
+  COOP,
   decorGrid,
   emptyChest,
   decorAllowed,
@@ -124,7 +125,7 @@ export function syncDecor(room: RoomCore) {
       if (cur.rot !== (d.rot ?? 0)) cur.rot = d.rot ?? 0;
       if (cur.label !== (d.label ?? '')) cur.label = d.label ?? '';
       if (cur.planted !== (d.planted ?? -1)) cur.planted = d.planted ?? -1;
-      if (cur.paint !== (d.paint ?? 0)) cur.paint = d.paint ?? 0;
+      if (cur.paint !== paintOf(room, d)) cur.paint = paintOf(room, d);
       if (cur.hearts !== heartsOf(room, d)) cur.hearts = heartsOf(room, d);
       continue;
     }
@@ -135,12 +136,16 @@ export function syncDecor(room: RoomCore) {
     v.rot = d.rot ?? 0;
     v.label = d.label ?? '';
     v.planted = d.planted ?? -1;
-    v.paint = d.paint ?? 0;
+    v.paint = paintOf(room, d);
     v.hearts = heartsOf(room, d);
     v.shaken = -1;
     room.state.decor.set(key, v);
   }
 }
+
+/** 화면에 보일 칠. 닭장은 단계 (바뀌면 features/coop.ts tickHens가 맞춤) */
+const paintOf = (room: RoomCore, d: DecorRecord): number =>
+  d.kind === COOP ? (room.coop?.level ?? 1) : (d.paint ?? 0);
 
 /** 사진 액자에 걸린 사진이 받은 ♥ (사진이 아니면 0) */
 function heartsOf(room: RoomCore, d: DecorRecord): number {

@@ -3,9 +3,9 @@ import data from '../data/recipes.json' with { type: 'json' };
 import { countAny, countItem, removeAny, removeItem } from './social.ts';
 import {
   addItem,
-  baseItemId,
+  cookItemId,
+  cookVariants,
   itemById,
-  itemVariants,
   type Inventory,
   type ItemDef,
 } from './items.ts';
@@ -70,14 +70,14 @@ export function campfireBurning(
 
 const matches = (ing: Ingredient, item: ItemDef | undefined) => {
   if (!item) return false;
-  if (ing.itemId) return ing.itemId === baseItemId(item.id);
+  if (ing.itemId) return ing.itemId === cookItemId(item.id);
   const [kind, grade] = (ing.tag ?? '').split(':');
   return item.kind === kind && (!grade || item.grade === grade);
 };
 
 /** 재료 하나에 맞는 가진 개수 (태그면 여러 아이템 합) */
 function haveFor(inv: Inventory, ing: Ingredient): number {
-  if (ing.itemId) return countAny(inv, ing.itemId);
+  if (ing.itemId) return cookVariants(ing.itemId).reduce((n, id) => n + countItem(inv, id), 0);
   const ids = new Set(
     inv.filter((s) => s && matches(ing, itemById(s.itemId))).map((s) => s!.itemId),
   );
@@ -106,7 +106,7 @@ export function craftOnce(recipe: Recipe, inv: Inventory, xp: SkillXp): CraftRes
     let left = ing.quantity;
     // 태그 재료는 맞는 아이템을 칸 순서대로
     const ids = ing.itemId
-      ? itemVariants(ing.itemId)
+      ? cookVariants(ing.itemId)
       : [
           ...new Set(
             next.filter((s) => s && matches(ing, itemById(s.itemId))).map((s) => s!.itemId),
