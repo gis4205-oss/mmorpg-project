@@ -1,6 +1,6 @@
 // 기다리는 설비 (docs/GAME_DATA.md 9장): 광장 작업대 옆 화로·절임 항아리에 넣으면 다음 날 06:00에 나옴.
 // - 화로: 광석 + 나무 → 주괴 (채집 숙련도)
-// - 절임 항아리: 작물·열매 3개 → 김치·청·절임 (요리 숙련도)
+// - 절임 항아리: 작물·열매·우유 3개 → 김치·청·절임·치즈 (요리 숙련도)
 // 넣은 것은 둘 다 Character.smelting 한 칸에 저장 (서버가 다시 켜져도 그대로, 항아리를 위해 DB 칸을 늘리지 않음).
 // 어느 설비 것인지는 나오는 물건(레시피)으로 앎. 다 된 것은 접속하거나 날이 바뀔 때 가방으로
 // (가방이 가득하면 설비에 그대로 두고 다음에)
@@ -76,6 +76,7 @@ export const SMELT_RECIPES: readonly SmeltRecipe[] = [
   jar('apple_syrup', 'apple', 5),
   jar('tangerine_syrup', 'tangerine', 5),
   jar('lemon_syrup', 'lemon', 6),
+  jar('cheese', 'milk', 10),
 ];
 
 export const smeltRecipeById = (id: string) => SMELT_RECIPES.find((r) => r.id === id);

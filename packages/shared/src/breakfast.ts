@@ -4,6 +4,7 @@
 // 날씨에 맞는 요리(비·바람·겨울엔 따뜻한 국물, 여름 맑은 날엔 시원한 주스·샐러드)면 WEATHER_BONUS 더
 import { RECIPES } from './crafting.ts';
 import { DRY_RECIPES } from './islandWorks.ts';
+import { itemById } from './items.ts';
 import { smeltRecipesOf } from './smelting.ts';
 import { DAY_START_HOUR, type Season } from './gameClock.ts';
 import { SLEEP_BONUS } from './sleep.ts';
@@ -39,6 +40,8 @@ export const WARM_DISHES: readonly string[] = [
   'chestnut_potato',
   'tteokguk',
   'steamed_egg',
+  'mushroom_cream_soup',
+  'potato_gratin',
 ];
 /** 시원한 요리 (주스·샐러드): 여름 맑은 날 */
 export const COOL_DISHES: readonly string[] = [
@@ -48,6 +51,7 @@ export const COOL_DISHES: readonly string[] = [
   'watermelon_punch',
   'peach_juice',
   'fruit_punch',
+  'strawberry_milk',
 ];
 
 /** 오늘 어울리는 아침: 따뜻한 것 / 시원한 것 / 아무거나 (null) */
@@ -104,10 +108,11 @@ function morningBase(weather: Weather, season: Season): string {
 /** 아침 알림을 보낼지 */
 export const wantsMorningNotice = (hour: number, eaten: boolean) => !eaten && isBreakfastTime(hour);
 
-/** 요리로 만든 음식인지 (날로 먹는 열매·채집물은 아님). 새해 떡국(newYear.ts, 모락이 보냄)·절임 항아리·건조대에서 나온 것도 요리 */
+/** 요리로 만든 음식인지 (날로 먹는 열매·채집물, 화덕에서 만들어도 재료일 뿐인 버터는 아님). 새해 떡국(newYear.ts, 모락이 보냄)·절임 항아리·건조대에서 나온 것도 요리 */
 export const isDish = (itemId: string) =>
   itemId === 'tteokguk' ||
-  RECIPES.some((r) => r.station === 'cook' && r.output.itemId === itemId) ||
+  (itemById(itemId)?.kind === 'food' &&
+    RECIPES.some((r) => r.station === 'cook' && r.output.itemId === itemId)) ||
   smeltRecipesOf('jar').some((r) => r.id === itemId) ||
   DRY_RECIPES.some((r) => r.id === itemId);
 

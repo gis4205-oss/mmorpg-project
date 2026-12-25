@@ -12,6 +12,8 @@ export const BEEHIVE = 'beehive';
 export const COOP = 'coop';
 /** 유리 온실 건물 (심은 것은 greenhouse.ts) */
 export const GREENHOUSE = 'greenhouse';
+/** 외양간 건물 (동물·여물·우유는 barn.ts) */
+export const BARN = 'barn';
 
 /** 한 섬에 놓을 수 있는 수 */
 export const WORK_MAX: Readonly<Record<string, number>> = {
@@ -19,6 +21,7 @@ export const WORK_MAX: Readonly<Record<string, number>> = {
   [BEEHIVE]: 3,
   [COOP]: 1,
   [GREENHOUSE]: 1,
+  [BARN]: 1,
 };
 export const isIslandWork = (kind: string): boolean => Object.hasOwn(WORK_MAX, kind);
 

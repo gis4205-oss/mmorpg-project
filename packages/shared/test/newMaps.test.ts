@@ -18,12 +18,14 @@ describe('새 맵 (습지·동굴)', () => {
       // 반짝 작물·비료 갈래·넓은 스프링클러·닭장 물건은 바탕 그림을 같이 씀 (화면에서 별·색을 얹음)
       if (
         item.star ||
-        /^(fertilizer|sprinkler)_|^(egg|big_egg|hen_feed|coop|greenhouse)$/.test(item.id)
+        /^(fertilizer|sprinkler)_|^(egg|big_egg|hen_feed|coop|greenhouse|barn|milk|cheese|butter|fodder)$/.test(
+          item.id,
+        )
       )
         continue;
       // 달걀 요리·깃털 꽂이·온실 과일도 옛 화면에서는 비슷한 그림을 같이 씀
       if (
-        /^(steamed_egg|egg_roll|mushroom_omelet|strawberry_cake|feather_stand|wish_cairn|(tangerine|lemon)(_syrup)?)$/.test(
+        /^(steamed_egg|egg_roll|mushroom_omelet|strawberry_cake|mushroom_cream_soup|potato_gratin|spinach_quiche|strawberry_milk|feather_stand|wish_cairn|(tangerine|lemon)(_syrup)?)$/.test(
           item.id,
         )
       )

@@ -268,6 +268,34 @@
       "energy": 75,
       "sellPrice": 400,
       "frame": 141
+    },
+    {
+      "id": "mushroom_cream_soup",
+      "name": "버섯 크림수프",
+      "energy": 60,
+      "sellPrice": 250,
+      "frame": 87
+    },
+    {
+      "id": "potato_gratin",
+      "name": "감자 그라탱",
+      "energy": 90,
+      "sellPrice": 980,
+      "frame": 115
+    },
+    {
+      "id": "spinach_quiche",
+      "name": "시금치 키슈",
+      "energy": 70,
+      "sellPrice": 420,
+      "frame": 141
+    },
+    {
+      "id": "strawberry_milk",
+      "name": "딸기 우유",
+      "energy": 40,
+      "sellPrice": 300,
+      "frame": 81
     }
   ],
   "recipes": [
@@ -1593,6 +1621,121 @@
       ],
       "output": {
         "itemId": "strawberry_cake",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "butter",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 1,
+      "xp": 4,
+      "options": [
+        [
+          {
+            "itemId": "milk",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "butter",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "strawberry_milk",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 2,
+      "xp": 12,
+      "options": [
+        [
+          {
+            "itemId": "milk",
+            "quantity": 1
+          },
+          {
+            "itemId": "strawberry",
+            "quantity": 2
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "strawberry_milk",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "mushroom_cream_soup",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 3,
+      "xp": 15,
+      "options": [
+        [
+          {
+            "itemId": "milk",
+            "quantity": 1
+          },
+          {
+            "itemId": "mushroom",
+            "quantity": 2
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "mushroom_cream_soup",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "spinach_quiche",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 5,
+      "xp": 25,
+      "options": [
+        [
+          {
+            "itemId": "butter",
+            "quantity": 1
+          },
+          {
+            "itemId": "egg",
+            "quantity": 2
+          },
+          {
+            "itemId": "spinach",
+            "quantity": 2
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "spinach_quiche",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "potato_gratin",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 6,
+      "xp": 35,
+      "options": [
+        [
+          {
+            "itemId": "cheese",
+            "quantity": 1
+          },
+          {
+            "itemId": "potato",
+            "quantity": 2
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "potato_gratin",
         "quantity": 1
       }
     },

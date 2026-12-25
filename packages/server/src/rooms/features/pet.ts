@@ -262,6 +262,12 @@ const pose = (run: PetRun, p: number) => {
 
 const gap = (a: Tile, b: Tile) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 
+/** 반려동물이 주인을 따라다니는 중인지 (그동안 외양간 동물은 따라 걷지 않음 — barn.ts) */
+export const petFollowing = (room: RoomCore, now = Date.now()): boolean => {
+  const run = runs.get(room);
+  return !!run && run.spawn.item !== PET_BASKET && now < run.followUntil;
+};
+
 /** PET_STEP_MS마다: 반기기·따라가기·집 앞에서 놀기·잠 */
 export function tickPet(room: RoomCore, now = Date.now()) {
   if (!room.owner || !room.ownerCharacterId) return;

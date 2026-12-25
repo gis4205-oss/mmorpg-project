@@ -209,6 +209,8 @@ const CRAFT_BUYER: Record<string, ShopKeeperId> = {
   fertilizer_fine: 'produce',
   fertilizer_quick: 'produce',
   hen_feed: 'produce',
+  fodder: 'produce',
+  butter: 'grocer',
   bait: 'fish',
   copper_bar: 'smith',
   iron_bar: 'smith',

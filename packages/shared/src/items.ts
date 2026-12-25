@@ -269,6 +269,8 @@ const JAR_ITEMS: ItemDef[] = (
     // 온실 과일 (옛 화면 그림은 비슷한 것으로)
     ['tangerine_syrup', '귤청', 25, 190, 211],
     ['lemon_syrup', '레몬청', 30, 250, 213],
+    // 외양간의 우유로 (barn.ts)
+    ['cheese', '치즈', 45, 630, 213],
   ] as const
 ).map(([id, name, energy, sellPrice, frame]) => ({
   id,
@@ -295,6 +297,8 @@ const WORK_ITEMS: ItemDef[] = (
     // 닭장의 알 (coop.ts, GAME_DATA.md 40장). 옛 화면 그림은 비슷한 것으로
     ['egg', '달걀', 15, 60, 238],
     ['big_egg', '큰 달걀', 25, 90, 238],
+    // 외양간의 우유 (barn.ts, GAME_DATA.md 47장)
+    ['milk', '우유', 25, 150, 238],
   ] as const
 ).map(([id, name, energy, sellPrice, frame]) => ({
   id,
@@ -325,6 +329,25 @@ const CRAFT_ITEMS: ItemDef[] = [
     kind: 'craft',
     buyPrice: 20,
     sellPrice: 5,
+    stack: STACK_MAX,
+    icon: { sheet: 'items', frame: 126 },
+  },
+  {
+    // 외양간 여물통에 넣는 여물 (barn.ts): 한 단으로 우유 네 개
+    id: 'fodder',
+    name: '여물',
+    kind: 'craft',
+    buyPrice: 30,
+    sellPrice: 7,
+    stack: STACK_MAX,
+    icon: { sheet: 'items', frame: 126 },
+  },
+  {
+    // 화덕에서 우유로 만드는 요리 재료 (그냥 먹지는 않음)
+    id: 'butter',
+    name: '버터',
+    kind: 'craft',
+    sellPrice: 150,
     stack: STACK_MAX,
     icon: { sheet: 'items', frame: 126 },
   },
@@ -468,6 +491,8 @@ const DECOR_ITEMS: ItemDef[] = (
     ['coop', '닭장', 0, 241],
     // 유리 온실 (greenhouse.ts, 목공방에서 지음). 한 사람에 하나라 귀속
     ['greenhouse', '유리 온실', 0, 241],
+    // 외양간 (barn.ts, 목공방에서 지음). 한 사람에 하나라 귀속
+    ['barn', '외양간', 0, 241],
     // 별자리 여섯 개를 다 보면 (stars.ts STAR_REWARD). 팔 수 없음
     ['telescope', '작은 망원경', 0, 157],
     // 찻집 단골 수첩 네 계절 도장 (teaStall.ts TEA_STAMP_REWARD). 팔 수 없음
@@ -517,7 +542,7 @@ const DECOR_ITEMS: ItemDef[] = (
   stack: STACK_MAX,
   icon: { sheet: 'items', frame },
   ...(buy ? { buyPrice: buy } : {}),
-  ...(['pet_house', 'coop', 'greenhouse', 'feather_stand', 'wish_cairn'].includes(id)
+  ...(['pet_house', 'coop', 'greenhouse', 'barn', 'feather_stand', 'wish_cairn'].includes(id)
     ? { bound: true }
     : {}),
 }));
@@ -827,6 +852,7 @@ export const shopStock = (season: Season, farmingXp = 0): ItemDef[] => [
   ...GATHER_TOOL_ITEMS,
   ...FERTILIZER_IDS.map((id) => itemById(id)!),
   itemById('hen_feed')!,
+  itemById('fodder')!,
   ...TOOL_ITEMS,
   ...PAINT_TOOLS,
 ];

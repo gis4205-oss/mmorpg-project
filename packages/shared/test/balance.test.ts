@@ -25,7 +25,8 @@ function idsOf(ing: Ingredient): string[] {
 
 describe('수치 점검', () => {
   it('요리는 어느 재료로 만들어도 재료를 그냥 파는 것보다 값이 높음', () => {
-    for (const r of RECIPES.filter((x) => x.station === 'cook'))
+    // 버터는 요리가 아니라 재료 (우유값 그대로 — barn.test.ts)
+    for (const r of RECIPES.filter((x) => x.station === 'cook' && x.id !== 'butter'))
       for (const option of r.options) {
         const most = option.reduce(
           (sum, ing) => sum + Math.max(...idsOf(ing).map(sell)) * ing.quantity,

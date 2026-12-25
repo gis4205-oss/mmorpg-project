@@ -40,6 +40,7 @@ const GOLD_REASON_LABEL = {
   houseFund: '집 저금통 (넣기−·꺼내기+)',
   coop: '닭장 (짓기·병아리)',
   greenhouse: '유리 온실 (짓기)',
+  barn: '외양간 (짓기·데려오기)',
   island: '섬 (별점·도장·이사)',
   collection: '도감 보상',
   admin: '운영자',

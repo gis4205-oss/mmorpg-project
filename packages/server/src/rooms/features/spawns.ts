@@ -43,6 +43,7 @@ import { type Sim } from '../roomTypes.ts';
 import { queueEconomySave, noteDid } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { careForPet } from './pet.ts';
+import { brushSpawn } from './barn.ts';
 import { petHen } from './coop.ts';
 import {
   callResident,
@@ -274,7 +275,8 @@ export function handleSpawnHit(room: RoomCore, client: Client, msg: unknown) {
   const py = Math.floor(player.y / TILE_SIZE);
   // 동물은 움직이므로 한 칸 더 (화면에 보이는 자리와 조금 어긋날 수 있음)
   const reach =
-    INTERACT_RANGE + (['critter', 'resident', 'pet', 'hen'].includes(spawn.kind) ? 1 : 0);
+    INTERACT_RANGE +
+    (['critter', 'resident', 'pet', 'hen', 'livestock'].includes(spawn.kind) ? 1 : 0);
   const far = Math.max(Math.abs(px - spawn.x), Math.abs(py - spawn.y));
   // 하트 고르기 대화가 남은 주민은 몇 칸 밖에서도 부름 (화면에서 걸어옴)
   const call = m.call === true && spawn.kind === 'resident';
@@ -285,7 +287,7 @@ export function handleSpawnHit(room: RoomCore, client: Client, msg: unknown) {
   if (far > reach) return notice(room, client, '너무 멀어요. 가까이 가세요.', 'error');
   sim.lastToolAt = now;
   // 주민과 말하기·반려동물 돌보기는 도구 동작이 아님 (본인 화면도 동작 없음)
-  if (!['resident', 'pet', 'hen'].includes(spawn.kind))
+  if (!['resident', 'pet', 'hen', 'livestock'].includes(spawn.kind))
     room.broadcastAct(client, player, sim.eco.inventory[m.slot]?.itemId);
   if (spawn.kind === 'rare') pickRare(room, sim, m.id, spawn);
   else if (spawn.kind === 'dig') dig(room, sim, player, m.slot, m.id);
@@ -293,6 +295,7 @@ export function handleSpawnHit(room: RoomCore, client: Client, msg: unknown) {
   else if (spawn.kind === 'resident') talkResident(room, sim, m.id, spawn, call ? -1 : m.slot);
   else if (spawn.kind === 'pet') careForPet(room, sim, m.slot, m.id);
   else if (spawn.kind === 'hen') petHen(room, sim, m.id);
+  else if (spawn.kind === 'livestock') brushSpawn(room, sim, m.id);
   else hitGiant(room, sim, player, m.slot, m.id);
 }
 

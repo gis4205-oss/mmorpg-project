@@ -19,6 +19,7 @@ import {
   FISH_REST_TEXT,
   fishRestDelay,
   waterOf,
+  isDish,
   isFrozenWater,
   MESSAGE,
   TILE_GID,
@@ -312,9 +313,10 @@ export function handleCraft(room: RoomCore, client: Client, msg: unknown) {
     made++;
   }
   if (made === 0) return notice(room, client, reason, 'error');
-  // 특기 「넉넉한 솥」: 요리 하나마다 가끔 하나 더 (가방에 자리가 있을 때)
+  // 특기 「넉넉한 솥」: 요리 하나마다 가끔 하나 더 (가방에 자리가 있을 때). 버터 같은 재료에는 없음
   let more = 0;
-  const pot = recipe.station === 'cook' ? potPerkChance(sim.eco.perks) : 0;
+  const pot =
+    recipe.station === 'cook' && isDish(recipe.output.itemId) ? potPerkChance(sim.eco.perks) : 0;
   if (pot > 0)
     for (let i = 0; i < made; i++) {
       if (room.ctx.rand() >= pot) continue;

@@ -26,6 +26,7 @@ import { SKILL_NAMES } from './skills.ts';
 import { SMELT_DEVICES, deviceOf, smeltRecipeById } from './smelting.ts';
 import { FRUIT_TREES } from './decor.ts';
 import {
+  BARN,
   COOP,
   GREENHOUSE,
   DRY_SET,
@@ -65,6 +66,7 @@ import {
   HEN_GIFT_ITEM,
   HEN_MAX_HEARTS,
 } from './coop.ts';
+import { BARN_LEVELS, FODDER, MILK, STOCK } from './barn.ts';
 import { GREENHOUSE_LEVELS, greenhousePot } from './greenhouse.ts';
 import { TEA_STAMP_REWARD } from './teaStall.ts';
 import { SECRETS, SECRET_PRIZE } from './secrets.ts';
@@ -118,7 +120,7 @@ export function itemSources(itemId: string): string[] {
       );
   } else if (
     item.buyPrice &&
-    (item.kind === 'tool' || isFertilizer(item.id) || item.id === HEN_FEED)
+    (item.kind === 'tool' || isFertilizer(item.id) || item.id === HEN_FEED || item.id === FODDER)
   )
     out.push(`${shopKeeperById(sellerOf(item))?.shop ?? '마을 상점'} ${item.buyPrice}G`);
   else if (item.buyPrice && item.kind === 'decor') {
@@ -297,9 +299,16 @@ export function itemSources(itemId: string): string[] {
   if (itemId === LEAF_GARLAND) out.push(`잎등을 ${LEAF_GARLAND_AT}번 띄우면 너울의 편지로`);
   if (itemId === DERBY_TROPHY)
     out.push('여름·가을 16일 마을 낚시 대회에서 1등을 하면 물결의 편지로');
-  // 닭장 (coop.ts)·유리 온실 (greenhouse.ts)
-  if (itemId === COOP || itemId === GREENHOUSE) {
-    const l = itemId === COOP ? COOP_LEVELS[0]! : GREENHOUSE_LEVELS[0]!;
+  // 닭장 (coop.ts)·유리 온실 (greenhouse.ts)·외양간 (barn.ts)
+  const l =
+    itemId === COOP
+      ? COOP_LEVELS[0]
+      : itemId === GREENHOUSE
+        ? GREENHOUSE_LEVELS[0]
+        : itemId === BARN
+          ? BARN_LEVELS[0]
+          : undefined;
+  if (l) {
     out.push(
       `목공방에서 짓기: ${l.gold.toLocaleString('ko-KR')}G + ${l.items.map((i) => `${itemById(i.itemId)?.name ?? i.itemId} ${i.quantity}`).join(' + ')}`,
     );
@@ -310,6 +319,7 @@ export function itemSources(itemId: string): string[] {
       `내 섬 넓은 온실·별빛 온실의 ${pot.pot} (${pot.price.toLocaleString('ko-KR')}G, ${pot.growDays}일 뒤 첫 열매, 그 뒤 ${pot.regrowDays}일마다)`,
     );
   if (itemId === HEN_GIFT_ITEM) out.push(`내 섬의 닭과 처음 하트 ${HEN_MAX_HEARTS}이 되면`);
+  if (itemId === MILK) out.push(`내 섬 외양간: 여물을 먹은 소가 ${STOCK.cow.days}일마다 하나`);
   if (itemId === EGG) out.push(`내 섬 닭장: 모이를 먹은 닭이 ${EGG_DAYS}일마다 하나`);
   if (itemId === BIG_EGG)
     out.push('내 섬 닭장: 하트 3부터 가끔 (하트가 높을수록, 작물을 먹이면 더 자주)');

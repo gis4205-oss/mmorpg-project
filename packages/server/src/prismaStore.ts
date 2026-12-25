@@ -45,6 +45,7 @@ import {
 import {
   REPORT_STATUSES,
   cleanPerks,
+  loadBarn,
   loadCoop,
   loadGreenhouse,
   loadPet,
@@ -334,6 +335,7 @@ export class PrismaStore implements Store {
         pet: true,
         coop: true,
         greenhouse: true,
+        barn: true,
         marketDay: true,
         marketBonus: true,
         saveVersion: true,
@@ -381,6 +383,7 @@ export class PrismaStore implements Store {
       pet: loadPet(c?.pet),
       coop: loadCoop(c?.coop),
       greenhouse: loadGreenhouse(c?.greenhouse),
+      barn: loadBarn(c?.barn),
       requests: cleanRequestProgress(c?.requests),
       residents: cleanResidentBonds(c?.residents),
       smelting: cleanSmelting(c?.smelting),
@@ -489,6 +492,13 @@ export class PrismaStore implements Store {
             ? {
                 greenhouse: e.greenhouse
                   ? { ...e.greenhouse, beds: e.greenhouse.beds.map((b) => ({ ...b })) }
+                  : Prisma.DbNull,
+              }
+            : {}),
+          ...(e.barn !== undefined
+            ? {
+                barn: e.barn
+                  ? { ...e.barn, animals: e.barn.animals.map((a) => ({ ...a })) }
                   : Prisma.DbNull,
               }
             : {}),
