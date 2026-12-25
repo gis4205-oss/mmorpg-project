@@ -3,6 +3,7 @@
  * 서버가 켜질 때 DB의 기여 합계로 진행률을 계산하고, 기여는 메모리에서 바로 더한 뒤 DB에 저장.
  * 진행률이 바뀌면 접속한 모두에게 게시판 내용을 보냄 (사람마다 "내 기여량"이 달라서 따로).
  * 주민들도 날마다 조금씩 보탬 (shared residentHelp) — 보탠 양은 저장하지 않고 의뢰가 열린 날(ServerState 'town-open')에서 계산.
+ * 달성은 언제나 사람이 낼 때만: 주민들 몫으로 다 차도 마지막 하나는 남겨 둠 (달성·감사 편지는 그 기여와 한 트랜잭션).
  */
 import {
   MESSAGE,
@@ -30,9 +31,9 @@ import type { SocialHub } from './social.ts';
 import type { MailNew, Store } from './store.ts';
 
 const RANKING_SIZE = 5;
-/** 지금 고정 의뢰가 열린 게임 날짜 { id, day } */
+/** 고정 의뢰마다 열린 게임 날짜 { id: day } (앞 의뢰 것도 지우지 않음 — 마지막 기여를 저장하지 못하고 꺼져도 이어지게) */
 export const TOWN_OPEN_KEY = 'town-open';
-/** 날이 바뀌었는지·주민들 몫으로 다 찼는지 보는 간격 */
+/** 날이 바뀌었는지 보는 간격 */
 const TOWN_CHECK_MS = 30_000;
 
 export type ContributeResult =
@@ -54,10 +55,10 @@ export class TownBoard {
   /** 운영자가 바로 달성시키고 저장을 기다리는 의뢰 */
   private forcing = new Set<string>();
   private unlockListeners = new Set<(unlock: string) => void>();
-  /** 지금 고정 의뢰가 열린 날 (아직 모르면 주민들 몫은 0) */
-  private opened: { id: string; day: number } | null = null;
-  /** 저장된 열린 날을 읽었는지 (읽기 전에는 새로 적지 않음) */
-  private openedRead = false;
+  /** 고정 의뢰마다 열린 날. null = 아직 읽지 못함 */
+  private opened: Record<string, number> | null = null;
+  /** 주민들 몫을 셈하는지 (start 뒤부터) */
+  private helping = false;
   private checking = false;
   private shownDay = -1;
   private timer?: ReturnType<typeof setInterval>;
@@ -127,8 +128,9 @@ export class TownBoard {
     this.loaded = true;
   }
 
-  /** 날마다 보기 (게임 시계를 되돌린 뒤에 부를 것 — 열린 날을 적으므로) */
+  /** 주민들 몫 셈하기 시작 (저장된 게임 시계를 되돌린 뒤에 부를 것 — 열린 날을 적으므로) */
   start() {
+    this.helping = true;
     void this.ready.then(() => this.check());
     this.timer ??= setInterval(() => void this.check(), TOWN_CHECK_MS);
     this.timer.unref?.();
@@ -139,53 +141,58 @@ export class TownBoard {
     this.timer = undefined;
   }
 
-  /** 새 의뢰의 열린 날을 적고, 날이 바뀌면 게시판을 다시 보내고, 주민들 몫으로 다 찬 의뢰를 달성으로 */
+  /** 새 의뢰가 열린 날을 적고, 날이 바뀌면 게시판을 다시 보냄 */
   async check(): Promise<void> {
-    if (!this.today || !this.loaded || this.checking || this.forcing.size) return;
+    if (!this.today || !this.helping || !this.loaded || this.checking) return;
     this.checking = true;
     try {
       const day = this.today();
-      if (!this.openedRead) {
-        const raw = (await this.store.getServerState(TOWN_OPEN_KEY)) as {
-          id?: unknown;
-          day?: unknown;
-        } | null;
-        if (typeof raw?.id === 'string' && Number.isInteger(raw.day))
-          this.opened = { id: raw.id, day: raw.day as number };
-        this.openedRead = true;
+      if (!this.opened) {
+        const raw = await this.store.getServerState(TOWN_OPEN_KEY);
+        this.opened = Object.fromEntries(
+          Object.entries((raw ?? {}) as Record<string, unknown>).filter(
+            (e): e is [string, number] => Number.isInteger(e[1]),
+          ),
+        );
       }
       const fixed = activeProject(this.defs, this.completed);
-      if (fixed && (this.opened?.id !== fixed.id || this.opened.day > day)) {
-        const next = { id: fixed.id, day };
+      if (fixed && this.opened[fixed.id] === undefined) {
+        const next = { ...this.opened, [fixed.id]: day };
         await this.store.setServerState(TOWN_OPEN_KEY, next);
         this.opened = next;
       }
-      const active = this.active();
-      if (active && !this.forcing.size && projectDone(active, this.totalOf(active)))
-        await this.forceComplete(active.id);
-      else if (day !== this.shownDay) this.broadcast();
-      this.shownDay = day;
+      if (day !== this.shownDay) {
+        this.shownDay = day;
+        this.broadcast();
+      }
     } catch (err) {
-      console.error('[town] 날마다 보기 실패 (다음에 다시)', err);
+      console.error('[town] 의뢰가 열린 날을 읽거나 적지 못함 (다음에 다시)', err);
     } finally {
       this.checking = false;
     }
   }
 
-  /** 주민들이 지금까지 보탠 양 (목표마다). 끝난 의뢰·날짜를 모를 때는 0 */
+  /** 주민들이 지금까지 보탠 양 (목표마다). 끝난 의뢰·열린 날을 모르는 의뢰는 0 */
   private helpOf(def: TownProjectDef): number[] {
     const week = weeklyWeek(def.id);
-    const from =
-      week !== null ? week * WEEK_DAYS : this.opened?.id === def.id ? this.opened.day : null;
-    if (!this.today || from === null || this.completed.has(def.id)) return def.goals.map(() => 0);
+    const from = week !== null ? week * WEEK_DAYS : this.opened?.[def.id];
+    if (!this.today || !this.helping || from === undefined || this.completed.has(def.id))
+      return def.goals.map(() => 0);
     return residentHelp(def, this.today() - from);
   }
 
-  /** 사람들 기여 + 주민들 몫 (목표까지만) */
-  private totalOf(def: TownProjectDef): number[] {
+  /** 사람들 기여 + 주민들 몫 */
+  private rawOf(def: TownProjectDef): number[] {
     const progress = this.progress.get(def.id);
-    const help = this.helpOf(def);
-    return def.goals.map((g, i) => Math.min(g.amount, (progress?.[i] ?? 0) + help[i]!));
+    return this.helpOf(def).map((h, i) => h + (progress?.[i] ?? 0));
+  }
+
+  /** 보이는 진행 (목표까지만). 날이 지나 저절로 다 찼으면 마지막 목표에 하나를 남겨 사람이 마무리하게 */
+  private totalOf(def: TownProjectDef): number[] {
+    const raw = this.rawOf(def);
+    const total = def.goals.map((g, i) => Math.min(g.amount, raw[i]!));
+    if (!this.completed.has(def.id) && projectDone(def, raw)) total[total.length - 1]! -= 1;
+    return total;
   }
 
   private goalsOf(map: Map<string, number[]>, id: string, def: TownProjectDef) {
@@ -245,7 +252,8 @@ export class TownBoard {
     quantity: number,
   ): ContributeResult {
     // 운영자 바로 달성을 저장하는 중에는 다음 의뢰를 받지 않음 (저장이 실패해 앞 의뢰로 돌아가면 엉뚱한 의뢰에 기여가 남음)
-    if (!this.loaded || this.forcing.size)
+    // 주민들 몫을 아직 모를 때도 (남은 양보다 많이 받지 않게)
+    if (!this.loaded || this.forcing.size || (this.helping && !this.opened))
       return { ok: false, reason: '게시판을 준비하는 중이에요. 잠시 뒤에 다시 해 주세요.' };
     const project = this.active();
     if (!project)
@@ -260,12 +268,12 @@ export class TownBoard {
     if (!plan) return { ok: false, reason: '지금 의뢰에 필요한 물건이 아니에요.' };
     progress[plan.goalIndex]! += plan.accepted;
     this.playerOf(project.id, characterId, name, project).goals[plan.goalIndex]! += plan.accepted;
-    const completed = projectDone(project, this.totalOf(project));
+    const completed = projectDone(project, this.rawOf(project));
     if (completed) this.completed.add(project.id);
     return { ok: true, project, plan, completed };
   }
 
-  /** 바로 달성 + 기록 + 모두에게 알림 (운영자 /의뢰완료, 주민들 몫으로 다 찼을 때) */
+  /** 바로 달성 + 기록 + 모두에게 알림 (운영자 /의뢰완료) */
   async forceComplete(id: string): Promise<{ ok: true } | { ok: false; reason: string }> {
     if (!this.loaded)
       return { ok: false, reason: '게시판을 아직 불러오지 못했어요. 잠시 뒤에 다시 해 주세요.' };
@@ -300,7 +308,7 @@ export class TownBoard {
         id: d.id,
         name: d.name,
         description:
-          this.today && d.id === active?.id
+          this.helping && d.id === active?.id
             ? `${d.description} ${RESIDENT_HELP_TEXT}`
             : d.description,
         unlockText: d.unlockText,
@@ -350,6 +358,8 @@ export class TownBoard {
       kind: 'town',
     };
     this.social.broadcast(MESSAGE.notice, notice);
+    // 다음 의뢰가 열린 날을 바로 적음
+    void this.check();
   }
 
   private thanksOf(project: TownProjectDef) {
