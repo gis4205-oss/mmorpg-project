@@ -385,15 +385,16 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 
 #### 캐릭터 옷 (docs/GAME_DATA.md 10장)
 
-| 방향 | 메시지        | 내용                                                                                                             |
-| ---- | ------------- | ---------------------------------------------------------------------------------------------------------------- |
-| C↔S  | `wardrobe`    | C→S 옷장 요청(내용 없음), S→C WardrobeMessage                                                                    |
-| C→S  | `outfitBuy`   | 잡화점에서 옷 사기 (OutfitBuyMessage)                                                                            |
-| C→S  | `outfitWear`  | 옷장에서 골라 입기 (OutfitWearMessage)                                                                           |
-| C↔S  | `houseStyle`  | C→S 집 고치기 상태 요청(내용 없음) 또는 사기·바꾸기(HouseStyleBuyMessage), S→C HouseStyleMessage (houseStyle.ts) |
-| C→S  | `houseFund`   | 잡화점 "집 늘리기" 탭에서 저금통 넣기·꺼내기·공사 시작 (HouseFundMessage, houseLevel.ts). 결과는 S→C houseStyle  |
-| C↔S  | `market`      | C→S 오늘 시세 요청(내용 없음), S→C 오늘의 귀한 것·남은 웃돈 (MarketMessage, market.ts). 접속·06시·팔 때도 보냄   |
-| C↔S  | `maintenance` | C→S 점검 예정 요청(내용 없음), S→C MaintenanceMessage (정하거나 취소하면 모두에게)                               |
+| 방향 | 메시지        | 내용                                                                                                                                    |
+| ---- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| C↔S  | `wardrobe`    | C→S 옷장 요청(내용 없음), S→C WardrobeMessage                                                                                           |
+| C→S  | `outfitBuy`   | 잡화점에서 옷 사기 (OutfitBuyMessage)                                                                                                   |
+| C→S  | `outfitWear`  | 옷장에서 골라 입기 (OutfitWearMessage)                                                                                                  |
+| C↔S  | `titles`      | C→S 칭호 요청(내용 없음) 또는 고르기(TitlePickMessage), S→C 얻은 칭호·고른 것 (TitlesMessage, playerTitle.ts). 새 칭호를 얻을 때도 보냄 |
+| C↔S  | `houseStyle`  | C→S 집 고치기 상태 요청(내용 없음) 또는 사기·바꾸기(HouseStyleBuyMessage), S→C HouseStyleMessage (houseStyle.ts)                        |
+| C→S  | `houseFund`   | 잡화점 "집 늘리기" 탭에서 저금통 넣기·꺼내기·공사 시작 (HouseFundMessage, houseLevel.ts). 결과는 S→C houseStyle                         |
+| C↔S  | `market`      | C→S 오늘 시세 요청(내용 없음), S→C 오늘의 귀한 것·남은 웃돈 (MarketMessage, market.ts). 접속·06시·팔 때도 보냄                          |
+| C↔S  | `maintenance` | C→S 점검 예정 요청(내용 없음), S→C MaintenanceMessage (정하거나 취소하면 모두에게)                                                      |
 
 #### 마을 축제 (festival.ts, docs/GAME_DATA.md 20장)
 

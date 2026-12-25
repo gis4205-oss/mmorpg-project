@@ -32,7 +32,7 @@ import {
   OVERFULL_MAX,
   morningNotice,
   morningWalkNotice,
-  playerTitle,
+  shownTitle,
   isSeasonStart,
   seasonNotice,
   isFrozenWater,
@@ -215,6 +215,8 @@ import {
   sendCollection,
   handleLetterKeep,
   handleLetterCover,
+  handleTitles,
+  titlesOfSim,
 } from './features/collection.ts';
 import { findTownBox, sendTown3Mark, sendTownLetter } from './features/stories.ts';
 import { handleCraft, handleFishCast, handleFishResult } from './features/crafting.ts';
@@ -851,6 +853,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onLive(MESSAGE.letterCover, (client, msg: unknown) =>
         handleLetterCover(this, client, msg),
       );
+      this.onLive(MESSAGE.titles, (client, msg: unknown) => handleTitles(this, client, msg));
       this.onLive(MESSAGE.outfitBuy, (client, msg: unknown) => handleOutfitBuy(this, client, msg));
       this.onLive(MESSAGE.houseFund, (client, msg: unknown) => handleHouseFund(this, client, msg));
       this.onLive(MESSAGE.market, (client) => handleMarket(this, client));
@@ -1354,24 +1357,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (this.owner && claims.sub === this.owner)
         sim.eco.decor = withRoomDecor(this, sim.eco.decor);
       this.sims.set(client.sessionId, sim);
-      player.title = playerTitle(
-        sim.eco.skills,
-        sim.eco.collection?.furniture,
-        sim.eco.residents,
-        sim.eco.collection?.paints,
-        sim.eco.collection?.letters,
-        sim.eco.collection?.town,
-        sim.eco.collection?.stars,
-        sim.eco.collection?.town2,
-        sim.eco.collection?.town3,
-        sim.eco.collection?.fest,
-        sim.eco.collection?.leaf,
-        sim.eco.collection?.picnic,
-        sim.eco.pet,
-        sim.eco.collection?.museum,
-        sim.eco.collection?.kings,
-        sim.eco.coop,
-      );
+      sim.titles = titlesOfSim(sim);
+      player.title = shownTitle(sim.titles, sim.eco.collection?.title);
       // 남의 섬: 이번 주 방문·여행 수첩 도장 / 주가 바뀌었으면 지난주 예쁜 섬 정산
       if (isOwnedMap(mapId)) void recordIslandVisit(this, sim);
       void settlePrettyWeek(this);

@@ -21,7 +21,12 @@ import {
   houseStyleById,
   type HousePart,
   josa,
-  playerTitle,
+  allTitles,
+  earnedTitles,
+  shownTitle,
+  titlePickProblem,
+  type TitlePickMessage,
+  type TitlesMessage,
   allPaintsTried,
   PAINT_BOOK_STYLE,
   LETTER_BOOK_STYLE,
@@ -157,31 +162,73 @@ export function ownedItemIds(room: RoomCore, sim: Sim): string[] {
   return ids;
 }
 
-/** 이름 아래 칭호를 지금 숙련도·가구 도감·심부름 이야기로 다시 정함 (바뀌면 알림) */
-export function refreshTitle(room: RoomCore, sim: Sim, announce = true) {
-  const title = playerTitle(
-    sim.eco.skills,
-    sim.eco.collection?.furniture,
-    sim.eco.residents,
-    sim.eco.collection?.paints,
-    sim.eco.collection?.letters,
-    sim.eco.collection?.town,
-    sim.eco.collection?.stars,
-    sim.eco.collection?.town2,
-    sim.eco.collection?.town3,
-    sim.eco.collection?.fest,
-    sim.eco.collection?.leaf,
-    sim.eco.collection?.picnic,
-    sim.eco.pet,
-    sim.eco.collection?.museum,
-    sim.eco.collection?.kings,
-    sim.eco.coop,
+/** 지금 진행으로 얻은 칭호 (playerTitle.ts, 앞의 것이 먼저) */
+export const titlesOfSim = ({ eco }: Pick<Sim, 'eco'>): string[] =>
+  earnedTitles(
+    eco.skills,
+    eco.collection?.furniture,
+    eco.residents,
+    eco.collection?.paints,
+    eco.collection?.letters,
+    eco.collection?.town,
+    eco.collection?.stars,
+    eco.collection?.town2,
+    eco.collection?.town3,
+    eco.collection?.fest,
+    eco.collection?.leaf,
+    eco.collection?.picnic,
+    eco.pet,
+    eco.collection?.museum,
+    eco.collection?.kings,
+    eco.coop,
   );
+
+const sendTitles = (sim: Sim, titles: string[]) =>
+  sim.client.send(MESSAGE.titles, {
+    titles,
+    pick: sim.eco.collection?.title ?? '',
+    total: allTitles().length,
+  } satisfies TitlesMessage);
+
+/** 칭호를 다시 셈: 이름 아래에 보일 것을 정하고, 새로 얻은 것은 (보이지 않더라도) 알림 */
+export function refreshTitle(room: RoomCore, sim: Sim, announce = true) {
   const p = room.state.players.get(sim.client.sessionId);
-  if (!p || p.title === title) return;
-  p.title = title;
-  if (title && announce)
-    notice(room, sim.client, `새 칭호: "${title}"! 이름 아래에 보여요.`, 'town');
+  if (!p) return;
+  const titles = titlesOfSim(sim);
+  const added = titles.filter((t) => !sim.titles?.includes(t));
+  sim.titles = titles;
+  p.title = shownTitle(titles, sim.eco.collection?.title);
+  if (!added.length) return;
+  sendTitles(sim, titles);
+  if (announce)
+    for (const t of added)
+      notice(
+        room,
+        sim.client,
+        `새 칭호: "${t}"! ${t === p.title ? '이름 아래에 보여요.' : '옷장에서 골라 이름 아래에 보일 수 있어요.'}`,
+        'town',
+      );
+}
+
+/** 칭호 요청(내용 없음)·고르기 (TitlePickMessage) — 고른 것은 도감 JSON이라 다음 경제 저장에 실림 */
+export function handleTitles(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  const p = room.state.players.get(client.sessionId);
+  if (!sim || !p) return;
+  const titles = titlesOfSim(sim);
+  const pick = (msg as Partial<TitlePickMessage> | null | undefined)?.pick;
+  if (pick !== undefined) {
+    const problem = titlePickProblem(titles, pick);
+    if (problem) notice(room, client, problem, 'error');
+    else if (pick !== (sim.eco.collection?.title ?? '')) {
+      const col = (sim.eco.collection ??= emptyCollection());
+      if (pick) col.title = pick;
+      else delete col.title;
+      sim.ecoDirty = true;
+      p.title = shownTitle(titles, col.title);
+    }
+  }
+  sendTitles(sim, titles);
 }
 
 /**

@@ -81,11 +81,14 @@ export const SKILL_TITLES: Record<Skill, string> = {
   cooking: '섬의 요리사',
 };
 
-/** 이름 아래 칭호: Lv10인 숙련도 중 XP가 가장 많은 것 (없으면 빈 글) */
-export function titleOf(xp: SkillXp): string {
-  const best = SKILLS.filter((s) => levelOf(xp[s]) >= MAX_LEVEL).sort((a, b) => xp[b] - xp[a])[0];
-  return best ? SKILL_TITLES[best] : '';
-}
+/** Lv10인 숙련도의 칭호들 (XP가 많은 것부터) */
+export const titlesOf = (xp: SkillXp): string[] =>
+  SKILLS.filter((s) => levelOf(xp[s]) >= MAX_LEVEL)
+    .sort((a, b) => xp[b] - xp[a])
+    .map((s) => SKILL_TITLES[s]);
+
+/** Lv10인 숙련도 중 XP가 가장 많은 것의 칭호 (없으면 빈 글) */
+export const titleOf = (xp: SkillXp): string => titlesOf(xp)[0] ?? '';
 
 /** 요리 숙련도 보상: 레벨마다 새로 만들 수 있는 요리 (recipes.json에서) + Lv5 기력 회복 +10% */
 function cookingRewards(): Record<number, string> {

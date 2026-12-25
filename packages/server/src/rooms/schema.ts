@@ -23,7 +23,7 @@ export const Player = schema(
     energyMax: t.uint8(),
     /** 물뿌리개에 남은 물 */
     water: t.uint8(),
-    /** 숙련도 Lv10 칭호 (shared skills.ts titleOf, 없으면 빈 글) */
+    /** 이름 아래 칭호 (shared playerTitle.ts shownTitle, 없으면 빈 글) */
     title: t.string(),
     /** 모닥불 옆에 앉아 있음 (features/campfireSit.ts — 움직이면 일어남) */
     seated: t.boolean(),

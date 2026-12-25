@@ -31,6 +31,7 @@ export * from './houseStyle.ts';
 export * from './houseLevel.ts';
 export * from './houseWarmth.ts';
 export * from './furnitureSets.ts';
+export * from './playerTitle.ts';
 export * from './dailyFurniture.ts';
 export * from './schedule.ts';
 export * from './saveData.ts';
