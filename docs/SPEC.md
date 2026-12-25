@@ -504,18 +504,20 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 
 #### 마을 의뢰 (M7)
 
-| 방향 | 메시지       | 내용                                                                                                              |
-| ---- | ------------ | ----------------------------------------------------------------------------------------------------------------- |
-| C↔S  | `projects`   | C→S 게시판 내용 요청(내용 없음), S→C ProjectsMessage (기여가 생기면 모두에게)                                     |
-| C→S  | `contribute` | 게시판지기 앞에서 기여 (ContributeMessage)                                                                        |
-| C↔S  | `museum`     | C→S 마을 전시 요청(내용 없음), S→C 처음 맡긴 사람들 (MuseumMessage, museum.ts — 바뀌면 마을 모두에게)             |
-| C→S  | `exhibit`    | 마을회관 앞에서 가방의 물건 하나를 전시실에 맡김 (ExhibitMessage)                                                 |
-| C↔S  | `traps`      | C→S 내 통발 요청(내용 없음), S→C 자리마다 통발 수와 건질 수 있는 날 (TrapsMessage, traps.ts — 놓거나 건지면 다시) |
-| C→S  | `trapSet`    | 물가 통발 자리에 가진 미끼만큼 통발 놓기 (TrapMessage)                                                            |
-| C→S  | `trapPull`   | 놓아 둔 통발 건지기 (TrapMessage — 다음 날 06:00부터)                                                             |
-| S→C  | `trapCatch`  | 건진 통발에 든 것 (TrapCatchMessage)                                                                              |
-| C→S  | `rope`       | 동굴 구덩이에 밧줄 걸기 (RopeMessage, caveFloors.ts)                                                              |
-| S→C  | `ropeHung`   | 밧줄을 걸었음 — 이제 그 층으로 내려갈 수 있음 (RopeHungMessage)                                                   |
+| 방향 | 메시지        | 내용                                                                                                              |
+| ---- | ------------- | ----------------------------------------------------------------------------------------------------------------- |
+| C↔S  | `projects`    | C→S 게시판 내용 요청(내용 없음), S→C ProjectsMessage (기여가 생기면 모두에게)                                     |
+| C→S  | `contribute`  | 게시판지기 앞에서 기여 (ContributeMessage)                                                                        |
+| C↔S  | `museum`      | C→S 마을 전시 요청(내용 없음), S→C 처음 맡긴 사람들 (MuseumMessage, museum.ts — 바뀌면 마을 모두에게)             |
+| C→S  | `exhibit`     | 마을회관 앞에서 가방의 물건 하나를 전시실에 맡김 (ExhibitMessage)                                                 |
+| C↔S  | `traps`       | C→S 내 통발 요청(내용 없음), S→C 자리마다 통발 수와 건질 수 있는 날 (TrapsMessage, traps.ts — 놓거나 건지면 다시) |
+| C→S  | `trapSet`     | 물가 통발 자리에 가진 미끼만큼 통발 놓기 (TrapMessage)                                                            |
+| C→S  | `trapPull`    | 놓아 둔 통발 건지기 (TrapMessage — 다음 날 06:00부터)                                                             |
+| S→C  | `trapCatch`   | 건진 통발에 든 것 (TrapCatchMessage)                                                                              |
+| C→S  | `rope`        | 동굴 구덩이에 밧줄 걸기 (RopeMessage, caveFloors.ts)                                                              |
+| S→C  | `ropeHung`    | 밧줄을 걸었음 — 이제 그 층으로 내려갈 수 있음 (RopeHungMessage)                                                   |
+| C→S  | `secret`      | 숨은 길 안쪽에서 살펴보기 (SecretMessage, secrets.ts) — 처음이면 선물과 secretFound                               |
+| S→C  | `secretFound` | 숨은 자리를 처음 찾음 (SecretFoundMessage)                                                                        |
 
 #### 채집·숙련도 (M8)
 

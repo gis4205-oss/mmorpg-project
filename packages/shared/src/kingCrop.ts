@@ -10,6 +10,7 @@ import {
   advanceTile,
   isRipe,
   sprinkledKeys,
+  strawed,
   tendedKeys,
   tileKey,
   type FarmTileRecord,
@@ -155,6 +156,8 @@ export function advanceFarm(
   weather: WeatherFn,
   seed: string,
   tend?: { farmingLevel: number; keys: Set<string>; away?: number },
+  /** 주인이 농사 Lv7 전: 다 자란 작물은 계절이 바뀌어도 기다림 */
+  straw = false,
 ): Map<string, FarmTileRecord> {
   const out = new Map(tiles);
   const wet = sprinkledKeys(out.values());
@@ -175,7 +178,7 @@ export function advanceFarm(
           )
         : undefined;
     for (const [key, t] of out)
-      out.set(key, advanceTile(t, day, weather, wet.has(key) || !!helped?.has(key)));
+      out.set(key, advanceTile(t, day, weather, wet.has(key) || !!helped?.has(key), straw));
     helped?.forEach((key) => tend!.keys.add(key));
   };
   let from = today;
@@ -189,9 +192,12 @@ export function advanceFarm(
     for (let d = Math.max(from + 1, today - DAYS_PER_SEASON); d <= today; d++) {
       to(d);
       if (any)
-        rollKing(out, d, seed)?.forEach((t, i) =>
-          out.set(tileKey(t.x, t.y), { ...t, growth: KING_GROWTH + i }),
-        );
+        // 짚을 덮고 기다리는 지난 계절 작물은 빼고
+        rollKing(
+          straw ? new Map([...out].filter(([, t]) => !strawed(t, d))) : out,
+          d,
+          seed,
+        )?.forEach((t, i) => out.set(tileKey(t.x, t.y), { ...t, growth: KING_GROWTH + i }));
     }
   else to(today);
   return out;

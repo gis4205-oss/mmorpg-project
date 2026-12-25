@@ -50,6 +50,8 @@ import {
   inExpansion,
   advanceFarm,
   NEIGHBOR_TEND_LEVEL,
+  strawNotice,
+  strawed,
   tendedNotice,
   kingRow,
   kingYield,
@@ -286,7 +288,7 @@ import {
 import { handleHouseStyle, handleOutfitWear, setHouseStyle } from './features/houseStyle.ts';
 import { applyOwnerHouse, handleHouseFund, settleHouseBuild } from './features/houseGrow.ts';
 import { checkMarketDay, handleMarket, sendMarket } from './features/market.ts';
-import { boostFor, sendBoosts, tellLuck } from './features/boosts.ts';
+import { boostFor, sendBoosts, syncPace, tellLuck } from './features/boosts.ts';
 import {
   handleMailClaim,
   handleMailDelete,
@@ -367,6 +369,7 @@ import {
 } from './features/spawns.ts';
 import { handleContribute } from './features/townProjects.ts';
 import { handleExhibit, museumMessage } from './features/museum.ts';
+import { handleSecret } from './features/secrets.ts';
 import { harvestKingRow } from './features/kingCrop.ts';
 import { handleTrapPull, handleTrapSet, sendTraps } from './features/traps.ts';
 import { useIslandWork } from './features/islandWorks.ts';
@@ -477,6 +480,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     farmCaughtUp = false;
     /** 주인이 이 섬에 마지막으로 있던 날 */
     ownerDay = 0;
+    /** 계절이 지났는데 짚을 덮고 기다리는 칸 수 (아침마다 셈, 주인에게 알리고 0) */
+    strawed = 0;
     /** 꾸미기·상자 (농장 룸이 원본. 주인이 바꾸면 주인 경제와 같이 저장) */
     decor = new Map<string, DecorRecord>();
     /** 맵 충돌 + 지나갈 수 없는 꾸미기 */
@@ -737,6 +742,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           notice(this, client, tendedNotice(this.tended.size), 'town');
           this.tended.clear();
         }
+        if (sim?.accountId === this.owner) this.tellStraw();
         if (!sim?.freshLogin) return;
         sim.freshLogin = false;
         // 오늘 생일인 주민 (residents.ts)
@@ -1019,6 +1025,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       );
       // 마을 전시실
       this.onLive(MESSAGE.museum, (client) => client.send(MESSAGE.museum, museumMessage(this)));
+      this.onLive(MESSAGE.secret, (client, msg: unknown) => handleSecret(this, client, msg));
       this.onLive(MESSAGE.exhibit, (client, msg: unknown) => handleExhibit(this, client, msg));
       // 물가 통발
       this.onLive(MESSAGE.traps, (client) => {
@@ -1345,6 +1352,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       player.facing = from ? 'down' : asFacing(fresh.facing);
       player.moving = false;
       player.seated = false;
+      player.pace = 0;
       player.seq = 0;
       // 날이 바뀌었으면 기력 전부 회복
       const restored = fresh.energyDay < today;
@@ -1401,6 +1409,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (this.owner && claims.sub === this.owner)
         sim.eco.decor = withRoomDecor(this, sim.eco.decor);
       this.sims.set(client.sessionId, sim);
+      syncPace(this, sim, player);
       if (claims.sub === this.owner) this.saveCaughtUp();
       sim.titles = titlesOfSim(sim);
       player.title = shownTitle(sim.titles, sim.eco.collection?.title);
@@ -1522,7 +1531,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           vel,
           decodeInput(msg.input),
           TICK_MS / 1000,
-          walkSpeedFor(p.energy),
+          walkSpeedFor(p.energy, p.pace),
         );
         pos.x = r.x;
         pos.y = r.y;
@@ -1618,6 +1627,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       for (const [id, sim] of this.sims) {
         const player = this.state.players.get(id);
         if (!player) continue;
+        if (player.pace) syncPace(this, sim, player);
         const budget =
           Math.floor(((now - sim.joinedAt) / TICK_MS) * BUDGET_RATE) + BUDGET_SLACK_TICKS;
         let stepped = 0;
@@ -1630,7 +1640,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
             player,
             decodeInput(msg.input),
             dt,
-            walkSpeedFor(player.energy),
+            walkSpeedFor(player.energy, player.pace),
           );
           player.x = r.x;
           player.y = r.y;
@@ -1755,6 +1765,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         // 손님만 있으면 비어 있던 것과 같음: 이웃이 물을 주고, 저장은 주인이 들어올 때
         const home = this.ownerHere();
         this.advanceTiles(this.farm, today, !home);
+        this.tellStraw();
         if (home) this.ownerDay = today;
         if (this.farm.size > 0) {
           if (home) this.farmDirty = true;
@@ -1846,16 +1857,36 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     /** 밭을 오늘까지 (away = 주인이 없었음 → 이웃이 물을 줌). 바뀐 칸이 있으면 true */
     advanceTiles(tiles: Map<string, FarmTileRecord>, today: number, away: boolean): boolean {
       const keys = new Set<string>();
+      const farmer = [...this.sims.values()].find((s) => s.accountId === this.owner);
+      if (farmer) this.ownerFarming = levelOf(farmer.eco.skills.farming);
       const tend = away
         ? { farmingLevel: this.ownerFarming, keys, away: this.ownerDay + 1 }
         : undefined;
       let changed = false;
-      for (const [key, rec] of advanceFarm(tiles, today, clock.weather, this.owner ?? '', tend)) {
+      for (const [key, rec] of advanceFarm(
+        tiles,
+        today,
+        clock.weather,
+        this.owner ?? '',
+        tend,
+        this.ownerFarming < NEIGHBOR_TEND_LEVEL,
+      )) {
         if (rec !== tiles.get(key)) changed = true;
         if (keys.has(key) && !rec.withered) this.tended.add(key);
         this.farm.set(key, rec);
       }
+      if (changed) this.strawed = [...this.farm.values()].filter((t) => strawed(t, today)).length;
       return changed;
+    }
+
+    /** 주인이 있으면 짚을 덮고 기다리는 작물을 한 번 알림 */
+    tellStraw() {
+      if (!this.strawed) return;
+      for (const s of this.sims.values())
+        if (s.accountId === this.owner) {
+          notice(this, s.client, strawNotice(this.strawed), 'town');
+          this.strawed = 0;
+        }
     }
 
     /** 주인이 들어옴: 주인 없이 지나간 날을 이제 저장 */

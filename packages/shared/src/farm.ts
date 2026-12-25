@@ -163,6 +163,13 @@ export function tendedKeys(
   );
 }
 
+/** 짚을 덮고 기다리는 칸: 다 자랐는데 계절이 지난 작물 */
+export const strawed = (t: FarmTileRecord, today: number) =>
+  isRipe(t) && cropById(t.crop)!.season !== seasonOfDay(today);
+
+export const strawNotice = (n: number) =>
+  `계절이 바뀌었지만 다 자란 작물 ${n}칸은 솔잎이 짚을 덮어 뒀어요. 시들지 않으니 천천히 거두세요.`;
+
 export const tendedNotice = (n: number) =>
   `비운 사이 약초꾼 솔잎이 들러 밭 ${n}칸에 물을 주고 갔어요. 🌿`;
 
@@ -208,7 +215,7 @@ export const isWatered = (
 /**
  * 06:00에 날이 바뀔 때마다 한 번씩 적용 (접속하지 않은 동안 지난 날도 한꺼번에 계산).
  * - 전날 물을 먹었으면(직접 또는 비·눈) 1일 성장. 안 먹었으면 그대로 (죽지 않음)
- * - 새 계절에 맞지 않는 작물은 시든 덩굴이 됨
+ * - 새 계절에 맞지 않는 작물은 시든 덩굴이 됨 (straw면 다 자란 것은 그대로)
  */
 export function advanceTile(
   t: FarmTileRecord,
@@ -216,6 +223,8 @@ export function advanceTile(
   weather: WeatherFn,
   /** 스프링클러 옆이면 매일 물을 먹음 */
   sprinkled = false,
+  /** 다 자란 작물은 계절이 바뀌어도 짚을 덮고 기다림 (주인이 농사 Lv7 전 — strawed) */
+  straw = false,
 ): FarmTileRecord {
   if (today <= t.day) return t;
   const next = { ...t };
@@ -227,7 +236,8 @@ export function advanceTile(
       if (watered) next.growth++;
       else next.missed = Math.min(99, (next.missed ?? 0) + 1);
     }
-    if (seasonOfDay(d + 1) !== crop.season) next.withered = true;
+    if (seasonOfDay(d + 1) !== crop.season && !(straw && next.growth >= crop.growDays))
+      next.withered = true;
   }
   next.day = today;
   return next;
@@ -387,6 +397,6 @@ export function useToolOn(ctx: ToolContext): ToolResult {
 export const inToolRange = (px: number, py: number, tx: number, ty: number) =>
   Math.max(Math.abs(px - tx), Math.abs(py - ty)) <= TOOL_RANGE;
 
-/** 걷는 속도 (기력 0이면 느려짐). 서버 판정과 클라이언트 예측이 같은 값을 써야 함 */
-export const walkSpeedFor = (energy: number) =>
-  energy > 0 ? WALK_SPEED : WALK_SPEED * TIRED_SPEED_FACTOR;
+/** 걷는 속도 (기력 0이면 느려짐, pace = 걸음 덤 %). 서버 판정과 클라이언트 예측이 같은 값을 써야 함 */
+export const walkSpeedFor = (energy: number, pace = 0) =>
+  ((energy > 0 ? WALK_SPEED : WALK_SPEED * TIRED_SPEED_FACTOR) * (100 + pace)) / 100;

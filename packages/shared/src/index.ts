@@ -61,6 +61,7 @@ export * from './sleep.ts';
 export * from './breakfast.ts';
 export * from './boosts.ts';
 export * from './museum.ts';
+export * from './secrets.ts';
 export * from './traps.ts';
 export * from './islandWorks.ts';
 export * from './kingCrop.ts';

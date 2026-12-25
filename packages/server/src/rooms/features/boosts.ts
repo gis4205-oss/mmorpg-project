@@ -2,6 +2,7 @@
 // - 접속(hello)·06시·먹을 때 지금 덤을 보냄. 끝나는 것은 화면이 남은 시간으로 셈
 import {
   BOOST_EFFECT,
+  WALK_BOOST_PCT,
   MESSAGE,
   boostBonus,
   dayLuck,
@@ -17,7 +18,15 @@ import { notice } from './guestbook.ts';
 export const boostFor = (room: RoomCore, sim: Sim, kind: BoostKind) =>
   boostBonus(kind, room.state.day, room.ctx.meals.of(sim.characterId)?.kind);
 
+/** 걸음 덤을 상태에 맞춤 (들어올 때·먹을 때·끝났을 때) */
+export function syncPace(room: RoomCore, sim: Sim, player: { pace: number }) {
+  const pace = room.ctx.meals.of(sim.characterId)?.kind === 'walking' ? WALK_BOOST_PCT : 0;
+  if (player.pace !== pace) player.pace = pace;
+}
+
 export function sendBoosts(room: RoomCore, sim: Sim) {
+  const player = room.state.players.get(sim.client.sessionId);
+  if (player) syncPace(room, sim, player);
   const luck = dayLuck(room.state.day);
   const meal = room.ctx.meals.of(sim.characterId);
   sim.client.send(MESSAGE.boosts, {

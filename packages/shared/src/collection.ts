@@ -23,6 +23,7 @@ import { cleanLeafProgress, type LeafProgress } from './leafLantern.ts';
 import { cleanPicnicProgress, type PicnicProgress } from './picnic.ts';
 import { cleanDerbyRecord, type DerbyRecord } from './derby.ts';
 import { cleanMuseum, type MuseumRecord } from './museum.ts';
+import { cleanSecrets, type SecretRecord } from './secrets.ts';
 import { cleanTraps, type TrapRecord } from './traps.ts';
 import { cleanKings, type KingRecord } from './kingCrop.ts';
 import { cleanCaveDepth } from './caveFloors.ts';
@@ -137,6 +138,8 @@ export interface Collection {
   shiny?: Record<string, number>;
   /** 밧줄을 걸어 갈 수 있는 가장 깊은 동굴 층 (caveFloors.ts — 없으면 1층) */
   caveDepth?: number;
+  /** 찾은 숨은 길: id → 처음 찾은 시각 (ms, secrets.ts) */
+  secrets?: SecretRecord;
   /** 이름 아래에 보이기로 고른 칭호 (playerTitle.ts — 없으면 맨 앞 칭호, TITLE_NONE이면 안 보임) */
   title?: string;
   /** 「오늘 하루」 카드: 오늘 한 일 (dayLog.ts — 하루치만, 잘 때 sleep 메시지로만 알림) */
@@ -244,6 +247,8 @@ export function cleanCollection(raw: unknown): Collection {
         (out.shiny ??= {})[id] = at;
   const caveDepth = cleanCaveDepth((raw as { caveDepth?: unknown }).caveDepth);
   if (caveDepth) out.caveDepth = caveDepth;
+  const secrets = cleanSecrets((raw as { secrets?: unknown }).secrets);
+  if (secrets) out.secrets = secrets;
   const title = cleanTitlePick((raw as { title?: unknown }).title);
   if (title) out.title = title;
   const day = cleanDayLog((raw as { day?: unknown }).day);

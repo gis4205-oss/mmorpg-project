@@ -67,6 +67,7 @@ import {
 } from './coop.ts';
 import { GREENHOUSE_LEVELS, greenhousePot } from './greenhouse.ts';
 import { TEA_STAMP_REWARD } from './teaStall.ts';
+import { SECRETS, SECRET_PRIZE } from './secrets.ts';
 import { RESIDENT_TALES } from './residentTales.ts';
 import { RESIDENT_TALES2 } from './residentTales2.ts';
 
@@ -312,6 +313,7 @@ export function itemSources(itemId: string): string[] {
   if (itemId === EGG) out.push(`내 섬 닭장: 모이를 먹은 닭이 ${EGG_DAYS}일마다 하나`);
   if (itemId === BIG_EGG)
     out.push('내 섬 닭장: 하트 3부터 가끔 (하트가 높을수록, 작물을 먹이면 더 자주)');
+  if (itemId === SECRET_PRIZE) out.push(`숨은 길 ${SECRETS.length}곳을 모두 찾으면`);
   if (itemId === PET_HOUSE_ITEM) out.push(`섬의 반려동물과 하트 ${PET_MAX_HEARTS}이 되면`);
   if (itemId === PICNIC_BASKET)
     out.push(`서로 다른 계절 소풍 ${PICNIC_BASKET_AT}번에 도시락을 나누면 보리의 편지로`);

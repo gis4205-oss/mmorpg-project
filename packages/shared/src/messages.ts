@@ -7,6 +7,7 @@ import type { LetterNote, LetterCoverChoice } from './residentLetters.ts';
 import type { PhotoAlbumEntry } from './photoFrame.ts';
 import type { BoostKind } from './boosts.ts';
 import type { MuseumRecord, MuseumShown } from './museum.ts';
+import type { SecretId, SecretRecord } from './secrets.ts';
 import type { KingRecord } from './kingCrop.ts';
 import type { TrapView } from './traps.ts';
 import type { MapId } from './constants.ts';
@@ -250,6 +251,10 @@ export const MESSAGE = {
   rope: 'rope',
   /** S→C: 밧줄을 걸었음 — 이제 그 층으로 내려갈 수 있음 (RopeHungMessage) */
   ropeHung: 'ropeHung',
+  /** C→S: 숨은 길 안쪽에서 살펴보기 (SecretMessage, secrets.ts) — 처음이면 선물과 secretFound */
+  secret: 'secret',
+  /** S→C: 숨은 자리를 처음 찾음 (SecretFoundMessage) */
+  secretFound: 'secretFound',
 
   // ── 채집·숙련도 (M8) ──
   /** C→S: 채집 지점에서 채집 (GatherMessage). 도끼·곡괭이는 여러 번 */
@@ -713,6 +718,16 @@ export interface MuseumMessage {
   shown: Record<string, MuseumShown>;
 }
 
+/** 숨은 길 안쪽에서 살펴보기 (C→S, MESSAGE.secret) */
+export interface SecretMessage {
+  req: string;
+}
+
+/** 숨은 자리를 처음 찾음 (S→C, MESSAGE.secretFound) */
+export interface SecretFoundMessage {
+  id: SecretId;
+}
+
 /** 전시실에 맡기기 (C→S, MESSAGE.exhibit). itemId = 화면이 본 그 칸의 물건 (다르면 거절) */
 export interface ExhibitMessage {
   req: string;
@@ -980,6 +995,8 @@ export interface CollectionMessage {
   shiny?: Record<string, number>;
   /** 갈 수 있는 가장 깊은 동굴 층 (caveFloors.ts, 없으면 1층) */
   caveDepth?: number;
+  /** 찾은 숨은 길 (secrets.ts) */
+  secrets?: SecretRecord;
   /** 이 도감이 표지 고르기의 답이면 그 요청 번호 (LetterCoverMessage.q) */
   coverSeq?: number;
 }
