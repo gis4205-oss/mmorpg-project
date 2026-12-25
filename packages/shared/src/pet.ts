@@ -52,6 +52,12 @@ export interface Pet {
   petDay: number;
   fedDay: number;
   giftDay: number;
+  /** 재주 연습한 날 수 (PET_TRICKS id → 수. need만큼이면 배움) */
+  tricks?: Record<string, number>;
+  /** 마지막으로 재주를 연습한 게임 날짜 */
+  trickDay?: number;
+  /** 목줄 (PET_COLLARS id). 없으면 처음 하고 온 목줄 */
+  collar?: string;
 }
 
 export const PET_NAME_MAX = 8;
@@ -69,6 +75,67 @@ export const PET_HOUSE_ITEM = 'pet_house';
 export const PET_TITLE = '발자국 단짝';
 /** 물고 오는 것 (흔한 채집물 하나) */
 export const PET_GIFTS = ['wildflower', 'twig', 'pinecone', 'wild_berry', 'stone'] as const;
+
+/**
+ * 재주: 하트가 오르면 하나씩 가르칠 수 있고, 게임 하루에 한 번 연습 (need일이면 배움). 배운 것은 언제든 보여 줌.
+ * 골드·숙련도는 없음 — 다 배우면 별 목줄과 칭호
+ */
+export const PET_TRICKS: readonly PetTrick[] = [
+  { id: 'sit', name: '앉아', hearts: 2, need: 2 },
+  { id: 'paw', name: '손', hearts: 4, need: 2 },
+  { id: 'spin', name: '빙글', hearts: 5, need: 3 },
+  { id: 'roll', name: '구르기', hearts: 7, need: 3 },
+  { id: 'sing', name: '노래', hearts: 9, need: 4 },
+];
+export interface PetTrick {
+  id: string;
+  name: string;
+  /** 이 하트부터 가르칠 수 있음 */
+  hearts: number;
+  /** 연습할 날 수 */
+  need: number;
+}
+export const PET_TRICK_TITLE = '재주 선생님';
+/** 재주 하나를 보여 주는 시간 (그동안 다음 재주는 기다림) */
+export const PET_TRICK_MS = 1_600;
+
+/** 목줄 색. 별 목줄은 재주를 다 배운 아이만 */
+export const PET_COLLARS: readonly { id: string; name: string; tricks?: true }[] = [
+  { id: 'red', name: '빨강' },
+  { id: 'orange', name: '주황' },
+  { id: 'green', name: '초록' },
+  { id: 'blue', name: '파랑' },
+  { id: 'purple', name: '보라' },
+  { id: 'pink', name: '분홍' },
+  { id: 'star', name: '별', tricks: true },
+];
+
+export const petTrick = (id: unknown): PetTrick | undefined => PET_TRICKS.find((t) => t.id === id);
+export const trickKnown = (pet: Pick<Pet, 'tricks'>, t: PetTrick): boolean =>
+  (pet.tricks?.[t.id] ?? 0) >= t.need;
+export const petTricksDone = (pet: Pet | null | undefined): boolean =>
+  !!pet && PET_TRICKS.every((t) => trickKnown(pet, t));
+
+/** 아직 배우지 않은 재주를 지금 연습할 수 없으면 이유 */
+export function practiceProblem(pet: Pet, t: PetTrick, today: number): string | null {
+  if (pet.hearts < t.hearts) return `조금 더 친해지면 가르칠 수 있어요. (하트 ${t.hearts})`;
+  if (pet.trickDay === today) return '오늘 연습은 이만하면 됐어요. 내일 또 해 봐요.';
+  return null;
+}
+
+/** 오늘 한 번 연습 (practiceProblem이 null일 때) */
+export const practiceTrick = (pet: Pet, t: PetTrick, today: number): Pet => ({
+  ...pet,
+  trickDay: today,
+  tricks: { ...pet.tricks, [t.id]: Math.min(t.need, (pet.tricks?.[t.id] ?? 0) + 1) },
+});
+
+/** 이 목줄을 맬 수 없으면 이유 */
+export function collarProblem(pet: Pet, id: unknown): string | null {
+  const c = PET_COLLARS.find((x) => x.id === id);
+  if (!c) return '없는 목줄이에요.';
+  return c.tricks && !petTricksDone(pet) ? '재주를 다 배우면 맬 수 있어요.' : null;
+}
 
 export const petTitleDone = (pet: Pet | null | undefined): boolean =>
   (pet?.hearts ?? 0) >= PET_MAX_HEARTS;
@@ -98,6 +165,19 @@ export function cleanPet(raw: unknown): Pet | null {
   if (!isPetKind(r.kind)) return null;
   const day = (v: unknown) => (Number.isSafeInteger(v) ? Math.max(-1, v as number) : -1);
   const hearts = Number.isSafeInteger(r.hearts) ? (r.hearts as number) : 0;
+  const practiced = (r.tricks && typeof r.tricks === 'object' ? r.tricks : {}) as Record<
+    string,
+    unknown
+  >;
+  const tricks = Object.fromEntries(
+    PET_TRICKS.flatMap((t) => {
+      const n = practiced[t.id];
+      return Number.isSafeInteger(n) && (n as number) > 0
+        ? [[t.id, Math.min(t.need, n as number)]]
+        : [];
+    }),
+  );
+  const collar = PET_COLLARS.find((c) => c.id === r.collar)?.id;
   return {
     kind: r.kind,
     coat: isPetCoat(r.kind, r.coat) ? r.coat : PET_KINDS[r.kind].coats[0]!.id,
@@ -107,6 +187,9 @@ export function cleanPet(raw: unknown): Pet | null {
     petDay: day(r.petDay),
     fedDay: day(r.fedDay),
     giftDay: day(r.giftDay),
+    ...(Object.keys(tricks).length ? { tricks } : {}),
+    ...(day(r.trickDay) >= 0 ? { trickDay: day(r.trickDay) } : {}),
+    ...(collar ? { collar } : {}),
   };
 }
 
@@ -157,9 +240,10 @@ export function petHeartNews(pet: Pet): string | null {
 
 // ── 섬·집 룸에서 보이는 모습 (Spawn: kind 'pet') ─────────────────
 
-/** Spawn.item: 아직 만나기 전 바구니 / "종류:무늬" */
+/** Spawn.item: 아직 만나기 전 바구니 / "종류:무늬" 또는 "종류:무늬:목줄" */
 export const PET_BASKET = 'basket';
-export const petLook = (pet: Pick<Pet, 'kind' | 'coat'>) => `${pet.kind}:${pet.coat}`;
+export const petLook = (pet: Pick<Pet, 'kind' | 'coat' | 'collar'>) =>
+  `${pet.kind}:${pet.coat}${pet.collar ? `:${pet.collar}` : ''}`;
 /** Spawn.hp: 자세 (maxHp는 하트 수) */
 export const PET_POSE = { stand: 0, sit: 1, sleep: 2 } as const;
 /** 한 칸 옮기는 간격 (걷는 사람과 같은 빠르기 — 초당 다섯 칸) */

@@ -26,7 +26,7 @@ import {
   type Skill,
 } from '@mmo/shared';
 import { type Sim } from '../roomTypes.ts';
-import { noteFound } from './collection.ts';
+import { noteFound, noteDid } from './collection.ts';
 import { coopPickup, useCoop } from './coop.ts';
 import { useGreenhouse } from './greenhouse.ts';
 import { decorChanged, withRoomDecor } from './decor.ts';
@@ -58,6 +58,7 @@ function takeOut(
   }
   sim.eco.inventory = r.inventory;
   settle();
+  noteDid(room, sim, [[itemId, quantity]]);
   sim.eco.decor = withRoomDecor(room, sim.eco.decor);
   sim.decorDirty = true;
   gainXp(room, sim, skill, xp, false);

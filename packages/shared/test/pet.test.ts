@@ -6,6 +6,15 @@ import {
   PET_MAX_HEARTS,
   PET_MEET_XP,
   PET_TITLE,
+  PET_COLLARS,
+  PET_TRICKS,
+  PET_TRICK_TITLE,
+  collarProblem,
+  petLook,
+  petTricksDone,
+  practiceProblem,
+  practiceTrick,
+  trickKnown,
   cleanPet,
   cleanPetName,
   emptySkills,
@@ -112,5 +121,42 @@ describe('반려동물', () => {
     expect(title(pet({ hearts: 10 }))).toBe(PET_TITLE);
     expect(title(pet({ hearts: 9 }))).toBe('');
     expect(title(null)).toBe('');
+  });
+
+  it('재주: 하트가 차야 가르치고, 하루 한 번씩 연습해 배움', () => {
+    const sit = PET_TRICKS[0]!;
+    expect(practiceProblem(pet({ hearts: sit.hearts - 1 }), sit, 3)).toContain('친해지면');
+    let p = pet({ hearts: PET_MAX_HEARTS });
+    for (let day = 1; day <= sit.need; day++) {
+      expect(trickKnown(p, sit)).toBe(false);
+      expect(practiceProblem(p, sit, day)).toBeNull();
+      p = practiceTrick(p, sit, day);
+      expect(practiceProblem(p, PET_TRICKS[1]!, day)).toContain('내일');
+    }
+    expect(trickKnown(p, sit)).toBe(true);
+    expect(petTricksDone(p)).toBe(false);
+    // 마지막 재주도 하트를 다 채우기 전에 열림
+    expect(Math.max(...PET_TRICKS.map((x) => x.hearts))).toBeLessThan(PET_MAX_HEARTS);
+  });
+
+  it('목줄: 별 목줄은 재주를 다 배운 아이만, 칭호도', () => {
+    const tricks = Object.fromEntries(PET_TRICKS.map((x) => [x.id, x.need]));
+    for (const c of PET_COLLARS.filter((x) => !x.tricks))
+      expect(collarProblem(pet(), c.id)).toBeNull();
+    expect(collarProblem(pet(), 'star')).toContain('재주');
+    expect(collarProblem(pet({ tricks }), 'star')).toBeNull();
+    expect(collarProblem(pet(), '없는색')).toContain('없는');
+    expect(petLook(pet())).toBe('dog:brown');
+    expect(petLook(pet({ collar: 'blue' }))).toBe('dog:brown:blue');
+    expect(PET_TRICK_TITLE).toBe('재주 선생님');
+    expect(petTricksDone(pet({ tricks }))).toBe(true);
+  });
+
+  it('재주·목줄을 저장했다 읽음, 모르는 것은 버림', () => {
+    const p = pet({ tricks: { sit: 2, paw: 1 }, trickDay: 4, collar: 'pink' });
+    expect(cleanPet(JSON.parse(JSON.stringify(p)))).toEqual(p);
+    expect(cleanPet({ ...pet(), tricks: { sit: 99, fly: 1, paw: 'x' }, collar: 'gold' })).toEqual(
+      pet({ tricks: { sit: 2 } }),
+    );
   });
 });

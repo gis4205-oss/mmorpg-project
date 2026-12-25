@@ -30,7 +30,7 @@ import {
   RESIDENT_MAX_POINTS,
   josa,
 } from '@mmo/shared';
-import { queueEconomySave } from './collection.ts';
+import { dayLog, queueEconomySave } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { sendResidents } from './residents.ts';
 import { sendUpdate } from './safety.ts';
@@ -260,7 +260,10 @@ export function handleSleep(room: RoomCore, client: Client, msg: unknown) {
   const extra = warmthSleepBonus(warmth.level);
   player.energy = player.energyMax + SLEEP_BONUS + extra;
   sim.energyDay = today + 1;
-  client.send(MESSAGE.sleep, { energy: player.energy } satisfies SleptMessage);
+  client.send(MESSAGE.sleep, {
+    energy: player.energy,
+    day: structuredClone(dayLog(room, sim)),
+  } satisfies SleptMessage);
   notice(
     room,
     client,

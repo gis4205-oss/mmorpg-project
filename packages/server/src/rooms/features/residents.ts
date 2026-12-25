@@ -127,11 +127,12 @@ import {
   PICNIC_SEATS,
   picnicGathers,
   picnicLine,
+  logNear,
 } from '@mmo/shared';
 import { Player, Spawn } from '../schema.ts';
 import { isLive, type Sim } from '../roomTypes.ts';
 import { grantTickets } from './bag.ts';
-import { queueEconomySave, refreshTitle, sendCollection } from './collection.ts';
+import { dayLog, queueEconomySave, refreshTitle, sendCollection, noteDid } from './collection.ts';
 import { treeNightOf } from './leafLantern.ts';
 import { offerWalkTogether } from './walkTogether.ts';
 import { deliverErrand } from './keeperStories.ts';
@@ -166,8 +167,10 @@ export function addResidentPoints(room: RoomCore, sim: Sim, residentId: string, 
   const def = residentById(residentId);
   if (!def) return;
   const bonds = (sim.eco.residents ??= {});
-  const before = residentHearts(bonds[residentId]?.points ?? 0);
+  const had = bonds[residentId]?.points ?? 0;
+  const before = residentHearts(had);
   bonds[residentId] = addPoints(bonds[residentId], n);
+  logNear(dayLog(room, sim), residentId, bonds[residentId].points - had);
   const after = residentHearts(bonds[residentId].points);
   sim.ecoDirty = true;
   if (after > before)
@@ -865,6 +868,7 @@ export function feedCritter(room: RoomCore, sim: Sim, slot: number, id: string, 
   }
   sim.eco.inventory = inv;
   bonds[def.id] = r.bond;
+  if (r.gift) noteDid(room, sim, [[r.gift.itemId, r.gift.quantity]]);
   gainXp(room, sim, 'foraging', FEED_XP, false);
   notice(
     room,
@@ -912,6 +916,7 @@ export function dig(room: RoomCore, sim: Sim, player: Player, slot: number, id: 
     return notice(room, sim.client, '가방이 가득 찼어요. 자리를 비우고 다시 파세요.', 'error');
   spend(room, sim, player, 'foraging', DIG_ENERGY);
   sim.eco.inventory = added.inventory;
+  noteDid(room, sim, [[got.itemId, got.quantity]]);
   rec.pickedBy.add(sim.characterId);
   if (rec.firstPickAt === null) {
     rec.firstPickAt = Date.now();
@@ -964,6 +969,7 @@ export function grantLuck(
     return [];
   }
   sim.eco.inventory = added.inventory;
+  noteDid(room, sim, [[r.itemId, 1]]);
   if (r.grade === 'legendary') {
     const text = `✦ 전설 ✦ ${sim.name}님이 ${name}${josa(name, '을')} 얻었어요! (${MAP_NAMES[room.mapId]})`;
     room.ctx.social.broadcast(MESSAGE.notice, { text, kind: 'town' } satisfies NoticeMessage);
@@ -1047,6 +1053,7 @@ export function hitGiant(room: RoomCore, sim: Sim, player: Player, slot: number,
         continue;
       }
       h.eco.inventory = r.inventory;
+      noteDid(room, h, [[l.itemId, l.quantity]]);
       for (const i of r.changed) changed.add(i);
       got.push(`${name} ${l.quantity}`);
     }

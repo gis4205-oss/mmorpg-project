@@ -6,13 +6,16 @@
 import { cropById } from './data/crops.ts';
 import {
   FERT,
+  NEIGHBOR_TEND_LEVEL,
   advanceTile,
   isRipe,
   sprinkledKeys,
+  tendedKeys,
   tileKey,
   type FarmTileRecord,
   type WeatherFn,
 } from './farm.ts';
+import { watersCrops } from './weather.ts';
 import { DAYS_PER_SEASON } from './gameClock.ts';
 import { starItemId } from './items.ts';
 
@@ -142,18 +145,38 @@ export function rollKing(tiles: Tiles, day: number, seed: string): FarmTileRecor
 
 /**
  * 밭 전체를 오늘까지: 칸마다 자라고(advanceTile), 아침마다 왕 작물을 한 번 굴림.
- * 바뀐 칸만 새 객체. seed = 밭 주인
+ * 바뀐 칸만 새 객체. seed = 밭 주인.
+ * tend = 섬이 비어 있었음: 마지막으로 본 날 다음부터 날마다 이웃이 물을 줌 (farm.ts tendedKeys),
+ * tend.keys에 정말 물을 준 칸을 적음 (비 온 날은 빼고). away = 이날부터 주인이 없었음 (손님이 열어 둔 방)
  */
 export function advanceFarm(
   tiles: Tiles,
   today: number,
   weather: WeatherFn,
   seed: string,
+  tend?: { farmingLevel: number; keys: Set<string>; away?: number },
 ): Map<string, FarmTileRecord> {
   const out = new Map(tiles);
   const wet = sprinkledKeys(out.values());
   const to = (day: number) => {
-    for (const [key, t] of out) out.set(key, advanceTile(t, day, weather, wet.has(key)));
+    // 바로 어제 하루: 다 자란 칸은 빠지고 그다음 칸이 물을 받게 날마다 새로 고름
+    const y = day - 1;
+    const helped =
+      tend && !watersCrops(weather(y))
+        ? tendedKeys(
+            [...out]
+              .filter(
+                ([key, t]) =>
+                  t.day === y && (y > tiles.get(key)!.day || y >= (tend.away ?? Infinity)),
+              )
+              .map(([, t]) => t),
+            tend.farmingLevel,
+            wet,
+          )
+        : undefined;
+    for (const [key, t] of out)
+      out.set(key, advanceTile(t, day, weather, wet.has(key) || !!helped?.has(key)));
+    helped?.forEach((key) => tend!.keys.add(key));
   };
   let from = today;
   let any = false;
@@ -162,12 +185,13 @@ export function advanceFarm(
     any ||= isKingCrop(t.crop);
   }
   // 계절이 바뀌면 다 시드니 오래 비운 밭도 마지막 한 계절만 하루씩
-  if (any)
+  if (any || (tend && tend.farmingLevel < NEIGHBOR_TEND_LEVEL))
     for (let d = Math.max(from + 1, today - DAYS_PER_SEASON); d <= today; d++) {
       to(d);
-      rollKing(out, d, seed)?.forEach((t, i) =>
-        out.set(tileKey(t.x, t.y), { ...t, growth: KING_GROWTH + i }),
-      );
+      if (any)
+        rollKing(out, d, seed)?.forEach((t, i) =>
+          out.set(tileKey(t.x, t.y), { ...t, growth: KING_GROWTH + i }),
+        );
     }
   else to(today);
   return out;

@@ -196,6 +196,10 @@ describe('마을 의뢰', () => {
         const logs = await t.store.goldLogs(s.user.character.id);
         expect(logs.reduce((sum, l) => sum + l.delta, 0)).toBe(eco.gold);
         expect(eco.gold).toBe(s.gold);
+        // 「오늘 하루」의 번 골드에도 (시작 골드는 빼고)
+        expect(eco.collection?.day?.in).toBe(
+          logs.filter((l) => l.reason === 'project').reduce((sum, l) => sum + l.delta, 0),
+        );
       });
     }
     for (const s of [a, b, farmer, far]) await s.room.leave();

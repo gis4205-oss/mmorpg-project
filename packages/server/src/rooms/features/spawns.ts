@@ -40,7 +40,7 @@ import {
 } from '@mmo/shared';
 import { Spawn } from '../schema.ts';
 import { type Sim } from '../roomTypes.ts';
-import { queueEconomySave } from './collection.ts';
+import { queueEconomySave, noteDid } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { careForPet } from './pet.ts';
 import { petHen } from './coop.ts';
@@ -312,6 +312,7 @@ export function pickRare(room: RoomCore, sim: Sim, id: string, spawn: Spawn) {
   if (!added.ok)
     return notice(room, sim.client, '가방이 가득 찼어요. 자리를 비우고 다시 주우세요.', 'error');
   sim.eco.inventory = added.inventory;
+  noteDid(room, sim, [[def.base.itemId, def.base.quantity]]);
   rec.pickedBy.add(sim.characterId);
   if (rec.firstPickAt === null) {
     rec.firstPickAt = Date.now();

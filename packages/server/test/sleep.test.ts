@@ -6,6 +6,7 @@ import {
   MESSAGE,
   REAL_MS_PER_GAME_MINUTE,
   SLEEP_BONUS,
+  addItem,
   emptyBag,
   emptyInventory,
   emptySkills,
@@ -13,7 +14,10 @@ import {
   type NoticeMessage,
   type SleptMessage,
 } from '@mmo/shared';
-import type { MapState } from '../src/rooms/MapRoom.ts';
+import type { createMapRoom, MapState } from '../src/rooms/MapRoom.ts';
+import { noteDid, queueEconomySave } from '../src/rooms/features/collection.ts';
+import { addResidentPoints } from '../src/rooms/features/residents.ts';
+import { sendUpdate } from '../src/rooms/features/safety.ts';
 import { WorldClock } from '../src/worldClock.ts';
 import { bootTestServer } from './helpers.ts';
 
@@ -66,7 +70,30 @@ describe('침대에서 자기', () => {
       [],
       true,
     );
-    const s = await join(u.token, u.account.id);
+    let s = await join(u.token, u.account.id);
+    // 「오늘 하루」 카드: 낮에 한 일이 나갔다 들어와도 이어짐
+    type Core = InstanceType<ReturnType<typeof createMapRoom>>;
+    const core = (s: { room: Room }) => t.colyseus.getRoomById(s.room.roomId) as unknown as Core;
+    const sim = (s: { room: Room }) => core(s).sims.get(s.room.sessionId)!;
+    const got = addItem(sim(s).eco.inventory, 'potato', 3);
+    sim(s).eco.inventory = got.inventory;
+    noteDid(core(s), sim(s), [['potato', 3]]);
+    sendUpdate(core(s), sim(s), { slots: got.changed });
+    addResidentPoints(core(s), sim(s), 'morak', 2);
+    void queueEconomySave(core(s), sim(s), [
+      { reason: 'sell', delta: 40, balance: 40, detail: '' },
+      { reason: 'houseFund', delta: -9, balance: 31, detail: '' },
+    ]);
+    await s.room.leave();
+    await wait(400);
+    s = await join(u.token, u.account.id);
+    void queueEconomySave(core(s), sim(s), [
+      { reason: 'buy', delta: -15, balance: 16, detail: '' },
+    ]);
+    // 상자에서 꺼내기처럼 한 일이 아닌 것은 적지 않음
+    const taken = addItem(sim(s).eco.inventory, 'wood', 5);
+    sim(s).eco.inventory = taken.inventory;
+    sendUpdate(core(s), sim(s), { slots: taken.changed, collect: false });
     // 침대가 아닌 칸
     s.room.send(MESSAGE.sleep, { x: 3, y: 6 });
     await wait();
@@ -75,6 +102,13 @@ describe('침대에서 자기', () => {
     s.room.send(MESSAGE.sleep, { x: 6, y: 6 });
     await wait();
     expect(s.slept?.energy).toBe(ENERGY_MAX + SLEEP_BONUS);
+    expect(s.slept?.day).toEqual({
+      d: expect.any(Number),
+      got: { potato: 3 },
+      in: 40,
+      out: 15,
+      near: { morak: 2 },
+    });
     expect(me(s).energy).toBe(ENERGY_MAX + SLEEP_BONUS);
     s.room.send(MESSAGE.sleep, { x: 6, y: 6 });
     await wait();

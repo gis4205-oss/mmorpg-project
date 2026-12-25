@@ -19,7 +19,7 @@ import {
   type TrapsMessage,
 } from '@mmo/shared';
 import { type Sim, isReq } from '../roomTypes.ts';
-import { noteFound, queueEconomySave } from './collection.ts';
+import { noteFound, queueEconomySave, noteDid } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { gainXp } from './residents.ts';
 import { sendUpdate } from './safety.ts';
@@ -101,6 +101,11 @@ export function handleTrapPull(room: RoomCore, client: Client, msg: unknown) {
     for (const i of r.changed) changed.add(i);
   }
   sim.eco.inventory = inventory;
+  noteDid(
+    room,
+    sim,
+    set.got.map((g) => [g.itemId, g.quantity] as const),
+  );
   const rest = { ...c.traps };
   delete rest[spot.id];
   if (Object.keys(rest).length) c.traps = rest;

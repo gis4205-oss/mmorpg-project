@@ -138,6 +138,34 @@ export const sprinklerOf = (t: Pick<FarmTileRecord, 'sprinkler' | 'growth'> | un
  */
 export const SPRINKLER_WET_MAX = 120;
 
+/**
+ * 이웃의 물주기: 농사 Lv7(스프링클러를 만들 수 있는 때) 전까지, 섬이 비어 있던 날마다 이웃이 이만큼의 칸에 물을 줌.
+ * 게임 하루가 실제 2시간이라, 하루 한 번 들르는 새 사람은 물 준 날이 모자라 거의 못 거두던 것 (docs/GAME_DATA.md 45장)
+ */
+export const NEIGHBOR_TEND_TILES = 12;
+export const NEIGHBOR_TEND_LEVEL = 7;
+
+/** 그날 이웃이 물을 줄 칸 (자라는 중인 작물, 스프링클러가 적시는 칸은 빼고, 저장 차례와 상관없이 위·왼쪽부터) */
+export function tendedKeys(
+  tiles: Iterable<FarmTileRecord>,
+  farmingLevel: number,
+  sprinkled?: ReadonlySet<string>,
+): Set<string> {
+  if (farmingLevel >= NEIGHBOR_TEND_LEVEL) return new Set();
+  const all = [...tiles];
+  const wet = sprinkled ?? sprinkledKeys(all);
+  return new Set(
+    all
+      .filter((t) => cropById(t.crop) && !t.withered && !isRipe(t) && !wet.has(tileKey(t.x, t.y)))
+      .sort((a, b) => a.y - b.y || a.x - b.x)
+      .slice(0, NEIGHBOR_TEND_TILES)
+      .map((t) => tileKey(t.x, t.y)),
+  );
+}
+
+export const tendedNotice = (n: number) =>
+  `비운 사이 약초꾼 솔잎이 들러 밭 ${n}칸에 물을 주고 갔어요. 🌿`;
+
 /** 스프링클러가 물을 주는 칸 (보통은 옆 4칸, 넓은 것은 둘레 8칸)의 키 */
 export function sprinkledKeys(tiles: Iterable<FarmTileRecord>): Set<string> {
   const keys = new Set<string>();

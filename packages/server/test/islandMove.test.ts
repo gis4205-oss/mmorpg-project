@@ -82,6 +82,9 @@ describe('섬 이사', () => {
     );
     const logs = t.store.logs.get(u.character.id) ?? [];
     expect(logs.some((l) => l.reason === 'island' && l.delta === -ISLAND_MOVE_PRICE)).toBe(true);
+    // 「오늘 하루」의 쓴 골드에도
+    const eco = await t.store.loadEconomy(u.character.id);
+    expect(eco.collection?.day?.out).toBe(ISLAND_MOVE_PRICE);
   });
 
   it('이사 저장이 실패하면 골드도 섬도 밭도 그대로 (한 트랜잭션)', async () => {
@@ -107,6 +110,8 @@ describe('섬 이사', () => {
     );
     const logs = t.store.logs.get(u.character.id) ?? [];
     expect(logs.some((l) => l.reason === 'island')).toBe(false);
+    const eco = await t.store.loadEconomy(u.character.id);
+    expect(eco.collection?.day?.out ?? 0).toBe(0);
   });
 
   it('골드가 모자라거나, 꾸미기·작물이 남아 있으면 안 됨', async () => {
