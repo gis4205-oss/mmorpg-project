@@ -25,6 +25,7 @@ import { baseItemId, cookItemId, itemById, type ItemDef } from './items.ts';
 import { isExhibit } from './museum.ts';
 import { kingName } from './kingCrop.ts';
 import { COOP_LEVELS, EGG_DAYS, FEED_PORTIONS, HEN_FEED } from './coop.ts';
+import { GREENHOUSE_LEVELS, GREENHOUSE_WATER_DAYS, greenhouseCrop } from './greenhouse.ts';
 import { josa } from './josa.ts';
 import { CAVE_ROPE, DEEP_ORES } from './caveFloors.ts';
 import { SMELT_DEVICES, SMELT_RECIPES, deviceOf } from './smelting.ts';
@@ -35,6 +36,7 @@ import {
   DRY_MAX,
   DRY_RECIPES,
   DRY_SET,
+  GREENHOUSE,
   HONEY_BEDS,
   HONEY_DAYS,
   HONEY_JARS,
@@ -99,6 +101,11 @@ export function itemUses(itemId: string): string[] {
       out.push(
         `내 농장 갈아 둔 흙에 심기 · ${SEASON_NAMES[crop.season]}에만 · ${crop.growDays}일${crop.regrowDays ? `, 그 뒤 ${crop.regrowDays}일마다 다시 열림` : ''}`,
       );
+    out.push(
+      greenhouseCrop(item)
+        ? '내 섬 유리 온실에서는 어느 계절에나 자라요'
+        : '유리 온실에서는 싹이 트지 않아요 (제철 밭에서만)',
+    );
     const king = kingName(item.crop);
     if (king)
       out.push(`다 자란 셋이 가로로 나란하면 아침에 드물게 ${king}${josa(king, '이')} 돼요`);
@@ -176,6 +183,13 @@ export function itemUses(itemId: string): string[] {
         `목공방에서 넓히면 ${COOP_LEVELS.at(-1)!.hens}마리까지, 가장 좋은 닭장은 겨울에도 그대로`,
       );
       out.push('사용하면 모이 넣기·알 거두기, 자세히 보면 닭장 창 · 거둬도 닭과 모이는 그대로예요');
+    }
+    if (item.id === GREENHOUSE) {
+      out.push(
+        `작물 ${GREENHOUSE_LEVELS[0]!.beds}개를 어느 계절에나 키워요 · 계절이 바뀌어도 시들지 않아요`,
+      );
+      out.push(`물통을 채우면 ${GREENHOUSE_WATER_DAYS}일 동안 저절로 물을 줘요 (비어도 멈출 뿐)`);
+      out.push('사용하면 거두기·심기·물 채우기, 자세히 보면 온실 창 · 거둬도 심은 것은 그대로예요');
     }
     const tree = FRUIT_TREES[item.id];
     if (tree) {

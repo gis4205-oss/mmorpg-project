@@ -17,6 +17,7 @@ import type { SkillXp } from './skills.ts';
 import type { Perks } from './perks.ts';
 import type { Pet, PetKind } from './pet.ts';
 import type { Coop } from './coop.ts';
+import type { Greenhouse } from './greenhouse.ts';
 import type { ToolPose } from './toolPose.ts';
 import type { BagState } from './bag.ts';
 import type { FeedbackKind } from './feedback.ts';
@@ -182,6 +183,12 @@ export const MESSAGE = {
   coop: 'coop',
   /** C→S: 짓기·넓히기(level)·병아리·모이·알·보내기 (CoopActMessage) — 답은 coop. 쓰다듬기는 spawnHit, 하트는 petHappy */
   coopAct: 'coopAct',
+
+  // ── 유리 온실 (greenhouse.ts, docs/GAME_DATA.md 42장) ──
+  /** 양방향: C→S 내 온실 요청(내용 없음), S→C GreenhouseMessage (바뀔 때마다) */
+  greenhouse: 'greenhouse',
+  /** C→S: 짓기·심기·물통·거두기·뽑기 (GreenhouseActMessage) — 답은 greenhouse */
+  greenhouseAct: 'greenhouseAct',
 
   // ── 도감 (collection.ts, docs/GAME_DATA.md 15장) ──
   /** 양방향: C→S 도감 요청(내용 없음), S→C CollectionMessage (새로 기록될 때마다) */
@@ -884,6 +891,23 @@ export interface CoopActMessage {
   hen?: number;
   /** upgrade: 넓힐 단계 (화면이 본 다음 단계 — 두 번 눌러도 두 단계를 사지 않게) */
   level?: number;
+}
+
+/** 내 유리 온실 (아직 짓지 않았으면 null) */
+export interface GreenhouseMessage {
+  greenhouse: Greenhouse | null;
+}
+
+export interface GreenhouseActMessage {
+  req: string;
+  /** build: 목수 앞에서 짓기 / 나머지는 놓은 온실 곁에서 */
+  act: 'build' | 'plant' | 'water' | 'harvest' | 'clear';
+  /** plant: 심을 씨앗 */
+  itemId?: string;
+  /** plant: 심을 자리 하나 (없으면 빈 자리에 가진 만큼) / clear: 뽑을 자리 */
+  bed?: number;
+  /** clear: 화면이 본 작물 (그사이 바뀌었으면 뽑지 않게) */
+  crop?: string;
 }
 
 /** 내 도감 (아이템 id → 처음 얻은 시각 ms, 받은 보상 수) */

@@ -49,6 +49,7 @@ export * from './collection.ts';
 export * from './critters.ts';
 export * from './pet.ts';
 export * from './coop.ts';
+export * from './greenhouse.ts';
 export * from './events.ts';
 export * from './requests.ts';
 export * from './residents.ts';

@@ -35,6 +35,8 @@ import {
   PLAYER_BOX,
   chestEmpty,
   COOP,
+  GREENHOUSE,
+  greenhouseLook,
   decorGrid,
   emptyChest,
   decorAllowed,
@@ -123,7 +125,7 @@ export function syncDecor(room: RoomCore) {
     if (cur?.kind === d.kind) {
       // 돌리기·이름표: 같은 꾸미기의 값만 바꿈 (클라이언트는 onChange로 다시 그림)
       if (cur.rot !== (d.rot ?? 0)) cur.rot = d.rot ?? 0;
-      if (cur.label !== (d.label ?? '')) cur.label = d.label ?? '';
+      if (cur.label !== labelOf(room, d)) cur.label = labelOf(room, d);
       if (cur.planted !== (d.planted ?? -1)) cur.planted = d.planted ?? -1;
       if (cur.paint !== paintOf(room, d)) cur.paint = paintOf(room, d);
       if (cur.hearts !== heartsOf(room, d)) cur.hearts = heartsOf(room, d);
@@ -134,7 +136,7 @@ export function syncDecor(room: RoomCore) {
     v.y = d.y;
     v.kind = d.kind;
     v.rot = d.rot ?? 0;
-    v.label = d.label ?? '';
+    v.label = labelOf(room, d);
     v.planted = d.planted ?? -1;
     v.paint = paintOf(room, d);
     v.hearts = heartsOf(room, d);
@@ -143,9 +145,29 @@ export function syncDecor(room: RoomCore) {
   }
 }
 
-/** 화면에 보일 칠. 닭장은 단계 (바뀌면 features/coop.ts tickHens가 맞춤) */
+/** 화면에 보일 칠. 닭장·온실은 단계 (바뀌면 features/coop.ts tickHens·greenhouse.ts tickGreenhouse가 맞춤) */
 const paintOf = (room: RoomCore, d: DecorRecord): number =>
-  d.kind === COOP ? (room.coop?.level ?? 1) : (d.paint ?? 0);
+  d.kind === COOP
+    ? (room.coop?.level ?? 1)
+    : d.kind === GREENHOUSE
+      ? (room.greenhouse?.level ?? 1)
+      : (d.paint ?? 0);
+
+/** 화면에 보일 글. 온실은 유리 너머로 자라는 것 (저장하는 기록에는 적지 않음) */
+const labelOf = (room: RoomCore, d: DecorRecord): string =>
+  d.kind === GREENHOUSE
+    ? room.greenhouse
+      ? greenhouseLook(room.greenhouse)
+      : ''
+    : (d.label ?? '');
+
+/** 놓인 꾸미기 하나의 칠·글을 지금 것으로 */
+export function showDecorLook(room: RoomCore, d: DecorRecord) {
+  const v = room.state.decor.get(decorKey(d));
+  if (!v) return;
+  if (v.paint !== paintOf(room, d)) v.paint = paintOf(room, d);
+  if (v.label !== labelOf(room, d)) v.label = labelOf(room, d);
+}
 
 /** 사진 액자에 걸린 사진이 받은 ♥ (사진이 아니면 0) */
 function heartsOf(room: RoomCore, d: DecorRecord): number {
@@ -187,6 +209,7 @@ export function showRestored(room: RoomCore, eco: Economy, tiles?: FarmTileRecor
   room.pet = eco.pet;
   room.petWaits = petWaiting(eco.pet, eco.skills);
   room.coop = eco.coop;
+  room.greenhouse = eco.greenhouse;
   syncDecor(room);
   syncTreeShaken(room, eco.gathered);
   if (!tiles || room.mapId !== 'farm') return;

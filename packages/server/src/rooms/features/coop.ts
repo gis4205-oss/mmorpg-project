@@ -75,9 +75,9 @@ import { atKeeper } from './shopKeepers.ts';
 const nameOf = (id: string) => itemById(id)?.name ?? id;
 const UNREADABLE = '지금은 닭장을 볼 수 없어요. 잠시 뒤 다시 들어와 주세요.';
 
-/** 닭장 건물을 가졌는지 (가방·상자·놓은 것) */
-const hasBuilding = (room: RoomCore, sim: Sim) =>
-  ownedItemIds(room, sim).includes(COOP) || placedKinds(room, sim).includes(COOP);
+/** 닭장(온실) 건물을 가졌는지 (가방·상자·놓은 것) */
+export const hasBuilding = (room: RoomCore, sim: Sim, kind = COOP) =>
+  ownedItemIds(room, sim).includes(kind) || placedKinds(room, sim).includes(kind);
 
 /** 이 룸에 놓인 닭장 */
 const placedCoop = (room: RoomCore): DecorRecord | undefined =>
@@ -347,7 +347,8 @@ interface HenRun {
 /** 룸마다 닭 번호 → 보이는 닭 (저장하지 않음) */
 const runs = new WeakMap<RoomCore, Map<number, HenRun>>();
 
-const ownerHere = (room: RoomCore): Sim | null =>
+/** 이 섬에 와 있는 주인 */
+export const ownerHere = (room: RoomCore): Sim | null =>
   [...room.sims.entries()].find(
     ([id, s]) => s.accountId === room.owner && isLive(room.ctx, s, id),
   )?.[1] ?? null;

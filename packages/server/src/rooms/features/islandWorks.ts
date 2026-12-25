@@ -5,6 +5,7 @@ import {
   COOP,
   DRYING_RACK,
   DRY_SET,
+  GREENHOUSE,
   HONEY_DAYS,
   HONEY_JARS,
   HONEY_XP,
@@ -27,6 +28,7 @@ import {
 import { type Sim } from '../roomTypes.ts';
 import { noteFound } from './collection.ts';
 import { coopPickup, useCoop } from './coop.ts';
+import { useGreenhouse } from './greenhouse.ts';
 import { decorChanged, withRoomDecor } from './decor.ts';
 import { notice } from './guestbook.ts';
 import { gainXp } from './residents.ts';
@@ -64,7 +66,7 @@ function takeOut(
   return true;
 }
 
-/** 건조대·벌통·닭장을 바라보고 사용 (주인만) */
+/** 건조대·벌통·닭장·온실을 바라보고 사용 (주인만) */
 export function useIslandWork(
   room: RoomCore,
   client: Client,
@@ -74,6 +76,7 @@ export function useIslandWork(
   guest: boolean,
 ) {
   if (d.kind === COOP) return useCoop(room, client, sim, slot, guest);
+  if (d.kind === GREENHOUSE) return useGreenhouse(room, client, sim, slot, guest);
   if (guest) return notice(room, client, '섬 주인만 쓸 수 있어요.', 'error');
   if (d.kind === DRYING_RACK) return useRack(room, client, sim, d, slot);
   return useHive(room, client, sim, d);
@@ -161,6 +164,8 @@ export function workPickup(
 ): { problem: string } | { back: { itemId: string; quantity: number } | null } {
   const today = room.state.day;
   if (d.kind === COOP) return coopPickup(room, sim);
+  // 온실에 심은 것은 그대로 들고 다님
+  if (d.kind === GREENHOUSE) return { back: null };
   if (d.kind !== DRYING_RACK)
     return honeyDays(d.planted, today) >= HONEY_DAYS
       ? { problem: '꿀이 가득 찼어요. 꿀을 먼저 거둔 뒤에 옮겨 주세요.' }

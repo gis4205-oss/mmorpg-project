@@ -109,6 +109,8 @@ model Character {
   pet            Json?
   /// 닭장: { level, day, feed, crop, eggs, bigs, next, hens: [...] } (packages/shared/src/coop.ts). 없으면 아직 짓지 않음
   coop           Json?
+  /// 유리 온실: { v, level, day, water, beds: [{ crop, growth }] } (packages/shared/src/greenhouse.ts). 없으면 아직 짓지 않음
+  greenhouse     Json?
   /// 오늘의 주민 부탁: { day(매일 오전 6시 기준 날짜), list, done: [번호] } (packages/shared/src/requests.ts)
   requests       Json?
   /// 주민 친밀도: { 주민 id: { points, talkDay, gifted } } (packages/shared/src/residents.ts)

@@ -463,6 +463,8 @@ const DECOR_ITEMS: ItemDef[] = (
     ['beehive', '벌통', 90, 241],
     // 닭장 (coop.ts, 목공방에서 지음). 한 사람에 하나라 귀속
     ['coop', '닭장', 0, 241],
+    // 유리 온실 (greenhouse.ts, 목공방에서 지음). 한 사람에 하나라 귀속
+    ['greenhouse', '유리 온실', 0, 241],
     // 별자리 여섯 개를 다 보면 (stars.ts STAR_REWARD). 팔 수 없음
     ['telescope', '작은 망원경', 0, 157],
     // 찻집 단골 수첩 네 계절 도장 (teaStall.ts TEA_STAMP_REWARD). 팔 수 없음
@@ -510,7 +512,7 @@ const DECOR_ITEMS: ItemDef[] = (
   stack: STACK_MAX,
   icon: { sheet: 'items', frame },
   ...(buy ? { buyPrice: buy } : {}),
-  ...(id === 'pet_house' || id === 'coop' || id === 'feather_stand' ? { bound: true } : {}),
+  ...(['pet_house', 'coop', 'greenhouse', 'feather_stand'].includes(id) ? { bound: true } : {}),
 }));
 
 /** 잡화점 섬 꾸미기 (내 농장 밖에 놓는 것) */

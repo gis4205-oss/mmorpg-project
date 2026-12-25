@@ -144,6 +144,7 @@ const FRAME: Partial<Record<DecorKind, number>> = {
   drying_rack: 76,
   beehive: 77,
   coop: 77,
+  greenhouse: 77,
 };
 
 /** 꽃병 그림의 꽃송이 자리 (gen-art.mjs favVaseArt와 같음) */

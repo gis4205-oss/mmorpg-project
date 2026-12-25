@@ -88,6 +88,8 @@ export const DECOR_KINDS = [
   'beehive',
   // 닭장 (coop.ts, 목공방에서 지음)
   'coop',
+  // 유리 온실 (greenhouse.ts, 목공방에서 지음)
+  'greenhouse',
   // 집 안 가구 (잡화점)
   'bed',
   'table',
@@ -192,6 +194,7 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   drying_rack: true,
   beehive: true,
   coop: true,
+  greenhouse: true,
   flower_bed: true,
   young_tree: true,
   signpost: true,
@@ -337,6 +340,7 @@ const OUTDOOR_ONLY: readonly DecorKind[] = [
   'drying_rack',
   'beehive',
   'coop',
+  'greenhouse',
 ];
 
 /** 이 꾸미기를 이 맵에 놓을 수 있는지 */
@@ -368,6 +372,7 @@ export const DECOR_FOOT: Partial<Record<DecorKind, readonly [number, number]>> =
   piano: [2, 1],
   photo_frame: [2, 1],
   coop: [3, 2],
+  greenhouse: [4, 3],
 };
 export const decorFoot = (kind: DecorKind, rot = 0): readonly [number, number] => {
   const [w, h] = DECOR_FOOT[kind] ?? [1, 1];

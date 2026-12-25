@@ -27,6 +27,7 @@ import {
   PET_STEP_MS,
   petWaiting,
   type Coop,
+  type Greenhouse,
   type Pet,
   INTERACT_RANGE,
   OVERFULL_MAX,
@@ -379,6 +380,7 @@ import {
 } from './features/farmHelp.ts';
 import { handlePetAdopt, sendPet, tickPet } from './features/pet.ts';
 import { handleCoop, handleCoopAct, tickHens } from './features/coop.ts';
+import { handleGreenhouse, handleGreenhouseAct, tickGreenhouse } from './features/greenhouse.ts';
 import { handlePlateText } from './features/houseStyle.ts';
 import { atKeeper } from './features/shopKeepers.ts';
 import { cancelWalk, tickWalkTogether } from './features/walkTogether.ts';
@@ -451,6 +453,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     petWaits = false;
     /** 섬 주인의 닭장 (주인이 와 있으면 그 경제가 원본, features/coop.ts) */
     coop: Coop | null | undefined = undefined;
+    /** 섬 주인의 유리 온실 (주인이 와 있으면 그 경제가 원본, features/greenhouse.ts) */
+    greenhouse: Greenhouse | null | undefined = undefined;
     /** 황금섬 룸: 그 섬에 간 사람 (계정 id), 시간이 끝나 돌려보냈는지 */
     goldenOwner: string | null = null;
     goldenEnded = false;
@@ -616,7 +620,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         }, 1000);
         // 반려동물 (features/pet.ts)
         this.clock.setInterval(() => tickPet(this), PET_STEP_MS);
-        if (mapId === 'farm') this.clock.setInterval(() => tickHens(this), 1000);
+        if (mapId === 'farm')
+          this.clock.setInterval(() => {
+            tickHens(this);
+            tickGreenhouse(this);
+          }, 1000);
       }
       // 황금섬: 나만의 룸, 시간이 끝나면 내 섬으로
       if (isPrivateMap(mapId) && typeof options.owner === 'string') {
@@ -844,6 +852,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onLive(MESSAGE.petAdopt, (client, msg: unknown) => handlePetAdopt(this, client, msg));
       this.onLive(MESSAGE.coop, (client) => handleCoop(this, client));
       this.onLive(MESSAGE.coopAct, (client, msg: unknown) => handleCoopAct(this, client, msg));
+      this.onLive(MESSAGE.greenhouse, (client) => handleGreenhouse(this, client));
+      this.onLive(MESSAGE.greenhouseAct, (client, msg: unknown) =>
+        handleGreenhouseAct(this, client, msg),
+      );
       this.onLive(MESSAGE.collection, (client) => {
         const sim = this.sims.get(client.sessionId);
         if (sim) sendCollection(this, sim);
@@ -1751,6 +1763,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         this.pet = eco.pet;
         this.petWaits = petWaiting(eco.pet, eco.skills);
         this.coop = eco.coop;
+        this.greenhouse = eco.greenhouse;
         // 읽는 사이 주인이 벽지·공사를 바꿨으면(onStyle) 그 값이 더 새것 → 덮지 않음
         if (this.styleEvents === events) {
           if (mapId === 'house') setHouseStyle(this, eco.house ?? emptyHouseStyle());

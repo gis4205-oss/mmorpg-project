@@ -134,7 +134,7 @@ export const sprinklerOf = (t: Pick<FarmTileRecord, 'sprinkler' | 'growth'> | un
 
 /**
  * 한 섬의 스프링클러가 적실 수 있는 칸 (넓은 것 15개 몫). 게임 하루가 실제 2시간이라, 한도가 없으면
- * 비운 사이 밭 전체가 저절로 자라 벌이가 너무 커짐 (docs/GAME_DATA.md 7장). 놓을 때만 봄
+ * 비운 사이 밭 전체가 저절로 자라 벌이가 너무 커짐 (docs/GAME_DATA.md 9장). 놓을 때만 봄
  */
 export const SPRINKLER_WET_MAX = 120;
 
