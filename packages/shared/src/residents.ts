@@ -562,6 +562,10 @@ export interface ResidentBond {
   starSaid?: boolean;
   /** 등대 복구 뒤 한 번 하는 말을 했음 (lighthouseTalk.ts) */
   lightSaid?: boolean;
+  /** 이 주민이 알아본 내 새 놀이 (residentNews.ts NEWS_IDS) */
+  news?: string[];
+  /** 마지막으로 새 놀이를 알아본 날 (requestDay — 하루에 하나) */
+  newsDay?: number;
 }
 
 export type ResidentBonds = Record<string, ResidentBond>;
@@ -740,6 +744,10 @@ export function cleanResidentBonds(raw: unknown): ResidentBonds {
       ? [...new Set(o.chats.filter((h): h is number => CHAT_HEARTS.includes(h as number)))]
       : [];
     const errands = cleanErrands(o.errands);
+    // 모르는 이름도 남김 (새 버전이 적은 것을 지워 같은 말을 또 하지 않게)
+    const news = Array.isArray(o.news)
+      ? [...new Set(o.news.filter((x): x is string => typeof x === 'string'))].slice(0, 40)
+      : [];
     out[id] = {
       points,
       talkDay: int(o.talkDay, -1),
@@ -778,6 +786,8 @@ export function cleanResidentBonds(raw: unknown): ResidentBonds {
       ...(Number.isInteger(o.starTold) ? { starTold: o.starTold as number } : {}),
       ...(o.starSaid === true ? { starSaid: true } : {}),
       ...(o.lightSaid === true ? { lightSaid: true } : {}),
+      ...(news.length ? { news } : {}),
+      ...(Number.isInteger(o.newsDay) ? { newsDay: o.newsDay as number } : {}),
     };
   }
   return out;

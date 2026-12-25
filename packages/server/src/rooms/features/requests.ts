@@ -11,6 +11,7 @@ import {
   type RequestTurnInMessage,
   REQUEST_BONUS_GOLD,
   REQUEST_XP,
+  animalGoods,
   dailyRequests,
   nextRequestReset,
   requestDay,
@@ -26,16 +27,32 @@ import { sendUpdate } from './safety.ts';
 import type { RoomCore } from '../MapRoom.ts';
 
 // ── 주민 부탁 (shared/src/requests.ts) ──────────────
+/** 부탁이 바뀌기 이만큼 전까지 나오는 것만 부탁함 (거둬서 게시판까지 가져올 틈) */
+const HAND_IN_MS = 20 * 60_000;
+
 /**
  * 오늘의 부탁과 진행. 실제 하루(매일 오전 6시, 한국 시간)마다 새로 정해서 저장
  * (그날 처음 볼 때의 게임 계절로 고르고, 하루 동안은 그대로)
  */
 export function todayRequests(room: RoomCore, sim: Sim) {
-  const day = requestDay(Date.now());
+  const now = Date.now();
+  const day = requestDay(now);
   if (sim.eco.requests?.day !== day) {
     sim.eco.requests = {
       day,
-      list: dailyRequests(sim.characterId, day, room.worldClock.time().season),
+      list: dailyRequests(
+        sim.characterId,
+        day,
+        room.worldClock.time().season,
+        // 닭·소·양을 기르면 달걀·우유·양털 부탁도
+        animalGoods(
+          sim.eco,
+          sim.eco.inventory,
+          room.worldClock.today(),
+          room.worldClock.dayIn(Math.max(0, nextRequestReset(now) - now - HAND_IN_MS)),
+          sim.characterId,
+        ),
+      ),
       done: [],
     };
     sim.ecoDirty = true;

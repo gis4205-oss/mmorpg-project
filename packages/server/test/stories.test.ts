@@ -28,7 +28,11 @@ import {
   TOWN3_POINTS,
   TOWN3_STYLE,
   TOWN3_TITLE,
+  addChick,
   addItem,
+  addStock,
+  newBarn,
+  newCoop,
   countItem,
   emptyBag,
   emptyInventory,
@@ -678,6 +682,38 @@ describe('이야기', () => {
     } finally {
       clock.setTime(8, 0);
     }
+  });
+
+  it('새 놀이를 알아봄: 닭장·소가 있으면 하루에 하나씩 한 번, 저장됨', async () => {
+    const u = await t.makeUser('nw1');
+    const day = requestDay(Date.now());
+    const done = { ...full(1), tale: { n: 4, f: 2 as const, g: 1 as const, day } };
+    await setup(
+      u.character.id,
+      { bori: done },
+      { town: { ch: 8, day: day - 5, sent: true }, town2: { ch: 8, day: day - 5 } },
+    );
+    const eco = await t.store.loadEconomy(u.character.id);
+    const today = clock.today();
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        ...eco,
+        coop: addChick(newCoop(today), '노랑', 'white', today),
+        barn: addStock(newBarn(today), 'cow', '누렁', 'brown', today),
+      },
+      [],
+    );
+    const s = await join(u.token);
+    expect(await talkTo(s, 'bori')).toContain('닭장이 생겼다면서요');
+    await vi.waitFor(() => expect(s.bonds!.bonds.bori).toMatchObject({ news: ['coop'] }));
+    // 소 이야기는 다음 날에
+    expect(await talkTo(s, 'bori')).not.toContain('소가 산다는');
+    await s.room.leave();
+    await vi.waitFor(async () => {
+      const saved = await t.store.loadEconomy(u.character.id);
+      expect(saved.residents?.bori).toMatchObject({ news: ['coop'], newsDay: day });
+    });
   });
 
   // 마지막에 (등대를 켜면 이 파일의 다른 대화에 섞일 수 있어)

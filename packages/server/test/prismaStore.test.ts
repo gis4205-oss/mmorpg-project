@@ -11,6 +11,7 @@ import {
   emptySkills,
   sprinklerOf,
   type DecorRecord,
+  type ResidentBond,
 } from '@mmo/shared';
 // 실제 PostgreSQL로 PrismaStore 확인. DATABASE_URL에 연결되지 않으면 건너뜀
 // (로컬: pnpm db:up 후 실행, CI: postgres 서비스 사용)
@@ -42,6 +43,53 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
     await db!.townProject.deleteMany({ where: { id: { startsWith: `test_${tag}` } } });
     await db!.serverState.deleteMany({ where: { key: { startsWith: `test_${tag}` } } });
     await db!.$disconnect();
+  });
+
+  it('주민 사이: 모든 칸이 그대로 왕복 (저장 목록에 빠진 칸이 없게)', async () => {
+    const a = await store.createAccount(`t${tag}rb`, 'x');
+    created.push(a.id);
+    const c = await store.createCharacter({
+      accountId: a.id,
+      name: `rb${tag}`,
+      look: 0,
+      currentMap: 'town',
+      x: 0,
+      y: 0,
+      facing: 'down',
+      energy: 150,
+      energyDay: -1,
+      water: 40,
+    });
+    // Required: 새 칸을 만들면 여기에도 적어야 형 검사를 지나감 → 저장 목록에서 빠지면 아래 비교에서 걸림
+    const full: Required<ResidentBond> = {
+      points: 260,
+      talkDay: 9,
+      gifted: 2,
+      chats: [1, 2],
+      bday: 8,
+      thanked: 8,
+      walkDay: 7,
+      hiDay: 6,
+      relay: 5,
+      relayDone: 5,
+      bouquetDay: 4,
+      giftDay: 3,
+      favKnown: true,
+      favGifts: 2,
+      vaseSent: true,
+      replied: 12,
+      replyPick: 1,
+      errands: { grocer: { ch: 1, day: 3 } },
+      tale: { n: 4, f: 2, g: 1, day: 9 },
+      tale2: { n: 1, day: 9 },
+      starTold: 5,
+      starSaid: true,
+      lightSaid: true,
+      news: ['coop', 'cow'],
+      newsDay: 9,
+    };
+    await store.saveEconomy(c.id, { ...emptyEconomy(), residents: { bori: full } }, []);
+    expect((await store.loadEconomy(c.id)).residents?.bori).toEqual(full);
   });
 
   it('마을 전시실에 맡긴 기록이 있는 캐릭터만 읽음', async () => {

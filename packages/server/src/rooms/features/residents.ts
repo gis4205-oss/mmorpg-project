@@ -120,6 +120,8 @@ import {
   LIGHTHOUSE_UNLOCK,
   lighthouseOnceLine,
   lighthouseTalk,
+  newsOnce,
+  newsTalk,
   festTalkLine,
   TREE_SEATS,
   treeGatherLine,
@@ -214,9 +216,10 @@ export function talkContext(
 ): TalkContext {
   const seat = EAVES_SEATS[residentId];
   const p = sim.eco.requests;
-  const helpedToday = !!p && p.day === day && p.done.some((i) => p.list[i]?.kind === kind);
+  const helped = p?.day === day ? p.done.find((i) => p.list[i]?.kind === kind) : undefined;
   return {
-    helpedToday,
+    helpedToday: helped !== undefined,
+    helpedItem: helped === undefined ? undefined : p?.list[helped]?.itemId,
     festivalActive: !!room.ctx.festival.active(),
     // 광장 등불나무 밤마실 (나무 자리에 와 앉은 주민만 — 걸어가는 중이면 평소 말)
     treeGather: (() => {
@@ -267,6 +270,8 @@ export function talkContext(
       sim.eco.residents?.[residentId],
       room.ctx.board.isUnlocked(LIGHTHOUSE_UNLOCK),
     ),
+    // 알아본 내 닭장·외양간·온실… 이야기
+    newsTalk: newsTalk(residentId, sim.eco.residents?.[residentId], sim.eco, day),
     // 바닷가 모닥불 저녁 모임 (그 시간에 바닷가에 있는 주민은 모닥불에 앉아 있음)
     campfire:
       room.mapId === 'beach' &&
@@ -601,7 +606,8 @@ function talkResidentNow(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slo
         tellTale(room, sim, def.id, day) ??
         tellSecretTale(room, sim, def.id, day) ??
         tellResidentStar(room, sim, def.id, day) ??
-        tellLighthouse(room, sim, def.id));
+        tellLighthouse(room, sim, def.id) ??
+        tellNews(room, sim, def.id, day));
   if (errandReply) {
     sim.client.send(MESSAGE.residentTalk, {
       id,
@@ -1377,6 +1383,19 @@ async function replyNow(room: RoomCore, client: Client, sim: Sim, id: number, pi
   } finally {
     replying.delete(sim);
   }
+}
+
+/** 내 새 놀이(닭장·외양간·온실…)를 알아보고 한 번 하는 말 (residentNews.ts, 다른 이야기 뒤에 하루 하나) */
+function tellNews(room: RoomCore, sim: Sim, residentId: string, day: number): string | null {
+  const bonds = (sim.eco.residents ??= {});
+  const bond = bonds[residentId];
+  const news = newsOnce(residentId, bond, sim.eco, day);
+  if (!news || !bond) return null;
+  bonds[residentId] = { ...bond, news: [...(bond.news ?? []), news.id], newsDay: day };
+  sim.ecoDirty = true;
+  void queueEconomySave(room, sim, []);
+  sendResidents(room, sim);
+  return news.line;
 }
 
 /** 등대 복구 뒤 한 번 하는 말 (talkResident가 다른 이야기 뒤에 부름). 말할 것이 있으면 그 말, 없으면 null */
