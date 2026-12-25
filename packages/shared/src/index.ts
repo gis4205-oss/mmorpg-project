@@ -92,6 +92,7 @@ export * from './residentTales.ts';
 export * from './residentTales2.ts';
 export * from './residentStars.ts';
 export * from './lighthouseTalk.ts';
+export * from './residentNews.ts';
 export * from './townStory2.ts';
 export * from './townStory3.ts';
 export * from './festStories.ts';

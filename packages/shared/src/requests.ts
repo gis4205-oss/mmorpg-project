@@ -65,6 +65,17 @@ export interface DailyRequest {
   skill: Skill;
 }
 
+/**
+ * 닭·소·양을 기르는 사람에게만 하는 부탁: 보리 달걀, 모락 우유, 너울 양털
+ * (오늘 들어줄 수 있는 것만 — residentNews.ts animalGoods). 그 종류의 부탁 차례에 이만큼 확률로 대신함
+ */
+export const ANIMAL_REQUESTS: Partial<Record<RequestKind, string>> = {
+  crop: 'egg',
+  food: 'milk',
+  repair: 'wool',
+};
+export const ANIMAL_REQUEST_CHANCE = 0.4;
+
 /** 이 계절에 부탁할 수 있는 아이템 (종류별) */
 export function requestCandidates(season: Season): Record<RequestKind, string[]> {
   const cheap = (id: string) => (itemById(id)?.sellPrice ?? Infinity) < MAX_PRICE;
@@ -126,9 +137,15 @@ function rng(seed: number) {
 
 /**
  * 이 사람의 오늘 부탁 3개 (캐릭터 id·게임 날짜로 정해짐 → 서버·화면이 같은 것을 계산).
- * 종류가 겹치지 않게 고르고, 개수는 판매가가 쌀수록 많이
+ * 종류가 겹치지 않게 고르고, 개수는 판매가가 쌀수록 많이.
+ * goods = 이 사람이 기르는 동물에게서 오늘 얻을 수 있는 것 (없으면 예전과 똑같은 목록)
  */
-export function dailyRequests(characterId: string, day: number, season: Season): DailyRequest[] {
+export function dailyRequests(
+  characterId: string,
+  day: number,
+  season: Season,
+  goods: readonly string[] = [],
+): DailyRequest[] {
   const rand = rng(hash(`${characterId}:${day}`));
   const pool = requestCandidates(season);
   const kinds = (Object.keys(pool) as RequestKind[]).filter((k) => pool[k].length > 0);
@@ -138,11 +155,19 @@ export function dailyRequests(characterId: string, day: number, season: Season):
     [kinds[i], kinds[j]] = [kinds[j]!, kinds[i]!];
   }
   const out: DailyRequest[] = [];
+  /** 동물 부탁으로 바꾸기 전에 고른 것 (남은 부탁이 달라지지 않게) */
+  const drawn: string[] = [];
   for (let n = 0; n < REQUESTS_PER_DAY && kinds.length; n++) {
     const kind = kinds[n % kinds.length]!;
-    const choices = pool[kind].filter((id) => !out.some((r) => r.itemId === id));
+    const choices = pool[kind].filter((id) => !drawn.includes(id));
     if (!choices.length) continue;
-    const itemId = choices[Math.floor(rand() * choices.length)]!;
+    let itemId = choices[Math.floor(rand() * choices.length)]!;
+    drawn.push(itemId);
+    const mine = ANIMAL_REQUESTS[kind];
+    if (mine && goods.includes(mine)) {
+      const roll = hash(`${characterId}:${day}:${mine}`) / 4294967296;
+      if (roll < ANIMAL_REQUEST_CHANCE) itemId = mine;
+    }
     const price = itemById(itemId)?.sellPrice ?? 10;
     const quantity = kind === 'food' ? 1 : Math.max(1, Math.min(8, Math.round(60 / price)));
     const reward = Math.round((price * quantity * 1.6 + 20) / 5) * 5;

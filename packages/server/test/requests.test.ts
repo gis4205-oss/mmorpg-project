@@ -4,7 +4,11 @@ import { Client, type Room } from '@colyseus/sdk';
 import {
   MESSAGE,
   REQUEST_BONUS_GOLD,
+  addChick,
   addItem,
+  addStock,
+  newBarn,
+  newCoop,
   countAny,
   dailyRequests,
   REQUEST_POINTS,
@@ -122,6 +126,43 @@ describe('주민 부탁', () => {
         expect(eco.residents?.[residentOfKind(r.kind)!.id]?.points).toBe(REQUEST_POINTS);
       expect(eco.requests?.list.map((r) => r.itemId)).toEqual(today.map((r) => r.itemId));
     });
+  });
+
+  it('소·양·닭을 기르면 오늘의 부탁에 우유·양털·달걀이 섞임', async () => {
+    const day = requestDay(Date.now());
+    const goods = ['egg', 'milk', 'wool'];
+    const today = clock.today();
+    const ask = (id: string) => dailyRequests(id, day, clock.time().season, goods);
+    let u = await t.makeUser('own0', { map: 'town', ...tileCenter(board) });
+    for (let i = 1; !ask(u.character.id).some((r) => goods.includes(r.itemId)); i++)
+      u = await t.makeUser(`own${i}`, { map: 'town', ...tileCenter(board) });
+    const barn = addStock(
+      addStock(newBarn(today), 'cow', '누렁', 'brown', today),
+      'sheep',
+      '구름',
+      'white',
+      today,
+    );
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        ...(await t.store.loadEconomy(u.character.id)),
+        coop: { ...addChick(newCoop(today), '노랑', 'white', today), eggs: 1 },
+        barn: { ...barn, animals: barn.animals.map((a) => ({ ...a, ready: 1 })) },
+      },
+      [],
+    );
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const room: Room = await sdk.joinOrCreate('town', {});
+    let req: RequestsMessage | null = null;
+    room.onMessage('*', () => {});
+    room.onMessage(MESSAGE.requests, (m: RequestsMessage) => (req = m));
+    room.send(MESSAGE.requests);
+    await vi.waitFor(() =>
+      expect(req?.list.map((x) => x.itemId)).toEqual(ask(u.character.id).map((r) => r.itemId)),
+    );
+    await room.leave();
   });
 
   it('게시판에서 멀면, 물건이 모자라면 거부', async () => {

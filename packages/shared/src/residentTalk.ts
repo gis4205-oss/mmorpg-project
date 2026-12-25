@@ -11,12 +11,15 @@ import {
 } from './residents.ts';
 import type { Season } from './gameClock.ts';
 import { josa } from './josa.ts';
+import { HELPED_WITH } from './residentNews.ts';
 import type { Weather } from './weather.ts';
 import type { SkyEvent } from './sky.ts';
 
 export interface TalkContext {
   /** 오늘 이 주민의 부탁을 들어줌 */
   helpedToday: boolean;
+  /** 오늘 들어준 부탁의 물건 (달걀·우유·양털이면 그 말 — residentNews.ts HELPED_WITH) */
+  helpedItem?: string;
   festivalActive: boolean;
   /** 진행 중인 마을 의뢰 이름 */
   projectName?: string;
@@ -42,6 +45,8 @@ export interface TalkContext {
   starTalk?: string;
   /** 등대 복구 뒤 등대 이야기 (lighthouseTalk.ts) */
   lightTalk?: string;
+  /** 내 닭장·외양간·온실… 이야기 (residentNews.ts newsTalk) */
+  newsTalk?: string;
   /** 바닷가 모닥불 저녁 모임 중 (residentSchedule.ts campfireEvening) */
   campfire?: boolean;
   /** 비 오는 저녁 잡화점 처마 모임 중 (residentSchedule.ts eavesEvening) */
@@ -160,7 +165,7 @@ export function residentLineFor(
   if (ctx.birthday) return festTurn ? ctx.festLine! : def.birthdayLine;
   const t = RESIDENT_TOPICS[def.id];
   if (!t) return residentLine(def, bond, day, season, weather, ctx.hour, ctx.sky);
-  if (ctx.helpedToday) return t.helped;
+  if (ctx.helpedToday) return HELPED_WITH[ctx.helpedItem ?? ''] ?? t.helped;
   // 다른 주민 생일이면 그날은 잔치 이야기
   // 잔치 날 홀수 시엔 축제 말을 바로 (저녁 시세 단서가 있어도 축제 첫날 말이 묻히지 않게)
   if (ctx.partyFor) return festTurn ? ctx.festLine! : t.party(ctx.partyFor);
@@ -197,8 +202,11 @@ export function residentLineFor(
   if (ctx.treeTalk) extra.push(ctx.treeTalk);
   if (ctx.starTalk) extra.push(ctx.starTalk);
   if (ctx.lightTalk) extra.push(ctx.lightTalk);
-  // 이야깃거리가 있으면 이틀에 하루쯤 그 이야기 (같은 날엔 같은 말)
-  if (extra.length && (day + def.id.length) % 2 === 0) return extra[day % extra.length]!;
+  if (ctx.newsTalk) extra.push(ctx.newsTalk);
+  // 이야깃거리가 있으면 이틀에 하루쯤 그 이야기 (같은 날엔 같은 말).
+  // 이틀에 하루라 날짜 그대로 나누면 짝수 번째(또는 홀수 번째)만 나와서, 두 날씩 셈
+  if (extra.length && (day + def.id.length) % 2 === 0)
+    return extra[Math.floor(day / 2) % extra.length]!;
   return residentLine(def, bond, day, season, weather, ctx.hour, ctx.sky);
 }
 

@@ -11,6 +11,7 @@ import {
   type RequestTurnInMessage,
   REQUEST_BONUS_GOLD,
   REQUEST_XP,
+  animalGoods,
   dailyRequests,
   nextRequestReset,
   requestDay,
@@ -35,7 +36,13 @@ export function todayRequests(room: RoomCore, sim: Sim) {
   if (sim.eco.requests?.day !== day) {
     sim.eco.requests = {
       day,
-      list: dailyRequests(sim.characterId, day, room.worldClock.time().season),
+      list: dailyRequests(
+        sim.characterId,
+        day,
+        room.worldClock.time().season,
+        // 닭·소·양을 기르면 달걀·우유·양털 부탁도
+        animalGoods(sim.eco, sim.eco.inventory, room.worldClock.today()),
+      ),
       done: [],
     };
     sim.ecoDirty = true;
