@@ -93,6 +93,7 @@ export function sendCollection(room: RoomCore, sim: Sim, added?: string[], cover
     ...(c.kings ? { kings: { ...c.kings } } : {}),
     ...(c.shiny ? { shiny: { ...c.shiny } } : {}),
     ...(c.caveDepth ? { caveDepth: c.caveDepth } : {}),
+    ...(c.secrets ? { secrets: { ...c.secrets } } : {}),
     ...(coverSeq !== undefined ? { coverSeq } : {}),
   } satisfies CollectionMessage);
 }
@@ -198,6 +199,7 @@ export const titlesOfSim = ({ eco }: Pick<Sim, 'eco'>): string[] =>
     eco.collection?.kings,
     eco.coop,
     eco.greenhouse,
+    eco.collection?.secrets,
   );
 
 const sendTitles = (sim: Sim, titles: string[]) =>

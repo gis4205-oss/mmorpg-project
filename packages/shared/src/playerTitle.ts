@@ -22,6 +22,7 @@ import {
   MUSEUM_TITLE,
   type MuseumRecord,
 } from './museum.ts';
+import { secretsDone, SECRET_TITLE, type SecretRecord } from './secrets.ts';
 import { kingsDone, KING_TITLE, type KingRecord } from './kingCrop.ts';
 import { townDone, TOWN_TITLE, type TownStoryProgress } from './townStory.ts';
 import { allResidentStars, RESIDENT_STAR_TITLE } from './residentStars.ts';
@@ -49,6 +50,7 @@ const titleRules = (
   kings?: KingRecord,
   coop?: Coop | null,
   greenhouse?: Greenhouse | null,
+  secrets?: SecretRecord,
 ): readonly (readonly [title: string, done: boolean])[] => [
   [STORYTELLER_TITLE, storytellerDone(town, town2, bonds)],
   [TOWN3_TITLE, town3Done(town3)],
@@ -67,6 +69,7 @@ const titleRules = (
   [GREENHOUSE_TITLE, greenhouseTitleDone(greenhouse)],
   [MUSEUM_TITLE, museumDone(museum)],
   [KING_TITLE, kingsDone(kings)],
+  [SECRET_TITLE, secretsDone(secrets)],
   [VASE_OWNER_TITLE, allVasesSent(bonds)],
   [PAINT_TITLE, allPaintsTried(paints)],
   [LETTER_TITLE, allLettersFrom(letters)],

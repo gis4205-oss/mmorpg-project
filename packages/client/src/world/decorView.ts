@@ -140,6 +140,7 @@ const FRAME: Partial<Record<DecorKind, number>> = {
   derby_trophy: 74,
   pet_house: 75,
   feather_stand: 72,
+  wish_cairn: 72,
   // 섬 설비 (islandWorks.ts)
   drying_rack: 76,
   beehive: 77,

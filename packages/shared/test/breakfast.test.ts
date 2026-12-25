@@ -34,7 +34,7 @@ describe('계절이 바뀌는 날', () => {
     const winter = seasonNotice('winter');
     expect(winter).toContain('겨울이 왔어요');
     expect(winter).toContain('쪽파');
-    expect(winter).toContain('시들었으니');
+    expect(winter).toContain('시든 지난 계절 작물');
     expect(seasonNotice('autumn')).toContain('호박');
   });
 });

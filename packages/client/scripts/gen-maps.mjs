@@ -255,6 +255,23 @@ class MapBuilder {
   }
 
   /** 처음 소품을 놓기 전에 spawn에서 걸어 갈 수 있던 칸 (다 놓은 뒤 막힌 곳이 없는지 checkReach로 확인) */
+  /**
+   * 숨은 빈터 (shared secrets.ts): 덤불·나무 울타리와, 지나갈 수 있는 한 칸(점 secret_gate — 그림은 화면이),
+   * 살펴볼 것(점 secret — 막힌 칸), 안쪽 채집 지점
+   */
+  secret({ bushes, trees = [], gate, thing, gathers = [] }) {
+    for (const [x, y] of [...bushes, gate, thing]) this.clearDecor(x, y);
+    for (const [x, y] of bushes) this.d(x, y, T.BUSH);
+    for (const [x, y] of trees) this.tree(x, y);
+    this.d(thing[0], thing[1], T.HIDDEN_BLOCK);
+    this.point('secret_gate', gate[0], gate[1]);
+    this.point('secret', thing[0], thing[1]);
+    for (const [kind, x, y] of gathers) {
+      this.clearDecor(x, y);
+      this.gather(kind, x, y);
+    }
+  }
+
   reachable() {
     const s = this.objects.find((o) => o.name === 'spawn');
     if (!s) return null;
@@ -723,6 +740,33 @@ function forest() {
     [46, 36],
   ])
     m.extraTree(x, y);
+  // 숨은 빈터: 개울 건너 북동쪽 구석. 바깥쪽 나무·덤불은 울타리만 도드라지지 않게
+  for (const [x, y] of [
+    [33, 4],
+    [38, 3],
+  ])
+    m.tree(x, y);
+  m.d(36, 5, T.BUSH);
+  m.d(39, 5, T.BUSH);
+  m.secret({
+    // 남쪽 줄: 눈 오는 날 언 개울을 건너 들어오지 않게
+    bushes: [
+      [42, 5],
+      [43, 5],
+      [44, 5],
+      [45, 5],
+      [46, 5],
+      [47, 5],
+      [48, 5],
+    ],
+    trees: [[42, 3]],
+    gate: [42, 4],
+    thing: [46, 3],
+    gathers: [
+      ['bush', 44, 2],
+      ['twig', 47, 2],
+    ],
+  });
   return m;
 }
 
@@ -814,6 +858,29 @@ function beach() {
   m.prop(T.BARREL, 31, 6);
   // 모래밭 모닥불 (밤에 불이 붙음)
   m.campfire(33, 8);
+  // 숨은 빈터: 동쪽 끝 풀숲 안의 작은 모래밭
+  m.fillGround(53, 2, 6, 3, T.SAND);
+  m.d(48, 4, T.BUSH);
+  m.d(50, 5, T.BUSH);
+  m.secret({
+    bushes: [
+      [52, 2],
+      [52, 3],
+      [52, 4],
+      [52, 5],
+      [53, 5],
+      [54, 5],
+      [55, 5],
+      [57, 5],
+      [58, 5],
+    ],
+    gate: [56, 5],
+    thing: [54, 2],
+    gathers: [
+      ['shell', 57, 2],
+      ['shell', 55, 2],
+    ],
+  });
   return m;
 }
 
@@ -883,6 +950,23 @@ function hill() {
     [36, 36],
   ])
     m.extraTree(x, y);
+  // 숨은 빈터: 북서쪽 맨 위
+  m.d(9, 4, T.BUSH);
+  m.d(8, 6, T.BUSH);
+  m.secret({
+    bushes: [
+      [6, 4],
+      [6, 5],
+      [1, 5],
+      [2, 5],
+      [4, 5],
+      [5, 5],
+    ],
+    trees: [[6, 3]],
+    gate: [3, 5],
+    thing: [2, 2],
+    gathers: [['flower', 4, 2]],
+  });
   return m;
 }
 
@@ -944,6 +1028,24 @@ function marsh() {
     [46, 23],
   ])
     m.extraTree(x, y);
+  // 숨은 빈터: 북동쪽 구석
+  m.d(41, 6, T.BUSH);
+  // 배가 떠 있는 작은 웅덩이
+  m.fillGround(46, 2, 3, 1, T.WATER);
+  m.secret({
+    bushes: [
+      [43, 4],
+      [43, 5],
+      [44, 5],
+      [45, 5],
+      [47, 5],
+      [48, 5],
+    ],
+    trees: [[43, 3]],
+    gate: [46, 5],
+    thing: [47, 2],
+    gathers: [['flower', 45, 2]],
+  });
   return m;
 }
 
