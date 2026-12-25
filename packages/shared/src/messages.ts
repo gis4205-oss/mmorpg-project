@@ -942,6 +942,8 @@ export interface KnitWearMessage {
   req: string;
   /** 가방 칸 */
   slot: number;
+  /** 화면이 고른 물건 (그사이 칸이 바뀌었으면 쓰지 않음) */
+  itemId: string;
 }
 
 export interface PetWearMessage {

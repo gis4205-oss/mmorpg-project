@@ -71,6 +71,8 @@ export function handleKnitWear(room: RoomCore, client: Client, msg: unknown) {
   if (!sim || !isReq(m.req) || !inBag(sim.eco.inventory, m.slot)) return;
   if (room.seen(sim, m.req)) return;
   const id = sim.eco.inventory[m.slot]?.itemId;
+  // 화면이 고른 물건과 다르면 (그사이 칸이 바뀜) 엉뚱한 것을 쓰지 않음
+  if (m.itemId !== id) return notice(room, client, '가방이 바뀌었어요. 다시 골라 주세요.', 'error');
   if (!isKnitWear(id)) return;
   const owned = cleanWardrobe(sim.eco.wardrobe, sim.look);
   const problem = knitWearProblem(id, owned, sim.eco.pet);

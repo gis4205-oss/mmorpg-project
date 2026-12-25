@@ -198,14 +198,22 @@ describe('꾸미기와 덤 (164)', () => {
     const s = await enter(u, 'shops');
     const left = (id: string) => countItem(s.sim().eco.inventory, id);
     const slot = (id: string) => s.sim().eco.inventory.findIndex((x) => x?.itemId === id);
+    const wear = (id: string, r = `r${++req}`) => ({ req: r, slot: slot(id), itemId: id });
     for (const bad of [null, {}, { req: 'x', slot: 99 }, { req: 'y', slot: '0' }, { slot: 0 }])
       s.room.send(MESSAGE.knitWear, bad);
-    await s.send(MESSAGE.knitWear, { req: 'one', slot: slot('wool_earmuffs') });
+    // 그사이 칸이 바뀌었으면 엉뚱한 것을 쓰지 않음
+    await s.send(MESSAGE.knitWear, { ...wear('wool_earmuffs'), slot: slot('pet_beanie') });
+    expect([s.notices.at(-1), left('wool_earmuffs'), left('pet_beanie')]).toEqual([
+      '가방이 바뀌었어요. 다시 골라 주세요.',
+      2,
+      2,
+    ]);
+    await s.send(MESSAGE.knitWear, wear('wool_earmuffs', 'one'));
     // 같은 요청이 두 번 와도 하나만
-    await s.send(MESSAGE.knitWear, { req: 'one', slot: slot('wool_earmuffs') });
+    await s.send(MESSAGE.knitWear, wear('wool_earmuffs', 'one'));
     expect(left('wool_earmuffs')).toBe(1);
     expect(s.wardrobe!.owned).toContain('earmuffs_white');
-    await s.send(MESSAGE.knitWear, { req: `r${++req}`, slot: slot('wool_earmuffs') });
+    await s.send(MESSAGE.knitWear, wear('wool_earmuffs'));
     expect([s.notices.at(-1)!.includes('이미'), left('wool_earmuffs')]).toEqual([true, 1]);
     const look = [...t.store.characters.values()].find((c) => c.id === u.character.id)!.look;
     const on = encodeOutfit({ ...outfitFromLook(look), acc: 'earmuffs', accColor: 'white' });
@@ -216,13 +224,13 @@ describe('꾸미기와 덤 (164)', () => {
     await s.send(MESSAGE.petClothesBuy, { req: `r${++req}`, id: 'beanie' });
     expect(s.sim().eco.gold).toBe(5000);
 
-    await s.send(MESSAGE.knitWear, { req: `r${++req}`, slot: slot('pet_beanie') });
+    await s.send(MESSAGE.knitWear, wear('pet_beanie'));
     expect([s.notices.at(-1)!.includes('반려동물이 생기면'), left('pet_beanie')]).toEqual([
       true,
       2,
     ]);
     s.sim().eco.pet = PET;
-    await s.send(MESSAGE.knitWear, { req: `r${++req}`, slot: slot('pet_beanie') });
+    await s.send(MESSAGE.knitWear, wear('pet_beanie'));
     expect([s.pet!.pet!.clothes, left('pet_beanie')]).toEqual([['beanie'], 1]);
     await s.room.leave();
     await vi.waitFor(async () => {

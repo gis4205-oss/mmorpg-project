@@ -1242,13 +1242,13 @@ function knitHanging(p) {
 
 /** 털실 바구니 (외양간): 바구니에 담긴 털실 뭉치 */
 function yarnBasket(p) {
-  p.rect(3, 4, 5, 5, '#d8806a');
-  p.rect(8, 3, 5, 6, '#f6efe0');
-  p.rect(6, 6, 5, 4, '#7a9ab8');
-  p.rect(2, 9, 12, 6, WOOD);
-  p.rect(2, 9, 12, 1, WOOD_L);
-  p.rect(3, 12, 10, 1, WOOD_D);
-  p.rect(2, 15, 12, 1, SHADOW);
+  p.rect(3, 6, 5, 5, '#d8806a');
+  p.rect(8, 5, 5, 6, '#f6efe0');
+  p.rect(6, 8, 5, 4, '#7a9ab8');
+  p.rect(2, 11, 12, 8, WOOD);
+  p.rect(2, 11, 12, 1, WOOD_L);
+  p.rect(3, 15, 10, 1, WOOD_D);
+  p.rect(2, 19, 12, 1, SHADOW);
 }
 
 /** 집 안 가구. foot = 차지하는 칸, flat = 바닥에 깔림, wall = 벽에 걺 */
@@ -1300,7 +1300,7 @@ export const BIG_FURNITURE = {
   photo_frame: { w: 32, h: 24, foot: [2, 1], draw: photoFrame, wall: true },
   wool_rug: { w: 48, h: 32, foot: [3, 2], draw: woolRug, flat: true },
   knit_hanging: { w: 16, h: 16, foot: [1, 1], draw: knitHanging, wall: true },
-  yarn_basket: { w: 16, h: 16, foot: [1, 1], draw: yarnBasket },
+  yarn_basket: { w: 16, h: 20, foot: [1, 1], draw: yarnBasket },
 };
 
 /**
