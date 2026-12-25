@@ -224,6 +224,8 @@ crontab -e
 ```sh
 cd /opt/mmo
 # Proxmox에서 mmo-prod 스냅샷을 먼저 찍어 두면 문제 시 바로 되돌릴 수 있음
+# 서버만 옛 버전으로 되돌렸다면: 그 사이 찍힌 캐릭터 스냅샷에는 새 기능(닭장·온실)이 빠져 있음 →
+#   그것으로 복원하지 말고 되돌리기 전에 찍힌 것을 쓸 것 (잘못 복원했으면 '복원 전' 스냅샷으로 돌아감)
 git pull
 docker compose up -d --build
 docker compose logs -f server    # 오류 없는지 확인 (Ctrl+C로 빠져나옴)

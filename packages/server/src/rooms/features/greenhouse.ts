@@ -219,12 +219,13 @@ function harvest(room: RoomCore, client: Client, sim: Sim, g: Greenhouse) {
       '가방에 자리가 모자라요. 비우고 오면 그대로 거둘 수 있어요.',
       'error',
     );
-  // 거둔 것과 빈 자리를 먼저 적고 (경험치·도감이 먼저 저장해도 어긋나지 않게), 저장은 다 적은 뒤에
+  // 거둔 것과 빈 자리를 먼저 적고 (경험치·도감이 먼저 저장해도 어긋나지 않게), 저장은 다 적은 뒤에.
+  // 도감이 경험치보다 먼저: 레벨이 올라 확장권을 저장할 때 도감 기록·보상도 같이 실리게
   const next = { ...g, beds };
   sim.eco.inventory = inv;
   sim.eco.greenhouse = next;
-  gainXp(room, sim, 'farming', xp, false);
   noteFound(room, sim, [...got.keys()], false);
+  gainXp(room, sim, 'farming', xp, false);
   commit(room, sim, next);
   sendUpdate(room, sim, { slots: [...new Set(changed)] });
   const left = ripeBeds(next);
