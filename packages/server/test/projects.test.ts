@@ -188,6 +188,11 @@ describe('마을 의뢰 — 주민들의 손길', () => {
     await wait(20);
     const r = board.contribute('c1', '하나', 'potato', 1);
     expect(!r.ok && r.reason).toContain('준비하는 중');
+    // 운영자가 강제로 달성시켜도 풀리지 않음
+    expect((await board.forceComplete('market')).ok).toBe(true);
+    await board.check();
+    const again = board.contribute('c1', '하나', 'wood', 1);
+    expect(!again.ok && again.reason).toContain('준비하는 중');
     expect(await store.getServerState(TOWN_OPEN_KEY)).toBeNull();
   });
 

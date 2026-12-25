@@ -59,6 +59,8 @@ export class TownBoard {
   private opened: Record<string, number> | null = null;
   /** 주민들 몫을 셈하는지 (start 뒤부터) */
   private helping = false;
+  /** 게임 시계를 되돌리지 못함 → 날짜를 믿을 수 없어 다시 켤 때까지 열린 날도 적지 않고 의뢰도 받지 않음 */
+  private clockLost = false;
   private checking = false;
   private shownDay = -1;
   private timer?: ReturnType<typeof setInterval>;
@@ -134,6 +136,7 @@ export class TownBoard {
    */
   start(clockOk = true) {
     this.helping = true;
+    this.clockLost = !clockOk;
     if (!clockOk) return;
     void this.ready.then(() => this.check());
     this.timer ??= setInterval(() => void this.check(), TOWN_CHECK_MS);
@@ -147,7 +150,7 @@ export class TownBoard {
 
   /** 새 의뢰가 열린 날을 적고, 날이 바뀌면 게시판을 다시 보냄 */
   async check(): Promise<void> {
-    if (!this.today || !this.helping || !this.loaded || this.checking) return;
+    if (!this.today || !this.helping || this.clockLost || !this.loaded || this.checking) return;
     this.checking = true;
     try {
       const day = this.today();
