@@ -271,7 +271,7 @@ export function talkContext(
       room.ctx.board.isUnlocked(LIGHTHOUSE_UNLOCK),
     ),
     // 알아본 내 닭장·외양간·온실… 이야기
-    newsTalk: newsTalk(residentId, sim.eco.residents?.[residentId], sim.eco, day),
+    newsTalk: newsTalk(residentId, sim.eco.residents?.[residentId], newsOwner(sim), day),
     // 바닷가 모닥불 저녁 모임 (그 시간에 바닷가에 있는 주민은 모닥불에 앉아 있음)
     campfire:
       room.mapId === 'beach' &&
@@ -289,6 +289,9 @@ export function talkContext(
     sweep: sweepNear(residentId, room, at),
   };
 }
+
+/** 주민이 알아볼 내 것 (새 옷인지는 처음 외형을 알아야 함) */
+const newsOwner = (sim: Sim) => ({ ...sim.eco, look: sim.look });
 
 /** 감사 편지를 보내는 중인 접속 (접속·06시가 겹쳐도 한 번만) */
 const thanking = new WeakSet<Sim>();
@@ -1389,7 +1392,7 @@ async function replyNow(room: RoomCore, client: Client, sim: Sim, id: number, pi
 function tellNews(room: RoomCore, sim: Sim, residentId: string, day: number): string | null {
   const bonds = (sim.eco.residents ??= {});
   const bond = bonds[residentId];
-  const news = newsOnce(residentId, bond, sim.eco, day);
+  const news = newsOnce(residentId, bond, newsOwner(sim), day);
   if (!news || !bond) return null;
   bonds[residentId] = { ...bond, news: [...(bond.news ?? []), news.id], newsDay: day };
   sim.ecoDirty = true;

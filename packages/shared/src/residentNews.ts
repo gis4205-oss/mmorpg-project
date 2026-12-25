@@ -1,4 +1,4 @@
-// 주민이 내 새 놀이를 알아봄 (docs/GAME_DATA.md 19장): 반려동물·닭장·소·양·온실·통발·전시실이 생기면
+// 주민이 내 새 놀이를 알아봄 (docs/GAME_DATA.md 19장): 반려동물·닭장·소·양·온실·통발·전시실·왕 작물·벌통·깊은 동굴·새 옷이 생기면
 // 그 이야기가 있는 주민이 다음 대화에 한 번 알아보고 한마디 (once — 주민마다 실제 하루에 하나),
 // 그 뒤로는 가끔 이야깃거리로 (often — residentTalk.ts residentLineFor).
 // 들은 이야기는 ResidentBond.news 에 남음. 지금 있는 것만 말하므로 소를 보내면 소 이야기도 그침.
@@ -7,13 +7,28 @@ import { advanceBarn, MILK, WOOL, type Barn } from './barn.ts';
 import { advanceCoop, EGG, HEN_MAX_HEARTS, type Coop } from './coop.ts';
 import type { Greenhouse } from './greenhouse.ts';
 import { itemVariants } from './items.ts';
+import { BEEHIVE } from './islandWorks.ts';
 import { josa } from './josa.ts';
+import type { KingRecord } from './kingCrop.ts';
 import { museumCount, type MuseumRecord } from './museum.ts';
+import { starterWardrobe } from './outfit.ts';
 import type { Pet } from './pet.ts';
 import { lineRoll, type ResidentBond } from './residents.ts';
 import type { TrapRecord } from './traps.ts';
 
-export const NEWS_IDS = ['pet', 'coop', 'cow', 'sheep', 'greenhouse', 'traps', 'museum'] as const;
+export const NEWS_IDS = [
+  'pet',
+  'coop',
+  'cow',
+  'sheep',
+  'greenhouse',
+  'traps',
+  'museum',
+  'king',
+  'hive',
+  'deep',
+  'clothes',
+] as const;
 export type NewsId = (typeof NEWS_IDS)[number];
 export const isNewsId = (v: unknown): v is NewsId => (NEWS_IDS as readonly unknown[]).includes(v);
 
@@ -23,7 +38,16 @@ export interface NewsOwner {
   coop?: Coop | null;
   barn?: Barn | null;
   greenhouse?: Greenhouse | null;
-  collection?: { traps?: TrapRecord; museum?: MuseumRecord };
+  collection?: {
+    traps?: TrapRecord;
+    museum?: MuseumRecord;
+    kings?: KingRecord;
+    caveDepth?: number;
+  };
+  decor?: readonly { kind: string }[];
+  /** 옷장 (처음 옷 포함). look = 처음 옷을 정하는 외형 — 모르면 새 옷 이야기는 안 함 */
+  wardrobe?: readonly string[];
+  look?: number;
 }
 
 type Line = string | ((pet: Pick<Pet, 'kind' | 'name'>) => string);
@@ -62,6 +86,14 @@ export const RESIDENT_NEWS: Record<string, Partial<Record<NewsId, News>>> = {
       once: '전시실 구경하고 왔어요. 당신이 맡긴 것 앞에서 제일 오래 서 있었어요.',
       often: '작은 것도 유리 안에 놓이면 다시 보게 돼요. 숲에서 고개 숙이는 거랑 같아요.',
     },
+    hive: {
+      once: '벌통을 놓았다면서요? 요즘 숲 꽃에도 벌이 부쩍 늘었어요. 다 당신네 식구였군요.',
+      often: '벌은 꽃을 고를 때 서두르지 않아요. 저도 약초 캘 때 그렇게 하려고요.',
+    },
+    deep: {
+      once: '동굴 아래층까지 다녀왔다면서요? 거기 이끼는 빛이 거의 없어도 자란대요. 참 조용한 힘이죠.',
+      often: '나무뿌리는 우리가 못 보는 데까지 내려가요. 당신은 그 길을 걸어서 가 본 거고요.',
+    },
   },
   mulgyeol: {
     pet: {
@@ -83,6 +115,14 @@ export const RESIDENT_NEWS: Record<string, Partial<Record<NewsId, News>>> = {
       once: '전시실에 맡긴 것, 저도 보고 왔어요. 옆 사람한테 괜히 제가 자랑했지 뭐예요.',
       often:
         '전시실에 가면 할머니가 들려주던 옛날 바다 이야기가 생각나요. 할머니께 보낼 편지에 쓸 말이 늘 하나씩 생겨요.',
+    },
+    king: {
+      once: '밭에서 집채만 한 작물이 나왔다면서요? 뱃사람 허풍인 줄 알았는데 온 마을이 같은 얘기더라고요!',
+      often: '큰 물고기를 놓친 얘기는 많이 들었어도, 큰 작물을 거둔 얘기는 당신한테 처음 들었어요.',
+    },
+    clothes: {
+      once: '옷 새로 맞췄죠? 멀리서 걸어오는데 딴 사람인 줄 알았어요. 바닷가에서도 눈에 확 띄겠네요.',
+      often: '저는 이 모자 하나로 사철을 나요. 당신 옷장은 구경할 맛이 나겠어요.',
     },
   },
   bori: {
@@ -106,6 +146,19 @@ export const RESIDENT_NEWS: Record<string, Partial<Record<NewsId, News>>> = {
       once: '온실에선 철 지난 작물도 자란대요! 한겨울 딸기빵이라니, 벌써 침 고여요.',
       often: '바깥이 추워도 온실 안은 봄이라니, 꼭 오븐 앞자리 같아요. 거기가 명당이거든요.',
     },
+    king: {
+      once: '왕 작물을 거뒀다면서요! 그 크기면 빵 속을 며칠은 채우겠어요. 상상만 해도 배불러요.',
+      often:
+        '반죽도 욕심내서 크게 빚으면 속이 안 익거든요. 왕 작물은 그 크기로 잘 여물다니 신기해요!',
+    },
+    hive: {
+      once: '섬에 벌통이 있다면서요? 갓 구운 빵에 꿀 한 숟갈! 저 오늘 그 생각만으로 힘낼 거예요.',
+      often: '반죽에 꿀을 조금 넣으면 다음 날까지 촉촉해요. 벌들은 자기가 빵집을 돕는 줄 알까요?',
+    },
+    clothes: {
+      once: '새 옷이네요! 잘 어울려요. 저는 뭘 입어도 저녁이면 온통 밀가루라 부러워요.',
+      often: '하얀 옷은 밀가루가 묻어도 티가 안 나요. 제가 옷 고르는 비결이에요. 쉿!',
+    },
   },
   morak: {
     pet: {
@@ -126,6 +179,18 @@ export const RESIDENT_NEWS: Record<string, Partial<Record<NewsId, News>>> = {
     traps: {
       once: '통발을 놓았군요! 밤새 걸린 걸로 아침 국을 끓이면, 그게 섬에서 제일 싱싱한 국이에요.',
       often: '통발 건진 날엔 식당에 들러요. 새우든 조개든, 국물 내는 법은 제가 다 알아요.',
+    },
+    king: {
+      once: '그 커다란 작물 얘기 들었어요. 우리 식당에서 제일 큰 솥도 그 앞에선 종지겠던데요.',
+      often: '커다란 걸 거둔 날엔 이웃 생각이 나죠. 큰 건 원래 나눠 먹으라고 크는 거래요.',
+    },
+    hive: {
+      once: '꿀을 뜬다면서요? 목이 칼칼한 손님한테는 따뜻한 꿀물 한 잔, 그만한 약이 없어요.',
+      often: '꿀은 뚜껑만 잘 닫아 두면 오래가요. 서두르지 않아도 되는 재료라 마음이 편해요.',
+    },
+    deep: {
+      once: '동굴 깊은 데를 다녀왔다면서요? 내려가기 전엔 꼭 든든히 먹어요. 저랑 약속한 거예요.',
+      often: '땅속에서 먹는 도시락은 맛이 다르다면서요? 어두우면 냄새가 먼저 오니까 그런가 봐요.',
     },
   },
   neoul: {
@@ -152,8 +217,23 @@ export const RESIDENT_NEWS: Record<string, Partial<Record<NewsId, News>>> = {
       once: '전시실에 맡긴 것 봤어요. 오래된 물건은 들여다보는 사람이 있어야 다시 깨어나요.',
       often: '전시실에 있으면 시간이 천천히 가요. 등대 일지도 언젠가 거기 놓이려나요.',
     },
+    deep: {
+      once: '동굴 아래층까지 내려갔다면서요? 깊은 데서 올라온 사람은 햇빛을 더 반가워하더라고요.',
+      often: '깊은 굴이랑 밤바다는 닮았어요. 조용하고, 어둡고, 그런데 꼭 어디선가 반짝이죠.',
+    },
+    clothes: {
+      once: '새 옷 입고 언덕 올라오는 거, 위에서 다 봤어요. 등대지기 눈은 못 속여요.',
+      often: '멀리서도 누군지 알아보게 입는 건 좋은 거예요. 등대도 그러려고 눈에 띄게 서 있거든요.',
+    },
   },
 };
+
+/** 처음 옷 말고 새로 산 옷이 있는지 */
+function boughtClothes(o: NewsOwner): boolean {
+  if (o.look === undefined || !o.wardrobe) return false;
+  const first = new Set(starterWardrobe(o.look));
+  return o.wardrobe.some((id) => !first.has(id));
+}
 
 /** 지금 내게 있는 것 가운데 이야깃거리 */
 export function newsOf(o: NewsOwner): NewsId[] {
@@ -165,6 +245,10 @@ export function newsOf(o: NewsOwner): NewsId[] {
     greenhouse: !!o.greenhouse,
     traps: Object.values(o.collection?.traps ?? {}).some((t) => !!t && t.n > 0),
     museum: museumCount(o.collection?.museum) > 0,
+    king: Object.values(o.collection?.kings ?? {}).some((n) => n > 0),
+    hive: !!o.decor?.some((d) => d.kind === BEEHIVE),
+    deep: (o.collection?.caveDepth ?? 0) > 0,
+    clothes: boughtClothes(o),
   };
   return NEWS_IDS.filter((id) => has[id]);
 }

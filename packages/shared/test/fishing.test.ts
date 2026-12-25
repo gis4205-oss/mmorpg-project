@@ -54,7 +54,7 @@ function inv(...items: [string, number][]): Inventory {
 
 describe('낚시', () => {
   it('장소·조건에 맞는 물고기만', () => {
-    expect(fishAvailable('pond', day).map((f) => f.id)).toEqual(['crucian', 'carp']);
+    expect(fishAvailable('pond', day).map((f) => f.id)).toEqual(['crucian', 'carp', 'minnow']);
     expect(fishAvailable('pond', { ...day, weather: 'rain' }).map((f) => f.id)).toContain(
       'golden_carp',
     );
@@ -67,6 +67,31 @@ describe('낚시', () => {
     expect(
       fishAvailable('dock', { ...day, hour: 22, unlocks: ['lighthouse'] }).map((f) => f.id),
     ).toContain('moon_ray');
+  });
+
+  it('계절·날씨·밤 물고기: 계절마다 새로 만날 물고기가 있고, 제때가 아니면 안 나옴', () => {
+    const ids = (spot: FishSpot, c: Partial<FishConditions>) =>
+      fishAvailable(spot, { ...day, ...c }).map((f) => f.id);
+    for (const [id, spot, on, off] of [
+      ['minnow', 'pond', { season: 'summer' }, { season: 'winter' }],
+      ['mandarin_fish', 'pond', { season: 'summer' }, { season: 'autumn' }],
+      ['cherry_trout', 'pond', { season: 'autumn' }, { season: 'summer' }],
+      ['sturgeon', 'marsh', { weather: 'rain' }, { weather: 'sunny' }],
+      ['anchovy', 'sea', { season: 'summer' }, { season: 'spring' }],
+      ['mullet', 'sea', { season: 'spring' }, { season: 'winter' }],
+      ['cod', 'dock', { season: 'winter' }, { season: 'autumn' }],
+      ['squid', 'dock', { season: 'autumn', hour: 21 }, { season: 'autumn', hour: 12 }],
+    ] as const) {
+      expect(ids(spot, on), id).toContain(id);
+      expect(ids(spot, off), id).not.toContain(id);
+    }
+    // 오징어는 선착장 끝에서만
+    expect(ids('sea', { season: 'autumn', hour: 21 })).not.toContain('squid');
+    for (const season of ['spring', 'summer', 'autumn', 'winter'] as const)
+      expect(
+        FISH.some((f) => f.seasons?.includes(season)),
+        season,
+      ).toBe(true);
   });
 
   it('등급 확률: 희귀 5% + 레벨, 그 등급이 없으면 한 단계 아래', () => {

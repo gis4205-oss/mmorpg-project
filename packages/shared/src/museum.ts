@@ -37,6 +37,14 @@ export const MUSEUM_WINGS: readonly MuseumWing[] = [
       'crystal_shrimp',
       'lantern_fish',
       'ice_smelt',
+      'minnow',
+      'mandarin_fish',
+      'cherry_trout',
+      'sturgeon',
+      'anchovy',
+      'mullet',
+      'cod',
+      'squid',
     ],
   },
   {
@@ -65,12 +73,14 @@ export const MUSEUM_FRIEND_AT = 5;
 export const MUSEUM_FRIEND_TITLE = '전시실 벗';
 export const MUSEUM_STYLE_AT = 12;
 export const MUSEUM_STYLE = 'wall_museum';
+/** 전시 종류가 늘어도 이미 받은 칭호가 사라지지 않게, 처음 전시실의 종류 수로 정해 둠 */
+export const MUSEUM_TITLE_AT = 26;
 export const MUSEUM_TITLE = '전시실 지킴이';
 
 export const museumCount = (r: MuseumRecord | undefined) =>
   Object.keys(r ?? {}).filter(isExhibit).length;
 export const museumFriend = (r: MuseumRecord | undefined) => museumCount(r) >= MUSEUM_FRIEND_AT;
-export const museumDone = (r: MuseumRecord | undefined) => museumCount(r) >= EXHIBITS.length;
+export const museumDone = (r: MuseumRecord | undefined) => museumCount(r) >= MUSEUM_TITLE_AT;
 
 /** DB 값 → 내 기록 (모르는 아이템·이상한 값은 버림, 하나도 없으면 undefined) */
 export function cleanMuseum(raw: unknown): MuseumRecord | undefined {

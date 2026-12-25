@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ANIMAL_REQUESTS,
+  BEEHIVE,
   EXHIBITS,
   HELPED_WITH,
   NEWS_IDS,
@@ -23,6 +24,7 @@ import {
   newsOnce,
   newsTalk,
   residentLineFor,
+  starterWardrobe,
   type Barn,
   type Coop,
   type NewsOwner,
@@ -39,7 +41,15 @@ const all: NewsOwner = {
   coop: coop(),
   barn: barn(),
   greenhouse: newGreenhouse(0),
-  collection: { traps: { beach: { n: 1, readyDay: 2, got: [] } }, museum: { [EXHIBITS[0]!]: 1 } },
+  collection: {
+    traps: { beach: { n: 1, readyDay: 2, got: [] } },
+    museum: { [EXHIBITS[0]!]: 1 },
+    kings: { pumpkin: 1 },
+    caveDepth: 2,
+  },
+  decor: [{ kind: BEEHIVE }],
+  wardrobe: [...starterWardrobe(0), 'hat_straw:brown'],
+  look: 0,
 };
 
 describe('새 놀이를 알아보는 주민', () => {
@@ -47,6 +57,10 @@ describe('새 놀이를 알아보는 주민', () => {
     expect(newsOf({})).toEqual([]);
     expect(newsOf({ coop: newCoop(0), barn: newBarn(0), collection: {} })).toEqual([]);
     expect(newsOf(all)).toEqual([...NEWS_IDS]);
+    // 처음 옷만 있거나 외형을 모르면 새 옷 이야기는 안 함
+    expect(newsOf({ wardrobe: starterWardrobe(0), look: 0 })).toEqual([]);
+    expect(newsOf({ wardrobe: all.wardrobe })).toEqual([]);
+    expect(newsOf({ decor: [{ kind: 'chest' }], collection: { kings: {} } })).toEqual([]);
     for (const id of NEWS_IDS)
       expect(RESIDENTS.filter((r) => RESIDENT_NEWS[r.id]?.[id]).length, id).toBeGreaterThan(1);
     const seen = new Set<string>();
@@ -83,7 +97,7 @@ describe('새 놀이를 알아보는 주민', () => {
       b = { ...b, news: [...(b.news ?? []), n.id], newsDay: day };
       expect(newsOnce('bori', b, all, day), '같은 날 또 하지 않음').toBeNull();
     }
-    expect(heard).toEqual(['pet', 'coop', 'cow', 'greenhouse']);
+    expect(heard).toEqual(['pet', 'coop', 'cow', 'greenhouse', 'king', 'hive', 'clothes']);
   });
 
   it('알아본 뒤로 이야깃거리: 여럿이면 고루 나오고, 보낸 동물 이야기는 그침', () => {
