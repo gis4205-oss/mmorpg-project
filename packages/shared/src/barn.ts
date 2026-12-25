@@ -130,7 +130,7 @@ export const newBarn = (today: number): Barn => ({
 export function barnLocked(coop: Coop | null | undefined): string | null {
   if (!coop) return '먼저 닭장을 짓고 닭과 친해져 보세요. 외양간은 그다음이에요.';
   if (henTitleDone(coop) || coop.hens.some((h) => h.hearts >= BARN_HEN_HEARTS)) return null;
-  return `닭 한 마리와 하트 ${BARN_HEN_HEARTS}이 되면 외양간을 지을 수 있어요.`;
+  return `닭 한 마리와 하트 ${BARN_HEN_HEARTS}까지 친해지면 외양간을 지을 수 있어요.`;
 }
 
 export const stockGrown = (a: Pick<Stock, 'born'>, today: number) => today - a.born >= YOUNG_DAYS;
