@@ -50,7 +50,6 @@ import {
   inExpansion,
   advanceFarm,
   NEIGHBOR_TEND_LEVEL,
-  tendedKeys,
   tendedNotice,
   kingRow,
   kingYield,
@@ -222,6 +221,7 @@ import {
   handleLetterCover,
   handleTitles,
   titlesOfSim,
+  noteDid,
 } from './features/collection.ts';
 import { findTownBox, sendTown3Mark, sendTownLetter } from './features/stories.ts';
 import { handleCraft, handleFishCast, handleFishResult } from './features/crafting.ts';
@@ -473,6 +473,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     /** 주인의 농사 레벨 (밭을 읽을 때 — 이웃의 물주기), 이웃이 물을 준 칸 수 (주인이 들어오면 알리고 0) */
     ownerFarming = NEIGHBOR_TEND_LEVEL;
     tended = 0;
+    /** 읽을 때 지나간 날을 반영함 — 주인이 들어오면 저장 */
+    farmCaughtUp = false;
     /** 꾸미기·상자 (농장 룸이 원본. 주인이 바꾸면 주인 경제와 같이 저장) */
     decor = new Map<string, DecorRecord>();
     /** 맵 충돌 + 지나갈 수 없는 꾸미기 */
@@ -1397,6 +1399,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (this.owner && claims.sub === this.owner)
         sim.eco.decor = withRoomDecor(this, sim.eco.decor);
       this.sims.set(client.sessionId, sim);
+      if (claims.sub === this.owner) this.saveCaughtUp();
       sim.titles = titlesOfSim(sim);
       player.title = shownTitle(sim.titles, sim.eco.collection?.title);
       // 남의 섬: 이번 주 방문·여행 수첩 도장 / 주가 바뀌었으면 지난주 예쁜 섬 정산
@@ -1822,16 +1825,22 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 날짜는 다 읽은 뒤에 (읽는 동안 06:00이 지나면, 빈 밭으로 먼저 날이 바뀐 방이 이 밭의 하루를 건너뜀)
       const today = clock.today();
       const loaded = new Map(records.map((rec) => [tileKey(rec.x, rec.y), rec]));
-      const helped = tendedKeys(records, this.ownerFarming);
-      for (const [key, rec] of advanceFarm(loaded, today, clock.weather, owner, helped)) {
-        const old = loaded.get(key)!;
-        if (rec !== old) changed = true;
-        if (helped.has(key) && !rec.withered && today - old.day > 1) this.tended++;
+      const tend = { farmingLevel: this.ownerFarming, keys: new Set<string>() };
+      for (const [key, rec] of advanceFarm(loaded, today, clock.weather, owner, tend)) {
+        if (rec !== loaded.get(key)) changed = true;
+        if (tend.keys.has(key) && !rec.withered) this.tended++;
         this.farm.set(key, rec);
       }
       syncAllTiles(this);
-      // 접속하지 않은 동안 지나간 날을 반영했으면 저장
-      if (changed) this.farmDirty = true;
+      // 접속하지 않은 동안 지나간 날을 반영했으면 저장 — 주인이 들어왔을 때만.
+      // 손님·거절된 입장이 연 룸이 날짜만 넘겨 저장하면 이웃이 물 줄 날이 하루씩 사라짐 (저장 안 해도 다음에 똑같이 셈)
+      if (changed) this.farmCaughtUp = true;
+      if ([...this.sims.values()].some((s) => s.accountId === owner)) this.saveCaughtUp();
+    }
+
+    saveCaughtUp() {
+      if (this.farmCaughtUp) this.farmDirty = true;
+      this.farmCaughtUp = false;
     }
 
     syncTile(rec: FarmTileRecord) {
@@ -2008,7 +2017,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       }
       if (changed.length > 0) {
         sim.ecoDirty = true;
-        sendUpdate(this, sim, { slots: changed, did: true });
+        sendUpdate(this, sim, { slots: changed });
       }
       for (const owner of helped) saveHelped(this, sim, owner);
     }
@@ -2153,6 +2162,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         }
         keeper.eco.inventory = r.inventory;
         const slots = [...r.changed];
+        noteDid(this, keeper, [[harvestId, got]]);
         const found = itemById(harvestId)!;
         // 알림·친구에게 보내는 글은 거둔 물건 이름으로 (숙련도는 원래 작물 것)
         const picked = { ...result.harvested, id: found.id, name: found.name };
@@ -2166,6 +2176,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           const k = addItem(keeper.eco.inventory, seedItem.id, 1);
           if (k.ok) {
             keeper.eco.inventory = k.inventory;
+            noteDid(this, keeper, [[seedItem.id, 1]]);
             slots.push(...k.changed);
             seed = ` · ${seedItem.name} 1개도 챙겼어요`;
           }
@@ -2514,6 +2525,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       }
       sim.hits.delete(key);
       sim.eco.inventory = added.inventory;
+      noteDid(this, sim, [[r.itemId, r.quantity]]);
       // 오늘 것만 남김 (지난 날 기록은 이미 다시 생겼으니 필요 없음)
       sim.eco.gathered = Object.fromEntries(
         Object.entries(sim.eco.gathered).filter(([, day]) => day >= today),
@@ -2524,7 +2536,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 행운 굴림: 낮은 확률로 이 맵의 희귀·진귀템, 극악의 확률로 전설템 (rarity.ts)
       const lucky = grantLuck(this, sim, 'normal', 'foraging');
       void queueEconomySave(this, sim, []);
-      sendUpdate(this, sim, { slots: [...added.changed, ...lucky], did: true });
+      sendUpdate(this, sim, { slots: [...added.changed, ...lucky] });
       client.send(MESSAGE.gathered, {
         reset: false,
         pointIds: [point.id],

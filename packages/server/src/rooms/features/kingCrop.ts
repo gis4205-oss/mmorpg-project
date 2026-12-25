@@ -17,7 +17,7 @@ import {
 } from '@mmo/shared';
 import type { Sim } from '../roomTypes.ts';
 import type { RoomCore } from '../MapRoom.ts';
-import { noteShiny, refreshTitle, sendCollection } from './collection.ts';
+import { noteShiny, refreshTitle, sendCollection, noteDid } from './collection.ts';
 import { harvestTogether, helpedHarvest } from './farmHelp.ts';
 import { notice } from './guestbook.ts';
 import { gainXp } from './residents.ts';
@@ -56,6 +56,11 @@ export function harvestKingRow(
 
   const r = addItems(keeper.eco.inventory, items);
   keeper.eco.inventory = r.inventory;
+  noteDid(
+    room,
+    keeper,
+    items.map((i) => [i.itemId, i.quantity] as const),
+  );
   if (keeper === sim) changed.push(...r.changed);
   else helpedHarvest(room, sim, keeper, crop, n, r.changed, xp, tail);
   if (stars) noteShiny(room, sim, keeper, crop.id);

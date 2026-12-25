@@ -10,6 +10,7 @@ import {
   type ResidentDef,
 } from './residents.ts';
 import type { Season } from './gameClock.ts';
+import { josa } from './josa.ts';
 import type { Weather } from './weather.ts';
 import type { SkyEvent } from './sky.ts';
 
@@ -98,7 +99,7 @@ export const RESIDENT_TOPICS: Record<string, Topics> = {
   mulgyeol: {
     helped: '오늘 준 물고기, 손질하면서 계속 웃음이 나더라고요.',
     festival: '축제엔 제일 반짝이는 물고기를 내 볼 생각이에요.',
-    project: (n) => `"${n}"이 끝나면 바다에서 보는 마을이 또 달라지겠죠.`,
+    project: (n) => `"${n}"${josa(n, '이')} 끝나면 바다에서 보는 마을이 또 달라지겠죠.`,
     title: '바다의 친구가 왔네요! 오늘 물때 좀 봐 줄래요?',
     party: (n) => `${n}의 생일이에요! 광장 잔치에 생선구이 한 접시 올려놨어요.`,
     campfire: '하루 종일 물 위에 있다가 불 앞에 앉으면 손이 녹아요. 생선 하나 구워 볼래요?',

@@ -459,13 +459,13 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 
 #### 반려동물 (pet.ts, docs/GAME_DATA.md 31장)
 
-| 방향 | 메시지      | 내용                                                                                                       |
-| ---- | ----------- | ---------------------------------------------------------------------------------------------------------- |
-| C↔S  | `pet`       | C→S 내 반려동물 요청(내용 없음), S→C PetMessage (만나거나 돌볼 때마다)                                     |
-| C→S  | `petAdopt`  | 바구니의 아이를 가족으로 맞기 (PetAdoptMessage) — 답은 pet                                                 |
-| S→C  | `petHappy`  | 방 모두에게: 누군가 쓰다듬거나 간식을 줌 → 머리 위 하트 (PetHappyMessage). 쓰다듬기·간식은 spawnHit        |
-| C→S  | `petTrick`  | 내 반려동물에게 재주 시키기·연습 (PetTrickMessage) — 답은 pet. S→C: 방 모두에게 재주를 보임 (PetTrickShow) |
-| C→S  | `petCollar` | 목줄 고르기 (PetCollarMessage) — 답은 pet                                                                  |
+| 방향 | 메시지      | 내용                                                                                                                |
+| ---- | ----------- | ------------------------------------------------------------------------------------------------------------------- |
+| C↔S  | `pet`       | C→S 내 반려동물 요청(내용 없음), S→C PetMessage (만나거나 돌볼 때마다)                                              |
+| C→S  | `petAdopt`  | 바구니의 아이를 가족으로 맞기 (PetAdoptMessage) — 답은 pet                                                          |
+| S→C  | `petHappy`  | 방 모두에게: 누군가 쓰다듬거나 간식을 줌 → 머리 위 하트 (PetHappyMessage). 쓰다듬기·간식은 spawnHit                 |
+| C→S  | `petTrick`  | 내 반려동물에게 재주 시키기·연습 (PetTrickMessage) — 연습이면 답은 pet. S→C: 방 모두에게 재주를 보임 (PetTrickShow) |
+| C→S  | `petCollar` | 목줄 고르기 (PetCollarMessage) — 답은 pet                                                                           |
 
 #### 닭장 (coop.ts, docs/GAME_DATA.md 40장)
 

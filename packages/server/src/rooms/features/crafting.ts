@@ -66,7 +66,7 @@ import {
   isQty,
   isReq,
 } from '../roomTypes.ts';
-import { dayLog, queueEconomySave, sendCollection } from './collection.ts';
+import { dayLog, queueEconomySave, sendCollection, noteDid } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { boostFor } from './boosts.ts';
 import { gainXp, grantLuck, spend } from './residents.ts';
@@ -215,6 +215,7 @@ export function handleFishResult(room: RoomCore, client: Client, msg: unknown) {
       caught = 2;
     }
   }
+  noteDid(room, sim, [[fish.id, caught]]);
   gainXp(room, sim, 'fishing', FISH_XP[fish.grade!], false);
   const lucky = grantLuck(room, sim, 'normal', 'fishing');
   // 크기: 기록만 (판매가는 그대로). 그 물고기의 가장 큰 기록을 넘으면 "새 기록!".
@@ -227,7 +228,7 @@ export function handleFishResult(room: RoomCore, client: Client, msg: unknown) {
   // 낚시 대회 중이면 도감 기록에 (그날 가장 좋은 한 마리 — 물고기·XP와 같은 저장본, 실패하면 함께 다시 실림)
   const derby = derbyCatch(room, sim, c, fish.id, size);
   void queueEconomySave(room, sim, []);
-  sendUpdate(room, sim, { slots: [...slots, ...lucky], did: true });
+  sendUpdate(room, sim, { slots: [...slots, ...lucky] });
   client.send(MESSAGE.fishEnd, {
     caught: true,
     itemId: fish.id,

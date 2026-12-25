@@ -66,6 +66,7 @@ import {
   placedKinds,
   queueEconomySave,
   refreshTitle,
+  noteDid,
 } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { gainXp } from './residents.ts';
@@ -285,10 +286,14 @@ function collect(room: RoomCore, client: Client, sim: Sim, coop: Coop) {
   const next = takeEggs(coop, room.worldClock.today());
   sim.eco.inventory = inv;
   sim.eco.coop = next;
+  noteDid(room, sim, [
+    [EGG, eggs],
+    [BIG_EGG, bigs],
+  ]);
   gainXp(room, sim, 'foraging', EGG_XP * (eggs + bigs), false);
   noteFound(room, sim, [...(eggs ? [EGG] : []), ...(bigs ? [BIG_EGG] : [])], false);
   commit(room, sim, next);
-  sendUpdate(room, sim, { slots: changed, did: true });
+  sendUpdate(room, sim, { slots: changed });
   const got = [eggs ? `달걀 ${eggs}개` : '', bigs ? `큰 달걀 ${bigs}개` : ''].filter(Boolean);
   notice(room, client, `${got.join('와 ')}를 거뒀어요!`, 'harvest');
 }

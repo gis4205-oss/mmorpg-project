@@ -26,8 +26,8 @@ describe('이웃의 물주기', () => {
     t = await bootTestServer(PORT, { clock, saveIntervalMs: 60_000 });
     // 비가 오지 않는 며칠 (봄 안에서)
     let from = 1;
-    const dry = (d: number) => [0, 1, 2, 3].every((i) => clock.weather(d + i) !== 'rain');
-    while (!dry(from) && from < DAYS_PER_SEASON - 5) from++;
+    const dry = (d: number) => [0, 1, 2, 3, 4, 5, 6].every((i) => clock.weather(d + i) !== 'rain');
+    while (!dry(from) && from < DAYS_PER_SEASON - 8) from++;
     expect(dry(from)).toBe(true);
     clock.addDays(from);
   });
@@ -80,6 +80,27 @@ describe('이웃의 물주기', () => {
     await t.store.saveFarm(u.account.id, tiles);
     return u;
   }
+
+  it('거절된 사람·손님이 날마다 다녀가도 이웃이 물 줄 날이 줄지 않음', async () => {
+    const newbie = await owner('nt3', 0);
+    const guest = await owner('nt4', 0);
+    const stranger = await owner('nt5', 0);
+    await t.store.addFriend(newbie.character.id, guest.character.id);
+    for (let i = 0; i < 3; i++) {
+      clock.addDays(1);
+      await expect(join(stranger.token, newbie.account.id)).rejects.toThrow('친구');
+      await wait(200);
+      const g = await join(guest.token, newbie.account.id);
+      expect(growth(g.room).filter((n) => n === i)).toHaveLength(i ? 12 : 14);
+      await g.room.leave();
+      await wait(400);
+    }
+    const a = await join(newbie.token, newbie.account.id);
+    expect(growth(a.room).filter((n) => n === 2)).toHaveLength(12);
+    expect(a.notices.filter((n) => n.includes('밭 12칸에 물을'))).toHaveLength(1);
+    await a.room.leave();
+    await wait(400);
+  });
 
   it('Lv7 전이면 12칸이 자라고 알림 한 번, Lv7부터는 그대로', async () => {
     const newbie = await owner('nt1', 0);

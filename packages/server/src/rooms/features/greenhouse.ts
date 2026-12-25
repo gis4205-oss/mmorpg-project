@@ -39,7 +39,7 @@ import {
 import type { GoldLogEntry } from '../../store.ts';
 import type { RoomCore } from '../MapRoom.ts';
 import { isReq, type Sim } from '../roomTypes.ts';
-import { noteFound, queueEconomySave, refreshTitle } from './collection.ts';
+import { noteFound, queueEconomySave, refreshTitle, noteDid } from './collection.ts';
 import { hasBuilding, ownerHere } from './coop.ts';
 import { showDecorLook } from './decor.ts';
 import { notice } from './guestbook.ts';
@@ -304,10 +304,11 @@ function harvest(room: RoomCore, client: Client, sim: Sim, g: Greenhouse) {
   const next = { ...g, beds };
   sim.eco.inventory = inv;
   sim.eco.greenhouse = next;
+  noteDid(room, sim, got);
   noteFound(room, sim, [...got.keys()], false);
   gainXp(room, sim, 'farming', xp, false);
   commit(room, sim, next);
-  sendUpdate(room, sim, { slots: [...new Set(changed)], did: true });
+  sendUpdate(room, sim, { slots: [...new Set(changed)] });
   const left = ripeBeds(next);
   notice(
     room,

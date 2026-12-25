@@ -29,6 +29,7 @@ import {
   type TitlesMessage,
   allPaintsTried,
   dayLogOf,
+  logGains,
   logGold,
   PAINT_BOOK_STYLE,
   LETTER_BOOK_STYLE,
@@ -149,14 +150,21 @@ export function handleLetterCover(room: RoomCore, client: Client, msg: unknown) 
 export const dayLog = (room: RoomCore, sim: Sim) =>
   dayLogOf((sim.eco.collection ??= emptyCollection()), room.worldClock.today());
 
-/** 지난번보다 가방에서 개수가 늘어난 아이템과 늘어난 수 (기록을 지금 개수로 바꿈) */
-export function takeGains(room: RoomCore, sim: Sim): [string, number][] {
+/**
+ * 내가 한 일(거두기·줍기·낚시…)로 얻은 것을 「오늘 하루」에. 가방에 넣은 바로 뒤, 저장·숙련도보다 먼저 부름
+ * → 물건과 기록이 같은 저장본에 들어감
+ */
+export function noteDid(room: RoomCore, sim: Sim, got: Iterable<readonly [string, number]>) {
+  logGains(dayLog(room, sim), got);
+  sim.ecoDirty = true;
+}
+
+/** 지난번보다 가방에서 개수가 늘어난 아이템 (기록을 지금 개수로 바꿈) */
+export function takeGains(room: RoomCore, sim: Sim): string[] {
   const now = new Map<string, number>();
   for (const s of sim.eco.inventory)
     if (s) now.set(s.itemId, (now.get(s.itemId) ?? 0) + s.quantity);
-  const gained = [...now]
-    .map(([id, n]): [string, number] => [id, n - (sim.counts.get(id) ?? 0)])
-    .filter(([, n]) => n > 0);
+  const gained = [...now].filter(([id, n]) => n > (sim.counts.get(id) ?? 0)).map(([id]) => id);
   sim.counts = now;
   return gained;
 }

@@ -145,13 +145,15 @@ export const SPRINKLER_WET_MAX = 120;
 export const NEIGHBOR_TEND_TILES = 12;
 export const NEIGHBOR_TEND_LEVEL = 7;
 
-/** 이웃이 물을 줄 칸 (자라는 중인 작물, 스프링클러가 적시는 칸은 빼고, 저장 차례와 상관없이 위·왼쪽부터) */
-export function tendedKeys(tiles: Iterable<FarmTileRecord>, farmingLevel: number): Set<string> {
+/** 그날 이웃이 물을 줄 칸 (자라는 중인 작물, 스프링클러가 적시는 칸은 빼고, 저장 차례와 상관없이 위·왼쪽부터) */
+export function tendedKeys(
+  tiles: Iterable<FarmTileRecord>,
+  farmingLevel: number,
+  wet: ReadonlySet<string> = sprinkledKeys(tiles),
+): Set<string> {
   if (farmingLevel >= NEIGHBOR_TEND_LEVEL) return new Set();
-  const all = [...tiles];
-  const wet = sprinkledKeys(all);
   return new Set(
-    all
+    [...tiles]
       .filter((t) => cropById(t.crop) && !t.withered && !isRipe(t) && !wet.has(tileKey(t.x, t.y)))
       .sort((a, b) => a.y - b.y || a.x - b.x)
       .slice(0, NEIGHBOR_TEND_TILES)
@@ -212,16 +214,13 @@ export function advanceTile(
   weather: WeatherFn,
   /** 스프링클러 옆이면 매일 물을 먹음 */
   sprinkled = false,
-  /** 이날부터 이웃이 물을 줌 (섬이 비어 있던 날 — tendedKeys) */
-  tendedFrom = Infinity,
 ): FarmTileRecord {
   if (today <= t.day) return t;
   const next = { ...t };
   for (let d = t.day; d < today; d++) {
     const crop = cropById(next.crop);
     if (!crop || next.withered) continue;
-    const watered =
-      sprinkled || d >= tendedFrom || next.wateredDay === d || watersCrops(weather(d));
+    const watered = sprinkled || next.wateredDay === d || watersCrops(weather(d));
     if (next.growth < crop.growDays) {
       if (watered) next.growth++;
       else next.missed = Math.min(99, (next.missed ?? 0) + 1);

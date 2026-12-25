@@ -15,7 +15,7 @@ import {
   type SleptMessage,
 } from '@mmo/shared';
 import type { createMapRoom, MapState } from '../src/rooms/MapRoom.ts';
-import { queueEconomySave } from '../src/rooms/features/collection.ts';
+import { noteDid, queueEconomySave } from '../src/rooms/features/collection.ts';
 import { addResidentPoints } from '../src/rooms/features/residents.ts';
 import { sendUpdate } from '../src/rooms/features/safety.ts';
 import { WorldClock } from '../src/worldClock.ts';
@@ -77,7 +77,8 @@ describe('침대에서 자기', () => {
     const sim = (s: { room: Room }) => core(s).sims.get(s.room.sessionId)!;
     const got = addItem(sim(s).eco.inventory, 'potato', 3);
     sim(s).eco.inventory = got.inventory;
-    sendUpdate(core(s), sim(s), { slots: got.changed, did: true });
+    noteDid(core(s), sim(s), [['potato', 3]]);
+    sendUpdate(core(s), sim(s), { slots: got.changed });
     addResidentPoints(core(s), sim(s), 'morak', 2);
     void queueEconomySave(core(s), sim(s), [
       { reason: 'sell', delta: 40, balance: 40, detail: '' },

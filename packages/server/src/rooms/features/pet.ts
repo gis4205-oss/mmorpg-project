@@ -57,7 +57,7 @@ import {
 import type { RoomCore } from '../MapRoom.ts';
 import { isLive, isReq, type Sim } from '../roomTypes.ts';
 import { Spawn } from '../schema.ts';
-import { queueEconomySave, refreshTitle } from './collection.ts';
+import { queueEconomySave, refreshTitle, noteDid } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { gainXp } from './residents.ts';
 import { sendUpdate } from './safety.ts';
@@ -318,6 +318,7 @@ function bringGift(room: RoomCore, owner: Sim, run: PetRun) {
   if (!added.ok) return;
   owner.eco.inventory = added.inventory;
   owner.eco.pet = { ...pet, giftDay: today };
+  noteDid(room, owner, [[itemId, 1]]);
   const item = itemById(itemId)?.name ?? itemId;
   notice(
     room,
@@ -328,7 +329,7 @@ function bringGift(room: RoomCore, owner: Sim, run: PetRun) {
   void queueEconomySave(room, owner, []);
   // pet 먼저: 화면이 뒤따르는 가방 갱신을 다른 요청(옮기기·정리)의 답으로 세지 않게
   sendPet(owner);
-  sendUpdate(room, owner, { slots: added.changed, did: true });
+  sendUpdate(room, owner, { slots: added.changed });
   happy(room, run.id);
 }
 
@@ -433,7 +434,7 @@ export function handlePetCollar(room: RoomCore, client: Client, msg: unknown) {
   const { sim, pet, run } = here;
   const problem = collarProblem(pet, id);
   if (problem) return notice(room, client, problem, 'error');
-  if (pet.collar === id) return;
+  if (pet.collar === id) return sendPet(sim);
   sim.eco.pet = { ...pet, collar: id };
   sync(room, sim);
   // 색을 이리저리 골라 볼 때마다 저장하지 않게 다음 경제 저장에 실림

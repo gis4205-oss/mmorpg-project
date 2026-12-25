@@ -178,7 +178,7 @@ export const MESSAGE = {
   petAdopt: 'petAdopt',
   /** S→C: 방 모두에게: 누군가 쓰다듬거나 간식을 줌 → 머리 위 하트 (PetHappyMessage). 쓰다듬기·간식은 spawnHit */
   petHappy: 'petHappy',
-  /** C→S: 내 반려동물에게 재주 시키기·연습 (PetTrickMessage) — 답은 pet. S→C: 방 모두에게 재주를 보임 (PetTrickShow) */
+  /** C→S: 내 반려동물에게 재주 시키기·연습 (PetTrickMessage) — 연습이면 답은 pet. S→C: 방 모두에게 재주를 보임 (PetTrickShow) */
   petTrick: 'petTrick',
   /** C→S: 목줄 고르기 (PetCollarMessage) — 답은 pet */
   petCollar: 'petCollar',

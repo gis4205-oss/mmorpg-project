@@ -9,10 +9,11 @@ import {
   islandLayout,
   islandMoveProblem,
   type IslandMoveMessage,
+  logGold,
 } from '@mmo/shared';
 import type { GoldLogEntry } from '../../store.ts';
 import { type Sim, isLive, isReq } from '../roomTypes.ts';
-import { returnLogs, takeLogs } from './collection.ts';
+import { returnLogs, takeLogs, dayLog } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { sendUpdate } from './safety.ts';
 import type { RoomCore } from '../MapRoom.ts';
@@ -80,6 +81,8 @@ async function saveIslandMove(room: RoomCore, sim: Sim, seed: string): Promise<b
     balance: sim.eco.gold,
     detail: seed,
   };
+  const day = dayLog(room, sim);
+  logGold(day, 'island', -ISLAND_MOVE_PRICE);
   const earlier = takeLogs(room, sim, []);
   const economy = structuredClone(sim.eco);
   const withDecor = sim.decorDirty;
@@ -100,6 +103,7 @@ async function saveIslandMove(room: RoomCore, sim: Sim, seed: string): Promise<b
       (err: unknown) => {
         console.error(`[island] 이사 저장 실패 ${sim.characterId}`, err);
         sim.eco.gold += ISLAND_MOVE_PRICE;
+        day.out = (day.out ?? 0) - ISLAND_MOVE_PRICE;
         sim.ecoDirty = true;
         if (withDecor) sim.decorDirty = true;
         returnLogs(room, sim, earlier);
