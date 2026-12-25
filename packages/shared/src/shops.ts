@@ -174,7 +174,7 @@ const SEA_FORAGE = new Set([
   'mitten_crab',
 ]);
 /** 열매 (열매나무·밤) → 씨앗 가게 */
-const FRUIT = new Set(['apple', 'peach', 'chestnut']);
+const FRUIT = new Set(['apple', 'peach', 'chestnut', 'tangerine', 'lemon']);
 /** 돌·광석·옛 물건 → 대장간 */
 const MINERAL = new Set([
   'stone',

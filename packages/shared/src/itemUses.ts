@@ -188,6 +188,9 @@ export function itemUses(itemId: string): string[] {
       out.push(
         `작물 ${GREENHOUSE_LEVELS[0]!.beds}개를 어느 계절에나 키워요 · 계절이 바뀌어도 시들지 않아요`,
       );
+      out.push(
+        `목공방에서 넓히면 ${GREENHOUSE_LEVELS.at(-1)!.beds}개까지, 넓은 온실부터는 온실에서만 열리는 과일나무도`,
+      );
       out.push(`물통을 채우면 ${GREENHOUSE_WATER_DAYS}일 동안 저절로 물을 줘요 (비어도 멈출 뿐)`);
       out.push('사용하면 거두기·심기·물 채우기, 자세히 보면 온실 창 · 거둬도 심은 것은 그대로예요');
     }

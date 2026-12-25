@@ -474,10 +474,10 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 
 #### 유리 온실 (greenhouse.ts, docs/GAME_DATA.md 42장)
 
-| 방향 | 메시지          | 내용                                                                |
-| ---- | --------------- | ------------------------------------------------------------------- |
-| C↔S  | `greenhouse`    | C→S 내 온실 요청(내용 없음), S→C GreenhouseMessage (바뀔 때마다)    |
-| C→S  | `greenhouseAct` | 짓기·심기·물통·거두기·뽑기 (GreenhouseActMessage) — 답은 greenhouse |
+| 방향 | 메시지          | 내용                                                                                            |
+| ---- | --------------- | ----------------------------------------------------------------------------------------------- |
+| C↔S  | `greenhouse`    | C→S 내 온실 요청(내용 없음), S→C GreenhouseMessage (바뀔 때마다)                                |
+| C→S  | `greenhouseAct` | 짓기·넓히기(level)·심기·과일나무 화분·물통·거두기·뽑기 (GreenhouseActMessage) — 답은 greenhouse |
 
 #### 도감 (collection.ts, docs/GAME_DATA.md 15장)
 

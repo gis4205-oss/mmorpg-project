@@ -15,6 +15,7 @@ import {
   isLook,
   mapInfo,
   normalizeUsername,
+  starterField,
   passwordError,
   tileCenter,
   toMapId,
@@ -34,6 +35,8 @@ export interface ApiDeps {
   tokens: TokenService;
   /** 로그인·가입 시도 제한 (IP·계정별) */
   guard: LoginGuard;
+  /** 오늘 게임 날짜 (새 섬의 첫 밭) */
+  today: () => number;
 }
 
 export const toCharacterInfo = (c: CharacterRecord): CharacterInfo => ({
@@ -54,7 +57,7 @@ export function bearerToken(req: Request): string | null {
 }
 
 export function apiRouter(deps: ApiDeps) {
-  const { store, tokens, guard } = deps;
+  const { store, tokens, guard, today } = deps;
   const router = express.Router();
 
   // CORS는 Colyseus가 모든 주소에 허용해 둠. 로그인은 쿠키가 아니라 Authorization 헤더의 토큰이라
@@ -166,19 +169,22 @@ export function apiRouter(deps: ApiDeps) {
     if (err) return fail(res, 400, err);
     const start = tileCenter(mapInfo('town').spawn);
     try {
-      const c = await store.createCharacter({
+      // 새로 고른 섬: 밭 입구에 다 자란 제철 작물 (첫날 거두기를 해 보게) — 캐릭터와 한 번에 저장
+      const farm = island === undefined ? [] : starterField(island as string, today());
+      const born = {
         accountId: claims.sub,
         name: (rawName as string).trim(),
         look: look as number,
         currentMap: 'town',
         x: start.x,
         y: start.y,
-        facing: 'down',
+        facing: 'down' as const,
         energy: ENERGY_MAX,
         energyDay: -1,
         water: WATER_CAN_CAPACITY,
         ...(island === undefined ? {} : { island: island as string }),
-      });
+      };
+      const c = await store.createCharacter(born, farm);
       res.status(201).json(toCharacterInfo(c));
     } catch (e) {
       if (e instanceof DuplicateError) {

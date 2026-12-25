@@ -74,6 +74,8 @@ export const SMELT_RECIPES: readonly SmeltRecipe[] = [
   jar('peach_syrup', 'peach', 5),
   jar('tomato_pickle', 'tomato', 4),
   jar('apple_syrup', 'apple', 5),
+  jar('tangerine_syrup', 'tangerine', 5),
+  jar('lemon_syrup', 'lemon', 6),
 ];
 
 export const smeltRecipeById = (id: string) => SMELT_RECIPES.find((r) => r.id === id);

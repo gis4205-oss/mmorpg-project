@@ -94,6 +94,30 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
       store.createCharacter({ ...c, accountId: a.id, name: 'other' + tag }),
     ).rejects.toMatchObject({ field: 'character' });
 
+    // 첫 밭은 캐릭터와 한 번에: 이름이 겹쳐 못 만들면 밭도 없음, 밭에 이미 무엇이 있으면 그대로
+    const tile = (x: number) => ({
+      x,
+      y: 1,
+      crop: 'carrot',
+      growth: 9,
+      wateredDay: 3,
+      withered: false,
+      day: 3,
+    });
+    const f = await store.createAccount(`t${tag}f`, 'x');
+    created.push(f.id);
+    const { id, ...born } = { ...c, accountId: f.id };
+    expect(id).toBe(c.id);
+    await expect(store.createCharacter(born, [tile(1)])).rejects.toMatchObject({ field: 'name' });
+    expect(await store.loadFarm(f.id)).toEqual([]);
+    await store.saveFarm(f.id, [tile(5)]);
+    await store.createCharacter({ ...born, name: `F${tag}` }, [tile(1), tile(2)]);
+    expect((await store.loadFarm(f.id)).map((t) => t.x)).toEqual([5]);
+    const g = await store.createAccount(`t${tag}g`, 'x');
+    created.push(g.id);
+    await store.createCharacter({ ...born, accountId: g.id, name: `G${tag}` }, [tile(1), tile(2)]);
+    expect((await store.loadFarm(g.id)).length).toBe(2);
+
     const b = await store.createAccount(`t${tag}b`, 'x');
     created.push(b.id);
     // 이름은 대소문자 구분 없이 하나

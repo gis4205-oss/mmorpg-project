@@ -211,7 +211,7 @@ export class PrismaStore implements Store {
     await this.db.account.update({ where: { id: accountId }, data: { lastLoginAt: new Date() } });
   }
 
-  async createCharacter(data: Omit<CharacterRecord, 'id'>) {
+  async createCharacter(data: Omit<CharacterRecord, 'id'>, farm: FarmTileRecord[] = []) {
     if (await this.db.character.findUnique({ where: { accountId: data.accountId } })) {
       throw new DuplicateError('character');
     }
@@ -221,7 +221,13 @@ export class PrismaStore implements Store {
     });
     if (same) throw new DuplicateError('name');
     try {
-      return await this.db.character.create({ data });
+      return await this.db.$transaction(async (tx) => {
+        const c = await tx.character.create({ data });
+        const ownerId = data.accountId;
+        if (farm.length && !(await tx.farmTile.count({ where: { ownerId } })))
+          await tx.farmTile.createMany({ data: farm.map((t) => this.farmRow(ownerId, t)) });
+        return c;
+      });
     } catch (err) {
       rethrowDuplicate(err, 'name');
     }
@@ -279,16 +285,20 @@ export class PrismaStore implements Store {
     return [
       this.db.farmTile.deleteMany({ where: { ownerId } }),
       this.db.farmTile.createMany({
-        data: tiles.map((t) => ({
-          ownerId,
-          ...t,
-          sprinkler: t.sprinkler ?? false,
-          fert: t.fert ?? FERT.none,
-          missed: t.missed ?? 0,
-          fertilized: t.fert === FERT.rich,
-        })),
+        data: tiles.map((t) => this.farmRow(ownerId, t)),
       }),
     ];
+  }
+
+  private farmRow(ownerId: string, t: FarmTileRecord) {
+    return {
+      ownerId,
+      ...t,
+      sprinkler: t.sprinkler ?? false,
+      fert: t.fert ?? FERT.none,
+      missed: t.missed ?? 0,
+      fertilized: t.fert === FERT.rich,
+    };
   }
 
   async loadEconomy(characterId: string): Promise<Economy> {

@@ -65,7 +65,7 @@ import {
   HEN_GIFT_ITEM,
   HEN_MAX_HEARTS,
 } from './coop.ts';
-import { GREENHOUSE_LEVELS } from './greenhouse.ts';
+import { GREENHOUSE_LEVELS, greenhousePot } from './greenhouse.ts';
 import { TEA_STAMP_REWARD } from './teaStall.ts';
 import { RESIDENT_TALES } from './residentTales.ts';
 import { RESIDENT_TALES2 } from './residentTales2.ts';
@@ -303,6 +303,11 @@ export function itemSources(itemId: string): string[] {
       `목공방에서 짓기: ${l.gold.toLocaleString('ko-KR')}G + ${l.items.map((i) => `${itemById(i.itemId)?.name ?? i.itemId} ${i.quantity}`).join(' + ')}`,
     );
   }
+  const pot = greenhousePot(itemId);
+  if (pot)
+    out.push(
+      `내 섬 넓은 온실·별빛 온실의 ${pot.pot} (${pot.price.toLocaleString('ko-KR')}G, ${pot.growDays}일 뒤 첫 열매, 그 뒤 ${pot.regrowDays}일마다)`,
+    );
   if (itemId === HEN_GIFT_ITEM) out.push(`내 섬의 닭과 처음 하트 ${HEN_MAX_HEARTS}이 되면`);
   if (itemId === EGG) out.push(`내 섬 닭장: 모이를 먹은 닭이 ${EGG_DAYS}일마다 하나`);
   if (itemId === BIG_EGG)
