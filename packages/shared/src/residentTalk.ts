@@ -31,7 +31,7 @@ export interface TalkContext {
   partyFor?: string;
   /** 저녁(한국 시간 18시~): 내일 귀해질 이 주민 분야 물건 이야기 (market.ts marketHintLine) */
   marketHint?: string;
-  /** 목수 너울: 내 집 공사·저금통 이야기 (houseLevel.ts carpenterLine) */
+  /** 손재주 좋은 너울: 내 집 공사·저금통 이야기 (houseLevel.ts carpenterLine) */
   houseTalk?: string;
   /** 내 꽃병에 이 주민이 좋아하는 색 꽃이 싱싱함 (flowerBreed.ts favVaseLine) */
   vaseTalk?: string;
@@ -68,6 +68,9 @@ interface Topics {
   campfire: string;
   /** 비·눈 오는 저녁 처마 모임 */
   eaves: string;
+  /** 모닥불·처마 모임 둘째 말 (시마다 번갈아 — 같은 말이 덜 반복되게) */
+  campfire2?: string;
+  eaves2?: string;
   /** 우산 산책 중 말 (산책하는 주민만) */
   rainWalk?: string;
   /** 눈 쓸기 이야기 (snowSweep.ts SNOW_SWEEPER만) */
@@ -86,6 +89,8 @@ export const RESIDENT_TOPICS: Record<string, Topics> = {
     party: (n) => `오늘 ${n}의 생일이라 광장에 들꽃을 한 아름 꽂아 뒀어요. 보셨어요?`,
     campfire: '마른 솔잎을 한 줌 넣으면 불 냄새가 좋아져요. 숲 냄새가 나죠?',
     eaves: '비 오는 날 숲은 이끼 냄새가 진해요. 내일 아침엔 버섯이 쑥쑥 올라올 거예요.',
+    campfire2: '불 앞에 앉으면 숲에서 들은 소리가 하나씩 떠올라요. 오늘은 딱따구리였어요.',
+    eaves2: '처마 끝에서 떨어지는 소리를 듣다 보면 마음이 차분해져요. 숲도 지금 쉬고 있을 거예요.',
     rainWalk: '우산 쓰고 한 바퀴 도는 중이에요. 웅덩이마다 하늘이 하나씩 들어 있어요.',
     walkAsk: '다음 웅덩이까지 같이 걸을래요? 가는 길에 비 맞은 이끼가 예뻐요.',
     walkThanks: '같이 걸으니 금방이네요. 우산 두 개가 나란히 가는 게 좋았어요.',
@@ -98,15 +103,19 @@ export const RESIDENT_TOPICS: Record<string, Topics> = {
     party: (n) => `${n}의 생일이에요! 광장 잔치에 생선구이 한 접시 올려놨어요.`,
     campfire: '하루 종일 물 위에 있다가 불 앞에 앉으면 손이 녹아요. 생선 하나 구워 볼래요?',
     eaves: '비 오는 저녁엔 물고기가 수면 가까이 올라와요. 그래도 오늘은 처마 밑이 좋네요.',
+    campfire2: '파도 소리랑 장작 소리가 번갈아 나요. 바다도 불을 쬐러 온 것 같아요.',
+    eaves2: '날이 개면 바로 나가 보려고요. 궂은 날 다음 첫 입질이 제일 세거든요.',
   },
   bori: {
     helped: '덕분에 오늘 빵 반죽이 아주 잘 부풀었어요!',
     festival: '축제 날엔 빵을 평소의 두 배로 구워요. 냄새 맡으러 와요.',
     project: (n) => `"${n}" 기여하러 가는 길이에요? 빵 하나 들고 가요.`,
-    title: '섬의 농부님! 올해 밀 농사도 부탁해요.',
+    title: '섬의 농부님! 올해 밭도 잘 부탁해요. 감자빵 재료는 늘 모자라거든요.',
     party: (n) => `광장 케이크 제가 구웠어요! 오늘 ${n}의 생일이거든요. 한 조각 어때요?`,
     campfire: '빵 굽는 불이랑 모닥불은 냄새가 달라요. 감자 하나 묻어 두면 딱 좋아요.',
     eaves: '빗소리 들으며 끓인 보리차가 제일 구수해요. 한 잔 따라 줄까요?',
+    campfire2: '구운 감자 껍질 벗기다 손 데지 마요. 후후 불어서 먹어요!',
+    eaves2: '처마 밑에 모이니까 꼭 빵집 앞 줄 같아요. 다들 따뜻한 데를 좋아하죠.',
   },
   morak: {
     helped: '아까 그 재료로 만든 요리, 손님들이 다 비웠어요.',
@@ -116,6 +125,8 @@ export const RESIDENT_TOPICS: Record<string, Topics> = {
     party: (n) => `오늘은 ${n}의 생일! 잔치 음식은 역시 제 몫이죠. 광장에 들러요.`,
     campfire: '불 앞에선 아무 요리나 다 맛있어요. 비법은 기다리는 거예요.',
     eaves: '이런 날엔 뜨끈한 국물이 당기죠. 식당 문 닫고 여기서 비 구경 중이에요.',
+    campfire2: '장작 쌓는 것도 국 끓이는 거랑 비슷해요. 서두르면 불이 금방 죽어요.',
+    eaves2: '처마 밑에서 내일 메뉴 정하는 중이에요. 국물이냐, 전이냐… 같이 골라 줄래요?',
     rainWalk: '빗길 산책하면 입맛이 돌아요. 저녁엔 뭘 끓일지 걸으면서 정하는 중이에요.',
     sweep: '아침 손님들 미끄러지지 말라고 광장 눈을 쓸어 둬요. 다 쓸고 나면 뜨끈한 국 한 그릇이죠.',
     walkAsk: '다음 자리까지 같이 걸어요. 걸으면서 저녁 국거리 이야기 좀 들어 줘요.',
@@ -129,6 +140,8 @@ export const RESIDENT_TOPICS: Record<string, Topics> = {
     party: (n) => `${n}의 생일이라 광장에 깃발 줄을 걸었어요. 등대에서 쓰던 거예요.`,
     campfire: '여기서 보면 등대 불빛이 바다에 길게 비쳐요. 제가 켠 불이에요.',
     eaves: '비 오는 밤엔 등대 불을 더 오래 켜 둬요. 배들이 길을 잃지 않게요.',
+    campfire2: '모닥불도 작은 등대예요. 여기 앉은 사람들, 다 이 불빛 보고 모였잖아요.',
+    eaves2: '처마 밑에서 보는 등대도 괜찮네요. 제가 없어도 잘 돌아가요. 대견해요.',
   },
 };
 
@@ -141,16 +154,23 @@ export function residentLineFor(
   weather: Weather,
   ctx: TalkContext,
 ): string {
-  if (ctx.birthday) return def.birthdayLine;
+  // 축제 날과 겹친 생일·잔치 날에는 시마다 축제 말과 번갈아 (축제 첫날 말이 묻히지 않게)
+  const festTurn = !!ctx.festLine && (ctx.hour ?? 0) % 2 === 1;
+  if (ctx.birthday) return festTurn ? ctx.festLine! : def.birthdayLine;
   const t = RESIDENT_TOPICS[def.id];
   if (!t) return residentLine(def, bond, day, season, weather, ctx.hour, ctx.sky);
   if (ctx.helpedToday) return t.helped;
   // 다른 주민 생일이면 그날은 잔치 이야기
-  if (ctx.partyFor) return t.party(ctx.partyFor);
+  // 잔치 날 홀수 시엔 축제 말을 바로 (저녁 시세 단서가 있어도 축제 첫날 말이 묻히지 않게)
+  if (ctx.partyFor) return festTurn ? ctx.festLine! : t.party(ctx.partyFor);
+  // 모임 둘째 말: 날짜·두 시마다 번갈아 (시세 단서는 짝수 시에만 비켜 주므로 두 시 단위)
+  const alt = (a: string, b?: string) =>
+    b && (day + Math.floor((ctx.hour ?? 0) / 2)) % 2 === 1 ? b : a;
   // 모닥불 모임: 불 이야기 (시세 단서가 있는 저녁엔 시마다 번갈아)
-  if (ctx.campfire && (!ctx.marketHint || (ctx.hour ?? 0) % 2 === 0)) return t.campfire;
+  if (ctx.campfire && (!ctx.marketHint || (ctx.hour ?? 0) % 2 === 0))
+    return alt(t.campfire, t.campfire2);
   // 처마 모임: 비 이야기 (시세 단서와 시마다 번갈아)
-  if (ctx.eaves && (!ctx.marketHint || (ctx.hour ?? 0) % 2 === 0)) return t.eaves;
+  if (ctx.eaves && (!ctx.marketHint || (ctx.hour ?? 0) % 2 === 0)) return alt(t.eaves, t.eaves2);
   // 등불나무 밤마실: 나무 이야기
   if (ctx.treeGather) return ctx.treeGather;
   if (ctx.picnic) return ctx.picnic;
@@ -165,7 +185,7 @@ export function residentLineFor(
   if (ctx.festLine && (!ctx.marketHint || (ctx.hour ?? 0) % 2 === 0)) return ctx.festLine;
   // 저녁엔 내일 시세 단서 (보리 작물·물결 물고기·솔잎 채집물)
   if (ctx.marketHint) return ctx.marketHint;
-  // 목수 너울: 내 집 공사 이야기
+  // 손재주 좋은 너울: 내 집 공사 이야기 (목공방 목수를 돕는 일꾼)
   if (ctx.houseTalk) return ctx.houseTalk;
   // 내 꽃병의 좋아하는 색 꽃 소문: 이틀에 하루 (다른 이야깃거리와 번갈아)
   if (ctx.vaseTalk && (day + def.id.length) % 2 === 1) return ctx.vaseTalk;
@@ -285,11 +305,17 @@ export const RESIDENT_CHATS: Record<string, Record<number, ResidentChat>> = {
       ],
     },
     5: {
-      question: '제 배 이름을 아직 못 정했어요. 당신이 지어 줄래요?',
+      question: '새 배 이름을 "파도소리호"로 하려고요. 할머니가 좋아하던 소리거든요. 어때요?',
       options: [
-        opt('파도소리호', '파도소리호… 들을 때마다 오늘이 생각나겠네요. 좋아요.', true),
-        opt('등대지기호', '등대를 따라 돌아오는 배라니, 멋진데요.'),
-        opt('물결호', '하하, 제 이름이요? 쑥스럽지만 마음에 들어요.'),
+        opt('파도 소리를 싣고 다니는 배네요', '맞아요! 들을 때마다 오늘이 생각날 거예요.', true),
+        opt(
+          '등대가 들어간 이름도 좋겠어요',
+          '그것도 좋네요. 대신 뱃머리에 작은 등을 달게요. 등대를 닮게요.',
+        ),
+        opt(
+          '물결호는 어때요?',
+          '하하, 제 이름이요? 쑥스러워요. 그래도 고마워요, 마음에 담아 둘게요.',
+        ),
       ],
     },
   },
@@ -323,19 +349,23 @@ export const RESIDENT_CHATS: Record<string, Record<number, ResidentChat>> = {
       ],
     },
     4: {
-      question: '새로운 빵을 만들고 있는데, 이름을 붙여 줄래요?',
+      question:
+        '새 빵 이름을 "섬 아침빵"으로 하려고요. 아침마다 바다 냄새가 나는 빵이거든요. 어때요?',
       options: [
-        opt('섬 아침빵', '섬 아침빵… 딱이에요! 매일 아침 이 이름으로 구울게요.', true),
-        opt('보리빵', '제 이름이요? 부끄럽지만… 고마워요.'),
-        opt('폭신폭신 구름빵', '귀여워요! 아이들이 좋아하겠어요.'),
+        opt('이름만 들어도 배고파져요', '그쵸? 매일 아침 이 이름으로 구울게요!', true),
+        opt(
+          '보리빵도 귀여울 것 같아요',
+          '제 이름이요? 부끄러워요! 그 이름은 나중에 작은 빵에 붙여 볼게요.',
+        ),
+        opt('구름빵처럼 폭신한 이름은요?', '귀여워요! 다음 빵 이름으로 적어 둘게요.'),
       ],
     },
     5: {
       question: '나중에 섬에 빵 축제를 열고 싶어요. 같이 준비해 줄래요?',
       options: [
         opt(
-          '물론이죠. 밀은 제 밭에서 키울게요.',
-          '최고의 짝꿍이에요! 첫 빵은 당신 밀로 구울게요.',
+          '물론이죠. 재료는 제 밭에서 키울게요.',
+          '최고의 짝꿍이에요! 첫 빵은 당신 밭 채소로 구울게요.',
           true,
         ),
         opt('저는 시식 담당 할게요', '하하, 제일 중요한 자리예요. 맡겨요!'),
@@ -373,7 +403,7 @@ export const RESIDENT_CHATS: Record<string, Record<number, ResidentChat>> = {
       options: [
         opt('따뜻하고 순한 국물 맛이요', '비 오는 날 생각나는 그 맛으로 만들게요.', true),
         opt('맵고 화끈한 맛이요', '좋아요, 대신 물 한 컵은 꼭 같이 드릴게요.'),
-        opt('달콤한 디저트요', '식당 첫 디저트네요! 보리한테 빵 좀 빌려야겠어요.'),
+        opt('달콤한 디저트요', '식당 첫 디저트네요! 보리 씨한테 빵 좀 빌려야겠어요.'),
       ],
     },
     5: {
