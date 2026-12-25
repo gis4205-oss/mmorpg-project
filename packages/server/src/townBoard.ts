@@ -128,9 +128,13 @@ export class TownBoard {
     this.loaded = true;
   }
 
-  /** 주민들 몫 셈하기 시작 (저장된 게임 시계를 되돌린 뒤에 부를 것 — 열린 날을 적으므로) */
-  start() {
+  /**
+   * 주민들 몫 셈하기 시작 (저장된 게임 시계를 되돌린 뒤에 부를 것 — 열린 날을 적으므로).
+   * clockOk = false: 시계를 되돌리지 못함 → 주민들 몫을 알 수 없으니 다시 켤 때까지 의뢰를 받지 않음
+   */
+  start(clockOk = true) {
     this.helping = true;
+    if (!clockOk) return;
     void this.ready.then(() => this.check());
     this.timer ??= setInterval(() => void this.check(), TOWN_CHECK_MS);
     this.timer.unref?.();
@@ -149,9 +153,12 @@ export class TownBoard {
       const day = this.today();
       if (!this.opened) {
         const raw = await this.store.getServerState(TOWN_OPEN_KEY);
+        // 아직 차례가 아닌 의뢰의 날은 버림 (앞 의뢰의 마지막 기여를 저장하지 못하고 꺼졌던 것 — 열릴 때 다시 적음)
+        const now = activeProject(this.defs, this.completed)?.id;
         this.opened = Object.fromEntries(
           Object.entries((raw ?? {}) as Record<string, unknown>).filter(
-            (e): e is [string, number] => Number.isInteger(e[1]),
+            (e): e is [string, number] =>
+              Number.isInteger(e[1]) && (e[0] === now || this.completed.has(e[0])),
           ),
         );
       }
@@ -187,11 +194,15 @@ export class TownBoard {
     return this.helpOf(def).map((h, i) => h + (progress?.[i] ?? 0));
   }
 
-  /** 보이는 진행 (목표까지만). 날이 지나 저절로 다 찼으면 마지막 목표에 하나를 남겨 사람이 마무리하게 */
+  /** 보이는 진행 (목표까지만). 날이 지나 저절로 다 찼으면 사람이 다 채우지 않은 목표에 하나를 남겨 사람이 마무리하게 */
   private totalOf(def: TownProjectDef): number[] {
     const raw = this.rawOf(def);
     const total = def.goals.map((g, i) => Math.min(g.amount, raw[i]!));
-    if (!this.completed.has(def.id) && projectDone(def, raw)) total[total.length - 1]! -= 1;
+    if (!this.completed.has(def.id) && projectDone(def, raw)) {
+      const progress = this.progress.get(def.id);
+      const last = def.goals.map((g, i) => (progress?.[i] ?? 0) < g.amount).lastIndexOf(true);
+      if (last >= 0) total[last]! -= 1;
+    }
     return total;
   }
 

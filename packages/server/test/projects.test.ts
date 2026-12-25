@@ -149,6 +149,48 @@ describe('마을 의뢰 — 주민들의 손길', () => {
     }
   });
 
+  it('사람이 다 채운 목표는 다시 열지 않음', async () => {
+    const store = new MemoryStore();
+    await store.completeTownProject('market');
+    const day = { n: 0 };
+    const board = await boot(store, day);
+    board.contribute('c1', '하나', 'stone', 400);
+    board.contribute('c1', '하나', 'wood', 792);
+    day.n = 5;
+    expect(goals(board, 'bridge')).toEqual([799, 400]);
+    expect(board.contribute('c1', '하나', 'stone', 1).ok).toBe(false);
+    expect(board.contribute('c1', '하나', 'wood', 9)).toMatchObject({
+      ok: true,
+      completed: true,
+      plan: { accepted: 1 },
+    });
+  });
+
+  it('차례가 아닌 의뢰의 열린 날은 버리고 열릴 때 다시 적음', async () => {
+    const store = new MemoryStore();
+    await store.setServerState(TOWN_OPEN_KEY, { market: 5, bridge: 40 });
+    const day = { n: 200 };
+    const board = await boot(store, day);
+    const r = board.contribute('c1', '하나', 'potato', 300);
+    expect(r.ok && r.completed).toBe(true);
+    if (r.ok) board.announce(r.project);
+    await vi.waitFor(async () =>
+      expect(await store.getServerState(TOWN_OPEN_KEY)).toEqual({ market: 5, bridge: 200 }),
+    );
+    expect(goals(board, 'bridge')).toEqual([0, 0]);
+  });
+
+  it('게임 시계를 되돌리지 못했으면 의뢰를 받지 않음', async () => {
+    const store = new MemoryStore();
+    const board = new TownBoard(store, new SocialHub(store), TOWN_PROJECTS, { today: () => 9 });
+    await board.ready;
+    board.start(false);
+    await wait(20);
+    const r = board.contribute('c1', '하나', 'potato', 1);
+    expect(!r.ok && r.reason).toContain('준비하는 중');
+    expect(await store.getServerState(TOWN_OPEN_KEY)).toBeNull();
+  });
+
   it('시계가 뒤로 가도 열린 날을 덮어쓰지 않음', async () => {
     const store = new MemoryStore();
     const day = { n: 80 };

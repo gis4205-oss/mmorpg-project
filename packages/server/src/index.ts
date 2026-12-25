@@ -82,13 +82,18 @@ try {
 }
 
 // 운영자가 바꿔 둔 게임 시계 (DB에 저장돼 있으면 이어서)
-try {
-  clock.restore(await store!.getServerState(CLOCK_STATE_KEY));
-  // 마을 의뢰에 주민들이 날마다 보태는 몫 (열린 날을 적으므로 시계를 제대로 되돌렸을 때만)
-  board.start();
-} catch (err) {
-  console.error('[admin] 저장된 시계를 불러오지 못함', err);
+let clockOk = false;
+for (let i = 1; i <= 5 && !clockOk; i++) {
+  try {
+    clock.restore(await store!.getServerState(CLOCK_STATE_KEY));
+    clockOk = true;
+  } catch (err) {
+    console.error(`[admin] 저장된 시계를 불러오지 못함 (${i}/5)`, err);
+    if (i < 5) await new Promise((r) => setTimeout(r, 2000));
+  }
 }
+// 마을 의뢰에 주민들이 날마다 보태는 몫 (열린 날을 적으므로 시계를 되돌린 뒤에)
+board.start(clockOk);
 
 // 웹 관리 페이지의 Cloudflare Access 확인 (공개 전 필수, docs/GM_GUIDE.md 6장)
 if (!!config.cfAccessTeamDomain !== !!config.cfAccessAud) {
