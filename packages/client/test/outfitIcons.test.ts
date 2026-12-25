@@ -10,9 +10,12 @@ const opaque = (data: Uint8ClampedArray) => {
   return n;
 };
 
+/** 장신구(장식·가방)는 새 화면(Godot)에서만 그림 */
+const DRAWN = OUTFIT_ITEMS.filter((i) => i.slot !== 'acc' && i.slot !== 'pack');
+
 describe('옷 아이콘', () => {
   it('모든 옷이 칸을 적당히 채운 그림 (외곽선 포함)', () => {
-    for (const item of OUTFIT_ITEMS) {
+    for (const item of DRAWN) {
       const n = opaque(drawOutfitIcon(item).data);
       expect(n, item.id).toBeGreaterThan(40);
       expect(n, item.id).toBeLessThan(256);
@@ -20,7 +23,7 @@ describe('옷 아이콘', () => {
   });
 
   it('종류마다 그림이 다름 (같은 색이어도)', () => {
-    const kinds = [...new Set(OUTFIT_ITEMS.map((i) => i.kind))];
+    const kinds = [...new Set(DRAWN.map((i) => i.kind))];
     const pics = kinds.map((kind) =>
       Array.from(drawOutfitIcon({ kind, color: 'white' }).data).join(),
     );

@@ -43,7 +43,8 @@ function neck(p: PixelBuf) {
     p.data.fill(0, (y * S + x) * 4, (y * S + x) * 4 + 4);
 }
 
-const DRAW: Record<OutfitItem['kind'], (p: PixelBuf, t: Tone) => void> = {
+/** 장신구(안경·머리핀·리본·가방)는 새 화면(Godot)에서만 그림 */
+const DRAW: Partial<Record<OutfitItem['kind'], (p: PixelBuf, t: Tone) => void>> = {
   tee(p, t) {
     shirt(p, t, 3);
     neck(p);
@@ -191,7 +192,7 @@ const DRAW: Record<OutfitItem['kind'], (p: PixelBuf, t: Tone) => void> = {
 /** 옷 하나의 16×16 그림 */
 export function drawOutfitIcon(item: Pick<OutfitItem, 'kind' | 'color'>): PixelBuf {
   const p = new PixelBuf(S, S);
-  DRAW[item.kind](p, CLOTH_COLORS[item.color]);
+  DRAW[item.kind]?.(p, CLOTH_COLORS[item.color]);
   p.outline(0, 0, S, S, OUTLINE);
   return p;
 }

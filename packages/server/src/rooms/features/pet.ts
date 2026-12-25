@@ -21,6 +21,7 @@ import {
   PET_TRICK_MS,
   TILE_SIZE,
   addItem,
+  addPetClothes,
   cleanPetName,
   collarProblem,
   distanceField,
@@ -32,6 +33,8 @@ import {
   nearestSpot,
   patPet,
   petAsleep,
+  petClothesById,
+  petClothesProblem,
   petGiftDue,
   petHeartNews,
   petLook,
@@ -39,6 +42,7 @@ import {
   petTrick,
   petTricksDone,
   petWaiting,
+  petWearProblem,
   practiceProblem,
   practiceTrick,
   removeAt,
@@ -46,13 +50,16 @@ import {
   tileBlocked,
   trickKnown,
   wanderStep,
+  wearPet,
   type CollisionGrid,
   type PetAdoptMessage,
+  type PetClothesBuyMessage,
   type PetCollarMessage,
   type PetHappyMessage,
   type PetMessage,
   type PetTrickMessage,
   type PetTrickShow,
+  type PetWearMessage,
 } from '@mmo/shared';
 import type { RoomCore } from '../MapRoom.ts';
 import { isLive, isReq, type Sim } from '../roomTypes.ts';
@@ -61,6 +68,7 @@ import { queueEconomySave, refreshTitle, noteDid } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { gainXp } from './residents.ts';
 import { sendUpdate } from './safety.ts';
+import { atKeeper } from './shopKeepers.ts';
 
 interface Tile {
   x: number;
@@ -447,6 +455,60 @@ export function handlePetCollar(room: RoomCore, client: Client, msg: unknown) {
   happy(room, run.id);
   const name = PET_COLLARS.find((c) => c.id === id)!.name;
   notice(room, client, `${pet.name}에게 ${name} 목줄을 매 줬어요.`, 'harvest');
+}
+
+/** 옷 입히기·벗기기 (목줄과 같은 식 — 곁에서, 다음 경제 저장에 실림) */
+export function handlePetWear(room: RoomCore, client: Client, msg: unknown) {
+  const id = (msg as Partial<PetWearMessage> | null | undefined)?.wear;
+  const here = mineHere(room, client);
+  if (!here) return;
+  const { sim, pet, run } = here;
+  const problem = petWearProblem(pet, id);
+  if (problem) return notice(room, client, problem, 'error');
+  if ((pet.wear ?? '') === id) return sendPet(sim);
+  sim.eco.pet = wearPet(pet, id as string);
+  sync(room, sim);
+  sim.ecoDirty = true;
+  sendPet(sim);
+  const now = Date.now();
+  run.sitUntil = Math.max(run.sitUntil, now + PET_SIT_MS);
+  run.followUntil = Math.max(run.followUntil, now + PET_SIT_MS + PET_FOLLOW_MS);
+  happy(room, run.id);
+  const name = petClothesById(id)?.name;
+  notice(
+    room,
+    client,
+    name
+      ? `${pet.name}에게 ${name}${josa(name, '을')} 입혀 줬어요.`
+      : `${pet.name}의 옷을 벗겨 줬어요.`,
+    'harvest',
+  );
+}
+
+/** 옷가게에서 반려동물 옷 사기: 골드와 옷을 한 저장으로 */
+export function handlePetClothesBuy(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  const m = (msg ?? {}) as Partial<PetClothesBuyMessage>;
+  if (!sim || !isReq(m.req) || typeof m.id !== 'string' || room.seen(sim, m.req)) return;
+  if (!atKeeper(room, client, 'tailor', '살 수 있어요')) return;
+  const problem = petClothesProblem(sim.eco.pet, m.id, room.worldClock.time().season);
+  if (problem) return notice(room, client, problem, 'error');
+  const c = petClothesById(m.id)!;
+  if (sim.eco.gold < c.price)
+    return notice(room, client, `골드가 모자라요. (${c.price}G 필요)`, 'error');
+  sim.eco.gold -= c.price;
+  sim.eco.pet = addPetClothes(sim.eco.pet!, c.id);
+  void queueEconomySave(room, sim, [
+    { reason: 'outfit', delta: -c.price, balance: sim.eco.gold, detail: `pet_${c.id}` },
+  ]);
+  sendUpdate(room, sim, { gold: true });
+  sendPet(sim);
+  notice(
+    room,
+    client,
+    `${c.name}${josa(c.name, '을')} 샀어요. 섬에서 ${sim.eco.pet.name}에게 입혀 봐요. (-${c.price}G)`,
+    'info',
+  );
 }
 
 /** 움직이는 것이라 한 칸 더 (spawns.ts handleSpawnHit과 같음) */

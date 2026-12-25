@@ -18,6 +18,11 @@ export const MARKET_BONUS_CAP = 800;
 export const MARKET_MULTS = [1.3, 1.4, 1.5] as const;
 /** 같은 물건이 다시 귀해지기까지 (날) */
 export const MARKET_REPEAT_DAYS = 14;
+/**
+ * 찜: 오늘의 귀한 것 셋 가운데 하나를 하루 한 번 골라 배수를 이만큼 더 (그날은 바꿀 수 없음).
+ * 하루 웃돈 상한은 그대로라 벌이의 끝은 같고, 무엇을 거두러 갈지 고르는 재미만 더함
+ */
+export const MARKET_FAV_BONUS = 0.3;
 
 /** 시세 날짜 번호: 한국 시간 오전 6시마다 1씩 (부탁과 같음) */
 export const marketDay = requestDay;
@@ -156,6 +161,50 @@ export function marketPicks(
   return picks;
 }
 
+/** 찜한 것 (도감 JSON Collection.marketFav — DB 바뀜 없음) */
+export type MarketFav = {
+  /** 시세 날 */
+  day: number;
+  itemId: string;
+};
+
+export function cleanMarketFav(raw: unknown): MarketFav | undefined {
+  const r = raw as Partial<MarketFav> | null;
+  if (!r || typeof r !== 'object' || !Number.isSafeInteger(r.day)) return undefined;
+  return typeof r.itemId === 'string' && itemById(r.itemId)
+    ? { day: r.day as number, itemId: r.itemId }
+    : undefined;
+}
+
+/** 오늘 찜한 물건 (없으면 null) */
+export const marketFavToday = (f: MarketFav | undefined, day: number): string | null =>
+  f?.day === day ? f.itemId : null;
+
+/** 이 물건을 찜할 수 없으면 이유 */
+export function marketFavProblem(
+  f: MarketFav | undefined,
+  picks: readonly MarketPick[],
+  itemId: unknown,
+  day: number,
+): string | null {
+  if (!picks.some((p) => p.itemId === itemId)) return '오늘의 귀한 것만 찜할 수 있어요.';
+  // 더 뒤 날의 기록이 있으면(운영자가 시계를 되돌림) 웃돈처럼 다시 열리지 않음
+  if (f && f.day >= day) return '오늘은 벌써 찜했어요. 내일 아침 6시에 새로 골라요.';
+  return null;
+}
+
+/** 이 사람의 오늘 배수: 찜한 것은 MARKET_FAV_BONUS만큼 더 */
+export const marketPicksFor = (
+  picks: readonly MarketPick[],
+  f: MarketFav | undefined,
+  day: number,
+): MarketPick[] => {
+  const fav = marketFavToday(f, day);
+  return picks.map((p) =>
+    p.itemId === fav ? { ...p, mult: Math.round((p.mult + MARKET_FAV_BONUS) * 100) / 100 } : p,
+  );
+};
+
 /** 이 물건의 오늘 배수 (귀하지 않으면 1) */
 export function marketMult(picks: readonly MarketPick[], itemId: string): number {
   const base = baseItemId(itemId);
@@ -258,7 +307,7 @@ export function marketHintLine(p: MarketPick): string {
 export function marketNotice(picks: readonly MarketPick[]): string | null {
   if (!picks.length) return null;
   const list = picks.map((p) => `${itemById(p.itemId)?.name ?? p.itemId} ${pct(p.mult)}`);
-  return `오늘의 귀한 것: ${list.join(' · ')} ✦ 마을 상점·출하함에서 더 받아요 (게시판 "시세" 탭)`;
+  return `오늘의 귀한 것: ${list.join(' · ')} ✦ 마을 상점·출하함에서 더 받아요 (게시판 "시세" 탭에서 하나를 찜하면 +${Math.round(MARKET_FAV_BONUS * 100)}%)`;
 }
 
 /** 저녁 단서를 말하는 때: 한국 시간 18시부터 다음 06시 전까지 */

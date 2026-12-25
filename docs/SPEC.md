@@ -394,6 +394,7 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 | C↔S  | `houseStyle`  | C→S 집 고치기 상태 요청(내용 없음) 또는 사기·바꾸기(HouseStyleBuyMessage), S→C HouseStyleMessage (houseStyle.ts)                        |
 | C→S  | `houseFund`   | 잡화점 "집 늘리기" 탭에서 저금통 넣기·꺼내기·공사 시작 (HouseFundMessage, houseLevel.ts). 결과는 S→C houseStyle                         |
 | C↔S  | `market`      | C→S 오늘 시세 요청(내용 없음), S→C 오늘의 귀한 것·남은 웃돈 (MarketMessage, market.ts). 접속·06시·팔 때도 보냄                          |
+| C→S  | `marketFav`   | 오늘의 귀한 것 가운데 하나 찜하기 (MarketFavMessage, market.ts) — 답은 market                                                           |
 | C↔S  | `maintenance` | C→S 점검 예정 요청(내용 없음), S→C MaintenanceMessage (정하거나 취소하면 모두에게)                                                      |
 
 #### 마을 축제 (festival.ts, docs/GAME_DATA.md 20장)
@@ -459,13 +460,15 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 
 #### 반려동물 (pet.ts, docs/GAME_DATA.md 31장)
 
-| 방향 | 메시지      | 내용                                                                                                                |
-| ---- | ----------- | ------------------------------------------------------------------------------------------------------------------- |
-| C↔S  | `pet`       | C→S 내 반려동물 요청(내용 없음), S→C PetMessage (만나거나 돌볼 때마다)                                              |
-| C→S  | `petAdopt`  | 바구니의 아이를 가족으로 맞기 (PetAdoptMessage) — 답은 pet                                                          |
-| S→C  | `petHappy`  | 방 모두에게: 누군가 쓰다듬거나 간식을 줌 → 머리 위 하트 (PetHappyMessage). 쓰다듬기·간식은 spawnHit                 |
-| C→S  | `petTrick`  | 내 반려동물에게 재주 시키기·연습 (PetTrickMessage) — 연습이면 답은 pet. S→C: 방 모두에게 재주를 보임 (PetTrickShow) |
-| C→S  | `petCollar` | 목줄 고르기 (PetCollarMessage) — 답은 pet                                                                           |
+| 방향 | 메시지          | 내용                                                                                                                |
+| ---- | --------------- | ------------------------------------------------------------------------------------------------------------------- |
+| C↔S  | `pet`           | C→S 내 반려동물 요청(내용 없음), S→C PetMessage (만나거나 돌볼 때마다)                                              |
+| C→S  | `petAdopt`      | 바구니의 아이를 가족으로 맞기 (PetAdoptMessage) — 답은 pet                                                          |
+| S→C  | `petHappy`      | 방 모두에게: 누군가 쓰다듬거나 간식을 줌 → 머리 위 하트 (PetHappyMessage). 쓰다듬기·간식은 spawnHit                 |
+| C→S  | `petTrick`      | 내 반려동물에게 재주 시키기·연습 (PetTrickMessage) — 연습이면 답은 pet. S→C: 방 모두에게 재주를 보임 (PetTrickShow) |
+| C→S  | `petCollar`     | 목줄 고르기 (PetCollarMessage) — 답은 pet                                                                           |
+| C→S  | `petClothesBuy` | 옷가게에서 반려동물 옷 사기 (PetClothesBuyMessage) — 답은 pet                                                       |
+| C→S  | `petWear`       | 반려동물 옷 입히기·벗기기 (PetWearMessage) — 답은 pet                                                               |
 
 #### 닭장 (coop.ts, docs/GAME_DATA.md 40장)
 
@@ -585,6 +588,7 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 | C↔S  | `seaside`       | 여름 바닷가 축제 모래성 (springSummerFest.ts — 수확제와 같은 모양)                                                                     |
 | C↔S  | `stargaze`      | C→S 별 보기 (내용 없음, 겨울 맑은 밤 등대언덕 등대 옆), S→C 오늘 밤의 별자리 (StargazeMessage) — stars.ts                              |
 | C↔S  | `leafLantern`   | C→S 잎등 띄우기 (내용 없음, 잎등 밤 광장 등불나무 2칸 안), S→C 마을 룸 모두에게 누가 띄웠는지 (LeafLanternMessage) — leafLantern.ts    |
+| C↔S  | `festLantern`   | C→S 축제 등불 달기 (내용 없음, 계절 축제 때 광장 등불나무 2칸 안), S→C 마을 룸 모두에게 (FestLanternMessage) — festLantern.ts          |
 | C→S  | `picnic`        | 계절 소풍 도시락 나누기 (HarvestOfferMessage — 든 요리 칸, 소풍 날 11~15시 돗자리 2칸 안) — picnic.ts                                  |
 | C↔S  | `snowball`      | C→S 들고 있는 눈덩이 던지기 (SnowThrowMessage), S→C 근처 모두에게 날아간 눈덩이 (SnowThrownMessage) — snowball.ts                      |
 | C↔S  | `derby`         | C→S 낚시 대회 상황 요청 (내용 없음), S→C 대회 날 순위 (DerbyMessage — 접속한 모두에게, 기록이 바뀌거나 시작·끝날 때) — derby.ts        |

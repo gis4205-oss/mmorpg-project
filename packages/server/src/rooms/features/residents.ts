@@ -141,6 +141,7 @@ import {
   deliverFestErrand,
   openSeasonFest,
   sendTown3Mark,
+  tellSecretTale,
   sendTownLetter,
   storyKeeps,
   storyWants,
@@ -598,6 +599,7 @@ function talkResidentNow(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slo
       : (deliverFestErrand(room, sim, def.id) ??
         tellTownStory(room, sim, def.id, day) ??
         tellTale(room, sim, def.id, day) ??
+        tellSecretTale(room, sim, def.id, day) ??
         tellResidentStar(room, sim, def.id, day) ??
         tellLighthouse(room, sim, def.id));
   if (errandReply) {

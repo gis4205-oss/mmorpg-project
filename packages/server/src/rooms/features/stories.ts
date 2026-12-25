@@ -57,6 +57,11 @@ import {
   TOWN3_GIFT,
   TOWN3_POINTS,
   TOWN3_STORY_NAME,
+  SECRET_TALE_CHAPTERS,
+  SECRET_TALE_GIFT,
+  SECRET_TALE_NAME,
+  SECRET_TALE_POINTS,
+  secretTaleStep,
   type MailboxMessage,
   type TaleNeed,
   type TaleProgress,
@@ -589,6 +594,51 @@ function tellTown3(
     refreshTitle(room, sim);
     grantBookStyles(room, sim);
     // 광장 나무 계절 등불은 talkResident가 대화 처리를 모두 마친 뒤 sendTown3Mark로
+  }
+  sim.ecoDirty = true;
+  void queueEconomySave(room, sim, []);
+  sendCollection(room, sim);
+  return step.line;
+}
+
+/** 숨은 길 뒷이야기 「쉬어 가는 자리」 (shared secretTale.ts): 이 주민에게 말을 걸 때 나아가면 그 말, 아니면 null */
+export function tellSecretTale(
+  room: RoomCore,
+  sim: Sim,
+  residentId: string,
+  day: number,
+): string | null {
+  const col = (sim.eco.collection ??= emptyCollection());
+  const step = secretTaleStep(col.secrets, col.secretTale, residentId, day, townFacts(room, sim));
+  if (!step) return null;
+  if (step.kind === 'hint') return step.line;
+  const last = step.ch === SECRET_TALE_CHAPTERS.length - 1;
+  if (last) {
+    const g = addItem(sim.eco.inventory, SECRET_TALE_GIFT.itemId, SECRET_TALE_GIFT.quantity);
+    if (!g.ok) {
+      notice(room, sim.client, '가방이 가득 찼어요. 한 칸을 비우고 다시 말을 걸어요.', 'error');
+      return null;
+    }
+    sim.eco.inventory = g.inventory;
+    sendUpdate(room, sim, { slots: g.changed });
+  }
+  col.secretTale = { ch: step.ch + 1, day };
+  const c = SECRET_TALE_CHAPTERS[step.ch]!;
+  notice(
+    room,
+    sim.client,
+    `숨은 길 뒷이야기 「${SECRET_TALE_NAME}」 ${step.ch + 1}장 「${c.title}」 — ${c.notice}`,
+    'town',
+  );
+  if (last) {
+    for (const id of TOWN_RESIDENTS) addResidentPoints(room, sim, id, SECRET_TALE_POINTS);
+    notice(
+      room,
+      sim.client,
+      `「${SECRET_TALE_NAME}」를 다 들었어요! 다섯 주민 친밀도 +${SECRET_TALE_POINTS} · ${itemName(SECRET_TALE_GIFT.itemId)} ${SECRET_TALE_GIFT.quantity}개`,
+      'harvest',
+    );
+    refreshTitle(room, sim);
   }
   sim.ecoDirty = true;
   void queueEconomySave(room, sim, []);

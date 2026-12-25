@@ -53,6 +53,7 @@ import {
   islandCodes,
   islandLayout,
   josa,
+  undressPet,
 } from '@mmo/shared';
 import type { AdminActionEntry, CharacterSummary, Economy, Store } from '../store.ts';
 import { DuplicateError } from '../store.ts';
@@ -1295,6 +1296,8 @@ export class AdminService {
       return fail(
         `스냅샷 #${snapId}에 적힌 ${oldOdd}을 읽을 수 없어 되돌리지 않았어요. 다른 때의 스냅샷으로 해 주세요.`,
       );
+    // 반려동물이 적히기 전 스냅샷이면 지금 아이를 그대로 두되, 옷값은 골드로 돌아오므로 산 옷은 뺌
+    if (target.pet === undefined && now.pet) target.pet = undressPet(now.pet);
     const backup = await this.deps.store.addSnapshot({
       characterId: t.characterId,
       characterName: t.name,

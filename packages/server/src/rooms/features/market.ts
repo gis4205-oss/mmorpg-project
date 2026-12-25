@@ -8,20 +8,33 @@ import {
   MARKET_TELLERS,
   MESSAGE,
   addMarketBonus,
+  emptyCollection,
+  itemById,
+  josa,
   marketBonusLeft,
+  marketFavProblem,
+  marketFavToday,
   marketHintLine,
   marketLine,
   marketMult,
   marketNotice,
+  marketPctText,
+  marketPicksFor,
   marketSale,
   nextMarketChange,
+  type MarketFavMessage,
   type MarketKind,
   type MarketMessage,
   type MarketSale,
 } from '@mmo/shared';
 import { type Sim, isLive } from '../roomTypes.ts';
+import { queueEconomySave } from './collection.ts';
 import { notice } from './guestbook.ts';
 import type { RoomCore } from '../MapRoom.ts';
+
+/** 이 사람의 오늘 귀한 것 (찜한 것은 배수가 더 높음) */
+const picksOf = (room: RoomCore, sim: Sim, day: number) =>
+  marketPicksFor(room.ctx.market.picks(day), sim.eco.collection?.marketFav, day);
 
 /** 이 사람에게 보낼 오늘 시세 */
 export function marketMessage(room: RoomCore, sim: Sim): MarketMessage {
@@ -30,13 +43,14 @@ export function marketMessage(room: RoomCore, sim: Sim): MarketMessage {
   return {
     day,
     changesAt: nextMarketChange(room.worldClock.now()),
-    picks: market.picks(day).map((p) => ({
+    picks: picksOf(room, sim, day).map((p) => ({
       ...p,
       teller: MARKET_TELLERS[p.kind],
       line: marketLine(p, day),
     })),
     bonusLeft: marketBonusLeft(sim.eco.market, day),
     bonusCap: MARKET_BONUS_CAP,
+    fav: marketFavToday(sim.eco.collection?.marketFav, day),
   };
 }
 
@@ -48,6 +62,33 @@ export function sendMarket(room: RoomCore, sim: Sim) {
 export function handleMarket(room: RoomCore, client: Client) {
   const sim = room.sims.get(client.sessionId);
   if (sim) sendMarket(room, sim);
+}
+
+/** C→S 오늘의 귀한 것 하나 찜하기 (하루 한 번, 바꿀 수 없음). 어디서나 — 게시판 시세 탭에서 고름 */
+export function handleMarketFav(room: RoomCore, client: Client, msg: unknown) {
+  const sim = room.sims.get(client.sessionId);
+  if (!sim) return;
+  const itemId = (msg as Partial<MarketFavMessage> | null | undefined)?.itemId;
+  const day = room.ctx.market.day();
+  const picks = room.ctx.market.picks(day);
+  const c = (sim.eco.collection ??= emptyCollection());
+  const problem = marketFavProblem(c.marketFav, picks, itemId, day);
+  if (problem) {
+    sendMarket(room, sim);
+    return notice(room, client, problem, 'error');
+  }
+  c.marketFav = { day, itemId: itemId as string };
+  sim.ecoDirty = true;
+  void queueEconomySave(room, sim, []);
+  sendMarket(room, sim);
+  const name = itemById(itemId as string)?.name ?? '';
+  const mult = marketMult(picksOf(room, sim, day), itemId as string);
+  notice(
+    room,
+    client,
+    `오늘은 ${name}${josa(name, '을')} 찜했어요! 내일 아침 6시까지 ${marketPctText(mult)}로 팔아요.`,
+    'harvest',
+  );
 }
 
 /**
@@ -62,7 +103,7 @@ export function marketSaleFor(
   quantity: number,
 ): MarketSale & { day: number } {
   const day = room.ctx.market.day();
-  const mult = marketMult(room.ctx.market.picks(day), itemId);
+  const mult = marketMult(picksOf(room, sim, day), itemId);
   return { ...marketSale(baseUnit, quantity, mult, marketBonusLeft(sim.eco.market, day)), day };
 }
 
