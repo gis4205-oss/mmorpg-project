@@ -93,6 +93,8 @@ export const MESSAGE = {
   outfitBuy: 'outfitBuy',
   /** C→S: 옷장에서 골라 입기 (OutfitWearMessage) */
   outfitWear: 'outfitWear',
+  /** 양방향: C→S 칭호 요청(내용 없음) 또는 고르기(TitlePickMessage), S→C 얻은 칭호·고른 것 (TitlesMessage, playerTitle.ts). 새 칭호를 얻을 때도 보냄 */
+  titles: 'titles',
   /** 양방향: C→S 집 고치기 상태 요청(내용 없음) 또는 사기·바꾸기(HouseStyleBuyMessage), S→C HouseStyleMessage (houseStyle.ts) */
   houseStyle: 'houseStyle',
   /** C→S: 잡화점 "집 늘리기" 탭에서 저금통 넣기·꺼내기·공사 시작 (HouseFundMessage, houseLevel.ts). 결과는 S→C houseStyle */
@@ -997,6 +999,21 @@ export interface OutfitBuyMessage {
 export interface OutfitWearMessage {
   /** encodeOutfit 문자열 */
   outfit: string;
+}
+
+/** 이름 아래에 보일 칭호 고르기 (playerTitle.ts titlePickProblem) */
+export interface TitlePickMessage {
+  /** 얻은 칭호, '' = 고르지 않음(맨 앞 칭호), TITLE_NONE = 안 보임 */
+  pick: string;
+}
+
+export interface TitlesMessage {
+  /** 얻은 칭호 (앞의 것이 먼저 보임) */
+  titles: string[];
+  /** 고른 것 (TitlePickMessage.pick과 같은 값) */
+  pick: string;
+  /** 게임에 있는 칭호 수 */
+  total: number;
 }
 
 export interface FriendInfo {

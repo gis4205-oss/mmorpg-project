@@ -3,31 +3,6 @@
 // 가구 도감은 한 번이라도 가진 가구를 기록 (도감 110종 골드 보상과 따로). 모은 수 보상은 골드가 아닌 것만
 // (한정 벽지·바닥, 칭호 — 부캐로 가구를 넘겨 받아도 팔거나 넘길 수 없는 것)
 import { FURNITURE, type DecorKind } from './decor.ts';
-import { titleOf, type SkillXp } from './skills.ts';
-import { allStoriesDone, STORY_TITLE } from './keeperStories.ts';
-import type { ResidentBonds } from './residents.ts';
-import { allPaintsTried, PAINT_TITLE } from './furniturePaint.ts';
-import { allLettersFrom, LETTER_TITLE, type LetterNote } from './residentLetters.ts';
-import { allTalesDone, TALE_TITLE } from './residentTales.ts';
-import { allTales2Done, TALE2_TITLE } from './residentTales2.ts';
-import { town3Done, TOWN3_TITLE } from './townStory3.ts';
-import { allFestErrandsDone, FEST_HELPER_TITLE, type FestProgress } from './festStories.ts';
-import { leafTitleDone, LEAF_TITLE, type LeafProgress } from './leafLantern.ts';
-import { picnicTitleDone, PICNIC_TITLE, type PicnicProgress } from './picnic.ts';
-import { petTitleDone, PET_TITLE, type Pet } from './pet.ts';
-import { henTitleDone, HEN_TITLE, type Coop } from './coop.ts';
-import {
-  museumDone,
-  museumFriend,
-  MUSEUM_FRIEND_TITLE,
-  MUSEUM_TITLE,
-  type MuseumRecord,
-} from './museum.ts';
-import { kingsDone, KING_TITLE, type KingRecord } from './kingCrop.ts';
-import { townDone, TOWN_TITLE, type TownStoryProgress } from './townStory.ts';
-import { allResidentStars, RESIDENT_STAR_TITLE } from './residentStars.ts';
-import { STORYTELLER_TITLE, storytellerDone, town2Done, TOWN2_TITLE } from './townStory2.ts';
-import { allFavKnown, allVasesSent, FLOWER_HEART_TITLE, VASE_OWNER_TITLE } from './flowerBreed.ts';
 
 export type FurnitureSetId =
   | 'moss_cabin'
@@ -208,45 +183,3 @@ export const FURNITURE_TITLE = '가구 수집가';
 /** 모든 세트의 가구를 도감에 기록했는지 */
 export const allSetsRecorded = (book: Record<string, number> | undefined): boolean =>
   !!book && FURNITURE_SETS.every((s) => setProgress(s, book) === s.pieces.length);
-
-/** 이름 아래 칭호: 숙련도 Lv10 칭호가 먼저, 없으면 가구 수집가 (없으면 빈 글) */
-export const playerTitle = (
-  xp: SkillXp,
-  book: Record<string, number> | undefined,
-  bonds?: ResidentBonds,
-  paints?: Readonly<Record<string, number>>,
-  letters?: readonly LetterNote[],
-  town?: TownStoryProgress,
-  stars?: Readonly<Record<string, number>>,
-  town2?: TownStoryProgress,
-  town3?: TownStoryProgress,
-  fest?: FestProgress,
-  leaf?: LeafProgress,
-  picnic?: PicnicProgress,
-  pet?: Pet | null,
-  museum?: MuseumRecord,
-  kings?: KingRecord,
-  coop?: Coop | null,
-): string =>
-  titleOf(xp) ||
-  (storytellerDone(town, town2, bonds) ? STORYTELLER_TITLE : '') ||
-  (town3Done(town3) ? TOWN3_TITLE : '') ||
-  (town2Done(town2) ? TOWN2_TITLE : '') ||
-  (townDone(town) ? TOWN_TITLE : '') ||
-  (allTales2Done(bonds) ? TALE2_TITLE : '') ||
-  (allTalesDone(bonds) ? TALE_TITLE : '') ||
-  (allSetsRecorded(book) ? FURNITURE_TITLE : '') ||
-  (allStoriesDone(bonds) ? STORY_TITLE : '') ||
-  (allFestErrandsDone(fest) ? FEST_HELPER_TITLE : '') ||
-  (leafTitleDone(leaf) ? LEAF_TITLE : '') ||
-  (picnicTitleDone(picnic) ? PICNIC_TITLE : '') ||
-  (petTitleDone(pet) ? PET_TITLE : '') ||
-  (henTitleDone(coop) ? HEN_TITLE : '') ||
-  (museumDone(museum) ? MUSEUM_TITLE : '') ||
-  (kingsDone(kings) ? KING_TITLE : '') ||
-  (allVasesSent(bonds) ? VASE_OWNER_TITLE : '') ||
-  (allPaintsTried(paints) ? PAINT_TITLE : '') ||
-  (allLettersFrom(letters) ? LETTER_TITLE : '') ||
-  (allFavKnown(bonds) ? FLOWER_HEART_TITLE : '') ||
-  (allResidentStars(stars) ? RESIDENT_STAR_TITLE : '') ||
-  (museumFriend(museum) ? MUSEUM_FRIEND_TITLE : '');

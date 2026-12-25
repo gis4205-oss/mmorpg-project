@@ -385,15 +385,16 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 
 #### 캐릭터 옷 (docs/GAME_DATA.md 10장)
 
-| 방향 | 메시지        | 내용                                                                                                             |
-| ---- | ------------- | ---------------------------------------------------------------------------------------------------------------- |
-| C↔S  | `wardrobe`    | C→S 옷장 요청(내용 없음), S→C WardrobeMessage                                                                    |
-| C→S  | `outfitBuy`   | 잡화점에서 옷 사기 (OutfitBuyMessage)                                                                            |
-| C→S  | `outfitWear`  | 옷장에서 골라 입기 (OutfitWearMessage)                                                                           |
-| C↔S  | `houseStyle`  | C→S 집 고치기 상태 요청(내용 없음) 또는 사기·바꾸기(HouseStyleBuyMessage), S→C HouseStyleMessage (houseStyle.ts) |
-| C→S  | `houseFund`   | 잡화점 "집 늘리기" 탭에서 저금통 넣기·꺼내기·공사 시작 (HouseFundMessage, houseLevel.ts). 결과는 S→C houseStyle  |
-| C↔S  | `market`      | C→S 오늘 시세 요청(내용 없음), S→C 오늘의 귀한 것·남은 웃돈 (MarketMessage, market.ts). 접속·06시·팔 때도 보냄   |
-| C↔S  | `maintenance` | C→S 점검 예정 요청(내용 없음), S→C MaintenanceMessage (정하거나 취소하면 모두에게)                               |
+| 방향 | 메시지        | 내용                                                                                                                                    |
+| ---- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| C↔S  | `wardrobe`    | C→S 옷장 요청(내용 없음), S→C WardrobeMessage                                                                                           |
+| C→S  | `outfitBuy`   | 잡화점에서 옷 사기 (OutfitBuyMessage)                                                                                                   |
+| C→S  | `outfitWear`  | 옷장에서 골라 입기 (OutfitWearMessage)                                                                                                  |
+| C↔S  | `titles`      | C→S 칭호 요청(내용 없음) 또는 고르기(TitlePickMessage), S→C 얻은 칭호·고른 것 (TitlesMessage, playerTitle.ts). 새 칭호를 얻을 때도 보냄 |
+| C↔S  | `houseStyle`  | C→S 집 고치기 상태 요청(내용 없음) 또는 사기·바꾸기(HouseStyleBuyMessage), S→C HouseStyleMessage (houseStyle.ts)                        |
+| C→S  | `houseFund`   | 잡화점 "집 늘리기" 탭에서 저금통 넣기·꺼내기·공사 시작 (HouseFundMessage, houseLevel.ts). 결과는 S→C houseStyle                         |
+| C↔S  | `market`      | C→S 오늘 시세 요청(내용 없음), S→C 오늘의 귀한 것·남은 웃돈 (MarketMessage, market.ts). 접속·06시·팔 때도 보냄                          |
+| C↔S  | `maintenance` | C→S 점검 예정 요청(내용 없음), S→C MaintenanceMessage (정하거나 취소하면 모두에게)                                                      |
 
 #### 마을 축제 (festival.ts, docs/GAME_DATA.md 20장)
 
@@ -579,7 +580,7 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 
 <!-- 메시지 표 끝 -->
 
-프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 158 — 닭장 넓히기·달걀 요리·닭장·넓은 스프링클러·반짝 작물·비료 세 갈래·모닥불 굽기·저녁 모임·함께 앉기·처마 모임·찻집·처마 밑 의자·우산 산책·눈 쓸기·함께 걷기·찻집 단골 수첩·마을 상점(가게 주인 여섯)·세트 가구 아홉·가구 도감 보상·문패·세트 맞추기 도움·가게 주인 심부름·문패 글·주민끼리 심부름·가구 칠·꽃 교배·사진 액자·주민 답장·사진 ♥·꽃다발·칠 색 여덟·좋아하는 꽃·칠 견본 벽지·방명록 사진 ♥·계절 답장·꽃 선물 답례·사진 모음·편지 모음첩·꽃병에 꽃 꽂기·편지 ★·편지 친구·이번 주 사랑받은 사진·사진 공개·꽃병 섞어 꽂기·편지 모음첩 표지·스티커·마을 이야기·주민 이야기·주민 이야기 꾸밈 다섯·광장 첫 등불 나무·주민 별자리·등대 복구 뒤 한마디·마을 이야기 2부·주민 이야기 둘째 장(주민 사이 tale2)·마을 이야기 3부(도감 town3, 마을 룸 seasonLanterns)·축제 날 이야기(도감 fest, 축제 부탁)·잎등 띄우기(MESSAGE.leafLantern, 마을 룸 leafNight·leafTonight)·계절 소풍·소풍 좋아하는 도시락·돗자리 풍성·낚시 대회·아침 인사 산책·절임 항아리·주민 평소 선물·반려동물·함께 농사·오늘의 작은 운과 음식 덤·마을 전시실·통발·왕 작물·동굴 층·섬 설비(건조대·벌통)·숙련도 Lv10 특기·출하 정산 내역(shipReport), 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
+프로토콜 버전: `packages/shared/src/constants.ts`의 `PROTOCOL_VERSION` (2026-12 기준 159 — 닭장 넓히기·달걀 요리·닭장·넓은 스프링클러·반짝 작물·비료 세 갈래·모닥불 굽기·저녁 모임·함께 앉기·처마 모임·찻집·처마 밑 의자·우산 산책·눈 쓸기·함께 걷기·찻집 단골 수첩·마을 상점(가게 주인 여섯)·세트 가구 아홉·가구 도감 보상·문패·세트 맞추기 도움·가게 주인 심부름·문패 글·주민끼리 심부름·가구 칠·꽃 교배·사진 액자·주민 답장·사진 ♥·꽃다발·칠 색 여덟·좋아하는 꽃·칠 견본 벽지·방명록 사진 ♥·계절 답장·꽃 선물 답례·사진 모음·편지 모음첩·꽃병에 꽃 꽂기·편지 ★·편지 친구·이번 주 사랑받은 사진·사진 공개·꽃병 섞어 꽂기·편지 모음첩 표지·스티커·마을 이야기·주민 이야기·주민 이야기 꾸밈 다섯·광장 첫 등불 나무·주민 별자리·등대 복구 뒤 한마디·마을 이야기 2부·주민 이야기 둘째 장(주민 사이 tale2)·마을 이야기 3부(도감 town3, 마을 룸 seasonLanterns)·축제 날 이야기(도감 fest, 축제 부탁)·잎등 띄우기(MESSAGE.leafLantern, 마을 룸 leafNight·leafTonight)·계절 소풍·소풍 좋아하는 도시락·돗자리 풍성·낚시 대회·아침 인사 산책·절임 항아리·주민 평소 선물·반려동물·함께 농사·오늘의 작은 운과 음식 덤·마을 전시실·통발·왕 작물·동굴 층·섬 설비(건조대·벌통)·숙련도 Lv10 특기·출하 정산 내역(shipReport)·닭장·칭호 고르기(MESSAGE.titles), 기능이 바뀔 때마다 올림). 운영자 명령은 채팅창의 `/명령`을 `dev` 메시지로 보냅니다 (권한은 서버가 매번 확인).
 
 ---
 

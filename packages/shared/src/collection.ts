@@ -1,5 +1,6 @@
 // 플레이어 도감 (docs/GAME_DATA.md 15장): 물고기·채집물·작물·요리를 처음 얻으면 기록.
 // 모은 수가 정해진 수에 닿으면 골드 보상 (서버가 한 번씩만 줌)
+import { cleanTitlePick } from './playerTitle.ts';
 import { cleanTownStory, type TownStoryProgress } from './townStory.ts';
 import { TOWN2_CHAPTERS } from './townStory2.ts';
 import { TOWN3_CHAPTERS } from './townStory3.ts';
@@ -135,6 +136,8 @@ export interface Collection {
   shiny?: Record<string, number>;
   /** 밧줄을 걸어 갈 수 있는 가장 깊은 동굴 층 (caveFloors.ts — 없으면 1층) */
   caveDepth?: number;
+  /** 이름 아래에 보이기로 고른 칭호 (playerTitle.ts — 없으면 맨 앞 칭호, TITLE_NONE이면 안 보임) */
+  title?: string;
 }
 
 export const emptyCollection = (): Collection => ({ found: {}, rewarded: 0, filled: false });
@@ -238,6 +241,8 @@ export function cleanCollection(raw: unknown): Collection {
         (out.shiny ??= {})[id] = at;
   const caveDepth = cleanCaveDepth((raw as { caveDepth?: unknown }).caveDepth);
   if (caveDepth) out.caveDepth = caveDepth;
+  const title = cleanTitlePick((raw as { title?: unknown }).title);
+  if (title) out.title = title;
   return out;
 }
 

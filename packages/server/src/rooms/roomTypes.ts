@@ -188,6 +188,8 @@ export interface Sim {
   houseNotice?: string;
   /** 첫 hello를 받음 (그 전에는 화면이 알림을 받을 준비가 안 됨 → houseNotice에 보관) */
   helloed?: boolean;
+  /** 얻은 칭호 (들어올 때 셈 — 새로 얻은 것만 알림, collection.ts refreshTitle) */
+  titles?: string[];
   name: string;
   chat: ChatLimiter;
   lastEmoteAt: number;
