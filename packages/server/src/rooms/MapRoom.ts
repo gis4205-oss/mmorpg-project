@@ -526,6 +526,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     stopIsland: (() => void) | null = null;
     stopCoop: (() => void) | null = null;
     stopGreenhouse: (() => void) | null = null;
+    stopBarn: (() => void) | null = null;
     // 거래: sessionId → 거래 (양쪽 모두 같은 객체), 신청 "보낸>받는" → 만료 시각
     trades = new Map<string, Trade>();
     invites = new Map<string, number>();
@@ -639,6 +640,13 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           this.stopGreenhouse = ctx.farms.onGreenhouse(options.owner, (g) => {
             void this.farmReady.then(
               () => (this.greenhouse = g),
+              () => {},
+            );
+          });
+        if (mapId === 'farm')
+          this.stopBarn = ctx.farms.onBarn(options.owner, (b) => {
+            void this.farmReady.then(
+              () => (this.barn = b),
               () => {},
             );
           });
@@ -1618,6 +1626,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         this.stopRestore?.();
         this.stopCoop?.();
         this.stopGreenhouse?.();
+        this.stopBarn?.();
         this.stopIsland?.();
         // 이제 같은 주인의 새 룸이 읽어도 됨
         this.slot?.closed();

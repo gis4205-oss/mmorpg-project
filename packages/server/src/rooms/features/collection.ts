@@ -204,6 +204,7 @@ export const titlesOfSim = ({ eco }: Pick<Sim, 'eco'>): string[] =>
     eco.collection?.secrets,
     eco.collection?.secretTale,
     eco.collection?.festLantern,
+    eco.barn,
   );
 
 const sendTitles = (sim: Sim, titles: string[]) =>

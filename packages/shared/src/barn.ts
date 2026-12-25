@@ -1,5 +1,6 @@
 // 외양간 (docs/GAME_DATA.md 47장): 섬에 외양간 하나를 짓고 소와 양을 키움. 여물을 먹은 소는 게임 엿새에 우유 하나, 양은 여드레에 양털 하나를 내고,
 // 넷까지 모아 두므로 실제 이틀에 한 번 들러도 잃는 것이 없음. 돌보지 못해도 아프거나 떠나지 않음.
+// 목공방에서 넓은 외양간(네 마리)으로 넓힘. 처음 하트 10이 된 소와 양이 저마다 선물을 하나씩 줌.
 // 빗질하면 하트가 오르고(거른 만큼 한 번에 셋까지), 잠깐 뒤를 따라 걸음 (서버 rooms/features/barn.ts).
 // 건물은 꾸미기 'barn' (decor.ts)이고, 동물·여물·모아 둔 것은 Character.barn (JSON) — 건물을 들고 다녀도 그대로.
 // 닭장(coop.ts)과 달리 겨울에도 쉬지 않고 확률이 없어서, 지난 날 셈(advanceBarn)은 날짜만으로 정해짐
@@ -33,9 +34,21 @@ export const BARN_LEVELS: readonly BarnLevel[] = [
       { itemId: 'stone', quantity: 100 },
     ],
   },
+  {
+    name: '넓은 외양간',
+    animals: 4,
+    gold: 70_000,
+    items: [
+      { itemId: 'wood', quantity: 200 },
+      { itemId: 'silver_bar', quantity: 5 },
+    ],
+  },
 ];
 export const barnLevel = (b: Pick<Barn, 'level'>): BarnLevel =>
   BARN_LEVELS[b.level - 1] ?? BARN_LEVELS.at(-1)!;
+/** 다음에 넓힐 단계 (가장 좋은 외양간이면 undefined) */
+export const nextBarnLevel = (b: Pick<Barn, 'level'>): BarnLevel | undefined =>
+  BARN_LEVELS[b.level];
 
 /** 외양간을 지으려면 닭 한 마리와 이만큼 친해야 함 (둘을 한꺼번에 처음부터 돌보지 않게) */
 export const BARN_HEN_HEARTS = 5;
@@ -52,6 +65,8 @@ export interface StockDef {
   product: string;
   days: number;
   coats: readonly { id: string; name: string }[];
+  /** 처음 하트 10이 된 이 동물이 주는 꾸미기 (한 사람에 한 번씩) */
+  gift: string;
 }
 export const STOCK = {
   cow: {
@@ -65,6 +80,7 @@ export const STOCK = {
       { id: 'spotted', name: '얼룩소' },
       { id: 'brown', name: '갈색 소' },
     ],
+    gift: 'cow_bell',
   },
   sheep: {
     name: '양',
@@ -77,6 +93,7 @@ export const STOCK = {
       { id: 'white', name: '흰 얼굴 양' },
       { id: 'black', name: '검은 얼굴 양' },
     ],
+    gift: 'sheep_doll',
   },
 } as const satisfies Record<string, StockDef>;
 export type StockKind = keyof typeof STOCK;
@@ -89,6 +106,8 @@ export const isStockCoat = (kind: StockKind, v: unknown): v is string =>
 /** 어린 동물이 다 자라는 날 수 (실제 20시간) */
 export const YOUNG_DAYS = 10;
 export const STOCK_MAX_HEARTS = 10;
+/** 소든 양이든 처음 하트 10 선물을 받으면 얻는 칭호 */
+export const BARN_TITLE = '목장지기';
 /** 빗질 사이 이만큼 지날 때마다 하트 하나 (게임 날, 실제 12시간) */
 export const BRUSH_DAYS = 6;
 /** 오래 비웠어도 빗질 한 번에 오르는 하트 */
@@ -101,6 +120,10 @@ export const FODDER_PORTIONS = 4;
 export const MILK_XP = 4;
 /** 빗질한 뒤 뒤를 따라 걷는 시간 */
 export const STOCK_FOLLOW_MS = 20_000;
+/** 하트 10이면 더 오래 */
+export const STOCK_FRIEND_FOLLOW_MS = 40_000;
+export const stockFollowMs = (a: Pick<Stock, 'hearts'>): number =>
+  a.hearts >= STOCK_MAX_HEARTS ? STOCK_FRIEND_FOLLOW_MS : STOCK_FOLLOW_MS;
 
 export interface Stock {
   id: number;
@@ -122,6 +145,8 @@ export interface Stock {
 
 /** 저장 모양의 버전: 새 모양을 옛 서버가 읽고 줄여 적지 않게 (다르면 읽지 않고 그대로 둠) */
 export const BARN_FORMAT = 1;
+/** 선물을 받은 외양간(gifts)의 모양 — gifts를 모르는 옛 서버가 지우고 적어 선물을 또 받는 일이 없게 */
+export const BARN_FORMAT_GIFT = 2;
 
 export interface Barn {
   v: number;
@@ -133,7 +158,12 @@ export interface Barn {
   /** 다음 동물 번호 */
   next: number;
   animals: Stock[];
+  /** 하트 10 선물을 받은 동물 종류 (동물을 보내도 남음 — 칭호). 못 받았으면 칸이 없음 */
+  gifts?: StockKind[];
 }
+
+export const barnTitleDone = (b: Pick<Barn, 'gifts'> | null | undefined): boolean =>
+  !!b?.gifts?.length;
 
 export const newBarn = (today: number): Barn => ({
   v: BARN_FORMAT,
@@ -169,11 +199,17 @@ export function cleanBarn(raw: unknown): Barn | null {
   const int = (v: unknown, lo: number, hi: number, or: number) =>
     Number.isSafeInteger(v) ? Math.max(lo, Math.min(hi, v as number)) : or;
   const MAX = Number.MAX_SAFE_INTEGER;
-  if (r.v !== BARN_FORMAT || !Array.isArray(r.animals)) return null;
+  if ((r.v !== BARN_FORMAT && r.v !== BARN_FORMAT_GIFT) || !Array.isArray(r.animals)) return null;
   if (!Number.isSafeInteger(r.level) || !Number.isSafeInteger(r.day)) return null;
   const level = r.level as number;
   // 새 버전이 적은 더 높은 단계·모르는 동물을 옛 서버가 지우고 적지 않게 (loadBarn이 undefined로 둠)
   if (level < 1 || level > BARN_LEVELS.length) return null;
+  // 모르는 동물에게서 받은 선물도 지우지 않게
+  const given = Array.isArray(r.gifts) ? (r.gifts as unknown[]) : [];
+  if (!given.every(isStockKind)) return null;
+  const gifts = [...new Set(given)];
+  // 선물 기록이 깨졌으면 (v 2인데 비어 있음) 또 주지 않게 읽지 않음
+  if ((r.v === BARN_FORMAT_GIFT) !== gifts.length > 0) return null;
   const animals: Stock[] = [];
   for (const a of r.animals as Partial<Record<keyof Stock, unknown>>[]) {
     if (!a || typeof a !== 'object' || !Number.isSafeInteger(a.id)) continue;
@@ -195,12 +231,13 @@ export function cleanBarn(raw: unknown): Barn | null {
   }
   const most = BARN_LEVELS[level - 1]!.animals;
   return {
-    v: BARN_FORMAT,
+    v: gifts.length ? BARN_FORMAT_GIFT : BARN_FORMAT,
     level,
     day: Math.max(0, r.day as number),
     feed: int(r.feed, 0, most * STOCK_KEEP + FODDER_PORTIONS, 0),
     next: Math.max(int(r.next, 1, MAX, 1), ...animals.map((a) => a.id + 1)),
     animals: animals.slice(0, most),
+    ...(gifts.length ? { gifts } : {}),
   };
 }
 
@@ -313,26 +350,36 @@ export function brushGain(a: Pick<Stock, 'hearts' | 'brushDay'>, today: number):
   return Math.min(due, STOCK_MAX_HEARTS - a.hearts);
 }
 
-/** 주인이 빗질함. 하트가 오를 때가 아니면 null (반응만) */
+/**
+ * 주인이 빗질함. 하트가 오를 때도 선물을 줄 때도 아니면 null (반응만).
+ * gained = 오른 하트, reward = 이 종류에서 처음 하트 10이 된 친구의 선물 (이미 하트 10인데 아직 못 받았어도)
+ */
 export function brushStock(
   b: Barn,
   id: number,
   today: number,
-): { barn: Barn; animal: Stock; gained: number } | null {
+): { barn: Barn; animal: Stock; gained: number; reward: string | null } | null {
   const a = b.animals.find((x) => x.id === id);
   const gained = a ? brushGain(a, today) : 0;
-  if (!a || gained <= 0) return null;
+  if (!a) return null;
+  const gives = a.hearts + gained >= STOCK_MAX_HEARTS && !b.gifts?.includes(a.kind);
+  if (gained <= 0 && !gives) return null;
   const waited = a.brushDay < 0 ? 0 : today - a.brushDay;
   // 셋을 다 받을 만큼 비웠으면 오늘부터, 아니면 남은 날을 이어서 (조금 일찍 와도 손해가 없게)
   const brushDay =
     a.brushDay < 0 || waited >= BRUSH_DAYS * BRUSH_MAX_GAIN
       ? today
       : a.brushDay + Math.floor(waited / BRUSH_DAYS) * BRUSH_DAYS;
-  const animal: Stock = { ...a, hearts: a.hearts + gained, brushDay };
+  const animal: Stock = gained > 0 ? { ...a, hearts: a.hearts + gained, brushDay } : a;
   return {
-    barn: { ...b, animals: b.animals.map((x) => (x.id === id ? animal : x)) },
+    barn: {
+      ...b,
+      animals: b.animals.map((x) => (x.id === id ? animal : x)),
+      ...(gives ? { v: BARN_FORMAT_GIFT, gifts: [...(b.gifts ?? []), a.kind] } : {}),
+    },
     animal,
     gained,
+    reward: gives ? stockDef(a.kind).gift : null,
   };
 }
 
@@ -340,7 +387,7 @@ export function brushStock(
 export function stockHeartNews(a: Pick<Stock, 'name' | 'hearts'>, before: number): string | null {
   const passed = (n: number) => before < n && a.hearts >= n;
   if (passed(STOCK_MAX_HEARTS))
-    return `${a.name}${josa(a.name, '와')} 둘도 없는 친구가 됐어요! 발소리만 들려도 고개를 들어요.`;
+    return `${a.name}${josa(a.name, '와')} 둘도 없는 친구가 됐어요! 이제 꽃 화관을 쓰고, 빗질하면 더 오래 따라와요.`;
   if (passed(5)) return `${a.name}${josa(a.name, '이')} 멀리서도 알아보고 귀를 쫑긋해요.`;
   return null;
 }

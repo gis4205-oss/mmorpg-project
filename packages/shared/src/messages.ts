@@ -203,7 +203,7 @@ export const MESSAGE = {
   // ── 외양간 (barn.ts, docs/GAME_DATA.md 47장) ──
   /** 양방향: C→S 내 외양간 요청(내용 없음), S→C BarnMessage (바뀔 때마다) */
   barn: 'barn',
-  /** C→S: 짓기·데려오기·여물·거두기·보내기 (BarnActMessage) — 답은 barn. 빗질은 spawnHit, 하트는 petHappy */
+  /** C→S: 짓기·넓히기(level)·데려오기·여물·거두기·보내기 (BarnActMessage) — 답은 barn. 빗질은 spawnHit, 하트는 petHappy */
   barnAct: 'barnAct',
   // ── 유리 온실 (greenhouse.ts, docs/GAME_DATA.md 42장) ──
   /** 양방향: C→S 내 온실 요청(내용 없음), S→C GreenhouseMessage (바뀔 때마다) */
@@ -983,8 +983,8 @@ export interface BarnMessage {
 
 export interface BarnActMessage {
   req: string;
-  /** build: 목수 앞에서 짓기 / 나머지는 놓은 외양간 곁에서 */
-  act: 'build' | 'bring' | 'feed' | 'collect' | 'send';
+  /** build·upgrade: 목수 앞에서 짓기·넓히기 / 나머지는 놓은 외양간 곁에서 */
+  act: 'build' | 'upgrade' | 'bring' | 'feed' | 'collect' | 'send';
   /** bring: 데려올 동물(STOCK)·이름·털빛 */
   kind?: string;
   name?: string;
@@ -993,6 +993,8 @@ export interface BarnActMessage {
   itemId?: string;
   /** send: 동물 번호 */
   animal?: number;
+  /** upgrade: 넓힐 단계 (화면이 본 다음 단계 — 두 번 눌러도 두 단계를 사지 않게) */
+  level?: number;
 }
 
 /** 내 유리 온실 (아직 짓지 않았으면 null) */

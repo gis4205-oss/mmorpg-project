@@ -34,6 +34,7 @@ import {
   DECOR_BLOCKS,
   PLAYER_BOX,
   chestEmpty,
+  BARN,
   COOP,
   GREENHOUSE,
   greenhouseLook,
@@ -145,13 +146,15 @@ export function syncDecor(room: RoomCore) {
   }
 }
 
-/** 화면에 보일 칠. 닭장·온실은 단계 (바뀌면 features/coop.ts tickHens·greenhouse.ts tickGreenhouse가 맞춤) */
+/** 화면에 보일 칠. 닭장·온실·외양간은 단계 (바뀌면 features/coop.ts tickHens·greenhouse.ts tickGreenhouse·barn.ts tickBarn이 맞춤) */
 const paintOf = (room: RoomCore, d: DecorRecord): number =>
   d.kind === COOP
     ? (room.coop?.level ?? 1)
     : d.kind === GREENHOUSE
       ? (room.greenhouse?.level ?? 1)
-      : (d.paint ?? 0);
+      : d.kind === BARN
+        ? (room.barn?.level ?? 1)
+        : (d.paint ?? 0);
 
 /** 화면에 보일 글. 온실은 유리 너머로 자라는 것 (저장하는 기록에는 적지 않음) */
 const labelOf = (room: RoomCore, d: DecorRecord): string =>

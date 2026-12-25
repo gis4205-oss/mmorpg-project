@@ -91,6 +91,8 @@ export const WARMTH_PART_OF: Partial<Record<DecorKind, WarmthPart>> = {
   derby_trophy: 'life',
   pet_house: 'life',
   feather_stand: 'life',
+  cow_bell: 'life',
+  sheep_doll: 'life',
   wish_cairn: 'life',
   stump_stool: 'rest',
   mushroom_lamp: 'light',

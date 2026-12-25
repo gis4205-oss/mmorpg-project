@@ -567,6 +567,9 @@ const DECOR_ITEMS: ItemDef[] = (
     ['pet_house', '반려동물 집', 0, 214],
     // 처음으로 하트 10이 된 닭이 주는 깃털 (coop.ts HEN_GIFT_ITEM). 한 사람에 하나라 귀속
     ['feather_stand', '깃털 꽂이', 0, 205],
+    // 처음으로 하트 10이 된 소와 양이 주는 것 (barn.ts STOCK gift). 한 사람에 하나씩이라 귀속
+    ['cow_bell', '워낭 걸이', 0, 205],
+    ['sheep_doll', '양 인형', 0, 205],
     // 숨은 길 넷을 다 찾으면 (secrets.ts SECRET_PRIZE). 한 사람에 하나라 귀속
     ['wish_cairn', '소원 돌탑', 0, 205],
   ] as const
@@ -578,7 +581,16 @@ const DECOR_ITEMS: ItemDef[] = (
   stack: STACK_MAX,
   icon: { sheet: 'items', frame },
   ...(buy ? { buyPrice: buy } : {}),
-  ...(['pet_house', 'coop', 'greenhouse', 'barn', 'feather_stand', 'wish_cairn'].includes(id)
+  ...([
+    'pet_house',
+    'coop',
+    'greenhouse',
+    'barn',
+    'feather_stand',
+    'cow_bell',
+    'sheep_doll',
+    'wish_cairn',
+  ].includes(id)
     ? { bound: true }
     : {}),
 }));

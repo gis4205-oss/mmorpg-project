@@ -2,7 +2,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   BARN,
+  BARN_FORMAT_GIFT,
   BARN_LEVELS,
+  BARN_TITLE,
   BRUSH_DAYS,
   FODDER,
   ITEMS,
@@ -21,6 +23,7 @@ import {
   advanceBarn,
   barnLocked,
   barnReady,
+  barnTitleDone,
   barnYield,
   brushStock,
   buyerOf,
@@ -28,6 +31,8 @@ import {
   collectionTab,
   decorAllowed,
   decorFoot,
+  earnedTitles,
+  emptySkills,
   fodderRoom,
   isCollectible,
   isDish,
@@ -41,6 +46,7 @@ import {
   loadBarn,
   mealBoostOf,
   newBarn,
+  nextBarnLevel,
   newCoop,
   outfitItemById,
   outfitStock,
@@ -53,6 +59,7 @@ import {
   smeltRecipeById,
   starItemId,
   stockDaysLeft,
+  stockFollowMs,
   stockHeartNews,
   stockLook,
   stockProblem,
@@ -170,10 +177,87 @@ describe('외양간', () => {
     expect(stockHeartNews({ name: '소', hearts: 9 }, 6)).toBeNull();
   });
 
+  it('넓은 외양간: 네 마리, 동물·여물은 그대로, 더 높은 단계는 읽지 않음', () => {
+    const b = herd(2, { feed: 3 });
+    expect(nextBarnLevel(b)).toMatchObject({ name: '넓은 외양간', animals: 4 });
+    const wide = { ...b, level: 2 };
+    expect([stockProblem(wide), nextBarnLevel(wide)]).toEqual([null, undefined]);
+    const four = herd(4, { level: 2, feed: 16 });
+    expect(stockProblem(four)).toBe('넓은 외양간에는 4마리까지 살 수 있어요.');
+    expect(addFodder(herd(4, { level: 2 }), 9, DAY).n).toBe(4);
+    const saved = loadBarn(JSON.parse(JSON.stringify(four)))!;
+    expect([saved.level, saved.animals.length, saved.feed]).toEqual([2, 4, 16]);
+    expect(loadBarn({ ...four, level: 3 })).toBeUndefined();
+    // 작은 외양간이면 두 마리까지만
+    expect(loadBarn({ ...four, level: 1 })!.animals.length).toBe(2);
+  });
+
+  it('하트 10 선물: 소와 양이 저마다 처음 한 번, 이미 하트 10이어도 받음, 보내도 남음', () => {
+    const born = DAY - YOUNG_DAYS;
+    let b = addStock(herd(2, { level: 2 }), 'sheep', '솜이', 'white', born);
+    b = { ...b, animals: b.animals.map((a) => ({ ...a, hearts: 9, brushDay: DAY - BRUSH_DAYS })) };
+    expect([barnTitleDone(b), stockFollowMs(b.animals[0]!)]).toEqual([false, 20_000]);
+    const one = brushStock(b, 1, DAY)!;
+    expect([one.gained, one.reward, one.barn.gifts, one.barn.v]).toEqual([
+      1,
+      'cow_bell',
+      ['cow'],
+      BARN_FORMAT_GIFT,
+    ]);
+    expect(stockFollowMs(one.animal)).toBe(40_000);
+    // 둘째 소는 하트만
+    const two = brushStock(one.barn, 2, DAY)!;
+    expect([two.gained, two.reward, two.barn.gifts]).toEqual([1, null, ['cow']]);
+    expect(brushStock(two.barn, 2, DAY)).toBeNull();
+    const three = brushStock(two.barn, 3, DAY)!;
+    expect([three.reward, three.barn.gifts]).toEqual(['sheep_doll', ['cow', 'sheep']]);
+    // 못 받은 채 하트 10이면 (하트가 오르지 않아도) 받음
+    const late = {
+      ...b,
+      animals: b.animals.map((a) => ({ ...a, hearts: STOCK_MAX_HEARTS, brushDay: DAY })),
+    };
+    const got = brushStock(late, 1, DAY)!;
+    expect([got.gained, got.reward, got.animal]).toEqual([0, 'cow_bell', late.animals[0]]);
+    // 저장·보내기 뒤에도 남고, 모르는 동물의 선물은 지우지 않게 읽지 않음
+    const kept = loadBarn(JSON.parse(JSON.stringify(sendStock(three.barn, 1))))!;
+    expect([kept.gifts, kept.v, barnTitleDone(kept)]).toEqual([
+      ['cow', 'sheep'],
+      BARN_FORMAT_GIFT,
+      true,
+    ]);
+    expect(loadBarn({ ...three.barn, gifts: ['cow', 'goat'] })).toBeUndefined();
+    for (const gifts of [undefined, null, {}, [], 'cow'])
+      expect(loadBarn({ ...three.barn, gifts })).toBeUndefined();
+    expect('gifts' in loadBarn(b)!).toBe(false);
+    for (const s of Object.values(STOCK)) {
+      const item = itemById(s.gift)!;
+      expect([item.bound, item.sellPrice, buyerOf(s.gift), sellerOf(s.gift)]).toEqual([
+        true,
+        0,
+        null,
+        null,
+      ]);
+      expect([
+        decorAllowed(s.gift as 'cow_bell', 'farm'),
+        decorAllowed(s.gift as 'cow_bell', 'house'),
+      ]).toEqual([true, true]);
+      expect(itemSources(s.gift).join()).toContain('처음 하트 10');
+    }
+    // 칭호 차례의 마지막 칸이 외양간
+    const titled = (barn: Barn) => {
+      const args: unknown[] = [emptySkills(), ...Array(19).fill(undefined), barn];
+      return earnedTitles(...(args as Parameters<typeof earnedTitles>));
+    };
+    expect([titled(kept), titled(b)]).toEqual([[BARN_TITLE], []]);
+  });
+
   it('건물·물건: 섬 밖에만 4×3, 귀속, 여물은 씨앗 가게 30G, 우유·치즈·버터는 식료품점', () => {
     expect([decorFoot(BARN), decorAllowed(BARN, 'house')]).toEqual([[4, 3], false]);
     expect([itemById(BARN)!.bound, buyerOf(BARN)]).toEqual([true, null]);
-    expect(BARN_LEVELS.map((l) => [l.animals, l.gold])).toEqual([[2, 30_000]]);
+    expect(BARN_LEVELS.map((l) => [l.animals, l.gold])).toEqual([
+      [2, 30_000],
+      [4, 70_000],
+    ]);
     for (const l of BARN_LEVELS) for (const i of l.items) expect(itemById(i.itemId)).toBeTruthy();
     expect([STOCK.cow.price, STOCK.cow.days]).toEqual([4000, 6]);
     expect([MILK, 'cheese', 'butter'].map((id) => buyerOf(id))).toEqual([
@@ -326,8 +410,8 @@ describe('외양간', () => {
       'x',
       [],
       {},
-      { ...b, v: 2 },
-      { ...b, level: 2 },
+      { ...b, v: 3 },
+      { ...b, level: 3 },
       { ...b, level: 0 },
       { ...b, day: 'x' },
       { ...b, animals: 3 },
