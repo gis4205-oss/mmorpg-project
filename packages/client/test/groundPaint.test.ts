@@ -164,7 +164,7 @@ describe('땅 칠하기', () => {
   });
 
   it('집 안·동굴·마을 상점만 칠하지 않음', () => {
-    expect([...UNPAINTED_MAPS].sort()).toEqual(['cave', 'house', 'shops']);
+    expect([...UNPAINTED_MAPS].sort()).toEqual(['cave', 'cave2', 'cave3', 'house', 'shops']);
   });
 
   it('바깥 맵은 모두 칠하고 바닥 칸이 있는 곳은 빈틈 없음, 물 픽셀에는 물 색만', () => {

@@ -1,5 +1,5 @@
 /** 클라이언트·서버가 같은 값을 쓰는 상수 */
-export const PROTOCOL_VERSION = 140;
+export const PROTOCOL_VERSION = 157;
 
 export const DEFAULT_SERVER_PORT = 2567;
 export const DEFAULT_CLIENT_PORT = 5173;
@@ -22,6 +22,8 @@ export const MAP_IDS = [
   'hill',
   'marsh',
   'cave',
+  'cave2',
+  'cave3',
   'house',
   'shops',
   'golden',
@@ -41,6 +43,9 @@ export const MAP_NAMES: Record<MapId, string> = {
   hill: '등대언덕',
   marsh: '물안개 습지',
   cave: '바람골 동굴',
+  // 동굴 아래층 (caveFloors.ts)
+  cave2: '수정 굴',
+  cave3: '별돌 굴',
   house: '내 집',
   shops: '마을 상점',
   golden: '황금섬',

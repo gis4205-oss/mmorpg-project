@@ -89,6 +89,7 @@ export const WARMTH_PART_OF: Partial<Record<DecorKind, WarmthPart>> = {
   leaf_garland: 'light',
   picnic_basket: 'life',
   derby_trophy: 'life',
+  pet_house: 'life',
   stump_stool: 'rest',
   mushroom_lamp: 'light',
   wave_painting: 'wall',
@@ -106,6 +107,8 @@ export const WARMTH_PART_OF: Partial<Record<DecorKind, WarmthPart>> = {
   rocking_horse: 'life',
   toy_chest: 'life',
   star_mobile: 'wall',
+  silver_candle: 'light',
+  moon_lamp: 'light',
   photo_frame: 'wall',
 };
 

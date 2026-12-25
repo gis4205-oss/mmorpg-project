@@ -11,9 +11,11 @@ import {
   sortBag,
   type UnshipMessage,
   type DiscardMessage,
+  MARKET_KINDS,
   MESSAGE,
   addItem,
   sellPriceFor,
+  sellPerkBonus,
   isSlotIndex,
   itemById,
   removeAt,
@@ -21,6 +23,7 @@ import {
   type InventoryMessage,
   type InventoryUpdateMessage,
   type SellMessage,
+  type ShipReportMessage,
 } from '@mmo/shared';
 import { type Sim, isQty, isReq } from '../roomTypes.ts';
 import { marketSaleFor, sendMarket, takeMarketBonus } from './market.ts';
@@ -31,6 +34,7 @@ import {
   sendCollection,
   takeGains,
 } from './collection.ts';
+import { addShipReport, takeShipReport } from '../../shipReports.ts';
 import { notice } from './guestbook.ts';
 import { resetConfirms } from './trade.ts';
 import type { RoomCore } from '../MapRoom.ts';
@@ -55,7 +59,12 @@ export async function handleBlock(room: RoomCore, client: Client, msg: unknown, 
     return notice(room, client, '나를 차단할 수는 없어요.', 'error');
   if (on && (await room.ctx.store.listBlocks(sim.characterId)).length >= BLOCK_MAX)
     return notice(room, client, `차단은 ${BLOCK_MAX}명까지예요.`, 'error');
-  await room.ctx.social.setBlock(sim.characterId, target.id, on);
+  try {
+    await room.ctx.social.setBlock(sim.characterId, target.id, on);
+  } catch (err) {
+    console.error('[block] 저장 실패', err);
+    return notice(room, client, '바꾸지 못했어요. 잠시 뒤에 다시 해 주세요.', 'error');
+  }
   notice(
     room,
     client,
@@ -65,6 +74,12 @@ export async function handleBlock(room: RoomCore, client: Client, msg: unknown, 
     'social',
   );
   await sendBlocks(room, client);
+  // 차단하면 맡긴 밭일이 끝남 → 친구 목록의 표시도
+  if (on)
+    await Promise.all([
+      room.ctx.social.pushFriends(sim.characterId),
+      room.ctx.social.pushFriends(target.id),
+    ]);
 }
 
 /** 운영자에게 신고 (사유와 함께 DB에, 같은 사람은 10분에 한 번) */
@@ -173,7 +188,12 @@ export function handleSell(room: RoomCore, client: Client, msg: unknown, mode: '
   // 마을 상점: 그 물건을 사 주는 가게 주인 곁에서만 (shared shops.ts buyerOf)
   if (mode === 'sell' && !atBuyerOf(room, client, item)) return;
   // 오늘의 귀한 것 (market.ts): 기준가 + 오늘 남은 만큼의 웃돈
-  const baseUnit = sellPriceFor(item.id, item.sellPrice, sim.eco.skills);
+  const baseUnit = sellPriceFor(
+    item.id,
+    item.sellPrice,
+    sim.eco.skills,
+    sellPerkBonus(item.id, sim.eco.perks),
+  );
   const sale = marketSaleFor(room, sim, item.id, baseUnit, m.quantity);
   // 화면이 본 합보다 낮아졌으면(06시가 지나 귀한 것이 바뀜·앞선 판매로 오늘 귀한 값을 다 받음) 팔지 않고 다시 물음
   // (올랐으면 그냥 팖)
@@ -240,16 +260,28 @@ export async function settleShipping(room: RoomCore, sim: Sim, today: number) {
   // 넣은 때 정해진 값 (오늘의 귀한 것). 예전 기록(값 없음)은 기준가
   const valueOf = (e: (typeof due)[number]) =>
     e.value ??
-    sellPriceFor(e.itemId, itemById(e.itemId)?.sellPrice ?? 0, sim.eco.skills) * e.quantity;
+    sellPriceFor(
+      e.itemId,
+      itemById(e.itemId)?.sellPrice ?? 0,
+      sim.eco.skills,
+      sellPerkBonus(e.itemId, sim.eco.perks),
+    ) * e.quantity;
   const total = due.reduce((sum, e) => sum + valueOf(e), 0);
   // 귀한 값으로 더 받은 것 (경제 탭 "시세로 더 번 골드" — 넣은 때 값 − 지금 기준가)
+  // 시세가 붙지 않는 것(가구 등)은 값이 바뀌어도 웃돈이 아님
   const bonusOf = (e: (typeof due)[number]) =>
-    e.value === undefined
+    e.value === undefined || !isMarketKind(itemById(e.itemId)?.kind)
       ? 0
       : Math.max(
           0,
           e.value -
-            sellPriceFor(e.itemId, itemById(e.itemId)?.sellPrice ?? 0, sim.eco.skills) * e.quantity,
+            sellPriceFor(
+              e.itemId,
+              itemById(e.itemId)?.sellPrice ?? 0,
+              sim.eco.skills,
+              sellPerkBonus(e.itemId, sim.eco.perks),
+            ) *
+              e.quantity,
         );
   sim.eco.shipping = sim.eco.shipping.filter((e) => e.day >= today);
   sim.eco.gold += total;
@@ -263,8 +295,26 @@ export async function settleShipping(room: RoomCore, sim: Sim, today: number) {
     { reason: 'ship', delta: total, balance: sim.eco.gold, detail },
   ]);
   sendUpdate(room, sim, { gold: true, shipping: true });
-  notice(room, sim.client, `출하 정산: +${total}G`, 'harvest');
+  // 팔린 것: 화면이 아직 준비되지 않았으면 모아 두었다가 hello에서 (sendShipReport)
+  for (const e of due)
+    addShipReport(sim.characterId, e.day, {
+      itemId: e.itemId,
+      quantity: e.quantity,
+      value: valueOf(e),
+    });
+  if (sim.helloed && !sim.dead) sendShipReport(room, sim, false);
   await save;
+}
+
+const isMarketKind = (kind: string | undefined) =>
+  (MARKET_KINDS as readonly (string | undefined)[]).includes(kind);
+
+/** 아침 출하 정산에서 팔린 것과 알림 (한 번). late = 화면이 준비되기 전에 정산된 것 */
+export function sendShipReport(room: RoomCore, sim: Sim, late: boolean) {
+  const report = takeShipReport(sim.characterId);
+  if (!report) return;
+  sim.client.send(MESSAGE.shipReport, { ...report, late } satisfies ShipReportMessage);
+  notice(room, sim.client, `출하 정산: +${report.gold}G`, 'harvest');
 }
 
 /** 출하함 한 줄 (넣은 때 정해진 골드 합도) */

@@ -1,5 +1,12 @@
 // 플레이테스트 의견 → Markdown (scripts/feedback.ts가 씀, 테스트 가능하게 분리)
-import { FEEDBACK_KINDS, FEEDBACK_LABEL, isFeedbackKind, type FeedbackKind } from '@mmo/shared';
+import {
+  FEEDBACK_KINDS,
+  FEEDBACK_LABEL,
+  cleanFeedback,
+  cleanFeedbackClient,
+  isFeedbackKind,
+  type FeedbackKind,
+} from '@mmo/shared';
 import type { FeedbackEntry } from './store.ts';
 
 const KST = new Intl.DateTimeFormat('sv-SE', {
@@ -44,11 +51,13 @@ export function formatFeedback(list: FeedbackEntry[], opts: { since?: string; no
       out.push(
         `### #${f.id} · ${f.characterName} · ${kstTime(f.createdAt)}`,
         '',
-        quote(f.text),
+        // 예전에 저장된 글도 지금 규칙으로 정리해서 뽑음
+        quote(cleanFeedback(f.text) ?? ''),
         '',
         `- 있던 곳: ${f.map} (${f.tileX}, ${f.tileY}) · 게임 시각: ${f.gameTime} · 버전: ${f.appVersion}`,
       );
-      if (f.client) out.push(`- 화면·브라우저: ${f.client}`);
+      const screen = cleanFeedbackClient(f.client);
+      if (screen) out.push(`- 화면·브라우저: ${screen}`);
       out.push('');
     }
   }

@@ -5,7 +5,14 @@ import {
   UPGRADES,
   SKILL_NAMES,
   BREAKFAST_BONUS,
+  BOOST_EFFECT,
   breakfastEnergy,
+  mealBoostOf,
+  MEAL_BOOST_MS,
+  mealBoostText,
+  mealPerkMult,
+  mealMinutes,
+  mealOnlyText,
   isBreakfast,
   suitsWeather,
   WEATHER_BONUS,
@@ -20,9 +27,9 @@ import {
   removeAt,
   type Weather,
   startSmelt,
-  smeltWaiting,
   collectSmelts,
-  smeltText,
+  smeltGotText,
+  SMELT_DEVICES,
   type SmeltMessage,
   type SmeltingMessage,
   type EatMessage,
@@ -31,6 +38,7 @@ import {
   josa,
 } from '@mmo/shared';
 import { type Sim, isQty, isReq } from '../roomTypes.ts';
+import { sendBoosts } from './boosts.ts';
 import { noteFound, queueEconomySave } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { gainXp } from './residents.ts';
@@ -45,26 +53,31 @@ export function sendSmelting(room: RoomCore, sim: Sim) {
   } satisfies SmeltingMessage);
 }
 
-/** 광장 작업대 화로에 광석 + 나무 넣기 → 내일 06:00에 주괴 */
+/** 광장 작업대 옆 화로(광석 + 나무)·절임 항아리(작물·열매)에 넣기 → 내일 06:00에 나옴 */
 export function handleSmelt(room: RoomCore, client: Client, msg: unknown) {
   const sim = room.sims.get(client.sessionId);
   const m = (msg ?? {}) as Partial<SmeltMessage>;
   if (!sim || !isReq(m.req) || typeof m.recipeId !== 'string' || !isQty(m.quantity)) return;
   if (room.seen(sim, m.req)) return;
   if (!room.near(client, 'workbench'))
-    return notice(room, client, '광장 작업대 옆 화로에서 할 수 있어요.', 'error');
+    return notice(room, client, '광장 작업대 옆 화로·항아리에서 할 수 있어요.', 'error');
   const before = sim.eco.smelting ?? [];
   const r = startSmelt(sim.eco.inventory, before, m.recipeId, m.quantity, room.worldClock.today());
   if (!r.ok) return notice(room, client, r.reason, 'error');
-  const added = smeltWaiting(r.jobs) - smeltWaiting(before);
+  const dev = SMELT_DEVICES[r.device];
   sim.eco.inventory = r.inventory;
   sim.eco.smelting = r.jobs;
-  gainXp(room, sim, 'foraging', r.xp, false);
+  gainXp(room, sim, dev.skill, r.xp, false);
   void queueEconomySave(room, sim, []);
   sendUpdate(room, sim, { slots: r.changed });
   sendSmelting(room, sim);
   const name = itemById(m.recipeId)?.name ?? m.recipeId;
-  notice(room, client, `화로에 넣었어요. 내일 아침이면 ${name} ${added}개가 돼요.`, 'harvest');
+  notice(
+    room,
+    client,
+    `${dev.name}에 넣었어요. 내일 아침이면 ${name} ${r.added}개가 돼요.`,
+    'harvest',
+  );
 }
 
 /** 다 된 주괴를 가방으로 (접속할 때·날이 바뀔 때). 가방이 가득하면 화로에 그대로 */
@@ -76,7 +89,7 @@ export function collectSmelting(room: RoomCore, sim: Sim, today: number, live: b
     notice(
       room,
       sim.client,
-      '화로에 주괴가 다 됐는데 가방이 가득 찼어요. 자리를 비우면 다음에 꺼내 드려요.',
+      '화로·항아리에 다 된 것이 있는데 가방이 가득 찼어요. 자리를 비우면 다음에 꺼내 드려요.',
       'error',
     );
     return;
@@ -92,7 +105,7 @@ export function collectSmelting(room: RoomCore, sim: Sim, today: number, live: b
   void queueEconomySave(room, sim, []);
   if (live) sendUpdate(room, sim, { slots: r.changed });
   sendSmelting(room, sim);
-  notice(room, sim.client, `화로에서 ${smeltText(r.got)}를 꺼냈어요.`, 'harvest');
+  notice(room, sim.client, `${smeltGotText(r.got)}를 꺼냈어요.`, 'harvest');
 }
 
 /** 경제 저장에 같이 실을 기력·아침 기록 */
@@ -105,7 +118,7 @@ export const vitalsOf = (sim: Sim, player: { energy: number }) => ({
   teaDay: sim.teaDay,
 });
 
-/** 음식 먹기: 기력 회복 (요리 Lv5부터 +10%) */
+/** 음식 먹기: 기력 회복 (요리 Lv5부터 +10%), 요리면 20분 덤 (boosts.ts) */
 export function handleEat(room: RoomCore, client: Client, msg: unknown) {
   const sim = room.sims.get(client.sessionId);
   const player = room.state.players.get(client.sessionId);
@@ -113,6 +126,9 @@ export function handleEat(room: RoomCore, client: Client, msg: unknown) {
   if (!sim || !player || !isSlotIndex(slot)) return;
   const item = itemById(sim.eco.inventory[slot]?.itemId);
   if (item?.kind !== 'food') return notice(room, client, '먹을 수 있는 음식이 아니에요.', 'error');
+  const boost = mealBoostOf(item.id);
+  // 특기 「오래가는 온기」면 40분
+  const mealMs = MEAL_BOOST_MS * mealPerkMult(sim.eco.perks);
   // 든든한 아침 (breakfast.ts): 아침에 그날 처음 먹는 요리. 가득해도 먹고, 최대치를 넘어 참
   const today = room.worldClock.today();
   if (
@@ -133,13 +149,17 @@ export function handleEat(room: RoomCore, client: Client, msg: unknown) {
     player.energy = breakfastEnergy(
       player.energy,
       player.energyMax,
-      foodEnergy(item, sim.eco.skills.cooking),
+      foodEnergy(item, sim.eco.skills.cooking, sim.eco.perks),
       weatherMatch,
     );
     sim.breakfastDay = today;
     // 먹은 음식과 찬 기력·아침 기록을 한 트랜잭션으로 (하루 한 번이라 바로 — 나갔다 들어와도 다시 못 받음)
     void queueEconomySave(room, sim, [], { vitals: vitalsOf(sim, player) });
     sendUpdate(room, sim, { slots: [slot] });
+    if (boost) {
+      room.ctx.meals.eat(sim.characterId, item.id, boost, mealMs);
+      sendBoosts(room, sim);
+    }
     client.send(MESSAGE.breakfast, {
       energy: player.energy,
       weatherMatch,
@@ -155,25 +175,43 @@ export function handleEat(room: RoomCore, client: Client, msg: unknown) {
     notice(
       room,
       client,
-      `${weatherMatch ? '날씨에 딱 맞는 든든한 아침!' : '든든한 아침!'} ${item.name}${josa(item.name, '을')} 먹고 기력 +${gained} (${what})`,
+      `${weatherMatch ? '날씨에 딱 맞는 든든한 아침!' : '든든한 아침!'} ${item.name}${josa(item.name, '을')} 먹고 기력 +${gained} (${what})${boost ? ` · ${mealBoostText(boost, mealMs)}` : ''}`,
       'harvest',
     );
     return;
   }
-  if (player.energy >= player.energyMax)
-    return notice(room, client, '배불러요. 기력이 가득해요.', 'info');
+  // 기력이 가득하면: 덤을 받거나 다른 덤으로 바꾸러만 먹음 (같은 덤·다시 구하기 어려운 귀속 음식은 아껴 둠)
+  const full = player.energy >= player.energyMax;
+  if (full) {
+    const meal = room.ctx.meals.of(sim.characterId);
+    if (meal && (!boost || item.bound || meal.kind === boost))
+      return notice(
+        room,
+        client,
+        `배불러요. 지금은 ${BOOST_EFFECT[meal.kind]} (${mealMinutes(room.ctx.meals.left(meal))} 남음)`,
+        'info',
+      );
+    if (!boost || item.bound) return notice(room, client, '배불러요. 기력이 가득해요.', 'info');
+  }
   sim.eco.inventory = removeAt(sim.eco.inventory, slot, 1).inventory;
   const before = player.energy;
-  player.energy = Math.min(
-    player.energyMax,
-    player.energy + foodEnergy(item, sim.eco.skills.cooking),
-  );
+  if (!full)
+    player.energy = Math.min(
+      player.energyMax,
+      player.energy + foodEnergy(item, sim.eco.skills.cooking, sim.eco.perks),
+    );
+  if (boost) {
+    room.ctx.meals.eat(sim.characterId, item.id, boost, mealMs);
+    sendBoosts(room, sim);
+  }
   void queueEconomySave(room, sim, [], { vitals: vitalsOf(sim, player) });
   sendUpdate(room, sim, { slots: [slot] });
   notice(
     room,
     client,
-    `${item.name}${josa(item.name, '을')} 먹었어요. 기력 +${player.energy - before}`,
+    full && boost
+      ? mealOnlyText(item.name, boost, mealMs)
+      : `${item.name}${josa(item.name, '을')} 먹었어요. 기력 +${player.energy - before}${boost ? ` · ${mealBoostText(boost, mealMs)}` : ''}`,
     'harvest',
   );
 }

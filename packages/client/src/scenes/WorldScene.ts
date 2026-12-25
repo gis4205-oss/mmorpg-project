@@ -8,6 +8,7 @@ import {
   type Weather,
   isDecorKind,
   isFruitTree,
+  isIslandWork,
   isFlowerBed,
   isUnderlay,
   isWallDecor,
@@ -45,6 +46,7 @@ import {
   itemById,
   mapInfo,
   portalAt,
+  caveFloor,
   stepSlide,
   sliding,
   onIce,
@@ -1162,6 +1164,16 @@ export class WorldScene extends Phaser.Scene {
           kind: 'error',
         } satisfies NoticeMessage);
       }
+    } else if (portal && caveFloor(portal.targetMap)?.from === this.mapId) {
+      // 동굴 구덩이 (caveFloors.ts): 이 화면에는 밧줄 걸기가 없어 널빤지로 덮인 채 지나감 (아래층은 새 앱에서)
+      const now = performance.now();
+      if (now - this.gateNoticeAt > 4000) {
+        this.gateNoticeAt = now;
+        this.game.events.emit('notice', {
+          text: '널빤지로 덮인 구덩이예요. 아래층은 새 앱에서 밧줄을 걸고 내려갈 수 있어요.',
+          kind: 'info',
+        } satisfies NoticeMessage);
+      }
     } else if (portal) {
       // 친구 농장 ↔ 친구 집은 같은 주인
       const owner = this.owner && isOwnedMap(portal.targetMap) ? { owner: this.owner } : {};
@@ -1392,7 +1404,7 @@ export class WorldScene extends Phaser.Scene {
         return front;
       // 열매나무는 지나갈 수 없는 칸이라 그 위에 설 수 없음 → 바라보는 나무를 흔듦 (낫·꾸미기가 아니면)
       const tree = this.decorView.at(front.x, front.y);
-      if (tree && isFruitTree(tree) && held?.kind !== 'decor') return front;
+      if (tree && (isFruitTree(tree) || isIslandWork(tree)) && held?.kind !== 'decor') return front;
       // 물뿌리개로 꽃 화단: 그 화단에 물 주기 (꽃 교배)
       if (tree && isFlowerBed(tree) && held?.tool === 'water') return front;
       // 맨손(도구가 아닌 것)으로 꽃 화단: 꽃다발 꺾기

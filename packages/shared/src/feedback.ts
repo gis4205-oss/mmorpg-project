@@ -1,4 +1,5 @@
 // 플레이테스트 의견: 게임 안에서 바로 보내고, 서버가 DB에 모아 둠 (docs/playtest/README.md)
+import { cutText, replaceHidden } from './social.ts';
 
 export const FEEDBACK_KINDS = ['bug', 'hard', 'idea', 'good'] as const;
 export type FeedbackKind = (typeof FEEDBACK_KINDS)[number];
@@ -22,19 +23,25 @@ export function isFeedbackKind(v: unknown): v is FeedbackKind {
   return typeof v === 'string' && (FEEDBACK_KINDS as readonly string[]).includes(v);
 }
 
-/** 앞뒤 공백·제어 문자 정리. 비면 null */
+/** 앞뒤 공백·보이지 않는 문자 정리 (줄바꿈과 탭은 남김). 비면 null */
 export function cleanFeedback(text: unknown): string | null {
   if (typeof text !== 'string') return null;
   const s = text
     .slice(0, FEEDBACK_MAX * 2)
     .replace(/\r\n?/g, '\n')
-    // 줄바꿈과 탭은 남기고 나머지 제어 문자는 지움
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '')
+    .split(/([\n\t])/)
+    .map((part) => (part === '\n' || part === '\t' ? part : replaceHidden(part, '')))
+    .join('')
     .replace(/\n{3,}/g, '\n\n')
-    .trim()
-    .slice(0, FEEDBACK_MAX);
-  return s || null;
+    .trim();
+  return cutText(s, FEEDBACK_MAX) || null;
+}
+
+/** 브라우저·화면 정보 정리: 한 줄로 (보고서 모양이 깨지지 않게). 비면 undefined */
+export function cleanFeedbackClient(text: unknown): string | undefined {
+  if (typeof text !== 'string') return undefined;
+  const s = replaceHidden(text.slice(0, FEEDBACK_CLIENT_MAX), ' ').replace(/\s+/g, ' ').trim();
+  return s || undefined;
 }
 
 /** 계정별 보내기 제한: 일정 간격 + 1시간 개수. 막히면 안내 문구 (의견·편지가 같이 씀) */

@@ -38,6 +38,7 @@ const GOLD_REASON_LABEL = {
   outfit: '옷 구매',
   house: '집 고치기',
   houseFund: '집 저금통 (넣기−·꺼내기+)',
+  coop: '닭장 (짓기·병아리)',
   island: '섬 (별점·도장·이사)',
   collection: '도감 보상',
   admin: '운영자',
@@ -1118,7 +1119,7 @@ function islandSection(d, reload) {
   );
 }
 
-/** 새 시스템 고치기: 주민 친밀도 더하기·빼기, 화로 바로 끝내기 */
+/** 새 시스템 고치기: 주민 친밀도 더하기·빼기, 화로·항아리 바로 끝내기 */
 function systemFixSection(d, reload) {
   const reason = el('input', {
     type: 'text',
@@ -1143,7 +1144,7 @@ function systemFixSection(d, reload) {
     )
       reload();
   });
-  const smeltBtn = el('button', { type: 'button', class: 'small' }, '화로 바로 끝내기');
+  const smeltBtn = el('button', { type: 'button', class: 'small' }, '화로·항아리 바로 끝내기');
   smeltBtn.disabled = !(d.more.smelting ?? []).length;
   smeltBtn.addEventListener('click', async () => {
     if (
@@ -1151,7 +1152,7 @@ function systemFixSection(d, reload) {
         smeltBtn,
         { action: 'smeltFinish', target: d.name },
         reason.value,
-        `${d.name}의 화로에 넣은 것을 지금 다 된 것으로 할까요?`,
+        `${d.name}의 화로·절임 항아리에 넣은 것을 지금 다 된 것으로 할까요? (둘 다)`,
       )
     )
       reload();
@@ -1159,10 +1160,10 @@ function systemFixSection(d, reload) {
   return el(
     'div',
     {},
-    el('h3', {}, '주민·화로 고치기'),
+    el('h3', {}, '주민·화로·항아리 고치기'),
     el('div', { class: 'row' }, el('span', { class: 'label' }, '이유'), reason),
     el('div', { class: 'row' }, el('span', { class: 'label' }, '친밀도'), who, delta, bondBtn),
-    el('div', { class: 'row' }, el('span', { class: 'label' }, '화로'), smeltBtn),
+    el('div', { class: 'row' }, el('span', { class: 'label' }, '화로·항아리'), smeltBtn),
   );
 }
 
@@ -1282,7 +1283,7 @@ function characterMoreSections(m) {
     ),
   );
   out.push(
-    el('h3', {}, '화로'),
+    el('h3', {}, '화로·절임 항아리'),
     list(
       m.smelting.map((j) => `${itemName(j.itemId)} ×${j.quantity} · ${j.readyDay}일 아침에 다 됨`),
       '비어 있어요.',

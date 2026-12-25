@@ -367,6 +367,44 @@ describe('낚시·요리·제작·업그레이드·확장', () => {
     await s.room.leave();
   });
 
+  it('절임 항아리: 작업대에서 배추 3 → 다음 날 배추김치, 요리 숙련도, 화로와 같이 꺼냄', async () => {
+    const u = await user(
+      AT_BENCH,
+      [
+        ['napa_cabbage', 7],
+        ['copper_ore', 5],
+        ['wood', 2],
+      ],
+      {},
+    );
+    const s = await join(u, 'town');
+    const jobs: { itemId: string; quantity: number; readyDay: number }[][] = [];
+    s.room.onMessage(MESSAGE.smelting, (m: { jobs: (typeof jobs)[number] }) => jobs.push(m.jobs));
+    s.room.send(MESSAGE.smelt, { req: `s${++req}`, recipeId: 'kimchi', quantity: 2 });
+    await wait();
+    expect(countItem(s.slots, 'napa_cabbage')).toBe(1);
+    expect(lastNotice(s)).toContain('절임 항아리에 넣었어요');
+    expect(lastNotice(s)).toContain('배추김치 2개');
+    s.room.send(MESSAGE.smelt, { req: `s${++req}`, recipeId: 'copper_bar', quantity: 1 });
+    await wait();
+    expect(jobs.at(-1)).toEqual([
+      { itemId: 'kimchi', quantity: 2, readyDay: clock.today() + 1 },
+      { itemId: 'copper_bar', quantity: 1, readyDay: clock.today() + 1 },
+    ]);
+    // 항아리는 요리 숙련도 (배추김치 하나에 8)
+    const eco0 = await t.store.loadEconomy(u.character.id);
+    expect(eco0.skills.cooking).toBe(16);
+    clock.addDays(1);
+    await vi.waitFor(() => expect(countItem(s.slots, 'kimchi')).toBe(2));
+    expect(countItem(s.slots, 'copper_bar')).toBe(1);
+    expect(
+      s.notices.some((n) =>
+        n.text.includes('화로에서 구리 주괴 1개, 절임 항아리에서 배추김치 2개'),
+      ),
+    ).toBe(true);
+    await s.room.leave();
+  });
+
   it('화로는 작업대 옆에서만, 재료가 모자라면 넣지 않음', async () => {
     const far = await join(
       await user(
@@ -447,6 +485,46 @@ describe('낚시·요리·제작·업그레이드·확장', () => {
     clock.addDays(1);
     await vi.waitFor(() => expect(tiles(farm).get('5,18')?.growth).toBe(1));
     expect(tiles(farm).get('5,20')?.growth).toBe(1);
+    await farm.room.leave();
+  });
+
+  it('넓은 스프링클러: 둘레 8칸에 물, 나갔다 와도 그대로, 거두면 넓은 것이 돌아옴', async () => {
+    const at = { map: 'farm', facing: 'down', ...tileCenter({ tileX: 5, tileY: 19 }) };
+    const u = await user(at, [
+      ['sickle', 1],
+      ['sprinkler_wide', 1],
+    ]);
+    const day = clock.today();
+    const bare = { crop: null, growth: 0, wateredDay: -1, withered: false, day };
+    t.store.farms.set(
+      u.account.id,
+      [-1, 0, 1].flatMap((dy) =>
+        [-1, 0, 1].map((dx) => ({
+          ...bare,
+          x: 5 + dx,
+          y: 19 + dy,
+          ...(dx === 1 && dy === 1 ? { crop: 'potato' } : {}),
+        })),
+      ),
+    );
+    let farm = await join(u, 'farm');
+    farm.room.send(MESSAGE.useTool, { slot: slotOf(farm, 'sprinkler_wide'), x: 5, y: 19 });
+    await vi.waitFor(() => expect(tiles(farm).get('5,19')?.sprinkler).toBe(true));
+    expect(lastNotice(farm)).toBe('넓은 스프링클러를 놓았어요. 둘레 8칸에 매일 물을 줘요.');
+    expect(countItem(farm.slots, 'sprinkler_wide')).toBe(0);
+    const wet = [...tiles(farm).entries()].filter(([, v]) => v.watered).map(([k]) => k);
+    expect(wet).toHaveLength(8);
+    expect(wet).not.toContain('5,19');
+
+    await farm.room.leave();
+    farm = await join(u, 'farm');
+    await vi.waitFor(() => expect(tiles(farm).get('6,20')?.watered).toBe(true));
+    farm.room.send(MESSAGE.useTool, { slot: slotOf(farm, 'sickle'), x: 5, y: 19 });
+    await vi.waitFor(() => {
+      expect(countItem(farm.slots, 'sprinkler_wide')).toBe(1);
+      expect(tiles(farm).get('6,20')?.watered).toBe(false);
+    });
+    expect(countItem(farm.slots, 'sprinkler')).toBe(0);
     await farm.room.leave();
   });
 });

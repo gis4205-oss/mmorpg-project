@@ -8,6 +8,7 @@ import {
   festivalEnd,
   festivalPrize,
   festivalRanking,
+  festivalScore,
   isFestivalActive,
   itemById,
   type Festival,
@@ -41,12 +42,24 @@ export class FestivalBoard {
   ) {
     this.ready = store
       .getServerState(FESTIVAL_STATE_KEY)
-      .then((raw) => {
+      .then(async (raw) => {
         const s = cleanFestivalState(raw);
         this.festival = s.festival;
         this.entries = s.entries;
+        // 축제 중에 판매가가 바뀐 새 판으로 켜졌으면 이미 낸 것도 지금 값으로 (새로 내는 것과 같은 잣대)
+        const f = s.festival;
+        if (f && !f.settled && festivalEnd(f) > this.now())
+          this.entries = s.entries.map((e) => ({
+            ...e,
+            score: festivalScore(e.itemId, f.theme) || e.score,
+          }));
         this.lastActive = isFestivalActive(this.festival, this.now());
         this.loaded = true;
+        // 저장도: 축제가 끝난 뒤에 다시 켜져도 게시판에 보인 순위대로 정산되게
+        if (this.entries.some((e, i) => e.score !== s.entries[i]!.score))
+          await this.serial(() => this.save(this.festival, this.entries)).catch((err: unknown) =>
+            console.error('[festival] 다시 매긴 점수 저장 실패', err),
+          );
       })
       .catch((err: unknown) => console.error('[festival] 불러오기 실패', err));
   }

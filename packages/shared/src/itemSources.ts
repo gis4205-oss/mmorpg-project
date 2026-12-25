@@ -1,5 +1,6 @@
 // 아이템을 어디서 얻는지 (운영자 페이지 "아이템 도감"용, 읽기 전용)
 // 데이터 파일·규칙에서 계산하므로 아이템·확률을 바꾸면 도감도 저절로 맞음
+import { josa } from './josa.ts';
 import { MAP_IDS, MAP_NAMES, type MapId } from './constants.ts';
 import { sellerOf, shopKeeperById } from './shops.ts';
 import { RECIPES, UPGRADES } from './crafting.ts';
@@ -13,14 +14,27 @@ import {
   itemById,
   isPremiumSeed,
   type ItemDef,
+  isFertilizer,
 } from './items.ts';
 import { MERCHANT_DECOR } from './merchant.ts';
 import { LEGENDARY_ITEM, LUCK_ODDS, MAP_TREASURE, itemGrade, type Grade } from './rarity.ts';
 import { DIG_SPOTS, GIANTS, RARE_SPAWNS, digChance } from './spawns.ts';
 import { mapInfo } from './world/collision.ts';
+import { TRAP_SPOTS } from './traps.ts';
 import { SEASON_NAMES, type Season } from './gameClock.ts';
-import { smeltRecipeById } from './smelting.ts';
+import { SKILL_NAMES } from './skills.ts';
+import { SMELT_DEVICES, deviceOf, smeltRecipeById } from './smelting.ts';
 import { FRUIT_TREES } from './decor.ts';
+import {
+  COOP,
+  DRY_SET,
+  FLOWER_HONEY,
+  HONEY,
+  HONEY_BEDS,
+  HONEY_DAYS,
+  HONEY_JARS,
+  dryRecipeById,
+} from './islandWorks.ts';
 import {
   BOUQUET,
   BOUQUET_MAX,
@@ -40,6 +54,8 @@ import { TOWN3_GIFT, TOWN3_STORY_NAME } from './townStory3.ts';
 import { LEAF_GARLAND, LEAF_GARLAND_AT } from './leafLantern.ts';
 import { PICNIC_BASKET, PICNIC_BASKET_AT } from './picnic.ts';
 import { DERBY_TROPHY } from './derby.ts';
+import { PET_HOUSE_ITEM, PET_MAX_HEARTS } from './pet.ts';
+import { BIG_EGG, COOP_LEVELS, EGG, EGG_DAYS, HEN_FEED } from './coop.ts';
 import { TEA_STAMP_REWARD } from './teaStall.ts';
 import { RESIDENT_TALES } from './residentTales.ts';
 import { RESIDENT_TALES2 } from './residentTales2.ts';
@@ -89,7 +105,10 @@ export function itemSources(itemId: string): string[] {
       out.push(
         `씨앗 가게 ${item.buyPrice ?? 0}G (${SEASON_NAMES[crop.season]})${isPremiumSeed(item) ? ' · 농사 Lv2부터' : ''}`,
       );
-  } else if (item.buyPrice && (item.kind === 'tool' || item.id === 'fertilizer'))
+  } else if (
+    item.buyPrice &&
+    (item.kind === 'tool' || isFertilizer(item.id) || item.id === HEN_FEED)
+  )
     out.push(`${shopKeeperById(sellerOf(item))?.shop ?? '마을 상점'} ${item.buyPrice}G`);
   else if (item.buyPrice && item.kind === 'decor') {
     const season = furnitureSeason(item.id);
@@ -120,17 +139,33 @@ export function itemSources(itemId: string): string[] {
       `대장간 업그레이드: ${itemById(upgrade.from)?.name ?? upgrade.from}에서, ${upgrade.gold.toLocaleString('ko-KR')}G${upgrade.items.length ? ' + 재료' : ''}`,
     );
 
-  // 화로 제련
+  // 화로 제련·절임 항아리
   const smelt = smeltRecipeById(itemId);
   if (smelt)
     out.push(
-      `광장 작업대 화로: ${smelt.input.map((i) => `${itemById(i.itemId)?.name ?? i.itemId} ${i.quantity}`).join(' + ')} → 다음 날 아침`,
+      `광장 작업대 ${SMELT_DEVICES[deviceOf(smelt)].name}: ${smelt.input.map((i) => `${itemById(i.itemId)?.name ?? i.itemId} ${i.quantity}`).join(' + ')} → 다음 날 아침`,
+    );
+
+  // 섬 설비 (islandWorks.ts)
+  const dry = dryRecipeById(itemId);
+  if (dry)
+    out.push(
+      `내 섬 건조대: ${itemById(dry.input)?.name ?? dry.input} ${DRY_SET}개 → ${dry.days}일 뒤 아침`,
+    );
+  if (itemId === HONEY) out.push(`내 섬 벌통: ${HONEY_DAYS}일마다 ${HONEY_JARS}병 (겨울에는 쉼)`);
+  if (itemId === FLOWER_HONEY)
+    out.push(
+      `내 섬 벌통: 가까이에 꽃 화단이 ${HONEY_BEDS}개 이상일 때 ${HONEY_DAYS}일마다 ${HONEY_JARS}병`,
     );
 
   // 농사
   if (item.kind === 'crop') {
-    const crop = CROPS.find((c) => c.id === itemId);
-    if (crop)
+    const crop = CROPS.find((c) => c.id === item.crop);
+    if (item.star)
+      out.push(
+        `밭에서 ${crop?.name ?? '작물'}${josa(crop?.name ?? '작물', '을')} 거둘 때 가끔 (물을 거르지 않거나 고운 비료를 주면 더 자주)`,
+      );
+    else if (crop)
       out.push(
         `밭에서 키움: ${crop.name} 씨앗, ${crop.growDays}일${crop.regrowDays ? ` (다시 ${crop.regrowDays}일마다)` : ''}`,
       );
@@ -163,12 +198,18 @@ export function itemSources(itemId: string): string[] {
     );
   }
 
+  // 통발 (traps.ts)
+  for (const spot of TRAP_SPOTS)
+    for (const c of spot.catches)
+      if (c.itemId === itemId)
+        out.push(
+          `통발: ${spot.name} (미끼를 넣고 다음 날 아침에 건지기${c.seasons ? `, 제철 ${c.seasons.map((s) => SEASON_NAMES[s]).join('·')}` : ''}${c.rare ? ', 드묾' : ''})`,
+        );
+
   // 요리·제작
   for (const r of RECIPES)
     if (r.output.itemId === itemId)
-      out.push(
-        `${STATION_TEXT[r.station]} · ${r.skill === 'cooking' ? '요리' : '제작'} Lv${r.level}`,
-      );
+      out.push(`${STATION_TEXT[r.station]} · ${SKILL_NAMES[r.skill]} Lv${r.level}`);
 
   // 함께 채집
   for (const id of MAP_IDS) {
@@ -245,6 +286,17 @@ export function itemSources(itemId: string): string[] {
   if (itemId === LEAF_GARLAND) out.push(`잎등을 ${LEAF_GARLAND_AT}번 띄우면 너울의 편지로`);
   if (itemId === DERBY_TROPHY)
     out.push('여름·가을 16일 마을 낚시 대회에서 1등을 하면 물결의 편지로');
+  // 닭장 (coop.ts)
+  if (itemId === COOP) {
+    const l = COOP_LEVELS[0]!;
+    out.push(
+      `목공방에서 짓기: ${l.gold.toLocaleString('ko-KR')}G + ${l.items.map((i) => `${itemById(i.itemId)?.name ?? i.itemId} ${i.quantity}`).join(' + ')}`,
+    );
+  }
+  if (itemId === EGG) out.push(`내 섬 닭장: 모이를 먹은 닭이 ${EGG_DAYS}일마다 하나`);
+  if (itemId === BIG_EGG)
+    out.push('내 섬 닭장: 하트 3부터 가끔 (하트가 높을수록, 작물을 먹이면 더 자주)');
+  if (itemId === PET_HOUSE_ITEM) out.push(`섬의 반려동물과 하트 ${PET_MAX_HEARTS}이 되면`);
   if (itemId === PICNIC_BASKET)
     out.push(`서로 다른 계절 소풍 ${PICNIC_BASKET_AT}번에 도시락을 나누면 보리의 편지로`);
   if (itemId === TOWN2_GIFT) out.push(`마을 이야기 2부 「${TOWN2_STORY_NAME}」를 마치면`);

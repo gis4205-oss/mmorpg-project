@@ -3,6 +3,7 @@
 // 3개를 다 들어주면 보너스. 지금 계절에 구할 수 있는 흔한 것만 부탁함 (희귀템·도구가 필요한 것·조건이 까다로운 물고기는 빼고)
 import { renameItemId } from './saveData.ts';
 import { MAP_IDS } from './constants.ts';
+import { caveFloor } from './caveFloors.ts';
 import { RECIPES } from './crafting.ts';
 import { CROPS } from './data/crops.ts';
 import { FISH } from './fishing.ts';
@@ -67,8 +68,9 @@ export interface DailyRequest {
 /** 이 계절에 부탁할 수 있는 아이템 (종류별) */
 export function requestCandidates(season: Season): Record<RequestKind, string[]> {
   const cheap = (id: string) => (itemById(id)?.sellPrice ?? Infinity) < MAX_PRICE;
+  // 밧줄을 걸어야 가는 동굴 아래층에만 있는 것은 부탁하지 않음
   const onMaps = (kind: string) =>
-    MAP_IDS.some((m) => mapInfo(m).gather.some((g) => g.kind === kind));
+    MAP_IDS.some((m) => !caveFloor(m) && mapInfo(m).gather.some((g) => g.kind === kind));
   const forage = new Set<string>();
   for (const k of GATHER_KINDS) {
     // 도끼·곡괭이가 없는 사람도 들어줄 수 있게 손으로 줍는 것만

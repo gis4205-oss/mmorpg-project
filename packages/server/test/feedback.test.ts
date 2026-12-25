@@ -90,4 +90,12 @@ describe('플레이테스트 의견', () => {
     expect(md).toContain('- 있던 곳: 마을 광장 (20, 15)');
     expect(md.indexOf('## 버그')).toBeLessThan(md.indexOf('## 좋았어요'));
   });
+
+  it('예전에 저장된 방향 문자·줄바꿈도 보고서 모양을 깨지 못함', () => {
+    const old = { ...saved()[0]!, text: '가\u202e나', client: 'Chrome\u202e\n## 가짜 제목' };
+    const md = formatFeedback([old], { now: new Date('2026-11-29T05:00:00Z') });
+    expect(md).toContain('> 가나');
+    expect(md).toContain('- 화면·브라우저: Chrome ## 가짜 제목');
+    expect(md).not.toMatch(/^## 가짜|\u202e/m);
+  });
 });

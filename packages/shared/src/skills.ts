@@ -40,7 +40,7 @@ export const LEVEL_REWARDS: Partial<Record<Skill, Record<number, string>>> = {
     6: '구리 물뿌리개를 철 물뿌리개로 업그레이드할 수 있어요',
     7: '스프링클러를 만들 수 있어요',
     8: '수확할 때 2개 나올 확률 10%',
-    9: '수확할 때 2개 나올 확률 15%',
+    9: '수확할 때 2개 나올 확률 15% · 넓은 스프링클러를 만들 수 있어요',
     10: '칭호 "섬의 농부" (이름 아래에 보여요)',
   },
   foraging: {
@@ -58,10 +58,10 @@ export const LEVEL_REWARDS: Partial<Record<Skill, Record<number, string>>> = {
     2: '낚시 잡기 칸 +5%',
     3: '미끼를 만들 수 있어요 (작업대)',
     4: '낚시 잡기 칸 +7%',
-    5: '낚시 잡기 칸 +10%',
+    5: '낚시 잡기 칸 +10% · 통발을 한 자리에 3개까지',
     6: '낚시 잡기 칸 +12%',
     7: '희귀 물고기 확률 +1%p',
-    8: '낚시 잡기 칸 +15%',
+    8: '낚시 잡기 칸 +15% · 통발을 한 자리에 4개까지',
     9: '희귀 물고기 확률 +1%p 더',
     10: '칭호 "바다의 친구" (이름 아래에 보여요)',
   },
@@ -115,12 +115,15 @@ export const harvestDoubleChance = (farmingXp: number) => {
 
 /** 깊은숲 채집물: 채집 Lv3부터 판매가 +10%, Lv6부터 +20% */
 export const DEEP_FOREST_ITEMS: readonly string[] = ['moss_bloom', 'old_wood'];
-export function sellPriceFor(itemId: string, base: number, xp: SkillXp): number {
-  if (!DEEP_FOREST_ITEMS.includes(itemId)) return base;
-  const level = levelOf(xp.foraging);
-  if (level >= 6) return Math.floor(base * 1.2);
-  if (level >= 3) return Math.floor(base * 1.1);
-  return base;
+/** 파는 값: 깊은숲 채집물 덤 + 숙련도 특기 덤 %(perks.ts sellPerkBonus — 물건 종류마다).
+ * 덤은 정수 %로 더해 정수로 나눔 (1.15 같은 소수 곱은 Math.floor 에서 1G 모자랄 수 있음) */
+export function sellPriceFor(itemId: string, base: number, xp: SkillXp, perkPct = 0): number {
+  let pct = 100 + perkPct;
+  if (DEEP_FOREST_ITEMS.includes(itemId)) {
+    const level = levelOf(xp.foraging);
+    pct += level >= 6 ? 20 : level >= 3 ? 10 : 0;
+  }
+  return pct === 100 ? base : Math.floor((base * pct) / 100);
 }
 
 /** XP를 더한 뒤 레벨이 올랐으면 새 레벨 */

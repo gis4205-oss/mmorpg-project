@@ -1,4 +1,13 @@
-import { emptyBag, emptyChest, emptySkills, type DecorRecord } from '@mmo/shared';
+import {
+  addChick,
+  newCoop,
+  emptyBag,
+  emptyChest,
+  emptyCollection,
+  emptySkills,
+  sprinklerOf,
+  type DecorRecord,
+} from '@mmo/shared';
 // 실제 PostgreSQL로 PrismaStore 확인. DATABASE_URL에 연결되지 않으면 건너뜀
 // (로컬: pnpm db:up 후 실행, CI: postgres 서비스 사용)
 import { afterAll, describe, expect, it } from 'vitest';
@@ -6,7 +15,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { createDb } from '../src/db.ts';
 import { PrismaStore } from '../src/prismaStore.ts';
-import { DuplicateError } from '../src/store.ts';
+import { DuplicateError, emptyEconomy } from '../src/store.ts';
 
 const envFile = new URL('../../../.env', import.meta.url);
 if (!process.env.DATABASE_URL && existsSync(envFile)) process.loadEnvFile(envFile);
@@ -29,6 +38,37 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
     await db!.townProject.deleteMany({ where: { id: { startsWith: `test_${tag}` } } });
     await db!.serverState.deleteMany({ where: { key: { startsWith: `test_${tag}` } } });
     await db!.$disconnect();
+  });
+
+  it('마을 전시실에 맡긴 기록이 있는 캐릭터만 읽음', async () => {
+    const ids: string[] = [];
+    for (const k of ['m', 'n']) {
+      const a = await store.createAccount(`t${tag}${k}`, 'x');
+      created.push(a.id);
+      const c = await store.createCharacter({
+        accountId: a.id,
+        name: `${k}${tag}`,
+        look: 0,
+        currentMap: 'town',
+        x: 0,
+        y: 0,
+        facing: 'down',
+        energy: 150,
+        energyDay: -1,
+        water: 40,
+      });
+      ids.push(c.id);
+      const collection = emptyCollection();
+      if (k === 'm') collection.museum = { old_coin: 1234 };
+      // 통발도 같은 도감 JSON에 (걸린 것까지 그대로 왕복)
+      const traps = { beach: { n: 2, readyDay: 7, got: [{ itemId: 'blue_crab', quantity: 2 }] } };
+      if (k === 'n') collection.traps = traps;
+      await store.saveEconomy(c.id, { ...emptyEconomy(), collection }, []);
+      const back = (await store.loadEconomy(c.id)).collection;
+      expect(back?.traps).toEqual(k === 'n' ? traps : undefined);
+    }
+    const rows = (await store.museumRows()).filter((r) => ids.includes(r.characterId));
+    expect(rows).toEqual([{ characterId: ids[0], name: `m${tag}`, museum: { old_coin: 1234 } }]);
   });
 
   it('계정·캐릭터 만들기, 중복 막기, 위치 저장', async () => {
@@ -188,9 +228,22 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
         name: b.ch.name,
         added: true,
         addedMe: false,
+        helper: false,
+        helps: false,
         island: 'classic',
       },
     ]);
+    // 밭일 맡기기: 내가 추가한 친구에게만, 친구를 지웠다 다시 추가하면 꺼진 채로
+    expect(await store.setHelper(b.ch.id, a.ch.id, true)).toBe(false);
+    expect(await store.setHelper(a.ch.id, b.ch.id, true)).toBe(true);
+    expect(await store.listHelpers(a.ch.id)).toEqual([b.ch.id]);
+    expect(await store.listFriends(a.ch.id)).toMatchObject([{ helper: true, helps: false }]);
+    expect(await store.listFriends(b.ch.id)).toMatchObject([{ helper: false, helps: true }]);
+    await store.addFriend(a.ch.id, b.ch.id); // 이미 친구면 맡긴 것 그대로
+    expect(await store.listHelpers(a.ch.id)).toEqual([b.ch.id]);
+    await store.removeFriend(a.ch.id, b.ch.id);
+    await store.addFriend(a.ch.id, b.ch.id);
+    expect(await store.listHelpers(a.ch.id)).toEqual([]);
     // b의 목록에도 a가 보임 (나를 추가한 사람)
     expect(await store.listFriends(b.ch.id)).toMatchObject([
       { characterId: a.ch.id, added: false, addedMe: true },
@@ -318,6 +371,17 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
     const before = await store.loadEconomy(ch.id);
     expect(before.skills).toEqual(emptySkills());
     expect(before.gathered).toEqual({});
+    expect(before.pet).toBeNull();
+    const pet = {
+      kind: 'cat' as const,
+      coat: 'calico',
+      name: '나비',
+      hearts: 4,
+      petDay: 7,
+      fedDay: 6,
+      giftDay: -1,
+    };
+    const coop = { ...addChick(newCoop(3), '콩이', 'brown', 3), feed: 4, eggs: 2 };
     await store.saveEconomy(
       ch.id,
       {
@@ -330,10 +394,19 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
         // 주민 생일 선물 날짜·물고기 크기 기록도 다시 읽혀야 함 (빠지면 생일 선물을 또 받음)
         residents: { solip: { points: 60, talkDay: 9, gifted: 0, bday: 9, thanked: 9 } },
         collection: { found: { crucian: 1 }, rewarded: 0, filled: true, sizes: { crucian: 23.4 } },
+        pet,
+        coop,
       },
       [],
     );
     const after = await store.loadEconomy(ch.id);
+    expect(after.pet).toEqual(pet);
+    expect(after.coop).toEqual(coop);
+    // undefined면 그대로 두고, null이면 지움
+    await store.saveEconomy(ch.id, { ...after, pet: undefined, coop: undefined }, []);
+    expect(await store.loadEconomy(ch.id)).toMatchObject({ pet, coop });
+    await store.saveEconomy(ch.id, { ...after, pet: null, coop: null }, []);
+    expect(await store.loadEconomy(ch.id)).toMatchObject({ pet: null, coop: null });
     expect(after.residents?.solip?.bday).toBe(9);
     expect(after.residents?.solip?.thanked).toBe(9);
     expect(after.collection?.sizes).toEqual({ crucian: 23.4 });
@@ -354,10 +427,22 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
         sprinkler: true,
       },
       { x: 5, y: 18, crop: 'potato', growth: 1, wateredDay: -1, withered: false, day: 7 },
+      // 넓은 스프링클러: 종류는 growth에
+      {
+        x: 9,
+        y: 9,
+        crop: null,
+        growth: 1,
+        wateredDay: -1,
+        withered: false,
+        day: 7,
+        sprinkler: true,
+      },
     ];
     await store.saveFarm(acc.id, tiles);
     const farm = await store.loadFarm(acc.id);
-    expect(farm.find((t) => t.y === 19)).toMatchObject({ sprinkler: true });
+    expect(sprinklerOf(farm.find((t) => t.y === 19))?.itemId).toBe('sprinkler');
+    expect(sprinklerOf(farm.find((t) => t.y === 9))?.itemId).toBe('sprinkler_wide');
     expect(farm.find((t) => t.y === 18)?.sprinkler).toBeUndefined();
   });
 

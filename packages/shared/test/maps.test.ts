@@ -16,6 +16,8 @@ const SIZE: Record<MapId, [number, number]> = {
   hill: [40, 40],
   marsh: [50, 36],
   cave: [40, 30],
+  cave2: [38, 28],
+  cave3: [34, 26],
   shops: [34, 13],
   house: [34, 34], // 가장 넓은 단계 (houseLevel.ts가 단계마다 잘라 씀 — 처음 집 18칸·넓은 거실 26칸)
   golden: [28, 20],

@@ -16,8 +16,12 @@ import {
   type ResidentBonds,
   type MapId,
   type SkillXp,
+  type Perks,
+  type Coop,
+  type Pet,
   CLASSIC_ISLAND,
   type DerbyRecord,
+  type MuseumRecord,
 } from '@mmo/shared';
 import type { HouseStyle, MarketBonus, ReportStatus, SmeltJob } from '@mmo/shared';
 import {
@@ -180,6 +184,7 @@ export interface GoldLogEntry {
     | 'outfit'
     | 'house'
     | 'houseFund'
+    | 'coop'
     | 'island'
     | 'collection'
     | 'request'
@@ -197,6 +202,8 @@ export interface Economy {
   shipping: ShippingRecord[];
   /** 숙련도 누적 XP */
   skills: SkillXp;
+  /** 숙련도 특기 (perks.ts). 없으면 저장하지 않음 */
+  perks?: Perks;
   /** "맵:지점" → 채집한 게임 날짜 */
   gathered: Record<string, number>;
   /** 농장 확장 단계 (0, 1, 2) */
@@ -213,6 +220,10 @@ export interface Economy {
   collection?: Collection;
   /** 동물 친구 (critters.ts). 없으면 저장하지 않음 */
   critters?: CritterBonds;
+  /** 반려동물 (pet.ts). null = 아직 없음, undefined(읽을 수 없는 새 모양)면 저장하지 않음 */
+  pet?: Pet | null;
+  /** 닭장 (coop.ts). null = 아직 없음, undefined(읽을 수 없는 새 모양)면 저장하지 않음 */
+  coop?: Coop | null;
   /** 주민 부탁 진행 (requests.ts). 없으면 저장하지 않음 */
   requests?: RequestProgress;
   /** 주민 친밀도 (residents.ts). 없으면 저장하지 않음 */
@@ -238,6 +249,8 @@ export const emptyEconomy = (): Economy => ({
   farmLevel: 0,
   decor: [],
   bag: emptyBag(),
+  pet: null,
+  coop: null,
 });
 
 /** 한 캐릭터의 경제 저장 한 건 (거래·선물은 두 명을 한 트랜잭션으로) */
@@ -281,6 +294,10 @@ export interface FriendRecord {
   added: boolean;
   /** 상대가 나를 추가함 (상대 농장 방문 가능) */
   addedMe: boolean;
+  /** 내가 이 친구에게 밭일을 맡김 */
+  helper: boolean;
+  /** 이 친구가 나에게 밭일을 맡김 */
+  helps: boolean;
   /** 상대 농장 섬 시드 */
   island: string;
 }
@@ -381,6 +398,13 @@ export class DuplicateError extends Error {
 /** 낚시 대회 정산용 한 줄 (shared derby.ts DerbyRecord + 캐릭터) */
 export type DerbyRow = DerbyRecord & { characterId: string; name: string };
 
+/** 마을 전시실에 맡긴 한 캐릭터의 기록 (museumRows) */
+export interface MuseumRow {
+  characterId: string;
+  name: string;
+  museum: MuseumRecord;
+}
+
 export interface Store {
   readonly kind: 'postgres' | 'memory';
   createAccount(username: string, passwordHash: string): Promise<AccountRecord>;
@@ -450,6 +474,10 @@ export interface Store {
   /** characterId가 friendId를 친구로 추가 (이미 있으면 그대로) */
   addFriend(characterId: string, friendId: string): Promise<void>;
   removeFriend(characterId: string, friendId: string): Promise<void>;
+  /** 내가 추가한 친구에게 밭일 맡기기·거두기 (친구가 아니면 false) */
+  setHelper(characterId: string, friendId: string, on: boolean): Promise<boolean>;
+  /** 내가 밭일을 맡긴 친구 캐릭터 id들 */
+  listHelpers(characterId: string): Promise<string[]>;
   /** 내가 추가했거나 나를 추가한 사람들 (이름순) */
   listFriends(characterId: string): Promise<FriendRecord[]>;
   /** 나를 친구로 추가한 캐릭터 id들 */
@@ -581,6 +609,8 @@ export interface Store {
   countServerState(prefix: string): Promise<number>;
   /** 이 날 낚시 대회 기록이 저장된 캐릭터 (도감 JSON derby.day = day — derby.ts 정산) */
   derbyEntries(day: number): Promise<DerbyRow[]>;
+  /** 마을 전시실에 맡긴 기록이 있는 캐릭터 모두 (도감 JSON museum — museumBoard.ts, 서버가 켜질 때 한 번) */
+  museumRows(): Promise<MuseumRow[]>;
   /** 마을 의뢰 달성 기록 (운영자 /의뢰완료) */
   completeTownProject(id: string, mails?: MailNew[]): Promise<void>;
   economySummary(since: Date): Promise<EconomySummary>;
@@ -611,6 +641,7 @@ export class MemoryStore implements Store {
   logs = new Map<string, GoldLogEntry[]>();
   /** "내 id→친구 id" */
   friendships = new Set<string>();
+  helpers = new Set<string>();
   /** "의뢰|캐릭터|목표" → 합계 */
   contributions = new Map<string, number>();
   completedProjects = new Set<string>();
@@ -904,6 +935,16 @@ export class MemoryStore implements Store {
     return [...this.serverState.keys()].filter((k) => k.startsWith(prefix)).length;
   }
 
+  async museumRows() {
+    const out: MuseumRow[] = [];
+    for (const [id, e] of this.economies) {
+      const museum = e.collection?.museum;
+      const c = this.characters.get(id);
+      if (museum && c) out.push({ characterId: id, name: c.name, museum: { ...museum } });
+    }
+    return out;
+  }
+
   async derbyEntries(day: number) {
     const out: DerbyRow[] = [];
     for (const [id, e] of this.economies) {
@@ -1145,6 +1186,22 @@ export class MemoryStore implements Store {
 
   async removeFriend(characterId: string, friendId: string) {
     this.friendships.delete(`${characterId}→${friendId}`);
+    this.helpers.delete(`${characterId}→${friendId}`);
+  }
+
+  async setHelper(characterId: string, friendId: string, on: boolean) {
+    const key = `${characterId}→${friendId}`;
+    if (!this.friendships.has(key)) return false;
+    if (on) this.helpers.add(key);
+    else this.helpers.delete(key);
+    return true;
+  }
+
+  async listHelpers(characterId: string) {
+    return [...this.helpers]
+      .map((k) => k.split('→') as [string, string])
+      .filter(([from]) => from === characterId)
+      .map(([, to]) => to);
   }
 
   async listFriends(characterId: string): Promise<FriendRecord[]> {
@@ -1164,6 +1221,8 @@ export class MemoryStore implements Store {
         name: c.name,
         added: this.friendships.has(`${characterId}→${id}`),
         addedMe: this.friendships.has(`${id}→${characterId}`),
+        helper: this.helpers.has(`${characterId}→${id}`),
+        helps: this.helpers.has(`${id}→${characterId}`),
         island: c.island ?? CLASSIC_ISLAND,
       });
     }
@@ -1393,8 +1452,10 @@ export class MemoryStore implements Store {
   }
 
   async setBlock(ownerId: string, blockedId: string, on: boolean) {
-    if (on) this.blockPairs.add(`${ownerId}→${blockedId}`);
-    else this.blockPairs.delete(`${ownerId}→${blockedId}`);
+    if (on) {
+      this.blockPairs.add(`${ownerId}→${blockedId}`);
+      this.helpers.delete(`${ownerId}→${blockedId}`);
+    } else this.blockPairs.delete(`${ownerId}→${blockedId}`);
   }
 
   async isBlocked(ownerId: string, otherId: string) {

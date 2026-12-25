@@ -45,8 +45,8 @@ export const FarmTile = schema(
     withered: t.boolean(),
     /** 스프링클러가 놓인 칸 */
     sprinkler: t.boolean(),
-    /** 비료를 뿌린 칸 (흙이 짙어 보임) */
-    fertilized: t.boolean(),
+    /** 뿌린 비료 (shared FERT, 0 = 없음) — 흙이 짙어 보임 */
+    fert: t.uint8(),
   },
   'FarmTile',
 );
@@ -79,13 +79,13 @@ export type Decor = InstanceType<typeof Decor>;
 /** 함께 채집물 (shared/src/spawns.ts): 반짝이는 희귀 채집물 또는 큰 나무·바위·수정 */
 export const Spawn = schema(
   {
-    /** rare | giant */
+    /** rare | giant | dig | critter | resident | pet | hen */
     kind: t.string(),
-    /** rare: 아이템 id, giant: GiantDef id */
+    /** rare: 아이템 id, giant: GiantDef id, pet: 'basket' 또는 '종류:무늬' (shared pet.ts petLook), hen: '털빛:병아리 0·닭 1:이름' (coop.ts henLook) */
     item: t.string(),
     x: t.uint8(),
     y: t.uint8(),
-    /** giant만: 남은 체력·최대 체력 */
+    /** giant: 남은 체력·최대 체력, pet: 자세(PET_POSE)·하트, hen: 0·하트 */
     hp: t.uint16(),
     maxHp: t.uint16(),
   },
@@ -147,6 +147,8 @@ export const MapState = schema(
     decor: t.map(Decor),
     /** 함께 채집물 (채집 맵만). 키 = id */
     spawns: t.map(Spawn),
+    /** 반려동물 이름 (farm·house에 보일 때만, shared pet.ts) */
+    petName: t.string(),
   },
   'MapState',
 );

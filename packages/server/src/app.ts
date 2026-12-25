@@ -14,6 +14,11 @@ import { BlossomBoard, HarvestBoard, SeasideBoard, StarlightBoard } from './harv
 import { TownBoard } from './townBoard.ts';
 import { FarmEvents } from './farms.ts';
 import { MarketBoard } from './marketBoard.ts';
+import { MealBoard } from './mealBoard.ts';
+import { FishRestBoard } from './fishRestBoard.ts';
+import { LeftoverSaves } from './leftoverSaves.ts';
+import { OwnedRooms } from './ownedRooms.ts';
+import { MuseumBoard } from './museumBoard.ts';
 import { DerbyBoard } from './derby.ts';
 import { LanternTree, TOWN3_MARK_PREFIX } from './lanternTree.ts';
 import type { Store } from './store.ts';
@@ -28,6 +33,7 @@ import { GoldenBoard } from './golden.ts';
 import { IslandState } from './islandState.ts';
 import { WorldClock } from './worldClock.ts';
 import {
+  emptyHouseStyle,
   FeedbackLimiter,
   MailLimiter,
   GuestNoteLimiter,
@@ -106,6 +112,14 @@ export function createGameServer(options: AppOptions) {
   const market = new MarketBoard(options.store, clock);
   if (options.loadMarket !== false)
     void market.load().catch((err) => console.error('[market] 씨앗을 읽지 못함', err));
+  /** 먹은 요리의 덤 (맵을 옮겨도 이어지게 룸 밖에) */
+  const meals = new MealBoard();
+  /** 낚시 쉬엄쉬엄 (물가마다 이어 낚은 수) */
+  const fishRest = new FishRestBoard();
+  /** 떠날 때 저장하지 못해 맡아 둔 것 */
+  const leftovers = new LeftoverSaves(options.store);
+  /** 마을 전시실: 처음 맡긴 사람들 (서버가 켜질 때 모두의 도감 기록에서 모음) */
+  const museum = new MuseumBoard(options.store);
   /** 광장 첫 등불 나무 (마친 사람 수는 서버가 켜질 때 읽음) */
   const lanterns = new LanternTree(options.store);
   void lanterns.load().catch((err) => console.error('[lanterns] 수를 읽지 못함', err));
@@ -125,7 +139,15 @@ export function createGameServer(options: AppOptions) {
     events,
     festival,
     schedule,
+    leftovers,
+    sessions,
   });
+  leftovers.onGiveUp = async (accountId, characterId) => {
+    const eco = await options.store.loadEconomy(characterId);
+    const tiles = await options.store.loadFarm(accountId);
+    farms.setStyle(accountId, eco.house ?? emptyHouseStyle());
+    farms.setRestored(accountId, eco, tiles);
+  };
   const ctx = {
     clock,
     devCommands: options.devCommands ?? false,
@@ -145,6 +167,11 @@ export function createGameServer(options: AppOptions) {
     schedule,
     farms,
     market,
+    meals,
+    fishRest,
+    leftovers,
+    ownedRooms: new OwnedRooms(),
+    museum,
     lanterns,
     seasonLanterns,
     rand: options.rand ?? Math.random,
@@ -178,6 +205,9 @@ export function createGameServer(options: AppOptions) {
       // 바람숲 서쪽 습지, 등대언덕 동쪽 동굴 (갈대·연꽃 / 철·수정·동굴버섯, 맵마다 다른 물고기)
       marsh: defineRoom(createMapRoom('marsh', ctx)),
       cave: defineRoom(createMapRoom('cave', ctx)),
+      // 동굴 아래층 (밧줄을 건 사람만, shared caveFloors.ts)
+      cave2: defineRoom(createMapRoom('cave2', ctx)),
+      cave3: defineRoom(createMapRoom('cave3', ctx)),
       // 마을 상점: 잡화점 건물 안, 물건 분류마다 가게 주인 (shared shops.ts)
       shops: defineRoom(createMapRoom('shops', ctx)),
     },
@@ -202,6 +232,8 @@ export function createGameServer(options: AppOptions) {
       app.use('/api', apiRouter({ store: options.store, tokens, guard }));
     },
   });
+  // 룸이 모두 닫힌 뒤: 맡아 둔 것을 마지막으로 한 번 더
+  server.onShutdown(() => leftovers.flushAll());
   return {
     server,
     tokens,
@@ -222,6 +254,9 @@ export function createGameServer(options: AppOptions) {
     golden,
     islandState,
     market,
+    meals,
+    fishRest,
+    leftovers,
     visits,
     lanterns,
     seasonLanterns,

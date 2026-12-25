@@ -72,6 +72,8 @@ model Character {
   foragingXp     Int                 @default(0)
   fishingXp      Int                 @default(0)
   cookingXp      Int                 @default(0)
+  /// 숙련도 특기: { "farming5": "bumper", … } (packages/shared/src/perks.ts). 없으면 고른 것 없음
+  perks          Json?
   /// 농장 확장 단계 (0 처음, 1·2 확장. 영역은 packages/shared/src/crafting.ts)
   farmLevel      Int                 @default(0)
   /// 가방 칸 수 (24 → 확장권 3장 → 30 → 특수 의뢰 3개 → 36. 규칙은 packages/shared/src/bag.ts)
@@ -103,6 +105,10 @@ model Character {
   collection     Json?
   /// 동물 친구: { 동물 id: { hearts, fedDay } } (packages/shared/src/critters.ts)
   critters       Json?
+  /// 반려동물: { kind, coat, name, hearts, petDay, fedDay, giftDay } (packages/shared/src/pet.ts). 없으면 아직 만나지 않음
+  pet            Json?
+  /// 닭장: { level, day, feed, crop, eggs, bigs, next, hens: [...] } (packages/shared/src/coop.ts). 없으면 아직 짓지 않음
+  coop           Json?
   /// 오늘의 주민 부탁: { day(매일 오전 6시 기준 날짜), list, done: [번호] } (packages/shared/src/requests.ts)
   requests       Json?
   /// 주민 친밀도: { 주민 id: { points, talkDay, gifted } } (packages/shared/src/residents.ts)
@@ -175,10 +181,14 @@ model FarmTile {
   /// 마지막으로 물 준 게임 날짜, 안 줬으면 -1
   wateredDay Int     @default(-1)
   withered   Boolean @default(false)
-  /// 스프링클러가 놓인 칸 (옆 4칸에 매일 물)
+  /// 스프링클러가 놓인 칸 (옆 칸에 매일 물). 종류는 growth에 (shared farm.ts SPRINKLERS)
   sprinkler  Boolean @default(false)
-  /// 비료를 뿌린 칸 (수확 때 2개 나올 확률 +20%, 수확하면 다 씀)
+  /// 풍성 비료를 뿌린 칸 (비료 갈래가 생기기 전 칸 — fert = 1과 같이 적음)
   fertilized Boolean @default(false)
+  /// 뿌린 비료: 0 없음, 1 풍성, 2 고운, 3 빠른 (shared farm.ts FERT)
+  fert       Int     @default(0)
+  /// 자라는 동안 물을 거른 날 수 (0이면 반짝 작물 확률 덤)
+  missed     Int     @default(0)
   /// 이 칸을 마지막으로 계산한 게임 날짜
   day        Int
 
@@ -234,6 +244,8 @@ model Friendship {
   character   Character @relation("friendOf", fields: [characterId], references: [id], onDelete: Cascade)
   friendId    String
   friend      Character @relation("friend", fields: [friendId], references: [id], onDelete: Cascade)
+  /// 이 친구에게 내 밭일을 맡김 (shared farmHelp.ts)
+  helper      Boolean   @default(false)
   createdAt   DateTime  @default(now())
 
   @@id([characterId, friendId])

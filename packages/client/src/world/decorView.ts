@@ -138,6 +138,11 @@ const FRAME: Partial<Record<DecorKind, number>> = {
   // 소풍 바구니 (picnic.ts PICNIC_BASKET, 서로 다른 계절 소풍 넷)
   picnic_basket: 73,
   derby_trophy: 74,
+  pet_house: 75,
+  // 섬 설비 (islandWorks.ts)
+  drying_rack: 76,
+  beehive: 77,
+  coop: 77,
 };
 
 /** 꽃병 그림의 꽃송이 자리 (gen-art.mjs favVaseArt와 같음) */

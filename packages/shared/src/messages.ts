@@ -5,11 +5,18 @@ import type { LeafProgress } from './leafLantern.ts';
 import type { PicnicProgress } from './picnic.ts';
 import type { LetterNote, LetterCoverChoice } from './residentLetters.ts';
 import type { PhotoAlbumEntry } from './photoFrame.ts';
+import type { BoostKind } from './boosts.ts';
+import type { MuseumRecord, MuseumShown } from './museum.ts';
+import type { KingRecord } from './kingCrop.ts';
+import type { TrapView } from './traps.ts';
 import type { MapId } from './constants.ts';
 import type { Slot } from './items.ts';
 import type { GameTime, Season } from './gameClock.ts';
 import type { ChatChannel, EmoteId, TradeOffer } from './social.ts';
 import type { SkillXp } from './skills.ts';
+import type { Perks } from './perks.ts';
+import type { Pet, PetKind } from './pet.ts';
+import type { Coop } from './coop.ts';
 import type { ToolPose } from './toolPose.ts';
 import type { BagState } from './bag.ts';
 import type { FeedbackKind } from './feedback.ts';
@@ -54,6 +61,8 @@ export const MESSAGE = {
   report: 'report',
   /** C→S: 출하함에 넣은 것 되찾기 (UnshipMessage, 아침 6시 전까지) */
   unship: 'unship',
+  /** S→C: 아침 출하 정산에서 팔린 것 (ShipReportMessage). 06시, 접속하기 전·맵을 옮기는 사이 정산된 것은 hello 뒤 */
+  shipReport: 'shipReport',
   /** C→S: 가방 칸 버리기 (DiscardMessage) */
   discard: 'discard',
   /** C→S: 가방 정리 (내용 없음, 툴바 칸은 그대로) */
@@ -103,6 +112,8 @@ export const MESSAGE = {
   sleep: 'sleep',
   /** S→C: 든든한 아침을 먹음 (BreakfastMessage, breakfast.ts) */
   breakfast: 'breakfast',
+  /** S→C: 오늘의 작은 운과 지금 음식 덤 (BoostsMessage, boosts.ts). 접속·06시·요리를 먹을 때 */
+  boosts: 'boosts',
 
   // ── 집 구경 방명록 (houseVisit.ts, docs/GAME_DATA.md 23장) ──
   /** 양방향: C→S 방명록 요청(내용 없음), S→C GuestbookMessage (바뀔 때마다 집 안 모두에게) */
@@ -133,6 +144,10 @@ export const MESSAGE = {
   residentTalk: 'residentTalk',
   /** C→S: 고르기 대화에서 대답 고르기 (ResidentChoiceMessage) */
   residentChoice: 'residentChoice',
+  /** C→S: 평소 선물 — 든 물건 하나를 주민에게 (ResidentGiftMessage, 주민마다 게임 하루 한 번) */
+  residentGift: 'residentGift',
+  /** S→C: 말을 건 뒤 든 물건을 평소 선물로 줄 수 있음 — 화면이 "선물할까요?"를 물음 (ResidentGiftMessage) */
+  residentGiftAsk: 'residentGiftAsk',
   /** C→S: 문패에 글 새기기 (PlateTextMessage, houseStyle.ts — 마을 상점 목공방에서, 빈 글이면 지움) */
   plateText: 'plateText',
   /** C→S: 가게 주인 심부름 맡기·마치기 (ErrandMessage, keeperStories.ts) — 진행은 residents 메시지의 errands */
@@ -152,6 +167,20 @@ export const MESSAGE = {
   /** 양방향: C→S 동물 친구 요청(내용 없음), S→C CrittersMessage (먹이를 줄 때마다) */
   critters: 'critters',
 
+  // ── 반려동물 (pet.ts, docs/GAME_DATA.md 31장) ──
+  /** 양방향: C→S 내 반려동물 요청(내용 없음), S→C PetMessage (만나거나 돌볼 때마다) */
+  pet: 'pet',
+  /** C→S: 바구니의 아이를 가족으로 맞기 (PetAdoptMessage) — 답은 pet */
+  petAdopt: 'petAdopt',
+  /** S→C: 방 모두에게: 누군가 쓰다듬거나 간식을 줌 → 머리 위 하트 (PetHappyMessage). 쓰다듬기·간식은 spawnHit */
+  petHappy: 'petHappy',
+
+  // ── 닭장 (coop.ts, docs/GAME_DATA.md 40장) ──
+  /** 양방향: C→S 내 닭장 요청(내용 없음), S→C CoopMessage (바뀔 때마다) */
+  coop: 'coop',
+  /** C→S: 짓기·병아리·모이·알·보내기 (CoopActMessage) — 답은 coop. 쓰다듬기는 spawnHit, 하트는 petHappy */
+  coopAct: 'coopAct',
+
   // ── 도감 (collection.ts, docs/GAME_DATA.md 15장) ──
   /** 양방향: C→S 도감 요청(내용 없음), S→C CollectionMessage (새로 기록될 때마다) */
   collection: 'collection',
@@ -163,6 +192,10 @@ export const MESSAGE = {
   friendAdd: 'friendAdd',
   /** C→S: 친구 삭제 (FriendRemoveMessage) */
   friendRemove: 'friendRemove',
+  /** C→S: 친구에게 밭일 맡기기·거두기 (FriendHelperMessage) — 답은 friends·notice */
+  friendHelper: 'friendHelper',
+  /** S→C: 섬 주인에게, 친구가 거둬 내 가방에 넣어 줌 (FarmHelpMessage). 바로 뒤에 inventoryUpdate */
+  farmHelp: 'farmHelp',
   /** C→S: 같은 맵의 사람에게 거래 신청 (TradeRequestMessage) */
   tradeRequest: 'tradeRequest',
   /** S→C: 거래 신청이 왔음 (TradeInviteMessage) */
@@ -187,6 +220,22 @@ export const MESSAGE = {
   projects: 'projects',
   /** C→S: 게시판지기 앞에서 기여 (ContributeMessage) */
   contribute: 'contribute',
+  /** 양방향: C→S 마을 전시 요청(내용 없음), S→C 처음 맡긴 사람들 (MuseumMessage, museum.ts — 바뀌면 마을 모두에게) */
+  museum: 'museum',
+  /** C→S: 마을회관 앞에서 가방의 물건 하나를 전시실에 맡김 (ExhibitMessage) */
+  exhibit: 'exhibit',
+  /** 양방향: C→S 내 통발 요청(내용 없음), S→C 자리마다 통발 수와 건질 수 있는 날 (TrapsMessage, traps.ts — 놓거나 건지면 다시) */
+  traps: 'traps',
+  /** C→S: 물가 통발 자리에 가진 미끼만큼 통발 놓기 (TrapMessage) */
+  trapSet: 'trapSet',
+  /** C→S: 놓아 둔 통발 건지기 (TrapMessage — 다음 날 06:00부터) */
+  trapPull: 'trapPull',
+  /** S→C: 건진 통발에 든 것 (TrapCatchMessage) */
+  trapCatch: 'trapCatch',
+  /** C→S: 동굴 구덩이에 밧줄 걸기 (RopeMessage, caveFloors.ts) */
+  rope: 'rope',
+  /** S→C: 밧줄을 걸었음 — 이제 그 층으로 내려갈 수 있음 (RopeHungMessage) */
+  ropeHung: 'ropeHung',
 
   // ── 채집·숙련도 (M8) ──
   /** C→S: 채집 지점에서 채집 (GatherMessage). 도끼·곡괭이는 여러 번 */
@@ -195,8 +244,10 @@ export const MESSAGE = {
   gatherHit: 'gatherHit',
   /** 양방향: C→S 요청(내용 없음), S→C 이 맵에서 오늘 이미 채집한 지점 (GatheredMessage) */
   gathered: 'gathered',
-  /** 양방향: C→S 요청(내용 없음), S→C 내 숙련도 경험치 (SkillsMessage) */
+  /** 양방향: C→S 요청(내용 없음), S→C 내 숙련도 경험치·고른 특기 (SkillsMessage) */
   skills: 'skills',
+  /** C→S: 숙련도 특기 고르기 (SkillPerkMessage, perks.ts) — 답은 skills */
+  skillPerk: 'skillPerk',
 
   // ── 낚시·요리·제작·업그레이드 (M8-2) ──
   /** C→S: 낚싯대 던지기 (FishCastMessage) */
@@ -209,9 +260,9 @@ export const MESSAGE = {
   fishEnd: 'fishEnd',
   /** C→S: 화덕·작업대에서 요리·제작 (CraftMessage) */
   craft: 'craft',
-  /** C→S: 광장 작업대 화로에 광석 넣기 (SmeltMessage) */
+  /** C→S: 광장 작업대 화로(광석)·절임 항아리(작물·열매)에 넣기 (SmeltMessage — 설비는 recipeId로 앎) */
   smelt: 'smelt',
-  /** C→S: 화로 상태 요청 / S→C: 화로에 들어 있는 것 (SmeltingMessage) */
+  /** C→S: 화로·항아리 상태 요청 / S→C: 들어 있는 것 (SmeltingMessage — 두 설비가 한 목록) */
   smelting: 'smelting',
   /** C→S: 음식 먹기 (EatMessage) */
   eat: 'eat',
@@ -450,6 +501,16 @@ export interface UnshipMessage {
   index: number;
 }
 
+/** 아침 출하 정산 카드 (safety.ts settleShipping) */
+export interface ShipReportMessage {
+  /** 받은 골드 합 */
+  gold: number;
+  /** 팔린 것 (같은 물건은 합침), value = 그 물건으로 받은 골드 */
+  entries: { itemId: string; quantity: number; value: number }[];
+  /** 접속하기 전·맵을 옮기는 사이 정산됨 → 골드는 이미 처음 받은 가방에 들어 있음 */
+  late: boolean;
+}
+
 export interface DiscardMessage {
   req: string;
   slot: number;
@@ -631,6 +692,51 @@ export interface BreakfastMessage {
   weatherMatch: boolean;
 }
 
+/** 마을 전시 (S→C, MESSAGE.museum): 아이템 id → 처음 맡긴 사람 */
+export interface MuseumMessage {
+  shown: Record<string, MuseumShown>;
+}
+
+/** 전시실에 맡기기 (C→S, MESSAGE.exhibit). itemId = 화면이 본 그 칸의 물건 (다르면 거절) */
+export interface ExhibitMessage {
+  req: string;
+  slot: number;
+  itemId: string;
+}
+
+/** 내 통발 (S→C, MESSAGE.traps). 무엇이 걸렸는지는 건질 때 trapCatch 로 */
+export interface TrapsMessage {
+  traps: TrapView;
+}
+
+/** 통발 놓기·건지기 (C→S, MESSAGE.trapSet·trapPull). 자리는 지금 있는 맵 */
+export interface TrapMessage {
+  req: string;
+}
+
+/** 건진 것 (S→C, MESSAGE.trapCatch) */
+export interface TrapCatchMessage {
+  got: { itemId: string; quantity: number }[];
+}
+
+/** 밧줄 걸기 (C→S, MESSAGE.rope). 구덩이는 지금 있는 맵의 것 */
+export interface RopeMessage {
+  req: string;
+}
+
+/** 밧줄을 걸었음 (S→C, MESSAGE.ropeHung): 내려갈 수 있게 된 층 */
+export interface RopeHungMessage {
+  map: string;
+}
+
+/** 오늘의 작은 운·음식 덤 (boosts.ts) */
+export interface BoostsMessage {
+  /** 오늘의 작은 운 (느긋한 날은 null) */
+  luck: { kind: BoostKind; name: string; effect: string } | null;
+  /** 먹은 요리의 덤 (없으면 null). leftMs = 남은 시간 — 화면이 받은 때부터 셈 */
+  meal: { kind: BoostKind; itemId: string; effect: string; leftMs: number } | null;
+}
+
 export interface SleptMessage {
   energy: number;
 }
@@ -690,6 +796,13 @@ export interface ErrandMessage {
   op: 'take' | 'finish';
 }
 
+/** 평소 선물: id = 주민 spawn id, slot·itemId = 든 칸과 그 물건 (바뀌었으면 거절) */
+export interface ResidentGiftMessage {
+  id: string;
+  slot: number;
+  itemId: string;
+}
+
 export interface ResidentChoiceMessage {
   residentId: string;
   heart: number;
@@ -732,6 +845,43 @@ export interface CrittersMessage {
   fed?: string;
 }
 
+/** 내 반려동물 (없으면 null) */
+export interface PetMessage {
+  pet: Pet | null;
+  /** 방금 바구니를 들여다봄 → 만남 창을 열어도 됨 */
+  meet?: true;
+}
+
+export interface PetAdoptMessage {
+  req: string;
+  kind: PetKind;
+  coat: string;
+  name: string;
+}
+
+export interface PetHappyMessage {
+  /** 반려동물의 spawn id */
+  id: string;
+}
+
+/** 내 닭장 (아직 짓지 않았으면 null) */
+export interface CoopMessage {
+  coop: Coop | null;
+}
+
+export interface CoopActMessage {
+  req: string;
+  /** build: 목수 앞에서 짓기 / 나머지는 놓은 닭장 곁에서 */
+  act: 'build' | 'chick' | 'feed' | 'collect' | 'send';
+  /** chick: 이름·털빛 */
+  name?: string;
+  coat?: string;
+  /** feed: 넣을 것 (닭 모이·작물) */
+  itemId?: string;
+  /** send: 닭 번호 */
+  hen?: number;
+}
+
 /** 내 도감 (아이템 id → 처음 얻은 시각 ms, 받은 보상 수) */
 export interface CollectionMessage {
   found: Record<string, number>;
@@ -767,6 +917,14 @@ export interface CollectionMessage {
   fest?: FestProgress;
   leaf?: LeafProgress;
   picnic?: PicnicProgress;
+  /** 내가 마을 전시실에 맡긴 것 (museum.ts) */
+  museum?: MuseumRecord;
+  /** 거둔 왕 작물: 작물 id → 거둔 수 (kingCrop.ts) */
+  kings?: KingRecord;
+  /** 처음 거둔 반짝 작물: 원래 작물 id → 시각 (ms) */
+  shiny?: Record<string, number>;
+  /** 갈 수 있는 가장 깊은 동굴 층 (caveFloors.ts, 없으면 1층) */
+  caveDepth?: number;
   /** 이 도감이 표지 고르기의 답이면 그 요청 번호 (LetterCoverMessage.q) */
   coverSeq?: number;
 }
@@ -851,6 +1009,10 @@ export interface FriendInfo {
   added: boolean;
   /** 상대가 나를 친구로 추가했음 → 상대 농장에 놀러 갈 수 있음 */
   addedMe: boolean;
+  /** 내가 이 친구에게 밭일을 맡김 (farmHelp.ts) */
+  helper: boolean;
+  /** 이 친구가 나에게 밭일을 맡김 */
+  helps: boolean;
   /** 상대 농장 섬 시드 (island.ts, 놀러 갈 때 지도를 미리 그림) */
   island?: string;
 }
@@ -865,6 +1027,18 @@ export interface FriendAddMessage {
 
 export interface FriendRemoveMessage {
   characterId: string;
+}
+
+export interface FriendHelperMessage {
+  characterId: string;
+  on: boolean;
+}
+
+export interface FarmHelpMessage {
+  /** 도와준 친구 이름 */
+  name: string;
+  itemId: string;
+  quantity: number;
 }
 
 export interface TradeRequestMessage {
@@ -1009,6 +1183,12 @@ export interface GatheredMessage {
 
 export interface SkillsMessage {
   xp: SkillXp;
+  /** 고른 특기 { "farming5": "bumper" } (perks.ts) */
+  perks: Perks;
+}
+
+export interface SkillPerkMessage {
+  perk: string;
 }
 
 // ── 낚시·요리·제작·업그레이드 ───────────────────────────
@@ -1055,7 +1235,7 @@ export interface CraftMessage {
 
 export interface SmeltMessage {
   req: string;
-  /** smelting.ts SMELT_RECIPES id (= 나오는 주괴) */
+  /** smelting.ts SMELT_RECIPES id (= 나오는 주괴·절임) */
   recipeId: string;
   quantity: number;
 }

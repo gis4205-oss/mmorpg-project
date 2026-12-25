@@ -23,6 +23,7 @@ import {
   type TilePoint,
   type UseToolMessage,
   type Vec,
+  type Water,
   type WelcomeMessage,
 } from '@mmo/shared';
 import type { TokenService } from '../auth/token.ts';
@@ -35,6 +36,11 @@ import type { DerbyBoard } from '../derby.ts';
 import type { TownBoard } from '../townBoard.ts';
 import type { FarmEvents } from '../farms.ts';
 import type { MarketBoard } from '../marketBoard.ts';
+import type { MealBoard } from '../mealBoard.ts';
+import type { FishRestBoard } from '../fishRestBoard.ts';
+import type { LeftoverSaves } from '../leftoverSaves.ts';
+import type { OwnedRooms } from '../ownedRooms.ts';
+import type { MuseumBoard } from '../museumBoard.ts';
 import type { LanternTree } from '../lanternTree.ts';
 import type { ScheduleBoard } from '../schedule.ts';
 import type { CharacterRecord, Economy, ContributionSave, GoldLogEntry, Store } from '../store.ts';
@@ -66,6 +72,16 @@ export interface ServerContext {
   farms: FarmEvents;
   /** 오늘의 귀한 것 (market.ts) */
   market: MarketBoard;
+  /** 먹은 요리의 덤 (boosts.ts) */
+  meals: MealBoard;
+  /** 낚시 쉬엄쉬엄 (fishRest.ts) */
+  fishRest: FishRestBoard;
+  /** 떠날 때 저장하지 못해 맡아 둔 것 */
+  leftovers: LeftoverSaves;
+  /** 열려 있는 섬·집 룸 (주인마다 하나) */
+  ownedRooms: OwnedRooms;
+  /** 마을 전시실 (museum.ts) */
+  museum: MuseumBoard;
   /** 광장 첫 등불 나무: 마을 이야기를 마친 사람 수 (lanternTree.ts) */
   lanterns: LanternTree;
   /** 광장 나무 계절 등불: 마을 이야기 3부를 마친 사람 수 */
@@ -147,6 +163,8 @@ export interface Sim {
   decorDirty: boolean;
   /** 이 플레이어의 저장을 차례대로 (늦게 끝난 저장이 새 값을 덮어쓰지 않게) */
   saveChain: Promise<void>;
+  /** 나가기 전 남은 것 저장이 진행 중 (MapRoom.flushLeftovers) */
+  flushing?: Promise<void> | null;
   /**
    * 편지 받기처럼 저장이 끝나야 확정되는 일이 진행 중이면, 그동안 온 이 사람의 요청은 끝난 뒤에 차례로 처리
    * (MapRoom.onLive). 받은 골드·물건을 저장이 확정되기 전에 써 버리지 못하게
@@ -192,6 +210,8 @@ export interface Cast {
   params: CatchParams;
   biteMs: number;
   startedAt: number;
+  /** 던진 물가 (낚시 쉬엄쉬엄 — fishRest.ts) */
+  water: Water;
 }
 
 /** 클라이언트가 결과를 실제 시간보다 이만큼 일찍 보내도 봐줌 (시계 오차) */

@@ -27,12 +27,17 @@ import {
   type InventoryMessage,
   type InventoryUpdateMessage,
   type ResidentsMessage,
+  type ResidentGiftMessage,
   type ResidentTalkMessage,
   rainWalkStop,
   residentActivity,
   bouquetFor,
   FAV_FLOWERS,
   BOUQUET_FAV_BONUS,
+  GIFT_LOVE_POINTS,
+  TOWN_CHAPTERS,
+  TOWN2_CHAPTERS,
+  emptyCollection,
   BOUQUET_POINTS,
   BOUQUET_THANKS,
   FAV_VASES,
@@ -630,6 +635,127 @@ describe('주민과 친해지기', () => {
       expect((await t.store.loadEconomy(u.character.id)).residents?.[solip.id]?.thanked).toBe(bday),
     );
   });
+  it('평소 선물: 말을 건 뒤 선물할까요?, 좋아함 +20, 별로는 받지 않음, 바뀐 칸·하루 두 번·고르기 대화·이야기 물건은 거절', async () => {
+    clock.setTime(12, 0);
+    clock.setWeather('sunny');
+    // 앞 시험이 시계를 생일로 옮겼을 수 있음 — 생일이 아닌 날로
+    if (isBirthday(solip, clock.today())) clock.addDays(1);
+    const u = await t.makeUser('rs-dailygift');
+    const inventory = emptyInventory();
+    inventory[0] = { itemId: 'mushroom', quantity: 2 };
+    inventory[1] = { itemId: 'iron_bar', quantity: 2 };
+    inventory[2] = { itemId: 'potato', quantity: 2 };
+    inventory[3] = { itemId: 'tteokguk', quantity: 1 };
+    await t.store.saveEconomy(
+      u.character.id,
+      {
+        gold: 0,
+        inventoryReady: true,
+        inventory,
+        shipping: [],
+        skills: emptySkills(),
+        gathered: {},
+        farmLevel: 0,
+        decor: [],
+        bag: emptyBag(),
+        residents: { [solip.id]: { points: 30, talkDay: -1, gifted: 0 } },
+      },
+      [],
+    );
+    const sdk = new Client(`http://localhost:${PORT}`);
+    sdk.auth.token = u.token;
+    const room: Room = await sdk.joinOrCreate('town', {});
+    const talk: string[] = [];
+    const notices: string[] = [];
+    let slots: Inventory = [];
+    room.onMessage('*', () => {});
+    room.onMessage(MESSAGE.residentTalk, (m: ResidentTalkMessage) => talk.push(m.text));
+    room.onMessage(MESSAGE.notice, (m: { text: string }) => notices.push(m.text));
+    room.onMessage(MESSAGE.inventoryUpdate, (m: InventoryUpdateMessage) => {
+      for (const [i, slot] of m.slots ?? []) slots[i] = slot;
+    });
+    await new Promise<void>((resolve) => {
+      room.onMessage(MESSAGE.inventory, (m: InventoryMessage) => {
+        slots = m.slots;
+        resolve();
+      });
+      room.send(MESSAGE.inventory);
+    });
+    const server = t.colyseus.getRoomById(room.roomId) as unknown as RoomCore;
+    let id = '';
+    server.state.spawns.forEach((sp, sid) => {
+      if (sp.kind === 'resident' && sp.item === solip.id) {
+        id = sid;
+        sp.x = town.spawn.tileX;
+        sp.y = town.spawn.tileY - 1;
+      }
+    });
+    const asks: ResidentGiftMessage[] = [];
+    room.onMessage(MESSAGE.residentGiftAsk, (m: ResidentGiftMessage) => asks.push(m));
+    const talkWith = async (slot: number) => {
+      const n = talk.length;
+      await new Promise((r) => setTimeout(r, 300));
+      room.send(MESSAGE.spawnHit, { id, slot });
+      await vi.waitFor(() => expect(talk.length).toBeGreaterThan(n));
+      await new Promise((r) => setTimeout(r, 200));
+    };
+    // 선물감을 들고 말을 걸면 "선물할까요?" (그날 첫 말이라 친밀도 +TALK_POINTS)
+    await talkWith(2);
+    expect(asks).toEqual([{ id, slot: 2, itemId: 'potato' }]);
+    // 도구·귀속 물건이면 묻지 않음
+    await talkWith(3);
+    expect(asks.length).toBe(1);
+    // 알림을 기다림 (도감·소풍 같은 다른 알림이 섞여도 — 그 답 알림이 올 때까지)
+    const gift = async (slot: number, itemId: string, want: string) => {
+      const n = notices.length;
+      room.send(MESSAGE.residentGift, { id, slot, itemId });
+      await vi.waitFor(() => expect(notices.slice(n).some((x) => x.includes(want))).toBe(true));
+    };
+    // 별로인 것: 받지 않음
+    await gift(1, 'iron_bar', '반기지');
+    expect(talk.at(-1)).toContain(solip.giftLines.meh);
+    expect(slots[1]?.quantity).toBe(2);
+    // 칸이 바뀌었으면(다른 물건) 거절, 귀속 물건은 선물 아님
+    await gift(0, 'potato', '선물하려던 칸이 바뀌었어요');
+    await gift(3, 'tteokguk', '주민 선물로 줄 수 없어요');
+    // 좋아하는 것: 받음
+    await gift(0, 'mushroom', `+${GIFT_LOVE_POINTS}`);
+    expect(talk.at(-1)).toContain(solip.giftLines.love);
+    await vi.waitFor(() => expect(slots[0]?.quantity).toBe(1));
+    // 오늘 줬으면 말을 걸어도 묻지 않음
+    await talkWith(2);
+    expect(asks.length).toBe(1);
+    // 같은 날 또: 그대로
+    await gift(2, 'potato', '오늘은');
+    expect(slots[2]?.quantity).toBe(2);
+    // 고르기 대화가 남았으면 이야기부터 (하트 1이 됐지만 대화 전)
+    const sim = server.sims.get(room.sessionId)!;
+    const saved = sim.eco.residents![solip.id]!;
+    sim.eco.residents![solip.id] = { ...saved, points: 150, giftDay: undefined };
+    await gift(2, 'potato', '먼저 말을 걸어요');
+    expect(slots[2]?.quantity).toBe(2);
+    sim.eco.residents![solip.id] = saved;
+    // 마을 이야기 2부: 이끼꽃 장이 솔잎 차례면 (모자라도) 이끼꽃은 이야기로
+    expect(TOWN2_CHAPTERS[1]!.who).toBe(solip.id);
+    sim.eco.residents![solip.id] = { ...saved, giftDay: undefined };
+    const col = sim.eco.collection;
+    sim.eco.collection = {
+      ...(col ?? emptyCollection()),
+      town: { ch: TOWN_CHAPTERS.length, day: 0 },
+      town2: { ch: 1, day: 0 },
+    };
+    sim.eco.inventory[4] = { itemId: 'moss_bloom', quantity: 1 };
+    await gift(4, 'moss_bloom', '부탁에 쓸');
+    expect(sim.eco.inventory[4]?.quantity).toBe(1);
+    sim.eco.collection = col;
+    sim.eco.residents![solip.id] = saved;
+    await room.leave();
+    await vi.waitFor(async () => {
+      const r = (await t.store.loadEconomy(u.character.id)).residents?.[solip.id];
+      expect(r?.points).toBe(30 + TALK_POINTS + GIFT_LOVE_POINTS);
+      expect(r?.giftDay).toBe(clock.today());
+    });
+  });
   it('꽃다발: 주민마다 하루 한 번 친밀도 +10, 같은 날 또 주면 그대로', async () => {
     clock.setTime(12, 0);
     clock.setWeather('sunny');
@@ -686,7 +812,8 @@ describe('주민과 친해지기', () => {
     await vi.waitFor(() => expect(slots[0]?.quantity).toBe(1));
     await new Promise((r) => setTimeout(r, 400));
     room.send(MESSAGE.spawnHit, { id, slot: 0 });
-    await vi.waitFor(() => expect(notices.at(-1)).toContain('오늘은'));
+    // (소풍 날이면 소풍 알림이 섞임 — 그 답 알림이 올 때까지)
+    await vi.waitFor(() => expect(notices.some((x) => x.includes('오늘은'))).toBe(true));
     expect(slots[0]?.quantity).toBe(1);
     await room.leave();
     await vi.waitFor(async () => {

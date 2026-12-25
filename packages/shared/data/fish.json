@@ -6,7 +6,7 @@
       "name": "붕어",
       "grade": "common",
       "spots": ["pond"],
-      "sellPrice": 30,
+      "sellPrice": 20,
       "size": [10, 30]
     },
     {
@@ -14,7 +14,7 @@
       "name": "잉어",
       "grade": "fine",
       "spots": ["pond"],
-      "sellPrice": 90,
+      "sellPrice": 60,
       "size": [30, 80]
     },
     {
@@ -22,7 +22,7 @@
       "name": "금빛잉어",
       "grade": "rare",
       "spots": ["pond"],
-      "sellPrice": 250,
+      "sellPrice": 165,
       "size": [40, 90],
       "rain": true
     },
@@ -31,7 +31,7 @@
       "name": "전갱이",
       "grade": "common",
       "spots": ["sea", "dock"],
-      "sellPrice": 35,
+      "sellPrice": 25,
       "size": [15, 40]
     },
     {
@@ -39,7 +39,7 @@
       "name": "고등어",
       "grade": "common",
       "spots": ["sea", "dock"],
-      "sellPrice": 45,
+      "sellPrice": 30,
       "size": [25, 50]
     },
     {
@@ -47,7 +47,7 @@
       "name": "도미",
       "grade": "fine",
       "spots": ["sea", "dock"],
-      "sellPrice": 110,
+      "sellPrice": 75,
       "size": [30, 70]
     },
     {
@@ -55,7 +55,7 @@
       "name": "넙치",
       "grade": "fine",
       "spots": ["sea", "dock"],
-      "sellPrice": 120,
+      "sellPrice": 80,
       "size": [30, 80],
       "seasons": ["autumn", "winter"]
     },
@@ -64,7 +64,7 @@
       "name": "달빛가오리",
       "grade": "rare",
       "spots": ["dock"],
-      "sellPrice": 300,
+      "sellPrice": 200,
       "size": [60, 150],
       "night": true,
       "unlock": "lighthouse"
@@ -74,7 +74,7 @@
       "name": "메기",
       "grade": "common",
       "spots": ["marsh"],
-      "sellPrice": 40,
+      "sellPrice": 25,
       "size": [30, 90],
       "frame": 53
     },
@@ -83,7 +83,7 @@
       "name": "미꾸라지",
       "grade": "common",
       "spots": ["marsh"],
-      "sellPrice": 30,
+      "sellPrice": 20,
       "size": [8, 20],
       "frame": 54
     },
@@ -92,7 +92,7 @@
       "name": "가물치",
       "grade": "fine",
       "spots": ["marsh"],
-      "sellPrice": 100,
+      "sellPrice": 65,
       "size": [40, 90],
       "frame": 55
     },
@@ -101,7 +101,7 @@
       "name": "뱀장어",
       "grade": "rare",
       "spots": ["marsh"],
-      "sellPrice": 260,
+      "sellPrice": 175,
       "size": [40, 100],
       "night": true,
       "frame": 56
@@ -111,7 +111,7 @@
       "name": "눈먼물고기",
       "grade": "common",
       "spots": ["cave"],
-      "sellPrice": 45,
+      "sellPrice": 30,
       "size": [8, 20],
       "frame": 57
     },
@@ -120,7 +120,7 @@
       "name": "수정새우",
       "grade": "fine",
       "spots": ["cave"],
-      "sellPrice": 130,
+      "sellPrice": 85,
       "size": [5, 15],
       "frame": 58
     },
@@ -129,7 +129,7 @@
       "name": "등불고기",
       "grade": "rare",
       "spots": ["cave"],
-      "sellPrice": 300,
+      "sellPrice": 200,
       "size": [10, 30],
       "frame": 59
     },
@@ -138,7 +138,7 @@
       "name": "빙어",
       "grade": "common",
       "spots": ["pond"],
-      "sellPrice": 35,
+      "sellPrice": 25,
       "size": [8, 15],
       "seasons": ["winter"],
       "frame": 45

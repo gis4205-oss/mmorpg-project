@@ -485,7 +485,11 @@ describe('이야기', () => {
       const u = await t.makeUser('rs2');
       const day = requestDay(Date.now());
       const bonds = Object.fromEntries(
-        RESIDENT_CONSTELLATIONS.map((c) => [c.resident, { ...done4(day), starTold: day - 1 }]),
+        // talkDay 오늘: 그날 처음 말 걸 때의 작은 선물(treatDue — 날짜마다 다름)이 빈 칸을 먼저 채우지 않게
+        RESIDENT_CONSTELLATIONS.map((c) => [
+          c.resident,
+          { ...done4(day), starTold: day - 1, talkDay: day },
+        ]),
       ) as ResidentBonds;
       const last = RESIDENT_CONSTELLATIONS.at(-1)!;
       const fillers: [string, number][] = [];
@@ -510,7 +514,8 @@ describe('이야기', () => {
         h.sim().ecoDirty = true;
         await h.room.leave();
       } finally {
-        clock.setTime(8, 0);
+        // 10시: 아침 산책(9시까지) 주민이 그날 솔잎이면 산책 선물이 빈 칸을 먼저 채움 → 산책이 끝난 뒤로
+        clock.setTime(10, 0);
       }
       await new Promise((r) => setTimeout(r, 300));
       t.moveTo(u, 'town', tileCenter(town.spawn));
@@ -744,6 +749,25 @@ describe('이야기', () => {
       ],
     });
     const s = await join(u.token);
+    // 평소 선물(residentGift)로 축제 부탁 물건은 받지 않음 (가진 개수와 상관없이)
+    const server = t.colyseus.getRoomById(s.room.roomId) as unknown as { state: MapState };
+    let boriId = '';
+    await vi.waitFor(() => {
+      server.state.spawns.forEach((sp, id) => {
+        if (sp.kind === 'resident' && sp.item === 'bori') {
+          boriId = id;
+          sp.x = town.spawn.tileX;
+          sp.y = town.spawn.tileY - 1;
+        }
+      });
+      expect(boriId).not.toBe('');
+    });
+    const slot = s.slots.findIndex((x) => x?.itemId === 'carrot');
+    const n = s.notices.length;
+    s.room.send(MESSAGE.residentGift, { id: boriId, slot, itemId: 'carrot' });
+    await vi.waitFor(() => expect(s.notices.length).toBeGreaterThan(n));
+    expect(s.notices.at(-1)).toContain('부탁에 쓸');
+    expect(countItem(s.slots, 'carrot')).toBe(1);
     expect(await talkTo(s, 'bori')).toContain('반죽에 다 들어갔어요');
     await vi.waitFor(() => expect(s.col?.fest?.done).toEqual(['harvest']));
     expect(s.col!.fest!.day).toBe(clock.today());

@@ -28,6 +28,8 @@ export const RARE_SPAWNS: Partial<Record<MapId, RareSpawnDef>> = {
   hill: { base: { itemId: 'wildflower', quantity: 3 }, count: 2 },
   marsh: { base: { itemId: 'lotus_root', quantity: 2 }, count: 2 },
   cave: { base: { itemId: 'cave_mushroom', quantity: 2 }, count: 2 },
+  cave2: { base: { itemId: 'silver_ore', quantity: 1 }, count: 2 },
+  cave3: { base: { itemId: 'moon_ore', quantity: 1 }, count: 2 },
 };
 
 export interface DigDrop {
@@ -79,6 +81,22 @@ export const DIG_SPOTS: Partial<Record<MapId, DigDef>> = {
       ...DIG_COMMON,
       { itemId: 'iron_ore', quantity: 2, weight: 18 },
       { itemId: 'crystal', quantity: 1, weight: 3 },
+    ],
+  },
+  cave2: {
+    count: 2,
+    drops: [
+      ...DIG_COMMON,
+      { itemId: 'silver_ore', quantity: 2, weight: 18 },
+      { itemId: 'crystal', quantity: 1, weight: 5 },
+    ],
+  },
+  cave3: {
+    count: 2,
+    drops: [
+      ...DIG_COMMON,
+      { itemId: 'moon_ore', quantity: 2, weight: 18 },
+      { itemId: 'crystal', quantity: 1, weight: 8 },
     ],
   },
 };

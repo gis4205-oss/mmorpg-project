@@ -1118,9 +1118,9 @@ const props = new Pixels(48, 32);
   p.outline(0, 0, 48, 32, '#1b2430');
 }
 
-// ── 아이콘: items.png (16×16, 8열 × 26줄) ──
+// ── 아이콘: items.png (16×16, 8열 × 29줄) ──
 // 순서 = packages/shared/src/items.ts의 FORAGE 순서, 13 도끼, 14 곡괭이
-const items = new Pixels(S * 8, S * 26);
+const items = new Pixels(S * 8, S * 31);
 const itemIconAt = (i, draw) => {
   const p = new Pixels(S, S);
   draw(p);
@@ -1646,6 +1646,10 @@ node(22, (p) => {
     p.set(x + 1, 22 - h, '#8a6ab8');
   }
 });
+
+// 34 은 광맥, 35 달빛 광맥 (동굴 아래층)
+node(34, (p) => oreRock(p, '#e4ecf4', '#ffffff'));
+node(35, (p) => oreRock(p, '#6ad0e0', '#d8ffff'));
 
 // ── 꾸미기·보관 상자 ──
 // 그림: decor.png (16×16, 8열 × 6줄) 0~15 울타리 (이어진 방향: 위 1, 오른쪽 2, 아래 4, 왼쪽 8),
@@ -3519,6 +3523,39 @@ const derbyTrophyArt = (p) => {
 decorAt(74, derbyTrophyArt);
 itemIconAt(207, derbyTrophyArt);
 
+// 75 반려동물 집 (shared pet.ts PET_HOUSE_ITEM, 반려동물과 하트 10): 붉은 지붕 나무 집, 둥근 문 안의 푹신한 자리,
+// 지붕 아래 발자국 하나. 아이콘 items.png 214
+const petHouseArt = (p) => {
+  const R = { dark: '#8a3a34', base: '#c0584a', light: '#e08468' };
+  // 벽
+  p.rect(2, 7, 12, 8, WOOD);
+  p.rect(2, 7, 1, 8, '#b8834e');
+  p.rect(13, 7, 1, 8, WOOD_D);
+  p.rect(2, 10, 12, 1, WOOD_D);
+  p.rect(2, 13, 12, 1, WOOD_D);
+  // 지붕 (아래로 넓어짐)
+  for (let i = 0; i < 6; i++) {
+    p.rect(7 - i, 1 + i, 2 + i * 2, 1, R.base);
+    p.set(7 - i, 1 + i, R.light);
+    p.set(8 + i, 1 + i, R.dark);
+  }
+  p.rect(1, 7, 14, 1, R.dark);
+  // 발자국
+  p.set(7, 4, '#ffe8c8');
+  p.set(8, 4, '#ffe8c8');
+  p.set(6, 3, '#ffe8c8');
+  p.set(9, 3, '#ffe8c8');
+  // 둥근 문과 방석
+  p.rect(6, 8, 4, 1, '#3a2620');
+  p.rect(5, 9, 6, 6, '#3a2620');
+  p.rect(5, 13, 6, 2, '#f0d8a8');
+  p.rect(5, 14, 6, 1, '#d0a878');
+  // 그림자
+  p.rect(2, 15, 12, 1, '#00000044');
+};
+decorAt(75, petHouseArt);
+itemIconAt(214, petHouseArt);
+
 // 176 칠 붓 (목공방, 가구 칠하기 — shared furniturePaint.ts): 비스듬한 나무 자루 + 놋쇠 띠 + 하늘빛 칠이 묻은 털
 itemIconAt(176, (p) => {
   // 자루 (오른쪽 아래 → 가운데)
@@ -3632,6 +3669,109 @@ itemIconAt(150, (p) => {
   p.set(12, 7, '#2e3a2a');
 });
 
+// 섬 설비 (shared islandWorks.ts): 말린 것 231~237, 꿀 238·239, 건조대 240, 벌통 241
+const bundleArt = (c, l, d) => (p) => {
+  for (let i = 0; i < 5; i++) {
+    p.rect(3 + i * 2, 5, 1, 8 - (i % 2), i % 2 ? c : d);
+    p.set(3 + i * 2, 6, l);
+  }
+  p.rect(3, 4, 10, 2, '#d8b070');
+  p.rect(7, 2, 2, 2, '#a87c44');
+};
+const stripArt = (c, l, d) => (p) => {
+  for (let i = 0; i < 4; i++) {
+    p.rect(3 + i, 4 + i * 2, 9, 2, c);
+    p.rect(3 + i, 4 + i * 2, 9, 1, l);
+    p.rect(11 + i, 5 + i * 2, 1, 1, d);
+  }
+};
+const honeyArt = (c, l, d, flower) => (p) => {
+  p.rect(4, 5, 8, 9, c);
+  p.rect(5, 6, 2, 6, l);
+  p.rect(4, 13, 8, 1, d);
+  p.rect(11, 6, 1, 7, d);
+  p.rect(4, 3, 8, 2, '#f4ead8');
+  p.rect(5, 2, 6, 1, '#d8b070');
+  if (flower) {
+    p.rect(7, 8, 3, 3, '#f4a8c0');
+    p.set(8, 9, '#ffe38a');
+  }
+};
+itemIconAt(231, bundleArt('#5a7a4a', '#8aa870', '#3f5a36'));
+itemIconAt(232, (p) => {
+  p.rect(3, 7, 8, 6, '#fbf6ea');
+  p.rect(11, 8, 2, 3, '#e0d6c4');
+  p.rect(4, 7, 6, 1, '#d8a850');
+  p.rect(5, 6, 2, 1, '#f4a8c0');
+  p.set(8, 6, '#ffe38a');
+  p.rect(4, 13, 6, 1, '#cfc4b0');
+  p.set(6, 3, '#ffffff');
+  p.set(7, 4, '#ffffff');
+});
+itemIconAt(233, (p) => {
+  p.rect(2, 4, 11, 9, '#22382e');
+  p.rect(2, 4, 11, 1, '#4a6a58');
+  p.rect(4, 7, 3, 1, '#36544a');
+  p.rect(8, 10, 3, 1, '#36544a');
+  p.rect(13, 5, 1, 8, '#16261e');
+});
+itemIconAt(234, (p) => {
+  for (const [x, y] of [
+    [3, 4],
+    [8, 3],
+    [5, 9],
+    [10, 8],
+  ]) {
+    p.rect(x, y, 4, 2, '#8a6242');
+    p.rect(x, y, 4, 1, '#b88a5e');
+    p.rect(x + 1, y + 2, 2, 2, '#e4d0ac');
+  }
+});
+itemIconAt(235, stripArt('#e0963e', '#f6c06a', '#a8622a'));
+itemIconAt(236, stripArt('#e8d8ac', '#fbf2d4', '#b8a070'));
+itemIconAt(237, (p) => {
+  p.rect(5, 2, 6, 5, '#b0584a');
+  p.rect(6, 2, 3, 2, '#d88470');
+  for (let i = 0; i < 4; i++)
+    p.rect(4 + i * 2, 7, 1, 6 - (i % 2) * 2, i % 2 ? '#d88470' : '#b0584a');
+  p.rect(11, 7, 1, 3, '#7e3a34');
+});
+itemIconAt(238, honeyArt('#e8a02e', '#ffd46a', '#b06a1c', false));
+itemIconAt(239, honeyArt('#f0b848', '#ffe38a', '#b8742a', true));
+const dryingRackArt = (p) => {
+  p.rect(2, 3, 2, 12, WOOD);
+  p.rect(12, 3, 2, 12, WOOD);
+  p.rect(3, 3, 1, 12, WOOD_D);
+  p.rect(13, 3, 1, 12, WOOD_D);
+  p.rect(1, 3, 14, 1, WOOD_D);
+  p.rect(1, 8, 14, 1, WOOD_D);
+  for (const [x, y] of [
+    [5, 4],
+    [7, 4],
+    [9, 4],
+    [6, 9],
+    [8, 9],
+    [10, 9],
+  ])
+    p.rect(x, y, 1, 3, '#8aa870');
+};
+const beehiveArt = (p) => {
+  p.rect(3, 5, 10, 8, '#e8c07a');
+  p.rect(3, 5, 10, 1, '#f8dca0');
+  p.rect(3, 9, 10, 1, '#b88a48');
+  p.rect(12, 5, 1, 8, '#b88a48');
+  p.rect(2, 3, 12, 2, WOOD);
+  p.rect(2, 3, 12, 1, '#c8925a');
+  p.rect(6, 11, 4, 1, '#3a2c20');
+  p.rect(4, 13, 2, 2, WOOD_D);
+  p.rect(10, 13, 2, 2, WOOD_D);
+  p.set(14, 8, '#ffd24a');
+  p.set(1, 10, '#ffd24a');
+};
+decorAt(76, dryingRackArt);
+itemIconAt(240, dryingRackArt);
+decorAt(77, beehiveArt);
+itemIconAt(241, beehiveArt);
 writeFileSync(join(OUT, 'decor.png'), decor.toPng());
 // 집 안 가구 (여러 칸): 48 × 48 칸에 아래 가운데 맞춰 그림. 순서 = shared FURNITURE
 const FURN_ORDER = FURNITURE;
@@ -3683,6 +3823,191 @@ FURN_ORDER.slice(8).forEach((kind) => {
     }
   items.blit(icon, (at % 8) * S, Math.floor(at / 8) * S);
 });
+// 절임 항아리 (shared smelting.ts JAR_RECIPES, items.png 208~213): 옹기 두 개(배추김치·깍두기), 유리병 넷(딸기청·복숭아청·토마토 절임·사과청)
+const onggiArt = (fill, bits) => (p) => {
+  p.rect(4, 4, 8, 1, '#5a3a22');
+  p.rect(3, 5, 10, 8, '#7a4a2a');
+  p.rect(4, 13, 8, 1, '#5a3a22');
+  p.rect(4, 5, 8, 1, fill);
+  p.rect(3, 7, 10, 1, '#9a6a40');
+  p.set(4, 8, '#a87a4a');
+  for (const [x, y, c] of bits) p.set(x, y, c);
+};
+const glassJarArt = (fill, lid, bits) => (p) => {
+  p.rect(5, 2, 6, 2, lid);
+  p.rect(4, 4, 8, 10, '#dfe8ec');
+  p.rect(5, 6, 6, 7, fill);
+  p.set(5, 5, '#ffffff');
+  for (const [x, y, c] of bits) p.set(x, y, c);
+};
+itemIconAt(
+  208,
+  onggiArt('#d23a2a', [
+    [6, 4, '#3a8a3a'],
+    [9, 4, '#e8604a'],
+  ]),
+);
+itemIconAt(
+  209,
+  onggiArt('#e86040', [
+    [6, 4, '#f4eee0'],
+    [9, 4, '#f4eee0'],
+    [7, 4, '#c83a2a'],
+  ]),
+);
+itemIconAt(
+  210,
+  glassJarArt('#d8304a', '#e8c890', [
+    [7, 8, '#ff7a8a'],
+    [9, 10, '#a01a2a'],
+  ]),
+);
+itemIconAt(
+  211,
+  glassJarArt('#f4a07a', '#e8c890', [
+    [7, 8, '#ffd0b0'],
+    [9, 10, '#d0704a'],
+  ]),
+);
+itemIconAt(
+  212,
+  glassJarArt('#c84030', '#8aa060', [
+    [6, 8, '#e86a50'],
+    [9, 9, '#4a7a3a'],
+    [8, 11, '#e86a50'],
+  ]),
+);
+itemIconAt(
+  213,
+  glassJarArt('#e8b040', '#e8c890', [
+    [7, 8, '#ffe08a'],
+    [9, 10, '#b07020'],
+  ]),
+);
+// 통발에 걸리는 것 (shared traps.ts, items.png 215~220)과 그 요리 (221~223)
+const shrimpArt = (base, light, dark) => (p) => {
+  for (const [x, y, w] of [
+    [5, 4, 5],
+    [4, 5, 8],
+    [3, 6, 5],
+    [9, 6, 4],
+    [3, 7, 4],
+    [10, 7, 3],
+    [10, 8, 3],
+    [9, 9, 4],
+    [7, 10, 5],
+    [5, 11, 5],
+  ])
+    p.rect(x, y, w, 1, base);
+  p.rect(5, 5, 5, 1, light);
+  p.set(4, 6, '#2a2430');
+  for (const [x, y] of [
+    [8, 6],
+    [10, 8],
+    [8, 10],
+  ])
+    p.set(x, y, dark);
+  p.rect(3, 12, 3, 1, dark);
+  p.rect(1, 4, 3, 1, dark);
+  p.rect(1, 9, 2, 1, dark);
+};
+const crabArt = (base, light, dark) => (p) => {
+  p.rect(4, 6, 8, 1, light);
+  p.rect(3, 7, 10, 4, base);
+  p.rect(4, 11, 8, 1, dark);
+  p.set(6, 5, '#2a2430');
+  p.set(9, 5, '#2a2430');
+  for (const x of [1, 12]) {
+    p.rect(x, 3, 3, 2, base);
+    p.set(x + 1, 3, light);
+  }
+  p.rect(2, 5, 1, 2, dark);
+  p.rect(13, 5, 1, 2, dark);
+  for (const y of [9, 11, 13]) {
+    p.rect(1, y, 2, 1, dark);
+    p.rect(13, y, 2, 1, dark);
+  }
+};
+const bowlArt = (fill, bits) => (p) => {
+  p.rect(3, 5, 10, 2, fill);
+  p.rect(2, 7, 12, 3, '#e8dcc8');
+  p.rect(3, 10, 10, 2, '#cdbda4');
+  p.rect(5, 12, 6, 1, '#a8967c');
+  for (const [x, y, c] of bits) p.set(x, y, c);
+};
+itemIconAt(215, shrimpArt('#e89a78', '#f8c8a8', '#b85e4a'));
+itemIconAt(216, crabArt('#4a78a0', '#8ab4d0', '#d06a48'));
+itemIconAt(217, (p) => {
+  p.rect(5, 2, 6, 1, '#e08a80');
+  p.rect(4, 3, 8, 6, '#c8605e');
+  p.rect(5, 3, 3, 2, '#eaa89a');
+  p.set(6, 7, '#2a2430');
+  p.set(9, 7, '#2a2430');
+  for (const x of [2, 5, 8, 11]) {
+    p.rect(x, 9, 2, 4, '#c8605e');
+    p.set(x, 13, '#8e3f44');
+  }
+});
+itemIconAt(218, (p) => {
+  p.rect(6, 2, 4, 2, '#8a7a50');
+  p.rect(5, 4, 6, 3, '#6e6040');
+  p.rect(4, 7, 8, 5, '#8a7a50');
+  p.rect(5, 7, 3, 2, '#b0a070');
+  p.rect(8, 9, 4, 4, '#4a4030');
+  p.rect(5, 13, 7, 1, '#4a4030');
+});
+itemIconAt(219, shrimpArt('#9ab8a0', '#cfe4cc', '#5f8270'));
+itemIconAt(220, crabArt('#7a6a48', '#a89868', '#4e4230'));
+itemIconAt(
+  221,
+  bowlArt('#d85a38', [
+    [5, 5, '#f0a070'],
+    [6, 4, '#e8704a'],
+    [7, 4, '#e8704a'],
+    [10, 5, '#5a8a4a'],
+  ]),
+);
+itemIconAt(
+  222,
+  bowlArt('#b89858', [
+    [5, 5, '#5a4a34'],
+    [8, 6, '#5a4a34'],
+    [10, 5, '#6a9a4a'],
+  ]),
+);
+itemIconAt(223, (p) => {
+  p.rect(7, 1, 1, 14, '#c8a070');
+  for (const y of [3, 7, 11]) {
+    p.rect(4, y, 7, 2, '#e8784a');
+    p.rect(4, y, 5, 1, '#f8b088');
+    p.set(11, y + 1, '#b04a30');
+  }
+});
+// 동굴 아래층 (shared caveFloors.ts, items.png 224~230)
+const oreArt = (spot, spotL) => (p) => {
+  p.circle(8, 9, 5.5, '#6a7080');
+  p.rect(4, 12, 9, 2, '#4a4e5c');
+  for (const [x, y] of [
+    [5, 7],
+    [9, 8],
+    [7, 11],
+  ]) {
+    p.rect(x, y, 2, 2, spot);
+    p.set(x, y, spotL);
+  }
+};
+itemIconAt(224, (p) => {
+  for (let i = 0; i < 4; i++) {
+    p.rect(3, 4 + i * 2, 10, 1, '#d8b070');
+    p.rect(3, 5 + i * 2, 10, 1, '#a87c44');
+  }
+  p.rect(7, 3, 2, 10, '#7a5630');
+  p.rect(11, 11, 1, 4, '#d8b070');
+});
+itemIconAt(225, oreArt('#e4ecf4', '#ffffff'));
+itemIconAt(226, (p) => barArt(p, '#d4dce8', '#ffffff', '#8a94a8'));
+itemIconAt(227, oreArt('#6ad0e0', '#d8ffff'));
+itemIconAt(228, (p) => barArt(p, '#7ad0e4', '#dcffff', '#3f7ea0'));
 writeFileSync(join(OUT, 'items.png'), items.toPng());
 console.log(
   `tiles.png, player.png, props2.png, scatter.png, nodes2.png, crops.png (${crops.w}×${crops.h}), produce.png, edges.png, fx.png, glow.png, giants.png, critters.png, ui.png, emotes.png, props.png, items.png, nodes.png, decor.png, furniture.png → ${OUT}`,

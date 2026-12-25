@@ -24,10 +24,12 @@ import {
   type GuestbookEntry,
   type GuestVisit,
   type FarmTileRecord,
-  isFruitTree,
+  keepsDay,
   DEFAULT_EXTERIOR,
   EXTERIOR_PARTS,
+  FERT,
   cleanDerbyRecord,
+  cleanMuseum,
 } from '@mmo/shared';
 import type { Db } from './db.ts';
 import { PRETTY_MAIL_PREFIX, SAPLING_IDS, type EconomyRaw } from './economyReport.ts';
@@ -40,7 +42,7 @@ import {
   type SnapshotNew,
   type SnapshotRow,
 } from './snapshot.ts';
-import { REPORT_STATUSES, type ReportStatus } from '@mmo/shared';
+import { REPORT_STATUSES, cleanPerks, loadCoop, loadPet, type ReportStatus } from '@mmo/shared';
 import {
   DuplicateError,
   type CharacterRecord,
@@ -65,6 +67,7 @@ import {
   type CharacterSummary,
   type EconomySummary,
   type DerbyRow,
+  type MuseumRow,
 } from './store.ts';
 
 /** 일반 클라이언트와 트랜잭션 안의 클라이언트 둘 다 */
@@ -157,10 +160,23 @@ function rethrowDuplicate(err: unknown, field: DuplicateError['field']): never {
   throw err;
 }
 
-/** 도감 → DB Json (편지 모음첩은 인터페이스라 보통 객체로) */
+/** 도감 → DB Json (편지 모음첩·통발은 인터페이스라 보통 객체로) */
 function collectionJson(c: Collection) {
-  const { letters, ...rest } = c;
-  return { ...rest, ...(letters ? { letters: letters.map((n) => ({ ...n })) } : {}) };
+  const { letters, traps, ...rest } = c;
+  return {
+    ...rest,
+    ...(letters ? { letters: letters.map((n) => ({ ...n })) } : {}),
+    ...(traps
+      ? {
+          traps: Object.fromEntries(
+            Object.entries(traps).map(([id, t]) => [
+              id,
+              { ...t, got: t.got.map((g) => ({ ...g })) },
+            ]),
+          ),
+        }
+      : {}),
+  };
 }
 
 export class PrismaStore implements Store {
@@ -235,13 +251,16 @@ export class PrismaStore implements Store {
   async loadFarm(ownerId: string): Promise<FarmTileRecord[]> {
     const rows = await this.db.farmTile.findMany({ where: { ownerId } });
     // 옛 작물 id는 새 id로, 목록에 없는 작물은 시든 덩굴로 (shared saveData.ts)
-    return rows.map(({ ownerId: _o, sprinkler, fertilized, ...t }) =>
-      cleanFarmTile({
+    return rows.map(({ ownerId: _o, sprinkler, fertilized, fert, missed, ...t }) => {
+      // fertilized = 비료 갈래가 생기기 전의 기록 (그 버전으로 되돌렸다가 다시 올려도 비료가 남게 읽고 같이 적음)
+      const kind = fert || (fertilized ? FERT.rich : FERT.none);
+      return cleanFarmTile({
         ...t,
         ...(sprinkler ? { sprinkler } : {}),
-        ...(fertilized ? { fertilized } : {}),
-      }),
-    );
+        ...(kind ? { fert: kind } : {}),
+        ...(missed ? { missed } : {}),
+      });
+    });
   }
 
   async saveFarm(ownerId: string, tiles: FarmTileRecord[]) {
@@ -257,7 +276,9 @@ export class PrismaStore implements Store {
           ownerId,
           ...t,
           sprinkler: t.sprinkler ?? false,
-          fertilized: t.fertilized ?? false,
+          fert: t.fert ?? FERT.none,
+          missed: t.missed ?? 0,
+          fertilized: t.fert === FERT.rich,
         })),
       }),
     ];
@@ -291,6 +312,9 @@ export class PrismaStore implements Store {
         smelting: true,
         house: true,
         islandStars: true,
+        perks: true,
+        pet: true,
+        coop: true,
         marketDay: true,
         marketBonus: true,
         saveVersion: true,
@@ -335,11 +359,19 @@ export class PrismaStore implements Store {
       outfit: c?.outfit ?? null,
       collection: cleanCollection(c?.collection),
       critters: cleanBonds(c?.critters),
+      pet: loadPet(c?.pet),
+      coop: loadCoop(c?.coop),
       requests: cleanRequestProgress(c?.requests),
       residents: cleanResidentBonds(c?.residents),
       smelting: cleanSmelting(c?.smelting),
       house: cleanHouseStyle(c?.house),
       islandStars: c?.islandStars ?? 0,
+      perks: cleanPerks(c?.perks, {
+        farming: c?.farmingXp ?? 0,
+        foraging: c?.foragingXp ?? 0,
+        fishing: c?.fishingXp ?? 0,
+        cooking: c?.cookingXp ?? 0,
+      }),
       market: { day: c?.marketDay ?? -1, bonus: c?.marketBonus ?? 0 },
       decor: (c?.decor ?? []).flatMap(
         ({ map, x, y, kind: rawKind, rot, items, label, planted, paint }): DecorRecord[] => {
@@ -355,7 +387,7 @@ export class PrismaStore implements Store {
                   ...(cleanRot(kind, rot) ? { rot: cleanRot(kind, rot) } : {}),
                   ...(kind === 'chest' ? { items: cleanChest(items) } : {}),
                   ...(cleanDecorLabel(kind, label) ? { label: cleanDecorLabel(kind, label) } : {}),
-                  ...(isFruitTree(kind) && planted >= 0 ? { planted } : {}),
+                  ...(keepsDay(kind) && planted >= 0 ? { planted } : {}),
                   ...(cleanPaint(kind, paint) ? { paint: cleanPaint(kind, paint) } : {}),
                 },
               ]
@@ -424,6 +456,15 @@ export class PrismaStore implements Store {
           ...(e.outfit !== undefined ? { outfit: e.outfit } : {}),
           ...(e.collection ? { collection: collectionJson(e.collection) } : {}),
           ...(e.islandStars !== undefined ? { islandStars: e.islandStars } : {}),
+          ...(e.perks ? { perks: e.perks } : {}),
+          ...(e.pet !== undefined ? { pet: e.pet ? { ...e.pet } : Prisma.DbNull } : {}),
+          ...(e.coop !== undefined
+            ? {
+                coop: e.coop
+                  ? { ...e.coop, hens: e.coop.hens.map((h) => ({ ...h })) }
+                  : Prisma.DbNull,
+              }
+            : {}),
           ...(e.market ? { marketDay: e.market.day, marketBonus: e.market.bonus } : {}),
           ...(e.house
             ? {
@@ -479,6 +520,8 @@ export class PrismaStore implements Store {
                       ...(v.relayDone !== undefined ? { relayDone: v.relayDone } : {}),
                       // 꽃다발 받은 날: 빠지면 같은 날 또 줄 수 있음
                       ...(v.bouquetDay !== undefined ? { bouquetDay: v.bouquetDay } : {}),
+                      // 평소 선물 받은 날: 빠지면 같은 날 또 줄 수 있음
+                      ...(v.giftDay !== undefined ? { giftDay: v.giftDay } : {}),
                       ...(v.favKnown ? { favKnown: true } : {}),
                       // 좋아하는 꽃 횟수·답례 꽃병: 빠지면 꽃병 편지가 또 오거나 영영 안 옴
                       ...(v.favGifts ? { favGifts: v.favGifts } : {}),
@@ -601,13 +644,32 @@ export class PrismaStore implements Store {
     await this.db.friendship.deleteMany({ where: { characterId, friendId } });
   }
 
+  async setHelper(characterId: string, friendId: string, on: boolean) {
+    const r = await this.db.friendship.updateMany({
+      where: { characterId, friendId },
+      data: { helper: on },
+    });
+    return r.count > 0;
+  }
+
+  async listHelpers(characterId: string) {
+    const rows = await this.db.friendship.findMany({
+      where: { characterId, helper: true },
+      select: { friendId: true },
+    });
+    return rows.map((r) => r.friendId);
+  }
+
   async listFriends(characterId: string): Promise<FriendRecord[]> {
     const pick = { select: { id: true, accountId: true, name: true, island: true } } as const;
     const [mine, theirs] = await Promise.all([
-      this.db.friendship.findMany({ where: { characterId }, select: { friend: pick } }),
+      this.db.friendship.findMany({
+        where: { characterId },
+        select: { friend: pick, helper: true },
+      }),
       this.db.friendship.findMany({
         where: { friendId: characterId },
-        select: { character: pick },
+        select: { character: pick, helper: true },
       }),
     ]);
     const byId = new Map<string, FriendRecord>();
@@ -620,11 +682,14 @@ export class PrismaStore implements Store {
           name: c.name,
           added: false,
           addedMe: false,
+          helper: false,
+          helps: false,
           island: c.island,
         })
         .get(c.id)!;
-    for (const { friend } of mine) row(friend).added = true;
-    for (const { character } of theirs) row(character).addedMe = true;
+    for (const { friend, helper } of mine) Object.assign(row(friend), { added: true, helper });
+    for (const { character, helper } of theirs)
+      Object.assign(row(character), { addedMe: true, helps: helper });
     return [...byId.values()].sort((x, y) => x.name.localeCompare(y.name));
   }
 
@@ -925,11 +990,18 @@ export class PrismaStore implements Store {
 
   async setBlock(ownerId: string, blockedId: string, on: boolean) {
     if (on)
-      await this.db.block.upsert({
-        where: { ownerId_blockedId: { ownerId, blockedId } },
-        create: { ownerId, blockedId },
-        update: {},
-      });
+      await this.db.$transaction([
+        this.db.block.upsert({
+          where: { ownerId_blockedId: { ownerId, blockedId } },
+          create: { ownerId, blockedId },
+          update: {},
+        }),
+        // 차단하면 맡긴 밭일도 끝
+        this.db.friendship.updateMany({
+          where: { characterId: ownerId, friendId: blockedId },
+          data: { helper: false },
+        }),
+      ]);
     else await this.db.block.deleteMany({ where: { ownerId, blockedId } });
   }
 
@@ -1226,6 +1298,18 @@ export class PrismaStore implements Store {
 
   async countServerState(prefix: string) {
     return this.db.serverState.count({ where: { key: { startsWith: prefix } } });
+  }
+
+  async museumRows() {
+    const rows = await this.db.$queryRaw<{ id: string; name: string; m: unknown }[]>`
+      SELECT id, name, collection->'museum' AS m FROM "Character"
+      WHERE collection->'museum' IS NOT NULL`;
+    const out: MuseumRow[] = [];
+    for (const r of rows) {
+      const museum = cleanMuseum(r.m);
+      if (museum) out.push({ characterId: r.id, name: r.name, museum });
+    }
+    return out;
   }
 
   async derbyEntries(day: number) {

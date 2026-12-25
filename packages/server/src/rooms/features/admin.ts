@@ -3,8 +3,8 @@ import { type Client } from 'colyseus';
 import type { LiveOp, LiveResult } from '../../admin/hub.ts';
 import { runGmCommand } from '../../admin/commands.ts';
 import {
-  FEEDBACK_CLIENT_MAX,
   cleanFeedback,
+  cleanFeedbackClient,
   formatGameTime,
   isFeedbackKind,
   type FeedbackMessage,
@@ -76,7 +76,7 @@ export function adminApply(room: RoomCore, client: Client, op: LiveOp): LiveResu
     }
     case 'smeltFinish': {
       const jobs = sim.eco.smelting ?? [];
-      if (jobs.length === 0) return { ok: false, reason: '화로가 비어 있어요.' };
+      if (jobs.length === 0) return { ok: false, reason: '화로·항아리가 비어 있어요.' };
       const today = room.worldClock.today();
       const before = jobs.map((j) => ({ ...j }));
       sim.eco.smelting = jobs.map((j) => ({ ...j, readyDay: Math.min(j.readyDay, today) }));
@@ -218,7 +218,7 @@ export async function handleFeedback(room: RoomCore, client: Client, msg: unknow
       tileY: Math.floor(me.y / TILE_SIZE),
       gameTime: formatGameTime(room.worldClock.time()),
       appVersion: room.ctx.version,
-      client: typeof m.client === 'string' ? m.client.slice(0, FEEDBACK_CLIENT_MAX) : undefined,
+      client: cleanFeedbackClient(m.client),
     });
     notice(room, client, '의견 고마워요! 잘 전달했어요.', 'social');
   } catch (err) {

@@ -544,6 +544,7 @@ function town() {
   m.spawn(29, 22);
   m.point('shop_door', 17, 10); // 마을 상점 문 (지도 표시 — 가게 주인들은 shops 맵 안)
   m.point('npc_board', 26, 13); // 게시판 옆에 선 게시판지기 (마을 의뢰)
+  m.point('museum', 42, 12); // 마을회관 앞 전시실: 진열장 두 개 사이 길 (shared museum.ts)
   m.point('market', 42, 22); // 빈 장터 자리 (의뢰 1 달성 후 노점)
   m.point('npc_merchant', 42, 23); // 떠돌이 상인 (장터 해금 후 주말)
   m.point('workbench', 34, 16); // 공용 작업대 (요리·제작)
@@ -588,6 +589,8 @@ function town() {
   ]);
   // 광장 첫 등불 나무 (shared lanternTree.ts LANTERN_TREE_SPOT 33,10 — 그림 3×4칸, 옆 길가 가로등은 그대로)
   m.keepClear([[32, 7, 3, 4]], 0);
+  // 마을 전시실 유리 진열장 (물고기 4칸·옛것과 반짝이는 것 5칸 — 그림은 게임이 그림, 여기서는 막기만)
+  for (const x of [38, 39, 40, 41, 43, 44, 45, 46, 47]) m.d(x, 13, T.HIDDEN_BLOCK);
   // 길가 가로등
   for (const [x, y] of [
     [6, 18],
@@ -787,6 +790,7 @@ function beach() {
   m.d(39, 15, T.LAMP);
   m.d(43, 15, T.LAMP);
   m.point('dock_end', 41, 22); // 선착장 끝 (달빛가오리)
+  m.point('trap', 35, 16); // 통발 자리 (shared traps.ts — 말뚝과 통발은 화면이 앞 물에 그림)
   m.d(27, 4, T.SIGN);
   m.d(12, 9, T.ROCK);
   m.d(50, 8, T.ROCK);
@@ -900,6 +904,7 @@ function marsh() {
   m.fillGround(20, 4, 2, 13, T.PATH);
   m.fillGround(32, 19, 2, 13, T.PATH);
   m.d(46, 16, T.SIGN); // "→ 바람숲"
+  m.point('trap', 29, 20); // 통발 자리 (남쪽 큰 연못 북쪽 물가)
   m.d(31, 31, T.LAMP);
   m.d(34, 31, T.LAMP);
   m.d(22, 4, T.BENCH);
@@ -979,8 +984,189 @@ function cave() {
   m.scatter('crystal', 4, 161, [2, 3, 36, 24], floor);
   m.scatter('cave_mushroom', 6, 163, [2, 3, 36, 24], floor);
   m.scatter('rock', 4, 167, [2, 3, 36, 24], floor);
+  // 아래층으로 내려가는 구덩이 (밧줄을 걸어야 — shared caveFloors.ts). 채집 지점 뒤에 놓아 옛 자리를 그대로 둠
+  m.portal('to_cave2', 32, 23, 2, 2, 'cave2', 6, 6);
+  m.point('rope', 31, 24);
+  m.d(30, 22, T.LAMP);
   m.spawn(2, 14);
   m.portal('to_hill', 0, 14, 1, 2, 'hill', 37, 19);
+  roughWalls(m, 173, [[32, 26]]); // 아래층에서 올라온 사람이 서는 칸
+  return m;
+}
+
+/** 네모난 동굴 둘레에 바위를 덧대 벽을 들쭉날쭉하게. 지점·길·물·등불에서 한 칸은 비워 둠 */
+function roughWalls(m, seed, arrivals) {
+  const busy = new Set();
+  const mark = (x, y, r) => {
+    for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) busy.add(`${x + i},${y + j}`);
+  };
+  for (const [x, y] of arrivals) mark(x, y, 1);
+  for (const o of m.objects)
+    for (let y = 0; y < o.height / 16; y++)
+      for (let x = 0; x < o.width / 16; x++) mark(o.x / 16 + x, o.y / 16 + y, 1);
+  for (let y = 0; y < m.h; y++)
+    for (let x = 0; x < m.w; x++) {
+      const i = m.idx(x, y);
+      if (m.ground[i] !== T.PLAZA) mark(x, y, 1);
+      else if (m.decor[i] && m.decor[i] !== T.ROCK) mark(x, y, 1);
+    }
+  let s = seed;
+  const rand = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  // 벽을 따라 부드럽게 바뀌는 깊이 0~3 (모서리는 더 깊게)
+  const wave = (n) => {
+    const k = Array.from({ length: Math.ceil(n / 4) + 2 }, () => rand() * 3.4 - 0.4);
+    return (i) => {
+      const t = i / 4;
+      const a = Math.floor(t);
+      const f = t - a;
+      const corner = Math.max(0, 5 - Math.min(i, n - 1 - i));
+      return Math.round(k[a] * (1 - f) + k[a + 1] * f + corner * 0.7);
+    };
+  };
+  const lines = [
+    [m.w, (i, d) => [i, 2 + d]],
+    [m.w, (i, d) => [i, m.h - 3 - d]],
+    [m.h, (i, d) => [1 + d, i]],
+    [m.h, (i, d) => [m.w - 2 - d, i]],
+  ];
+  for (const [n, at] of lines) {
+    const depth = wave(n);
+    for (let i = 0; i < n; i++)
+      for (let d = 0; d < depth(i); d++) {
+        const [x, y] = at(i, d);
+        // 막히는 데서 멈춰 벽과 이어진 바위만
+        if (busy.has(`${x},${y}`)) break;
+        m.d(x, y, T.ROCK);
+      }
+  }
+}
+
+/** 바위로 꽉 찬 맵에서 둥근 방(cx, cy, rx, ry)과 길(x0, y0, x1, y1, 폭)을 파냄. 벽은 살짝 울퉁불퉁 */
+function carveCave(m, seed, rooms, halls) {
+  m.fillGround(0, 0, m.w, m.h, T.PLAZA);
+  for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) m.d(x, y, T.ROCK);
+  const inside = (x, y) => x >= 2 && y >= 3 && x < m.w - 2 && y < m.h - 2;
+  const dig = (x, y) => inside(x, y) && m.d(x, y, 0);
+  let s = seed;
+  const rand = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  for (const [cx, cy, rx, ry] of rooms) {
+    const wob = Array.from({ length: 10 }, () => 0.86 + rand() * 0.28);
+    for (let y = 0; y < m.h; y++)
+      for (let x = 0; x < m.w; x++) {
+        const dx = (x + 0.5 - cx) / rx;
+        const dy = (y + 0.5 - cy) / ry;
+        const t = ((Math.atan2(dy, dx) / (Math.PI * 2)) * 10 + 10) % 10;
+        const i = Math.floor(t);
+        const r = wob[i] * (1 - (t - i)) + wob[(i + 1) % 10] * (t - i);
+        if (Math.hypot(dx, dy) < r) dig(x, y);
+      }
+  }
+  for (const [x0, y0, x1, y1, w] of halls) {
+    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * 2;
+    for (let k = 0; k <= n; k++) {
+      const x = x0 + ((x1 - x0) * k) / n;
+      const y = y0 + ((y1 - y0) * k) / n;
+      for (let j = 0; j < w; j++)
+        for (let i = 0; i < w; i++)
+          dig(Math.floor(x + i - w / 2 + 0.5), Math.floor(y + j - w / 2 + 0.5));
+    }
+  }
+  // 한 칸짜리 바위 돌기·홈은 펴 줌 (벽이 톱니처럼 보이지 않게)
+  for (let pass = 0; pass < 2; pass++)
+    for (let y = 3; y < m.h - 2; y++)
+      for (let x = 2; x < m.w - 2; x++) {
+        const wall = (a, b) => m.decor[m.idx(a, b)] === T.ROCK;
+        const n = [wall(x - 1, y), wall(x + 1, y), wall(x, y - 1), wall(x, y + 1)].filter(
+          Boolean,
+        ).length;
+        if (wall(x, y) && n <= 1) m.d(x, y, 0);
+      }
+}
+
+/** 광맥이 벽·등·다른 광맥과 겹쳐 보이지 않는 칸 (앞과 양옆이 비어 있고, 위아래 두 칸 안에 다른 것이 없음) */
+const caveOpen = (m) => (x, y) => {
+  if (m.blockedAt(x, y + 1) || m.blockedAt(x, y)) return false;
+  if (m.blockedAt(x - 1, y) || m.blockedAt(x + 1, y)) return false;
+  for (let j = y - 2; j <= y + 2; j++)
+    for (let i = x - 1; i <= x + 1; i++) if (m.decor[m.idx(i, j)] === T.LAMP) return false;
+  return !m.objects.some(
+    (o) => o.type === 'gather' && Math.abs(o.x / S - x) <= 1 && Math.abs(o.y / S - y) <= 2,
+  );
+};
+
+// ── 수정 굴 cave2 (38 × 28, 동굴 2층): 은 광맥과 수정, 방 넷이 굽은 길로 이어짐 ──
+function cave2() {
+  const m = new MapBuilder(38, 28);
+  carveCave(
+    m,
+    211,
+    [
+      [7, 8, 5.5, 4.5],
+      [20, 8, 7, 4.8],
+      [31, 13, 5.2, 7],
+      [13, 20, 8, 5],
+    ],
+    [
+      [7, 8, 20, 8, 3],
+      [20, 8, 31, 13, 3],
+      [31, 15, 13, 20, 3],
+      [7, 9, 11, 20, 3],
+    ],
+  );
+  for (const [x, y] of [
+    [3, 8],
+    [15, 5],
+    [27, 12],
+    [20, 22],
+    [33, 16],
+  ])
+    if (!m.blockedAt(x, y)) m.d(x, y, T.LAMP);
+  // 위로 올라가는 밧줄 (벽 앞), 아래로 내려가는 구덩이
+  m.portal('to_cave', 6, 4, 1, 1, 'cave', 32, 26);
+  m.portal('to_cave3', 31, 8, 2, 2, 'cave3', 5, 8);
+  m.point('rope', 30, 9);
+  m.spawn(5, 7);
+  const floor = [T.PLAZA];
+  const area = [2, 3, 34, 22];
+  const ok = caveOpen(m);
+  m.scatter('silver', 7, 223, area, floor, ok);
+  m.scatter('iron', 4, 227, area, floor, ok);
+  m.scatter('crystal', 4, 229, area, floor, ok);
+  m.scatter('cave_mushroom', 4, 233, area, floor, ok);
+  m.scatter('rock', 3, 239, area, floor, ok);
+  return m;
+}
+
+// ── 별돌 굴 cave3 (34 × 26, 동굴 3층): 달빛 광맥, 가운데 땅속 못 ──
+function cave3() {
+  const m = new MapBuilder(34, 26);
+  carveCave(
+    m,
+    307,
+    [
+      [7, 9, 5.5, 5],
+      [20, 13, 11, 9],
+      [27, 7, 5, 3.5],
+    ],
+    [[7, 9, 20, 13, 4]],
+  );
+  m.blobPond(20, 13, 5, 3.2, 311);
+  for (const [x, y] of [
+    [3, 9],
+    [12, 9],
+    [28, 17],
+    [15, 19],
+  ])
+    if (!m.blockedAt(x, y)) m.d(x, y, T.LAMP);
+  m.portal('to_cave2', 5, 5, 1, 1, 'cave2', 31, 11);
+  m.spawn(5, 8);
+  const floor = [T.PLAZA];
+  const area = [2, 3, 30, 20];
+  const ok = caveOpen(m);
+  m.scatter('moonstone', 6, 313, area, floor, ok);
+  m.scatter('silver', 4, 317, area, floor, ok);
+  m.scatter('crystal', 5, 331, area, floor, ok);
+  m.scatter('cave_mushroom', 4, 337, area, floor, ok);
   return m;
 }
 
@@ -1196,6 +1382,8 @@ for (const [id, build] of Object.entries({
   hill,
   marsh,
   cave,
+  cave2,
+  cave3,
   house,
   shops,
   golden,

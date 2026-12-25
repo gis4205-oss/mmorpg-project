@@ -64,7 +64,7 @@ export const SHOP_KEEPERS: readonly ShopKeeper[] = [
     name: '낚시 가게 주인',
     point: 'npc_fish',
     sections: ['fishing', 'sell'],
-    buysText: '물고기·조개·해초·진주·미끼',
+    buysText: '물고기·새우·게·조개·해초·진주·미끼',
     outfit: {
       skin: 2,
       hair: 'curly',
@@ -158,8 +158,21 @@ export const SHOP_KEEPERS: readonly ShopKeeper[] = [
 export const shopKeeperById = (id: unknown): ShopKeeper | undefined =>
   SHOP_KEEPERS.find((k) => k.id === id);
 
-/** 바다에서 나는 채집물 → 낚시 가게 */
-const SEA_FORAGE = new Set(['clam', 'seaweed', 'conch', 'pearl', 'black_pearl']);
+/** 바다·물가에서 나는 채집물 → 낚시 가게 */
+const SEA_FORAGE = new Set([
+  'clam',
+  'seaweed',
+  'conch',
+  'pearl',
+  'black_pearl',
+  // 통발에 걸린 것 (traps.ts)
+  'shrimp',
+  'blue_crab',
+  'octopus',
+  'river_snail',
+  'river_shrimp',
+  'mitten_crab',
+]);
 /** 열매 (열매나무·밤) → 씨앗 가게 */
 const FRUIT = new Set(['apple', 'peach', 'chestnut']);
 /** 돌·광석·옛 물건 → 대장간 */
@@ -167,6 +180,8 @@ const MINERAL = new Set([
   'stone',
   'copper_ore',
   'iron_ore',
+  'silver_ore',
+  'moon_ore',
   'crystal',
   'geode',
   'meteor_shard',
@@ -191,10 +206,14 @@ const FIBER = new Set([
 /** 만든 것: 비료는 씨앗 가게, 미끼는 낚시 가게, 주괴·스프링클러는 대장간 */
 const CRAFT_BUYER: Record<string, ShopKeeperId> = {
   fertilizer: 'produce',
+  fertilizer_fine: 'produce',
+  fertilizer_quick: 'produce',
+  hen_feed: 'produce',
   bait: 'fish',
   copper_bar: 'smith',
   iron_bar: 'smith',
   sprinkler: 'smith',
+  sprinkler_wide: 'smith',
 };
 
 /** 이 물건을 사 주는 가게 (팔 수 없는 물건이면 null) */

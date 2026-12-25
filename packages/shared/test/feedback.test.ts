@@ -5,6 +5,7 @@ import {
   FEEDBACK_PER_HOUR,
   FeedbackLimiter,
   cleanFeedback,
+  cleanFeedbackClient,
   isFeedbackKind,
 } from '../src/index.ts';
 
@@ -13,6 +14,13 @@ describe('플레이테스트 의견', () => {
     expect(isFeedbackKind('bug')).toBe(true);
     expect(isFeedbackKind('spam')).toBe(false);
     expect(cleanFeedback('  가\r\n\n\n\n나\u0000  ')).toBe('가\n\n나');
+    expect(cleanFeedback('가\t나\u202e다\u2067라\u2060마\n❤️')).toBe('가\t나다라마\n❤️');
+    expect(cleanFeedback('\u2060\u3164')).toBeNull();
+    expect(cleanFeedbackClient(' Chrome\u202e\n## 제목  1280x720 ')).toBe(
+      'Chrome ## 제목 1280x720',
+    );
+    expect(cleanFeedbackClient('\u2067\n')).toBeUndefined();
+    expect(cleanFeedbackClient(3)).toBeUndefined();
     expect(cleanFeedback('   ')).toBeNull();
     expect(cleanFeedback(3)).toBeNull();
     expect(cleanFeedback('a'.repeat(FEEDBACK_MAX + 50))).toHaveLength(FEEDBACK_MAX);

@@ -89,6 +89,23 @@ describe('캐릭터 스냅샷·복원', () => {
     expect(log.map((a) => a.action)).toEqual(expect.arrayContaining(['snapshot', 'restore']));
   });
 
+  it('지금 닭장을 읽을 수 없으면 (새 버전이 적은 모양) 골드도 되돌리지 않음', async () => {
+    const u = await t.makeUser('snapcoop');
+    await setEco(u.character.id, 1_000, []);
+    await act({ action: 'snapshot', target: 'snapcoop' });
+    const [snap] = await get<{ id: number }[]>('/api/admin/characters/snapcoop/snapshots');
+    await setEco(u.character.id, 200, []);
+    const load = t.store.loadEconomy.bind(t.store);
+    const spy = vi
+      .spyOn(t.store, 'loadEconomy')
+      .mockImplementation(async (id) => ({ ...(await load(id)), coop: undefined }));
+    const r = await act({ action: 'restore', id: snap!.id });
+    spy.mockRestore();
+    expect(r.ok).toBe(false);
+    expect(r.lines.join()).toContain('닭장을');
+    expect((await t.store.loadEconomy(u.character.id)).gold).toBe(200);
+  });
+
   it('접속 중이면 복원하지 않음, 없는 번호도 안 됨', async () => {
     const u = await t.makeUser('snaptwo');
     const sdk = new Client(t.url);
@@ -121,6 +138,19 @@ describe('캐릭터 스냅샷·복원', () => {
     const list = await store.listSnapshots('c1', 100);
     expect(list).toHaveLength(SNAPSHOT_KEEP);
     expect(list[0]!.note).toBe(`${SNAPSHOT_KEEP + 4}`);
+  });
+
+  it('특기: 옛 스냅샷(특기 없음)은 {} 로 덮고, 숙련도가 Lv5 아래인 특기는 빼고 되돌림', () => {
+    const old = economyFromJson({ gold: 5, inventory: [], decor: [], skills: emptySkills() })!;
+    expect(old.perks).toEqual({});
+    const low = economyFromJson({
+      gold: 5,
+      inventory: [],
+      decor: [],
+      skills: { ...emptySkills(), fishing: 700 },
+      perks: { farming5: 'market', fishing5: 'patient' },
+    })!;
+    expect(low.perks).toEqual({ fishing5: 'patient' });
   });
 
   it('깨진 스냅샷은 되돌리지 않음, 가방 길이는 칸 수에 맞춤', () => {

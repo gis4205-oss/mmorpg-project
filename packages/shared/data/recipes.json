@@ -23,7 +23,7 @@
       "id": "grilled_fish",
       "name": "생선구이",
       "energy": 45,
-      "sellPrice": 90
+      "sellPrice": 60
     },
     {
       "id": "mushroom_saute",
@@ -48,7 +48,7 @@
       "id": "catfish_stew",
       "name": "메기매운탕",
       "energy": 50,
-      "sellPrice": 160,
+      "sellPrice": 130,
       "frame": 61
     },
     {
@@ -62,7 +62,7 @@
       "id": "spinach_namul",
       "name": "시금치나물",
       "energy": 25,
-      "sellPrice": 70,
+      "sellPrice": 85,
       "frame": 80
     },
     {
@@ -160,7 +160,7 @@
       "id": "braised_fish",
       "name": "생선조림",
       "energy": 60,
-      "sellPrice": 230,
+      "sellPrice": 200,
       "frame": 118
     },
     {
@@ -219,6 +219,27 @@
       "sellPrice": 0,
       "frame": 150,
       "bound": true
+    },
+    {
+      "id": "crab_stew",
+      "name": "꽃게탕",
+      "energy": 50,
+      "sellPrice": 115,
+      "frame": 221
+    },
+    {
+      "id": "snail_soup",
+      "name": "우렁이국",
+      "energy": 30,
+      "sellPrice": 75,
+      "frame": 222
+    },
+    {
+      "id": "grilled_shrimp",
+      "name": "새우구이",
+      "energy": 30,
+      "sellPrice": 85,
+      "frame": 223
     }
   ],
   "recipes": [
@@ -389,6 +410,29 @@
       ],
       "output": {
         "itemId": "sprinkler",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "sprinkler_wide",
+      "station": "craft",
+      "skill": "farming",
+      "level": 9,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "sprinkler",
+            "quantity": 1
+          },
+          {
+            "itemId": "silver_bar",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "sprinkler_wide",
         "quantity": 1
       }
     },
@@ -1372,6 +1416,186 @@
       ],
       "output": {
         "itemId": "fruit_punch",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "crab_stew",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 4,
+      "xp": 20,
+      "options": [
+        [
+          {
+            "itemId": "blue_crab",
+            "quantity": 1
+          },
+          {
+            "itemId": "seaweed",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "crab_stew",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "snail_soup",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 2,
+      "xp": 10,
+      "options": [
+        [
+          {
+            "itemId": "river_snail",
+            "quantity": 3
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "snail_soup",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "grilled_shrimp",
+      "station": "cook",
+      "skill": "cooking",
+      "level": 2,
+      "xp": 12,
+      "options": [
+        [
+          {
+            "itemId": "shrimp",
+            "quantity": 3
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "grilled_shrimp",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "rope",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "reed",
+            "quantity": 8
+          },
+          {
+            "itemId": "twig",
+            "quantity": 4
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "rope",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "silver_candle",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "silver_bar",
+            "quantity": 2
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "silver_candle",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "moon_lamp",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "moon_bar",
+            "quantity": 2
+          },
+          {
+            "itemId": "crystal",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "moon_lamp",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "drying_rack",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "wood",
+            "quantity": 12
+          },
+          {
+            "itemId": "twig",
+            "quantity": 8
+          },
+          {
+            "itemId": "rope",
+            "quantity": 1
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "drying_rack",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "beehive",
+      "station": "craft",
+      "skill": "foraging",
+      "level": 1,
+      "xp": 0,
+      "options": [
+        [
+          {
+            "itemId": "wood",
+            "quantity": 15
+          },
+          {
+            "itemId": "copper_bar",
+            "quantity": 1
+          },
+          {
+            "itemId": "wildflower",
+            "quantity": 5
+          }
+        ]
+      ],
+      "output": {
+        "itemId": "beehive",
         "quantity": 1
       }
     }

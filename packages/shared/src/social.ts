@@ -1,7 +1,7 @@
 // 소셜 규칙: 채팅(길이·도배·금칙어), 이모트, 1:1 거래·선물 교환. 서버가 판정하고 클라이언트는 같은 규칙으로 미리 보여 줌
 import { VIEW_HEIGHT, VIEW_WIDTH } from './constants.ts';
 import { josa } from './josa.ts';
-import { addItem, itemById, type Inventory } from './items.ts';
+import { addItem, itemById, itemVariants, type Inventory } from './items.ts';
 
 // ── 채팅 ────────────────────────────────────────────────
 
@@ -18,36 +18,69 @@ export const NEAR_RANGE_Y = VIEW_HEIGHT / 2;
 export const isNear = (a: { x: number; y: number }, b: { x: number; y: number }) =>
   Math.abs(a.x - b.x) <= NEAR_RANGE_X && Math.abs(a.y - b.y) <= NEAR_RANGE_Y;
 
-/** 제어 문자·보이지 않는 문자 (글자 폭 0, 글자 방향 바꾸기 등) */
-const isHidden = (c: number) =>
-  c < 32 || c === 127 || (c >= 0x200b && c <= 0x200f) || (c >= 0x2028 && c <= 0x202e);
+/**
+ * 제어 문자·보이지 않는 문자 (글자 폭 0, 글자 방향 바꾸기, 한글 채움 문자, 태그 문자 등).
+ * 짝 잃은 서로게이트(이모지 반쪽)도 거름. 번호를 하나씩 적으면 빠뜨리므로 유니코드 속성으로 고름. U+2800(빈 점자)만 속성에 없어 따로.
+ */
+const HIDDEN = '[\\p{Cs}\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}\\u2800]';
+/**
+ * 보이지 않는 문자가 들어가야 제 모양이 나는 정상 묶음은 통째로 남김: 숫자판 1️⃣ · 이어 붙인 그림 글자 ❤️ 👩‍🌾 ·
+ * 깃발 🏴󠁧󠁢󠁳󠁣󠁴󠁿 · 한자 이체자. (옛 Safari는 후방 탐색 (?<!)을 못 읽어 게임이 아예 안 열리므로 쓰지 않음)
+ */
+const PICTO = '\\p{Extended_Pictographic}[\\ufe0e\\ufe0f]?\\p{Emoji_Modifier}?';
+const KEEP = [
+  '[0-9#*]\\ufe0f\\u20e3',
+  // 태그 문자를 쓰는 깃발은 잉글랜드·스코틀랜드·웨일스뿐 (gbeng · gbsct · gbwls)
+  '\\u{1f3f4}\\u{e0067}\\u{e0062}(?:\\u{e0065}\\u{e006e}\\u{e0067}|\\u{e0073}\\u{e0063}\\u{e0074}|\\u{e0077}\\u{e006c}\\u{e0073})\\u{e007f}',
+  `${PICTO}(?:\\u200d${PICTO})*`,
+  '\\p{Script=Han}[\\ufe00-\\ufe02\\u{e0100}-\\u{e01ef}]',
+].join('|');
+const KEEP_OR_HIDDEN = new RegExp(`(${KEEP})|${HIDDEN}`, 'gu');
+
+/** 보이지 않는 문자를 by로 바꿈. 사람이 쓴 글을 받는 곳은 모두 이 규칙을 같이 씀 */
+export function replaceHidden(text: string, by: string): string {
+  return text.replace(KEEP_OR_HIDDEN, (_m, keep: string | undefined) => keep ?? by);
+}
+
+/** 길이로 자를 때 나누지 않는 단위: 위의 묶음은 통째로, 나머지는 글자 하나 */
+const UNITS = new RegExp(`${KEEP}|[^]`, 'gu');
+
+/** 앞에서부터 size의 합이 max를 넘지 않는 단위까지만 */
+function takeUnits(text: string, max: number, size: (unit: string) => number): string {
+  let out = '';
+  let used = 0;
+  for (const [unit] of text.matchAll(UNITS)) {
+    used += size(unit);
+    if (used > max) break;
+    out += unit;
+  }
+  return out;
+}
+
+/** 정리한 글을 길이(UTF-16) max까지. 그림 글자 묶음은 나누지 않고, 끝 공백은 버림 */
+export function cutText(text: string, max: number): string {
+  return text.length <= max ? text : takeUnits(text, max, (unit) => unit.length).trimEnd();
+}
 
 /**
  * 글자(코드 포인트) 단위로 n자까지 — UTF-16으로 자르면 이모지 반쪽(짝 잃은 서로게이트)이 남아
  * PostgreSQL jsonb 저장이 통째로 실패함. 짝 잃은 서로게이트는 버림
  */
 export function takeChars(text: string, n: number): string {
-  return [...text]
-    .filter((ch) => {
-      const c = ch.charCodeAt(0);
-      return ch.length === 2 || c < 0xd800 || c > 0xdfff;
-    })
-    .slice(0, n)
-    .join('');
+  return takeUnits(text.replace(/\p{Cs}/gu, ''), n, (unit) => [...unit].length);
 }
 
 /** 앞뒤 공백·제어 문자를 없애고 공백을 하나로, 길이 제한. 빈 문자열이면 보내지 않음 */
 export function cleanChat(text: string): string {
-  const visible = [...text].map((ch) => (isHidden(ch.codePointAt(0)!) ? ' ' : ch)).join('');
-  return visible
+  const clean = replaceHidden(text, ' ')
     .replace(/[ \t\n\r\f\v]+/g, ' ')
-    .trim()
-    .slice(0, CHAT_MAX_LENGTH);
+    .trim();
+  return cutText(clean, CHAT_MAX_LENGTH);
 }
 
 /**
  * 간단한 금칙어 (프로토타입). 글자 사이에 공백·기호를 끼워 넣어도 걸러짐.
- * 걸린 부분은 같은 길이의 *로 바꿈 (메시지는 그대로 보냄)
+ * 걸린 부분은 글자마다 *로 바꿈 (줄바꿈은 남김, 메시지는 그대로 보냄)
  */
 const BAD_WORDS = [
   '시발',
@@ -66,15 +99,45 @@ const SEPARATORS = '[\\s.,_\\-~!@#$%^&*0-9]*';
 const BAD_PATTERNS = BAD_WORDS.map(
   (w) =>
     new RegExp(
-      [...w].map((ch) => ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join(SEPARATORS),
+      [...w.normalize('NFKC')]
+        .map((ch) => ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+        .join(SEPARATORS),
       'gi',
     ),
 );
 
+/** 화면의 한 글자: 풀어 쓴 한글(초성+중성, 바+받침)은 묶고 나머지는 한 글자씩 */
+const LETTERS = /[\u1100-\u1112][\u1161-\u1175][\u11a8-\u11c2]?|[가-힣][\u11a8-\u11c2]|[^]/gu;
+/** 따로 친 자모(ㅅㅣ)까지 한 글자로 합쳐 보는 단위 */
+const JOINED =
+  /[\u1100-\u1112ㄱ-ㅎ][\u1161-\u1175ㅏ-ㅣ][\u11a8-\u11c2]?|[가-힣][\u11a8-\u11c2]|[^]/gu;
+
+/** units로 나눠 같은 모양(NFKC)으로 바꾼 글에서 금칙어를 찾아, 걸린 원래 글의 자리를 hit에 넣음 */
+function findBadWords(text: string, units: RegExp, hit: Set<number>): void {
+  let plain = '';
+  /** plain의 각 자리가 온 단위: 원래 글의 [시작, 끝) */
+  const from: [number, number][] = [];
+  for (const m of text.matchAll(units)) {
+    const n = m[0].normalize('NFKC');
+    plain += n;
+    for (let k = 0; k < n.length; k++) from.push([m.index, m.index + m[0].length]);
+  }
+  for (const re of BAD_PATTERNS)
+    for (const m of plain.matchAll(re))
+      for (const [start, end] of from.slice(m.index, m.index + m[0].length))
+        for (let k = start; k < end; k++) hit.add(k);
+}
+
 export function filterBadWords(text: string): string {
-  let out = text;
-  for (const re of BAD_PATTERNS) out = out.replace(re, (m) => '*'.repeat(m.length));
-  return out;
+  // 풀어 쓴 한글·전각 영문도 같은 글자로 보고 견줌. 보내는 글은 원래 글자 그대로 두고 걸린 글자만 가림.
+  // 자모는 합친 것(ㅅㅣ발)과 그대로(ㅅㅂㅠㅠ — 합치면 ㅂㅠ가 뷰가 됨)를 모두 봄
+  const hit = new Set<number>();
+  findBadWords(text, LETTERS, hit);
+  findBadWords(text, JOINED, hit);
+  if (hit.size === 0) return text;
+  return text.replace(LETTERS, (letter, at: number) =>
+    hit.has(at) && letter !== '\n' ? '*' : letter,
+  );
 }
 
 /**
@@ -177,6 +240,35 @@ export function removeItem(
     left -= take;
     if (s.quantity === 0) next[i] = null;
     changed.push(i);
+  }
+  return { ok: true, inventory: next, changed };
+}
+
+/**
+ * 재료·부탁처럼 "그 작물"이면 되는 곳: 반짝도 함께 센 개수.
+ * 거래·우편·판매처럼 물건 그 자체를 옮기는 곳은 countItem·removeItem (반짝이 보통으로, 보통이 반짝으로 바뀌지 않게)
+ */
+export const countAny = (inv: Inventory, itemId: string): number =>
+  itemVariants(itemId).reduce((n, id) => n + countItem(inv, id), 0);
+
+/** 보통부터 빼고 모자라면 반짝으로. 모두 합쳐 모자라면 아무것도 바꾸지 않음 */
+export function removeAny(
+  inv: Inventory,
+  itemId: string,
+  quantity: number,
+): { ok: boolean; inventory: Inventory; changed: number[] } {
+  if (quantity <= 0 || countAny(inv, itemId) < quantity)
+    return { ok: false, inventory: inv, changed: [] };
+  let next = inv;
+  let left = quantity;
+  const changed: number[] = [];
+  for (const id of itemVariants(itemId)) {
+    const take = Math.min(left, countItem(next, id));
+    if (take <= 0) continue;
+    const r = removeItem(next, id, take);
+    next = r.inventory;
+    changed.push(...r.changed);
+    left -= take;
   }
   return { ok: true, inventory: next, changed };
 }
@@ -290,5 +382,5 @@ export const BLOCK_MAX = 100;
 /** 신고 사유 정리: 한 줄, 길이 제한 (욕설도 그대로 남겨야 운영자가 보니 가리지 않음) */
 export function cleanReportReason(text: unknown): string {
   if (typeof text !== 'string') return '';
-  return cleanChat(text.slice(0, REPORT_REASON_MAX * 2)).slice(0, REPORT_REASON_MAX);
+  return cutText(cleanChat(text.slice(0, REPORT_REASON_MAX * 2)), REPORT_REASON_MAX);
 }

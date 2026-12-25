@@ -1,6 +1,14 @@
 // 캐릭터 스냅샷: 경제(골드·가방·출하함·숙련도·꾸미기·상자·옷·도감·집 등)를 통째로 저장해 두고
 // 문제가 생기면 그 캐릭터만 되돌림 (운영자 /스냅샷 · /복원, 웹 캐릭터 상세)
-import { SAVE_VERSION, cleanBag, cleanHouseStyle, emptyInventory } from '@mmo/shared';
+import {
+  SAVE_VERSION,
+  cleanBag,
+  cleanHouseStyle,
+  cleanPerks,
+  emptyInventory,
+  loadCoop,
+  loadPet,
+} from '@mmo/shared';
 import { upgradeEconomy } from './saveMigrate.ts';
 import { emptyEconomy, type Economy } from './store.ts';
 
@@ -50,6 +58,8 @@ export function itemCount(e: Economy): number {
 /** 저장용 JSON (Date 등이 없는 순수 값) */
 export const economyToJson = (e: Economy): Record<string, unknown> => ({
   ...(JSON.parse(JSON.stringify(e)) as Record<string, unknown>),
+  // 읽을 수 없던 닭장은 '?'로 적어 둠 (빠진 것 = 닭장이 생기기 전과 헷갈리지 않게)
+  ...(e.coop === undefined ? { coop: '?' } : {}),
   v: SAVE_VERSION,
 });
 
@@ -70,6 +80,12 @@ export function economyFromJson(raw: unknown): Economy | null {
   e.inventory = inv;
   if (r.house !== undefined) e.house = cleanHouseStyle(r.house);
   if (typeof r.islandStars === 'number') e.islandStars = r.islandStars;
+  // 특기가 없던 옛 스냅샷도 {} 로 (그냥 두면 DB의 지금 특기가 남음), 숙련도가 Lv5 아래인 특기는 뺌
+  e.perks = cleanPerks(r.perks ?? {}, e.skills);
+  // 반려동물이 생기기 전 스냅샷이면 지금 반려동물을 그대로 둠 (undefined는 저장하지 않음)
+  e.pet = r.pet === undefined ? undefined : loadPet(r.pet);
+  // 닭장이 생기기 전 스냅샷이면 닭장도 없던 때로 (지은 값이 골드로 돌아오므로). 읽을 수 없던 것은 그대로 둠
+  e.coop = loadCoop(r.coop);
   e.inventoryReady = true;
   delete (e as Partial<Economy> & { v?: unknown }).v;
   // 옛 스냅샷: 그때 버전·옛 아이템 id를 지금으로

@@ -14,6 +14,15 @@ import { town3Done, TOWN3_TITLE } from './townStory3.ts';
 import { allFestErrandsDone, FEST_HELPER_TITLE, type FestProgress } from './festStories.ts';
 import { leafTitleDone, LEAF_TITLE, type LeafProgress } from './leafLantern.ts';
 import { picnicTitleDone, PICNIC_TITLE, type PicnicProgress } from './picnic.ts';
+import { petTitleDone, PET_TITLE, type Pet } from './pet.ts';
+import {
+  museumDone,
+  museumFriend,
+  MUSEUM_FRIEND_TITLE,
+  MUSEUM_TITLE,
+  type MuseumRecord,
+} from './museum.ts';
+import { kingsDone, KING_TITLE, type KingRecord } from './kingCrop.ts';
 import { townDone, TOWN_TITLE, type TownStoryProgress } from './townStory.ts';
 import { allResidentStars, RESIDENT_STAR_TITLE } from './residentStars.ts';
 import { STORYTELLER_TITLE, storytellerDone, town2Done, TOWN2_TITLE } from './townStory2.ts';
@@ -213,6 +222,9 @@ export const playerTitle = (
   fest?: FestProgress,
   leaf?: LeafProgress,
   picnic?: PicnicProgress,
+  pet?: Pet | null,
+  museum?: MuseumRecord,
+  kings?: KingRecord,
 ): string =>
   titleOf(xp) ||
   (storytellerDone(town, town2, bonds) ? STORYTELLER_TITLE : '') ||
@@ -226,8 +238,12 @@ export const playerTitle = (
   (allFestErrandsDone(fest) ? FEST_HELPER_TITLE : '') ||
   (leafTitleDone(leaf) ? LEAF_TITLE : '') ||
   (picnicTitleDone(picnic) ? PICNIC_TITLE : '') ||
+  (petTitleDone(pet) ? PET_TITLE : '') ||
+  (museumDone(museum) ? MUSEUM_TITLE : '') ||
+  (kingsDone(kings) ? KING_TITLE : '') ||
   (allVasesSent(bonds) ? VASE_OWNER_TITLE : '') ||
   (allPaintsTried(paints) ? PAINT_TITLE : '') ||
   (allLettersFrom(letters) ? LETTER_TITLE : '') ||
   (allFavKnown(bonds) ? FLOWER_HEART_TITLE : '') ||
-  (allResidentStars(stars) ? RESIDENT_STAR_TITLE : '');
+  (allResidentStars(stars) ? RESIDENT_STAR_TITLE : '') ||
+  (museumFriend(museum) ? MUSEUM_FRIEND_TITLE : '');

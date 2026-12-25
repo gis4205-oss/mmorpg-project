@@ -32,6 +32,14 @@ export class SocialHub {
   private blockLoads = new Map<string, symbol>();
   private retries = new Set<ReturnType<typeof setTimeout>>();
 
+  /** 접속 중인 사람이 밭일을 맡긴 친구 (캐릭터 id → 친구 캐릭터 id들). 못 읽었으면 아무도 없는 것으로 봄 */
+  private helperSets = new Map<string, Set<string>>();
+  private helperLoads = new Map<string, symbol>();
+  /** 맡기기·거두기·친구 삭제를 주인마다 차례로 (DB와 메모리가 같은 순서로 끝나게) */
+  private helperChains = new Map<string, Promise<unknown>>();
+  /** "주인→친구"마다 마지막 요청 (늦게 끝난 '맡기기'가 뒤의 '거두기'를 덮지 않게) */
+  private helperWants = new Map<string, symbol>();
+
   constructor(private store: Store) {}
 
   register(p: OnlinePlayer) {
@@ -39,6 +47,101 @@ export class SocialHub {
     this.byCharacter.set(p.characterId, p);
     this.notifyRelated(p.characterId);
     if (!this.blockSets.has(p.characterId)) this.loadBlocks(p.characterId);
+    if (!this.helperSets.has(p.characterId)) this.loadHelpers(p.characterId);
+  }
+
+  /** 밭일을 맡긴 친구 읽기 (고치는 중이면 그 뒤에). 실패하면 접속해 있는 동안 다시 읽음 */
+  private loadHelpers(ownerId: string) {
+    const token = Symbol(ownerId);
+    this.helperLoads.set(ownerId, token);
+    void this.inHelperOrder(ownerId, async () => {
+      if (this.helperLoads.get(ownerId) !== token) return;
+      try {
+        const list = await this.store.listHelpers(ownerId);
+        if (this.helperLoads.get(ownerId) !== token) return;
+        this.helperLoads.delete(ownerId);
+        if (this.byCharacter.has(ownerId))
+          this.helperSets.set(
+            ownerId,
+            // 바꾸는 중인 친구는 뺌: 이 목록은 바꾸기 전 것이고, 켜기는 그 저장이 끝날 때 넣음
+            new Set(list.filter((id) => !this.helperWants.has(`${ownerId}→${id}`))),
+          );
+      } catch (err) {
+        console.error('[social] 밭일 맡긴 친구 읽기 실패', err);
+        if (this.helperLoads.get(ownerId) !== token) return;
+        const t = setTimeout(() => {
+          this.retries.delete(t);
+          if (this.helperLoads.get(ownerId) !== token) return;
+          this.helperLoads.delete(ownerId);
+          if (this.byCharacter.has(ownerId)) this.loadHelpers(ownerId);
+        }, BLOCK_RETRY_MS);
+        t.unref?.();
+        this.retries.add(t);
+      }
+    });
+  }
+
+  private inHelperOrder<T>(ownerId: string, fn: () => Promise<T>): Promise<T> {
+    const run = (this.helperChains.get(ownerId) ?? Promise.resolve()).then(fn, fn);
+    const done = run.then(
+      () => {},
+      () => {},
+    );
+    this.helperChains.set(ownerId, done);
+    void done.then(() => {
+      if (this.helperChains.get(ownerId) === done) this.helperChains.delete(ownerId);
+    });
+    return run;
+  }
+
+  /** owner가 other에게 밭일을 맡겼는지 (접속 중인 owner만, 바로 판정). 차단한 사이면 아님 */
+  helps(ownerId: string, otherId: string): boolean {
+    return !!this.helperSets.get(ownerId)?.has(otherId) && !this.blocks(ownerId, otherId);
+  }
+
+  /** 밭일 맡기기·거두기. 거두기는 저장을 기다리지 않고 바로 막음. 친구가 아니면 false */
+  async setHelper(ownerId: string, otherId: string, on: boolean): Promise<boolean> {
+    return this.changeHelper(ownerId, otherId, on, async () =>
+      // 앞서 줄 선 차단이 끝난 뒤에 다시 봄 (차단한 사람에게는 못 맡김)
+      on && (await this.blocksAsync(ownerId, otherId))
+        ? false
+        : this.store.setHelper(ownerId, otherId, on),
+    );
+  }
+
+  /** 친구 삭제 (맡긴 밭일도 바로 끝) */
+  async removeFriend(ownerId: string, otherId: string): Promise<void> {
+    await this.changeHelper(ownerId, otherId, false, async () => {
+      await this.store.removeFriend(ownerId, otherId);
+      return true;
+    });
+  }
+
+  private async changeHelper(
+    ownerId: string,
+    otherId: string,
+    on: boolean,
+    write: () => Promise<boolean>,
+  ): Promise<boolean> {
+    const key = `${ownerId}→${otherId}`;
+    const want = Symbol(key);
+    this.helperWants.set(key, want);
+    if (!on) this.helperSets.get(ownerId)?.delete(otherId);
+    try {
+      return await this.inHelperOrder(ownerId, async () => {
+        const ok = await write();
+        if (!on || !ok) this.helperSets.get(ownerId)?.delete(otherId);
+        // 뒤에 온 요청이 있으면 그쪽이 정함
+        else if (this.helperWants.get(key) === want) this.helperSets.get(ownerId)?.add(otherId);
+        return ok;
+      });
+    } catch (err) {
+      // 저장하지 못함: DB에 남은 대로 다시 맞춤
+      if (!on && this.byCharacter.has(ownerId)) this.loadHelpers(ownerId);
+      throw err;
+    } finally {
+      if (this.helperWants.get(key) === want) this.helperWants.delete(key);
+    }
   }
 
   /** 차단 목록 읽기. 실패하면 접속해 있는 동안 다시 읽음 (그동안은 남의 말을 받지 않음) */
@@ -86,12 +189,18 @@ export class SocialHub {
   }
 
   async setBlock(ownerId: string, otherId: string, on: boolean) {
-    await this.store.setBlock(ownerId, otherId, on);
-    const set = this.blockSets.get(ownerId);
-    if (set) {
-      if (on) set.add(otherId);
-      else set.delete(otherId);
-    } else if (this.byCharacter.has(ownerId)) this.loadBlocks(ownerId); // 읽는 중이면 바뀐 뒤로 다시 읽음
+    const write = async () => {
+      await this.store.setBlock(ownerId, otherId, on);
+      const set = this.blockSets.get(ownerId);
+      if (set) {
+        if (on) set.add(otherId);
+        else set.delete(otherId);
+      } else if (this.byCharacter.has(ownerId)) this.loadBlocks(ownerId); // 읽는 중이면 바뀐 뒤로 다시 읽음
+      return true;
+    };
+    // 차단·풀기·밭일 맡기기는 주인마다 온 차례대로. 차단하면 맡긴 밭일도 같은 저장에서 끝남 (풀어도 다시 맡겨야 함)
+    if (on) await this.changeHelper(ownerId, otherId, false, write);
+    else await this.inHelperOrder(ownerId, write);
   }
 
   /** 신고 간격 확인 후 기록 (너무 이르면 false) */
@@ -121,6 +230,8 @@ export class SocialHub {
     this.byCharacter.delete(p.characterId);
     this.blockSets.delete(p.characterId);
     this.blockLoads.delete(p.characterId);
+    this.helperSets.delete(p.characterId);
+    this.helperLoads.delete(p.characterId);
     this.notifyRelated(p.characterId);
   }
 

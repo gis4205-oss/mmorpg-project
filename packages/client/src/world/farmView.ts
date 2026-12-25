@@ -15,7 +15,7 @@ export interface FarmTileState {
   withered: boolean;
   sprinkler?: boolean;
   /** 비료를 뿌린 칸 */
-  fertilized?: boolean;
+  fert?: number;
 }
 
 /** 비료 뿌린 흙: 짙고 살짝 붉은 갈색으로 (그림을 새로 그리지 않고 색만 곱함) */
@@ -88,7 +88,7 @@ export class FarmView {
     s.look = look;
     s.watered = t.watered;
     s.soil.setFrame(t.watered ? FRAME.wet : FRAME.dry);
-    if (t.fertilized) s.soil.setTint(FERTILIZED_TINT);
+    if (t.fert) s.soil.setTint(FERTILIZED_TINT);
     else s.soil.clearTint();
     // 스프링클러: items.png 31번
     if (t.sprinkler) {

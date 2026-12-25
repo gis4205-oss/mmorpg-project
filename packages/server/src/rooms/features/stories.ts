@@ -16,17 +16,23 @@ import {
   TOWN_BOX_MAP,
   TOWN_CHAPTERS,
   TOWN_KEY_ITEM,
+  townDone,
+  town2Done,
+  type TownChapter,
   TOWN_LETTER,
   TOWN_LETTER_FROM,
   TOWN_POINTS,
   TOWN_RESIDENTS,
   TOWN_STORY_NAME,
   addItem,
+  baseItemId,
+  countAny,
   countItem,
   emptyCollection,
   josa,
   itemById,
   requestDay,
+  removeAny,
   removeItem,
   residentById,
   taleNeedsText,
@@ -53,6 +59,7 @@ import {
   TOWN3_STORY_NAME,
   type MailboxMessage,
   type TaleNeed,
+  type TaleProgress,
   type TaleStep,
   type SkyEvent,
   type TownFacts,
@@ -74,7 +81,7 @@ function noticeGift(room: RoomCore, sim: Sim, who: string, item: string) {
 }
 
 const hasNeeds = (sim: Sim, needs: readonly TaleNeed[]) =>
-  needs.every((n) => countItem(sim.eco.inventory, n.itemId) >= n.quantity);
+  needs.every((n) => countAny(sim.eco.inventory, n.itemId) >= n.quantity);
 
 /**
  * 주민 이야기(첫 장 residentTales.ts·둘째 장 residentTales2.ts): 조각·부탁·건네기. 말할 것이 있으면 그 말(주민 이름 뺀), 없으면 null.
@@ -136,7 +143,7 @@ function tellTaleStep(
     let inv = sim.eco.inventory;
     const changed: number[] = [];
     for (const n of tale.needs) {
-      const r = removeItem(inv, n.itemId, n.quantity);
+      const r = removeAny(inv, n.itemId, n.quantity);
       if (!r.ok) return null;
       inv = r.inventory;
       changed.push(...r.changed);
@@ -189,7 +196,7 @@ function townFacts(room: RoomCore, sim: Sim): TownFacts {
     hour: room.worldClock.time().hour,
     weather: room.state.weather as Weather,
     found: Object.keys(sim.eco.collection?.found ?? {}),
-    count: (id) => countItem(sim.eco.inventory, id),
+    count: (id) => countAny(sim.eco.inventory, id),
     bouquet: sim.eco.inventory.some((s) => isBouquet(s?.itemId)),
     season: room.worldClock.time().season,
     sky: room.state.sky as SkyEvent,
@@ -268,6 +275,7 @@ export function storyWants(
   itemId: string,
   day: number,
 ): boolean {
+  itemId = baseItemId(itemId);
   // talkResident의 이야기 차례 그대로: 고르기 대화 → 1부(귀띔 포함) → 2부 → 주민 이야기
   if (pendingChat(residentId, sim.eco.residents?.[residentId])) return false;
   // 축제 부탁을 건넬 수 있으면 그것이 먼저 (talkResident 차례)
@@ -306,6 +314,57 @@ export function storyWants(
   );
 }
 
+/**
+ * 평소 선물로 쓰지 않을 물건 (residentGift — storyWants 는 말 걸기 차례용: 건넬 수 있을 때만, 물건 없는 장이면 무엇이든 true라 여기엔 안 맞음)
+ * - 지금 건넬 수 있는 주민 이야기 물건, 오늘 이 주민의 축제 부탁 물건 (모자라도)
+ * - 이 주민의 이야기(첫째·둘째 장) 부탁을 들은 뒤(f = 1) 아직 마치지 않았고 그 부탁에 드는 물건
+ * - 지금 이 주민 차례인 마을 이야기 장(1부 열쇠·2부 이끼꽃·3부 그 장 물건)에 드는 물건
+ */
+export function storyKeeps(room: RoomCore, sim: Sim, residentId: string, itemId: string): boolean {
+  itemId = baseItemId(itemId);
+  const bond = sim.eco.residents?.[residentId];
+  const asked = (p: TaleProgress | undefined, needs: readonly TaleNeed[] | undefined) =>
+    p?.f === 1 && !!needs?.some((n) => n.itemId === itemId);
+  if (
+    asked(bond?.tale, RESIDENT_TALES[residentId]?.needs) ||
+    asked(bond?.tale2, RESIDENT_TALES2[residentId]?.needs)
+  )
+    return true;
+  // 주민 이야기를 지금 건넬 수 있으면 (부탁을 듣기 전에 물건을 다 모았을 때도)
+  const day = requestDay(Date.now());
+  const facts = townFacts(room, sim);
+  const have = (needs: readonly TaleNeed[]) => hasNeeds(sim, needs);
+  const deliver = (s: { kind: string } | null, needs: readonly TaleNeed[] | undefined) =>
+    s?.kind === 'deliver' && !!needs?.some((n) => n.itemId === itemId);
+  if (
+    deliver(taleStep(residentId, bond, day, have), RESIDENT_TALES[residentId]?.needs) ||
+    deliver(tale2Step(residentId, bond, day, facts, have), RESIDENT_TALES2[residentId]?.needs)
+  )
+    return true;
+  // 오늘 이 주민의 축제 부탁 (모자라도 — 가진 개수와 귀띔 시각은 보지 않음)
+  const t = room.worldClock.time();
+  const open = openSeasonFest(room, t.absoluteDay);
+  const fest =
+    open &&
+    festErrandStep(open.fest, residentId, t.absoluteDay, 0, sim.eco.collection?.fest, () => 1e9);
+  if (fest?.kind === 'deliver' && fest.errand.wants.some((w) => w.itemId === itemId)) return true;
+  // 마을 이야기: 지금 장이 이 주민 차례면 그 장 물건 (귀띔이 나오지 않는 날·하루 한 장을 기다리는 날도 — 장 번호로 봄)
+  const col = sim.eco.collection;
+  const turn = (chapters: readonly TownChapter[], ch: number) => {
+    const c = chapters[ch];
+    return !!c && (c.who === residentId || !!c.each?.includes(residentId));
+  };
+  if (!townDone(col?.town)) {
+    const ch = col?.town?.ch ?? 0;
+    return turn(TOWN_CHAPTERS, ch) && ch === 6 && itemId === TOWN_KEY_ITEM;
+  }
+  if (!town2Done(col?.town2)) {
+    const ch = col?.town2?.ch ?? 0;
+    return turn(TOWN2_CHAPTERS, ch) && TOWN2_USES[ch] === 'moss' && itemId === TOWN2_MOSS;
+  }
+  const ch = col?.town3?.ch ?? 0;
+  return turn(TOWN3_CHAPTERS, ch) && town3Use(ch, facts)?.itemId === itemId;
+}
 /** 오늘 열린 계절 축제와 마을 합계 (없으면 null) — 축제 날 대사·부탁 (festStories.ts) */
 export function openSeasonFest(
   room: RoomCore,
@@ -328,7 +387,7 @@ function festErrandNow(room: RoomCore, sim: Sim, residentId: string) {
     t.absoluteDay,
     t.hour,
     sim.eco.collection?.fest,
-    (id) => countItem(sim.eco.inventory, id),
+    (id) => countAny(sim.eco.inventory, id),
   );
   return step ? { step, fest: open.fest, day: t.absoluteDay } : null;
 }
@@ -348,7 +407,7 @@ export function deliverFestErrand(room: RoomCore, sim: Sim, residentId: string):
   let inv = sim.eco.inventory;
   const changed: number[] = [];
   for (const w of e.wants) {
-    const r = removeItem(inv, w.itemId, w.quantity);
+    const r = removeAny(inv, w.itemId, w.quantity);
     if (!r.ok) return null;
     inv = r.inventory;
     changed.push(...r.changed);
@@ -492,7 +551,7 @@ function tellTown3(
   const changed: number[] = [];
   const use = town3Use(step.ch, facts);
   if (use) {
-    const r = removeItem(inv, use.itemId, use.n);
+    const r = removeAny(inv, use.itemId, use.n);
     if (!r.ok) return null;
     inv = r.inventory;
     changed.push(...r.changed);

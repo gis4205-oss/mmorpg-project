@@ -50,6 +50,8 @@ export interface ItemDef {
   bound?: boolean;
   /** 씨앗·작물이면 어떤 작물인지 */
   crop?: string;
+  /** 반짝 작물 (starItemId) — 원래 작물은 crop */
+  star?: boolean;
   /** 잡화점 판매가 (없으면 상점에서 안 팜) */
   buyPrice?: number;
   /** 매입가·출하가 (없으면 팔 수 없음) */
@@ -252,15 +254,94 @@ const FOOD_ITEMS: ItemDef[] = recipeData.foods.map((f, i) => ({
   ...((f as { bound?: boolean }).bound ? { bound: true } : {}),
 }));
 
+/**
+ * 절임 항아리에서 나오는 것 (smelting.ts JAR_RECIPES, GAME_DATA.md 9장): 작물·열매 3개 → 다음 날 06:00 하나.
+ * 먹을 수도 있음 (음식). 값은 넣은 것의 1.4배쯤. items.png 208번부터
+ */
+const JAR_ITEMS: ItemDef[] = (
+  [
+    ['kimchi', '배추김치', 45, 380, 208],
+    ['kkakdugi', '깍두기', 35, 275, 209],
+    ['strawberry_syrup', '딸기청', 25, 215, 210],
+    ['peach_syrup', '복숭아청', 25, 245, 211],
+    ['tomato_pickle', '토마토 절임', 25, 150, 212],
+    ['apple_syrup', '사과청', 25, 185, 213],
+  ] as const
+).map(([id, name, energy, sellPrice, frame]) => ({
+  id,
+  name,
+  kind: 'food',
+  energy,
+  sellPrice,
+  stack: STACK_MAX,
+  icon: { sheet: 'items', frame },
+}));
+
+/** 섬 설비에서 나오는 것 (islandWorks.ts, GAME_DATA.md 38장): 건조대에 말린 것, 벌통의 꿀. items.png 231번부터 */
+const WORK_ITEMS: ItemDef[] = (
+  [
+    ['dried_namul', '말린 나물', 30, 160, 231],
+    ['wildflower_tea', '들꽃차', 20, 60, 232],
+    ['dried_laver', '김', 15, 80, 233],
+    ['dried_mushroom', '말린 버섯', 25, 170, 234],
+    ['dried_sweet_potato', '고구마 말랭이', 60, 510, 235],
+    ['dried_radish', '무말랭이', 35, 300, 236],
+    ['dried_octopus', '말린 문어', 60, 690, 237],
+    ['honey', '꿀', 25, 70, 238],
+    ['flower_honey', '꽃꿀', 40, 120, 239],
+    // 닭장의 알 (coop.ts, GAME_DATA.md 40장). 옛 화면 그림은 비슷한 것으로
+    ['egg', '달걀', 15, 60, 238],
+    ['big_egg', '큰 달걀', 25, 90, 238],
+  ] as const
+).map(([id, name, energy, sellPrice, frame]) => ({
+  id,
+  name,
+  kind: 'food',
+  energy,
+  sellPrice,
+  stack: STACK_MAX,
+  icon: { sheet: 'items', frame },
+}));
+
 /** 제작품 (GAME_DATA.md 9장): 미끼(낚시 게이지 +5%, 1회용), 스프링클러(옆 4칸 매일 물), 주괴(화로 제련, smelting.ts) */
 const CRAFT_ITEMS: ItemDef[] = [
   {
-    // 잡화점에서 사는 소모품: 갈아 둔 칸에 뿌리면 그 칸 수확 때 2개 나올 확률 +20% (수확하면 다 씀)
+    // 씨앗 가게에서 사는 소모품: 갈아 둔 칸에 뿌리면 그 칸 수확 때 2개 나올 확률 +20% (farm.ts FERT)
     id: 'fertilizer',
-    name: '비료',
+    name: '풍성 비료',
     kind: 'craft',
-    buyPrice: 30,
+    buyPrice: 20,
     sellPrice: 10,
+    stack: STACK_MAX,
+    icon: { sheet: 'items', frame: 126 },
+  },
+  {
+    // 닭장 모이통에 넣는 모이 (coop.ts): 한 봉지로 알 네 개
+    id: 'hen_feed',
+    name: '닭 모이',
+    kind: 'craft',
+    buyPrice: 20,
+    sellPrice: 5,
+    stack: STACK_MAX,
+    icon: { sheet: 'items', frame: 126 },
+  },
+  {
+    // 갈아 둔 칸에 뿌리면 그 칸에서 반짝 작물이 나올 확률이 오름
+    id: 'fertilizer_fine',
+    name: '고운 비료',
+    kind: 'craft',
+    buyPrice: 15,
+    sellPrice: 5,
+    stack: STACK_MAX,
+    icon: { sheet: 'items', frame: 126 },
+  },
+  {
+    // 씨앗을 심고 싹이 트기 전에 뿌리면 하루나 이틀 빨리 자람
+    id: 'fertilizer_quick',
+    name: '빠른 비료',
+    kind: 'craft',
+    buyPrice: 20,
+    sellPrice: 7,
     stack: STACK_MAX,
     icon: { sheet: 'items', frame: 126 },
   },
@@ -268,7 +349,7 @@ const CRAFT_ITEMS: ItemDef[] = [
     id: 'copper_bar',
     name: '구리 주괴',
     kind: 'craft',
-    sellPrice: 90,
+    sellPrice: 100,
     stack: STACK_MAX,
     icon: { sheet: 'items', frame: 124 },
   },
@@ -276,9 +357,34 @@ const CRAFT_ITEMS: ItemDef[] = [
     id: 'iron_bar',
     name: '철 주괴',
     kind: 'craft',
-    sellPrice: 150,
+    sellPrice: 170,
     stack: STACK_MAX,
     icon: { sheet: 'items', frame: 125 },
+  },
+  {
+    id: 'silver_bar',
+    name: '은 주괴',
+    kind: 'craft',
+    sellPrice: 265,
+    stack: STACK_MAX,
+    icon: { sheet: 'items', frame: 226 },
+  },
+  {
+    id: 'moon_bar',
+    name: '달빛 주괴',
+    kind: 'craft',
+    sellPrice: 425,
+    stack: STACK_MAX,
+    icon: { sheet: 'items', frame: 228 },
+  },
+  {
+    // 동굴 구덩이에 걸어 아래층으로 (caveFloors.ts)
+    id: 'rope',
+    name: '밧줄',
+    kind: 'craft',
+    sellPrice: 20,
+    stack: STACK_MAX,
+    icon: { sheet: 'items', frame: 224 },
   },
   {
     // 눈 오는 날 섬에서 맨손으로 빈 땅에 서서 쓰면 하나 (기력 1). 눈사람 재료.
@@ -306,6 +412,15 @@ const CRAFT_ITEMS: ItemDef[] = [
     stack: STACK_MAX,
     icon: { sheet: 'items', frame: 31 },
   },
+  {
+    // 둘레 8칸에 매일 물 (farm.ts SPRINKLERS)
+    id: 'sprinkler_wide',
+    name: '넓은 스프링클러',
+    kind: 'craft',
+    sellPrice: 300,
+    stack: STACK_MAX,
+    icon: { sheet: 'items', frame: 31 },
+  },
 ];
 
 /** 꾸미기·보관 상자 (GAME_DATA.md 9장): 작업대에서 만들어 내 농장에 놓음. items.png 37번부터 */
@@ -314,7 +429,7 @@ const DECOR_ITEMS: ItemDef[] = (
   [
     ['fence', '나무 울타리', 3, 37],
     ['stone_path', '돌길', 1, 38],
-    ['flower_pot', '화분', 25, 39],
+    ['flower_pot', '화분', 20, 39],
     ['chest', '보관 상자', 120, 40],
     ['lantern', '등불', 150, 42],
     ['bench', '나무 벤치', 100, 43],
@@ -343,6 +458,11 @@ const DECOR_ITEMS: ItemDef[] = (
     ['stone_lantern', '돌 등롱', 250, 154],
     ['sunflower_pot', '해바라기 화분', 250, 155],
     ['birdhouse', '새집', 250, 156],
+    // 섬 설비 (islandWorks.ts, 작업대)
+    ['drying_rack', '건조대', 40, 240],
+    ['beehive', '벌통', 90, 241],
+    // 닭장 (coop.ts, 목공방에서 지음). 한 사람에 하나라 귀속
+    ['coop', '닭장', 0, 241],
     // 별자리 여섯 개를 다 보면 (stars.ts STAR_REWARD). 팔 수 없음
     ['telescope', '작은 망원경', 0, 157],
     // 찻집 단골 수첩 네 계절 도장 (teaStall.ts TEA_STAMP_REWARD). 팔 수 없음
@@ -377,6 +497,8 @@ const DECOR_ITEMS: ItemDef[] = (
     ['picnic_basket', '소풍 바구니', 0, 206],
     // 마을 낚시 대회 1등 (derby.ts DERBY_TROPHY). 팔 수 없음
     ['derby_trophy', '낚시 대회 트로피', 0, 207],
+    // 반려동물과 하트 10이 되면 (pet.ts PET_HOUSE_ITEM). 한 사람에 하나라 귀속 (팔기·거래·선물·버리기 불가)
+    ['pet_house', '반려동물 집', 0, 214],
   ] as const
 ).map(([id, name, sellPrice, frame, buy]: readonly [string, string, number, number, number?]) => ({
   id,
@@ -386,6 +508,7 @@ const DECOR_ITEMS: ItemDef[] = (
   stack: STACK_MAX,
   icon: { sheet: 'items', frame },
   ...(buy ? { buyPrice: buy } : {}),
+  ...(id === 'pet_house' || id === 'coop' ? { bound: true } : {}),
 }));
 
 /** 잡화점 섬 꾸미기 (내 농장 밖에 놓는 것) */
@@ -410,10 +533,10 @@ const FURNITURE_DEFS: {
   { id: 'floor_lamp', name: '스탠드', frame: 94, buy: 200 },
   { id: 'grandfather_clock', name: '괘종시계', frame: 95, buy: 500 },
   // 작업대
-  { id: 'nightstand', name: '협탁', frame: 96, sell: 60 },
-  { id: 'plant_shelf', name: '화분 선반', frame: 97, sell: 120 },
-  { id: 'wood_stove', name: '무쇠 난로', frame: 98, sell: 250 },
-  { id: 'fish_tank', name: '어항', frame: 99, sell: 400 },
+  { id: 'nightstand', name: '협탁', frame: 96, sell: 45 },
+  { id: 'plant_shelf', name: '화분 선반', frame: 97, sell: 100 },
+  { id: 'wood_stove', name: '무쇠 난로', frame: 98, sell: 220 },
+  { id: 'fish_tank', name: '어항', frame: 99, sell: 360 },
   // 계절
   { id: 'cherry_vase', name: '벚꽃 꽃병', frame: 100, buy: 300, season: 'spring' },
   { id: 'pastel_rug', name: '파스텔 러그', frame: 101, buy: 450, season: 'spring' },
@@ -450,6 +573,9 @@ const FURNITURE_DEFS: {
   { id: 'rocking_horse', name: '흔들 목마', frame: 173, sell: 60 },
   { id: 'toy_chest', name: '장난감 상자', frame: 174, buy: 420 },
   { id: 'star_mobile', name: '별 모빌', frame: 175, sell: 120 },
+  // 동굴 아래층 주괴로 (작업대, 재료값보다 낮게)
+  { id: 'silver_candle', name: '은 촛대', frame: 229, sell: 300 },
+  { id: 'moon_lamp', name: '달빛 등', frame: 230, sell: 480 },
   // 사진 액자 (photoFrame.ts — 찍은 사진을 E로 걺)
   { id: 'photo_frame', name: '사진 액자', frame: 177, buy: 300 },
 ];
@@ -544,6 +670,16 @@ const FORAGE: [id: string, name: string, sellPrice: number, frame?: number][] = 
   // 계절 채집물: 봄 연꽃 자리의 미나리, 겨울 들꽃 자리의 동백꽃
   ['water_parsley', '미나리', 18, 46],
   ['camellia', '동백꽃', 15, 47],
+  // 물가 통발에 걸리는 것 (traps.ts)
+  ['shrimp', '보리새우', 18, 215],
+  ['blue_crab', '꽃게', 60, 216],
+  ['octopus', '문어', 150, 217],
+  ['river_snail', '우렁이', 16, 218],
+  ['river_shrimp', '민물새우', 18, 219],
+  ['mitten_crab', '참게', 130, 220],
+  // 동굴 아래층 (caveFloors.ts)
+  ['silver_ore', '은 광석', 40, 225],
+  ['moon_ore', '달빛 광석', 65, 227],
 ];
 const FORAGE_ITEMS: ItemDef[] = FORAGE.map(([id, name, sellPrice, frame], i) => ({
   id,
@@ -579,17 +715,36 @@ const CROP_ITEMS: ItemDef[] = CROPS.map((c, i) => ({
   icon: { sheet: 'produce', frame: i },
 }));
 
+/** 반짝 작물 값 = 보통의 1.5배 */
+export const STAR_PRICE = 1.5;
+const STAR_SUFFIX = '_star';
+
+/**
+ * 반짝 작물: 거둘 때 가끔 나오는 좋은 작물. 가방·상자·우편·거래·출하함에는 보통과 다른 물건으로 담기고,
+ * 요리·부탁·의뢰·축제처럼 "그 작물"을 찾는 곳에서는 baseItemId·countAny·removeAny로 보통과 같이 봄
+ */
+const STAR_ITEMS: ItemDef[] = CROP_ITEMS.map((c) => ({
+  ...c,
+  id: `${c.id}${STAR_SUFFIX}`,
+  name: `반짝 ${c.name}`,
+  star: true,
+  sellPrice: Math.floor(c.sellPrice! * STAR_PRICE),
+}));
+
 export const ITEMS: readonly ItemDef[] = [
   ...TOOL_ITEMS,
   ...GATHER_TOOL_ITEMS,
   ...PAINT_TOOLS,
   ...SEED_ITEMS,
   ...CROP_ITEMS,
+  ...STAR_ITEMS,
   ...FORAGE_ITEMS,
   ...UPGRADED_TOOLS,
   ...IRON_TOOLS,
   ...FISH_ITEMS,
   ...FOOD_ITEMS,
+  ...JAR_ITEMS,
+  ...WORK_ITEMS,
   ...CRAFT_ITEMS,
   ...DECOR_ITEMS,
   ...FURNITURE_ITEMS,
@@ -598,6 +753,29 @@ export const ITEMS: readonly ItemDef[] = [
 const byId = new Map(ITEMS.map((i) => [i.id, i]));
 export const itemById = (id: string | null | undefined): ItemDef | undefined =>
   id ? byId.get(id) : undefined;
+
+/** 이 작물의 반짝 물건 id (작물이 아니면 undefined) */
+export function starItemId(cropId: string): string | undefined {
+  const id = `${cropId}${STAR_SUFFIX}`;
+  return byId.get(id)?.star ? id : undefined;
+}
+
+/** 반짝 작물이면 원래 작물 id, 아니면 그대로 */
+export function baseItemId(itemId: string): string {
+  const def = byId.get(itemId);
+  return def?.star ? def.crop! : itemId;
+}
+
+/** 이 물건을 찾는 곳에서 받아 주는 것: 보통, 반짝 차례 (쓸 때도 보통부터). 반짝 id를 주면 그것만 */
+export function itemVariants(itemId: string): string[] {
+  const star = starItemId(itemId);
+  return star ? [itemId, star] : [itemId];
+}
+
+/** 비료 갈래 */
+export const FERTILIZER_IDS = ['fertilizer', 'fertilizer_fine', 'fertilizer_quick'] as const;
+export const isFertilizer = (itemId: string | undefined) =>
+  (FERTILIZER_IDS as readonly (string | undefined)[]).includes(itemId);
 
 export const seedItemId = (crop: Crop | string) =>
   `${typeof crop === 'string' ? crop : crop.id}_seed`;
@@ -622,7 +800,8 @@ export const shopStock = (season: Season, farmingXp = 0): ItemDef[] => [
     (s) => !isPremiumSeed(s) || levelOf(farmingXp) >= PREMIUM_FARMING_LEVEL,
   ),
   ...GATHER_TOOL_ITEMS,
-  itemById('fertilizer')!,
+  ...FERTILIZER_IDS.map((id) => itemById(id)!),
+  itemById('hen_feed')!,
   ...TOOL_ITEMS,
   ...PAINT_TOOLS,
 ];
@@ -639,7 +818,7 @@ export const ICON_SHEETS: Record<
   ui: { file: 'ui.png', cols: 9, rows: 1 },
   // 0줄 = 흙·덩굴, 그 아래로 작물마다 한 줄
   crops: { file: 'crops.png', cols: 4, rows: CROPS.length + 1 },
-  items: { file: 'items.png', cols: 8, rows: 26 },
+  items: { file: 'items.png', cols: 8, rows: 31 },
   // 수확한 작물 (crops.json 순서)
   produce: { file: 'produce.png', cols: 8, rows: Math.ceil(CROPS.length / 8) },
 };
@@ -680,6 +859,22 @@ export interface Slot {
 export type Inventory = (Slot | null)[];
 
 export const emptyInventory = (): Inventory => Array.from({ length: INVENTORY_SIZE }, () => null);
+
+/** 여러 물건을 한 번에 넣기. 하나라도 안 들어가면 아무것도 바꾸지 않음 */
+export function addItems(
+  inv: Inventory,
+  items: readonly { itemId: string; quantity: number }[],
+): { ok: boolean; inventory: Inventory; changed: number[] } {
+  let next = inv;
+  const changed: number[] = [];
+  for (const it of items) {
+    const r = addItem(next, it.itemId, it.quantity);
+    if (!r.ok) return { ok: false, inventory: inv, changed: [] };
+    next = r.inventory;
+    changed.push(...r.changed);
+  }
+  return { ok: true, inventory: next, changed };
+}
 
 /** 같은 아이템 칸에 먼저 채우고, 남으면 빈 칸에. 다 못 넣으면 아무것도 바꾸지 않음 (all-or-nothing) */
 export function addItem(
