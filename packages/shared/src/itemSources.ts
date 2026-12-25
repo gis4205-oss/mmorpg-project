@@ -6,6 +6,7 @@ import { sellerOf, shopKeeperById } from './shops.ts';
 import { RECIPES, UPGRADES } from './crafting.ts';
 import { CROPS, cropById } from './data/crops.ts';
 import { FISH } from './fishing.ts';
+import { BUG_MAPS, bugById } from './bugs.ts';
 import { GATHER_KINDS } from './gathering.ts';
 import {
   ITEMS,
@@ -53,6 +54,7 @@ import { CONSTELLATIONS, STAR_REWARD } from './stars.ts';
 import { RESIDENT_STAR_HEARTS, RESIDENT_STAR_REWARD } from './residentStars.ts';
 import { TOWN2_GIFT, TOWN2_STORY_NAME } from './townStory2.ts';
 import { TOWN3_GIFT, TOWN3_STORY_NAME } from './townStory3.ts';
+import { TOWN4_GIFT, TOWN4_STORY_NAME } from './townStory4.ts';
 import { LEAF_GARLAND, LEAF_GARLAND_AT } from './leafLantern.ts';
 import { PICNIC_BASKET, PICNIC_BASKET_AT } from './picnic.ts';
 import { DERBY_TROPHY } from './derby.ts';
@@ -211,6 +213,22 @@ export function itemSources(itemId: string): string[] {
     );
   }
 
+  // 곤충 채집 (bugs.ts)
+  const bug = bugById(itemId);
+  if (bug) {
+    const cond = [
+      bug.rain ? '비 오는 날' : '',
+      bug.when === 'night' ? '밤' : bug.when === 'day' ? '낮' : '',
+      bug.seasons.map((s) => SEASON_NAMES[s]).join('·'),
+    ].filter(Boolean);
+    // 바깥 어디서나 나오면 맵 이름을 늘어놓지 않음
+    const where =
+      bug.maps.length === BUG_MAPS.size
+        ? '바깥 어디서나'
+        : bug.maps.map((m) => MAP_NAMES[m]).join('·');
+    out.push(`곤충 채집: ${where} (${cond.join(', ')})`);
+  }
+
   // 통발 (traps.ts)
   for (const spot of TRAP_SPOTS)
     for (const c of spot.catches)
@@ -295,6 +313,7 @@ export function itemSources(itemId: string): string[] {
       out.push(
         `${residentById(rid)?.name ?? '주민'}의 둘째 이야기 「${tale.title}」를 마치면 (첫 이야기 다음 날부터 조각 셋과 부탁)`,
       );
+  if (itemId === TOWN4_GIFT) out.push(`마을 이야기 4부 「${TOWN4_STORY_NAME}」를 마치면`);
   if (itemId === TOWN3_GIFT) out.push(`마을 이야기 3부 「${TOWN3_STORY_NAME}」를 마치면`);
   if (itemId === LEAF_GARLAND) out.push(`잎등을 ${LEAF_GARLAND_AT}번 띄우면 너울의 편지로`);
   if (itemId === DERBY_TROPHY)

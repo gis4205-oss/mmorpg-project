@@ -677,7 +677,8 @@ export class TradePanel {
         r.append(tabBar(shopTabs(keeper), this.tab as ShopTab, pickTab));
       // 가게 물건 중 이 가게가 파는 것 (씨앗·농기구 / 낚싯대 / 도끼·곡괭이 — shops.ts sellerOf)
       const stock = shopStock(this.season, this.skills()?.farming ?? 0).filter(
-        (i) => sellerOf(i) === keeper.id,
+        // 잠자리채·악기는 새 화면(Godot)에서만 쓸 수 있어 여기서는 팔지 않음
+        (i) => sellerOf(i) === keeper.id && !i.net && !i.instrument,
       );
       if (show('seeds')) {
         r.append(section('이번 계절 씨앗 · 농기구'));

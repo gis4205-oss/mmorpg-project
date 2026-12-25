@@ -4,6 +4,7 @@ import { cleanTitlePick } from './playerTitle.ts';
 import { cleanTownStory, type TownStoryProgress } from './townStory.ts';
 import { TOWN2_CHAPTERS } from './townStory2.ts';
 import { TOWN3_CHAPTERS } from './townStory3.ts';
+import { TOWN4_CHAPTERS } from './townStory4.ts';
 import {
   cleanLetterNotes,
   cleanStickers,
@@ -33,10 +34,11 @@ import { cleanCaveDepth } from './caveFloors.ts';
 import { cleanDayLog, type DayLog } from './dayLog.ts';
 import { SEASONS, type Season } from './gameClock.ts';
 
-export type CollectionTab = 'fish' | 'forage' | 'crop' | 'food';
+export type CollectionTab = 'fish' | 'bug' | 'forage' | 'crop' | 'food';
 
 export const COLLECTION_TABS: readonly { id: CollectionTab; label: string }[] = [
   { id: 'fish', label: '물고기' },
+  { id: 'bug', label: '곤충' },
   { id: 'forage', label: '채집물' },
   { id: 'crop', label: '작물' },
   { id: 'food', label: '요리·제작' },
@@ -44,6 +46,7 @@ export const COLLECTION_TABS: readonly { id: CollectionTab; label: string }[] = 
 
 const KIND_TAB: Partial<Record<ItemKind, CollectionTab>> = {
   fish: 'fish',
+  bug: 'bug',
   forage: 'forage',
   crop: 'crop',
   food: 'food',
@@ -126,6 +129,8 @@ export interface Collection {
   town2?: TownStoryProgress;
   /** 마을 이야기 3부 진행 (townStory3.ts) */
   town3?: TownStoryProgress;
+  /** 마을 이야기 4부 진행 (townStory4.ts) */
+  town4?: TownStoryProgress;
   /** 축제 부탁 진행 (festStories.ts) */
   fest?: FestProgress;
   /** 잎등 띄운 기록 (leafLantern.ts) */
@@ -238,6 +243,8 @@ export function cleanCollection(raw: unknown): Collection {
   if (town2) out.town2 = town2;
   const town3 = cleanTownStory((raw as { town3?: unknown }).town3, TOWN3_CHAPTERS);
   if (town3) out.town3 = town3;
+  const town4 = cleanTownStory((raw as { town4?: unknown }).town4, TOWN4_CHAPTERS);
+  if (town4) out.town4 = town4;
   const fest = cleanFestProgress((raw as { fest?: unknown }).fest);
   if (fest) out.fest = fest;
   const leaf = cleanLeafProgress((raw as { leaf?: unknown }).leaf);

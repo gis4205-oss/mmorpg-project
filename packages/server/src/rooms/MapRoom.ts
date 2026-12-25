@@ -157,11 +157,12 @@ import {
   type Tool,
   type WelcomeMessage,
   marketGrid,
+  BUG_MAPS,
   fishById,
   isTank,
   isFavVase,
   isBouquet,
-  toolPose,
+  actPose,
   sellerOf,
   isFlowerBed,
 } from '@mmo/shared';
@@ -289,6 +290,8 @@ import {
 } from './features/invites.ts';
 import { handleHouseStyle, handleOutfitWear, setHouseStyle } from './features/houseStyle.ts';
 import { applyOwnerHouse, handleHouseFund, settleHouseBuild } from './features/houseGrow.ts';
+import { handleNote } from './features/instruments.ts';
+import { handleBugCatch, sendBugs, tickBugs, type RoomBugs } from './features/bugs.ts';
 import { checkMarketDay, handleMarket, handleMarketFav, sendMarket } from './features/market.ts';
 import { boostFor, sendBoosts, syncPace, tellLuck } from './features/boosts.ts';
 import {
@@ -540,6 +543,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     spawnSeq = 0;
     /** 친해지기 동물: spawn id → 처음 자리 (그 근처만 돌아다님) */
     critterHomes = new Map<string, { x: number; y: number }>();
+    /** 지금 시간대의 곤충 (features/bugs.ts) */
+    bugs: RoomBugs | null = null;
+    /** 방 모두에게 마지막으로 알린 곤충 목록 (tickBugs — 누가 먼저 새 시간대를 읽어도 나머지에게 알리게) */
+    bugsTold: RoomBugs | null = null;
     /** 동물이 설 수 있는 칸 (spawnSpots, 처음 쓸 때 만듦) */
     walkable: Set<string> | null = null;
     /** 주민 일과 자리 → 실제 칸, 그 칸까지 걸음 수 (자리마다 한 번만 계산) */
@@ -581,6 +588,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         this.state.weather as Weather,
         clock.weather(this.state.day - 1),
       );
+      // 곤충: 시간대가 바뀌면 새로 (features/bugs.ts)
+      if (BUG_MAPS.has(mapId)) this.clock.setInterval(() => tickBugs(this), 1000);
       // 함께 채집물: 1초마다 사라짐·다시 나타남·큰 나무 체력 회복
       if (
         RARE_SPAWNS[mapId] ||
@@ -624,7 +633,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         // 운영자가 주인을 되돌리면 열려 있는 섬·집도 그때 꾸미기로 (처음 읽기가 끝난 뒤에)
         this.stopRestore = ctx.farms.onRestore(options.owner, (eco, tiles) => {
           void this.farmReady.then(
-            () => showRestored(this, eco, tiles),
+            () => {
+              showRestored(this, eco, tiles);
+              this.bugs = null;
+            },
             () => {},
           );
         });
@@ -735,6 +747,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (sim) void sendResidentLetter(this, sim, client.sessionId);
         // 오늘의 귀한 것 (market.ts) — 팔기 창·게시판이 쓸 값
         if (sim) sendMarket(this, sim);
+        // 이 맵의 곤충 (bugs.ts)
+        if (sim) sendBugs(this, sim);
         // 오늘의 작은 운·먹은 요리의 덤 (boosts.ts)
         if (sim) sendBoosts(this, sim);
         if (sim) sim.helloed = true;
@@ -1077,6 +1091,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         const sim = this.sims.get(client.sessionId);
         if (sim) sendGathered(this, sim);
       });
+      this.onLive(MESSAGE.note, (client, msg: unknown) => handleNote(this, client, msg));
+      this.onLive(MESSAGE.bugCatch, (client, msg: unknown) => handleBugCatch(this, client, msg));
       this.onLive(MESSAGE.fishCast, (client, msg: unknown) => handleFishCast(this, client, msg));
       this.onLive(MESSAGE.fishResult, (client, msg: unknown) =>
         handleFishResult(this, client, msg),
@@ -1813,7 +1829,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
 
     startFarm(owner: string) {
       this.farmFailed = false;
-      this.farmReady = this.loadFarm(owner);
+      // 다 읽기 전에(기본 지도로) 정한 곤충은 버리고 이 섬의 땅·꾸미기로 다시
+      this.farmReady = this.loadFarm(owner).then(() => {
+        this.bugs = null;
+      });
       // 들어오려던 사람에게는 onJoin이 까닭을 알림 (기다리는 사람이 없어도 서버가 멈추지 않게)
       this.farmReady.catch((err) => {
         this.farmFailed = true;
@@ -2453,10 +2472,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
 
     /**
      * 도구를 휘두르는 동작을 근처 사람에게 (본인은 보낼 때 바로 그림).
-     * itemId = 든 아이템 → 동작 모양(toolPose)만 보냄 (가방 내용은 알리지 않음)
+     * itemId = 든 아이템 → 동작 모양(actPose)만 보냄 (가방 내용은 알리지 않음)
      */
     broadcastAct(client: Client, me: { x: number; y: number }, itemId?: string) {
-      const pose = toolPose(itemId);
+      const pose = actPose(itemId);
       const out: ActMessage =
         pose === 'hand' ? { session: client.sessionId } : { session: client.sessionId, pose };
       for (const [sid, other] of this.sims) {

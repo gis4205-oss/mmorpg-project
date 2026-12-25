@@ -84,7 +84,9 @@ describe('동굴 층', () => {
     const s = await enter(u, 'cave');
     // 아직 안 걸었으면 구덩이 옆에서도 거절
     await expect(enter(u, 'cave2', 'cave')).rejects.toThrow(/밧줄/);
-    const s2 = s.room.connection.isOpen ? s : await enter(u, 'cave');
+    // 거절된 접속도 앞 접속을 끊음 → 끊긴 것이 닿기를 기다렸다가 다시 들어감 (죽은 연결로 보내지 않게)
+    await vi.waitFor(() => expect(s.room.connection.isOpen).toBe(false));
+    const s2 = await enter(u, 'cave');
     await hang(s2, 'same');
     // 같은 요청이 두 번 와도 한 번만
     await hang(s2, 'same');
