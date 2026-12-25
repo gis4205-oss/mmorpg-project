@@ -120,6 +120,19 @@ describe('칭호 고르기', () => {
     );
     expect(s.titles.at(-1)!.titles[0]).toBe(SKILL_TITLES.farming);
     expect(s.shown()).toBe(KING_TITLE);
+    // Lv10 숙련도끼리 차례가 바뀐 뒤 자동을 다시 고르면 목록의 맨 앞과 이름 아래가 같음
+    await s.ask({ pick: '' });
+    expect(s.shown()).toBe(SKILL_TITLES.farming);
+    sim.eco.skills = { ...sim.eco.skills, fishing: 9_999_999 };
+    expect((await s.ask({ pick: '' })).titles[0]).toBe(SKILL_TITLES.fishing);
+    expect(s.shown()).toBe(SKILL_TITLES.fishing);
+    // 칭호가 사라져도 목록이 옴 (알림은 없음)
+    const [heard, n] = [s.notices.length, s.titles.length];
+    delete sim.eco.collection!.kings;
+    refreshTitle(s.core, sim);
+    await vi.waitFor(() => expect(s.titles.length).toBe(n + 1));
+    expect(s.titles.at(-1)!.titles).not.toContain(KING_TITLE);
+    expect(s.notices.length).toBe(heard);
     await s.room.leave();
   });
 });

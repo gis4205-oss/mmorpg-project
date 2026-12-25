@@ -195,11 +195,12 @@ export function refreshTitle(room: RoomCore, sim: Sim, announce = true) {
   const p = room.state.players.get(sim.client.sessionId);
   if (!p) return;
   const titles = titlesOfSim(sim);
-  const added = titles.filter((t) => !sim.titles?.includes(t));
+  const before = sim.titles ?? [];
+  const added = titles.filter((t) => !before.includes(t));
   sim.titles = titles;
   p.title = shownTitle(titles, sim.eco.collection?.title);
-  if (!added.length) return;
-  sendTitles(sim, titles);
+  // 사라졌을 때도 (편지 모음첩에서 오래된 편지가 밀려남) 화면의 목록을 맞춤
+  if (titles.join() !== before.join()) sendTitles(sim, titles);
   if (announce)
     for (const t of added)
       notice(
@@ -225,9 +226,11 @@ export function handleTitles(room: RoomCore, client: Client, msg: unknown) {
       if (pick) col.title = pick;
       else delete col.title;
       sim.ecoDirty = true;
-      p.title = shownTitle(titles, col.title);
     }
   }
+  // 물어보기만 해도 이름 아래를 목록과 맞춤 (Lv10 숙련도끼리 XP 차례가 바뀌었을 수 있음)
+  sim.titles = titles;
+  p.title = shownTitle(titles, sim.eco.collection?.title);
   sendTitles(sim, titles);
 }
 
