@@ -208,6 +208,8 @@ export function cleanBarn(raw: unknown): Barn | null {
   const given = Array.isArray(r.gifts) ? (r.gifts as unknown[]) : [];
   if (!given.every(isStockKind)) return null;
   const gifts = [...new Set(given)];
+  // 선물 기록이 깨졌으면 (v 2인데 비어 있음) 또 주지 않게 읽지 않음
+  if ((r.v === BARN_FORMAT_GIFT) !== gifts.length > 0) return null;
   const animals: Stock[] = [];
   for (const a of r.animals as Partial<Record<keyof Stock, unknown>>[]) {
     if (!a || typeof a !== 'object' || !Number.isSafeInteger(a.id)) continue;

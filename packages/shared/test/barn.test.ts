@@ -226,6 +226,8 @@ describe('외양간', () => {
       true,
     ]);
     expect(loadBarn({ ...three.barn, gifts: ['cow', 'goat'] })).toBeUndefined();
+    for (const gifts of [undefined, null, {}, [], 'cow'])
+      expect(loadBarn({ ...three.barn, gifts })).toBeUndefined();
     expect('gifts' in loadBarn(b)!).toBe(false);
     for (const s of Object.values(STOCK)) {
       const item = itemById(s.gift)!;

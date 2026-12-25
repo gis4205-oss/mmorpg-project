@@ -500,6 +500,11 @@ describe('외양간', () => {
     expect(economyFromJson(json)!.barn).toEqual(eco.barn);
     delete json.barn;
     expect(economyFromJson(json)!.barn).toBeNull();
+    // 선물 기록이 깨진 스냅샷도 읽지 않음 (또 주지 않게)
+    json.barn = { ...eco.barn, v: 2 };
+    expect(economyFromJson(json)!.barn).toBeUndefined();
+    json.barn = { ...eco.barn, v: 2, gifts: ['cow'] };
+    expect(economyFromJson(json)!.barn!.gifts).toEqual(['cow']);
     const odd = JSON.parse(JSON.stringify(economyToJson({ ...eco, barn: undefined })));
     expect(economyFromJson(odd)!.barn).toBeUndefined();
   });
