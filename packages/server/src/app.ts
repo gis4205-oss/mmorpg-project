@@ -17,6 +17,7 @@ import { MarketBoard } from './marketBoard.ts';
 import { MealBoard } from './mealBoard.ts';
 import { FishRestBoard } from './fishRestBoard.ts';
 import { BugBoard } from './bugBoard.ts';
+import { EnsembleDay } from './rooms/features/instruments.ts';
 import { LeftoverSaves } from './leftoverSaves.ts';
 import { OwnedRooms } from './ownedRooms.ts';
 import { MuseumBoard } from './museumBoard.ts';
@@ -118,6 +119,7 @@ export function createGameServer(options: AppOptions) {
   /** 낚시 쉬엄쉬엄 (물가마다 이어 낚은 수) */
   const fishRest = new FishRestBoard();
   const bugs = new BugBoard();
+  const ensemble = new EnsembleDay();
   /** 떠날 때 저장하지 못해 맡아 둔 것 */
   const leftovers = new LeftoverSaves(options.store);
   /** 마을 전시실: 처음 맡긴 사람들 (서버가 켜질 때 모두의 도감 기록에서 모음) */
@@ -172,6 +174,7 @@ export function createGameServer(options: AppOptions) {
     meals,
     fishRest,
     bugs,
+    ensemble,
     leftovers,
     ownedRooms: new OwnedRooms(),
     museum,
@@ -263,6 +266,7 @@ export function createGameServer(options: AppOptions) {
     meals,
     fishRest,
     bugs,
+    ensemble,
     leftovers,
     visits,
     lanterns,

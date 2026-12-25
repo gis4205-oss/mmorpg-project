@@ -90,6 +90,8 @@ export function itemUses(itemId: string): string[] {
   if (item.gatherTool === 'pickaxe') out.push('곡괭이: 바위·광맥을 깨서 돌·광석을 얻어요');
   if (item.rod) out.push('낚싯대: 물가를 바라보고 던져 물고기를 낚아요');
   if (item.net) out.push('잠자리채: 바깥에서 곤충 곁(2칸)에 다가가 휘둘러 잡아요');
+  if (item.instrument)
+    out.push('악기: 들고 쓰면 건반이 열려요. 1~8로 치면 가까운 사람에게도 들려요');
   if (item.brush) out.push('칠 붓: 내 집 가구를 바라보고 쓰면 색이 바뀌어요');
   if (isBouquet(item.id))
     out.push(

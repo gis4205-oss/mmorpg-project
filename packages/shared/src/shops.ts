@@ -255,7 +255,7 @@ export function buyerOf(item: ItemDef | string | undefined): ShopKeeperId | null
 export function sellerOf(item: ItemDef | string | undefined): ShopKeeperId | null {
   const def = typeof item === 'string' ? itemById(item) : item;
   if (!def?.buyPrice) return null;
-  if (def.kind === 'decor' || def.brush) return 'carpenter';
+  if (def.kind === 'decor' || def.brush || def.instrument) return 'carpenter';
   if (def.rod || def.net) return 'fish';
   if (def.gatherTool) return 'smith';
   return 'produce';

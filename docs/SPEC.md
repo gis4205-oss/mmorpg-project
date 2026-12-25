@@ -551,6 +551,7 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 | S→C  | `bugs`          | 이 맵에 지금 있는 곤충 가운데 내가 아직 안 잡은 것 (BugsMessage, bugs.ts) — 들어올 때와 시간대가 바뀔 때                               |
 | C→S  | `bugCatch`      | 잠자리채 휘두르기 (BugCatchMessage)                                                                                                    |
 | S→C  | `bugResult`     | 잡았는지 (BugResultMessage)                                                                                                            |
+| C↔S  | `note`          | 악기 한 음. C→S NoteSendMessage, S→C NoteMessage (근처 사람에게, instruments.ts)                                                       |
 | C→S  | `craft`         | 화덕·작업대에서 요리·제작 (CraftMessage)                                                                                               |
 | C→S  | `smelt`         | 광장 작업대 화로(광석)·절임 항아리(작물·열매)에 넣기 (SmeltMessage — 설비는 recipeId로 앎)                                             |
 | C→S  | `smelting`      | 화로·항아리 상태 요청 / S→C: 들어 있는 것 (SmeltingMessage — 두 설비가 한 목록)                                                        |

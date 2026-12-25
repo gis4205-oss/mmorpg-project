@@ -6,6 +6,7 @@ import bugData from '../data/bugs.json' with { type: 'json' };
 import recipeData from '../data/recipes.json' with { type: 'json' };
 import type { Tool } from './farm.ts';
 import type { Season } from './gameClock.ts';
+import type { InstrumentId } from './instruments.ts';
 import type { GatherTool } from './gathering.ts';
 import { josa } from './josa.ts';
 import { PREMIUM_FARMING_LEVEL, PREMIUM_GROW_DAYS, levelOf } from './skills.ts';
@@ -35,6 +36,8 @@ export interface ItemDef {
   rod?: boolean;
   /** 잠자리채 (bugs.ts) */
   net?: boolean;
+  /** 악기 (instruments.ts) */
+  instrument?: InstrumentId;
   /** 구리·철 도구: 괭이·물뿌리개가 한 번에 닿는 칸 수 (앞으로) */
   area?: number;
   /** 구리·철 물뿌리개 용량 */
@@ -150,6 +153,23 @@ const PAINT_TOOLS: ItemDef[] = [
     icon: { sheet: 'items', frame: 176 },
   },
 ];
+
+/** 악기 (목공방, GAME_DATA.md 49장). 옛 화면에는 그림이 없어 칠 붓 칸을 같이 씀 */
+const INSTRUMENT_ITEMS: ItemDef[] = (
+  [
+    ['ocarina', '오카리나', 600],
+    ['kalimba', '칼림바', 900],
+    ['ukulele', '우쿨렐레', 1500],
+  ] as const
+).map(([id, name, buyPrice]) => ({
+  id,
+  name,
+  kind: 'tool',
+  instrument: id,
+  buyPrice,
+  stack: 1,
+  icon: { sheet: 'items', frame: 176 },
+}));
 
 /** 구리 도구 (잡화점 업그레이드로만, GAME_DATA.md 7장) */
 const UPGRADED_TOOLS: ItemDef[] = [
@@ -849,6 +869,7 @@ export const ITEMS: readonly ItemDef[] = [
   ...TOOL_ITEMS,
   ...GATHER_TOOL_ITEMS,
   ...PAINT_TOOLS,
+  ...INSTRUMENT_ITEMS,
   ...SEED_ITEMS,
   ...CROP_ITEMS,
   ...STAR_ITEMS,
@@ -931,6 +952,7 @@ export const shopStock = (season: Season, farmingXp = 0): ItemDef[] => [
   itemById('fodder')!,
   ...TOOL_ITEMS,
   ...PAINT_TOOLS,
+  ...INSTRUMENT_ITEMS,
 ];
 
 /** 이번 계절 씨앗 중 아직 잠긴 고급 씨앗 (상점에 "농사 Lv2" 안내) */

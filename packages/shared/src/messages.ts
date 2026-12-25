@@ -23,6 +23,7 @@ import type { Barn } from './barn.ts';
 import type { Coop } from './coop.ts';
 import type { Greenhouse } from './greenhouse.ts';
 import type { ActPose } from './toolPose.ts';
+import type { InstrumentId } from './instruments.ts';
 import type { BagState } from './bag.ts';
 import type { FeedbackKind } from './feedback.ts';
 import type { GuestbookEntry, GuestVisit } from './houseVisit.ts';
@@ -298,6 +299,8 @@ export const MESSAGE = {
   bugCatch: 'bugCatch',
   /** S→C: 잡았는지 (BugResultMessage) */
   bugResult: 'bugResult',
+  /** 양방향: 악기 한 음. C→S NoteSendMessage, S→C NoteMessage (근처 사람에게, instruments.ts) */
+  note: 'note',
   /** C→S: 화덕·작업대에서 요리·제작 (CraftMessage) */
   craft: 'craft',
   /** C→S: 광장 작업대 화로(광석)·절임 항아리(작물·열매)에 넣기 (SmeltMessage — 설비는 recipeId로 앎) */
@@ -1406,6 +1409,19 @@ export interface BugCatchMessage {
   /** 시간대 번호와 곤충 번호 (BugsMessage) */
   at: number;
   i: number;
+}
+
+export interface NoteSendMessage {
+  /** 악기가 있는 툴바 칸 */
+  slot: number;
+  /** 음 번호 0~7 */
+  n: number;
+}
+
+export interface NoteMessage {
+  session: string;
+  inst: InstrumentId;
+  n: number;
 }
 
 export interface BugResultMessage {

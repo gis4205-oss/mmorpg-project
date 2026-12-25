@@ -19,6 +19,7 @@ export * from './gathering.ts';
 export * from './fishing.ts';
 export * from './fishRest.ts';
 export * from './bugs.ts';
+export * from './instruments.ts';
 export * from './crafting.ts';
 export * from './decor.ts';
 export * from './bag.ts';

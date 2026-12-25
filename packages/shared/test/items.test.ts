@@ -47,6 +47,9 @@ describe('아이템', () => {
       'watering_can',
       'sickle',
       'paint_brush',
+      'ocarina',
+      'kalimba',
+      'ukulele',
     ]);
     expect(shopStock('spring', 100).map((i) => i.id)).toEqual([
       'spinach_seed',
@@ -65,6 +68,9 @@ describe('아이템', () => {
       'watering_can',
       'sickle',
       'paint_brush',
+      'ocarina',
+      'kalimba',
+      'ukulele',
     ]);
     expect(lockedSeeds('spring', 0).map((i) => i.id)).toEqual(['strawberry_seed']);
     expect(lockedSeeds('spring', 100)).toEqual([]);

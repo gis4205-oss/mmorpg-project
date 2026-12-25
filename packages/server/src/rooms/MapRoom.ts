@@ -290,6 +290,7 @@ import {
 } from './features/invites.ts';
 import { handleHouseStyle, handleOutfitWear, setHouseStyle } from './features/houseStyle.ts';
 import { applyOwnerHouse, handleHouseFund, settleHouseBuild } from './features/houseGrow.ts';
+import { handleNote } from './features/instruments.ts';
 import { handleBugCatch, sendBugs, tickBugs, type RoomBugs } from './features/bugs.ts';
 import { checkMarketDay, handleMarket, handleMarketFav, sendMarket } from './features/market.ts';
 import { boostFor, sendBoosts, syncPace, tellLuck } from './features/boosts.ts';
@@ -1085,6 +1086,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         const sim = this.sims.get(client.sessionId);
         if (sim) sendGathered(this, sim);
       });
+      this.onLive(MESSAGE.note, (client, msg: unknown) => handleNote(this, client, msg));
       this.onLive(MESSAGE.bugCatch, (client, msg: unknown) => handleBugCatch(this, client, msg));
       this.onLive(MESSAGE.fishCast, (client, msg: unknown) => handleFishCast(this, client, msg));
       this.onLive(MESSAGE.fishResult, (client, msg: unknown) =>
