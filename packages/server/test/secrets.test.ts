@@ -217,7 +217,25 @@ describe('숨은 길·걸음 덤·짚', () => {
     const again = await enter(young, 'farm', { owner: young.account.id });
     expect(dead(again)).toBe(1);
     expect(again.notices.some((x) => x.includes('짚을'))).toBe(false);
+    // 농장에 있는 채로 아침이 와도 계절이 그대로면 되풀이하지 않음
+    clock.addDays(1);
+    await wait(600);
+    expect(again.core().state.day).toBe(clock.today());
+    expect(again.notices.some((x) => x.includes('짚을'))).toBe(false);
+    // 손님을 두고 떠나면 떠날 때의 농사 레벨을 기억하고, 이미 짚을 덮은 것은 그대로
+    await t.store.addFriend(young.character.id, old.character.id);
+    const guest = await enter(old, 'farm', { owner: young.account.id });
+    const core = again.core();
+    core.sims.get(again.room.sessionId)!.eco.skills.farming = 5000;
     await again.room.leave();
+    await wait();
+    expect(core.ownerFarming).toBeGreaterThanOrEqual(7);
+    clock.addDays(1);
+    await wait(600);
+    expect(core.state.day).toBe(clock.today());
+    expect(dead(guest)).toBe(1);
+    await guest.room.leave();
+    await wait();
     const b = await enter(old, 'farm', { owner: old.account.id });
     expect(dead(b)).toBe(3);
     expect(b.notices.some((x) => x.includes('짚을'))).toBe(false);

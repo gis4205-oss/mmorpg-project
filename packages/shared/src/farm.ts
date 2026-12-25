@@ -236,8 +236,9 @@ export function advanceTile(
       if (watered) next.growth++;
       else next.missed = Math.min(99, (next.missed ?? 0) + 1);
     }
-    if (seasonOfDay(d + 1) !== crop.season && !(straw && next.growth >= crop.growDays))
-      next.withered = true;
+    // 이미 짚을 덮은 칸은 그사이 농사 Lv7이 되어도 거둘 때까지 그대로
+    const keep = next.growth >= crop.growDays && (straw || seasonOfDay(d) !== crop.season);
+    if (seasonOfDay(d + 1) !== crop.season && !keep) next.withered = true;
   }
   next.day = today;
   return next;

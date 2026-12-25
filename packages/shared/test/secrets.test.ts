@@ -12,11 +12,12 @@ import {
   secretsDone,
   type SecretRecord,
 } from '../src/index.ts';
-import { mapInfo, tileBlocked } from '../src/world/collision.ts';
+import { iceMask, withIce } from '../src/ice.ts';
+import { MAP_DATA } from '../src/world/maps.ts';
+import { mapInfo, tileBlocked, type CollisionGrid } from '../src/world/collision.ts';
 
 /** (sx, sy)에서 걸어 닿는 칸 (skip 칸은 막힌 것으로) */
-function reach(map: (typeof SECRETS)[number]['map'], sx: number, sy: number, skip?: string) {
-  const { grid } = mapInfo(map);
+function reach(grid: CollisionGrid, sx: number, sy: number, skip?: string) {
   const seen = new Set([`${sx},${sy}`]);
   const queue = [[sx, sy]];
   while (queue.length) {
@@ -37,16 +38,19 @@ function reach(map: (typeof SECRETS)[number]['map'], sx: number, sy: number, ski
 }
 
 describe('숨은 길', () => {
-  it.each(SECRETS)('$map: 덤불 한 칸으로만 드나드는 빈터', (s) => {
-    const { points, spawn, grid } = mapInfo(s.map);
+  // 눈 오는 날에는 언 물 위로도 걸으므로 둘 다
+  const cases = SECRETS.flatMap((s) => [false, true].map((ice) => ({ s, ice, map: s.map })));
+  it.each(cases)('$map (얼음 $ice): 덤불 한 칸으로만 드나드는 빈터', ({ s, ice }) => {
+    const { points, spawn, grid: dry } = mapInfo(s.map);
+    const grid = ice ? withIce(dry, iceMask(MAP_DATA[s.map])) : dry;
     const gate = points.secret_gate!;
     const thing = points.secret!;
     expect(tileBlocked(grid, gate.tileX, gate.tileY)).toBe(false);
     expect(tileBlocked(grid, thing.tileX, thing.tileY)).toBe(true);
     expect(inSecret(s, thing.tileX, thing.tileY)).toBe(true);
     expect(inSecret(s, gate.tileX, gate.tileY)).toBe(false);
-    const open = reach(s.map, spawn.tileX, spawn.tileY);
-    const shut = reach(s.map, spawn.tileX, spawn.tileY, `${gate.tileX},${gate.tileY}`);
+    const open = reach(grid, spawn.tileX, spawn.tileY);
+    const shut = reach(grid, spawn.tileX, spawn.tileY, `${gate.tileX},${gate.tileY}`);
     let inside = 0;
     for (let x = s.area.x0; x <= s.area.x1; x++)
       for (let y = s.area.y0; y <= s.area.y1; y++) {

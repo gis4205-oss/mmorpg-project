@@ -108,8 +108,13 @@ export function hash01(text: string): number {
   return ((h ^ (h >>> 16)) >>> 0) / 2 ** 32;
 }
 
-/** 이 날 아침 왕 작물이 되는 세 칸 (없으면 null) */
-export function rollKing(tiles: Tiles, day: number, seed: string): FarmTileRecord[] | null {
+/** 이 날 아침 왕 작물이 되는 세 칸 (없으면 null). skip = 새로 고르지 않는 칸 (이미 있는 왕 작물 수에는 듦) */
+export function rollKing(
+  tiles: Tiles,
+  day: number,
+  seed: string,
+  skip?: (t: FarmTileRecord) => boolean,
+): FarmTileRecord[] | null {
   // 이미 왕 작물인 칸은 빼고 (표시가 일부만 남은 칸은 그냥 다 자란 작물이라 다시 뽑힘)
   const taken = new Set<string>();
   for (const t of tiles.values())
@@ -117,7 +122,7 @@ export function rollKing(tiles: Tiles, day: number, seed: string): FarmTileRecor
       for (const s of kingRow(tiles, t.x, t.y) ?? []) taken.add(tileKey(s.x, s.y));
   const rows: { row: FarmTileRecord[]; w: number }[] = [];
   for (const t of tiles.values()) {
-    if (!isKingCrop(t.crop) || !isRipe(t) || taken.has(tileKey(t.x, t.y))) continue;
+    if (!isKingCrop(t.crop) || !isRipe(t) || skip?.(t) || taken.has(tileKey(t.x, t.y))) continue;
     const row = [t];
     for (let i = 1; i < KING_WIDTH; i++) {
       const key = tileKey(t.x + i, t.y);
@@ -187,17 +192,17 @@ export function advanceFarm(
     from = Math.min(from, t.day);
     any ||= isKingCrop(t.crop);
   }
-  // 계절이 바뀌면 다 시드니 오래 비운 밭도 마지막 한 계절만 하루씩
+  // 오래 비운 밭은 마지막 한 계절만 하루씩 (그 앞의 작물은 계절이 바뀌며 다 시듦).
+  // 짚을 덮는 밭은 첫 한 계절도 하루씩 — 그사이 다 자란 것은 그 뒤로도 기다리므로 (한 계절이 지나면 모두 다 자랐거나 시듦)
   if (any || (tend && tend.farmingLevel < NEIGHBOR_TEND_LEVEL))
-    for (let d = Math.max(from + 1, today - DAYS_PER_SEASON); d <= today; d++) {
+    for (let d = from + 1; d <= today; d++) {
+      if (d < today - DAYS_PER_SEASON && !(straw && d <= from + DAYS_PER_SEASON)) continue;
       to(d);
       if (any)
-        // 짚을 덮고 기다리는 지난 계절 작물은 빼고
-        rollKing(
-          straw ? new Map([...out].filter(([, t]) => !strawed(t, d))) : out,
-          d,
-          seed,
-        )?.forEach((t, i) => out.set(tileKey(t.x, t.y), { ...t, growth: KING_GROWTH + i }));
+        // 짚을 덮고 기다리는 지난 계절 작물은 새로 뽑지 않음
+        rollKing(out, d, seed, (t) => strawed(t, d))?.forEach((t, i) =>
+          out.set(tileKey(t.x, t.y), { ...t, growth: KING_GROWTH + i }),
+        );
     }
   else to(today);
   return out;

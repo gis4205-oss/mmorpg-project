@@ -264,6 +264,11 @@ describe('농장', () => {
     ];
     await use(room, { tool: 'hoe', ...SOIL });
     await use(room, { tool: 'seed', ...SOIL, crop });
+    // 농사 Lv7부터는 비를 맞고 다 자란 것도 짚 없이 시듦 (그 전에는 secrets.test.ts)
+    const core = t.colyseus.getRoomById(room.roomId) as unknown as {
+      sims: Map<string, { eco: { skills: { farming: number } } }>;
+    };
+    core.sims.get(room.sessionId)!.eco.skills.farming = 5000;
     const notices: string[] = [];
     room.onMessage(MESSAGE.notice, (m: { text: string }) => notices.push(m.text));
     clock.nextSeason();

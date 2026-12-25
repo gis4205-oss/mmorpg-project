@@ -32,7 +32,7 @@ export const SECRETS: readonly SecretSpot[] = [
       '— 물안개 습지 북동쪽 구석, 덤불 뒤에 배를 매어 두었다.',
     ],
     gift: { itemId: 'golden_mushroom', quantity: 1 },
-    area: { x0: 43, y0: 2, x1: 48, y1: 5 },
+    area: { x0: 43, y0: 2, x1: 48, y1: 4 },
   },
   {
     id: 'boat',
@@ -53,7 +53,7 @@ export const SECRETS: readonly SecretSpot[] = [
     name: '파도 뒤 풀숲',
     thing: '모래에 묻힌 유리병',
     note: [
-      '병 속에 편지는 없다. 좋았던 날마다 조개껍데기를 하나씩 넣었을 뿐이다.',
+      '다시 걷기 시작한 뒤로, 좋았던 날마다 조개껍데기를 하나씩 넣었다.',
       '세어 보다 그만두었다. 이렇게 많을 줄 몰랐다.',
       '— 등대언덕 서쪽 맨 위, 바람이 먼저 닿는 자리에 바람개비를 꽂았다.',
     ],
@@ -66,8 +66,8 @@ export const SECRETS: readonly SecretSpot[] = [
     name: '바람 먼저 닿는 곳',
     thing: '오래된 바람개비',
     note: [
-      '떠나는 날 꽂으려고 가져왔다가, 돌아온 날 꽂았다.',
-      '이게 돌고 있으면 나는 어디선가 잘 지내고 있는 거다. 당신도 그렇기를.',
+      '떠나는 날 꽂으려고 만들었는데, 돌아온 날에야 꽂았다.',
+      '길을 잃었던 숲도, 쉬어 가던 배도 이제는 다 내 자리다. 하나쯤은 당신 자리도 되기를.',
       '— 첫 돌은 바람숲 개울 건너, 동쪽 덤불 너머에 있다.',
     ],
     gift: { itemId: 'crystal', quantity: 1 },

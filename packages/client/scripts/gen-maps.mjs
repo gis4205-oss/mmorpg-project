@@ -749,13 +749,22 @@ function forest() {
   m.d(36, 5, T.BUSH);
   m.d(39, 5, T.BUSH);
   m.secret({
-    bushes: [[42, 5]],
+    // 남쪽 줄: 눈 오는 날 언 개울을 건너 들어오지 않게
+    bushes: [
+      [42, 5],
+      [43, 5],
+      [44, 5],
+      [45, 5],
+      [46, 5],
+      [47, 5],
+      [48, 5],
+    ],
     trees: [[42, 3]],
     gate: [42, 4],
     thing: [46, 3],
     gathers: [
       ['bush', 44, 2],
-      ['twig', 47, 5],
+      ['twig', 47, 2],
     ],
   });
   return m;
@@ -849,7 +858,8 @@ function beach() {
   m.prop(T.BARREL, 31, 6);
   // 모래밭 모닥불 (밤에 불이 붙음)
   m.campfire(33, 8);
-  // 숨은 빈터: 동쪽 끝 풀숲
+  // 숨은 빈터: 동쪽 끝 풀숲 안의 작은 모래밭
+  m.fillGround(53, 2, 6, 3, T.SAND);
   m.d(48, 4, T.BUSH);
   m.d(50, 5, T.BUSH);
   m.secret({
@@ -1020,6 +1030,8 @@ function marsh() {
     m.extraTree(x, y);
   // 숨은 빈터: 북동쪽 구석
   m.d(41, 6, T.BUSH);
+  // 배가 떠 있는 작은 웅덩이
+  m.fillGround(46, 2, 3, 1, T.WATER);
   m.secret({
     bushes: [
       [43, 4],

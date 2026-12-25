@@ -3,11 +3,14 @@ import { describe, expect, it } from 'vitest';
 import {
   BOOST_KINDS,
   DAYS_PER_SEASON,
+  KING_FARM_MAX,
+  KING_GROWTH,
   MEAL_BOOSTS,
   WALK_BOOST_PCT,
   WALK_SPEED,
   advanceFarm,
   dayLuck,
+  rollKing,
   strawed,
   tileKey,
   useToolOn,
@@ -39,6 +42,43 @@ describe('계절이 바뀐 밭', () => {
     expect(strawed(next.get('1,0')!, last + 5)).toBe(false);
     // 농사 Lv7부터는 예전 그대로
     expect(advanceFarm(f, last + 5, sunny, 'a').get('0,0')!.withered).toBe(true);
+  });
+
+  it('이미 짚을 덮은 칸은 농사 Lv7이 되어도 그대로', () => {
+    const next = advanceFarm(farm([tile(0)]), last + 1, sunny, 'a', undefined, true);
+    expect(advanceFarm(next, last + 9, sunny, 'a').get('0,0')!.withered).toBe(false);
+  });
+
+  it('오래 비웠다가 한 번에 셈해도 날마다 셈한 것과 같음 (이웃이 물을 준 밭)', () => {
+    const start = farm([{ ...tile(0), growth: 0, day: last - 20 }]);
+    const tend = () => ({ farmingLevel: 1, keys: new Set<string>(), away: last - 20 });
+    let daily = new Map(start);
+    for (let d = last - 19; d <= last + 90; d++)
+      daily = advanceFarm(daily, d, sunny, 'a', tend(), true);
+    const once = advanceFarm(start, last + 90, sunny, 'a', tend(), true);
+    expect(once.get('0,0')).toMatchObject({ withered: false });
+    expect(once).toEqual(daily);
+  });
+
+  it('짚을 덮은 왕 작물도 한 밭의 왕 작물 수에 듦', () => {
+    const king = (y: number, crop: string) =>
+      [0, 1, 2].map((i) => tile(i, { y, crop, growth: KING_GROWTH + i }));
+    const ripe = [0, 1, 2].map((i) => tile(i, { y: 9, crop: 'watermelon', growth: 20 }));
+    const day = last + 11; // 여름
+    const grown = (kings: number) =>
+      Array.from({ length: 400 }, (_, i) =>
+        rollKing(
+          farm([...Array.from({ length: kings }, (_, y) => king(y, 'potato')).flat(), ...ripe]),
+          day,
+          `s${i}`,
+          (t) => strawed(t, day),
+        ),
+      ).filter(Boolean);
+    expect(grown(KING_FARM_MAX)).toHaveLength(0);
+    const some = grown(KING_FARM_MAX - 1);
+    expect(some.length).toBeGreaterThan(0);
+    // 새로 뽑히는 것은 제철 작물만
+    expect(some.every((r) => r![0]!.crop === 'watermelon')).toBe(true);
   });
 
   it('제철에는 짚이 아님', () => expect(strawed(tile(0), last)).toBe(false));

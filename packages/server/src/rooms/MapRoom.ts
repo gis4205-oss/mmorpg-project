@@ -49,6 +49,7 @@ import {
   addItem,
   inExpansion,
   advanceFarm,
+  DAYS_PER_SEASON,
   NEIGHBOR_TEND_LEVEL,
   strawNotice,
   strawed,
@@ -1508,6 +1509,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         await this.flushLeftovers(sim);
         ctx.sessions.release(sim.accountId, client.sessionId);
       }
+      // 손님만 남은 농장은 떠날 때의 농사 레벨로 (있는 동안 오른 것까지)
+      if (sim && sim.accountId === this.owner) this.ownerFarming = levelOf(sim.eco.skills.farming);
       this.state.players.delete(client.sessionId);
       this.sims.delete(client.sessionId);
       dropEmptyTies(this);
@@ -1765,6 +1768,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         // 손님만 있으면 비어 있던 것과 같음: 이웃이 물을 주고, 저장은 주인이 들어올 때
         const home = this.ownerHere();
         this.advanceTiles(this.farm, today, !home);
+        // 농장에 있는 채로 아침을 맞으면 계절이 바뀐 날에만 (날마다 되풀이하지 않게)
+        if (home && today % DAYS_PER_SEASON !== 0) this.strawed = 0;
         this.tellStraw();
         if (home) this.ownerDay = today;
         if (this.farm.size > 0) {
