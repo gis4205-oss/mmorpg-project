@@ -52,6 +52,7 @@ import {
   kingYield,
   KING_CROPS,
   sprinkledKeys,
+  SPRINKLER_WET_MAX,
   sprinklerKind,
   sprinklerOf,
   gatherAvailableIn,
@@ -1881,17 +1882,26 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (!t || t.crop || t.withered || t.sprinkler || decorAt(this, msg.x, msg.y))
           return notice(this, client, '갈아 둔 빈 땅에 놓을 수 있어요.', 'error');
         const placed = { ...t, sprinkler: true, growth: sprinkler, wateredDay: -1 };
+        const { name, around } = sprinklerOf(placed)!;
+        // 겹치는 칸은 한 번만 셈. 빈 풀밭·울타리도 셈 (나중에 갈아도 한도를 넘지 않게)
+        const wet = sprinkledKeys(new Map(this.farm).set(key, placed).values()).size;
+        if (wet > SPRINKLER_WET_MAX)
+          return notice(
+            this,
+            client,
+            `스프링클러는 섬에서 ${SPRINKLER_WET_MAX}칸까지만 적실 수 있어요. (지금 ${sprinkledKeys(this.farm.values()).size}칸) 나머지는 물뿌리개로 돌봐 주세요.`,
+            'error',
+          );
         this.farm.set(key, placed);
         this.farmDirty = true;
         sim.eco.inventory = removeAt(sim.eco.inventory, msg.slot, 1).inventory;
         sim.ecoDirty = true;
         sendUpdate(this, sim, { slots: [msg.slot] });
         syncAllTiles(this);
-        const { name, around } = sprinklerOf(placed)!;
         return notice(
           this,
           client,
-          `${name}를 놓았어요. ${around.length > 4 ? '둘레' : '옆'} ${around.length}칸에 매일 물을 줘요.`,
+          `${name}를 놓았어요. ${around.length > 4 ? '둘레' : '옆'} ${around.length}칸에 매일 물을 줘요. (섬에서 적시는 칸 ${wet}/${SPRINKLER_WET_MAX})`,
           'info',
         );
       }

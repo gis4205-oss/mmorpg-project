@@ -10,7 +10,7 @@ import { BOOST_EFFECT, MEAL_BOOST_MS, mealBoostOf, mealMinutes } from './boosts.
 import { RECIPES, UPGRADES, type Ingredient } from './crafting.ts';
 import { buyerOf, shopKeeperById } from './shops.ts';
 import { cropById } from './data/crops.ts';
-import { FERT, fertOf } from './farm.ts';
+import { FERT, fertOf, SPRINKLER_WET_MAX, sprinklerKind } from './farm.ts';
 import { DECOR_POINTS, DECOR_POINT_DEFAULT } from './islandRating.ts';
 import {
   FRUIT_TREES,
@@ -122,6 +122,8 @@ export function itemUses(itemId: string): string[] {
   if (item.id === 'sprinkler') out.push('갈아 둔 빈 칸에 놓으면 옆 4칸에 매일 물을 줘요');
   if (item.id === 'sprinkler_wide')
     out.push('갈아 둔 빈 칸에 놓으면 둘레 8칸에 매일 물을 줘요 (거둘 때는 낫으로)');
+  if (sprinklerKind(item.id) >= 0)
+    out.push(`한 섬에서 ${SPRINKLER_WET_MAX}칸까지 적실 수 있어요 (넓은 것 15개 몫)`);
   if (item.id === HEN_FEED)
     out.push(
       `내 섬 닭장에 들고 사용: 한 봉지로 알 ${FEED_PORTIONS}개를 낳아요 (작물을 대신 줘도 돼요)`,
