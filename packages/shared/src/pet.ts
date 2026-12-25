@@ -1,6 +1,7 @@
 // 반려동물 (docs/GAME_DATA.md 31장): 섬 집 앞 바구니에서 만난 강아지·고양이 한 마리와 삶. 골드 없음, 한 사람에 한 마리.
 // 하루 한 번 쓰다듬기·하루 한 번 좋아하는 간식으로 하트가 오르고(최대 10), 찾아오지 않아도 하트가 줄거나 아프지 않음.
 // 판정은 서버, 화면은 같은 규칙으로 안내만. 저장은 Character.pet (JSON)
+import type { Season } from './gameClock.ts';
 import { baseItemId } from './items.ts';
 import { josa } from './josa.ts';
 import type { SkillXp } from './skills.ts';
@@ -58,6 +59,10 @@ export interface Pet {
   trickDay?: number;
   /** 목줄 (PET_COLLARS id). 없으면 처음 하고 온 목줄 */
   collar?: string;
+  /** 옷가게에서 산 옷 (PET_CLOTHES id, 목록 차례) */
+  clothes?: string[];
+  /** 입은 옷 (없으면 맨몸) */
+  wear?: string;
 }
 
 export const PET_NAME_MAX = 8;
@@ -109,6 +114,62 @@ export const PET_COLLARS: readonly { id: string; name: string; tricks?: true }[]
   { id: 'pink', name: '분홍' },
   { id: 'star', name: '별', tricks: true },
 ];
+
+/** 반려동물 옷 (마을 상점 옷가게에서 삼, 하나씩 입음). seasons가 있으면 그 계절에만 팖 — 입는 것은 언제나 */
+export interface PetClothes {
+  id: string;
+  name: string;
+  price: number;
+  seasons?: readonly Season[];
+}
+export const PET_CLOTHES: readonly PetClothes[] = [
+  { id: 'bow', name: '나비 리본', price: 300 },
+  { id: 'scarf', name: '빨간 목도리', price: 400, seasons: ['autumn', 'winter'] },
+  { id: 'straw', name: '꼬마 밀짚모자', price: 500, seasons: ['summer'] },
+  { id: 'wreath', name: '들꽃 화관', price: 600, seasons: ['spring'] },
+  { id: 'raincoat', name: '노란 비옷', price: 800, seasons: ['spring', 'summer'] },
+  { id: 'knit', name: '줄무늬 뜨개옷', price: 900, seasons: ['autumn', 'winter'] },
+];
+export const petClothesById = (id: unknown): PetClothes | undefined =>
+  PET_CLOTHES.find((c) => c.id === id);
+/** 이번 계절 옷가게에서 파는 반려동물 옷 */
+export const petClothesStock = (season: Season) =>
+  PET_CLOTHES.filter((c) => !c.seasons || c.seasons.includes(season));
+
+/** 이 옷을 살 수 없으면 이유 (골드는 따로) */
+export function petClothesProblem(
+  pet: Pet | null | undefined,
+  id: unknown,
+  season: Season,
+): string | null {
+  const c = petClothesById(id);
+  if (!c) return '없는 옷이에요.';
+  if (!pet) return '함께 사는 반려동물이 생기면 살 수 있어요.';
+  if (pet.clothes?.includes(c.id)) return '이미 가지고 있는 옷이에요.';
+  if (!petClothesStock(season).includes(c)) return '이번 계절에는 팔지 않는 옷이에요.';
+  return null;
+}
+
+/** 산 옷을 더함 (목록 차례대로) */
+export const addPetClothes = (pet: Pet, id: string): Pet => ({
+  ...pet,
+  clothes: PET_CLOTHES.filter((c) => c.id === id || pet.clothes?.includes(c.id)).map((c) => c.id),
+});
+
+/** 이 옷을 입힐 수 없으면 이유 ('' = 벗기) */
+export function petWearProblem(pet: Pet, id: unknown): string | null {
+  if (id === '') return null;
+  if (!petClothesById(id)) return '없는 옷이에요.';
+  return pet.clothes?.includes(id as string) ? null : '아직 가지고 있지 않은 옷이에요.';
+}
+
+/** 옷을 입히거나('' 이면) 벗김 */
+export function wearPet(pet: Pet, id: string): Pet {
+  const out = { ...pet };
+  if (id) out.wear = id;
+  else delete out.wear;
+  return out;
+}
 
 export const petTrick = (id: unknown): PetTrick | undefined => PET_TRICKS.find((t) => t.id === id);
 export const trickKnown = (pet: Pick<Pet, 'tricks'>, t: PetTrick): boolean =>
@@ -178,6 +239,9 @@ export function cleanPet(raw: unknown): Pet | null {
     }),
   );
   const collar = PET_COLLARS.find((c) => c.id === r.collar)?.id;
+  const had: unknown[] = Array.isArray(r.clothes) ? r.clothes : [];
+  const clothes = PET_CLOTHES.filter((c) => had.includes(c.id)).map((c) => c.id);
+  const wear = clothes.find((id) => id === r.wear);
   return {
     kind: r.kind,
     coat: isPetCoat(r.kind, r.coat) ? r.coat : PET_KINDS[r.kind].coats[0]!.id,
@@ -190,6 +254,8 @@ export function cleanPet(raw: unknown): Pet | null {
     ...(Object.keys(tricks).length ? { tricks } : {}),
     ...(day(r.trickDay) >= 0 ? { trickDay: day(r.trickDay) } : {}),
     ...(collar ? { collar } : {}),
+    ...(clothes.length ? { clothes } : {}),
+    ...(wear ? { wear } : {}),
   };
 }
 
@@ -240,10 +306,10 @@ export function petHeartNews(pet: Pet): string | null {
 
 // ── 섬·집 룸에서 보이는 모습 (Spawn: kind 'pet') ─────────────────
 
-/** Spawn.item: 아직 만나기 전 바구니 / "종류:무늬" 또는 "종류:무늬:목줄" */
+/** Spawn.item: 아직 만나기 전 바구니 / "종류:무늬[:목줄[:옷]]" (옷만 입었으면 목줄 칸이 빔 "dog:brown::scarf") */
 export const PET_BASKET = 'basket';
-export const petLook = (pet: Pick<Pet, 'kind' | 'coat' | 'collar'>) =>
-  `${pet.kind}:${pet.coat}${pet.collar ? `:${pet.collar}` : ''}`;
+export const petLook = (pet: Pick<Pet, 'kind' | 'coat' | 'collar' | 'wear'>) =>
+  `${pet.kind}:${pet.coat}${pet.collar || pet.wear ? `:${pet.collar ?? ''}` : ''}${pet.wear ? `:${pet.wear}` : ''}`;
 /** Spawn.hp: 자세 (maxHp는 하트 수) */
 export const PET_POSE = { stand: 0, sit: 1, sleep: 2 } as const;
 /** 한 칸 옮기는 간격 (걷는 사람과 같은 빠르기 — 초당 다섯 칸) */

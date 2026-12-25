@@ -29,6 +29,8 @@ export interface CalendarDay {
 }
 
 const FESTS: readonly SeasonFest[] = [BLOSSOM_FEST, SEASIDE_FEST, HARVEST_FEST, STARLIGHT_FEST];
+/** 네 계절 축제 (봄부터) */
+export const calendarFests = FESTS;
 
 /** 오늘의 서버 판정 (마을 룸 상태 picnicDay·leafNight) — 비·눈으로 미뤄지거나 쉬는 날을 오늘 칸에 바로 */
 export interface CalendarToday {

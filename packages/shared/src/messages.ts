@@ -8,6 +8,7 @@ import type { PhotoAlbumEntry } from './photoFrame.ts';
 import type { BoostKind } from './boosts.ts';
 import type { MuseumRecord, MuseumShown } from './museum.ts';
 import type { SecretId, SecretRecord } from './secrets.ts';
+import type { FestLanternRecord } from './festLantern.ts';
 import type { KingRecord } from './kingCrop.ts';
 import type { TrapView } from './traps.ts';
 import type { MapId } from './constants.ts';
@@ -104,6 +105,8 @@ export const MESSAGE = {
   houseFund: 'houseFund',
   /** 양방향: C→S 오늘 시세 요청(내용 없음), S→C 오늘의 귀한 것·남은 웃돈 (MarketMessage, market.ts). 접속·06시·팔 때도 보냄 */
   market: 'market',
+  /** C→S: 오늘의 귀한 것 가운데 하나 찜하기 (MarketFavMessage, market.ts) — 답은 market */
+  marketFav: 'marketFav',
   /** 양방향: C→S 점검 예정 요청(내용 없음), S→C MaintenanceMessage (정하거나 취소하면 모두에게) */
   maintenance: 'maintenance',
   // ── 마을 축제 (festival.ts, docs/GAME_DATA.md 20장) ──
@@ -183,6 +186,10 @@ export const MESSAGE = {
   petTrick: 'petTrick',
   /** C→S: 목줄 고르기 (PetCollarMessage) — 답은 pet */
   petCollar: 'petCollar',
+  /** C→S: 옷가게에서 반려동물 옷 사기 (PetClothesBuyMessage) — 답은 pet */
+  petClothesBuy: 'petClothesBuy',
+  /** C→S: 반려동물 옷 입히기·벗기기 (PetWearMessage) — 답은 pet */
+  petWear: 'petWear',
 
   // ── 닭장 (coop.ts, docs/GAME_DATA.md 40장) ──
   /** 양방향: C→S 내 닭장 요청(내용 없음), S→C CoopMessage (바뀔 때마다) */
@@ -373,6 +380,8 @@ export const MESSAGE = {
   stargaze: 'stargaze',
   /** 양방향: C→S 잎등 띄우기 (내용 없음, 잎등 밤 광장 등불나무 2칸 안), S→C 마을 룸 모두에게 누가 띄웠는지 (LeafLanternMessage) — leafLantern.ts */
   leafLantern: 'leafLantern',
+  /** 양방향: C→S 축제 등불 달기 (내용 없음, 계절 축제 때 광장 등불나무 2칸 안), S→C 마을 룸 모두에게 (FestLanternMessage) — festLantern.ts */
+  festLantern: 'festLantern',
   /** C→S: 계절 소풍 도시락 나누기 (HarvestOfferMessage — 든 요리 칸, 소풍 날 11~15시 돗자리 2칸 안) — picnic.ts */
   picnic: 'picnic',
   /** 양방향: C→S 들고 있는 눈덩이 던지기 (SnowThrowMessage), S→C 근처 모두에게 날아간 눈덩이 (SnowThrownMessage) — snowball.ts */
@@ -497,6 +506,13 @@ export interface MarketMessage {
   /** 오늘 더 받을 수 있는 웃돈 */
   bonusLeft: number;
   bonusCap: number;
+  /** 오늘 찜한 물건 (picks의 mult에 이미 더해져 있음). 아직이면 null */
+  fav: string | null;
+}
+
+/** 오늘의 귀한 것 하나 찜하기 (C→S, MESSAGE.marketFav) — 답은 market */
+export interface MarketFavMessage {
+  itemId: string;
 }
 
 export interface BlockMessage {
@@ -908,6 +924,17 @@ export interface PetCollarMessage {
   collar: string;
 }
 
+export interface PetClothesBuyMessage {
+  req: string;
+  /** PET_CLOTHES id */
+  id: string;
+}
+
+export interface PetWearMessage {
+  /** PET_CLOTHES id ('' = 벗기) */
+  wear: string;
+}
+
 export interface PetHappyMessage {
   /** 반려동물의 spawn id */
   id: string;
@@ -997,11 +1024,21 @@ export interface CollectionMessage {
   caveDepth?: number;
   /** 찾은 숨은 길 (secrets.ts) */
   secrets?: SecretRecord;
+  /** 숨은 길 뒷이야기 진행 (secretTale.ts) */
+  secretTale?: TownStoryProgress;
+  /** 축제 등불을 단 해 (festLantern.ts) */
+  festLantern?: FestLanternRecord;
   /** 이 도감이 표지 고르기의 답이면 그 요청 번호 (LetterCoverMessage.q) */
   coverSeq?: number;
 }
 
 /** 별 보기 결과 (S→C, MESSAGE.stargaze — C→S는 내용 없음): 오늘 밤의 별자리, 처음 봤는지 */
+/** 축제 등불을 닮 (S→C, MESSAGE.festLantern — 마을 룸 모두에게): 누가·어느 계절 */
+export interface FestLanternMessage {
+  sessionId: string;
+  season: Season;
+}
+
 /** 잎등을 띄움 (S→C, MESSAGE.leafLantern — 마을 룸 모두에게): 띄운 사람·자리(px)·계절·그날 밤 마을 수 */
 export interface LeafLanternMessage {
   sessionId: string;

@@ -288,7 +288,7 @@ import {
 } from './features/invites.ts';
 import { handleHouseStyle, handleOutfitWear, setHouseStyle } from './features/houseStyle.ts';
 import { applyOwnerHouse, handleHouseFund, settleHouseBuild } from './features/houseGrow.ts';
-import { checkMarketDay, handleMarket, sendMarket } from './features/market.ts';
+import { checkMarketDay, handleMarket, handleMarketFav, sendMarket } from './features/market.ts';
 import { boostFor, sendBoosts, syncPace, tellLuck } from './features/boosts.ts';
 import {
   handleMailClaim,
@@ -371,6 +371,7 @@ import {
 import { handleContribute } from './features/townProjects.ts';
 import { handleExhibit, museumMessage } from './features/museum.ts';
 import { handleSecret } from './features/secrets.ts';
+import { festLanternNoticeFor, handleFestLantern } from './features/festLantern.ts';
 import { harvestKingRow } from './features/kingCrop.ts';
 import { handleTrapPull, handleTrapSet, sendTraps } from './features/traps.ts';
 import { useIslandWork } from './features/islandWorks.ts';
@@ -387,7 +388,9 @@ import {
 } from './features/farmHelp.ts';
 import {
   handlePetAdopt,
+  handlePetClothesBuy,
   handlePetCollar,
+  handlePetWear,
   handlePetTrick,
   sendPet,
   tickPet,
@@ -752,6 +755,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         // 계절 축제 중 (봄 꽃·여름 바닷가 springSummerFest.ts · 가을 수확제 · 겨울 별빛 축제)
         const fest = seasonFestNotice(this.state.day, true);
         if (fest) notice(this, client, fest, 'town');
+        const lantern = festLanternNoticeFor(this, sim);
+        if (lantern) notice(this, client, lantern, 'town');
         // 잎등 밤 (leafLantern.ts): 오늘 밤 예고·지금 잎등 밤
         const leaf = sim ? leafNoticeFor(this, sim, true) : null;
         if (leaf) notice(this, client, leaf, 'town');
@@ -861,6 +866,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onLive(MESSAGE.blossom, (client, msg: unknown) => void handleBlossom(this, client, msg));
       this.onLive(MESSAGE.stargaze, (client) => handleStargaze(this, client));
       this.onLive(MESSAGE.leafLantern, (client) => handleLeafLantern(this, client));
+      this.onLive(MESSAGE.festLantern, (client) => handleFestLantern(this, client));
       this.onLive(MESSAGE.picnic, (client, msg: unknown) => handlePicnic(this, client, msg));
       // 낚시 대회 상황 (화면이 맵에 들어갈 때 요청)
       this.onLive(MESSAGE.derby, (client) => client.send(MESSAGE.derby, this.ctx.derby.message()));
@@ -888,6 +894,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onLive(MESSAGE.petAdopt, (client, msg: unknown) => handlePetAdopt(this, client, msg));
       this.onLive(MESSAGE.petTrick, (client, msg: unknown) => handlePetTrick(this, client, msg));
       this.onLive(MESSAGE.petCollar, (client, msg: unknown) => handlePetCollar(this, client, msg));
+      this.onLive(MESSAGE.petWear, (client, msg: unknown) => handlePetWear(this, client, msg));
+      this.onLive(MESSAGE.petClothesBuy, (client, msg: unknown) =>
+        handlePetClothesBuy(this, client, msg),
+      );
       this.onLive(MESSAGE.coop, (client) => handleCoop(this, client));
       this.onLive(MESSAGE.coopAct, (client, msg: unknown) => handleCoopAct(this, client, msg));
       this.onLive(MESSAGE.greenhouse, (client) => handleGreenhouse(this, client));
@@ -908,6 +918,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onLive(MESSAGE.outfitBuy, (client, msg: unknown) => handleOutfitBuy(this, client, msg));
       this.onLive(MESSAGE.houseFund, (client, msg: unknown) => handleHouseFund(this, client, msg));
       this.onLive(MESSAGE.market, (client) => handleMarket(this, client));
+      this.onLive(MESSAGE.marketFav, (client, msg: unknown) => handleMarketFav(this, client, msg));
       this.onLive(MESSAGE.houseStyle, (client, msg: unknown) =>
         handleHouseStyle(this, client, msg),
       );

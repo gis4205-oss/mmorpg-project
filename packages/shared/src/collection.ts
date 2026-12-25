@@ -24,6 +24,9 @@ import { cleanPicnicProgress, type PicnicProgress } from './picnic.ts';
 import { cleanDerbyRecord, type DerbyRecord } from './derby.ts';
 import { cleanMuseum, type MuseumRecord } from './museum.ts';
 import { cleanSecrets, type SecretRecord } from './secrets.ts';
+import { SECRET_TALE_CHAPTERS } from './secretTale.ts';
+import { cleanFestLantern, type FestLanternRecord } from './festLantern.ts';
+import { cleanMarketFav, type MarketFav } from './market.ts';
 import { cleanTraps, type TrapRecord } from './traps.ts';
 import { cleanKings, type KingRecord } from './kingCrop.ts';
 import { cleanCaveDepth } from './caveFloors.ts';
@@ -140,6 +143,12 @@ export interface Collection {
   caveDepth?: number;
   /** 찾은 숨은 길: id → 처음 찾은 시각 (ms, secrets.ts) */
   secrets?: SecretRecord;
+  /** 숨은 길 뒷이야기 진행 (secretTale.ts) */
+  secretTale?: TownStoryProgress;
+  /** 축제 등불을 단 해 (festLantern.ts) */
+  festLantern?: FestLanternRecord;
+  /** 오늘의 귀한 것 가운데 찜한 것 (market.ts — 시세 메시지로만 알림) */
+  marketFav?: MarketFav;
   /** 이름 아래에 보이기로 고른 칭호 (playerTitle.ts — 없으면 맨 앞 칭호, TITLE_NONE이면 안 보임) */
   title?: string;
   /** 「오늘 하루」 카드: 오늘 한 일 (dayLog.ts — 하루치만, 잘 때 sleep 메시지로만 알림) */
@@ -249,6 +258,15 @@ export function cleanCollection(raw: unknown): Collection {
   if (caveDepth) out.caveDepth = caveDepth;
   const secrets = cleanSecrets((raw as { secrets?: unknown }).secrets);
   if (secrets) out.secrets = secrets;
+  const secretTale = cleanTownStory(
+    (raw as { secretTale?: unknown }).secretTale,
+    SECRET_TALE_CHAPTERS,
+  );
+  if (secretTale) out.secretTale = secretTale;
+  const festLantern = cleanFestLantern((raw as { festLantern?: unknown }).festLantern);
+  if (festLantern) out.festLantern = festLantern;
+  const marketFav = cleanMarketFav((raw as { marketFav?: unknown }).marketFav);
+  if (marketFav) out.marketFav = marketFav;
   const title = cleanTitlePick((raw as { title?: unknown }).title);
   if (title) out.title = title;
   const day = cleanDayLog((raw as { day?: unknown }).day);
