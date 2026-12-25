@@ -1281,15 +1281,19 @@ export class AdminService {
     const target = economyFromJson(snap.data);
     if (!target) return fail(`스냅샷 #${snapId}${josa(snapId, '이')} 깨져 있어 되돌릴 수 없어요.`);
     const now = await this.deps.store.loadEconomy(t.characterId);
-    // 지금 닭장을 읽을 수 없으면 (새 버전이 적은 모양) 골드만 되돌고 닭장은 남게 되므로 아예 하지 않음
-    if (now.coop === undefined)
+    // 지금 닭장·온실을 읽을 수 없으면 (새 버전이 적은 모양) 골드만 되돌고 그것은 남게 되므로 아예 하지 않음
+    const unreadable = (e: Economy) =>
+      e.coop === undefined ? '닭장' : e.greenhouse === undefined ? '온실' : null;
+    const nowOdd = unreadable(now);
+    if (nowOdd)
       return fail(
-        `${t.name}의 닭장을 이 서버 버전이 읽을 수 없어 되돌리지 않았어요. 서버를 새 버전으로 올린 뒤 다시 해 주세요.`,
+        `${t.name}의 ${nowOdd}을 이 서버 버전이 읽을 수 없어 되돌리지 않았어요. 서버를 새 버전으로 올린 뒤 다시 해 주세요.`,
       );
-    // 스냅샷의 닭장을 못 읽어도 마찬가지 (넓힌 값만 돌아오고 넓은 닭장은 남게 됨)
-    if (target.coop === undefined)
+    // 스냅샷의 것을 못 읽어도 마찬가지 (넓힌 값만 돌아오고 넓은 닭장은 남게 됨)
+    const oldOdd = unreadable(target);
+    if (oldOdd)
       return fail(
-        `스냅샷 #${snapId}에 적힌 닭장을 읽을 수 없어 되돌리지 않았어요. 다른 때의 스냅샷으로 해 주세요.`,
+        `스냅샷 #${snapId}에 적힌 ${oldOdd}을 읽을 수 없어 되돌리지 않았어요. 다른 때의 스냅샷으로 해 주세요.`,
       );
     const backup = await this.deps.store.addSnapshot({
       characterId: t.characterId,

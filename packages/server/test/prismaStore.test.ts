@@ -1,6 +1,8 @@
 import {
   addChick,
   newCoop,
+  newGreenhouse,
+  plantBeds,
   emptyBag,
   emptyChest,
   emptyCollection,
@@ -382,6 +384,7 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
       giftDay: -1,
     };
     const coop = { ...addChick(newCoop(3), '콩이', 'brown', 3), feed: 4, eggs: 2 };
+    const greenhouse = { ...plantBeds(newGreenhouse(3), 'pumpkin', 2).greenhouse, water: 5 };
     await store.saveEconomy(
       ch.id,
       {
@@ -396,17 +399,21 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
         collection: { found: { crucian: 1 }, rewarded: 0, filled: true, sizes: { crucian: 23.4 } },
         pet,
         coop,
+        greenhouse,
       },
       [],
     );
     const after = await store.loadEconomy(ch.id);
     expect(after.pet).toEqual(pet);
     expect(after.coop).toEqual(coop);
+    expect(after.greenhouse).toEqual(greenhouse);
     // undefined면 그대로 두고, null이면 지움
-    await store.saveEconomy(ch.id, { ...after, pet: undefined, coop: undefined }, []);
-    expect(await store.loadEconomy(ch.id)).toMatchObject({ pet, coop });
-    await store.saveEconomy(ch.id, { ...after, pet: null, coop: null }, []);
-    expect(await store.loadEconomy(ch.id)).toMatchObject({ pet: null, coop: null });
+    const unknown = { pet: undefined, coop: undefined, greenhouse: undefined };
+    await store.saveEconomy(ch.id, { ...after, ...unknown }, []);
+    expect(await store.loadEconomy(ch.id)).toMatchObject({ pet, coop, greenhouse });
+    const none = { pet: null, coop: null, greenhouse: null };
+    await store.saveEconomy(ch.id, { ...after, ...none }, []);
+    expect(await store.loadEconomy(ch.id)).toMatchObject(none);
     expect(after.residents?.solip?.bday).toBe(9);
     expect(after.residents?.solip?.thanked).toBe(9);
     expect(after.collection?.sizes).toEqual({ crucian: 23.4 });

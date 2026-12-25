@@ -18,6 +18,7 @@ import {
   type SkillXp,
   type Perks,
   type Coop,
+  type Greenhouse,
   type Pet,
   CLASSIC_ISLAND,
   type DerbyRecord,
@@ -185,6 +186,7 @@ export interface GoldLogEntry {
     | 'house'
     | 'houseFund'
     | 'coop'
+    | 'greenhouse'
     | 'island'
     | 'collection'
     | 'request'
@@ -224,6 +226,8 @@ export interface Economy {
   pet?: Pet | null;
   /** 닭장 (coop.ts). null = 아직 없음, undefined(읽을 수 없는 새 모양)면 저장하지 않음 */
   coop?: Coop | null;
+  /** 유리 온실 (greenhouse.ts). null = 아직 없음, undefined(읽을 수 없는 새 모양)면 저장하지 않음 */
+  greenhouse?: Greenhouse | null;
   /** 주민 부탁 진행 (requests.ts). 없으면 저장하지 않음 */
   requests?: RequestProgress;
   /** 주민 친밀도 (residents.ts). 없으면 저장하지 않음 */
@@ -251,6 +255,7 @@ export const emptyEconomy = (): Economy => ({
   bag: emptyBag(),
   pet: null,
   coop: null,
+  greenhouse: null,
 });
 
 /** 한 캐릭터의 경제 저장 한 건 (거래·선물은 두 명을 한 트랜잭션으로) */

@@ -27,6 +27,7 @@ import { SMELT_DEVICES, deviceOf, smeltRecipeById } from './smelting.ts';
 import { FRUIT_TREES } from './decor.ts';
 import {
   COOP,
+  GREENHOUSE,
   DRY_SET,
   FLOWER_HONEY,
   HONEY,
@@ -64,6 +65,7 @@ import {
   HEN_GIFT_ITEM,
   HEN_MAX_HEARTS,
 } from './coop.ts';
+import { GREENHOUSE_LEVELS } from './greenhouse.ts';
 import { TEA_STAMP_REWARD } from './teaStall.ts';
 import { RESIDENT_TALES } from './residentTales.ts';
 import { RESIDENT_TALES2 } from './residentTales2.ts';
@@ -294,9 +296,9 @@ export function itemSources(itemId: string): string[] {
   if (itemId === LEAF_GARLAND) out.push(`잎등을 ${LEAF_GARLAND_AT}번 띄우면 너울의 편지로`);
   if (itemId === DERBY_TROPHY)
     out.push('여름·가을 16일 마을 낚시 대회에서 1등을 하면 물결의 편지로');
-  // 닭장 (coop.ts)
-  if (itemId === COOP) {
-    const l = COOP_LEVELS[0]!;
+  // 닭장 (coop.ts)·유리 온실 (greenhouse.ts)
+  if (itemId === COOP || itemId === GREENHOUSE) {
+    const l = itemId === COOP ? COOP_LEVELS[0]! : GREENHOUSE_LEVELS[0]!;
     out.push(
       `목공방에서 짓기: ${l.gold.toLocaleString('ko-KR')}G + ${l.items.map((i) => `${itemById(i.itemId)?.name ?? i.itemId} ${i.quantity}`).join(' + ')}`,
     );

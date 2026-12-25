@@ -10,12 +10,15 @@ export const DRYING_RACK = 'drying_rack';
 export const BEEHIVE = 'beehive';
 /** 닭장 건물 (닭·모이·알은 coop.ts — 여기서는 놓는 수만) */
 export const COOP = 'coop';
+/** 유리 온실 건물 (심은 것은 greenhouse.ts) */
+export const GREENHOUSE = 'greenhouse';
 
 /** 한 섬에 놓을 수 있는 수 */
 export const WORK_MAX: Readonly<Record<string, number>> = {
   [DRYING_RACK]: 4,
   [BEEHIVE]: 3,
   [COOP]: 1,
+  [GREENHOUSE]: 1,
 };
 export const isIslandWork = (kind: string): boolean => Object.hasOwn(WORK_MAX, kind);
 
