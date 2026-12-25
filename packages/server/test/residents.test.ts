@@ -10,6 +10,7 @@ import {
   type Weather,
   RESIDENT_SCHEDULES,
   RESIDENT_CHATS,
+  HEART_CALL_RANGE,
   CHAT_BEST_POINTS,
   WANDER_RADIUS,
   nearestSpot,
@@ -192,9 +193,15 @@ describe('주민과 친해지기', () => {
       if (sp.kind === 'resident' && sp.item === 'bori') {
         boriId = id;
         sp.x = town.spawn.tileX;
-        sp.y = town.spawn.tileY - 1;
+        // 고르기 대화가 남았으면 몇 칸 밖에서도 부를 수 있음 (화면에서 걸어옴), 더 멀면 안 됨
+        sp.y = town.spawn.tileY - HEART_CALL_RANGE - 1;
       }
     });
+    const bori = server.state.spawns.get(boriId)!;
+    room.send(MESSAGE.spawnHit, { id: boriId, slot: 0 });
+    await new Promise((r) => setTimeout(r, 400));
+    expect(talk).toHaveLength(0);
+    bori.y = town.spawn.tileY - HEART_CALL_RANGE;
     room.send(MESSAGE.spawnHit, { id: boriId, slot: 0 });
     await vi.waitFor(() => expect(talk[0]?.chat?.heart).toBe(2));
     const chat = RESIDENT_CHATS.bori![2]!;
@@ -211,7 +218,11 @@ describe('주민과 친해지기', () => {
     expect(talk).toHaveLength(2);
     expect(bonds!.bonds.bori?.points).toBe(200 + CHAT_BEST_POINTS);
 
-    // 다시 말을 걸면 평소 말 (대화는 끝남)
+    // 다시 말을 걸면 평소 말 (대화는 끝남) — 이제는 가까이 가야 함
+    room.send(MESSAGE.spawnHit, { id: boriId, slot: 0 });
+    await new Promise((r) => setTimeout(r, 400));
+    expect(talk).toHaveLength(2);
+    bori.y = town.spawn.tileY - 1;
     room.send(MESSAGE.spawnHit, { id: boriId, slot: 0 });
     await vi.waitFor(() => expect(talk).toHaveLength(3));
     expect(talk[2]!.chat).toBeUndefined();

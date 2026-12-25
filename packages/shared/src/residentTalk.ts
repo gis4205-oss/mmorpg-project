@@ -463,6 +463,9 @@ export const RESIDENT_CHATS: Record<string, Record<number, ResidentChat>> = {
   },
 };
 
+/** 고르기 대화가 남은 주민은 이만큼(칸) 떨어져서도 부를 수 있음 — 화면에서 주민이 걸어와 이야기를 꺼냄 */
+export const HEART_CALL_RANGE = 6;
+
 /** 지금 열 수 있는 고르기 대화 (하트가 닿았고 아직 안 한 것 중 낮은 것) */
 export function pendingChat(
   residentId: string,

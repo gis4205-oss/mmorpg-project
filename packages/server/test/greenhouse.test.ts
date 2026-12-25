@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
   GREENHOUSE,
+  GREENHOUSE_TITLE,
   GREENHOUSE_WATER_DAYS,
   MESSAGE,
   TILE_SIZE,
@@ -13,6 +14,7 @@ import {
   newGreenhouse,
   plantBeds,
   tileCenter,
+  widenGreenhouse,
   type DecorRecord,
   type Greenhouse,
   type GreenhouseActMessage,
@@ -30,7 +32,7 @@ import { bootTestServer } from './helpers.ts';
 type RoomCore = InstanceType<ReturnType<typeof createMapRoom>>;
 type Booted = Awaited<ReturnType<typeof bootTestServer>>;
 
-const PORT = 2721;
+const PORT = 2742;
 const wait = (ms = 200) => new Promise((r) => setTimeout(r, ms));
 const AT = { x: 22, y: 10 };
 const PLACED: DecorRecord = { ...AT, kind: GREENHOUSE };
@@ -164,6 +166,79 @@ describe('유리 온실', () => {
     await act(f, { act: 'build' });
     expect([f.eco().gold, f.eco().greenhouse]).toEqual([90_000, null]);
     await f.room.leave();
+  });
+
+  it('넓히기: 재료와 골드로 한 단계씩, 심은 것은 그대로, 손님만 있는 섬에도 바로 보임, 마지막은 칭호', async () => {
+    const u = await user(
+      { gold: 230_100, greenhouse: ripe('corn', 2), decor: [PLACED] },
+      [
+        ['wood', 150],
+        ['silver_bar', 4],
+        ['moon_bar', 5],
+        ['crystal', 10],
+      ],
+      'shops',
+    );
+    const friend = await user({});
+    await t.store.addFriend(u.character.id, friend.character.id);
+    const guest = await connect(friend, 'farm', u.account.id);
+    const s = await connect(u, 'shops');
+    await act(s, { act: 'upgrade', level: 2 });
+    expect([s.eco().gold, s.eco().greenhouse!.level]).toEqual([230_100, 1]);
+    s.eco().inventory = addItem(s.eco().inventory, 'silver_bar', 1).inventory;
+    // 화면이 본 단계와 다르면 사지 않음, 같은 단계를 두 번 눌러도 한 번
+    await act(s, { act: 'upgrade', level: 3 });
+    await act(s, { act: 'upgrade', level: 2 });
+    await act(s, { act: 'upgrade', level: 2 });
+    expect([s.eco().gold, has(s, 'wood'), has(s, 'silver_bar'), has(s, 'moon_bar')]).toEqual([
+      150_100, 0, 0, 5,
+    ]);
+    expect(s.eco().greenhouse!.beds.length).toBe(12);
+    expect(s.eco().greenhouse!.beds[1]!.crop).toBe('corn');
+    tickGreenhouse(guest.core);
+    const seen = guest.core.state.decor.get(`${AT.x},${AT.y}`)!;
+    expect([seen.paint, seen.label]).toEqual([2, 'corn:3,corn:3,,,,,,,,,,']);
+    expect(said(s, GREENHOUSE_TITLE)).toBe(false);
+    await act(s, { act: 'upgrade', level: 3 });
+    expect([s.eco().gold, s.eco().greenhouse!.beds.length]).toEqual([100, 20]);
+    expect(said(s, GREENHOUSE_TITLE)).toBe(true);
+    await act(s, { act: 'upgrade', level: 4 });
+    expect(said(s, '더 넓힐 곳이')).toBe(true);
+    await s.room.leave();
+    await guest.room.leave();
+    await vi.waitFor(async () =>
+      expect((await t.store.loadEconomy(u.character.id)).greenhouse).toMatchObject({ level: 3 }),
+    );
+  });
+
+  it('과일나무 화분: 넓은 온실부터 골드로 하나씩, 거두면 다시 열리고, 치우면 빈 자리', async () => {
+    const small = newGreenhouse(clock.today());
+    const s = await connect(await user({ gold: 4_600, greenhouse: small, decor: [PLACED] }));
+    await act(s, { act: 'pot', itemId: 'tangerine' });
+    expect([s.eco().gold, said(s, '넓은 온실부터')]).toEqual([4_600, true]);
+    s.eco().greenhouse = widenGreenhouse(s.eco().greenhouse!);
+    await act(s, { act: 'pot', itemId: 'corn' });
+    await act(s, { act: 'pot', itemId: 'tangerine', bed: 8 }, 'pot1');
+    await act(s, { act: 'pot', itemId: 'tangerine', bed: 8 }, 'pot1');
+    await act(s, { act: 'pot', itemId: 'tangerine', bed: 8 });
+    expect(said(s, '빈 자리가 없어요')).toBe(true);
+    await act(s, { act: 'pot', itemId: 'lemon' });
+    await act(s, { act: 'pot', itemId: 'lemon' });
+    expect(s.eco().gold).toBe(100);
+    const beds = () => s.eco().greenhouse!.beds;
+    expect([beds()[8], beds()[0], beds()[1]]).toEqual([
+      { crop: 'tangerine', growth: 0 },
+      { crop: 'lemon', growth: 0 },
+      { crop: null, growth: 0 },
+    ]);
+    beds()[8]!.growth = 8;
+    await use(s, null);
+    expect([has(s, 'tangerine'), beds()[8]]).toEqual([1, { crop: 'tangerine', growth: 4 }]);
+    expect(s.eco().collection!.found.tangerine).toBeGreaterThan(0);
+    await act(s, { act: 'clear', bed: 8, crop: 'tangerine' });
+    expect(beds()[8]!.crop).toBeNull();
+    expect(said(s, '귤나무 화분을 치우고')).toBe(true);
+    await s.room.leave();
   });
 
   it('심기: 제철이 아니어도 가진 만큼, 희귀 씨앗·없는 씨앗은 안 됨, 유리 너머로 보임', async () => {

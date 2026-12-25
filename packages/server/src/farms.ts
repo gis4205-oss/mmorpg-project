@@ -1,4 +1,4 @@
-import type { Coop, FarmTileRecord, HouseStyle } from '@mmo/shared';
+import type { Coop, FarmTileRecord, Greenhouse, HouseStyle } from '@mmo/shared';
 import type { Economy } from './store.ts';
 
 /**
@@ -76,6 +76,23 @@ export class FarmEvents {
 
   setCoop(owner: string, coop: Coop) {
     for (const fn of this.coopListeners.get(owner) ?? []) fn(coop);
+  }
+
+  private greenhouseListeners = new Map<string, Set<(g: Greenhouse) => void>>();
+
+  /** 주인(계정)이 목공방에서 온실을 넓히면 fn (onCoop과 같음) */
+  onGreenhouse(owner: string, fn: (g: Greenhouse) => void): () => void {
+    let set = this.greenhouseListeners.get(owner);
+    if (!set) this.greenhouseListeners.set(owner, (set = new Set()));
+    set.add(fn);
+    return () => {
+      set.delete(fn);
+      if (set.size === 0) this.greenhouseListeners.delete(owner);
+    };
+  }
+
+  setGreenhouse(owner: string, g: Greenhouse) {
+    for (const fn of this.greenhouseListeners.get(owner) ?? []) fn(g);
   }
 
   private islandListeners = new Map<string, Set<(island: string) => void>>();

@@ -187,7 +187,7 @@ export const MESSAGE = {
   // ── 유리 온실 (greenhouse.ts, docs/GAME_DATA.md 42장) ──
   /** 양방향: C→S 내 온실 요청(내용 없음), S→C GreenhouseMessage (바뀔 때마다) */
   greenhouse: 'greenhouse',
-  /** C→S: 짓기·심기·물통·거두기·뽑기 (GreenhouseActMessage) — 답은 greenhouse */
+  /** C→S: 짓기·넓히기(level)·심기·과일나무 화분·물통·거두기·뽑기 (GreenhouseActMessage) — 답은 greenhouse */
   greenhouseAct: 'greenhouseAct',
 
   // ── 도감 (collection.ts, docs/GAME_DATA.md 15장) ──
@@ -900,12 +900,14 @@ export interface GreenhouseMessage {
 
 export interface GreenhouseActMessage {
   req: string;
-  /** build: 목수 앞에서 짓기 / 나머지는 놓은 온실 곁에서 */
-  act: 'build' | 'plant' | 'water' | 'harvest' | 'clear';
-  /** plant: 심을 씨앗 */
+  /** build·upgrade: 목수 앞에서 짓기·넓히기 / 나머지는 놓은 온실 곁에서 */
+  act: 'build' | 'upgrade' | 'plant' | 'pot' | 'water' | 'harvest' | 'clear';
+  /** plant: 심을 씨앗 / pot: 들일 과일나무 (GREENHOUSE_POTS id) */
   itemId?: string;
-  /** plant: 심을 자리 하나 (없으면 빈 자리에 가진 만큼) / clear: 뽑을 자리 */
+  /** plant: 심을 자리 하나 (없으면 빈 자리에 가진 만큼) / pot: 놓을 자리 (없으면 첫 빈 자리) / clear: 뽑을 자리 */
   bed?: number;
+  /** upgrade: 넓힐 단계 (화면이 본 다음 단계 — 두 번 눌러도 두 단계를 사지 않게) */
+  level?: number;
   /** clear: 화면이 본 작물 (그사이 바뀌었으면 뽑지 않게) */
   crop?: string;
 }

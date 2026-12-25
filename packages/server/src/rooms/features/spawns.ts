@@ -26,6 +26,8 @@ import {
   gatheringSeat,
   residentStays,
   residentMap,
+  HEART_CALL_RANGE,
+  pendingChat,
   RESIDENTS,
   RESIDENT_MAPS,
   nearestSpot,
@@ -266,8 +268,14 @@ export function handleSpawnHit(room: RoomCore, client: Client, msg: unknown) {
   // 동물은 움직이므로 한 칸 더 (화면에 보이는 자리와 조금 어긋날 수 있음)
   const reach =
     INTERACT_RANGE + (['critter', 'resident', 'pet', 'hen'].includes(spawn.kind) ? 1 : 0);
-  if (Math.max(Math.abs(px - spawn.x), Math.abs(py - spawn.y)) > reach)
-    return notice(room, client, '너무 멀어요. 가까이 가세요.', 'error');
+  const far = Math.max(Math.abs(px - spawn.x), Math.abs(py - spawn.y));
+  // 하트 고르기 대화가 남은 주민은 몇 칸 밖에서도 부름 (화면에서 걸어옴). 들고 있는 물건은 선물로 보지 않음
+  const called =
+    far > reach &&
+    far <= HEART_CALL_RANGE &&
+    spawn.kind === 'resident' &&
+    !!pendingChat(spawn.item, sim.eco.residents?.[spawn.item]);
+  if (far > reach && !called) return notice(room, client, '너무 멀어요. 가까이 가세요.', 'error');
   sim.lastToolAt = now;
   // 주민과 말하기·반려동물 돌보기는 도구 동작이 아님 (본인 화면도 동작 없음)
   if (!['resident', 'pet', 'hen'].includes(spawn.kind))
@@ -275,7 +283,7 @@ export function handleSpawnHit(room: RoomCore, client: Client, msg: unknown) {
   if (spawn.kind === 'rare') pickRare(room, sim, m.id, spawn);
   else if (spawn.kind === 'dig') dig(room, sim, player, m.slot, m.id);
   else if (spawn.kind === 'critter') feedCritter(room, sim, m.slot, m.id, spawn);
-  else if (spawn.kind === 'resident') talkResident(room, sim, m.id, spawn, m.slot);
+  else if (spawn.kind === 'resident') talkResident(room, sim, m.id, spawn, called ? -1 : m.slot);
   else if (spawn.kind === 'pet') careForPet(room, sim, m.slot, m.id);
   else if (spawn.kind === 'hen') petHen(room, sim, m.id);
   else hitGiant(room, sim, player, m.slot, m.id);

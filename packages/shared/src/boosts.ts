@@ -117,6 +117,8 @@ export const MEAL_BOOSTS: Readonly<Record<string, BoostKind>> = {
   fruit_punch: 'foraging',
   peach_syrup: 'foraging',
   apple_syrup: 'foraging',
+  tangerine_syrup: 'foraging',
+  lemon_syrup: 'foraging',
   wildflower_tea: 'foraging',
   dried_mushroom: 'foraging',
 };

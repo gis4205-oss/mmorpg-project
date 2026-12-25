@@ -266,6 +266,9 @@ const JAR_ITEMS: ItemDef[] = (
     ['peach_syrup', '복숭아청', 25, 245, 211],
     ['tomato_pickle', '토마토 절임', 25, 150, 212],
     ['apple_syrup', '사과청', 25, 185, 213],
+    // 온실 과일 (옛 화면 그림은 비슷한 것으로)
+    ['tangerine_syrup', '귤청', 25, 190, 211],
+    ['lemon_syrup', '레몬청', 30, 250, 213],
   ] as const
 ).map(([id, name, energy, sellPrice, frame]) => ({
   id,
@@ -671,6 +674,9 @@ const FORAGE: [id: string, name: string, sellPrice: number, frame?: number][] = 
   ['apple', '사과', 40, 133],
   ['peach', '복숭아', 50, 134],
   ['chestnut', '밤', 30, 135],
+  // 온실의 과일나무 화분에서 (greenhouse.ts GREENHOUSE_POTS). 옛 화면 그림은 비슷한 것으로
+  ['tangerine', '귤', 45, 134],
+  ['lemon', '레몬', 60, 133],
   // 계절 채집물: 봄 연꽃 자리의 미나리, 겨울 들꽃 자리의 동백꽃
   ['water_parsley', '미나리', 18, 46],
   ['camellia', '동백꽃', 15, 47],

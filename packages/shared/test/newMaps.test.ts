@@ -21,8 +21,12 @@ describe('새 맵 (습지·동굴)', () => {
         /^(fertilizer|sprinkler)_|^(egg|big_egg|hen_feed|coop|greenhouse)$/.test(item.id)
       )
         continue;
-      // 달걀 요리·깃털 꽂이도 옛 화면에서는 비슷한 그림을 같이 씀
-      if (/^(steamed_egg|egg_roll|mushroom_omelet|strawberry_cake|feather_stand)$/.test(item.id))
+      // 달걀 요리·깃털 꽂이·온실 과일도 옛 화면에서는 비슷한 그림을 같이 씀
+      if (
+        /^(steamed_egg|egg_roll|mushroom_omelet|strawberry_cake|feather_stand|(tangerine|lemon)(_syrup)?)$/.test(
+          item.id,
+        )
+      )
         continue;
       const key = `${item.icon.sheet}:${item.icon.frame}`;
       expect(used.get(key), `${item.id}와 ${used.get(key)}`).toBeUndefined();

@@ -1,4 +1,4 @@
-// MapRoom 기능: 유리 온실 (shared greenhouse.ts, docs/GAME_DATA.md 42장) — 짓기(목공방)·심기·물통·거두기·뽑기.
+// MapRoom 기능: 유리 온실 (shared greenhouse.ts, docs/GAME_DATA.md 42장) — 짓기·넓히기(목공방)·심기·과일나무 화분·물통·거두기·뽑기.
 // 닭장(coop.ts)과 같은 짜임: 주인의 경제(sim.eco.greenhouse)가 원본이고, 주인이 없으면 룸을 열 때 읽은 값(room.greenhouse)으로 보임.
 // 지난 날 셈(advanceGreenhouse)은 날짜만으로 정해지므로, 만질 때마다·1초마다 오늘까지 당겨 놓기만 함
 import { type Client } from 'colyseus';
@@ -15,18 +15,22 @@ import {
   bedRipe,
   canPay,
   countItem,
-  cropById,
   decorDistance,
   emptyBeds,
   greenhouseCrop,
+  greenhousePlant,
+  greenhousePot,
   itemById,
   josa,
   newGreenhouse,
+  nextGreenhouseLevel,
   payItems,
   pickedBed,
   plantBeds,
+  potProblem,
   removeItem,
   ripeBeds,
+  widenGreenhouse,
   type DecorRecord,
   type Greenhouse,
   type GreenhouseActMessage,
@@ -35,7 +39,7 @@ import {
 import type { GoldLogEntry } from '../../store.ts';
 import type { RoomCore } from '../MapRoom.ts';
 import { isReq, type Sim } from '../roomTypes.ts';
-import { noteFound, queueEconomySave } from './collection.ts';
+import { noteFound, queueEconomySave, refreshTitle } from './collection.ts';
 import { hasBuilding, ownerHere } from './coop.ts';
 import { showDecorLook } from './decor.ts';
 import { notice } from './guestbook.ts';
@@ -95,7 +99,8 @@ export function handleGreenhouseAct(room: RoomCore, client: Client, msg: unknown
   if (!sim || !isReq(m.req)) return;
   if (room.seen(sim, m.req)) return;
   if (m.act === 'build') return build(room, client, sim);
-  if (m.act !== 'plant' && m.act !== 'water' && m.act !== 'harvest' && m.act !== 'clear') return;
+  if (m.act === 'upgrade') return upgrade(room, client, sim, m.level);
+  if (!['plant', 'pot', 'water', 'harvest', 'clear'].includes(m.act as string)) return;
   if (room.mapId !== 'farm' || sim.accountId !== room.owner) return;
   const d = placed(room);
   const p = room.state.players.get(client.sessionId);
@@ -108,6 +113,7 @@ export function handleGreenhouseAct(room: RoomCore, client: Client, msg: unknown
   const g = settle(room, sim);
   if (!g) return notice(room, client, UNREADABLE, 'error');
   if (m.act === 'plant') return plant(room, client, sim, g, m.itemId, m.bed);
+  if (m.act === 'pot') return bringPot(room, client, sim, g, m.itemId, m.bed);
   if (m.act === 'water') return water(room, client, sim, g);
   if (m.act === 'harvest') return harvest(room, client, sim, g);
   return clear(room, client, sim, g, m.bed, m.crop);
@@ -140,6 +146,77 @@ function build(room: RoomCore, client: Client, sim: Sim) {
   sendUpdate(room, sim, { slots: [...paid.changed, ...added.changed], gold: true });
   notice(room, client, again ? '온실을 다시 세워 드렸어요.' : `${level.name}을 지었어요!`, 'town');
   notice(room, client, '가방에서 온실을 들고 내 섬의 너른 자리에 놓아 주세요.', 'info');
+}
+
+/** 온실 넓히기: 건물은 그대로 두고 단계만 올림 (섬에 놓여 있어도 됨). 심은 것·물도 그대로 */
+function upgrade(room: RoomCore, client: Client, sim: Sim, want: unknown) {
+  if (!atKeeper(room, client, 'carpenter', '온실을 넓힐 수 있어요')) return;
+  const g = settle(room, sim);
+  if (g === undefined) return notice(room, client, UNREADABLE, 'error');
+  if (!g || !hasBuilding(room, sim, GREENHOUSE))
+    return notice(room, client, '먼저 온실을 지어 주세요.', 'info');
+  const next = nextGreenhouseLevel(g);
+  if (!next) return notice(room, client, '더 넓힐 곳이 없어요. 가장 좋은 온실이에요!', 'info');
+  // 이미 넓힌 뒤에 늦게 온 요청
+  if (want !== g.level + 1) return send(sim);
+  const short = canPay(sim.eco.inventory, sim.eco.gold, next);
+  if (short) return notice(room, client, short, 'error');
+  const paid = payItems(sim.eco.inventory, next.items);
+  sim.eco.inventory = paid.inventory;
+  sim.eco.gold -= next.gold;
+  const wide = widenGreenhouse(g);
+  commit(room, sim, wide, [
+    {
+      reason: 'greenhouse',
+      delta: -next.gold,
+      balance: sim.eco.gold,
+      detail: `build ${wide.level}`,
+    },
+  ]);
+  room.ctx.farms.setGreenhouse(sim.accountId, wide);
+  sendUpdate(room, sim, { slots: paid.changed, gold: true });
+  notice(
+    room,
+    client,
+    `${next.name}${josa(next.name, '이')} 됐어요! 이제 ${next.beds}자리에 심을 수 있어요.`,
+    'town',
+  );
+  refreshTitle(room, sim);
+}
+
+/** 과일나무 화분 하나를 골드로 들임 (고른 자리, 없으면 첫 빈 자리) */
+function bringPot(
+  room: RoomCore,
+  client: Client,
+  sim: Sim,
+  g: Greenhouse,
+  id: unknown,
+  bed?: unknown,
+) {
+  const pot = greenhousePot(id);
+  if (!pot || (bed !== undefined && !Number.isInteger(bed))) return;
+  const problem =
+    potProblem(g) ?? canPay(sim.eco.inventory, sim.eco.gold, { gold: pot.price, items: [] });
+  if (problem) return notice(room, client, problem, 'error');
+  const put = plantBeds(g, pot.id, 1, bed as number | undefined);
+  if (!put.n) return notice(room, client, '빈 자리가 없어요.', 'error');
+  sim.eco.gold -= pot.price;
+  commit(room, sim, put.greenhouse, [
+    {
+      reason: 'greenhouse',
+      delta: -pot.price,
+      balance: sim.eco.gold,
+      detail: `pot ${pot.id}`,
+    },
+  ]);
+  sendUpdate(room, sim, { gold: true });
+  const dry = g.water ? '' : ' 물통이 비어 있으니 물도 채워 주세요.';
+  notice(
+    room,
+    client,
+    `${pot.pot}${josa(pot.pot, '을')} 온실에 들였어요. ${pot.growDays}일 뒤면 첫 열매가 열려요.${dry}`,
+    'town',
+  );
 }
 
 /** 씨앗 심기: bed가 있으면 그 자리 하나, 없으면 빈 자리에 가진 만큼 */
@@ -203,7 +280,7 @@ function harvest(room: RoomCore, client: Client, sim: Sim, g: Greenhouse) {
   const got = new Map<string, number>();
   const beds = g.beds.map((b) => {
     if (!bedRipe(b)) return b;
-    const crop = cropById(b.crop)!;
+    const crop = greenhousePlant(b.crop)!;
     const r = addItem(inv, crop.id, 1);
     if (!r.ok) return b;
     inv = r.inventory;
@@ -254,10 +331,11 @@ function clear(
   if (bedRipe(b)) return notice(room, client, '다 자란 것은 먼저 거둬 주세요.', 'error');
   const beds = g.beds.map((x, i) => (i === bed ? { crop: null, growth: 0 } : x));
   commit(room, sim, { ...g, beds });
+  const name = greenhousePot(b.crop)?.pot ?? nameOf(b.crop);
   notice(
     room,
     client,
-    `${nameOf(b.crop)}${josa(nameOf(b.crop), '을')} 뽑고 온실 자리를 골랐어요.`,
+    `${name}${josa(name, '을')} ${greenhousePot(b.crop) ? '치우고' : '뽑고'} 온실 자리를 골랐어요.`,
     'info',
   );
 }

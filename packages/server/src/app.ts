@@ -229,7 +229,10 @@ export function createGameServer(options: AppOptions) {
           '/assets',
           express.static(fileURLToPath(new URL('../../client/public/assets', import.meta.url))),
         );
-      app.use('/api', apiRouter({ store: options.store, tokens, guard }));
+      app.use(
+        '/api',
+        apiRouter({ store: options.store, tokens, guard, today: () => clock.today() }),
+      );
     },
   });
   // 룸이 모두 닫힌 뒤: 맡아 둔 것을 마지막으로 한 번 더

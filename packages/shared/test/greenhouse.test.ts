@@ -3,20 +3,31 @@ import { describe, expect, it } from 'vitest';
 import {
   CROPS,
   GREENHOUSE_LEVELS,
+  GREENHOUSE_POTS,
+  GREENHOUSE_TITLE,
   GREENHOUSE_WATER_DAYS,
   advanceGreenhouse,
   bedDaysLeft,
   bedRipe,
+  buyerOf,
   cleanGreenhouse,
+  cropById,
+  earnedTitles,
   emptyBeds,
+  emptySkills,
   greenhouseCrop,
   greenhouseLook,
   itemById,
+  itemSources,
+  itemUses,
   loadGreenhouse,
   newGreenhouse,
   pickedBed,
   plantBeds,
+  potProblem,
   ripeBeds,
+  smeltRecipesOf,
+  widenGreenhouse,
   type Greenhouse,
 } from '../src/index.ts';
 
@@ -118,6 +129,61 @@ describe('유리 온실', () => {
         { crop: null, growth: 0 },
       ],
     });
+  });
+
+  it('넓히기: 심은 것은 그 자리 그대로, 저장 값도 단계만큼 읽음, 마지막 단계는 더 넓어지지 않음', () => {
+    let g = advanceGreenhouse(planted('pumpkin', 2), 13);
+    const kept = g.beds.slice(0, 6);
+    for (const beds of [12, 20]) {
+      g = widenGreenhouse(g);
+      expect([g.beds.length, g.beds.slice(0, 6), g.water]).toEqual([beds, kept, 9]);
+      expect(emptyBeds(g)).toBe(beds - 2);
+      expect(cleanGreenhouse(JSON.parse(JSON.stringify(g)))).toEqual(g);
+    }
+    expect(widenGreenhouse(g)).toBe(g);
+    expect(GREENHOUSE_LEVELS.map((l) => [l.beds, l.gold])).toEqual([
+      [6, 40_000],
+      [12, 80_000],
+      [20, 150_000],
+    ]);
+  });
+
+  it('과일나무 화분: 넓은 온실부터, 계속 열리고, 벌이는 딸기보다 적음', () => {
+    const small = newGreenhouse(0);
+    expect(potProblem(small)).toContain('넓은 온실');
+    const wide = widenGreenhouse(small);
+    expect(potProblem(wide)).toBeNull();
+    expect(potProblem(plantBeds(wide, 'corn', 99).greenhouse)).toContain('빈 자리');
+    const strawberry = cropById('strawberry')!;
+    for (const p of GREENHOUSE_POTS) {
+      const g = advanceGreenhouse(plantBeds(wide, p.id, 1, 7).greenhouse, p.growDays);
+      expect(bedRipe(g.beds[7]!)).toBe(true);
+      expect(cleanGreenhouse(JSON.parse(JSON.stringify(g)))).toEqual(g);
+      expect(greenhouseLook(g).split(',')[7]).toBe(`${p.id}:3`);
+      expect(bedDaysLeft(pickedBed(g.beds[7]!))).toBe(p.regrowDays);
+      // 작물이 아니라 밭에는 심을 수 없고, 과일은 씨앗 가게에서 팔고, 절임도 됨
+      expect(cropById(p.id)).toBeUndefined();
+      const fruit = itemById(p.id)!;
+      expect([fruit.name, fruit.kind, buyerOf(fruit)]).toEqual([p.name, 'forage', 'produce']);
+      expect(itemSources(p.id).join()).toContain(p.pot);
+      const jar = smeltRecipesOf('jar').find((r) => r.input[0]!.itemId === p.id)!;
+      expect(itemUses(p.id).join()).toContain(itemById(jar.id)!.name);
+      const syrup = itemById(jar.id)!.sellPrice!;
+      const berry = itemById('strawberry_syrup')!.sellPrice!;
+      expect(fruit.sellPrice! / p.regrowDays).toBeLessThan(
+        strawberry.sellPrice / strawberry.regrowDays,
+      );
+      expect(syrup / p.regrowDays).toBeLessThan(berry / strawberry.regrowDays);
+      expect(syrup).toBeGreaterThan(fruit.sellPrice! * 3);
+    }
+  });
+
+  it('가장 좋은 온실이면 칭호', () => {
+    const u = undefined;
+    const of = (g: Greenhouse | null) =>
+      earnedTitles(emptySkills(), u, u, u, u, u, u, u, u, u, u, u, u, u, u, u, g);
+    const wide = widenGreenhouse(newGreenhouse(0));
+    expect([of(null), of(wide), of(widenGreenhouse(wide))]).toEqual([[], [], [GREENHOUSE_TITLE]]);
   });
 
   it('유리 너머 모습: 자리마다 작물과 그림 단계', () => {
