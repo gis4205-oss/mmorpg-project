@@ -117,6 +117,8 @@ export interface Hen {
 
 /** 저장 모양의 버전: 새 모양을 옛 서버가 읽고 줄여 적지 않게 (다르면 읽지 않고 그대로 둠) */
 export const COOP_FORMAT = 1;
+/** 선물을 받은 닭장(friend)의 모양 — friend를 모르는 옛 서버가 지우고 적어 선물을 또 받는 일이 없게 */
+export const COOP_FORMAT_FRIEND = 2;
 
 export interface Coop {
   v: number;
@@ -164,7 +166,7 @@ export function cleanCoop(raw: unknown): Coop | null {
   const r = raw as Partial<Record<keyof Coop, unknown>>;
   const int = (v: unknown, lo: number, hi: number, or: number) =>
     Number.isSafeInteger(v) ? Math.max(lo, Math.min(hi, v as number)) : or;
-  if (r.v !== COOP_FORMAT) return null;
+  if (r.v !== COOP_FORMAT && r.v !== COOP_FORMAT_FRIEND) return null;
   if (!Number.isSafeInteger(r.level) || (r.level as number) < 1) return null;
   // 새 버전이 적은 더 높은 단계를 옛 서버가 낮춰 적지 않게 (loadCoop이 undefined로 둠)
   if ((r.level as number) > COOP_LEVELS.length || !Number.isSafeInteger(r.day)) return null;
@@ -189,8 +191,9 @@ export function cleanCoop(raw: unknown): Coop | null {
   }
   const kept = hens.slice(0, COOP_LEVELS[level - 1]!.hens);
   const most = COOP_LEVELS[level - 1]!.hens * EGGS_PER_HEN + FEED_PORTIONS;
+  const friend = r.friend === true;
   return {
-    v: COOP_FORMAT,
+    v: friend ? COOP_FORMAT_FRIEND : COOP_FORMAT,
     level,
     day,
     feed: int(r.feed, 0, most, 0),
@@ -199,7 +202,7 @@ export function cleanCoop(raw: unknown): Coop | null {
     bigs: int(r.bigs, 0, most, 0),
     next: Math.max(int(r.next, 1, Number.MAX_SAFE_INTEGER, 1), ...hens.map((h) => h.id + 1)),
     hens: kept,
-    ...(r.friend === true ? { friend: true } : {}),
+    ...(friend ? { friend: true } : {}),
   };
 }
 
@@ -311,7 +314,8 @@ export function patHen(
   const reward = hen.hearts >= HEN_MAX_HEARTS && !c.friend;
   if (!gained && !reward) return null;
   const hens = c.hens.map((x) => (x.id === id ? hen : x));
-  return { coop: { ...c, hens, ...(reward ? { friend: true } : {}) }, hen, gained, reward };
+  const gift = reward ? { v: COOP_FORMAT_FRIEND, friend: true } : {};
+  return { coop: { ...c, hens, ...gift }, hen, gained, reward };
 }
 
 /** 하트가 이 수가 됐을 때 달라지는 것 (없으면 null) */

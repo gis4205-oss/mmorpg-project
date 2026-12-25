@@ -196,6 +196,7 @@ function upgrade(room: RoomCore, client: Client, sim: Sim, want: unknown) {
   commit(room, sim, { ...coop, level }, [
     { reason: 'coop', delta: -next.gold, balance: sim.eco.gold, detail: `build ${level}` },
   ]);
+  room.ctx.farms.setCoop(sim.accountId, sim.eco.coop!);
   sendUpdate(room, sim, { slots: paid.changed, gold: true });
   notice(
     room,

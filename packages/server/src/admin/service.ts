@@ -1286,6 +1286,11 @@ export class AdminService {
       return fail(
         `${t.name}의 닭장을 이 서버 버전이 읽을 수 없어 되돌리지 않았어요. 서버를 새 버전으로 올린 뒤 다시 해 주세요.`,
       );
+    // 스냅샷의 닭장을 못 읽어도 마찬가지 (넓힌 값만 돌아오고 넓은 닭장은 남게 됨)
+    if (target.coop === undefined)
+      return fail(
+        `스냅샷 #${snapId}에 적힌 닭장을 읽을 수 없어 되돌리지 않았어요. 다른 때의 스냅샷으로 해 주세요.`,
+      );
     const backup = await this.deps.store.addSnapshot({
       characterId: t.characterId,
       characterName: t.name,

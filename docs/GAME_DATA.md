@@ -1278,7 +1278,7 @@ Lv10은 「가끔 뜻밖의 덤」 / 「아끼고 오래」:
 
 ### 저장과 메시지
 
-- `Character.coop` (JSON): `{ v, level, day, feed, crop, eggs, bigs, next, hens, friend? }` (`v` = 저장 모양 버전 1). 읽을 수 없는 모양(새 버전)이면 건드리지도 저장하지도 않음.
+- `Character.coop` (JSON): `{ v, level, day, feed, crop, eggs, bigs, next, hens, friend? }` (`friend`가 있으면 `v` 2 — 모르는 옛 서버가 지우고 적지 않게, `v` = 저장 모양 버전 1). 읽을 수 없는 모양(새 버전)이면 건드리지도 저장하지도 않음.
 - `coop`(양방향)·`coopAct`(짓기·넓히기·병아리·모이·알·보내기). 바라보고 사용은 `useTool`(모이·작물을 들었으면 채우고 아니면 알 거두기), 쓰다듬기는 `spawnHit`, 하트는 `petHappy`. 골드 기록 이유 `coop`.
 
 ## 변경 이력

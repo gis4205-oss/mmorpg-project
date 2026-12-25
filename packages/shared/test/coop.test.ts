@@ -218,6 +218,8 @@ describe('닭장', () => {
     c.hens = c.hens.map((h) => ({ ...h, hearts: HEN_MAX_HEARTS - 1 }));
     const first = patHen(c, 1, SPRING)!;
     expect([first.gained, first.reward]).toEqual([true, true]);
+    // friend를 모르는 옛 서버(모양 1만 읽음)가 지우고 적지 못하게 모양을 올림
+    expect([c.v, first.coop.v, loadCoop({ ...first.coop })!.v]).toEqual([1, 2, 2]);
     const second = patHen(first.coop, 2, SPRING)!;
     expect([second.gained, second.reward]).toEqual([true, false]);
     c = sendHen(sendHen(second.coop, 1), 2);
@@ -298,7 +300,7 @@ describe('닭장', () => {
       { ...c, level: 9 },
       { ...c, day: 'x' },
       { ...c, hens: 3 },
-      { ...c, v: 2 },
+      { ...c, v: 3 },
     ])
       expect(loadCoop(bad)).toBeUndefined();
     const odd = cleanCoop({

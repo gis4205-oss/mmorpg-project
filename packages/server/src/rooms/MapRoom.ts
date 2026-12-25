@@ -488,6 +488,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     /** 주인 집 소식(farms.onStyle)을 받은 횟수 — 처음 읽기(loadFarm)가 그보다 늦게 끝나면 옛 값으로 덮지 않게 */
     styleEvents = 0;
     stopIsland: (() => void) | null = null;
+    stopCoop: (() => void) | null = null;
     // 거래: sessionId → 거래 (양쪽 모두 같은 객체), 신청 "보낸>받는" → 만료 시각
     trades = new Map<string, Trade>();
     invites = new Map<string, number>();
@@ -589,6 +590,14 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
             () => {},
           );
         });
+        // 주인이 목공방에서 닭장을 넓히면 손님만 남은 섬에도 (처음 읽기가 끝난 뒤에)
+        if (mapId === 'farm')
+          this.stopCoop = ctx.farms.onCoop(options.owner, (coop) => {
+            void this.farmReady.then(
+              () => (this.coop = coop),
+              () => {},
+            );
+          });
         // 주인이 섬 이사를 하면 손님을 마을로 (비면 닫히고 다음에 새 섬으로 열림)
         if (mapId === 'farm')
           this.stopIsland = ctx.farms.onIsland(options.owner, () => onOwnerMoved(this));
@@ -1543,6 +1552,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const done = () => {
         // 마지막 저장 중에 맡아 둔 것을 포기하거나 주인이 이사하면 이 룸의 밭도 바뀌어야 해서 끝난 뒤에 끊음
         this.stopRestore?.();
+        this.stopCoop?.();
         this.stopIsland?.();
         // 이제 같은 주인의 새 룸이 읽어도 됨
         this.slot?.closed();

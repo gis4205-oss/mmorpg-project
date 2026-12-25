@@ -1,4 +1,4 @@
-import type { FarmTileRecord, HouseStyle } from '@mmo/shared';
+import type { Coop, FarmTileRecord, HouseStyle } from '@mmo/shared';
 import type { Economy } from './store.ts';
 
 /**
@@ -59,6 +59,23 @@ export class FarmEvents {
   /** tiles: 밭도 DB대로 (맡아 둔 저장을 포기할 때 — 스냅샷에는 밭이 없음) */
   setRestored(owner: string, eco: Economy, tiles?: FarmTileRecord[]) {
     for (const fn of this.restoreListeners.get(owner) ?? []) fn(eco, tiles);
+  }
+
+  private coopListeners = new Map<string, Set<(coop: Coop) => void>>();
+
+  /** 주인(계정)이 목공방에서 닭장을 넓히면 fn (손님이 남아 있는 섬의 닭장도 바로 넓은 모습으로) */
+  onCoop(owner: string, fn: (coop: Coop) => void): () => void {
+    let set = this.coopListeners.get(owner);
+    if (!set) this.coopListeners.set(owner, (set = new Set()));
+    set.add(fn);
+    return () => {
+      set.delete(fn);
+      if (set.size === 0) this.coopListeners.delete(owner);
+    };
+  }
+
+  setCoop(owner: string, coop: Coop) {
+    for (const fn of this.coopListeners.get(owner) ?? []) fn(coop);
   }
 
   private islandListeners = new Map<string, Set<(island: string) => void>>();

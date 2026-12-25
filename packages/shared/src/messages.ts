@@ -178,7 +178,7 @@ export const MESSAGE = {
   // ── 닭장 (coop.ts, docs/GAME_DATA.md 40장) ──
   /** 양방향: C→S 내 닭장 요청(내용 없음), S→C CoopMessage (바뀔 때마다) */
   coop: 'coop',
-  /** C→S: 짓기·병아리·모이·알·보내기 (CoopActMessage) — 답은 coop. 쓰다듬기는 spawnHit, 하트는 petHappy */
+  /** C→S: 짓기·넓히기(level)·병아리·모이·알·보내기 (CoopActMessage) — 답은 coop. 쓰다듬기는 spawnHit, 하트는 petHappy */
   coopAct: 'coopAct',
 
   // ── 도감 (collection.ts, docs/GAME_DATA.md 15장) ──

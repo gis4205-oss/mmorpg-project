@@ -174,6 +174,16 @@ describe('닭장', () => {
       'shops',
     );
     const s = await connect(owner, 'shops');
+    // 주인이 없는 섬에 남아 있는 손님
+    const friend = await user({});
+    await t.store.addFriend(owner.character.id, friend.character.id);
+    const guest = await connect(friend, 'farm', owner.account.id);
+    tickHens(guest.core);
+    const seen = () => {
+      tickHens(guest.core);
+      return guest.core.state.decor.get(`${AT.x},${AT.y}`)?.paint;
+    };
+    expect(seen()).toBe(1);
     // 본 단계가 아니면 (늦게 온 요청) 아무 일도 없음
     await act(s, { act: 'upgrade', level: 3 });
     await act(s, { act: 'upgrade' });
@@ -185,6 +195,8 @@ describe('닭장', () => {
     ]);
     expect(s.eco().coop!.hens.map((h) => h.name)).toEqual(['콩이', '팥이']);
     expect(said(s, '4마리까지')).toBe(true);
+    expect(seen()).toBe(2);
+    await guest.room.leave();
     // 은 주괴가 없으면 그대로
     await act(s, { act: 'upgrade', level: 3 });
     expect([s.eco().gold, s.eco().coop!.level]).toEqual([28_000, 2]);

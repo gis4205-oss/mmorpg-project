@@ -106,6 +106,23 @@ describe('캐릭터 스냅샷·복원', () => {
     expect((await t.store.loadEconomy(u.character.id)).gold).toBe(200);
   });
 
+  it('스냅샷에 적힌 닭장을 읽을 수 없으면 되돌리지 않음 (넓힌 값만 돌려받지 않게)', async () => {
+    const u = await t.makeUser('snapold');
+    await setEco(u.character.id, 40_000, []);
+    const load = t.store.loadEconomy.bind(t.store);
+    const spy = vi
+      .spyOn(t.store, 'loadEconomy')
+      .mockImplementation(async (id) => ({ ...(await load(id)), coop: undefined }));
+    await act({ action: 'snapshot', target: 'snapold' });
+    spy.mockRestore();
+    const [snap] = await get<{ id: number }[]>('/api/admin/characters/snapold/snapshots');
+    await setEco(u.character.id, 15_000, []);
+    const r = await act({ action: 'restore', id: snap!.id });
+    expect(r.ok).toBe(false);
+    expect(r.lines.join()).toContain('닭장을 읽을 수 없어');
+    expect((await t.store.loadEconomy(u.character.id)).gold).toBe(15_000);
+  });
+
   it('접속 중이면 복원하지 않음, 없는 번호도 안 됨', async () => {
     const u = await t.makeUser('snaptwo');
     const sdk = new Client(t.url);
