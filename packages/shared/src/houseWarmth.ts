@@ -112,6 +112,9 @@ export const WARMTH_PART_OF: Partial<Record<DecorKind, WarmthPart>> = {
   silver_candle: 'light',
   moon_lamp: 'light',
   photo_frame: 'wall',
+  wool_rug: 'rug',
+  knit_hanging: 'wall',
+  yarn_basket: 'life',
 };
 
 /** 쓰임마다 가구 하나의 점수 */

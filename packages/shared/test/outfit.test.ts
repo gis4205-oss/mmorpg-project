@@ -15,8 +15,12 @@ import {
 } from '../src/index.ts';
 
 describe('캐릭터 옷', () => {
-  it('옷값은 300 ~ 1,500G, id가 겹치지 않음', () => {
+  it('옷값은 300 ~ 1,500G (만드는 옷은 값 없음), id가 겹치지 않음', () => {
     for (const i of OUTFIT_ITEMS) {
+      if (i.made) {
+        expect(i.price).toBe(0);
+        continue;
+      }
       expect(i.price).toBeGreaterThanOrEqual(300);
       expect(i.price).toBeLessThanOrEqual(1500);
     }

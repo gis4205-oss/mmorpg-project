@@ -298,7 +298,7 @@ import {
   handleMailSend,
   sendMailbox,
 } from './features/mail.ts';
-import { handleOutfitBuy, wardrobeOf } from './features/outfit.ts';
+import { handleKnitWear, handleOutfitBuy, wardrobeOf } from './features/outfit.ts';
 import {
   handleBlossom,
   handleHarvest,
@@ -923,6 +923,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         handleLetterCover(this, client, msg),
       );
       this.onLive(MESSAGE.titles, (client, msg: unknown) => handleTitles(this, client, msg));
+      this.onLive(MESSAGE.knitWear, (client, msg: unknown) => handleKnitWear(this, client, msg));
       this.onLive(MESSAGE.outfitBuy, (client, msg: unknown) => handleOutfitBuy(this, client, msg));
       this.onLive(MESSAGE.houseFund, (client, msg: unknown) => handleHouseFund(this, client, msg));
       this.onLive(MESSAGE.market, (client) => handleMarket(this, client));

@@ -3802,9 +3802,13 @@ SIDE_ORDER.forEach((kind, i) => {
 });
 writeFileSync(join(OUT, 'furniture.png'), furniture.toPng());
 // 늘어난 가구(9번째부터)의 가방 아이콘 = 큰 그림을 16 × 16 안에 맞춰 줄임. 칸은 shared items.ts의 아이콘 칸 (96번부터, 큰 어항 148)
+// 앞의 가구 칸을 빌려 쓰는 새 가구는 건너뜀 (빌려준 그림 위에 겹쳐 그리지 않게)
+const furnIconAt = new Set();
 FURN_ORDER.slice(8).forEach((kind) => {
   const at = itemById(kind)?.icon.frame;
   if (at === undefined) throw new Error(`가구 아이콘 칸 없음: ${kind}`);
+  if (furnIconAt.has(at)) return;
+  furnIconAt.add(at);
   const def = BIG_FURNITURE[kind];
   const big = new Pixels(def.w, def.h);
   def.draw(big);

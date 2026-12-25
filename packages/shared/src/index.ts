@@ -51,6 +51,7 @@ export * from './pet.ts';
 export * from './dayLog.ts';
 export * from './coop.ts';
 export * from './barn.ts';
+export * from './knit.ts';
 export * from './greenhouse.ts';
 export * from './starter.ts';
 export * from './events.ts';

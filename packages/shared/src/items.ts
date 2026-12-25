@@ -343,6 +343,42 @@ const CRAFT_ITEMS: ItemDef[] = [
     icon: { sheet: 'items', frame: 126 },
   },
   {
+    // 외양간의 양에게서 (barn.ts)
+    id: 'wool',
+    name: '양털',
+    kind: 'craft',
+    sellPrice: 190,
+    stack: STACK_MAX,
+    icon: { sheet: 'items', frame: 126 },
+  },
+  {
+    // 양털 둘로 (작업대). 팔아도 양털값 그대로 — 꾸미기 재료
+    id: 'yarn',
+    name: '털실',
+    kind: 'craft',
+    sellPrice: 380,
+    stack: STACK_MAX,
+    icon: { sheet: 'items', frame: 126 },
+  },
+  {
+    // 들고 사용하면 옷장에 (knit.ts)
+    id: 'wool_earmuffs',
+    name: '털실 귀마개',
+    kind: 'craft',
+    sellPrice: 400,
+    stack: STACK_MAX,
+    icon: { sheet: 'items', frame: 126 },
+  },
+  {
+    // 들고 사용하면 반려동물 옷장에 (knit.ts)
+    id: 'pet_beanie',
+    name: '반려동물 털모자',
+    kind: 'craft',
+    sellPrice: 280,
+    stack: STACK_MAX,
+    icon: { sheet: 'items', frame: 126 },
+  },
+  {
     // 화덕에서 우유로 만드는 요리 재료 (그냥 먹지는 않음)
     id: 'butter',
     name: '버터',
@@ -612,6 +648,10 @@ const FURNITURE_DEFS: {
   // 동굴 아래층 주괴로 (작업대, 재료값보다 낮게)
   { id: 'silver_candle', name: '은 촛대', frame: 229, sell: 300 },
   { id: 'moon_lamp', name: '달빛 등', frame: 230, sell: 480 },
+  // 털실 꾸미기 (barn.ts 양털로, 작업대, 재료값보다 낮게)
+  { id: 'wool_rug', name: '양털 깔개', frame: 101, sell: 550 },
+  { id: 'knit_hanging', name: '벽걸이 뜨개', frame: 110, sell: 550 },
+  { id: 'yarn_basket', name: '털실 바구니', frame: 173, sell: 280 },
   // 사진 액자 (photoFrame.ts — 찍은 사진을 E로 걺)
   { id: 'photo_frame', name: '사진 액자', frame: 177, buy: 300 },
 ];
