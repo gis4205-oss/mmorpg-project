@@ -276,6 +276,8 @@ export class TradePanel {
     r.append(section('이번 계절 옷 (옷장 O에서 입기)'));
     const owned = this.wardrobe();
     for (const o of outfitStock(this.season)) {
+      // 장식·가방은 이 옛 화면에서 입을 수도 볼 수도 없어 팔지 않음 (새 화면 = Godot)
+      if (o.slot === 'acc' || o.slot === 'pack') continue;
       const have = owned.includes(o.id);
       const el = row(o.id, o.name, `${o.price.toLocaleString()}G`, [
         have

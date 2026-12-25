@@ -171,6 +171,14 @@ export function wearPet(pet: Pet, id: string): Pet {
   return out;
 }
 
+/** 산 옷이 없던 때로 (옷이 생기기 전 스냅샷을 되돌릴 때 — 옷값은 골드로 돌아오므로) */
+export function undressPet(pet: Pet): Pet {
+  const out = { ...pet };
+  delete out.clothes;
+  delete out.wear;
+  return out;
+}
+
 export const petTrick = (id: unknown): PetTrick | undefined => PET_TRICKS.find((t) => t.id === id);
 export const trickKnown = (pet: Pick<Pet, 'tricks'>, t: PetTrick): boolean =>
   (pet.tricks?.[t.id] ?? 0) >= t.need;

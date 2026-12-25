@@ -27,7 +27,8 @@ export function festLanternProblem(
   const f = festOfDay(absoluteDay);
   if (!f) return '축제 등불은 계절 축제(22~28일) 동안 달아요.';
   if (!town3Done(town3)) return '마을 이야기 3부를 마치면 축제 등불을 달 수 있어요.';
-  if (rec?.[f.id] === festYear(absoluteDay))
+  // 더 뒤 해의 기록이 있으면(게임 시계가 되돌아감) 다시 열리지 않음
+  if ((rec?.[f.id] ?? -1) >= festYear(absoluteDay))
     return `올해 ${f.name} 등불은 벌써 달았어요. 다음 축제에 또 달아요.`;
   return null;
 }

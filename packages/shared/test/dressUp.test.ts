@@ -182,6 +182,8 @@ describe('축제 등불', () => {
     const id = festOfDay(22)!.id;
     expect(festLanternProblem(done, { [id]: 0 }, 23)).toContain('벌써');
     expect(festLanternProblem(done, { [id]: 0 }, 22 + DAYS_PER_YEAR)).toBeNull();
+    // 게임 시계가 앞 해로 되돌아가도 다시 열리지 않음
+    expect(festLanternProblem(done, { [id]: 1 }, 23)).toContain('벌써');
   });
   it('네 축제에 다 달면 칭호', () => {
     const all = Object.fromEntries(FEST_IDS.map((id) => [id, 0]));

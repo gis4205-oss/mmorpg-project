@@ -1,7 +1,17 @@
 // 캐릭터 스냅샷·복원: 운영자 웹 API, 자동 스냅샷, 골드 기록 합계, 접속 중에는 복원 안 됨
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client } from '@colyseus/sdk';
-import { MESSAGE, addItem, countItem, emptyBag, emptyInventory, emptySkills } from '@mmo/shared';
+import {
+  MESSAGE,
+  addItem,
+  addPetClothes,
+  cleanPet,
+  countItem,
+  emptyBag,
+  emptyInventory,
+  emptySkills,
+  wearPet,
+} from '@mmo/shared';
 import { economyFromJson, SNAPSHOT_KEEP } from '../src/snapshot.ts';
 import { emptyEconomy, MemoryStore } from '../src/store.ts';
 import { bootTestServer } from './helpers.ts';
@@ -121,6 +131,36 @@ describe('캐릭터 스냅샷·복원', () => {
     expect(r.ok).toBe(false);
     expect(r.lines.join()).toContain('닭장을 읽을 수 없어');
     expect((await t.store.loadEconomy(u.character.id)).gold).toBe(15_000);
+  });
+
+  it('반려동물이 적히기 전 스냅샷: 아이는 그대로, 산 옷은 뺌 (옷값은 골드로 돌아오므로)', async () => {
+    const u = await t.makeUser('snappet');
+    const cid = u.character.id;
+    await setEco(cid, 1_000, []);
+    // 스냅샷에 pet 칸이 없는 옛 모양
+    const load = t.store.loadEconomy.bind(t.store);
+    const spy = vi
+      .spyOn(t.store, 'loadEconomy')
+      .mockImplementation(async (id) => ({ ...(await load(id)), pet: undefined }));
+    await act({ action: 'snapshot', target: 'snappet' });
+    spy.mockRestore();
+    const [snap] = await get<{ id: number }[]>('/api/admin/characters/snappet/snapshots');
+    const pet = cleanPet({ kind: 'dog', coat: 'brown', name: '콩이', hearts: 4 })!;
+    await t.store.saveEconomy(
+      cid,
+      {
+        ...(await t.store.loadEconomy(cid)),
+        gold: 700,
+        pet: wearPet(addPetClothes(pet, 'bow'), 'bow'),
+      },
+      [{ reason: 'admin', delta: -300, balance: 700 }],
+    );
+    expect((await t.store.loadEconomy(cid)).pet).toMatchObject({ clothes: ['bow'], wear: 'bow' });
+    const r = await act({ action: 'restore', id: snap!.id });
+    expect(r.ok, r.lines.join()).toBe(true);
+    const eco = await t.store.loadEconomy(cid);
+    expect(eco.gold).toBe(1_000);
+    expect(eco.pet).toEqual(pet);
   });
 
   it('접속 중이면 복원하지 않음, 없는 번호도 안 됨', async () => {
