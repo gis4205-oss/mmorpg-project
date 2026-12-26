@@ -84,37 +84,47 @@ NAS의 NFS 공유는 Proxmox 본체(192.168.0.30)만 허용되어 있어서, VM�
 
 **틀**: `docker-compose.yml`·`Dockerfile`·`deploy/`·`.dockerignore`처럼 컨테이너 밖에 영향을 줄 수 있는 파일입니다. 이 파일들이 지난번에 받아들인 것과 다르면 배포가 거절됩니다. 내용을 확인한 뒤 **비상 길**로 받아들입니다.
 
-**비상 길**: Proxmox 관리 화면(`https://192.168.0.30:8006`) → `pve-k12` → Shell. 개발 PC의 열쇠와 상관없는 길이라, 개발 PC에 비상용 열쇠를 따로 두지 않습니다.
+**비상 길**: Proxmox 관리 화면(`https://192.168.0.30:8006`) → `pve-k12` → Shell. 개발 PC의 배포 열쇠와 상관없는 길이라, 개발 PC에 비상용 열쇠를 따로 두지 않습니다.
 
 ```sh
-qm guest exec 105 -- runuser -l mmo -c 'mmo-ops approve <커밋 40자>'   # 바뀐 틀 받아들이기
-qm guest exec 105 -- bash /opt/mmo/deploy/ops-install.sh undo           # 잠그기 전으로 되돌리기 (아래)
-qm guest exec 105 --timeout 120 -- runuser -l mmo -c 'cd /opt/mmo && docker compose run --rm -T migrate pnpm --silent --filter @mmo/server admin 목록'
+qm guest exec 105 -- runuser -l mmo -c 'mmo-ops approve <커밋 40자>'       # 바뀐 틀 받아들이기
+qm guest exec 105 --timeout 120 -- runuser -l mmo -c 'mmo-ops admin 목록'  # 운영자 지정·해제도 같은 방법
+qm guest exec 105 -- /usr/local/sbin/mmo-ops-install undo                   # 배포 열쇠의 제한 풀기 (undo sudo 면 암호 없는 sudo 도)
 ```
+
+> 비상 길에서 `/opt/mmo` 안의 스크립트를 직접 돌리지 마세요. 그 폴더는 배포 열쇠로 바꿀 수 있어서, 거절된 코드가 관리자 권한으로 돌 수 있습니다. 저장소 밖에 설치된 `mmo-ops`와 `mmo-ops-install`만 씁니다.
 
 **잠그기** (한 번만, 사용자 승인 뒤):
 
 ```sh
 # 0. Proxmox 셸에서 qm guest exec 105 -- id 가 uid=0 을 보여 주는지 먼저 확인 (비상 길이 살아 있는지)
-# 1. VM 에서
-sudo bash /opt/mmo/deploy/ops-install.sh files
-mmo-ops approve $(git -C /opt/mmo rev-parse HEAD)
-sudo bash /opt/mmo/deploy/ops-install.sh lock <배포 열쇠 지문>     # 지문: 개발 PC에서 ssh-keygen -lf ~/.ssh/codex_pve_ed25519.pub
-# 2. 3분 안에 개발 PC에서 새 접속으로 mmo-ops status — 들어오지 않으면 스스로 되돌아감
+# 1. VM 에서 (아직 제한이 없는 배포 열쇠로)
+sha=$(git -C /opt/mmo rev-parse HEAD)                       # 검토하고 배포한 커밋인지 확인
+sudo bash /opt/mmo/deploy/ops-install.sh files $sha
+mmo-ops approve $sha
+sudo mmo-ops-install lock <배포 열쇠 지문> <백업 열쇠 지문>   # 지문: ssh-keygen -lf (VM 의 ~/.ssh/authorized_keys 로 둘 다 나옴)
+# 2. 3분 안에 개발 PC에서 새 접속으로, 화면에 나온 대로 mmo-ops confirm <확인값> — 오지 않으면 스스로 되돌아감
 # 3. 다음 날 새벽 백업이 남았는지 확인 (운영자 대시보드 "DB 백업")
 ```
 
 - `lock`이 바꾸는 것: 배포 열쇠 줄(`restrict,command=`), 백업 열쇠의 `command=`, 암호 없는 sudo(`/etc/sudoers.d/90-cloud-init-users`) 끄기. 예전 것은 `/var/lib/mmo-ops-undo`에 있습니다.
-- `deploy/mmo-ops`나 `deploy/pg-dump-backup.sh`를 고쳐 배포해도 설치된 것은 그대로입니다. 비상 길에서 `ops-install.sh files`를 다시 해야 바뀝니다.
+- `undo`는 배포 열쇠 한 줄만 되돌립니다. 그 사이 지우거나 바꾼 열쇠는 되살리지 않습니다.
+- `deploy/`의 문·백업·설치 스크립트를 고쳐 배포해도 설치된 것은 그대로입니다. 확인한 커밋으로 비상 길에서 `mmo-ops-install files <커밋 40자>`를 해야 바뀝니다.
 - Proxmox에서 이 VM의 cloud-init 설정(사용자·열쇠·IP)을 바꾸면 cloud-init이 다시 돌아 암호 없는 sudo와 제한 없는 열쇠가 되살아날 수 있습니다. `mmo-ops status`의 "암호 없는 sudo 가 켜져 있음"으로 알 수 있습니다.
 - 옛 커밋으로 덮어쓰기는 막혀 있습니다. 되돌릴 때는 `git revert`로 새 커밋을 만들어 보냅니다.
 - 한 일은 VM의 `~mmo/.mmo-ops/log`에 남습니다.
-- **막지 못하는 것**: 이 열쇠로 게임 서버 코드는 배포할 수 있으므로, 열쇠를 훔친 사람이 나쁜 코드를 배포하면 게임 DB는 읽거나 바꿀 수 있습니다. 막는 것은 VM 자체와 집 안의 다른 기기로 번지는 일입니다. DB는 NAS 백업으로 되살립니다.
 - 시험: `tools/ops-test/` (일회용 컨테이너에서 진짜 sshd로).
+
+**막지 못하는 것** (알고 쓰기):
+
+- 이 열쇠로 게임 서버 코드는 배포할 수 있습니다. 열쇠를 훔친 사람이 나쁜 코드를 배포하면 게임 DB를 읽거나 바꿀 수 있습니다. DB는 NAS 백업으로 되살립니다.
+- 그 코드는 컨테이너 안에서 돌지만, 컨테이너는 집 안 네트워크와 인터넷에 닿습니다. 다른 기기로 말을 거는 것까지는 막지 않습니다.
+- PC 운영판의 서명 열쇠(`C:\tools\meadow-pc-sign`)도 같은 개발 PC에 있습니다. 배포 열쇠만 새면 게임 데이터는 바꿔치기할 수 없지만(런처가 서명을 확인), 처음 받는 런처 zip은 서명으로 지키지 못합니다.
+- 개발 PC에 Proxmox 본체로 들어가는 열쇠가 있으면 이 문을 돌아갈 수 있습니다.
 
 ### PC 운영판 (런처와 게임 데이터)
 
-`http://192.168.0.60/pc/`. 파일은 이미지에 넣지 않고 VM의 `/opt/mmo/pc-release/`에 둡니다 (저장소에는 빈 폴더만, Caddy가 읽기 전용으로 보여 줌). 서버를 먼저 배포한 뒤 `C:\meadow-godot`에서 `bash tools/export.sh live` → `bash tools/publish_live.sh` (그 저장소의 `docs/BUILD.md`). 통신 번호가 서버와 다르면 올라가지 않습니다.
+`http://192.168.0.60/pc/`. 파일은 이미지에 넣지 않고 VM의 `/opt/mmo/pc-release/`에 둡니다 (저장소에는 빈 폴더만). 판마다 폴더(`r-…`)가 따로고, 지금 판을 가리키는 링크 `current`를 한 번에 바꿉니다. Caddy는 `current`만 읽기 전용으로 보여 줍니다. 서버를 먼저 배포한 뒤 `C:\meadow-godot`에서 `bash tools/export.sh live` → `bash tools/publish_live.sh` (그 저장소의 `docs/BUILD.md`). 통신 번호·서명이 맞지 않거나 지금보다 오래된 판이면 올라가지 않습니다.
 
 ### 업데이트 (개발 PC에서)
 
@@ -131,9 +141,14 @@ ssh -i $HOME/.ssh/codex_pve_ed25519 mmo@192.168.0.60 "mmo-ops deploy $(git rev-p
 
 ```sh
 ls -t /mnt/pve/nas-backup/mmo-db/          # 복구할 파일 고르기
-# 배포 열쇠를 잠근 뒤에는 그 열쇠로 복구할 수 없음 → 본체 셸에서 먼저 잠금을 풀고(undo), 복구한 뒤 다시 잠금
-qm guest exec 105 -- bash /opt/mmo/deploy/ops-install.sh undo
-# 아래는 개발 PC처럼 VM에 접속할 수 있는 곳에서 실행 (본체의 백업 키는 pg_dump만 가능)
+# 배포 열쇠를 잠근 뒤: DB 복구만 되는 임시 열쇠를 만들어 쓰고 뺌 (배포 열쇠의 제한은 그대로)
+ssh-keygen -q -t ed25519 -N '' -C mmo-restore -f /root/.ssh/mmo_restore
+qm guest exec 105 -- /usr/local/sbin/mmo-ops-install open "$(cat /root/.ssh/mmo_restore.pub)"
+ssh -i /root/.ssh/mmo_restore mmo@192.168.0.60 < /mnt/pve/nas-backup/mmo-db/mmo-<날짜>.dump
+qm guest exec 105 -- /usr/local/sbin/mmo-ops-install close
+rm /root/.ssh/mmo_restore /root/.ssh/mmo_restore.pub
+
+# 잠그기 전이면: 아래는 개발 PC처럼 VM에 접속할 수 있는 곳에서 실행 (본체의 백업 키는 pg_dump만 가능)
 ssh root@192.168.0.30 "cat /mnt/pve/nas-backup/mmo-db/mmo-<날짜>.dump" | ssh mmo@192.168.0.60 "cd /opt/mmo && docker compose stop server && docker compose exec -T postgres pg_restore -U mmo -d mmo --clean --if-exists --no-owner && docker compose start server"
 ```
 

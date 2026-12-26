@@ -9,7 +9,7 @@ mkdir -p /usr/local/lib/mmo-ops && ln -s /usr/local/bin/mmo-ops /usr/local/lib/m
 cat >/usr/bin/docker <<'E'
 #!/bin/bash
 echo "docker $*" >>/tmp/docker.calls
-case "$*" in *psql*) echo "row";; "inspect"*) echo "/x restarts=0";; "ps"*) echo "mmo-prod-server-1 Up";; "logs"*) echo "log line";; esac
+case "$*" in *PROTOCOL*) echo "PROTOCOL_VERSION = 172";; *pg_dump*) echo PGDMPxx;; *pg_restore*) cat >/tmp/restored; [ ! -e /tmp/restore_bad ];; *psql*) echo "row";; "inspect"*) echo "/x restarts=0";; "ps"*) echo "mmo-prod-server-1 Up";; "logs"*) echo "log line";; *" up -d"*) sleep "$(cat /tmp/slow 2>/dev/null || echo 0)";; esac
 E
 chmod 755 /usr/bin/docker; touch /tmp/docker.calls; chmod 666 /tmp/docker.calls
 # /health 만 대답하는 서버

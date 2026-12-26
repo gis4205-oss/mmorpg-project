@@ -27,7 +27,8 @@
 	# 아래 화면 파일처럼 index.html 을 대신 주면 런처가 엉뚱한 것을 받음
 	redir /pc /pc/ 302
 	handle_path /pc/* {
-		root * /pc
+		# 지금 판의 폴더로 가는 링크 (mmo-ops pc-publish 가 한 번에 바꿈)
+		root * /pc/current
 		@hidden path */.*
 		respond @hidden 404
 		header Cache-Control "no-cache"
