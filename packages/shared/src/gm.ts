@@ -472,6 +472,7 @@ export const ADMIN_ACTIONS = [
   'smeltFinish',
   'golden',
   'noticeMove',
+  'maintenanceMove',
   'eventMove',
   'festivalMove',
 ] as const;
@@ -514,6 +515,7 @@ export const ADMIN_ACTION_LABEL: Record<AdminActionKind, string> = {
   smeltFinish: '화로 완료',
   golden: '황금섬',
   noticeMove: '예약 공지 옮기기',
+  maintenanceMove: '점검 옮기기',
   eventMove: '이벤트 옮기기',
   festivalMove: '축제 옮기기',
 };

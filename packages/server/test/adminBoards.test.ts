@@ -18,6 +18,11 @@ import {
 import { AdminHub, type LivePlayer } from '../src/admin/hub.ts';
 import { iconFrame } from '../src/admin/http.ts';
 import { mapView } from '../src/admin/mapView.ts';
+import { EventBoard } from '../src/events.ts';
+import { FestivalBoard } from '../src/festival.ts';
+import { ScheduleBoard } from '../src/schedule.ts';
+import type { SocialHub } from '../src/social.ts';
+import { MemoryStore } from '../src/store.ts';
 import { bootTestServer } from './helpers.ts';
 
 const PORT = 2998;
@@ -146,6 +151,36 @@ describe('운영자 지도·달력·물건 그림', () => {
     expect((await action({ action: 'eventMove', id: ev.id, ...later })).ok).toBe(false);
   });
 
+  it('달력: 오래 열어 둔 화면으로는 바뀐 점검·축제를 건드리지 못함', async () => {
+    const now = Date.now();
+    await action({ action: 'maintenance', at: now + DAY, text: '업데이트' });
+    // 옮기면 글은 그대로, 옛 시각으로는 다시 못 옮기고 못 없앰
+    expect(
+      await action({ action: 'maintenanceMove', from: now + DAY, at: now + 2 * DAY }),
+    ).toMatchObject({ ok: true });
+    expect(t.schedule.maintenance()).toMatchObject({ at: now + 2 * DAY, text: '업데이트' });
+    for (const old of [
+      { action: 'maintenanceMove', from: now + DAY, at: now + 3 * DAY },
+      { action: 'maintenanceCancel', seen: now + DAY },
+      { action: 'festivalEnd', id: 'other' },
+    ])
+      expect((await action(old)).ok).toBe(false);
+    expect(t.festival.current()!.endedAt).toBeUndefined();
+    expect(await action({ action: 'maintenanceCancel', seen: now + 2 * DAY })).toMatchObject({
+      ok: true,
+    });
+    expect(t.schedule.maintenance()).toBeNull();
+
+    // 기록만 실패하면: 옮겨진 것을 실패라고 하지 않음
+    const no = t.schedule.notices()[0]!;
+    const add = vi.spyOn(t.store, 'addAdminAction').mockRejectedValueOnce(new Error('기록 실패'));
+    const r = await action({ action: 'noticeMove', id: no.id, at: now + 15 * DAY });
+    add.mockRestore();
+    expect(r.ok).toBe(true);
+    expect(JSON.stringify(r)).toContain('운영 기록에는 남기지 못했어요');
+    expect(t.schedule.notices()[0]!.at).toBe(now + 15 * DAY);
+  });
+
   it('「오늘 하루」: 도감을 물으면 오고, 거두면 다시 옴. 접속자 지도에 맵과 자리', async () => {
     const bush = mapInfo('forest').gather.find((p) => p.kind === 'bush')!;
     const u = await t.makeUser('daylog', { map: 'forest', ...tileCenter(bush) });
@@ -193,5 +228,86 @@ describe('운영자 지도·달력·물건 그림', () => {
     expect(await get('/map/house')).toEqual({ view: null });
     expect(await get('/map/nowhere')).toHaveProperty('error');
     await room.leave();
+  });
+});
+
+/** 저장이 느린 저장소 + 보낸 메시지 */
+function slow() {
+  const store = new MemoryStore();
+  const save = store.setServerState.bind(store);
+  store.setServerState = async (...a: Parameters<typeof save>) => {
+    await new Promise((r) => setTimeout(r, 10));
+    return save(...a);
+  };
+  const sent: { type: string; msg: unknown }[] = [];
+  const social = {
+    broadcast: (type: string, msg: unknown) => sent.push({ type, msg }),
+  } as unknown as SocialHub;
+  return { store, social, sent };
+}
+
+describe('일정 바꾸기가 겹칠 때 (저장이 느림)', () => {
+  it('공지를 보내는 사이 다른 공지를 옮겨도 두 번 보내지 않음', async () => {
+    const { store, social, sent } = slow();
+    let now = 1_000_000;
+    const b = new ScheduleBoard(store, social, new AdminHub(), () => now);
+    await b.ready;
+    await b.addNotice(now + 1000, '첫째', 'g');
+    const two = await b.addNotice(now + DAY, '둘째', 'g');
+    now += 2000;
+    await Promise.all([b.tick(), b.moveNotice(two.ok ? two.value.id : 0, now + 2 * DAY)]);
+    await b.tick();
+    expect(sent.filter((s) => s.type === MESSAGE.notice)).toHaveLength(1);
+    expect(b.notices()).toMatchObject([{ text: '둘째', at: now + 2 * DAY }]);
+  });
+
+  it('점검이 시작하면 옛 화면에서 옮기거나 취소해도 풀리지 않음', async () => {
+    const { store, social } = slow();
+    let now = 1_000_000;
+    const b = new ScheduleBoard(store, social, new AdminHub(), () => now);
+    await b.ready;
+    const at = now + 60_000;
+    await b.setMaintenance(at, '', 'g');
+    now = at + 1;
+    const [, move] = await Promise.all([b.tick(), b.moveMaintenance(at, at + DAY, 'g')]);
+    expect(move.ok).toBe(false);
+    expect((await b.cancelMaintenance(at)).ok).toBe(false);
+    expect(b.closed).toBe(true);
+    const m = b.maintenance();
+    expect((await b.cancelMaintenance(m && m.closed ? m.since : 0)).ok).toBe(true);
+    expect(b.closed).toBe(false);
+  });
+
+  it('이벤트를 끝내는 사이 다른 이벤트를 옮겨도 되살아나지 않음', async () => {
+    const { store, social } = slow();
+    const now = 1_000_000;
+    const b = new EventBoard(store, social, () => now);
+    await b.ready;
+    const base = { luck: 2, xp: 1, endsAt: now + DAY };
+    const a = await b.create({ name: '가', startsAt: now - 1, ...base });
+    const c = await b.create({ name: '나', startsAt: now + 1000, ...base });
+    await Promise.all([b.end(a.id), b.move(c.id, now + 2000, now + 2 * DAY)]);
+    expect(b.list().find((e) => e.id === a.id)!.endedAt).toBe(now);
+    expect(b.list().find((e) => e.id === c.id)!.startsAt).toBe(now + 2000);
+  });
+
+  it('축제: 옮기면 바로 알리고, 다른 축제의 번호로는 끝내지 못함', async () => {
+    const { store, social, sent } = slow();
+    const now = 1_000_000;
+    const b = new FestivalBoard(store, social, () => now);
+    await b.ready;
+    const f = await b.create({
+      name: '봄 축제',
+      theme: 'crop',
+      startsAt: now + DAY,
+      endsAt: now + 2 * DAY,
+    } as Parameters<typeof b.create>[0]);
+    sent.length = 0;
+    await b.move(f.id, now + 3 * DAY, now + 4 * DAY);
+    expect(sent).toMatchObject([
+      { type: MESSAGE.festival, msg: { festival: { startsAt: now + 3 * DAY } } },
+    ]);
+    expect(await b.end('other')).toBeNull();
+    expect((await b.end(f.id))!.id).toBe(f.id);
   });
 });

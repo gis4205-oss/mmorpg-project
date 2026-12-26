@@ -13,7 +13,7 @@ import {
 } from '@mmo/shared';
 import type { GoldLogEntry } from '../../store.ts';
 import { type Sim, isLive, isReq } from '../roomTypes.ts';
-import { returnLogs, takeLogs, dayLog } from './collection.ts';
+import { queueDayLog, returnLogs, takeLogs, dayLog } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { sendUpdate } from './safety.ts';
 import type { RoomCore } from '../MapRoom.ts';
@@ -110,6 +110,8 @@ async function saveIslandMove(room: RoomCore, sim: Sim, seed: string): Promise<b
       },
     );
   await sim.saveChain;
+  // 저장이 된 뒤에 (실패하면 쓴 골드를 기록에서도 뺐음)
+  if (ok) queueDayLog(room, sim);
   return ok;
 }
 

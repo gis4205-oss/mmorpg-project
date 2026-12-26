@@ -164,6 +164,7 @@ export const WEB_ACTIONS = [
   'eventMove',
   'festivalMove',
   'maintenance',
+  'maintenanceMove',
   'maintenanceCancel',
   'residentPoints',
   'smeltFinish',
@@ -280,8 +281,10 @@ export function parseWebRequest(raw: unknown): AdminRequest | string {
       };
     }
     case 'festivalEnd':
-      if (!onlyKeys(r, [])) return bad;
-      return { action: 'festivalEnd' };
+      if (!onlyKeys(r, ['id'])) return bad;
+      if (r.id === undefined) return { action: 'festivalEnd' };
+      if (typeof r.id !== 'string' || !/^[A-Za-z0-9-]{1,40}$/.test(r.id)) return bad;
+      return { action: 'festivalEnd', id: r.id };
     case 'scheduleNotice':
     case 'maintenance': {
       if (!onlyKeys(r, ['at', 'text'])) return bad;
@@ -332,8 +335,14 @@ export function parseWebRequest(raw: unknown): AdminRequest | string {
       if (!isName(r.target)) return '캐릭터 이름을 적어 주세요.';
       return { action: 'golden', target: r.target.trim() };
     case 'maintenanceCancel':
-      if (!onlyKeys(r, [])) return bad;
-      return { action: 'maintenanceCancel' };
+      if (!onlyKeys(r, ['seen'])) return bad;
+      if (r.seen === undefined) return { action: 'maintenanceCancel' };
+      if (!isInt(r.seen) || r.seen <= 0) return '시각이 이상해요.';
+      return { action: 'maintenanceCancel', seen: r.seen };
+    case 'maintenanceMove':
+      if (!onlyKeys(r, ['from', 'at'])) return bad;
+      if (!isInt(r.from) || r.from <= 0 || !isInt(r.at) || r.at <= 0) return '시각이 이상해요.';
+      return { action: 'maintenanceMove', from: r.from, at: r.at };
     case 'snapshot':
       if (!onlyKeys(r, ['target', 'note'])) return bad;
       if (!isName(r.target)) return '캐릭터 이름을 적어 주세요.';

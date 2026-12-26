@@ -1231,7 +1231,6 @@ function renderCalendar(view) {
           kind: 'maintenance',
           id: 'maintenance',
           name: m.closed ? '하는 중' : m.text || '서버 점검',
-          text: m.text ?? '',
           start: m.closed ? m.since : m.at,
           end: m.closed ? now : m.at,
           fixed: !!m.closed,
@@ -1261,7 +1260,7 @@ function renderCalendar(view) {
       item.kind === 'notice'
         ? { action: 'noticeMove', id: item.id, at: start }
         : item.kind === 'maintenance'
-          ? { action: 'maintenance', at: start, text: item.text }
+          ? { action: 'maintenanceMove', from: item.start, at: start }
           : { action: `${item.kind}Move`, id: item.id, startsAt: start, endsAt: end };
     const range = item.end > item.start ? `${fmtWhen(start)} ~ ${fmtWhen(end)}` : fmtWhen(start);
     if (
@@ -1311,8 +1310,8 @@ function renderCalendar(view) {
     });
     const stop = {
       event: ['eventEnd', { id: item.id }],
-      festival: ['festivalEnd', {}],
-      maintenance: ['maintenanceCancel', {}],
+      festival: ['festivalEnd', { id: item.id }],
+      maintenance: ['maintenanceCancel', { seen: item.start }],
       notice: ['cancelNotice', { id: item.id }],
     }[item.kind];
     const stopText = item.kind === 'maintenance' && item.fixed ? '점검 끝내기' : '없애기';
@@ -2638,7 +2637,7 @@ function scheduleCard(reason) {
       cancel.addEventListener('click', () =>
         run(
           cancel,
-          { action: 'maintenanceCancel' },
+          { action: 'maintenanceCancel', seen: m?.closed ? m.since : m?.at },
           m?.closed ? '점검을 끝내고 모두 들어올 수 있게 할까요?' : '예정한 점검을 취소할까요?',
         ),
       );
@@ -3083,7 +3082,7 @@ function festivalCard(reason) {
         if (
           await sendAction(
             endBtn,
-            { action: 'festivalEnd' },
+            { action: 'festivalEnd', id: f.id },
             reason.value,
             `축제 "${f.name}"을(를) 지금 끝내고 순위대로 상을 보낼까요?`,
           )

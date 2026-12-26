@@ -139,17 +139,22 @@ export class FestivalBoard {
       this.festival = after;
       return { before, after };
     });
-    if (moved) await this.check();
+    if (moved) {
+      // 게시판에 보이는 시작 때가 바뀜 (시작·끝이 아니라 check 는 알리지 않음)
+      this.social.broadcast(MESSAGE.festival, this.message());
+      await this.check();
+    }
     return moved;
   }
 
-  /** 일찍 끝냄 → 바로 정산 */
-  async end(): Promise<Festival | null> {
+  /** 일찍 끝냄 → 바로 정산. id = 화면에서 고른 축제 (그 사이 다른 축제로 바뀌었으면 null) */
+  async end(id?: string): Promise<Festival | null> {
     if (!this.loaded) throw new Error('저장된 축제를 불러오지 못했어요');
     const ended = await this.serial(async () => {
       const cur = this.festival;
       const now = this.now();
       if (!cur || cur.settled || festivalEnd(cur) <= now) return null;
+      if (id !== undefined && cur.id !== id) return null;
       const next = { ...cur, endedAt: now };
       await this.save(next, this.entries);
       this.festival = next;

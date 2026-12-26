@@ -19,6 +19,7 @@ import type { Store } from './store.ts';
 export const SCHEDULE_STATE_KEY = 'schedule';
 /** 예약 공지 최대 개수 */
 const MAX_NOTICES = 50;
+const CHANGED = '그 사이 점검이 시작했거나 바뀌었어요. 새로 보고 다시 해 주세요.';
 
 export interface ScheduledNotice {
   id: number;
@@ -95,6 +96,20 @@ export class ScheduleBoard {
       .catch((err: unknown) => console.error('[schedule] 불러오기 실패', err));
   }
 
+  /**
+   * 공지·점검 바꾸기와 1초마다 하는 확인은 한 줄로: 저장하는 사이 다른 쪽이 옛 목록으로 덮어써
+   * 이미 보낸 공지가 되살아나거나 옮긴 것이 사라지지 않게
+   */
+  private queue: Promise<void> = Promise.resolve();
+  private serial<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(fn);
+    this.queue = run.then(
+      () => {},
+      () => {},
+    );
+    return run;
+  }
+
   start() {
     this.timer ??= setInterval(() => {
       // 저장이 느려도 겹쳐 돌지 않게
@@ -141,7 +156,15 @@ export class ScheduleBoard {
     return null;
   }
 
-  async addNotice(at: number, text: string, by: string): Promise<ScheduleResult<ScheduledNotice>> {
+  addNotice(at: number, text: string, by: string): Promise<ScheduleResult<ScheduledNotice>> {
+    return this.serial(() => this.addNoticeNow(at, text, by));
+  }
+
+  private async addNoticeNow(
+    at: number,
+    text: string,
+    by: string,
+  ): Promise<ScheduleResult<ScheduledNotice>> {
     const body = text.trim();
     if (!body) return { ok: false, error: '공지 내용을 적어 주세요.' };
     const bad = this.check(at, body, NOTICE_MAX_MS);
@@ -154,7 +177,14 @@ export class ScheduleBoard {
   }
 
   /** 아직 보내지 않은 공지를 다른 때로 (번호·글은 그대로) */
-  async moveNotice(
+  moveNotice(
+    id: number,
+    at: number,
+  ): Promise<ScheduleResult<{ before: ScheduledNotice; after: ScheduledNotice }>> {
+    return this.serial(() => this.moveNoticeNow(id, at));
+  }
+
+  private async moveNoticeNow(
     id: number,
     at: number,
   ): Promise<ScheduleResult<{ before: ScheduledNotice; after: ScheduledNotice }>> {
@@ -170,14 +200,41 @@ export class ScheduleBoard {
     return { ok: true, value: { before, after } };
   }
 
-  async cancelNotice(id: number): Promise<ScheduleResult<ScheduledNotice>> {
+  cancelNotice(id: number): Promise<ScheduleResult<ScheduledNotice>> {
+    return this.serial(() => this.cancelNoticeNow(id));
+  }
+
+  private async cancelNoticeNow(id: number): Promise<ScheduleResult<ScheduledNotice>> {
     const n = this.saved.notices.find((x) => x.id === id);
     if (!n) return { ok: false, error: `예약 공지 #${id}${josa(id, '이')} 없어요.` };
     await this.save({ ...this.saved, notices: this.saved.notices.filter((x) => x.id !== id) });
     return { ok: true, value: n };
   }
 
-  async setMaintenance(at: number, text: string, by: string): Promise<ScheduleResult<Maintenance>> {
+  setMaintenance(at: number, text: string, by: string): Promise<ScheduleResult<Maintenance>> {
+    return this.serial(() => this.setMaintenanceNow(at, text, by));
+  }
+
+  /** 예정한 점검을 다른 때로. from = 화면에서 본 시각: 그 사이 시작했거나 바뀌었으면 거절 (하는 중인 점검을 풀지 않게) */
+  moveMaintenance(
+    from: number,
+    at: number,
+    by: string,
+  ): Promise<ScheduleResult<{ before: Maintenance; after: Maintenance }>> {
+    return this.serial(async () => {
+      const before = this.saved.maintenance;
+      if (this.closedSince !== null || !before || before.at !== from)
+        return { ok: false, error: CHANGED };
+      const r = await this.setMaintenanceNow(at, before.text, by);
+      return r.ok ? { ok: true, value: { before, after: r.value } } : r;
+    });
+  }
+
+  private async setMaintenanceNow(
+    at: number,
+    text: string,
+    by: string,
+  ): Promise<ScheduleResult<Maintenance>> {
     const body = text.trim();
     const bad = this.check(at, body, SCHEDULE_MAX_MS);
     if (bad) return { ok: false, error: bad };
@@ -191,8 +248,19 @@ export class ScheduleBoard {
     return { ok: true, value: m };
   }
 
-  /** 예정된 점검 취소, 또는 점검 중이면 다시 열기 */
-  async cancelMaintenance(): Promise<ScheduleResult<'cancelled' | 'reopened'>> {
+  /**
+   * 예정된 점검 취소, 또는 점검 중이면 다시 열기.
+   * seen = 화면에서 본 시각(예정이면 점검 시각, 하는 중이면 시작한 때): 그 사이 바뀌었으면 거절
+   */
+  cancelMaintenance(seen?: number): Promise<ScheduleResult<'cancelled' | 'reopened'>> {
+    return this.serial(async () => {
+      if (seen !== undefined && seen !== (this.closedSince ?? this.saved.maintenance?.at))
+        return { ok: false, error: CHANGED };
+      return this.cancelMaintenanceNow();
+    });
+  }
+
+  private async cancelMaintenanceNow(): Promise<ScheduleResult<'cancelled' | 'reopened'>> {
     if (this.closedSince !== null) {
       this.closedSince = null;
       return { ok: true, value: 'reopened' };
@@ -206,7 +274,11 @@ export class ScheduleBoard {
   }
 
   /** 1초마다 (테스트는 직접 부름) */
-  async tick() {
+  tick() {
+    return this.serial(() => this.tickNow());
+  }
+
+  private async tickNow() {
     if (!this.loaded) return;
     const now = this.now();
     const due = this.saved.notices.filter((n) => n.at <= now);
