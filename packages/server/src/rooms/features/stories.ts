@@ -72,7 +72,7 @@ import {
   TOWN5_GIFT,
   TOWN5_POINTS,
   TOWN5_STORY_NAME,
-  isDish,
+  isPartyDish,
   removeAt,
   type Collection,
   SECRET_TALE_CHAPTERS,
@@ -225,7 +225,7 @@ function townFacts(room: RoomCore, sim: Sim): TownFacts {
     sky: room.state.sky as SkyEvent,
     kite: sim.eco.collection?.kite?.best,
     place: room.mapId,
-    dish: sim.eco.inventory.some((s) => !!s && isDish(s.itemId)),
+    dish: sim.eco.inventory.some((s) => !!s && s.quantity > 0 && isPartyDish(s.itemId)),
   };
 }
 
@@ -415,7 +415,7 @@ export function storyKeeps(room: RoomCore, sim: Sim, residentId: string, itemId:
   // 집들이 요리는 아무거나라, 하나만 남았을 때만 아껴 둠 (요리 선물을 며칠씩 막지 않게)
   return (
     town5Use(ch) !== 'dish' ||
-    sim.eco.inventory.reduce((n, s) => n + (s && isDish(s.itemId) ? s.quantity : 0), 0) <= 1
+    sim.eco.inventory.reduce((n, s) => n + (s && isPartyDish(s.itemId) ? s.quantity : 0), 0) <= 1
   );
 }
 /** 오늘 열린 계절 축제와 마을 합계 (없으면 null) — 축제 날 대사·부탁 (festStories.ts) */
@@ -652,10 +652,10 @@ function tellTown3(
   return step.line;
 }
 
-/** 가방에 있는 요리 가운데 이야기에 낼 칸: 들고 있는 요리, 없으면 가장 싼 것 (없으면 -1) */
+/** 가방에 있는 요리(귀속 음식 빼고) 가운데 이야기에 낼 칸: 들고 있는 요리, 없으면 가장 싼 것 (없으면 -1) */
 function storyDishSlot(sim: Sim, held: number): number {
   const inv = sim.eco.inventory;
-  const dish = (i: number) => !!inv[i] && isDish(inv[i]!.itemId);
+  const dish = (i: number) => !!inv[i] && inv[i]!.quantity > 0 && isPartyDish(inv[i]!.itemId);
   if (dish(held)) return held;
   const price = (i: number) => itemById(inv[i]!.itemId)?.sellPrice ?? 0;
   let best = -1;
@@ -695,11 +695,8 @@ const LATER_PARTS = [
       if (use !== 'dish') return removeAny(sim.eco.inventory, use.itemId, 1);
       const slot = storyDishSlot(sim, held);
       if (slot < 0) return { ok: false, inventory: sim.eco.inventory, changed: [] };
-      return {
-        ok: true,
-        inventory: removeAt(sim.eco.inventory, slot, 1).inventory,
-        changed: [slot],
-      };
+      const r = removeAt(sim.eco.inventory, slot, 1);
+      return { ok: r.ok, inventory: r.inventory, changed: [slot] };
     },
   },
 ] as const;

@@ -746,6 +746,23 @@ describe('이야기', () => {
     expect(countItem(c7.slots, 'winter_hotpot')).toBe(1);
     expect(countItem(c7.slots, 'seaweed_soup')).toBe(1);
     await c7.room.leave();
+    // 떡국(귀속)은 들고 있어도 남고 다른 요리를 냄, 떡국뿐이면 넘어가지 않음
+    const rare: [string, number][] = [
+      ['tteokguk', 1],
+      ['seaweed_soup', 1],
+    ];
+    await setup(u.character.id, bonds, { ...seven, items: rare });
+    const r7 = await join(u.token);
+    expect(await talkTo(r7, 'morak', 0)).toContain('꼭 맞네요');
+    await vi.waitFor(() => expect(r7.col?.town5?.ch).toBe(7));
+    expect(countItem(r7.slots, 'tteokguk')).toBe(1);
+    expect(countItem(r7.slots, 'seaweed_soup')).toBe(0);
+    await r7.room.leave();
+    await setup(u.character.id, bonds, { ...seven, items: rare.slice(0, 1) });
+    const o7 = await join(u.token);
+    expect(await talkTo(o7, 'morak', 0)).not.toContain('꼭 맞네요');
+    expect(countItem(o7.slots, 'tteokguk')).toBe(1);
+    await o7.room.leave();
     // 요리가 없으면 넘어가지 않음
     await setup(u.character.id, bonds, { ...before, town5: { ch: 6, day: day - 1 } });
     const n7 = await join(u.token);

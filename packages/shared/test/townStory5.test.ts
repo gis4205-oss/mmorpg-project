@@ -83,7 +83,9 @@ describe('마을 이야기 5부', () => {
     expect(town5Wants(5, 'copper_bar')).toBe(true);
     expect(town5Wants(5, 'seaweed_soup')).toBe(false);
     for (const id of ['seaweed_soup', 'pumpkin_soup']) expect(town5Wants(6, id), id).toBe(true);
-    for (const id of ['clam', 'copper_bar', 'wood']) expect(town5Wants(6, id), id).toBe(false);
+    // 떡국은 새해 편지로만 오는 귀속 음식이라 안 씀
+    for (const id of ['clam', 'copper_bar', 'wood', 'tteokguk'])
+      expect(town5Wants(6, id), id).toBe(false);
   });
 
   it('연 30m는 맑은 날에도 세 곳 모두 닿음 (바람 부는 날을 기다리지 않게)', () => {

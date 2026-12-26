@@ -3,6 +3,7 @@
 // 진행은 도감 JSON Collection.town5 (DB 바꿈 없음), 판정 틀은 1~4부와 같음 (townStep에 장 목록만)
 import { isDish } from './breakfast.ts';
 import { CROPS } from './data/crops.ts';
+import { itemById } from './items.ts';
 import { residentHearts } from './residents.ts';
 import {
   TOWN_KEY_ITEM,
@@ -106,7 +107,7 @@ export const TOWN5_CHAPTERS: readonly TownChapter[] = [
     hint: () =>
       '집들이엔 새로 온 집이 한 그릇 내는 거래요. 요리 아무거나 하나 들고 와요. 그릇은 제가 낼게요. 어느 그릇인지는 알죠?',
     line: '찬장에 있던 그 그릇에 담을게요. …꼭 맞네요! 첫 주인 할머니는 여기 뭐가 담길지 궁금하셨을 거예요. 이제 제가 장부에 적어 둘게요. 내일 밤엔 등대로 가 봐요. 다들 마당에 나와서 올려다보기로 했어요!',
-    todo: '요리 하나를 가지고 식당 주인 모락에게 가요 (들고 있는 요리, 없으면 가방에서 가장 싼 요리를 내요).',
+    todo: '요리 하나를 가지고 식당 주인 모락에게 가요 (들고 있는 요리, 없으면 가방에서 가장 싼 요리를 내요. 귀속 음식은 안 써요).',
     notice: `집들이를 했어요! 밤(${TOWN5_NIGHT[0]}~0${TOWN5_NIGHT[1]}시)에 등대언덕의 너울에게 가요 (다섯 주민 모두 ♥${TOWN5_HEARTS}, 가방 한 칸 비우기).`,
   },
   {
@@ -130,10 +131,13 @@ export const TOWN5_CHAPTERS: readonly TownChapter[] = [
 export const town5Use = (ch: number): { itemId: string } | 'dish' | null =>
   ch === 5 ? { itemId: TOWN_KEY_ITEM } : ch === 6 ? 'dish' : null;
 
+/** 집들이에 낼 수 있는 요리: 떡국처럼 다시 얻기 어려운 귀속 음식은 아님 */
+export const isPartyDish = (itemId: string) => isDish(itemId) && !itemById(itemId)?.bound;
+
 /** 이 물건을 지금 장에서 쓰는지 */
 export const town5Wants = (ch: number, itemId: string): boolean => {
   const use = town5Use(ch);
-  return use === 'dish' ? isDish(itemId) : use?.itemId === itemId;
+  return use === 'dish' ? isPartyDish(itemId) : use?.itemId === itemId;
 };
 
 /** 5부: 4부를 마친 다음 날부터 */
