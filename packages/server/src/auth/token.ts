@@ -13,7 +13,7 @@ export type TokenAudience = 'game' | 'admin';
 
 const ISSUER = 'mmo';
 export const TOKEN_TTL = '7d';
-export const ADMIN_TOKEN_TTL = '12h';
+export const ADMIN_TOKEN_TTL = '2h';
 
 export class TokenService {
   private key: Uint8Array;

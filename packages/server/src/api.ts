@@ -37,6 +37,8 @@ export interface ApiDeps {
   guard: LoginGuard;
   /** 오늘 게임 날짜 (새 섬의 첫 밭) */
   today: () => number;
+  /** 개발 서버: 운영자 계정도 게임을 할 수 있음 */
+  devCommands: boolean;
 }
 
 export const toCharacterInfo = (c: CharacterRecord): CharacterInfo => ({
@@ -57,7 +59,7 @@ export function bearerToken(req: Request): string | null {
 }
 
 export function apiRouter(deps: ApiDeps) {
-  const { store, tokens, guard, today } = deps;
+  const { store, tokens, guard, today, devCommands } = deps;
   const router = express.Router();
 
   // CORS는 Colyseus가 모든 주소에 허용해 둠. 로그인은 쿠키가 아니라 Authorization 헤더의 토큰이라
@@ -82,6 +84,11 @@ export function apiRouter(deps: ApiDeps) {
     // 계정이 없거나, 토큰 버전이 바뀌었으면 (강제 로그아웃·운영자 해제·차단) 다시 로그인
     if (!claims || !account || !tokenCurrent(claims, account)) {
       fail(res, 401, '다시 로그인해 주세요.');
+      return;
+    }
+    // 운영자 페이지 전용 계정은 게임을 하지 않음 (가입할 때 받은 토큰이 남아 있어도)
+    if (account.role === 'gm' && !devCommands) {
+      fail(res, 403, '운영자 페이지 전용 계정이에요. 게임은 다른 계정으로 해 주세요.');
       return;
     }
     res.locals.claims = claims;

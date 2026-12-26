@@ -11,6 +11,7 @@
   <body>
     <section id="login" class="login" hidden>
       <h1>운영자 페이지</h1>
+      <p class="muted">게임을 하지 않는 운영자 페이지 전용 계정으로 들어와요.</p>
       <form id="login-form" class="card">
         <label>아이디 <input id="login-user" autocomplete="username" required /></label>
         <label
@@ -25,8 +26,37 @@
       <header class="top">
         <strong>운영자 페이지</strong>
         <span id="me" class="muted"></span>
+        <button type="button" id="password" class="small ghost">비밀번호 바꾸기</button>
         <button type="button" id="logout" class="small">로그아웃</button>
       </header>
+      <form id="password-form" class="card password" hidden>
+        <h2>비밀번호 바꾸기</h2>
+        <p class="muted small">
+          20자 이상. 다른 곳에서 쓰지 않는 긴 비밀번호를 비밀번호 관리 앱에 저장해 두세요.
+        </p>
+        <label
+          >지금 비밀번호
+          <input id="password-now" type="password" autocomplete="current-password" required
+        /></label>
+        <label
+          >새 비밀번호
+          <input
+            id="password-next"
+            type="password"
+            autocomplete="new-password"
+            minlength="20"
+            maxlength="128"
+            required
+        /></label>
+        <label
+          >새 비밀번호 한 번 더
+          <input id="password-again" type="password" autocomplete="new-password" required
+        /></label>
+        <div class="row">
+          <button type="submit" id="password-save">바꾸기</button>
+          <button type="button" id="password-cancel" class="ghost">그만두기</button>
+        </div>
+      </form>
       <nav id="tabs" class="tabs"></nav>
       <div id="banner" class="banner" role="status" hidden></div>
       <main id="view"></main>

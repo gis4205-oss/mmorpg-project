@@ -73,6 +73,7 @@ import {
   type ReportRecord,
   type FeedbackRecord,
   type AdminActionEntry,
+  type AdminActionOutcome,
   type AdminActionRecord,
   type CharacterSummary,
   type EconomySummary,
@@ -1214,6 +1215,19 @@ export class PrismaStore implements Store {
     await this.db.account.update({ where: { id: accountId }, data: { role } });
   }
 
+  async listAccountsByRole(role: string) {
+    const rows = await this.db.account.findMany({
+      where: { role },
+      orderBy: { username: 'asc' },
+      select: { id: true, username: true, character: { select: { name: true } } },
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      username: r.username,
+      characterName: r.character?.name ?? null,
+    }));
+  }
+
   async bumpTokenVersion(accountId: string) {
     await this.db.account.update({
       where: { id: accountId },
@@ -1296,6 +1310,19 @@ export class PrismaStore implements Store {
     } catch (err) {
       rethrowDuplicate(err, 'character');
     }
+  }
+
+  async finishAdminAction(id: number, o: AdminActionOutcome) {
+    await this.db.adminAction.update({
+      where: { id },
+      data: {
+        result: o.result,
+        error: o.error ?? null,
+        ...(o.params === undefined ? {} : { params: o.params as Prisma.InputJsonValue }),
+        ...(o.before === undefined ? {} : { before: o.before as Prisma.InputJsonValue }),
+        ...(o.after === undefined ? {} : { after: o.after as Prisma.InputJsonValue }),
+      },
+    });
   }
 
   async findAdminActionByRequest(requestId: string) {

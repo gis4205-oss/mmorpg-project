@@ -45,6 +45,50 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
     await db!.$disconnect();
   });
 
+  it('운영자 기록: 먼저 적고 결과로 마무리, 같은 요청 번호는 한 번만 / 역할로 계정 찾기', async () => {
+    const a = await store.createAccount(`t${tag}gmp`, 'x');
+    created.push(a.id);
+    await store.setRole(a.id, 'gmplay');
+    expect((await store.listAccountsByRole('gmplay')).find((x) => x.id === a.id)).toEqual({
+      id: a.id,
+      username: `t${tag}gmp`,
+      characterName: null,
+    });
+    const entry = {
+      actorAccountId: a.id,
+      actorName: 'test',
+      source: 'web' as const,
+      action: 'gold',
+      targetAccountId: a.id,
+      targetName: 'test',
+      params: { delta: 5 },
+      reason: '시험',
+      requestId: `test-${tag}`,
+      result: 'failed' as const,
+      error: '처리 중',
+    };
+    const id = await store.addAdminAction(entry);
+    try {
+      await expect(store.addAdminAction(entry)).rejects.toBeInstanceOf(DuplicateError);
+      await store.finishAdminAction(id, {
+        result: 'ok',
+        error: null,
+        params: { delta: 5, mailIds: [3] },
+        before: { gold: 1 },
+        after: { gold: 6 },
+      });
+      expect(await store.getAdminAction(id)).toMatchObject({
+        result: 'ok',
+        error: null,
+        params: { delta: 5, mailIds: [3] },
+        before: { gold: 1 },
+        after: { gold: 6 },
+      });
+    } finally {
+      await db!.adminAction.delete({ where: { id } });
+    }
+  });
+
   it('운영자 하루 기록·번 골드: 그날 것만, 벌지 않은 골드는 빼고', async () => {
     const make = async (n: string) => {
       const a = await store.createAccount(`t${tag}${n}`, 'x');

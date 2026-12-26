@@ -1,7 +1,7 @@
 // MapRoom 기능: 운영자 도구 ────────────────────────────────────── (MapRoom.ts에서 나눔)
 import { type Client } from 'colyseus';
 import type { LiveOp, LiveResult } from '../../admin/hub.ts';
-import { runGmCommand } from '../../admin/commands.ts';
+import { runGmCommand, type CommandScope } from '../../admin/commands.ts';
 import {
   cleanFeedback,
   cleanFeedbackClient,
@@ -38,15 +38,26 @@ import { collectSmelting, sendSmelting } from './smelting.ts';
 import type { RoomCore } from '../MapRoom.ts';
 
 // ── 운영자 도구 ──────────────────────────────────────
+/** 이 접속이 지금 쓸 수 있는 운영자 명령 (역할은 명령마다 DB에서 다시 읽음 → 빼면 바로 적용) */
+async function commandScope(
+  room: RoomCore,
+  client: Client,
+  accountId: string,
+): Promise<CommandScope> {
+  if (room.ctx.devCommands) return 'all';
+  if (!(await room.ctx.adminService.isGamePlayGm(accountId))) return 'none';
+  return room.ctx.gmMode.allows(accountId, client.sessionId) ? 'field' : 'off';
+}
+
 /** 채팅창 운영자 명령 → 결과를 채팅창에 여러 줄로 */
 export async function handleGm(room: RoomCore, client: Client, command: string) {
   const sim = room.sims.get(client.sessionId);
   const me = room.state.players.get(client.sessionId);
   if (!sim || !me) return;
   const result = await runGmCommand(room.ctx.adminService, command, {
+    scope: await commandScope(room, client, sim.accountId),
     actor: { accountId: sim.accountId, name: sim.name, source: 'chat' },
     here: { map: room.mapId, ...(room.owner ? { owner: room.owner } : {}), x: me.x, y: me.y },
-    devMode: room.ctx.devCommands,
   }).catch((err: unknown) => {
     console.error('[admin] 명령 실패', err);
     return { ok: false, lines: ['명령을 처리하지 못했어요.'] };
@@ -61,7 +72,7 @@ export async function handleGm(room: RoomCore, client: Client, command: string) 
 export function adminApply(room: RoomCore, client: Client, op: LiveOp): LiveResult {
   const sim = room.sims.get(client.sessionId);
   const player = room.state.players.get(client.sessionId);
-  if (!sim || !player) return { ok: false, reason: '방금 나갔어요. 다시 해 주세요.' };
+  if (!sim || !player || sim.dead) return { ok: false, reason: '방금 나갔어요. 다시 해 주세요.' };
   switch (op.kind) {
     case 'economy':
       return { ok: true, after: structuredClone(sim.eco) };

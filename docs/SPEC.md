@@ -304,7 +304,7 @@ mmorpg-project/
 
 ```
 Account     (id, username(unique), passwordHash, createdAt, lastLoginAt,
-             role(player|gm), mutedUntil, bannedUntil, banReason, tokenVersion)   ← 운영자 도구. 영구 = 9999년
+             role(player|gm|gmplay), mutedUntil, bannedUntil, banReason, tokenVersion)   ← 운영자 도구. 영구 = 9999년
 Character   (id, accountId(unique), name(unique), look, currentMap, x, y, facing,
              createdAt, updatedAt)        ← M3 구현. gold·energy는 M4~M5에서 추가
 Skill       → Character.farmingXp·foragingXp·fishingXp·cookingXp (M8-1, 레벨은 표로 계산)
@@ -320,7 +320,7 @@ Mail        (toCharacterId, fromCharacterId, fromName, text, itemId, quantity, g
 Feedback    (accountId, characterName, kind, text, map, tileX, tileY, gameTime, appVersion, client) ← 플레이테스트 의견
 AdminAction (actorAccountId, actorName, source(chat|web|cli), action, targetAccountId, targetName,
              params, before, after, reason, requestId(unique), result, error, revertedBy) ← 운영자 기록
-ServerState (key, value(Json))                   ← 서버 전체 값 (운영자가 바꾼 게임 시계, 예약 공지·점검 등)
+ServerState (key, value(Json))                   ← 서버 전체 값 (운영자가 바꾼 게임 시계, 예약 공지·점검, 로그인 틀림·잠김 등)
 CharacterSnapshot (id, characterId, kind, takenBy, note, gold, items, data(Json)) ← 운영자 되돌리기용 스냅샷
 Character.island                                  ← 내 농장 섬 시드 (shared island.ts, classic = 처음 농장 farm.json). 새 캐릭터는 만들 때 POST /api/character { island } 로 고름
 Invitation  (fromId, toId, createdAt, expiresAt)       ← 섬 초대장 (invite.ts). 한 사람에게 한 장, 쓰면 지움
@@ -344,29 +344,29 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 
 #### 기본
 
-| 방향 | 메시지            | 내용                                                                                                    |
-| ---- | ----------------- | ------------------------------------------------------------------------------------------------------- |
-| C→S  | `hello`           | 준비 완료, 접속 정보 요청                                                                               |
-| S→C  | `welcome`         | hello에 대한 답                                                                                         |
-| C→S  | `move`            | 이동 입력 (MoveMessage). 위치는 보내지 않음 — 서버가 계산                                               |
-| C→S  | `useTool`         | 도구 사용 (UseToolMessage)                                                                              |
-| C→S  | `dev`             | 채팅창의 "/" 운영자 명령 (/지급 등, gm.ts). 권한은 서버가 확인, 결과는 gmReply                          |
-| S→C  | `notice`          | 화면 알림 (NoticeMessage)                                                                               |
-| S→C  | `clock`           | 서버 시계가 바뀜 (개발 명령). ClockMessage                                                              |
-| C→S  | `moveItem`        | 인벤토리 칸 옮기기 (MoveItemMessage)                                                                    |
-| C→S  | `buy`             | 잡화점에서 사기 (BuyMessage)                                                                            |
-| C→S  | `sell`            | 잡화점에 팔기 (SellMessage)                                                                             |
-| C→S  | `ship`            | 출하함에 넣기 (ShipMessage)                                                                             |
-| C→S  | `block`           | 이 사람 차단 (BlockMessage) — 귓속말·채팅·이모트·편지·방명록·거래·선물을 받지 않음                      |
-| C→S  | `unblock`         | 차단 풀기 (BlockMessage)                                                                                |
-| C↔S  | `blocks`          | C→S 차단 목록 요청(내용 없음), S→C BlocksMessage                                                        |
-| C→S  | `report`          | 운영자에게 신고 (ReportMessage)                                                                         |
-| C→S  | `unship`          | 출하함에 넣은 것 되찾기 (UnshipMessage, 아침 6시 전까지)                                                |
-| S→C  | `shipReport`      | 아침 출하 정산에서 팔린 것 (ShipReportMessage). 06시, 접속하기 전·맵을 옮기는 사이 정산된 것은 hello 뒤 |
-| C→S  | `discard`         | 가방 칸 버리기 (DiscardMessage)                                                                         |
-| C→S  | `sortBag`         | 가방 정리 (내용 없음, 툴바 칸은 그대로)                                                                 |
-| S→C  | `inventory`       | 내 인벤토리 전체. 클라이언트가 같은 이름으로 요청하면 다시 보냄. InventoryMessage                       |
-| S→C  | `inventoryUpdate` | 바뀐 칸·골드만. InventoryUpdateMessage                                                                  |
+| 방향 | 메시지            | 내용                                                                                                       |
+| ---- | ----------------- | ---------------------------------------------------------------------------------------------------------- |
+| C→S  | `hello`           | 준비 완료, 접속 정보 요청                                                                                  |
+| S→C  | `welcome`         | hello에 대한 답                                                                                            |
+| C→S  | `move`            | 이동 입력 (MoveMessage). 위치는 보내지 않음 — 서버가 계산                                                  |
+| C→S  | `useTool`         | 도구 사용 (UseToolMessage)                                                                                 |
+| C→S  | `dev`             | 채팅창의 "/" 운영자 명령 (/지급 등, gm.ts). 권한은 서버가 확인(운영 모드, admin/gmMode.ts), 결과는 gmReply |
+| S→C  | `notice`          | 화면 알림 (NoticeMessage)                                                                                  |
+| S→C  | `clock`           | 서버 시계가 바뀜 (개발 명령). ClockMessage                                                                 |
+| C→S  | `moveItem`        | 인벤토리 칸 옮기기 (MoveItemMessage)                                                                       |
+| C→S  | `buy`             | 잡화점에서 사기 (BuyMessage)                                                                               |
+| C→S  | `sell`            | 잡화점에 팔기 (SellMessage)                                                                                |
+| C→S  | `ship`            | 출하함에 넣기 (ShipMessage)                                                                                |
+| C→S  | `block`           | 이 사람 차단 (BlockMessage) — 귓속말·채팅·이모트·편지·방명록·거래·선물을 받지 않음                         |
+| C→S  | `unblock`         | 차단 풀기 (BlockMessage)                                                                                   |
+| C↔S  | `blocks`          | C→S 차단 목록 요청(내용 없음), S→C BlocksMessage                                                           |
+| C→S  | `report`          | 운영자에게 신고 (ReportMessage)                                                                            |
+| C→S  | `unship`          | 출하함에 넣은 것 되찾기 (UnshipMessage, 아침 6시 전까지)                                                   |
+| S→C  | `shipReport`      | 아침 출하 정산에서 팔린 것 (ShipReportMessage). 06시, 접속하기 전·맵을 옮기는 사이 정산된 것은 hello 뒤    |
+| C→S  | `discard`         | 가방 칸 버리기 (DiscardMessage)                                                                            |
+| C→S  | `sortBag`         | 가방 정리 (내용 없음, 툴바 칸은 그대로)                                                                    |
+| S→C  | `inventory`       | 내 인벤토리 전체. 클라이언트가 같은 이름으로 요청하면 다시 보냄. InventoryMessage                          |
+| S→C  | `inventoryUpdate` | 바뀐 칸·골드만. InventoryUpdateMessage                                                                     |
 
 #### 소셜 (M6)
 
@@ -616,6 +616,8 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 
 - 로그인: **아이디 + 비밀번호**. 아이디 4~16자(영문·숫자), 비밀번호 8자 이상.
 - 비밀번호는 argon2 해시로만 저장, 로그인 성공 시 JWT 발급 → Colyseus 룸 입장 시 검증.
+- 로그인 시도 제한 (`auth/limiter.ts`·`loginGuard.ts`): 게임(IP 5번→1분, 계정 10번→5분)과 웹 관리 페이지(15분에 IP 5번·계정 10번→15분)가 따로 셈. 확인하는 동안 자리를 차지해, 한꺼번에 보내도 그 수만큼만 맞춰 봄. 게임 로그인은 `gm` 계정을, 관리 페이지는 `gm`이 아닌 계정을 틀린 것과 똑같이 거절
+- 운영자 역할: `gm`은 웹 관리 페이지 전용(캐릭터 없음, 토큰 2시간), `gmplay`는 게임 안 운영자. `gmplay`의 채팅 명령은 웹에서 켠 운영 모드(30분, 켤 때의 토큰·IP에 묶임, 메모리에만) 동안 `FIELD_COMMANDS`만
 - 비밀번호 바꾸기: 소리 창 "비밀번호 바꾸기" → `POST /api/password` { current, next } (로그인한 토큰 필요). 지금 비밀번호 확인은 로그인과 같은 시도 제한, 바꾸면 `tokenVersion`을 올려 다른 기기의 토큰은 모두 못 씀(다음 맵 이동·재접속 때 로그아웃), 이 기기는 새 토큰.
 - 로그인 실패 5회 시 잠시 대기 (무차별 대입 방지). 이메일이 없으므로 비밀번호 찾기는 프로토타입 범위 밖.
 - 서버에서 모든 행동 검증: 거리 체크(너무 먼 타일 상호작용 거부), 쿨다운, 인벤토리 수량.

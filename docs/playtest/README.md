@@ -11,7 +11,7 @@
    - 집 밖(휴대폰 데이터망 등): `game.chillguy.co.kr` 공개가 필요함 ([DEPLOY.md "공개로 바꿀 때"](../DEPLOY.md#공개로-바꿀-때))
 3. 참가자에게 아래 "참가자 안내"를 보냄
 4. 서버 상태 로그가 남는지 확인: `docker compose logs server | grep stats` (5분마다 한 줄)
-5. 운영자 계정 만들기: 진행용 계정을 따로 가입하고 `docker compose run --rm -T migrate pnpm --silent --filter @mmo/server admin 운영자 <아이디>` → 채팅 명령·`/admin` 사용법은 [GM_GUIDE.md](../GM_GUIDE.md)
+5. 운영자 계정 만들기: 진행용 계정(캐릭터 있음)은 `docker compose run --rm -T migrate pnpm --silent --filter @mmo/server admin 게임운영자 <아이디>`, `/admin`에 들어갈 계정(가입만)은 `… admin 운영자 <아이디>` → 운영 모드·`/admin` 사용법은 [GM_GUIDE.md](../GM_GUIDE.md)
    - 갇힌 사람은 `/구출 이름`, 버그 보상은 `/지급 이름 아이템 개수 이유` (접속하지 않았으면 편지로 감)
 
 ## 2. 참가자 안내 (그대로 보내도 됨)

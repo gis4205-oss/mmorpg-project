@@ -101,6 +101,10 @@ export interface AdminActionRecord {
   error?: string | null;
 }
 
+/** 먼저 적어 둔 기록을 마무리할 때 바꾸는 것 */
+export type AdminActionOutcome = Pick<AdminActionRecord, 'result' | 'error'> &
+  Partial<Pick<AdminActionRecord, 'params' | 'before' | 'after'>>;
+
 export interface AdminActionEntry extends AdminActionRecord {
   id: number;
   createdAt: Date;
@@ -589,6 +593,10 @@ export interface Store {
 
   // ── 운영자 도구 ──
   setRole(accountId: string, role: string): Promise<void>;
+  /** 이 역할의 계정들 (아이디 순) */
+  listAccountsByRole(
+    role: string,
+  ): Promise<{ id: string; username: string; characterName: string | null }[]>;
   /** 이 계정의 로그인 토큰을 모두 무효로 (다음 요청부터 다시 로그인) */
   bumpTokenVersion(accountId: string): Promise<void>;
   /** 비밀번호 바꾸기 + 토큰 버전 올리기 (다른 기기 로그아웃). 새 토큰 버전을 돌려줌 */
@@ -607,6 +615,8 @@ export interface Store {
   /** 아직 받지 않은 편지만 지움 (되돌리기) */
   deleteUnclaimedMail(id: number): Promise<boolean>;
   addAdminAction(a: AdminActionRecord): Promise<number>;
+  /** 하기 전에 적어 둔 기록에 결과를 적음 */
+  finishAdminAction(id: number, outcome: AdminActionOutcome): Promise<void>;
   findAdminActionByRequest(requestId: string): Promise<AdminActionEntry | null>;
   getAdminAction(id: number): Promise<AdminActionEntry | null>;
   listAdminActions(limit: number, targetAccountId?: string): Promise<AdminActionEntry[]>;
@@ -833,6 +843,18 @@ export class MemoryStore implements Store {
     if (a) a.role = role;
   }
 
+  async listAccountsByRole(role: string) {
+    return [...this.accounts.values()]
+      .filter((a) => a.role === role)
+      .map((a) => ({
+        id: a.id,
+        username: a.username,
+        characterName:
+          [...this.characters.values()].find((c) => c.accountId === a.id)?.name ?? null,
+      }))
+      .sort((a, b) => (a.username < b.username ? -1 : 1));
+  }
+
   async bumpTokenVersion(accountId: string) {
     const a = this.accounts.get(accountId);
     if (a) a.tokenVersion = (a.tokenVersion ?? 0) + 1;
@@ -921,6 +943,11 @@ export class MemoryStore implements Store {
     const id = this.adminActions.length + 1;
     this.adminActions.push({ ...a, id, createdAt: new Date(), revertedBy: null });
     return id;
+  }
+
+  async finishAdminAction(id: number, outcome: AdminActionOutcome) {
+    const a = this.adminActions.find((x) => x.id === id);
+    if (a) Object.assign(a, outcome);
   }
 
   async findAdminActionByRequest(requestId: string) {

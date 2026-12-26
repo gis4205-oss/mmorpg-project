@@ -33,6 +33,7 @@ const calm = (over: Partial<InboxInput> = {}): InboxInput => ({
   gains: [],
   economyWarnings: [],
   feedback: [],
+  logins: [],
   maintenanceAt: null,
   failed: [],
   ...over,

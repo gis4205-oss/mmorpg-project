@@ -1,6 +1,7 @@
 // 운영자 첫 화면 "먼저 볼 것": 지금 손볼 일을 급한 차례로 몇 줄. 판단만 하고 아무것도 바꾸지 않음
 import type { StatsSample } from '../stats.ts';
 import type { FeedbackEntry, ReportRecord } from '../store.ts';
+import type { LoginEvent } from './loginWatch.ts';
 
 const HOUR_MS = 3_600_000;
 /** 매일 새벽에 백업하므로 이만큼 지나면 하루를 거른 것 */
@@ -14,6 +15,11 @@ const LAG_SAMPLES = 10;
 export const DB_SLOW_MS = 200;
 /** 마지막 오류가 이보다 오래됐으면 더 알리지 않음 (서버를 오래 켜 두면 한 번의 오류가 계속 남지 않게) */
 export const ERROR_SHOW_HOURS = 24;
+
+/** 로그인 틀림·잠김을 돌아보는 시간 */
+export const LOGIN_SHOW_MS = 24 * HOUR_MS;
+/** 하루에 게임 로그인이 이만큼 잠기면 누가 맞춰 보는 중일 수 있음 */
+export const GAME_LOCKS_WARN = 5;
 
 /** 벌었다고 보지 않는 골드 (첫 선물, 제 저금통에서 꺼냄, 운영자가 줌) */
 export const NOT_EARNED = ['start', 'houseFund', 'admin'] as const;
@@ -39,7 +45,8 @@ export interface InboxItem {
     | 'gold'
     | 'economy'
     | 'feedback'
-    | 'maintenance';
+    | 'maintenance'
+    | 'login';
   title: string;
   text: string;
   /** 누르면 여는 탭 */
@@ -64,6 +71,8 @@ export interface InboxInput {
   economyWarnings: readonly string[];
   /** 이 운영자가 아직 안 본 의견 */
   feedback: readonly FeedbackEntry[];
+  /** 최근 LOGIN_SHOW_MS의 로그인 틀림·잠김 (loginWatch.ts) */
+  logins: readonly LoginEvent[];
   /** 점검이 시작할 시각 (없으면 null) */
   maintenanceAt: number | null;
   /** 읽지 못한 것의 이름 */
@@ -94,6 +103,41 @@ export function goldSurges(gains: readonly GoldGain[]): (GoldGain & { times: num
     })
     .filter((x) => x.recent >= SURGE_MIN && (x.times === null || x.times >= SURGE_TIMES))
     .sort((a, b) => b.recent - a.recent);
+}
+
+/** 로그인 틀림·잠김: 운영자 페이지는 한 번이라도, 게임은 잠긴 것만 */
+export function loginItems(events: readonly LoginEvent[], now: number): InboxItem[] {
+  const out: InboxItem[] = [];
+  /** 누구를 노렸고 어디서 왔는지 (많은 차례로 셋까지) */
+  const top = (list: readonly LoginEvent[], of: (e: LoginEvent) => string) => {
+    const n = new Map<string, number>();
+    for (const e of list) n.set(of(e), (n.get(of(e)) ?? 0) + 1);
+    const all = [...n].sort((a, b) => b[1] - a[1]);
+    const text = all.slice(0, 3).map(([k, c]) => `${k} ${c}번`);
+    return text.join(', ') + (all.length > 3 ? ` 외 ${all.length - 3}` : '');
+  };
+  const detail = (list: readonly LoginEvent[]) =>
+    `마지막 ${ago(now - list.at(-1)!.at)} · 아이디: ${top(list, (e) => e.username ?? '(없는 아이디)')} · 접속한 곳: ${top(list, (e) => e.ip)}`;
+
+  const web = events.filter((e) => e.where === 'web');
+  if (web.length) {
+    const locks = web.filter((e) => e.kind === 'lock').length;
+    out.push({
+      level: locks ? 'bad' : web.length >= 3 ? 'warn' : 'info',
+      kind: 'login',
+      title: `운영자 페이지 로그인을 ${web.length}번 틀렸어요${locks ? ` (잠김 ${locks}번)` : ''}`,
+      text: `${detail(web)}. 내가 틀린 것이 아니면 살펴봐 주세요`,
+    });
+  }
+  const game = events.filter((e) => e.where === 'game');
+  if (game.length)
+    out.push({
+      level: game.length >= GAME_LOCKS_WARN ? 'warn' : 'info',
+      kind: 'login',
+      title: `게임 로그인이 ${game.length}번 잠겼어요`,
+      text: detail(game),
+    });
+  return out;
 }
 
 export function buildInbox(i: InboxInput): InboxItem[] {
@@ -134,6 +178,8 @@ export function buildInbox(i: InboxInput): InboxItem[] {
       tab: 'reports',
     });
   }
+
+  out.push(...loginItems(i.logins, i.now));
 
   const backup = i.lastBackupAt ? Date.parse(i.lastBackupAt) : NaN;
   if (i.lastBackupAt === undefined) {

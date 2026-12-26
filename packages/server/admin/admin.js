@@ -221,14 +221,16 @@ async function sendAction(button, request, reason, question) {
 function showLogin(message = '') {
   setToken(null);
   stopTimer();
+  closePassword();
   $('app').hidden = true;
   $('login').hidden = false;
   $('login-error').textContent = message;
 }
 
 async function enter() {
+  let status;
   try {
-    await api('/api/admin/status');
+    status = await api('/api/admin/status');
   } catch (err) {
     if (err.status === 403) return showLogin('운영자 계정이 아니에요.');
     if (err.status === 401) return showLogin('다시 로그인해 주세요.');
@@ -236,12 +238,7 @@ async function enter() {
   }
   $('login').hidden = true;
   $('app').hidden = false;
-  try {
-    const me = await api('/api/me');
-    $('me').textContent = me.character ? `${me.character.name} (${me.username})` : me.username;
-  } catch {
-    $('me').textContent = '';
-  }
+  $('me').textContent = status.me;
   showTab(currentTab);
 }
 
@@ -258,6 +255,8 @@ $('login-form').addEventListener('submit', async (e) => {
     setToken(r.token);
     $('login-pass').value = '';
     await enter();
+    if (r.weakPassword && !$('app').hidden)
+      banner(false, '비밀번호가 짧아요. 위의 "비밀번호 바꾸기"에서 20자 이상으로 바꿔 주세요.');
   } catch (err) {
     $('login-error').textContent = err.message;
   } finally {
@@ -265,7 +264,48 @@ $('login-form').addEventListener('submit', async (e) => {
   }
 });
 
-$('logout').addEventListener('click', () => showLogin(''));
+$('logout').addEventListener('click', async () => {
+  // 서버에서도 이 로그인을 못 쓰게 한 뒤에 나감 (안 되면 화면에서만)
+  const done = await api('/api/admin/logout', { method: 'POST' }).then(
+    () => true,
+    (err) => err.status === 401,
+  );
+  showLogin(
+    done ? '' : '서버에 알리지 못해 이 화면에서만 나갔어요. 로그인은 2시간 안에 저절로 끝나요.',
+  );
+});
+
+// ── 비밀번호 바꾸기 ──────────────────────────────────
+
+function closePassword() {
+  $('password-form').reset();
+  $('password-form').hidden = true;
+}
+$('password').addEventListener('click', () => {
+  $('password-form').hidden = !$('password-form').hidden;
+  if (!$('password-form').hidden) $('password-now').focus();
+});
+$('password-cancel').addEventListener('click', closePassword);
+$('password-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const next = $('password-next').value;
+  if (next !== $('password-again').value) return banner(false, '새 비밀번호 두 칸이 서로 달라요.');
+  const btn = $('password-save');
+  btn.disabled = true;
+  try {
+    const r = await api('/api/admin/password', {
+      method: 'POST',
+      body: { current: $('password-now').value, next },
+    });
+    setToken(r.token);
+    closePassword();
+    banner(true, '비밀번호를 바꿨어요. 다른 기기의 로그인은 모두 끊겼어요.');
+  } catch (err) {
+    banner(false, err.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 // ── 탭 ──────────────────────────────────────────────
 
@@ -412,11 +452,98 @@ function inboxSection(d) {
   ];
 }
 
+/** 게임 안 운영 모드: 접속한 게임 안 운영자에게 30분씩 켜 줌 (src/admin/gmMode.ts) */
+function gmModeCard() {
+  const card = el('div', { class: 'card', hidden: true });
+  let shown = '';
+  const load = async () => {
+    try {
+      const d = await api('/api/admin/gm-mode');
+      const left = (p) => (p.until ? Math.max(1, Math.ceil((p.until - Date.now()) / 60_000)) : 0);
+      const now = JSON.stringify([d.dev, d.players.map((p) => [p.accountId, p.where, left(p)])]);
+      if (now === shown) return;
+      shown = now;
+      clear(card);
+      card.hidden = false;
+      const row = (p) => {
+        const btn = el(
+          'button',
+          {
+            type: 'button',
+            class: p.until ? 'small ghost' : 'small',
+            disabled: !p.until && !p.where,
+            onclick: () => toggle(btn, p),
+          },
+          p.until ? '끄기' : `${d.minutes}분 켜기`,
+        );
+        return el(
+          'li',
+          { class: `mode${p.until ? ' on' : ''}` },
+          el(
+            'div',
+            { class: 'what' },
+            el(
+              'strong',
+              {},
+              p.name,
+              el(
+                'span',
+                { class: `tag${p.until ? ' on' : ''}` },
+                p.until ? `켜짐 · ${left(p)}분 남음` : '꺼짐',
+              ),
+            ),
+            el(
+              'span',
+              { class: 'muted small' },
+              p.where ?? '접속 안 함 — 게임에 들어온 뒤에 켤 수 있어요',
+            ),
+          ),
+          btn,
+        );
+      };
+      card.append(
+        el('h2', {}, '게임 안 운영 모드'),
+        el(
+          'p',
+          { class: 'muted small' },
+          d.dev
+            ? '개발 서버에서는 켜지 않아도 모두가 채팅 명령을 쓸 수 있어요.'
+            : '켜면 그 캐릭터가 채팅으로 보기·소환·가기·구출·추방·짧은 채팅금지를 할 수 있어요. 다른 기기에서 접속하면 바로 꺼져요.',
+        ),
+        d.players.length
+          ? el('ul', { class: 'inbox' }, d.players.map(row))
+          : el('p', { class: 'muted' }, '게임 안 운영자로 지정한 계정이 없어요 (안내서 1장).'),
+      );
+    } catch (err) {
+      shown = '';
+      card.hidden = false;
+      loadError(card, err);
+    }
+  };
+  const toggle = async (btn, p) => {
+    btn.disabled = true;
+    try {
+      await api('/api/admin/gm-mode', {
+        method: 'POST',
+        body: { accountId: p.accountId, on: !p.until },
+      });
+      banner(true, `${p.name}의 운영 모드를 ${p.until ? '껐어요' : '켰어요'}.`);
+    } catch (err) {
+      banner(false, err.message);
+    }
+    shown = '';
+    await load();
+  };
+  return { card, load };
+}
+
 function renderDashboard(view) {
+  const mode = gmModeCard();
   const first = el('div', {}, el('p', { class: 'muted' }, '불러오는 중…'));
   const box = el('div', { class: 'grid' });
   const note = el('p', { class: 'muted' }, '10초마다 새로 고침');
-  view.append(first, box, note);
+  view.append(first, mode.card, box, note);
+  mode.load();
   let shown = '';
   const loadFirst = async () => {
     try {
@@ -502,6 +629,7 @@ function renderDashboard(view) {
   load();
   timer = setInterval(() => {
     loadFirst();
+    mode.load();
     load();
   }, 10_000);
 }
@@ -1949,6 +2077,7 @@ function statusTags(c) {
   const tags = [];
   if (c.online) tags.push(el('span', { class: 'tag on' }, '접속 중'));
   if (c.role === 'gm') tags.push(el('span', { class: 'tag' }, '운영자'));
+  if (c.role === 'gmplay') tags.push(el('span', { class: 'tag' }, '게임 안 운영자'));
   if (fmtUntil(c.mutedUntil)) tags.push(el('span', { class: 'tag warn' }, '채팅금지'));
   if (fmtUntil(c.bannedUntil)) tags.push(el('span', { class: 'tag warn' }, '차단'));
   return tags;
@@ -3270,12 +3399,12 @@ function renderCommands(view) {
     el(
       'p',
       { class: 'muted' },
-      '게임 채팅창에 / 로 입력하는 운영자 명령이에요. 이 페이지의 버튼도 같은 일을 해요.',
+      '게임 채팅창에 / 로 입력하는 운영자 명령이에요. "게임 안" 표시가 있는 것은 운영 모드를 켠 동안 쓸 수 있고, 나머지는 이 페이지의 버튼으로만 해요 (개발 서버에서는 모두 채팅으로도 돼요).',
     ),
     box,
   );
   api('/api/admin/commands')
-    .then(({ groups, commands }) => {
+    .then(({ groups, commands, field }) => {
       clear(box);
       for (const g of groups) {
         const cmds = commands.filter((c) => c.group === g);
@@ -3301,6 +3430,7 @@ function renderCommands(view) {
                       { class: 'muted' },
                       `  (영어: ${c.aliases.map((a) => `/${a}`).join(', ')})`,
                     ),
+                    field.includes(c.name) ? el('span', { class: 'tag on' }, '게임 안') : '',
                   ),
                   el('div', {}, c.summary),
                   el('div', { class: 'muted' }, '예: ', el('code', {}, c.example)),

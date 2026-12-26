@@ -4,6 +4,8 @@ import {
   CONFIRM_GOLD,
   CONFIRM_ITEMS,
   CONFIRM_TTL_MS,
+  FIELD_COMMANDS,
+  FIELD_MUTE_MAX_MS,
   GM_COMMANDS,
   GM_GROUPS,
   PLAYER_HELP,
@@ -21,23 +23,35 @@ import {
 import type { AdminRequest, AdminResult, AdminService, Actor } from './service.ts';
 import type { Location } from './hub.ts';
 
+/**
+ * 쓸 수 있는 명령의 범위 (MapRoom이 접속·역할·운영 모드를 보고 정함)
+ * - none: 보통 플레이어 / off: 게임 안 운영자인데 운영 모드가 꺼져 있음
+ * - field: 운영 모드 (FIELD_COMMANDS만) / all: 개발 서버
+ */
+export type CommandScope = 'none' | 'off' | 'field' | 'all';
+
 export interface CommandContext {
   actor: Actor;
   /** 명령을 쓴 운영자가 있는 곳 (/소환) */
   here: Location;
-  /** 개발 서버: 모두가 운영자 명령을 쓸 수 있음 */
-  devMode: boolean;
+  scope: CommandScope;
 }
 
 const reply = (ok: boolean, lines: string[]): AdminResult => ({ ok, lines });
 const UNKNOWN = '모르는 명령이에요. /도움 으로 쓸 수 있는 것을 볼 수 있어요.';
+const MODE_OFF =
+  '운영 모드가 꺼져 있어요. 운영자 페이지 첫 화면의 "게임 안 운영 모드"에서 켜 주세요 (30분).';
+const WEB_ONLY = (name: string) =>
+  `/${name}${josa(name, '은')} 운영자 페이지에서만 할 수 있어요 (게임 안에서는 보기·소환·가기·구출·추방·채팅금지만).`;
 const usage = (name: string) => reply(false, gmHelpLines(gmCommand(name)!));
 
-function helpAll(): AdminResult {
+function helpAll(all: boolean): AdminResult {
   const lines = ['운영자 명령 (자세히: /도움 명령이름)'];
   for (const g of GM_GROUPS) {
-    const list = GM_COMMANDS.filter((c) => c.group === g);
-    lines.push(`[${g}] ${list.map((c) => `/${c.name}`).join(' ')}`);
+    const list = GM_COMMANDS.filter(
+      (c) => c.group === g && (all || FIELD_COMMANDS.includes(c.name)),
+    );
+    if (list.length) lines.push(`[${g}] ${list.map((c) => `/${c.name}`).join(' ')}`);
   }
   lines.push('안내서: docs/GM_GUIDE.md · 웹 관리 페이지: /admin');
   return reply(true, lines);
@@ -107,13 +121,16 @@ export async function runGmCommand(
   const parsed = parseGmCommand(input.slice(0, 300));
   if (!parsed) return reply(false, [UNKNOWN]);
   const { def, args } = parsed;
-  const gm = c.devMode || (await service.isGm(c.actor.accountId));
+  const gm = c.scope === 'field' || c.scope === 'all';
+  if (c.scope === 'off' && def.name !== '도움') return reply(false, [MODE_OFF]);
   // 일반 플레이어: /도움은 플레이어 도움말, 운영자 명령은 없는 명령처럼 (있다는 것을 알리지 않음)
   if (!gm) return def.name === '도움' ? reply(true, [...PLAYER_HELP]) : reply(false, [UNKNOWN]);
   if (def.name === '도움') {
     const one = args[0] ? gmCommand(args[0]) : undefined;
-    return one ? reply(true, gmHelpLines(one)) : helpAll();
+    return one ? reply(true, gmHelpLines(one)) : helpAll(c.scope === 'all');
   }
+  if (c.scope === 'field' && !FIELD_COMMANDS.includes(def.name))
+    return reply(false, [WEB_ONLY(def.name)]);
 
   const name = args[0] ?? '';
   const rest = (from: number) => args.slice(from).join(' ');
@@ -233,8 +250,14 @@ export async function runGmCommand(
     case '차단': {
       const ms = parseDuration(args[1]);
       if (!name || ms === null) return usage(def.name);
+      if (c.scope === 'field' && !(ms <= FIELD_MUTE_MAX_MS))
+        return reply(false, [
+          '게임 안에서는 하루까지만 돼요. 더 길게는 운영자 페이지에서 해 주세요.',
+        ]);
       return run(
-        { action: def.name === '차단' ? 'ban' : 'mute', target: name, durationMs: ms },
+        def.name === '차단'
+          ? { action: 'ban', target: name, durationMs: ms }
+          : { action: 'mute', target: name, durationMs: ms, keepLonger: c.scope === 'field' },
         rest(2),
       );
     }
