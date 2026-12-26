@@ -67,6 +67,9 @@ export class AdminHub {
   /** 다른 맵으로 옮겨 갈 자리 (at: 명령 시각 — PENDING_MOVE_MS가 지나면 버림) */
   readonly pendingMoves = new Map<string, Location & { at?: number }>();
 
+  /** 마지막으로 움직인 때 (계정 id → 그때 자리). 맵을 옮기면 새로 셈 */
+  private rest = new Map<string, { x: number; y: number; since: number }>();
+
   /** 들어오고 나가는 것을 적는 곳 (visitLog.ts — 운영자 "한 사람의 하루") */
   constructor(
     private visits?: {
@@ -77,6 +80,7 @@ export class AdminHub {
 
   register(p: LivePlayer) {
     this.live.set(p.accountId, p);
+    this.rest.delete(p.accountId);
     this.visits?.enter(p.accountId, p.where);
   }
 
@@ -84,7 +88,23 @@ export class AdminHub {
   unregister(accountId: string, sessionId: string) {
     if (this.live.get(accountId)?.sessionId !== sessionId) return;
     this.live.delete(accountId);
+    this.rest.delete(accountId);
     this.visits?.leave(accountId);
+  }
+
+  /** 자리가 바뀐 사람의 때를 다시 적음 (app.ts가 몇 초마다, 접속자 화면을 볼 때도) */
+  watch(now = Date.now()) {
+    for (const p of this.live.values()) {
+      const { x, y } = p.position();
+      const r = this.rest.get(p.accountId);
+      if (!r || r.x !== x || r.y !== y) this.rest.set(p.accountId, { x, y, since: now });
+    }
+  }
+
+  /** 이만큼 그 자리에 가만히 있음 (ms) */
+  stillMs(accountId: string, now = Date.now()): number {
+    const r = this.rest.get(accountId);
+    return r ? Math.max(0, now - r.since) : 0;
   }
 
   get(accountId: string): LivePlayer | undefined {

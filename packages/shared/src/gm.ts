@@ -289,7 +289,7 @@ export const GM_COMMANDS: readonly GmCommandDef[] = [
     group: '월드',
     usage: '/예약공지 시각|뒤 내용',
     summary:
-      '정한 때에 모두에게 공지 (18:30 = 한국 시각, 지났으면 내일 / 10분·2시간 = 지금부터). 7일 안까지',
+      '정한 때에 모두에게 공지 (18:30 = 한국 시각, 지났으면 내일 / 10분·2시간 = 지금부터). 31일 안까지',
     example: '/예약공지 20:00 오늘 저녁 8시 마을 축제가 열려요!',
   },
   {
@@ -471,6 +471,9 @@ export const ADMIN_ACTIONS = [
   'residentPoints',
   'smeltFinish',
   'golden',
+  'noticeMove',
+  'eventMove',
+  'festivalMove',
 ] as const;
 export type AdminActionKind = (typeof ADMIN_ACTIONS)[number];
 
@@ -510,6 +513,9 @@ export const ADMIN_ACTION_LABEL: Record<AdminActionKind, string> = {
   residentPoints: '친밀도',
   smeltFinish: '화로 완료',
   golden: '황금섬',
+  noticeMove: '예약 공지 옮기기',
+  eventMove: '이벤트 옮기기',
+  festivalMove: '축제 옮기기',
 };
 
 /** 신고 상태: 새 신고 · 처리함 · 무시 */

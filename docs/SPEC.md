@@ -497,6 +497,7 @@ Colyseus 룸 메시지 전체. `packages/shared/src/messages.ts`의 `MESSAGE` �
 | 방향 | 메시지         | 내용                                                                                       |
 | ---- | -------------- | ------------------------------------------------------------------------------------------ |
 | C↔S  | `collection`   | C→S 도감 요청(내용 없음), S→C CollectionMessage (새로 기록될 때마다)                       |
+| S→C  | `dayLog`       | 「오늘 하루」 (DayLog) — 도감을 물을 때와, 오늘 한 일이 늘 때마다 (정보 판의 작은 그림)    |
 | C→S  | `letterKeep`   | 편지 모음첩의 한 통에 아끼는 편지 ★ 켜고 끄기 (LetterKeepMessage) — 답은 CollectionMessage |
 | C↔S  | `friends`      | C→S 친구 목록 요청(내용 없음), S→C FriendsMessage                                          |
 | C→S  | `friendAdd`    | 이름으로 친구 추가 (FriendAddMessage)                                                      |

@@ -222,6 +222,7 @@ import {
   queueEconomySave,
   noteShiny,
   sendCollection,
+  sendDayLog,
   handleLetterKeep,
   handleLetterCover,
   handleTitles,
@@ -936,7 +937,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       );
       this.onLive(MESSAGE.collection, (client) => {
         const sim = this.sims.get(client.sessionId);
-        if (sim) sendCollection(this, sim);
+        if (!sim) return;
+        sendCollection(this, sim);
+        sendDayLog(this, sim);
       });
       this.onLive(MESSAGE.letterKeep, (client, msg: unknown) =>
         handleLetterKeep(this, client, msg),

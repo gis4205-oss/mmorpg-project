@@ -29,6 +29,7 @@ import {
   type TitlesMessage,
   allPaintsTried,
   dayLogOf,
+  type DayLog,
   logGains,
   logGold,
   PAINT_BOOK_STYLE,
@@ -152,6 +153,9 @@ export function handleLetterCover(room: RoomCore, client: Client, msg: unknown) 
   sendCollection(room, sim, undefined, seq);
 }
 
+/** 하루 기록을 모아 보내는 시간 */
+const DAY_LOG_SEND_MS = 400;
+
 /** 「오늘 하루」 기록 (dayLog.ts). 바꾼 뒤 저장은 부른 쪽이 (경제 저장에 실림) */
 export const dayLog = (room: RoomCore, sim: Sim) =>
   dayLogOf((sim.eco.collection ??= emptyCollection()), room.worldClock.today());
@@ -163,6 +167,22 @@ export const dayLog = (room: RoomCore, sim: Sim) =>
 export function noteDid(room: RoomCore, sim: Sim, got: Iterable<readonly [string, number]>) {
   logGains(dayLog(room, sim), got);
   sim.ecoDirty = true;
+  queueDayLog(room, sim);
+}
+
+export function sendDayLog(room: RoomCore, sim: Sim) {
+  sim.client.send(MESSAGE.dayLog, structuredClone(dayLog(room, sim)) satisfies DayLog);
+}
+
+/** 오늘 한 일이 늘었음을 화면에: 밭을 잇달아 거둘 때마다 보내지 않게 조금 모아서 한 번 */
+export function queueDayLog(room: RoomCore, sim: Sim) {
+  if (sim.dayLogTimer) return;
+  sim.dayLogTimer = setTimeout(() => {
+    sim.dayLogTimer = undefined;
+    // 그 사이 나갔거나 새 접속에 밀려났으면 보낼 곳이 없음
+    if (!sim.dead && room.sims.get(sim.client.sessionId) === sim) sendDayLog(room, sim);
+  }, DAY_LOG_SEND_MS);
+  sim.dayLogTimer.unref?.();
 }
 
 /** 지난번보다 가방에서 개수가 늘어난 아이템 (기록을 지금 개수로 바꿈) */
@@ -552,6 +572,7 @@ export function queueEconomySave(
   if (newLogs.length) {
     const day = dayLog(room, sim);
     for (const l of newLogs) logGold(day, l.reason, l.delta);
+    queueDayLog(room, sim);
   }
   // 두 사람을 곧 한 트랜잭션에 저장할 참 (함께 농사 saveHelped): 도중의 확장권 지급 등은 따로 저장하지 않고 거기에 실음
   if (room.jointSave) {

@@ -4,6 +4,7 @@ import {
   CLOSE_CODE,
   MAINTENANCE_WARN_MIN,
   MESSAGE,
+  NOTICE_MAX_MS,
   SCHEDULE_MAX_MS,
   SCHEDULE_TEXT_MAX,
   formatKst,
@@ -131,11 +132,11 @@ export class ScheduleBoard {
     return m ? { at: m.at, text: m.text } : { at: null, text: '' };
   }
 
-  private check(at: number, text: string): string | null {
+  private check(at: number, text: string, maxMs: number): string | null {
     if (!this.loaded) return '예약 목록을 아직 불러오지 못했어요. 잠시 뒤에 다시 해 주세요.';
     const now = this.now();
     if (!Number.isFinite(at) || at <= now) return '이미 지난 시각이에요.';
-    if (at - now > SCHEDULE_MAX_MS) return '7일 안으로만 예약할 수 있어요.';
+    if (at - now > maxMs) return `${maxMs / 86_400_000}일 안으로만 예약할 수 있어요.`;
     if (text.length > SCHEDULE_TEXT_MAX) return `내용은 ${SCHEDULE_TEXT_MAX}자까지예요.`;
     return null;
   }
@@ -143,13 +144,30 @@ export class ScheduleBoard {
   async addNotice(at: number, text: string, by: string): Promise<ScheduleResult<ScheduledNotice>> {
     const body = text.trim();
     if (!body) return { ok: false, error: '공지 내용을 적어 주세요.' };
-    const bad = this.check(at, body);
+    const bad = this.check(at, body, NOTICE_MAX_MS);
     if (bad) return { ok: false, error: bad };
     if (this.saved.notices.length >= MAX_NOTICES)
       return { ok: false, error: `예약 공지는 ${MAX_NOTICES}개까지예요.` };
     const n: ScheduledNotice = { id: this.saved.nextId, at, text: body, by };
     await this.save({ ...this.saved, nextId: n.id + 1, notices: [...this.saved.notices, n] });
     return { ok: true, value: n };
+  }
+
+  /** 아직 보내지 않은 공지를 다른 때로 (번호·글은 그대로) */
+  async moveNotice(
+    id: number,
+    at: number,
+  ): Promise<ScheduleResult<{ before: ScheduledNotice; after: ScheduledNotice }>> {
+    const before = this.saved.notices.find((x) => x.id === id);
+    if (!before) return { ok: false, error: '없거나 이미 보낸 공지예요.' };
+    const bad = this.check(at, before.text, NOTICE_MAX_MS);
+    if (bad) return { ok: false, error: bad };
+    const after = { ...before, at };
+    await this.save({
+      ...this.saved,
+      notices: this.saved.notices.map((x) => (x.id === id ? after : x)),
+    });
+    return { ok: true, value: { before, after } };
   }
 
   async cancelNotice(id: number): Promise<ScheduleResult<ScheduledNotice>> {
@@ -161,7 +179,7 @@ export class ScheduleBoard {
 
   async setMaintenance(at: number, text: string, by: string): Promise<ScheduleResult<Maintenance>> {
     const body = text.trim();
-    const bad = this.check(at, body);
+    const bad = this.check(at, body, SCHEDULE_MAX_MS);
     if (bad) return { ok: false, error: bad };
     const m: Maintenance = { at, text: body, by };
     await this.save({ ...this.saved, maintenance: m });

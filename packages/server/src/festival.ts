@@ -123,6 +123,26 @@ export class FestivalBoard {
     return next;
   }
 
+  /** 아직 시작하지 않은 축제의 기간 바꾸기 (없거나 이미 시작했으면 null) */
+  async move(
+    id: string,
+    startsAt: number,
+    endsAt: number,
+  ): Promise<{ before: Festival; after: Festival } | null> {
+    if (!this.loaded) throw new Error('저장된 축제를 불러오지 못했어요');
+    const moved = await this.serial(async () => {
+      const before = this.festival;
+      if (!before || before.id !== id || before.settled || before.endedAt) return null;
+      if (before.startsAt <= this.now()) return null;
+      const after = { ...before, startsAt, endsAt };
+      await this.save(after, this.entries);
+      this.festival = after;
+      return { before, after };
+    });
+    if (moved) await this.check();
+    return moved;
+  }
+
   /** 일찍 끝냄 → 바로 정산 */
   async end(): Promise<Festival | null> {
     if (!this.loaded) throw new Error('저장된 축제를 불러오지 못했어요');

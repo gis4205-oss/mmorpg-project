@@ -148,12 +148,11 @@ describe('웹 관리 페이지 (/admin, /api/admin)', () => {
 
     // 아이템 도감 (읽기 전용): 등급·아이콘 그림판·얻는 곳
     const cat = (await (await get('/api/admin/items/catalog', gm.adminToken)).json()) as {
-      sheets: Record<string, { url: string; cols: number; rows: number }>;
-      items: { id: string; grade: string; sources: string[] }[];
+      items: { id: string; grade: string; icon: number | null; sources: string[] }[];
     };
-    expect(cat.sheets.items!.url).toBe('/assets/items.png');
     const feather = cat.items.find((i) => i.id === 'rainbow_feather')!;
     expect(feather.grade).toBe('legendary');
+    expect(feather.icon).toEqual(expect.any(Number));
     expect(feather.sources.length).toBeGreaterThan(0);
     // 게임 토큰으로는 못 봄
     expect((await get('/api/admin/items/catalog', gm.token)).status).toBe(401);

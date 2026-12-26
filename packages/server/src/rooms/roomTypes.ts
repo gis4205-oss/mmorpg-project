@@ -209,6 +209,8 @@ export interface Sim {
   look: number;
   /** 마지막으로 본 가방 속 아이템 개수 (늘어난 것만 도감에: 거래·선물로 받은 것은 빼고) */
   counts: Map<string, number>;
+  /** 「오늘 하루」를 모아 보낼 차례 (features/collection.ts queueDayLog) */
+  dayLogTimer?: ReturnType<typeof setTimeout>;
 }
 
 /** 낚싯대 한 번 던지기: 서버가 정한 물고기·미니게임 시드 */

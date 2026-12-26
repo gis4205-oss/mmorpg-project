@@ -87,6 +87,23 @@ export class EventBoard {
     return ev;
   }
 
+  /** 아직 시작하지 않은 이벤트의 기간 바꾸기 (없거나 이미 시작했으면 null) */
+  async move(
+    id: string,
+    startsAt: number,
+    endsAt: number,
+  ): Promise<{ before: GameEvent; after: GameEvent } | null> {
+    if (!this.loaded) throw new Error('저장된 이벤트를 불러오지 못했어요');
+    const before = this.events.find((e) => e.id === id);
+    if (!before || before.endedAt || before.startsAt <= this.now()) return null;
+    const after = { ...before, startsAt, endsAt };
+    const next = this.events.map((e) => (e.id === id ? after : e));
+    await this.save(next);
+    this.events = next;
+    this.check();
+    return { before, after };
+  }
+
   /** 일찍 끝냄 (없거나 이미 끝났으면 null) */
   async end(id: string): Promise<GameEvent | null> {
     const now = this.now();

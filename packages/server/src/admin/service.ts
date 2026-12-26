@@ -170,6 +170,9 @@ export type AdminRequest =
   | { action: 'restore'; id: number }
   | { action: 'scheduleNotice'; at: number; text: string }
   | { action: 'cancelNotice'; id: number }
+  | { action: 'noticeMove'; id: number; at: number }
+  | { action: 'eventMove'; id: string; startsAt: number; endsAt: number }
+  | { action: 'festivalMove'; id: string; startsAt: number; endsAt: number }
   | { action: 'maintenance'; at: number; text: string }
   | { action: 'maintenanceCancel' }
   | { action: 'residentPoints'; target: string; residentId: string; delta: number }
@@ -471,8 +474,13 @@ export class AdminService {
         return this.snapshot(actor, req.target, req.note ?? '', reason, rid);
       case 'restore':
         return this.restore(actor, req.id, reason, rid);
+      case 'eventMove':
+        return this.eventMove(actor, req, reason, rid);
+      case 'festivalMove':
+        return this.festivalMove(actor, req, reason, rid);
       case 'scheduleNotice':
       case 'cancelNotice':
+      case 'noticeMove':
       case 'maintenance':
       case 'maintenanceCancel':
         return this.scheduleAction(actor, req, reason, rid);
@@ -1001,7 +1009,54 @@ export class AdminService {
     return ok(`#${id} 이벤트 "${ev.name}"${josa(ev.name, '을')} 끝냈어요.`, id);
   }
 
+  /** 예정한 이벤트를 다른 날로 (운영자 달력) */
+  private async eventMove(
+    actor: Actor,
+    req: Extract<AdminRequest, { action: 'eventMove' }>,
+    reason: string,
+    rid: string,
+  ) {
+    const { events } = this.deps;
+    await events.ready;
+    const ev = events.list().find((e) => e.id === req.id);
+    if (!ev) return fail('없는 이벤트예요.');
+    const problem = eventProblem({ ...ev, startsAt: req.startsAt, endsAt: req.endsAt }, Date.now());
+    if (problem) return fail(problem);
+    const moved = await events.move(req.id, req.startsAt, req.endsAt);
+    if (!moved) return fail('이미 시작했거나 끝난 이벤트는 옮길 수 없어요.');
+    const id = await this.record(actor, 'eventMove', null, req, reason, rid, {
+      ok: true,
+      ...moved,
+    });
+    return ok(`#${id} 이벤트 "${ev.name}": ${periodText(moved.after)}로 옮겼어요.`, id);
+  }
+
   // ── 마을 축제 (festival.ts) ────────────────────────
+
+  /** 예정한 축제를 다른 날로 (운영자 달력) */
+  private async festivalMove(
+    actor: Actor,
+    req: Extract<AdminRequest, { action: 'festivalMove' }>,
+    reason: string,
+    rid: string,
+  ) {
+    const { festival } = this.deps;
+    await festival.ready;
+    const f = festival.current();
+    if (!f || f.id !== req.id) return fail('없는 축제예요.');
+    const problem = festivalProblem(
+      { ...f, startsAt: req.startsAt, endsAt: req.endsAt },
+      Date.now(),
+    );
+    if (problem) return fail(problem);
+    const moved = await festival.move(req.id, req.startsAt, req.endsAt);
+    if (!moved) return fail('이미 시작했거나 끝난 축제는 옮길 수 없어요.');
+    const id = await this.record(actor, 'festivalMove', null, req, reason, rid, {
+      ok: true,
+      ...moved,
+    });
+    return ok(`#${id} 마을 축제 "${f.name}": ${periodText(moved.after)}로 옮겼어요.`, id);
+  }
 
   private async festivalStart(
     actor: Actor,
@@ -1057,7 +1112,10 @@ export class AdminService {
     actor: Actor,
     req: Extract<
       AdminRequest,
-      { action: 'scheduleNotice' | 'cancelNotice' | 'maintenance' | 'maintenanceCancel' }
+      {
+        action:
+          'scheduleNotice' | 'cancelNotice' | 'noticeMove' | 'maintenance' | 'maintenanceCancel';
+      }
     >,
     reason: string,
     rid: string,
@@ -1082,6 +1140,15 @@ export class AdminService {
           before: r.value,
         });
         return ok(`#${id} 예약 공지 #${req.id}${josa(req.id, '을')} 취소했어요.`, id);
+      }
+      case 'noticeMove': {
+        const r = await schedule.moveNotice(req.id, req.at);
+        if (!r.ok) return fail(r.error);
+        const id = await this.record(actor, req.action, null, req, reason, rid, {
+          ok: true,
+          ...r.value,
+        });
+        return ok(`#${id} 예약 공지 #${req.id}: ${formatKst(req.at)}로 옮겼어요.`, id);
       }
       case 'maintenance': {
         const r = await schedule.setMaintenance(req.at, req.text, actor.name);
@@ -1421,6 +1488,9 @@ export function summarize(slots: { itemId: string; quantity: number }[]) {
   for (const s of slots) m.set(s.itemId, (m.get(s.itemId) ?? 0) + s.quantity);
   return [...m].map(([itemId, quantity]) => ({ itemId, quantity }));
 }
+
+const periodText = (e: { startsAt: number; endsAt: number }) =>
+  `${formatKst(e.startsAt)} ~ ${formatKst(e.endsAt)}`;
 
 function clockText(clock: WorldClock) {
   const t = clock.time();

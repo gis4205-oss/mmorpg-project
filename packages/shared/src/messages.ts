@@ -215,6 +215,8 @@ export const MESSAGE = {
   // ── 도감 (collection.ts, docs/GAME_DATA.md 15장) ──
   /** 양방향: C→S 도감 요청(내용 없음), S→C CollectionMessage (새로 기록될 때마다) */
   collection: 'collection',
+  /** S→C: 「오늘 하루」 (DayLog) — 도감을 물을 때와, 오늘 한 일이 늘 때마다 (정보 판의 작은 그림) */
+  dayLog: 'dayLog',
   /** C→S: 편지 모음첩의 한 통에 아끼는 편지 ★ 켜고 끄기 (LetterKeepMessage) — 답은 CollectionMessage */
   letterKeep: 'letterKeep',
   /** 양방향: C→S 친구 목록 요청(내용 없음), S→C FriendsMessage */
