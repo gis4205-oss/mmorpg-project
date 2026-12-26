@@ -35,7 +35,7 @@ import {
 import { CookoffBoard, cookoffSettledKey } from '../src/cookoff.ts';
 import { CONTEST_SETTLE_DELAY_MS } from '../src/contestBoard.ts';
 import { flightOf, tickKites } from '../src/rooms/features/kite.ts';
-import { tickHide } from '../src/rooms/features/hideSeek.ts';
+import { HIDE_PRESS_MS, tickHide } from '../src/rooms/features/hideSeek.ts';
 import type { MapState, createMapRoom } from '../src/rooms/MapRoom.ts';
 import { SocialHub } from '../src/social.ts';
 import { MemoryStore, type CharacterRecord } from '../src/store.ts';
@@ -195,7 +195,10 @@ describe('놀이 셋', () => {
       expect(body(s).energy).toBe(50 + KITE_ENERGY);
       await pull(95);
       expect(countItem(simOf(s).eco.inventory, KITE_GIFT)).toBe(1);
+      // 선물이 든 가방 갱신이 뒤따름을 한 번만 알림
+      expect(s.kites.at(-1)!.gift).toBe(true);
       await pull(118);
+      expect(s.kites.at(-1)!.gift).toBeUndefined();
       expect(s.kites.at(-1)!.h).toBe(120);
       expect(countItem(simOf(s).eco.inventory, KITE_GIFT)).toBe(1);
       expect(simOf(s).eco.collection!.kite).toMatchObject({ best: 120, gift: true });
@@ -307,6 +310,16 @@ describe('놀이 셋', () => {
       expect(first).toMatchObject({ itemId: COOKOFF_TROPHY, gold: 200 });
       expect((await mails(0))[0]).toMatchObject({ gold: 120 });
       expect((await mails(2))[0]).toMatchObject({ itemId: 'wild_berry', gold: 0 });
+      // 다시 켜도 가장 좋은 접시 말고 낸 요리까지 셈. 게임 시계를 되돌린 뒤 다시 읽어도 같음
+      store.economies.get('첫째')!.collection!.cookoff!.dishes = ['radish_soup', 'crab_stew'];
+      const clock = clockAt(SPRING - 1, 12);
+      const back = new CookoffBoard(store, new SocialHub(store), clock, () => ms);
+      await back.loaded;
+      expect(back.message().entries).toHaveLength(0);
+      clock.restore({ offsetMs: REAL_MS_PER_GAME_DAY });
+      await back.reload();
+      expect(back.message().entries).toHaveLength(3);
+      expect(back.sameDish(SPRING, 'crab_stew', 'x')).toBe(1);
       const again = new CookoffBoard(store, new SocialHub(store), clockAt(SPRING, 19), () => ms);
       await again.loaded;
       await again.check();
@@ -322,10 +335,15 @@ describe('놀이 셋', () => {
       const c = core(s);
       s.room.send(MESSAGE.hide);
       await vi.waitFor(() => expect(s.hide.at(-1)?.phase).toBe('gather'));
+      // 바로 또 눌린 것은 버림
+      s.room.send(MESSAGE.hide);
+      await wait(HIDE_PRESS_MS + 50);
+      expect(c.hide?.joined.size).toBe(1);
       // 한 번 더 누르면 빠지고, 아무도 없으면 판이 닫힘
       s.room.send(MESSAGE.hide);
       await vi.waitFor(() => expect(s.hide.at(-1)?.phase).toBe('end'));
       expect(c.hide).toBeNull();
+      await wait(HIDE_PRESS_MS + 50);
       s.room.send(MESSAGE.hide);
       await vi.waitFor(() => expect(c.hide).toBeTruthy());
       let now = Date.now() + HIDE_GATHER_MS + 100;
@@ -444,6 +462,35 @@ describe('놀이 셋', () => {
       await hider.room.leave();
     }, 15_000);
   });
+
+  it('열고 닫기를 되풀이해도 모집 알림은 1분에 한 번, 떠나는 술래는 저장 중이어도 없는 사람', async () => {
+    const [a, b] = [await join(await user('town'), 'town'), await join(await user('town'), 'town')];
+    const c = core(a);
+    for (let i = 0; i < 3; i++) {
+      a.room.send(MESSAGE.hide);
+      await wait(HIDE_PRESS_MS + 50);
+    }
+    // 앞 시험이 같은 마을에서 1분 안에 알렸을 수 있음
+    const calls = b.notices.filter((x) => x.includes('사람을 모아요')).length;
+    expect(calls).toBeLessThanOrEqual(1);
+    expect(c.hide?.joined.size).toBe(1);
+    b.room.send(MESSAGE.hide);
+    await vi.waitFor(() => expect(c.hide?.joined.size).toBe(2));
+    let now = Date.now() + HIDE_GATHER_MS + 100;
+    tickHide(c, now);
+    now += HIDE_HIDE_MS;
+    tickHide(c, now);
+    const seekerId = [...c.hide!.seekers.keys()][0];
+    const [seeker, hider] = a.room.sessionId === seekerId ? [a, b] : [b, a];
+    // 나가며 마지막 저장을 기다리는 상태 (MapRoom.onLeave가 helloed를 끔)
+    simOf(seeker).helloed = false;
+    place(hider, 24, 18);
+    tickHide(c, now + HIDE_SEEK_MS + 10);
+    expect(c.hide).toBeNull();
+    expect(simOf(hider).eco.collection?.hide?.escaped ?? 0).toBe(0);
+    await a.room.leave();
+    await b.room.leave();
+  }, 15_000);
 
   it('요리 대회 날은 봄·겨울 17일', () => {
     expect(SPRING % DAYS_PER_SEASON).toBe(16);

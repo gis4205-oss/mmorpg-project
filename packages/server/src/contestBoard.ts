@@ -57,7 +57,7 @@ export abstract class ContestBoard<R extends ContestRow> {
 
   constructor(
     private def: ContestDef<R>,
-    private store: Store,
+    protected store: Store,
     protected social: SocialHub,
     protected clock: WorldClock,
     private now: () => number = Date.now,
@@ -75,6 +75,12 @@ export abstract class ContestBoard<R extends ContestRow> {
   start() {
     this.timer ??= setInterval(() => void this.check(), 30_000);
     this.timer.unref?.();
+  }
+
+  /** 저장된 게임 시계를 되돌린 뒤: 오늘이 바뀌었을 수 있으니 오늘 기록을 다시 읽음 (index.ts) */
+  async reload(): Promise<void> {
+    this.shown = this.key();
+    await this.loadToday();
   }
 
   private async loadToday() {

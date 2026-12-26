@@ -496,6 +496,8 @@ export interface KiteResultMessage {
   h: number;
   /** 내 가장 높은 기록 */
   best?: boolean;
+  /** 바로 뒤에 별연이 든 가방 갱신이 옴 */
+  gift?: boolean;
 }
 
 /** S→C: 마을 요리 대회 (cookoff.ts) — DerbyMessage와 같은 모양, 주제·심사는 날짜로 앎 */
@@ -1179,8 +1181,10 @@ export interface CollectionMessage {
   museum?: MuseumRecord;
   /** 새 도감: 새 id → 처음 본 시각 (ms, birds.ts) */
   birds?: Record<string, number>;
-  /** 연날리기 기록 (kite.ts) */
-  kite?: { best: number };
+  /** 연날리기 기록 (kite.ts), gift = 별연을 받았음 */
+  kite?: { best: number; gift?: boolean };
+  /** 요리 대회: 가장 최근에 나간 날 가장 좋은 접시 (cookoff.ts) */
+  cookoff?: { day: number; score: number; dish: string };
   /** 숨바꼭질 기록 (hideSeek.ts) */
   hide?: { games: number; found: number; escaped: number };
   /** 거둔 왕 작물: 작물 id → 거둔 수 (kingCrop.ts) */
@@ -1555,6 +1559,8 @@ export interface BirdResultMessage {
   /** seen이면: 새 id와 처음 본 것인지 */
   id?: string;
   isNew?: boolean;
+  /** 바로 뒤에 선물이 든 가방 갱신이 옴 */
+  gift?: boolean;
 }
 
 export interface NoteSendMessage {

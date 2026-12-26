@@ -37,7 +37,7 @@ import {
 import type { RoomCore } from '../MapRoom.ts';
 import { isLive, type Sim } from '../roomTypes.ts';
 import { farmSpots, placeOf } from './bugs.ts';
-import { queueEconomySave, refreshTitle, sendCollection } from './collection.ts';
+import { holdFor, queueEconomySave, refreshTitle, sendCollection } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { gainXp } from './residents.ts';
 import { sendUpdate } from './safety.ts';
@@ -147,7 +147,12 @@ export function handleBirdWatch(room: RoomCore, client: Client, msg: unknown) {
   if (watching.has(sim)) return;
   const w: Watch = { slot: b.slot, i: bird.i, ...at };
   watching.set(sim, w);
-  room.clock.setTimeout(() => finish(room, sim, w), BIRD_WATCH_MS);
+  const end = () => finish(room, sim, w);
+  room.clock.setTimeout(() => {
+    // 우편처럼 저장이 끝나야 확정되는 일이 진행 중이면 그 뒤에 (선물이 우편이 되돌려 놓을 칸을 차지하지 않게)
+    if (sim.hold) holdFor(sim, end);
+    else end();
+  }, BIRD_WATCH_MS);
 }
 
 function finish(room: RoomCore, sim: Sim, w: Watch) {
@@ -167,7 +172,16 @@ function finish(room: RoomCore, sim: Sim, w: Watch) {
   const isNew = c.birds?.[def.id] === undefined;
   if (isNew) (c.birds ??= {})[def.id] = Date.now();
   gainXp(room, sim, 'foraging', BIRD_XP[def.grade], false);
-  result(sim, { i: bird.i, seen: true, gone: true, id: def.id, isNew });
+  const due = birdGiftDue(c.birds, c.birdGifts ?? 0);
+  const gift = !!due && addItem(sim.eco.inventory, due, 1).ok;
+  result(sim, {
+    i: bird.i,
+    seen: true,
+    gone: true,
+    id: def.id,
+    isNew,
+    ...(gift ? { gift } : {}),
+  });
   const n = birdCount(c.birds);
   if (isNew)
     notice(

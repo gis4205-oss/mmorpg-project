@@ -225,6 +225,8 @@ export type CookoffRecord = {
   ok: boolean;
   /** 그날 낸 접시 수 */
   tries: number;
+  /** 그날 낸 요리들 (서버를 다시 켜도 같은 요리의 새로움 점수가 그대로이게) */
+  dishes?: string[];
 };
 
 export function cleanCookoff(raw: unknown): CookoffRecord | undefined {
@@ -234,6 +236,9 @@ export function cleanCookoff(raw: unknown): CookoffRecord | undefined {
   const [day, score, at, tries] = [int(r.day), int(r.score), int(r.at), int(r.tries)];
   if (day === null || score === null || at === null || score > COOKOFF_MAX) return undefined;
   if (typeof r.dish !== 'string') return undefined;
+  const dishes = Array.isArray(r.dishes)
+    ? r.dishes.filter((d): d is string => typeof d === 'string').slice(0, COOKOFF_TRIES)
+    : [];
   return {
     day,
     score,
@@ -241,8 +246,13 @@ export function cleanCookoff(raw: unknown): CookoffRecord | undefined {
     at,
     ok: r.ok === true,
     tries: Math.max(1, Math.min(COOKOFF_TRIES, tries ?? 1)),
+    ...(dishes.length ? { dishes } : {}),
   };
 }
+
+/** 그날 낸 요리들 (dishes가 없는 기록은 가장 좋은 접시만) */
+export const cookoffDishes = (r: Pick<CookoffRecord, 'dish' | 'dishes'>): string[] =>
+  r.dishes ?? [r.dish];
 
 /** 낸 접시를 기록에 (그날 첫 접시거나 점수가 더 높을 때만 바뀌고, 낸 수는 늘 셈) */
 export function recordCookoff(
@@ -255,8 +265,9 @@ export function recordCookoff(
 ): { rec: CookoffRecord; improved: boolean } {
   const same = prev?.day === day ? prev : undefined;
   const tries = (same?.tries ?? 0) + 1;
-  if (same && score <= same.score) return { rec: { ...same, tries }, improved: false };
-  return { rec: { day, score, dish, at, ok, tries }, improved: true };
+  const dishes = [...new Set([...(same ? cookoffDishes(same) : []), dish])];
+  if (same && score <= same.score) return { rec: { ...same, tries, dishes }, improved: false };
+  return { rec: { day, score, dish, at, ok, tries, dishes }, improved: true };
 }
 
 export const cookoffPrize = (rank: number) => COOKOFF_PRIZES[rank - 1] ?? 0;

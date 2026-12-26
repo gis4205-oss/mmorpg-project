@@ -24,6 +24,7 @@ import {
   type NoticeMessage,
 } from '@mmo/shared';
 import { giveBirdGift } from '../src/rooms/features/birds.ts';
+import { holdFor } from '../src/rooms/features/collection.ts';
 import { LOOK_ONLY_BLOCKED } from '../src/rooms/features/invites.ts';
 import type { MapState, createMapRoom } from '../src/rooms/MapRoom.ts';
 import { WorldClock } from '../src/worldClock.ts';
@@ -185,6 +186,34 @@ describe('쌍안경', () => {
     await s.room.leave();
     expect(LOOK_ONLY_BLOCKED.has(MESSAGE.birdWatch)).toBe(true);
   });
+
+  it('우편 저장을 기다리는 동안 다 지켜보면 저장이 끝난 뒤에 (선물이 먼저 칸을 차지하지 않음)', async () => {
+    const u = await user();
+    const s = await join(u);
+    const sim = simOf(s, u);
+    const bird = s.birds.at(-1)!.list[2]!;
+    const others = BIRDS.filter((b) => b.id !== bird.id).slice(0, 7);
+    sim.eco.collection = {
+      ...emptyCollection(),
+      birds: Object.fromEntries(others.map((b) => [b.id, 1])),
+    };
+    goTo(s, bird, 5);
+    watch(s, bird.i);
+    await wait(300);
+    let saved = () => {};
+    holdFor(sim, new Promise<void>((r) => (saved = r)));
+    await wait(BIRD_WATCH_MS + 200);
+    expect(s.results).toHaveLength(0);
+    expect(countItem(sim.eco.inventory, 'bird_feeder')).toBe(0);
+    saved();
+    await vi.waitFor(() =>
+      expect(s.results).toEqual([
+        { i: bird.i, seen: true, gone: true, id: bird.id, isNew: true, gift: true },
+      ]),
+    );
+    await vi.waitFor(() => expect(countItem(s.slots, 'bird_feeder')).toBe(1));
+    await s.room.leave();
+  }, 15_000);
 
   it('여덟 종이면 모이대 하나 (한 번만), 가방이 차면 비운 뒤에', async () => {
     const u = await user();

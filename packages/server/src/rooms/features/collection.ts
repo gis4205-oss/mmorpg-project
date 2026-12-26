@@ -96,7 +96,10 @@ export function sendCollection(room: RoomCore, sim: Sim, added?: string[], cover
     ...(c.museum ? { museum: { ...c.museum } } : {}),
     ...(c.kings ? { kings: { ...c.kings } } : {}),
     ...(c.birds ? { birds: { ...c.birds } } : {}),
-    ...(c.kite ? { kite: { best: c.kite.best } } : {}),
+    ...(c.kite ? { kite: { best: c.kite.best, ...(c.kite.gift ? { gift: true } : {}) } } : {}),
+    ...(c.cookoff
+      ? { cookoff: { day: c.cookoff.day, score: c.cookoff.score, dish: c.cookoff.dish } }
+      : {}),
     ...(c.hide ? { hide: { ...c.hide } } : {}),
     ...(c.shiny ? { shiny: { ...c.shiny } } : {}),
     ...(c.caveDepth ? { caveDepth: c.caveDepth } : {}),

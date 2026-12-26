@@ -4,6 +4,7 @@ import {
   COOKOFF_HOST,
   COOKOFF_TROPHY,
   MESSAGE,
+  cookoffDishes,
   cookoffEndedText,
   cookoffLetter,
   cookoffOn,
@@ -39,22 +40,27 @@ const DEF: ContestDef<CookoffRow> = {
 };
 
 export class CookoffBoard extends ContestBoard<CookoffRow> {
-  /** 오늘 나온 요리마다 낸 사람 (같은 요리면 새로움 점수가 줄어듦). 서버를 다시 켜면 가장 좋은 접시들로 채움 */
+  /** 오늘 나온 요리마다 낸 사람 (같은 요리면 새로움 점수가 줄어듦). 서버를 다시 켜면 저장된 기록으로 채움 */
   private dishes = new Map<string, Set<string>>();
   private dishDay = -1;
   private readonly filled: Promise<void>;
 
   constructor(store: Store, social: SocialHub, clock: WorldClock, now?: () => number) {
     super(DEF, store, social, clock, now);
-    this.filled = this.fill(store).catch((err: unknown) =>
+    this.filled = this.fill().catch((err: unknown) =>
       console.error('[cookoff] 오늘 나온 요리를 읽지 못함', err),
     );
   }
 
-  private async fill(store: Store) {
+  override async reload() {
+    await Promise.all([super.reload(), this.fill()]);
+  }
+
+  private async fill() {
     const day = this.clock.today();
     if (!isCookoffDay(day)) return;
-    for (const r of await store.cookoffEntries(day)) this.served(day, r.dish, r.characterId);
+    for (const r of await this.store.cookoffEntries(day))
+      for (const dish of cookoffDishes(r)) this.served(day, dish, r.characterId);
   }
 
   /** 다 채웠을 때 (시험에서) */

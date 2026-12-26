@@ -8,6 +8,8 @@ export const HIDE_SIGN = { x: 21, y: 15 } as const;
 export const HIDE_SIGN_REACH = 2;
 /** 단계마다 시간 */
 export const HIDE_GATHER_MS = 20_000;
+/** 사람을 모은다는 알림은 마을에 이만큼에 한 번 */
+export const HIDE_CALL_MS = 60_000;
 export const HIDE_HIDE_MS = 25_000;
 export const HIDE_SEEK_MS = 120_000;
 /** 팻말에서 이만큼(칸) 안에서 놂. 숨은 사람이 더 멀리 나가 HIDE_OUT_MS가 지나면 들킴 */

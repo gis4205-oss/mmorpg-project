@@ -26,6 +26,7 @@ import {
   allTitles,
   cleanCollection,
   cleanCookoff,
+  cookoffDishes,
   cleanHide,
   cleanKite,
   cookJudges,
@@ -176,17 +177,30 @@ describe('요리 대회', () => {
     const a = recordCookoff(undefined, 16, 'radish_soup', 500, 10, true);
     expect(a).toEqual({
       improved: true,
-      rec: { day: 16, score: 500, dish: 'radish_soup', at: 10, ok: true, tries: 1 },
+      rec: {
+        day: 16,
+        score: 500,
+        dish: 'radish_soup',
+        at: 10,
+        ok: true,
+        tries: 1,
+        dishes: ['radish_soup'],
+      },
     });
     const b = recordCookoff(a.rec, 16, 'baked_potato', 500, 20, true);
     expect(b.improved).toBe(false);
-    expect(b.rec).toEqual({ ...a.rec, tries: 2 });
+    expect(b.rec).toEqual({ ...a.rec, tries: 2, dishes: ['radish_soup', 'baked_potato'] });
     const c = recordCookoff(b.rec, 16, 'crab_stew', 800, 30, true);
     expect(c.rec).toMatchObject({ dish: 'crab_stew', score: 800, tries: 3 });
     expect(recordCookoff(c.rec, 100, 'crab_stew', 100, 40, true).rec.tries).toBe(1);
     expect(cleanCookoff({ ...c.rec, tries: 99 })!.tries).toBe(COOKOFF_TRIES);
     expect(cleanCookoff({ ...c.rec, score: 5000 })).toBeUndefined();
     expect(cleanCookoff('x')).toBeUndefined();
+    expect(cleanCookoff(c.rec)).toEqual(c.rec);
+    expect(cleanCookoff({ ...c.rec, dishes: [1, 'crab_stew', null] })!.dishes).toEqual([
+      'crab_stew',
+    ]);
+    expect(cookoffDishes({ dish: 'crab_stew' })).toEqual(['crab_stew']);
   });
 
   it('상금은 낚시 대회보다 적고, 국자는 팔 수 없음', () => {

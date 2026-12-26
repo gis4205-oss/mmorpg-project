@@ -3,6 +3,7 @@
 // 어느 물건에 고양이가 들었는지는 보내지 않음 (들춰 봐야 앎)
 import { type Client } from 'colyseus';
 import {
+  HIDE_CALL_MS,
   HIDE_CATS,
   HIDE_CAT_LINES,
   HIDE_DECOYS,
@@ -70,6 +71,13 @@ export interface HideGame {
   found: number;
 }
 
+/** 룸마다 마지막으로 사람을 모은다고 알린 때 (열고 닫기를 되풀이해도 마을에 알림이 쌓이지 않게) */
+const calledAt = new WeakMap<RoomCore, number>();
+/** 사람마다 팻말에서 마지막으로 끼거나 빠진 때 */
+const pressedAt = new WeakMap<Sim, number>();
+/** 이만큼 안에 또 누른 것은 버림 (두 번 눌려 끼자마자 빠지지 않게) */
+export const HIDE_PRESS_MS = 800;
+
 const pick = <T>(room: RoomCore, list: readonly T[]): T =>
   list[Math.min(list.length - 1, Math.floor(room.ctx.rand() * list.length))]!;
 
@@ -111,8 +119,10 @@ export function handleHide(room: RoomCore, client: Client) {
   const p = room.state.players.get(sid);
   if (!sim || !p || room.mapId !== 'town') return;
   const now = Date.now();
+  if (now - (pressedAt.get(sim) ?? 0) < HIDE_PRESS_MS) return;
   let g = room.hide;
   if (g?.joined.has(sid)) {
+    pressedAt.set(sim, now);
     g.joined.delete(sid);
     notice(room, client, '숨바꼭질에서 빠졌어요.', 'info');
     if (g.joined.size) return tell(room, g, now);
@@ -135,10 +145,19 @@ export function handleHide(room: RoomCore, client: Client) {
       total: 0,
       found: 0,
     };
-    for (const [other, s] of room.sims)
-      if (other !== sid)
-        notice(room, s.client, `${sim.name}님이 광장 팻말에서 숨바꼭질 할 사람을 모아요!`, 'town');
+    if (now - (calledAt.get(room) ?? 0) >= HIDE_CALL_MS) {
+      calledAt.set(room, now);
+      for (const [other, s] of room.sims)
+        if (other !== sid)
+          notice(
+            room,
+            s.client,
+            `${sim.name}님이 광장 팻말에서 숨바꼭질 할 사람을 모아요!`,
+            'town',
+          );
+    }
   }
+  pressedAt.set(sim, now);
   g.joined.set(sid, sim);
   notice(
     room,
@@ -195,15 +214,20 @@ function begin(room: RoomCore, g: HideGame, now: number) {
   tell(room, g, now);
 }
 
+const gone = (room: RoomCore, sid: string) => {
+  const s = room.sims.get(sid);
+  return !s || s.dead || !s.helloed;
+};
+
 /** 0.5초마다 (마을) */
 export function tickHide(room: RoomCore, now = Date.now()) {
   const g = room.hide;
   if (!g) return;
-  // 나간 사람 빼기
+  // 나간 사람 빼기. 떠나며 마지막 저장을 기다리는 사람(helloed가 꺼짐 — MapRoom.onLeave)도 이미 나간 것
   let changed = false;
   for (const m of [g.joined, g.seekers, g.hiders])
     for (const sid of [...m.keys()])
-      if (!room.sims.has(sid) || room.sims.get(sid)!.dead) {
+      if (gone(room, sid)) {
         if (m === g.hiders && !g.hiders.get(sid)!.found) g.total--;
         m.delete(sid);
         changed = true;

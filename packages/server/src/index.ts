@@ -95,6 +95,10 @@ for (let i = 1; i <= 5 && !clockOk; i++) {
     if (i < 5) await new Promise((r) => setTimeout(r, 2000));
   }
 }
+// 대회 날인지·오늘 순위도 되돌린 시계로 다시
+await Promise.all([derby.reload(), cookoff.reload()]).catch((err: unknown) =>
+  console.error('[contest] 오늘 기록을 다시 읽지 못함', err),
+);
 // 마을 의뢰에 주민들이 날마다 보태는 몫 (열린 날을 적으므로 시계를 되돌린 뒤에)
 board.start(clockOk);
 

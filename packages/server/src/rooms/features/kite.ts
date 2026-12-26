@@ -152,22 +152,31 @@ function move(room: RoomCore, sim: Sim, p: Body, f: Fly, step: number, grade: Ki
   f.next = now + rest(room);
   f.h = kiteMove(f.h, step, kiteCap(room.mapId, room.state.weather as Weather));
   p.act = kiteAct(f.id, f.h);
-  const best = record(room, sim, p, f.h);
+  // 그냥 보낸 신호는 내려오기만 하므로 기록할 것이 없음
+  if (grade === null)
+    return sim.client.send(MESSAGE.kiteResult, { n, grade, h: f.h } satisfies KiteResultMessage);
+  const k = sim.eco.collection?.kite;
+  const best = f.h > (k?.best ?? KITE_START);
+  // 별연이 든 가방 갱신이 바로 뒤따름을 먼저 알림
+  const gift = f.h >= KITE_GIFT_AT && !k?.gift && addItem(sim.eco.inventory, KITE_GIFT, 1).ok;
   sim.client.send(MESSAGE.kiteResult, {
     n,
     grade,
     h: f.h,
-    ...(best ? { best: true } : {}),
+    ...(best ? { best } : {}),
+    ...(gift ? { gift } : {}),
   } satisfies KiteResultMessage);
+  record(room, sim, p, f.h);
 }
 
-/** 기록·하루 기력·별연·칭호. 새 기록이면 true */
-function record(room: RoomCore, sim: Sim, p: Body, h: number): boolean {
+/** 기록·하루 기력·별연·칭호 */
+function record(room: RoomCore, sim: Sim, p: Body, h: number) {
   const c = (sim.eco.collection ??= emptyCollection());
   const k = (c.kite ??= { best: KITE_START });
   const best = h > k.best;
   if (best) k.best = h;
   let save = best;
+  let gift = false;
   // 06:00 날짜 전환·아침 기력 회복을 먼저 (모닥불과 같음)
   if (h >= KITE_ENERGY_AT) {
     room.checkDay();
@@ -184,7 +193,7 @@ function record(room: RoomCore, sim: Sim, p: Body, h: number): boolean {
   if (h >= KITE_GIFT_AT && !k.gift) {
     const r = addItem(sim.eco.inventory, KITE_GIFT, 1);
     if (r.ok) {
-      k.gift = true;
+      k.gift = gift = true;
       sim.eco.inventory = r.inventory;
       sendUpdate(room, sim, { slots: r.changed });
       const name = itemById(KITE_GIFT)?.name ?? '별연';
@@ -203,9 +212,8 @@ function record(room: RoomCore, sim: Sim, p: Body, h: number): boolean {
     const player = room.state.players.get(sim.client.sessionId);
     void queueEconomySave(room, sim, [], player ? { vitals: vitalsOf(sim, player) } : {});
   }
-  if (best) {
+  if (best || gift) {
     sendCollection(room, sim);
     refreshTitle(room, sim);
   }
-  return best;
 }

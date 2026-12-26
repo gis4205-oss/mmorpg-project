@@ -21,7 +21,7 @@ import {
   type CookoffEnterMessage,
 } from '@mmo/shared';
 import type { RoomCore } from '../MapRoom.ts';
-import { queueEconomySave } from './collection.ts';
+import { queueEconomySave, sendCollection } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { sendUpdate } from './safety.ts';
 
@@ -68,6 +68,7 @@ export function handleCookoffEnter(room: RoomCore, client: Client, msg: unknown)
   sim.ecoDirty = true;
   void queueEconomySave(room, sim, []);
   sendUpdate(room, sim, { slots: [m.slot] });
+  sendCollection(room, sim);
   const { rank, n } = board.record(sim.characterId, sim.name, rec);
   notice(
     room,
