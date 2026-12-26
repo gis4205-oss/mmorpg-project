@@ -68,11 +68,14 @@ describe('마을 이야기 5부', () => {
     expect(kind(5, 'neoul', facts({ count: (id) => (id === 'copper_bar' ? 1 : 0) }))).toBe('done');
     expect(kind(6, 'morak', facts())).not.toBe('done');
     expect(kind(6, 'morak', facts({ dish: true }))).toBe('done');
-    expect(kind(7, 'neoul', facts({ hour: 19 }))).not.toBe('done');
-    expect(kind(7, 'neoul', facts({ hour: 20 }))).toBe('done');
-    expect(kind(7, 'neoul', facts({ hour: 5 }))).toBe('done');
-    expect(kind(7, 'neoul', facts({ hour: 6 }))).not.toBe('done');
-    expect(kind(7, 'neoul', facts({ hour: 22, bonds: bonds(3) }))).not.toBe('done');
+    const hill = (over: Partial<TownFacts>) => kind(7, 'neoul', facts({ place: 'hill', ...over }));
+    expect(hill({ hour: 19 })).not.toBe('done');
+    expect(hill({ hour: 20 })).toBe('done');
+    expect(hill({ hour: 5 })).toBe('done');
+    expect(hill({ hour: 6 })).not.toBe('done');
+    expect(hill({ hour: 22, bonds: bonds(3) })).not.toBe('done');
+    // 잎등 밤에 광장에 와 있는 너울에게는 아직 (판은 등대에서 끼움)
+    expect(hill({ hour: 22, place: 'town' })).not.toBe('done');
   });
 
   it('쓰는 것: 6장 구리 주괴, 7장 만든 요리 아무거나 (열매·물고기는 아님)', () => {

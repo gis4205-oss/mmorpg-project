@@ -40,7 +40,9 @@ export interface TownFacts {
   sky?: SkyEvent;
   /** 5부: 연을 띄워 본 가장 높은 기록 (m) */
   kite?: number;
-  /** 5부: 가방에 만든 요리가 있는지 */
+  /** 5부: 말을 건 맵 */
+  place?: string;
+  /** 5부: 가방에 요리가 있는지 */
   dish?: boolean;
 }
 

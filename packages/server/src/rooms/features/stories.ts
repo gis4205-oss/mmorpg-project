@@ -224,6 +224,7 @@ function townFacts(room: RoomCore, sim: Sim): TownFacts {
     season: room.worldClock.time().season,
     sky: room.state.sky as SkyEvent,
     kite: sim.eco.collection?.kite?.best,
+    place: room.mapId,
     dish: sim.eco.inventory.some((s) => !!s && isDish(s.itemId)),
   };
 }
