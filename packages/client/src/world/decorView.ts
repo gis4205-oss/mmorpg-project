@@ -148,6 +148,7 @@ const FRAME: Partial<Record<DecorKind, number>> = {
   feather_stand: 72,
   cow_bell: 72,
   song_chime: 72,
+  sprout_lamp: 72,
   sheep_doll: 72,
   wish_cairn: 72,
   bird_feeder: 72,

@@ -90,6 +90,9 @@ export function sendCollection(room: RoomCore, sim: Sim, added?: string[], cover
     ...(c.town4
       ? { town4: { ...c.town4, ...(c.town4.met ? { met: [...c.town4.met] } : {}) } }
       : {}),
+    ...(c.town5
+      ? { town5: { ...c.town5, ...(c.town5.met ? { met: [...c.town5.met] } : {}) } }
+      : {}),
     ...(c.fest ? { fest: structuredClone(c.fest) } : {}),
     ...(c.leaf ? { leaf: { ...c.leaf } } : {}),
     ...(c.picnic ? { picnic: { ...c.picnic, seasons: [...c.picnic.seasons] } } : {}),
@@ -236,6 +239,7 @@ export const titlesOfSim = ({ eco }: Pick<Sim, 'eco'>): string[] =>
     eco.barn,
     eco.collection?.town4,
     { birds: eco.collection?.birds, kite: eco.collection?.kite, hide: eco.collection?.hide },
+    eco.collection?.town5,
   );
 
 const sendTitles = (sim: Sim, titles: string[]) =>

@@ -81,6 +81,8 @@ export const DECOR_KINDS = [
   'season_lantern',
   // 마을 이야기 4부를 마치면 (townStory4.ts TOWN4_GIFT)
   'song_chime',
+  // 마을 이야기 5부를 마치면 (townStory5.ts TOWN5_GIFT) — 밤에 빛남
+  'sprout_lamp',
   // 잎등을 네 번 띄우면 너울의 편지로 (leafLantern.ts LEAF_GARLAND) — 밤에 은은히 빛남
   'leaf_garland',
   // 계절 소풍 넷에 도시락을 나누면 보리의 편지로 (picnic.ts PICNIC_BASKET)
@@ -216,6 +218,7 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   pal_switch: true,
   season_lantern: true,
   song_chime: true,
+  sprout_lamp: true,
   leaf_garland: true,
   picnic_basket: true,
   derby_trophy: true,

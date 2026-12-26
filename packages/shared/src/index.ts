@@ -104,6 +104,7 @@ export * from './residentNews.ts';
 export * from './townStory2.ts';
 export * from './townStory3.ts';
 export * from './townStory4.ts';
+export * from './townStory5.ts';
 export * from './festStories.ts';
 export * from './leafLantern.ts';
 export * from './picnic.ts';

@@ -11,6 +11,7 @@ import { allTales2Done, TALE2_TITLE } from './residentTales2.ts';
 import { anyPal, PAL_TITLE } from './residentPal.ts';
 import { town3Done, TOWN3_TITLE } from './townStory3.ts';
 import { town4Done, TOWN4_TITLE } from './townStory4.ts';
+import { town5Done, TOWN5_TITLE } from './townStory5.ts';
 import { allFestErrandsDone, FEST_HELPER_TITLE, type FestProgress } from './festStories.ts';
 import { leafTitleDone, LEAF_TITLE, type LeafProgress } from './leafLantern.ts';
 import { picnicTitleDone, PICNIC_TITLE, type PicnicProgress } from './picnic.ts';
@@ -71,8 +72,10 @@ const titleRules = (
   barn?: Barn | null,
   town4?: TownStoryProgress,
   play?: PlayRecords,
+  town5?: TownStoryProgress,
 ): readonly (readonly [title: string, done: boolean])[] => [
   [STORYTELLER_TITLE, storytellerDone(town, town2, bonds)],
+  [TOWN5_TITLE, town5Done(town5)],
   [TOWN4_TITLE, town4Done(town4)],
   [TOWN3_TITLE, town3Done(town3)],
   [TOWN2_TITLE, town2Done(town2)],

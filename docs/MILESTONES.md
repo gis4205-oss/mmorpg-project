@@ -873,3 +873,9 @@ M8 이후: 꾸미기·보관 상자 (구현)
 - 새 메시지 `birds`·`birdWatch`·`birdResult`·`kite`·`kiteGust`·`kitePull`·`kiteResult`·`cookoff`·`cookoffEnter`·`hide`·`hideFind`, 플레이어 상태에 몸짓 `act`
 - 낚시 대회의 순위·정산을 `contestBoard.ts`로 빼서 요리 대회와 같이 씀
 - 새 물건: 쌍안경, 연 여섯, 새 모이대, 나무 오리, 금빛 국자
+
+마을 이야기 5부 「여섯째 자리」 (구현, 2026-12-26, 프로토콜 174 그대로)
+
+- 여덟 장 (shared `townStory5.ts`, 표는 STORY 3-9장), 진행은 도감 JSON `Collection.town5`, DB 스키마 바뀜 없음
+- 4·5부의 장 넘기기를 한 틀로 (서버 `features/stories.ts` `LATER_PARTS`)
+- 새 물건: 꾸밈 "새싹 등", 칭호 "여섯째 집"

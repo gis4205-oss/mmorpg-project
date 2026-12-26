@@ -40,6 +40,10 @@ import {
   TOWN4_GIFT,
   TOWN4_STORY_NAME,
   TOWN4_TITLE,
+  TOWN5_CHAPTERS,
+  TOWN5_GIFT,
+  TOWN5_STORY_NAME,
+  TOWN5_TITLE,
   TOWN2_GIFT,
   TOWN2_STORY_NAME,
   TOWN2_TITLE,
@@ -810,6 +814,16 @@ export class CollectionPanel {
       ` · ${done4 ? '' : '다 마치면 '}칭호 "${TOWN4_TITLE}"·${itemById(TOWN4_GIFT)?.name ?? ''}`,
       p3 ? p3.day : undefined,
     );
+    if (!done4) return;
+    const p5 = this.state?.town5;
+    const done5 = (p5?.ch ?? 0) >= TOWN5_CHAPTERS.length;
+    this.renderTownPart(
+      TOWN5_CHAPTERS,
+      p5,
+      `마을 이야기 5부 「${TOWN5_STORY_NAME}」`,
+      ` · ${done5 ? '' : '다 마치면 '}칭호 "${TOWN5_TITLE}"·${itemById(TOWN5_GIFT)?.name ?? ''}`,
+      p4 ? p4.day : undefined,
+    );
   }
 
   /** 마을 이야기 한 부 (startDay: 2부는 1부를 마친 다음 날부터) */
@@ -1053,6 +1067,7 @@ export class CollectionPanel {
       [TOWN2_CHAPTERS, st?.town2],
       [TOWN3_CHAPTERS, st?.town3],
       [TOWN4_CHAPTERS, st?.town4],
+      [TOWN5_CHAPTERS, st?.town5],
     ];
     const town: string[] = [];
     for (const [i, [chs, p]] of parts.entries()) {
