@@ -84,9 +84,49 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
         before: { gold: 1 },
         after: { gold: 6 },
       });
+      // 되돌릴 권리는 하나만
+      const claims = await Promise.all([1, 2, 3].map((by) => store.claimRevert(id, by)));
+      expect(claims.filter(Boolean)).toHaveLength(1);
+      const winner = claims.indexOf(true) + 1;
+      await store.releaseRevert(id, winner + 1);
+      expect((await store.getAdminAction(id))!.revertedBy).toBe(winner);
+      await store.releaseRevert(id, winner);
+      expect(await store.claimRevert(id, 9)).toBe(true);
     } finally {
       await db!.adminAction.delete({ where: { id } });
     }
+
+    // 역할과 토큰 버전은 한 번에, 비밀번호는 확인한 뒤로 바뀐 것이 없을 때만
+    await store.setRole(a.id, 'player', true);
+    expect(await store.findAccount(a.id)).toMatchObject({ role: 'player', tokenVersion: 1 });
+    expect(await store.changePassword(a.id, 'y', 0)).toBeNull();
+    expect(await store.changePassword(a.id, 'y', 1)).toBe(2);
+
+    // 편지 여러 통은 한 번에: 하나가 안 되면 모두 안 감
+    const c = await store.createCharacter({
+      accountId: a.id,
+      name: `gmp${tag}`,
+      look: 0,
+      currentMap: 'town',
+      x: 0,
+      y: 0,
+      facing: 'down',
+      energy: 150,
+      energyDay: -1,
+      water: 40,
+    });
+    const mail = (toCharacterId: string) => ({
+      toCharacterId,
+      fromCharacterId: 'system',
+      fromName: '운영자',
+      text: '시험',
+      itemId: 'wild_berry',
+      quantity: 1,
+      gold: 0,
+    });
+    expect(await store.sendSystemMails([mail(c.id), mail(c.id)])).toHaveLength(2);
+    await expect(store.sendSystemMails([mail(c.id), mail('no-such')])).rejects.toThrow();
+    expect(await db!.mail.count({ where: { toCharacterId: c.id } })).toBe(2);
   });
 
   it('운영자 하루 기록·번 골드: 그날 것만, 벌지 않은 골드는 빼고', async () => {

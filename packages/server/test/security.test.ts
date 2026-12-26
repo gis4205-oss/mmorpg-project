@@ -2,7 +2,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Request } from 'express';
 import { clientIp } from '../src/auth/clientIp.ts';
-import { LoginLimiter } from '../src/auth/limiter.ts';
+import { BUSY_MS, LoginLimiter } from '../src/auth/limiter.ts';
+import { TokenService } from '../src/auth/token.ts';
 import { LoginGuard, type LoginTrouble } from '../src/auth/loginGuard.ts';
 import { hashPassword } from '../src/auth/password.ts';
 import type { Store } from '../src/store.ts';
@@ -17,6 +18,7 @@ describe('관리 페이지 보안', () => {
 
   beforeAll(async () => {
     t = await bootTestServer(PORT, {
+      adminPlays: false,
       limiter: ipLimiter,
       adminLimiter: new LoginLimiter({ maxFailures: 100, windowMs: 60_000, lockMs: 60_000 }),
       // 계정별 제한을 작게 (3번 실패 → 잠금)
@@ -90,6 +92,10 @@ describe('관리 페이지 보안', () => {
     });
     expect(web.status).toBe(403);
     expect(((await web.json()) as { error: string }).error).toContain('게임 캐릭터가 있는 계정');
+
+    // 역할을 나누기 전에 받아 둔 관리 토큰도 못 씀
+    const old = await t.tokens.sign({ sub: both.accountId, username: 'secboth' }, 'admin');
+    expect((await get('/api/admin/status', old)).status).toBe(403);
 
     const only = await admin('seconly');
     const game = await post('/api/login', {
@@ -256,6 +262,21 @@ describe('한꺼번에 보내는 대입', () => {
       Array.from({ length: 30 }, () => guard.login(req('10.0.0.9'), 'victim', 'right-answer')),
     );
     expect(all.every((r) => r.ok)).toBe(true);
+  });
+
+  it('확인이 끝나지 않으면 기다리다 그만두고, 기다리던 자리도 비움', async () => {
+    const limiter = new LoginLimiter({ maxFailures: 1, windowMs: 60_000, lockMs: 60_000 });
+    expect(await limiter.acquire('a')).toBe(0);
+    expect(await limiter.acquire('a', 30)).toBe(BUSY_MS);
+    const next = limiter.acquire('a', 5_000);
+    limiter.release('a', false);
+    expect(await next).toBe(0);
+  });
+
+  it('같은 초에 두 번 로그인해도 토큰은 서로 다름 (운영 모드가 기기를 구분하게)', async () => {
+    const tokens = new TokenService('test-secret-that-is-long-enough-for-hs256!');
+    const c = { sub: 'a', username: 'a' };
+    expect(await tokens.sign(c)).not.toBe(await tokens.sign(c));
   });
 
   it('DB 오류로 확인하지 못하면 자리를 돌려주고 실패로 세지 않음', async () => {

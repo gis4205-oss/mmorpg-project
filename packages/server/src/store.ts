@@ -592,15 +592,19 @@ export interface Store {
   addFeedback(f: FeedbackRecord): Promise<void>;
 
   // ── 운영자 도구 ──
-  setRole(accountId: string, role: string): Promise<void>;
+  /** logout: 이미 받은 로그인 토큰도 한 번에 모두 무효로 */
+  setRole(accountId: string, role: string, logout?: boolean): Promise<void>;
   /** 이 역할의 계정들 (아이디 순) */
   listAccountsByRole(
     role: string,
   ): Promise<{ id: string; username: string; characterName: string | null }[]>;
   /** 이 계정의 로그인 토큰을 모두 무효로 (다음 요청부터 다시 로그인) */
   bumpTokenVersion(accountId: string): Promise<void>;
-  /** 비밀번호 바꾸기 + 토큰 버전 올리기 (다른 기기 로그아웃). 새 토큰 버전을 돌려줌 */
-  changePassword(accountId: string, passwordHash: string): Promise<number>;
+  /**
+   * 비밀번호 바꾸기 + 토큰 버전 올리기 (다른 기기 로그아웃). 새 토큰 버전을 돌려줌.
+   * 확인하는 사이 토큰 버전이 from에서 바뀌었으면 (역할·비밀번호가 먼저 바뀜) 바꾸지 않고 null
+   */
+  changePassword(accountId: string, passwordHash: string, from: number): Promise<number | null>;
   /** null이면 풀기 */
   setMute(accountId: string, until: Date | null): Promise<void>;
   setBan(accountId: string, until: Date | null, reason: string | null): Promise<void>;
@@ -611,6 +615,8 @@ export interface Store {
   setPosition(characterId: string, map: string, x: number, y: number): Promise<void>;
   /** 운영자 편지 (보낸 사람 가방 없음) → 편지 번호 */
   sendSystemMail(mail: MailNew): Promise<number>;
+  /** 여러 통을 한 번에 (모두 보내거나 하나도 안 보냄) → 편지 번호들 */
+  sendSystemMails(mails: MailNew[]): Promise<number[]>;
   getMailById(id: number): Promise<MailRecord | null>;
   /** 아직 받지 않은 편지만 지움 (되돌리기) */
   deleteUnclaimedMail(id: number): Promise<boolean>;
@@ -620,7 +626,10 @@ export interface Store {
   findAdminActionByRequest(requestId: string): Promise<AdminActionEntry | null>;
   getAdminAction(id: number): Promise<AdminActionEntry | null>;
   listAdminActions(limit: number, targetAccountId?: string): Promise<AdminActionEntry[]>;
-  setAdminActionReverted(id: number, by: number): Promise<void>;
+  /** 이 기록을 되돌릴 권리를 하나만 가짐 (되돌리기 전에). 이미 되돌렸거나 되돌리는 중이면 false */
+  claimRevert(id: number, by: number): Promise<boolean>;
+  /** 되돌리지 못한 것이 확실하면 권리를 돌려줌 */
+  releaseRevert(id: number, by: number): Promise<void>;
   getServerState(key: string): Promise<unknown>;
   /** mails가 있으면 같은 트랜잭션으로 편지도 (축제 정산처럼 "보냈음" 표시와 편지가 함께) */
   setServerState(key: string, value: unknown, mails?: MailNew[]): Promise<void>;
@@ -838,9 +847,10 @@ export class MemoryStore implements Store {
   adminActions: AdminActionEntry[] = [];
   serverState = new Map<string, unknown>();
 
-  async setRole(accountId: string, role: string) {
+  async setRole(accountId: string, role: string, logout = false) {
     const a = this.accounts.get(accountId);
     if (a) a.role = role;
+    if (a && logout) a.tokenVersion = (a.tokenVersion ?? 0) + 1;
   }
 
   async listAccountsByRole(role: string) {
@@ -860,11 +870,11 @@ export class MemoryStore implements Store {
     if (a) a.tokenVersion = (a.tokenVersion ?? 0) + 1;
   }
 
-  async changePassword(accountId: string, passwordHash: string) {
+  async changePassword(accountId: string, passwordHash: string, from: number) {
     const a = this.accounts.get(accountId);
-    if (!a) throw new Error('no account');
+    if (!a || (a.tokenVersion ?? 0) !== from) return null;
     a.passwordHash = passwordHash;
-    a.tokenVersion = (a.tokenVersion ?? 0) + 1;
+    a.tokenVersion = from + 1;
     return a.tokenVersion;
   }
 
@@ -925,6 +935,17 @@ export class MemoryStore implements Store {
     return id;
   }
 
+  async sendSystemMails(mails: MailNew[]) {
+    const ids: number[] = [];
+    try {
+      for (const m of mails) ids.push(await this.sendSystemMail(m));
+    } catch (err) {
+      this.mail = this.mail.filter((x) => !ids.includes(x.id));
+      throw err;
+    }
+    return ids;
+  }
+
   async getMailById(id: number) {
     const m = this.mail.find((x) => x.id === id);
     return m ? { ...m } : null;
@@ -965,9 +986,16 @@ export class MemoryStore implements Store {
       .reverse();
   }
 
-  async setAdminActionReverted(id: number, by: number) {
+  async claimRevert(id: number, by: number) {
     const a = this.adminActions.find((x) => x.id === id);
-    if (a) a.revertedBy = by;
+    if (!a || a.revertedBy) return false;
+    a.revertedBy = by;
+    return true;
+  }
+
+  async releaseRevert(id: number, by: number) {
+    const a = this.adminActions.find((x) => x.id === id);
+    if (a?.revertedBy === by) a.revertedBy = null;
   }
 
   async getServerState(key: string) {

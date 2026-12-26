@@ -10,6 +10,8 @@
  */
 /** 자리를 기다리는 요청은 모두 합쳐 이만큼까지 (넘으면 바로 거절) */
 export const MAX_WAITING = 100;
+/** 자리를 기다리는 가장 긴 시간 (DB가 멈춰도 요청이 끝없이 쌓이지 않게) */
+export const WAIT_MS = 10_000;
 /** 너무 붐벼 거절할 때 다시 해 볼 시간 */
 export const BUSY_MS = 1_000;
 
@@ -46,7 +48,8 @@ export class LoginLimiter {
   }
 
   /** 자리를 얻으면 0, 잠겼거나 너무 붐비면 다시 해 볼 때까지 남은 ms. 0이면 반드시 release를 부를 것 */
-  async acquire(key: string): Promise<number> {
+  async acquire(key: string, waitMs = WAIT_MS): Promise<number> {
+    const giveUpAt = Date.now() + waitMs;
     for (;;) {
       const locked = this.lockedFor(key);
       if (locked > 0) return locked;
@@ -57,12 +60,26 @@ export class LoginLimiter {
       }
       if (this.waiting >= MAX_WAITING) return BUSY_MS;
       this.waiting++;
-      await new Promise<void>((wake) => {
+      const woke = await new Promise<boolean>((done) => {
+        const wake = () => {
+          clearTimeout(timer);
+          done(true);
+        };
+        const timer = setTimeout(
+          () => {
+            const left = (this.queue.get(key) ?? []).filter((w) => w !== wake);
+            if (left.length) this.queue.set(key, left);
+            else this.queue.delete(key);
+            done(false);
+          },
+          Math.max(0, giveUpAt - Date.now()),
+        );
         const q = this.queue.get(key);
         if (q) q.push(wake);
         else this.queue.set(key, [wake]);
       });
       this.waiting--;
+      if (!woke) return BUSY_MS;
     }
   }
 

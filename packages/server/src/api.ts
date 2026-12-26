@@ -37,8 +37,8 @@ export interface ApiDeps {
   guard: LoginGuard;
   /** 오늘 게임 날짜 (새 섬의 첫 밭) */
   today: () => number;
-  /** 개발 서버: 운영자 계정도 게임을 할 수 있음 */
-  devCommands: boolean;
+  /** 운영자 페이지 계정도 게임을 할 수 있음 (개발 서버) */
+  adminPlays: boolean;
 }
 
 export const toCharacterInfo = (c: CharacterRecord): CharacterInfo => ({
@@ -59,7 +59,7 @@ export function bearerToken(req: Request): string | null {
 }
 
 export function apiRouter(deps: ApiDeps) {
-  const { store, tokens, guard, today, devCommands } = deps;
+  const { store, tokens, guard, today, adminPlays } = deps;
   const router = express.Router();
 
   // CORS는 Colyseus가 모든 주소에 허용해 둠. 로그인은 쿠키가 아니라 Authorization 헤더의 토큰이라
@@ -87,7 +87,7 @@ export function apiRouter(deps: ApiDeps) {
       return;
     }
     // 운영자 페이지 전용 계정은 게임을 하지 않음 (가입할 때 받은 토큰이 남아 있어도)
-    if (account.role === 'gm' && !devCommands) {
+    if (account.role === 'gm' && !adminPlays) {
       fail(res, 403, '운영자 페이지 전용 계정이에요. 게임은 다른 계정으로 해 주세요.');
       return;
     }
@@ -156,7 +156,12 @@ export function apiRouter(deps: ApiDeps) {
       const locked = !r.ok && r.status === 429;
       return fail(res, locked ? 429 : 400, locked ? r.error : '지금 비밀번호가 맞지 않아요.');
     }
-    const tv = await store.changePassword(claims.sub, await hashPassword(next as string));
+    const tv = await store.changePassword(
+      claims.sub,
+      await hashPassword(next as string),
+      r.account.tokenVersion ?? 0,
+    );
+    if (tv === null) return fail(res, 409, '방금 계정이 바뀌었어요. 다시 로그인해 주세요.');
     res.json(await session({ sub: claims.sub, username: claims.username, tv }));
   });
 

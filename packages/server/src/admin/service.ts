@@ -56,10 +56,12 @@ import {
   undressPet,
 } from '@mmo/shared';
 import type {
+  AccountRecord,
   AdminActionEntry,
   AdminActionOutcome,
   CharacterSummary,
   Economy,
+  MailNew,
   Store,
 } from '../store.ts';
 import { ADMIN_MAIL_FROM, DuplicateError } from '../store.ts';
@@ -96,6 +98,17 @@ export const GOLD_MAX = 1_000_000;
 export const ACTIONS_PER_MINUTE = 30;
 /** 하기 전에 먼저 적은 기록. 끝까지 이대로면 도중에 끊긴 것 (주었는지 직접 확인해야 함) */
 export const UNFINISHED = '끝났는지 확인하지 못했어요 (적용됐을 수 있음)';
+/** 계정에 관한 기록 (웹 운영자의 아이디·접속 주소가 들어 있음 → 게임 안에서는 보여 주지 않음) */
+const ACCOUNT_ACTIONS: readonly string[] = ['webLogin', 'webPassword', 'role', 'logout'];
+/** 적어 두고 하던 중에 오류가 나서, 됐는지 알 수 없음 */
+class UnfinishedError extends Error {
+  constructor(
+    readonly id: number,
+    cause: unknown,
+  ) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+  }
+}
 /** 접속하지 않은 사람이 아직 저장 중이라 고치지 못함 */
 const UNSETTLED = '나가면서 저장하는 중이라 고치지 못했어요';
 /** 영구 = 9999년 */
@@ -203,10 +216,11 @@ export class AdminService {
     return a?.role === 'gm' && !(a.bannedUntil && a.bannedUntil.getTime() > Date.now());
   }
 
-  /** 게임 안 운영자인지 (운영 모드를 켤 수 있는 계정). 차단되면 아님 */
-  async isGamePlayGm(accountId: string): Promise<boolean> {
+  /** 게임 안 운영자의 계정 (운영 모드를 켤 수 있는 계정). 아니거나 차단됐으면 null */
+  async gamePlayGm(accountId: string): Promise<AccountRecord | null> {
     const a = await this.deps.store.findAccount(accountId);
-    return a?.role === 'gmplay' && !(a.bannedUntil && a.bannedUntil.getTime() > Date.now());
+    const banned = !!a?.bannedUntil && a.bannedUntil.getTime() > Date.now();
+    return a?.role === 'gmplay' && !banned ? a : null;
   }
 
   /** 게임을 바꾸지 않는 운영자 일(로그인·운영 모드)을 기록에 남김 */
@@ -229,6 +243,11 @@ export class AdminService {
       result: 'ok',
       error: null,
     });
+  }
+
+  /** 먼저 적어 둔 일을 결국 하지 못함 */
+  async noteFailed(id: number, error: string): Promise<void> {
+    await this.deps.store.finishAdminAction(id, { result: 'failed', error });
   }
 
   /** 접속해 있으면 화면에 한 줄 알림 */
@@ -446,8 +465,19 @@ export class AdminService {
     ]);
   }
 
-  async log(limit = 10): Promise<AdminResult> {
-    const rows = await this.deps.store.listAdminActions(Math.min(Math.max(limit, 1), 50));
+  /** field: 게임 안 운영 모드에서 볼 때. 웹 로그인 아이디·접속 주소·서버 오류 내용은 빼고 */
+  async log(limit = 10, field = false): Promise<AdminResult> {
+    const n = Math.min(Math.max(limit, 1), 50);
+    let rows = await this.deps.store.listAdminActions(field ? n * 4 : n);
+    if (field)
+      rows = rows
+        .filter((a) => !ACCOUNT_ACTIONS.includes(a.action))
+        .slice(0, n)
+        .map((a) => ({
+          ...a,
+          actorName: a.source === 'web' ? '운영자 페이지' : a.actorName,
+          error: null,
+        }));
     if (rows.length === 0) return ok('운영자 기록이 없어요.');
     return ok(rows.map(describeAction));
   }
@@ -472,6 +502,10 @@ export class AdminService {
     } catch (err) {
       if (err instanceof DuplicateError) return ok('이미 처리한 요청이에요.');
       console.error('[admin] 실패', req.action, err);
+      if (err instanceof UnfinishedError)
+        return fail(
+          `#${err.id} 하던 중에 오류가 나서 됐는지 알 수 없어요. 다시 하기 전에 그 사람의 가방·골드·편지를 확인해 주세요.`,
+        );
       await this.record(actor, req.action, null, req, why, requestId, {
         error: err instanceof Error ? err.message : String(err),
       }).catch(() => {});
@@ -590,21 +624,18 @@ export class AdminService {
     }
     // 접속하지 않음 → 운영자 편지 (한 통에 99개씩)
     const { id } = await this.logged(actor, 'give', t, params, reason, rid, async (_id, note) => {
-      const mailIds: number[] = [];
-      note.params = { ...params, mailIds };
-      for (let left = quantity; left > 0; left -= STACK_MAX) {
-        mailIds.push(
-          await this.deps.store.sendSystemMail({
-            toCharacterId: t.characterId,
-            fromCharacterId: 'system',
-            fromName: ADMIN_MAIL_FROM,
-            text: reason,
-            itemId: item.id,
-            quantity: Math.min(STACK_MAX, left),
-            gold: 0,
-          }),
-        );
-      }
+      const mails: MailNew[] = [];
+      for (let left = quantity; left > 0; left -= STACK_MAX)
+        mails.push({
+          toCharacterId: t.characterId,
+          fromCharacterId: 'system',
+          fromName: ADMIN_MAIL_FROM,
+          text: reason,
+          itemId: item.id,
+          quantity: Math.min(STACK_MAX, left),
+          gold: 0,
+        });
+      note.params = { ...params, mailIds: await this.deps.store.sendSystemMails(mails) };
       return { ok: true };
     });
     return ok(
@@ -899,39 +930,34 @@ export class AdminService {
       via?: string;
       mailIds?: number[];
     };
-    // 같은 기록을 동시에 두 번 되돌리지 않게
-    if (this.reverting.has(actionId)) return fail(`#${actionId} 되돌리는 중이에요.`);
-    this.reverting.add(actionId);
-    try {
-      const { id, r } = await this.logged(
-        actor,
-        'revert',
-        t,
-        { of: actionId },
-        reason,
-        rid,
-        async (id) => {
-          const u = await this.undo(a, t, p, `#${actionId} 되돌리기 (${reason})`);
-          if (u.ok) await this.deps.store.setAdminActionReverted(actionId, id);
-          return u;
-        },
-      );
-      if (!r.ok) return fail(r.reason);
-      return ok(`#${id} #${actionId} 되돌림: ${t.name} — ${r.done}.`, id);
-    } finally {
-      this.reverting.delete(actionId);
-    }
+    const { store } = this.deps;
+    const { id, r } = await this.logged(
+      actor,
+      'revert',
+      t,
+      { of: actionId },
+      reason,
+      rid,
+      async (id) => {
+        // 하기 전에 권리를 하나만 가짐 (두 번 되돌리지 않게). 됐는지 모르면 쥔 채로 두어 다시 못 하게
+        if (!(await store.claimRevert(actionId, id)))
+          return { ok: false as const, reason: `#${actionId} 이미 되돌렸거나 되돌리는 중이에요.` };
+        const u = await this.undo(a, t, p, `#${actionId} 되돌리기 (${reason})`);
+        if (!u.ok && !u.partial) await store.releaseRevert(actionId, id);
+        return u;
+      },
+    );
+    if (!r.ok) return fail(r.reason);
+    return ok(`#${id} #${actionId} 되돌림: ${t.name} — ${r.done}.`, id);
   }
-
-  private reverting = new Set<number>();
 
   private async undo(
     a: AdminActionEntry,
     t: CharacterSummary,
     p: { itemId?: string; quantity?: number; delta?: number; mailIds?: number[] },
     why: string,
-  ): Promise<{ ok: true; done: string } | { ok: false; reason: string }> {
-    const fail = (reason: string) => ({ ok: false as const, reason });
+  ): Promise<{ ok: true; done: string } | { ok: false; reason: string; partial?: boolean }> {
+    const fail = (reason: string, partial = false) => ({ ok: false as const, reason, partial });
     const live = this.deps.hub.get(t.accountId);
     let done: string;
 
@@ -942,7 +968,10 @@ export class AdminService {
       for (const id of mails) if (await this.deps.store.deleteUnclaimedMail(id)) unclaimed++;
       if (mails.length && unclaimed === mails.length) done = '받지 않은 운영자 편지를 지웠어요';
       else if (mails.length && unclaimed > 0)
-        return fail('편지 일부를 이미 받았어요. 남은 것은 /회수 로 직접 빼 주세요.');
+        return fail(
+          '편지 일부를 이미 받아서, 받지 않은 편지만 지웠어요. 받은 것은 회수로 직접 빼 주세요.',
+          true,
+        );
       else {
         if (!live)
           return fail(
@@ -950,8 +979,13 @@ export class AdminService {
           );
         const r =
           a.action === 'give'
-            ? live.apply({ kind: 'take', itemId: p.itemId!, quantity: p.quantity!, detail: why })
-            : live.apply({ kind: 'gold', delta: -p.delta!, detail: why });
+            ? this.applyTo(live, {
+                kind: 'take',
+                itemId: p.itemId!,
+                quantity: p.quantity!,
+                detail: why,
+              })
+            : this.applyTo(live, { kind: 'gold', delta: -p.delta!, detail: why });
         if (!r.ok) return fail(`${t.name}: ${r.reason}`);
         done = a.action === 'give' ? '가방에서 다시 뺐어요' : '골드를 다시 뺐어요';
       }
@@ -1608,7 +1642,7 @@ export class AdminService {
     } catch (err) {
       const why = err instanceof Error ? err.message : String(err);
       await finish({ result: 'failed', error: `${UNFINISHED}: ${why}` });
-      throw err;
+      throw new UnfinishedError(id, err);
     }
     if (r.ok) {
       const { before, after } = r as { before?: unknown; after?: unknown };

@@ -116,6 +116,8 @@ export interface ServerContext {
   /** 운영자 도구: 접속 중인 사람에게 할 일을 받는 곳 */
   admin: AdminHub;
   adminService: AdminService;
+  /** 운영자 페이지 계정(gm)이 게임도 할 수 있음 (개발 서버) */
+  adminPlays: boolean;
   /** 게임 안 운영 모드 (admin/gmMode.ts) */
   gmMode: GmModeBoard;
   /** 지금 받는 중인 편지 id (같은 편지를 동시에 두 번 받지 않게) */

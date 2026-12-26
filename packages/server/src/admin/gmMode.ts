@@ -2,6 +2,7 @@
 // 켤 때 접속해 있던 기기(게임 로그인 토큰 + 접속 주소)에만 묶음:
 // - 맵을 옮기거나 잠깐 끊겼다 다시 들어와도 이어짐
 // - 다른 기기에서 같은 계정으로 들어오면 (비밀번호·토큰이 샜을 때) 바로 꺼짐
+// - 비밀번호를 바꾸거나 역할을 바꾸거나 로그인을 끊으면 (토큰 버전이 오름) 접속이 남아 있어도 꺼짐
 // 메모리에만 있음 → 서버를 다시 켜면 모두 꺼짐
 import { createHash } from 'node:crypto';
 import { GM_MODE_MS } from '@mmo/shared';
@@ -13,6 +14,8 @@ export const GM_MODE_AWAY_MS = 2 * 60_000;
 interface Conn {
   sessionId: string;
   device: string;
+  /** 접속할 때 토큰의 버전 */
+  tv: number;
   /** 나간 때 (접속 중이면 null) */
   leftAt: number | null;
 }
@@ -43,9 +46,9 @@ export class GmModeBoard {
   }
 
   /** 게임에 들어옴 (맵을 옮길 때마다). 다른 기기라서 운영 모드가 꺼졌으면 true */
-  enter(accountId: string, sessionId: string, device: string): boolean {
+  enter(accountId: string, sessionId: string, device: string, tv = 0): boolean {
     const before = this.conns.get(accountId);
-    this.conns.set(accountId, { sessionId, device, leftAt: null });
+    this.conns.set(accountId, { sessionId, device, tv, leftAt: null });
     const o = this.live(accountId);
     if (!o) return false;
     const away = before?.leftAt != null && this.now() - before.leftAt > GM_MODE_AWAY_MS;
@@ -62,10 +65,16 @@ export class GmModeBoard {
     else this.conns.delete(accountId);
   }
 
-  /** 지금 접속해 있는 기기에 켬. 접속 중이 아니면 null */
-  turnOn(accountId: string): number | null {
+  /** 지금 접속해 있는 기기 (접속 중이 아니면 null). 켜기 단추가 이것을 돌려보내, 본 것과 다른 기기에 켜지 않게 */
+  connected(accountId: string): string | null {
     const c = this.conns.get(accountId);
-    if (!c || c.leftAt !== null) return null;
+    return c && c.leftAt === null ? c.device : null;
+  }
+
+  /** 지금 접속해 있는 기기에 켬. 접속 중이 아니거나, device가 아니거나, 무효가 된 로그인이면 null */
+  turnOn(accountId: string, device: string, tokenVersion = 0): number | null {
+    const c = this.conns.get(accountId);
+    if (!c || c.leftAt !== null || c.device !== device || c.tv !== tokenVersion) return null;
     const until = this.now() + GM_MODE_MS;
     this.open.set(accountId, { device: c.device, until });
     return until;
@@ -84,8 +93,12 @@ export class GmModeBoard {
   }
 
   /** 이 접속이 지금 운영자 명령을 써도 되는지 */
-  allows(accountId: string, sessionId: string): boolean {
-    return !!this.live(accountId) && this.conns.get(accountId)?.sessionId === sessionId;
+  allows(accountId: string, sessionId: string, tokenVersion = 0): boolean {
+    const c = this.conns.get(accountId);
+    if (!this.live(accountId) || c?.sessionId !== sessionId) return false;
+    if (c.tv === tokenVersion) return true;
+    this.open.delete(accountId);
+    return false;
   }
 
   private live(accountId: string) {

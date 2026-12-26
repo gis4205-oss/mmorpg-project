@@ -91,8 +91,10 @@ export interface AdminHttpDeps {
   adminGuard: LoginGuard;
   loginWatch: LoginWatch;
   gmMode: GmModeBoard;
-  /** 개발 서버: 게임 캐릭터가 있는 운영자 계정도 들어올 수 있음 */
+  /** 개발 서버: 모두가 채팅 명령을 쓸 수 있음 (화면 안내용) */
   devCommands: boolean;
+  /** 게임 캐릭터가 있는 운영자 계정도 들어올 수 있음 (개발 서버) */
+  adminPlays: boolean;
 }
 
 const startedAt = Date.now();
@@ -408,6 +410,12 @@ export function adminRouter(deps: AdminHttpDeps) {
   const signAdmin = (a: { id: string; username: string }, tv: number) =>
     tokens.sign({ sub: a.id, username: a.username, tv }, 'admin');
 
+  /** 게임도 하는 계정이면 막음: 게임 비밀번호가 새면 관리 페이지까지 열리므로 */
+  const playsGame = async (accountId: string) =>
+    !deps.adminPlays && !!(await store.findCharacterByAccount(accountId));
+  const PLAYS_GAME =
+    '게임 캐릭터가 있는 계정으로는 들어올 수 없어요. 운영자 페이지 전용 계정을 써 주세요 (GM_GUIDE 1장).';
+
   /**
    * 관리 페이지 로그인: 운영자 페이지 전용 계정(역할 gm)만. 시도 제한은 게임과 따로, 더 엄하게.
    * 다른 역할이면 비밀번호가 맞아도 틀린 것과 똑같이 답함 (여기서 플레이어 비밀번호를 맞춰 보지 못하게).
@@ -422,13 +430,7 @@ export function adminRouter(deps: AdminHttpDeps) {
     }
     const ban = banMessage(r.account);
     if (ban) return fail(res, 403, ban);
-    // 게임도 하는 계정이면 막음: 게임 비밀번호가 새면 관리 페이지까지 열리므로
-    if (!deps.devCommands && (await store.findCharacterByAccount(r.account.id)))
-      return fail(
-        res,
-        403,
-        '게임 캐릭터가 있는 계정으로는 들어올 수 없어요. 운영자 페이지 전용 계정을 써 주세요 (GM_GUIDE 1장).',
-      );
+    if (await playsGame(r.account.id)) return fail(res, 403, PLAYS_GAME);
     const me = { accountId: r.account.id, name: r.account.username, source: 'web' as const };
     await adminService.note(me, 'webLogin', null, `접속한 곳 ${adminGuard.ip(req)}`);
     console.log(`[admin] 관리 페이지 로그인: ${r.account.username} (${adminGuard.ip(req)})`);
@@ -445,6 +447,7 @@ export function adminRouter(deps: AdminHttpDeps) {
     const account = await store.findAccount(claims.sub);
     if (!account || !tokenCurrent(claims, account)) return fail(res, 401, '다시 로그인해 주세요.');
     if (!(await adminService.isGm(claims.sub))) return fail(res, 403, '운영자 계정이 아니에요.');
+    if (await playsGame(claims.sub)) return fail(res, 403, PLAYS_GAME);
     res.locals.claims = claims;
     next();
   };
@@ -477,7 +480,12 @@ export function adminRouter(deps: AdminHttpDeps) {
       );
     }
     if (r.account.id !== claims.sub) return fail(res, 400, '지금 비밀번호가 맞지 않아요.');
-    const tv = await store.changePassword(claims.sub, await hashPassword(next));
+    const tv = await store.changePassword(
+      claims.sub,
+      await hashPassword(next),
+      r.account.tokenVersion ?? 0,
+    );
+    if (tv === null) return fail(res, 409, '방금 계정이 바뀌었어요. 다시 로그인해 주세요.');
     await adminService.note(
       { accountId: claims.sub, name: claims.username, source: 'web' },
       'webPassword',
@@ -499,6 +507,8 @@ export function adminRouter(deps: AdminHttpDeps) {
           accountId: a.id,
           name: a.characterName ?? a.username,
           where: live?.where ?? null,
+          /** 켤 때 돌려보내는 접속 표시: 화면에서 본 그 접속에만 켜지게 */
+          conn: gmMode.connected(a.id),
           until: gmMode.until(a.id),
         };
       }),
@@ -506,7 +516,7 @@ export function adminRouter(deps: AdminHttpDeps) {
   });
 
   router.post('/gm-mode', async (req, res) => {
-    const { accountId, on } = (req.body ?? {}) as Record<string, unknown>;
+    const { accountId, on, conn } = (req.body ?? {}) as Record<string, unknown>;
     if (typeof accountId !== 'string' || typeof on !== 'boolean')
       return fail(res, 400, '요청 형식이 잘못되었어요.');
     const claims = res.locals.claims as TokenClaims;
@@ -521,13 +531,21 @@ export function adminRouter(deps: AdminHttpDeps) {
       }
       return res.json({ until: null });
     }
-    if (!(await adminService.isGamePlayGm(accountId)))
+    if (!(await adminService.gamePlayGm(accountId)))
       return fail(res, 403, '게임 안 운영자로 지정한 계정이 아니에요.');
+    const now = gmMode.connected(accountId);
+    if (!now) return fail(res, 409, '게임에 접속한 뒤에 켜 주세요.');
+    const CHANGED = '그사이 접속이 바뀌었어요. 게임에 다시 접속한 뒤에 켜 주세요.';
+    if (now !== conn) return fail(res, 409, CHANGED);
     // 기록을 먼저: 기록하지 못하면 켜지지 않음
-    if (!adminHub.get(accountId)) return fail(res, 409, '게임에 접속한 뒤에 켜 주세요.');
-    await adminService.note(actor, 'gmModeOn', target, `${GM_MODE_MS / 60_000}분`);
-    const until = gmMode.turnOn(accountId);
-    if (until === null) return fail(res, 409, '게임에 접속한 뒤에 켜 주세요.');
+    const id = await adminService.note(actor, 'gmModeOn', target, `${GM_MODE_MS / 60_000}분`);
+    // 기록하는 사이 역할이 빠졌거나 로그인이 끊겼을 수 있어 다시 읽고, 그 뒤로는 기다리지 않고 켬
+    const gm = await adminService.gamePlayGm(accountId);
+    const until = gm && gmMode.turnOn(accountId, now, gm.tokenVersion ?? 0);
+    if (!until) {
+      await adminService.noteFailed(id, '켜기 전에 접속이 바뀜');
+      return fail(res, 409, CHANGED);
+    }
     adminService.tell(
       accountId,
       `운영 모드를 켰어요 (${GM_MODE_MS / 60_000}분). /도움 으로 쓸 수 있는 명령을 볼 수 있어요.`,

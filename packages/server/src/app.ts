@@ -69,6 +69,8 @@ export interface AppOptions {
   /** 운영자 페이지 로그인 제한 (테스트에서 바꿀 수 있게) */
   adminLimiter?: LoginLimiter;
   saveIntervalMs?: number;
+  /** 운영자 페이지 계정이 게임도 할 수 있음 (기본: 개발 명령과 같이) */
+  adminPlays?: boolean;
   /** /time 등 개발 명령 허용 (운영 false) */
   devCommands?: boolean;
   /** 테스트에서 시계를 직접 넘길 때 */
@@ -99,6 +101,7 @@ export function createGameServer(options: AppOptions) {
     { today: () => clock.today(), scale },
   );
   const devCommands = options.devCommands ?? false;
+  const adminPlays = options.adminPlays ?? devCommands;
   const behindProxy = options.trustCloudflare ?? false;
   const loginWatch = new LoginWatch(options.store);
   const signup = options.signupLimiter ?? defaultSignupLimiter();
@@ -109,7 +112,7 @@ export function createGameServer(options: AppOptions) {
     signup,
     behindProxy,
     // 운영자 페이지 전용 계정은 게임 로그인으로 받지 않음 (제한이 느슨한 쪽에서 비밀번호를 맞춰 보지 못하게)
-    accepts: (a) => a.role !== 'gm' || devCommands,
+    accepts: (a) => a.role !== 'gm' || adminPlays,
     onTrouble: (t) => loginWatch.note('game', t),
   });
   /** 운영자 페이지 로그인: 제한을 따로 가지고, 운영자 역할만 받음 */
@@ -192,6 +195,7 @@ export function createGameServer(options: AppOptions) {
   const ctx = {
     clock,
     devCommands,
+    adminPlays,
     gmMode,
     dbStatus: options.dbStatus,
     store: options.store,
@@ -283,7 +287,7 @@ export function createGameServer(options: AppOptions) {
         );
       app.use(
         '/api',
-        apiRouter({ store: options.store, tokens, guard, today: () => clock.today(), devCommands }),
+        apiRouter({ store: options.store, tokens, guard, today: () => clock.today(), adminPlays }),
       );
     },
   });

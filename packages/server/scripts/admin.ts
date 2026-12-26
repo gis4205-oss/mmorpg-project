@@ -71,7 +71,9 @@ try {
       console.log(`운영자 ${gms.length}명`);
       for (const g of gms) {
         const warn =
-          g.role === 'gm' && g.character ? ' ※ 캐릭터가 있어 운영자 페이지에 못 들어가요' : '';
+          g.role === 'gm' && g.character
+            ? ' ※ 캐릭터가 있어 운영 서버의 운영자 페이지에는 못 들어가요'
+            : '';
         console.log(
           `· ${g.username} — ${g.character?.name ?? '(캐릭터 없음)'} · ${ROLE_LABEL[g.role as Role]}${warn}`,
         );
@@ -138,7 +140,15 @@ async function setRole(role: Role, rawUsername: string): Promise<number> {
     console.log(`${who}은(는) 이미 ${ROLE_LABEL[role]}예요.`);
     return 0;
   }
-  if (role === 'gm' && character) {
+  // 개발 서버에서는 게임도 하는 계정이 운영자 페이지에 들어갈 수 있음 (서버의 DEV_COMMANDS와 같은 규칙)
+  const dev = process.env.DEV_COMMANDS
+    ? process.env.DEV_COMMANDS === '1'
+    : process.env.NODE_ENV !== 'production';
+  if (role === 'gm' && character && dev)
+    console.log(
+      `※ ${who}은(는) 게임 캐릭터가 있어 개발 서버의 운영자 페이지에만 들어갈 수 있어요.`,
+    );
+  else if (role === 'gm' && character) {
     console.error(
       `${who}은(는) 게임 캐릭터가 있어요. 운영자 페이지는 캐릭터를 만들지 않은 계정으로만 들어가요.\n` +
         '새로 가입한 뒤 캐릭터를 만들지 말고 그 아이디로 지정해 주세요. 이 계정은 "게임운영자"로 지정할 수 있어요.',
@@ -149,9 +159,8 @@ async function setRole(role: Role, rawUsername: string): Promise<number> {
     console.error(`${who}은(는) 게임 캐릭터가 없어요. 게임에서 캐릭터를 만든 뒤에 지정해 주세요.`);
     return 1;
   }
-  await store.setRole(account.id, role);
-  // 이미 받은 토큰(관리 페이지·게임)도 모두 무효: 뺀 사람이 남은 토큰을 쓰지 못하게, 새로 받은 사람은 다시 로그인
-  await store.bumpTokenVersion(account.id);
+  // 이미 받은 토큰(관리 페이지·게임)도 한 번에 모두 무효: 뺀 사람이 남은 토큰을 쓰지 못하게, 새로 받은 사람은 다시 로그인
+  await store.setRole(account.id, role, true);
   const id = await store.addAdminAction({
     actorAccountId: 'cli',
     actorName: 'cli',

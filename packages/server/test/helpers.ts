@@ -51,6 +51,8 @@ export async function bootTestServer(port: number, overrides: Partial<AppOptions
     signupLimiter: new LoginLimiter({ maxFailures: 10_000, windowMs: 60_000, lockMs: 400 }),
     // 실제 날짜의 귀한 것이 다른 테스트의 팔기 값을 바꾸지 않게 (시세 테스트는 market.load()를 직접)
     loadMarket: false,
+    // 시험의 운영자는 캐릭터도 있음 (운영 규칙은 security·gmMode 시험에서 false로)
+    adminPlays: true,
     ...overrides,
   });
   // boot()는 이미 만든 서버를 넘기면 port를 무시하고 2568만 쓰므로, 테스트 파일마다 다른 포트로 직접 listen

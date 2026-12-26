@@ -1211,8 +1211,11 @@ export class PrismaStore implements Store {
 
   // ── 운영자 도구 ──
 
-  async setRole(accountId: string, role: string) {
-    await this.db.account.update({ where: { id: accountId }, data: { role } });
+  async setRole(accountId: string, role: string, logout = false) {
+    await this.db.account.update({
+      where: { id: accountId },
+      data: { role, ...(logout ? { tokenVersion: { increment: 1 } } : {}) },
+    });
   }
 
   async listAccountsByRole(role: string) {
@@ -1235,13 +1238,12 @@ export class PrismaStore implements Store {
     });
   }
 
-  async changePassword(accountId: string, passwordHash: string) {
-    const a = await this.db.account.update({
-      where: { id: accountId },
-      data: { passwordHash, tokenVersion: { increment: 1 } },
-      select: { tokenVersion: true },
+  async changePassword(accountId: string, passwordHash: string, from: number) {
+    const r = await this.db.account.updateMany({
+      where: { id: accountId, tokenVersion: from },
+      data: { passwordHash, tokenVersion: from + 1 },
     });
-    return a.tokenVersion;
+    return r.count === 1 ? from + 1 : null;
   }
 
   async setMute(accountId: string, until: Date | null) {
@@ -1281,6 +1283,13 @@ export class PrismaStore implements Store {
   async sendSystemMail(mail: MailNew) {
     const r = await this.db.mail.create({ data: { ...mail, itemId: mail.itemId ?? null } });
     return r.id;
+  }
+
+  async sendSystemMails(mails: MailNew[]) {
+    const rows = await this.db.$transaction(
+      mails.map((m) => this.db.mail.create({ data: { ...m, itemId: m.itemId ?? null } })),
+    );
+    return rows.map((r) => r.id);
   }
 
   async getMailById(id: number) {
@@ -1344,8 +1353,19 @@ export class PrismaStore implements Store {
     return rows.map(toAdminAction);
   }
 
-  async setAdminActionReverted(id: number, by: number) {
-    await this.db.adminAction.update({ where: { id }, data: { revertedBy: by } });
+  async claimRevert(id: number, by: number) {
+    const r = await this.db.adminAction.updateMany({
+      where: { id, revertedBy: null },
+      data: { revertedBy: by },
+    });
+    return r.count === 1;
+  }
+
+  async releaseRevert(id: number, by: number) {
+    await this.db.adminAction.updateMany({
+      where: { id, revertedBy: by },
+      data: { revertedBy: null },
+    });
   }
 
   async getServerState(key: string) {

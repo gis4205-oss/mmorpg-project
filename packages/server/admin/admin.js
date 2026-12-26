@@ -460,7 +460,10 @@ function gmModeCard() {
     try {
       const d = await api('/api/admin/gm-mode');
       const left = (p) => (p.until ? Math.max(1, Math.ceil((p.until - Date.now()) / 60_000)) : 0);
-      const now = JSON.stringify([d.dev, d.players.map((p) => [p.accountId, p.where, left(p)])]);
+      const now = JSON.stringify([
+        d.dev,
+        d.players.map((p) => [p.accountId, p.where, p.conn, left(p)]),
+      ]);
       if (now === shown) return;
       shown = now;
       clear(card);
@@ -525,7 +528,7 @@ function gmModeCard() {
     try {
       await api('/api/admin/gm-mode', {
         method: 'POST',
-        body: { accountId: p.accountId, on: !p.until },
+        body: { accountId: p.accountId, on: !p.until, conn: p.conn },
       });
       banner(true, `${p.name}의 운영 모드를 ${p.until ? '껐어요' : '켰어요'}.`);
     } catch (err) {

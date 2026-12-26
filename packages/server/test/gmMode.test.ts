@@ -27,10 +27,10 @@ describe('운영 모드 (기기에 묶임)', () => {
   });
 
   it('접속해 있을 때만 켜지고 30분 뒤 꺼짐', () => {
-    expect(b.turnOn('a')).toBeNull();
+    expect(b.turnOn('a', 'pc')).toBeNull();
     b.enter('a', 's1', 'pc');
     expect(b.allows('a', 's1')).toBe(false);
-    expect(b.turnOn('a')).toBe(now + GM_MODE_MS);
+    expect(b.turnOn('a', 'pc')).toBe(now + GM_MODE_MS);
     expect(b.allows('a', 's1')).toBe(true);
     expect(b.allows('a', 's0')).toBe(false);
     now += GM_MODE_MS;
@@ -40,7 +40,7 @@ describe('운영 모드 (기기에 묶임)', () => {
 
   it('맵을 옮기면 이어지고 (새 접속이 먼저 들어와도), 옛 접속은 못 씀', () => {
     b.enter('a', 's1', 'pc');
-    b.turnOn('a');
+    b.turnOn('a', 'pc');
     expect(b.enter('a', 's2', 'pc')).toBe(false);
     b.leave('a', 's1');
     expect(b.allows('a', 's2')).toBe(true);
@@ -49,7 +49,7 @@ describe('운영 모드 (기기에 묶임)', () => {
 
   it('다른 기기에서 들어오면 꺼지고, 원래 기기로 돌아와도 꺼진 채', () => {
     b.enter('a', 's1', 'pc');
-    b.turnOn('a');
+    b.turnOn('a', 'pc');
     expect(b.enter('a', 's2', 'thief')).toBe(true);
     expect(b.allows('a', 's2')).toBe(false);
     expect(b.enter('a', 's3', 'pc')).toBe(false);
@@ -58,9 +58,9 @@ describe('운영 모드 (기기에 묶임)', () => {
 
   it('잠깐 끊겼다 돌아오면 이어지고, 오래 비우면 꺼짐', () => {
     b.enter('a', 's1', 'pc');
-    b.turnOn('a');
+    b.turnOn('a', 'pc');
     b.leave('a', 's1');
-    expect(b.turnOn('a')).toBeNull();
+    expect(b.turnOn('a', 'pc')).toBeNull();
     now += GM_MODE_AWAY_MS;
     expect(b.enter('a', 's2', 'pc')).toBe(false);
     expect(b.allows('a', 's2')).toBe(true);
@@ -68,6 +68,20 @@ describe('운영 모드 (기기에 묶임)', () => {
     now += GM_MODE_AWAY_MS + 1;
     expect(b.enter('a', 's3', 'pc')).toBe(true);
     expect(b.allows('a', 's3')).toBe(false);
+  });
+
+  it('켤 때 본 그 접속이 아니거나, 로그인이 무효가 됐으면 켜지지 않고 켜진 것도 꺼짐', () => {
+    b.enter('a', 's1', 'pc', 3);
+    expect(b.connected('a')).toBe('pc');
+    expect(b.turnOn('a', 'thief', 3)).toBeNull();
+    expect(b.turnOn('a', 'pc', 4)).toBeNull();
+    expect(b.turnOn('a', 'pc', 3)).not.toBeNull();
+    expect(b.allows('a', 's1', 3)).toBe(true);
+    // 비밀번호·역할을 바꿈 → 접속이 남아 있어도 끝
+    expect(b.allows('a', 's1', 4)).toBe(false);
+    expect(b.allows('a', 's1', 3)).toBe(false);
+    b.leave('a', 's1');
+    expect(b.connected('a')).toBeNull();
   });
 
   it('기기 표시: 토큰이나 주소가 다르면 다름. Caddy 뒤에서는 Caddy가 붙인 주소로', () => {
@@ -103,13 +117,20 @@ describe('운영 모드 (기기에 묶임)', () => {
 describe('운영 서버의 채팅 명령과 지급 기록', () => {
   let t: Awaited<ReturnType<typeof bootTestServer>>;
   type User = Awaited<ReturnType<(typeof t)['makeUser']>>;
-  let web: User;
+  let web: { account: { id: string }; token: string; adminToken: string };
   let gm: User;
   let player: User;
 
   beforeAll(async () => {
-    t = await bootTestServer(PORT, { saveIntervalMs: 60_000 });
-    web = await t.makeUser('modeweb');
+    t = await bootTestServer(PORT, { saveIntervalMs: 60_000, adminPlays: false });
+    // 운영자 페이지 전용 계정: 캐릭터 없음
+    const account = await t.store.createAccount('modeweb', 'not-a-real-hash');
+    const claims = { sub: account.id, username: 'modeweb' };
+    web = {
+      account,
+      token: await t.tokens.sign(claims),
+      adminToken: await t.tokens.sign(claims, 'admin'),
+    };
     gm = await t.makeUser('modegm');
     player = await t.makeUser('modepc');
     await t.store.setRole(web.account.id, 'gm');
@@ -140,7 +161,21 @@ describe('운영 서버의 채팅 명령과 지급 기록', () => {
       headers: { Authorization: `Bearer ${web.adminToken}`, 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-  const mode = (on: boolean, accountId = gm.account.id) => call('/gm-mode', { accountId, on });
+  interface ModeRow {
+    accountId: string;
+    name: string;
+    conn: string | null;
+    until: number | null;
+  }
+  const modes = async () =>
+    ((await (await call('/gm-mode')).json()) as { players: ModeRow[] }).players;
+  /** 화면처럼: 목록에서 본 접속 표시를 함께 보냄 */
+  const mode = async (on: boolean, accountId = gm.account.id, conn?: string | null) =>
+    call('/gm-mode', {
+      accountId,
+      on,
+      conn: conn ?? (await modes()).find((x) => x.accountId === accountId)?.conn,
+    });
   let n = 0;
   const act = async (request: unknown, requestId = `mode-test-${++n}`) =>
     (await (await call('/action', { requestId, reason: '시험', request })).json()) as {
@@ -159,9 +194,8 @@ describe('운영 서버의 채팅 명령과 지급 기록', () => {
     const help = await p.cmd('/도움');
     expect(help).toContain('/귓 이름 내용');
     expect(help).not.toMatch(/운영자|\/지급/);
-    // 운영자 페이지 전용 역할은 게임 안에서 아무 힘이 없음
-    const w = await join(web.token);
-    expect(await w.cmd('/접속자')).toContain('모르는 명령');
+    // 운영자 페이지 전용 계정은 게임 토큰이 남아 있어도 게임에 못 들어옴
+    await expect(join(web.token)).rejects.toThrow('전용 계정');
 
     const g = await join(gm.token);
     expect(await g.cmd('/접속자')).toContain('운영 모드가 꺼져 있어요');
@@ -188,12 +222,39 @@ describe('운영 서버의 채팅 명령과 지급 기록', () => {
     expect(await g.cmd('/소환 modepc')).toContain('#');
 
     // 목록에 켜짐이 보이고, 끄면 바로 못 씀
-    const d = (await (await call('/gm-mode')).json()) as { players: { until: number | null }[] };
-    expect(d.players).toEqual([
+    expect(await modes()).toEqual([
       expect.objectContaining({ name: 'modegm', until: expect.any(Number) as number }),
     ]);
     expect((await mode(false)).status).toBe(200);
     expect(await g.cmd('/접속자')).toContain('운영 모드가 꺼져 있어요');
+
+    // 웹 운영자의 아이디·접속 주소·로그인 기록은 게임 안에 보이지 않음
+    await t.adminService.note(
+      { accountId: web.account.id, name: 'modeweb', source: 'web' },
+      'webLogin',
+      null,
+      '접속한 곳 10.9.8.7',
+    );
+    await mode(true);
+    const log = await g.cmd('/기록 20');
+    expect(log).toContain('운영자 페이지 → modegm 운영 모드 켜기');
+    expect(log).not.toMatch(/modeweb|10\.9\.8\.7/);
+
+    // 화면에서 본 것과 다른 접속에는 켜지지 않음
+    await mode(false);
+    expect((await mode(true, gm.account.id, 'other-device')).status).toBe(409);
+    expect((await modes())[0]!.until).toBeNull();
+    // 기록하는 사이 로그인이 끊겨도 켜지지 않고, 켰다는 기록은 실패로 바뀜
+    const add = t.store.addAdminAction.bind(t.store);
+    const slow = vi.spyOn(t.store, 'addAdminAction').mockImplementationOnce(async (a) => {
+      await t.store.bumpTokenVersion(gm.account.id);
+      return add(a);
+    });
+    expect((await mode(true)).status).toBe(409);
+    slow.mockRestore();
+    expect(last('gmModeOn')).toMatchObject({ result: 'failed' });
+    expect(await g.cmd('/접속자')).toContain('운영 모드가 꺼져 있어요');
+    t.store.accounts.get(gm.account.id)!.tokenVersion = 0;
 
     // 켠 채로 다른 로그인(새 토큰)으로 들어오면 꺼짐
     await mode(true);
@@ -209,7 +270,12 @@ describe('운영 서버의 채팅 명령과 지급 기록', () => {
     await t.store.setRole(gm.account.id, 'player');
     expect(await g2.cmd('/접속자')).toContain('모르는 명령');
     await t.store.setRole(gm.account.id, 'gmplay');
-    for (const x of [p, w, g2]) await x.room.leave();
+
+    // 역할을 읽지 못해도 (DB 오류) 서버는 그대로고 명령은 거절
+    const read = vi.spyOn(t.store, 'findAccount').mockRejectedValueOnce(new Error('db 끊김'));
+    expect(await g2.cmd('/접속자')).toContain('처리하지 못했어요');
+    read.mockRestore();
+    for (const x of [p, g2]) await x.room.leave();
   });
 
   it('골드: 주기 전에 먼저 적고, 적지 못하면 주지 않음', async () => {
@@ -256,7 +322,43 @@ describe('운영 서버의 채팅 명령과 지급 기록', () => {
     );
     expect(undone.filter((x) => x.ok)).toHaveLength(1);
     expect(await goldNow()).toBe(base + 57);
+
+    // 못 되돌린 것이 확실하면 다시 할 수 있음, 결과를 모르면 다시 못 함
+    const big = await act({ action: 'gold', target: 'modepc', delta: -(base + 57) });
+    expect((await act({ action: 'revert', id: given.actionId })).lines.join()).toContain('이미');
+    expect((await act({ action: 'revert', id: big.actionId })).ok).toBe(true);
+    expect(await goldNow()).toBe(base + 57);
+    const more = await act({ action: 'gold', target: 'modepc', delta: 11 });
+    await act({ action: 'gold', target: 'modepc', delta: -(base + 68) });
+    expect((await act({ action: 'revert', id: more.actionId })).lines.join()).toContain('뿐');
+    await act({ action: 'gold', target: 'modepc', delta: 100 });
+    expect((await act({ action: 'revert', id: more.actionId })).ok).toBe(true);
+    expect(await goldNow()).toBe(89);
     await p.room.leave();
+  });
+
+  it('편지 여러 통으로 나뉜 지급은 모두 가거나 하나도 안 가고, 모르면 확인하라고 알림', async () => {
+    await vi.waitFor(async () =>
+      expect(((await (await call('/status')).json()) as { online: unknown[] }).online).toEqual([]),
+    );
+    const count = () => t.store.mail.filter((m) => m.toCharacterId === player.character.id).length;
+    const before = count();
+    const send = t.store.sendSystemMail.bind(t.store);
+    let sent = 0;
+    const spy = vi.spyOn(t.store, 'sendSystemMail').mockImplementation(async (m) => {
+      if (++sent === 2) throw new Error('db 끊김');
+      return send(m);
+    });
+    const give = { action: 'give', target: 'modepc', itemId: 'wild_berry', quantity: 150 };
+    const r = await act(give);
+    spy.mockRestore();
+    expect(r.ok).toBe(false);
+    expect(r.lines.join()).toContain('됐는지 알 수 없어요');
+    expect(count()).toBe(before);
+    expect(last('give').error).toContain(UNFINISHED);
+    expect((await act(give)).ok).toBe(true);
+    expect(count()).toBe(before + 2);
+    expect((last('give').params as { mailIds: number[] }).mailIds).toHaveLength(2);
   });
 
   it('운영자 페이지 로그인을 틀리면 첫 화면에 나옴', async () => {

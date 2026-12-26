@@ -45,8 +45,11 @@ async function commandScope(
   accountId: string,
 ): Promise<CommandScope> {
   if (room.ctx.devCommands) return 'all';
-  if (!(await room.ctx.adminService.isGamePlayGm(accountId))) return 'none';
-  return room.ctx.gmMode.allows(accountId, client.sessionId) ? 'field' : 'off';
+  const gm = await room.ctx.adminService.gamePlayGm(accountId);
+  if (!gm) return 'none';
+  return room.ctx.gmMode.allows(accountId, client.sessionId, gm.tokenVersion ?? 0)
+    ? 'field'
+    : 'off';
 }
 
 /** 채팅창 운영자 명령 → 결과를 채팅창에 여러 줄로 */
@@ -54,11 +57,14 @@ export async function handleGm(room: RoomCore, client: Client, command: string) 
   const sim = room.sims.get(client.sessionId);
   const me = room.state.players.get(client.sessionId);
   if (!sim || !me) return;
-  const result = await runGmCommand(room.ctx.adminService, command, {
-    scope: await commandScope(room, client, sim.accountId),
-    actor: { accountId: sim.accountId, name: sim.name, source: 'chat' },
-    here: { map: room.mapId, ...(room.owner ? { owner: room.owner } : {}), x: me.x, y: me.y },
-  }).catch((err: unknown) => {
+  // 역할을 읽다가 난 오류도 여기서 막음 (부른 쪽이 기다리지 않아, 새면 서버가 꺼질 수 있음)
+  const run = async () =>
+    runGmCommand(room.ctx.adminService, command, {
+      scope: await commandScope(room, client, sim.accountId),
+      actor: { accountId: sim.accountId, name: sim.name, source: 'chat' },
+      here: { map: room.mapId, ...(room.owner ? { owner: room.owner } : {}), x: me.x, y: me.y },
+    });
+  const result = await run().catch((err: unknown) => {
     console.error('[admin] 명령 실패', err);
     return { ok: false, lines: ['명령을 처리하지 못했어요.'] };
   });

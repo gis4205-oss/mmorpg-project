@@ -509,6 +509,10 @@ code {
   display: block;
   margin: 8px 0;
 }
+.password input {
+  display: block;
+  width: 100%;
+}
 .inbox > li.bad {
   border-left-color: var(--bad-line);
   background: var(--bad-bg);

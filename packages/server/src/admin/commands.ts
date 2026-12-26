@@ -163,7 +163,7 @@ export async function runGmCommand(
     case '정보':
       return name ? service.info(name) : usage('정보');
     case '기록':
-      return service.log(args[0] ? Number(args[0]) || 10 : 10);
+      return service.log(args[0] ? Number(args[0]) || 10 : 10, c.scope === 'field');
     case '신고목록':
       return service.reports(args[0] ? Number(args[0]) || 10 : 10);
     case '주민':
