@@ -87,6 +87,8 @@ export const DECOR_KINDS = [
   'picnic_basket',
   // 마을 낚시 대회 1등이면 물결의 편지로 (derby.ts DERBY_TROPHY)
   'derby_trophy',
+  // 마을 요리 대회 1등이면 모락의 편지로 (cookoff.ts COOKOFF_TROPHY)
+  'golden_ladle',
   // 반려동물과 하트 10이 되면 (pet.ts PET_HOUSE_ITEM) — 반려동물이 그 앞에서 쉼
   'pet_house',
   // 닭과 처음 하트 10이 되면 (coop.ts HEN_GIFT_ITEM)
@@ -96,6 +98,9 @@ export const DECOR_KINDS = [
   'sheep_doll',
   // 숨은 길 넷을 다 찾으면 (secrets.ts SECRET_PRIZE)
   'wish_cairn',
+  // 새를 여덟·열여섯 종 보면 (birds.ts BIRD_GIFTS) — 모이대를 섬에 놓으면 새가 한 마리 더
+  'bird_feeder',
+  'wooden_duck',
   // 섬 설비 (islandWorks.ts, 작업대에서 만듦, 밖에만)
   'drying_rack',
   'beehive',
@@ -214,11 +219,14 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   leaf_garland: true,
   picnic_basket: true,
   derby_trophy: true,
+  golden_ladle: true,
   pet_house: true,
   feather_stand: true,
   cow_bell: true,
   sheep_doll: true,
   wish_cairn: true,
+  bird_feeder: true,
+  wooden_duck: true,
   drying_rack: true,
   beehive: true,
   coop: true,
@@ -379,6 +387,7 @@ const OUTDOOR_ONLY: readonly DecorKind[] = [
   'stone_lantern',
   'sunflower_pot',
   'birdhouse',
+  'bird_feeder',
   'drying_rack',
   'beehive',
   'coop',

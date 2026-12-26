@@ -43,11 +43,11 @@ export interface RoomBugs {
 }
 
 /** 곤충이 사는 곳 이름: 섬은 주인마다 다름 */
-const placeOf = (room: RoomCore) =>
+export const placeOf = (room: RoomCore) =>
   room.owner ? `${room.mapId}:${room.owner}` : (room.mapId as string);
 
 /** 섬에서 곤충이 나올 수 있는 칸: 꾸미기·밭이 없는 풀밭 */
-function farmSpots(room: RoomCore): { x: number; y: number }[] {
+export function farmSpots(room: RoomCore): { x: number; y: number }[] {
   const out: { x: number; y: number }[] = [];
   const { width, height } = room.grid;
   for (let y = 2; y < height - 2; y++)

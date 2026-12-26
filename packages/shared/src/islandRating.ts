@@ -67,9 +67,12 @@ export const DECOR_POINTS: Partial<Record<DecorKind, number>> = {
   leaf_garland: 6,
   picnic_basket: 6,
   derby_trophy: 6,
+  golden_ladle: 6,
   pet_house: 6,
   feather_stand: 6,
   cow_bell: 6,
+  bird_feeder: 6,
+  wooden_duck: 6,
   sheep_doll: 6,
   wish_cairn: 6,
 };

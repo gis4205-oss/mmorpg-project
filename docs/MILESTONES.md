@@ -866,3 +866,10 @@ M8 이후: 꾸미기·보관 상자 (구현)
 - 게임 엿새에 한 번 단짝이 낮에 내 섬에 와서 놓인 것 셋을 둘러보며 한마디 (shared `residentVisit.ts`, 서버 `features/palVisit.ts`, `pal.visit`)
 - 단짝이 된 지 게임 한 해마다 그날 고른 것이 담긴 편지 (`pal.year`, ServerState `pal-letter:`)
 - 새 메시지·DB 스키마 바뀜 없음 (섬의 주민 스폰과 `residentTalk`)
+
+바깥 놀이 넷: 새 관찰·연날리기·마을 요리 대회·숨바꼭질 (구현, 2026-12-26, 프로토콜 174)
+
+- 규칙은 GAME_DATA 50~53장. 기록은 모두 도감 JSON(`Collection.birds·birdGifts·kite·cookoff·hide`), DB 스키마 바뀜 없음
+- 새 메시지 `birds`·`birdWatch`·`birdResult`·`kite`·`kiteGust`·`kitePull`·`kiteResult`·`cookoff`·`cookoffEnter`·`hide`·`hideFind`, 플레이어 상태에 몸짓 `act`
+- 낚시 대회의 순위·정산을 `contestBoard.ts`로 빼서 요리 대회와 같이 씀
+- 새 물건: 쌍안경, 연 여섯, 새 모이대, 나무 오리, 금빛 국자

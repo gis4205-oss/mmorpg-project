@@ -90,6 +90,10 @@ export function itemUses(itemId: string): string[] {
   if (item.gatherTool === 'axe') out.push('도끼: 나무·큰 나무를 쳐서 나무를 얻어요');
   if (item.gatherTool === 'pickaxe') out.push('곡괭이: 바위·광맥을 깨서 돌·광석을 얻어요');
   if (item.rod) out.push('낚싯대: 물가를 바라보고 던져 물고기를 낚아요');
+  if (item.kite)
+    out.push('연: 등대언덕·바닷가·내 섬에서 띄우고, 바람이 닿을 때 줄을 당겨 높이 올려요');
+  if (item.binoculars)
+    out.push('쌍안경: 새에게서 서너 칸 떨어져 가만히 들여다보면 새 도감에 남아요');
   if (item.net) out.push('잠자리채: 바깥에서 곤충 곁(2칸)에 다가가 휘둘러 잡아요');
   if (item.instrument)
     out.push('악기: 들고 쓰면 건반이 열려요. 1~8로 치면 가까운 사람에게도 들려요');

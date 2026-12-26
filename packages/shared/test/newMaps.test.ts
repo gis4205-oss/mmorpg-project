@@ -25,7 +25,7 @@ describe('새 맵 (습지·동굴)', () => {
         continue;
       // 달걀 요리·깃털 꽂이·온실 과일도 옛 화면에서는 비슷한 그림을 같이 씀
       if (
-        /^(steamed_egg|egg_roll|mushroom_omelet|strawberry_cake|mushroom_cream_soup|potato_gratin|spinach_quiche|strawberry_milk|feather_stand|cow_bell|sheep_doll|wish_cairn|song_chime|pal_(page|plate|mold|bowl|switch)|(tangerine|lemon)(_syrup)?)$/.test(
+        /^(steamed_egg|egg_roll|mushroom_omelet|strawberry_cake|mushroom_cream_soup|potato_gratin|spinach_quiche|strawberry_milk|feather_stand|cow_bell|sheep_doll|wish_cairn|song_chime|bird_feeder|wooden_duck|golden_ladle|pal_(page|plate|mold|bowl|switch)|(tangerine|lemon)(_syrup)?)$/.test(
           item.id,
         )
       )
@@ -34,9 +34,9 @@ describe('새 맵 (습지·동굴)', () => {
       if (/^(minnow|mandarin_fish|cherry_trout|sturgeon|anchovy|mullet|cod|squid)$/.test(item.id))
         continue;
       // 곤충과 잠자리채는 Godot 화면에만 그림이 있음
-      if (item.kind === 'bug' || item.net) continue;
+      if (item.kind === 'bug' || item.net || item.binoculars) continue;
       // 악기도 (칠 붓 칸을 같이 씀)
-      if (item.instrument) continue;
+      if (item.instrument || item.kite) continue;
       const key = `${item.icon.sheet}:${item.icon.frame}`;
       expect(used.get(key), `${item.id}와 ${used.get(key)}`).toBeUndefined();
       used.set(key, item.id);

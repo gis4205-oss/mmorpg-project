@@ -1,0 +1,233 @@
+{
+  "$comment": "새 관찰 (docs/GAME_DATA.md 50장). maps = 나오는 맵, seasons = 계절, when = day(06~20시)·night(20~06시), rain = only(비 오는 날만)·also(비 와도), 없으면 비 오는 날에는 안 나옴. near = water(물가에). note = 도감의 관찰 수첩 글",
+  "birds": [
+    {
+      "id": "sparrow",
+      "name": "참새",
+      "grade": "common",
+      "maps": ["farm", "town"],
+      "seasons": ["spring", "summer", "autumn", "winter"],
+      "when": "day",
+      "note": "혼자 있는 걸 본 적이 없다. 한 마리를 찾으면 옆 덤불에 다섯 마리가 더 있다."
+    },
+    {
+      "id": "magpie",
+      "name": "까치",
+      "grade": "common",
+      "maps": ["farm", "town", "hill"],
+      "seasons": ["spring", "summer", "autumn", "winter"],
+      "when": "day",
+      "note": "꼬리가 몸만큼 길다. 까맣게 보이지만 볕이 들면 날개가 푸르게 빛난다."
+    },
+    {
+      "id": "great_tit",
+      "name": "박새",
+      "grade": "common",
+      "maps": ["town", "forest", "deep_forest"],
+      "seasons": ["spring", "summer", "autumn", "winter"],
+      "when": "day",
+      "note": "하얀 배에 검은 넥타이를 맸다. 넥타이가 굵으면 수컷이다."
+    },
+    {
+      "id": "bulbul",
+      "name": "직박구리",
+      "grade": "common",
+      "maps": ["town", "forest"],
+      "seasons": ["autumn", "winter", "spring"],
+      "when": "day",
+      "note": "머리털이 늘 부스스하고 목소리가 크다. 단 열매를 아주 좋아한다."
+    },
+    {
+      "id": "swallow",
+      "name": "제비",
+      "grade": "common",
+      "maps": ["farm", "town", "marsh"],
+      "seasons": ["spring", "summer"],
+      "when": "day",
+      "rain": "also",
+      "note": "봄에 남쪽에서 돌아온다. 낮게 날면 곧 비가 온다고들 한다."
+    },
+    {
+      "id": "redstart",
+      "name": "딱새",
+      "grade": "common",
+      "maps": ["farm", "hill", "forest"],
+      "seasons": ["autumn", "winter"],
+      "when": "day",
+      "note": "주황 배에 날개의 흰 점 하나. 앉으면 꼬리를 파르르 떤다."
+    },
+    {
+      "id": "gull",
+      "name": "괭이갈매기",
+      "grade": "common",
+      "maps": ["beach"],
+      "seasons": ["spring", "summer", "autumn", "winter"],
+      "when": "day",
+      "rain": "also",
+      "note": "고양이처럼 운다. 부리 끝에 빨간 점과 까만 띠가 있다."
+    },
+    {
+      "id": "mallard",
+      "name": "청둥오리",
+      "grade": "common",
+      "maps": ["marsh", "beach"],
+      "seasons": ["autumn", "winter"],
+      "when": "day",
+      "rain": "also",
+      "near": "water",
+      "note": "수컷의 초록 머리는 볕을 받으면 보랏빛도 난다. 엉덩이를 하늘로 들고 밥을 먹는다."
+    },
+    {
+      "id": "wagtail",
+      "name": "알락할미새",
+      "grade": "common",
+      "maps": ["beach", "marsh"],
+      "seasons": ["spring", "summer"],
+      "when": "day",
+      "near": "water",
+      "note": "걸을 때마다 긴 꼬리를 위아래로 까딱까딱. 세어 보다가 졌다."
+    },
+    {
+      "id": "egret",
+      "name": "쇠백로",
+      "grade": "fine",
+      "maps": ["marsh", "beach"],
+      "seasons": ["spring", "summer", "autumn"],
+      "when": "day",
+      "rain": "also",
+      "near": "water",
+      "note": "까만 다리에 노란 장갑 같은 발. 그 발로 물속을 살살 저어 물고기를 놀라게 한다."
+    },
+    {
+      "id": "oriole",
+      "name": "꾀꼬리",
+      "grade": "fine",
+      "maps": ["forest", "deep_forest"],
+      "seasons": ["spring", "summer"],
+      "when": "day",
+      "note": "샛노란데도 나뭇잎 사이에 있으면 안 보인다. 소리로 먼저 찾아야 한다."
+    },
+    {
+      "id": "cuckoo",
+      "name": "뻐꾸기",
+      "grade": "fine",
+      "maps": ["forest", "hill"],
+      "seasons": ["summer"],
+      "when": "day",
+      "note": "소리는 매일 듣는데 얼굴은 처음 봤다. 생각보다 눈매가 매섭다."
+    },
+    {
+      "id": "woodpecker",
+      "name": "오색딱따구리",
+      "grade": "fine",
+      "maps": ["forest", "deep_forest"],
+      "seasons": ["spring", "summer", "autumn", "winter"],
+      "when": "day",
+      "note": "꼬리로 몸을 받치고 나무를 두드린다. 배 아래가 빨갛다."
+    },
+    {
+      "id": "white_eye",
+      "name": "동박새",
+      "grade": "fine",
+      "maps": ["farm", "town", "beach"],
+      "seasons": ["winter", "spring"],
+      "when": "day",
+      "note": "눈에 하얀 테를 둘렀다. 동백꽃에 머리를 넣었다 빼면 이마가 노랗게 물든다."
+    },
+    {
+      "id": "kestrel",
+      "name": "황조롱이",
+      "grade": "fine",
+      "maps": ["hill", "beach"],
+      "seasons": ["summer", "autumn", "winter"],
+      "when": "day",
+      "note": "바람 부는 언덕 위 한자리에 가만히 떠 있을 줄 안다. 지금은 쉬는 중."
+    },
+    {
+      "id": "night_heron",
+      "name": "해오라기",
+      "grade": "fine",
+      "maps": ["marsh", "beach"],
+      "seasons": ["spring", "summer", "autumn"],
+      "when": "night",
+      "rain": "also",
+      "near": "water",
+      "note": "목을 접고 물가에 서서 밤을 샌다. 나보다 참을성이 많다."
+    },
+    {
+      "id": "scops_owl",
+      "name": "소쩍새",
+      "grade": "fine",
+      "maps": ["farm", "forest", "hill"],
+      "seasons": ["spring", "summer"],
+      "when": "night",
+      "note": "손바닥만 한 부엉이. 소쩍, 소쩍, 밤새 같은 말을 한다."
+    },
+    {
+      "id": "tawny_owl",
+      "name": "올빼미",
+      "grade": "fine",
+      "maps": ["town", "forest", "deep_forest"],
+      "seasons": ["autumn", "winter"],
+      "when": "night",
+      "note": "귀 깃이 없어 머리가 동그랗다. 눈을 감으면 나무토막인 줄 안다."
+    },
+    {
+      "id": "hoopoe",
+      "name": "후투티",
+      "grade": "rare",
+      "maps": ["farm", "hill"],
+      "seasons": ["spring"],
+      "when": "day",
+      "note": "놀라면 머리 깃이 부채처럼 펴진다. 땅을 콕콕 찌르며 걷는다."
+    },
+    {
+      "id": "kingfisher",
+      "name": "물총새",
+      "grade": "rare",
+      "maps": ["marsh"],
+      "seasons": ["spring", "summer"],
+      "when": "day",
+      "near": "water",
+      "note": "파란 것이 휙 지나가면 이 새다. 물에 들어갔다 나오면 부리에 물고기가 있다."
+    },
+    {
+      "id": "fairy_pitta",
+      "name": "팔색조",
+      "grade": "rare",
+      "maps": ["deep_forest"],
+      "seasons": ["summer"],
+      "when": "day",
+      "rain": "only",
+      "note": "비 오는 깊은숲에서 여덟 빛깔을 보았다. 세어 보니 정말 여덟이었다."
+    },
+    {
+      "id": "waxwing",
+      "name": "황여새",
+      "grade": "rare",
+      "maps": ["town", "forest"],
+      "seasons": ["winter"],
+      "when": "day",
+      "note": "머리는 뒤로 빗어 넘기고 꼬리 끝은 노란 물감에 담갔다. 해마다 오지는 않는다."
+    },
+    {
+      "id": "crane",
+      "name": "두루미",
+      "grade": "rare",
+      "maps": ["marsh"],
+      "seasons": ["winter"],
+      "when": "day",
+      "near": "water",
+      "note": "이마가 붉다. 둘이 마주 보고 고개를 숙이면 춤이 시작된다."
+    },
+    {
+      "id": "eagle_owl",
+      "name": "수리부엉이",
+      "grade": "rare",
+      "maps": ["deep_forest", "hill"],
+      "seasons": ["autumn", "winter"],
+      "when": "night",
+      "note": "귀 깃이 쫑긋하고 눈이 주황색이다. 한참 나를 보더니 먼저 눈을 감아 주었다."
+    }
+  ]
+}

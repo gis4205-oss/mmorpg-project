@@ -67,7 +67,7 @@ export const bugsAvailable = (map: MapId, c: BugConditions): BugDef[] =>
   );
 
 /** 글 → 0~1 난수 여럿 (FNV-1a + mulberry32). 잡히는지는 서버가 따로 굴리므로 맞혀도 얻는 것이 없음 */
-function rng(key: string) {
+export function seededRand(key: string) {
   let a = 0x811c9dc5;
   for (let i = 0; i < key.length; i++) a = Math.imul(a ^ key.charCodeAt(i), 0x01000193);
   return () => {
@@ -97,7 +97,7 @@ export function bugsAt(
 ): BugSeen[] {
   const pool = bugsAvailable(map, c);
   if (!pool.length || !spots.length) return [];
-  const rand = rng(`${place}:${slot}`);
+  const rand = seededRand(`${place}:${slot}`);
   const out: BugSeen[] = [];
   for (let i = 0; i < BUGS_PER_MAP; i++) {
     const r = rand();

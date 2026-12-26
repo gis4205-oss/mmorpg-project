@@ -28,6 +28,7 @@ import {
   DEFAULT_EXTERIOR,
   EXTERIOR_PARTS,
   FERT,
+  cleanCookoff,
   cleanDerbyRecord,
   cleanMuseum,
 } from '@mmo/shared';
@@ -77,6 +78,7 @@ import {
   type AdminActionRecord,
   type CharacterSummary,
   type EconomySummary,
+  type CookoffRow,
   type DerbyRow,
   type MuseumRow,
 } from './store.ts';
@@ -1411,6 +1413,19 @@ export class PrismaStore implements Store {
     const out: DerbyRow[] = [];
     for (const r of rows) {
       const d = cleanDerbyRecord(r.d);
+      if (d && d.day === day) out.push({ characterId: r.id, name: r.name, ...d });
+    }
+    return out;
+  }
+
+  async cookoffEntries(day: number) {
+    // derbyEntries와 같은 방식 (도감 JSON의 cookoff.day)
+    const rows = await this.db.$queryRaw<{ id: string; name: string; d: unknown }[]>`
+      SELECT id, name, collection->'cookoff' AS d FROM "Character"
+      WHERE collection->'cookoff'->>'day' = ${String(day)}`;
+    const out: CookoffRow[] = [];
+    for (const r of rows) {
+      const d = cleanCookoff(r.d);
       if (d && d.day === day) out.push({ characterId: r.id, name: r.name, ...d });
     }
     return out;
