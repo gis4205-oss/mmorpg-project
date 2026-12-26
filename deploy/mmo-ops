@@ -1,0 +1,294 @@
+#!/bin/bash
+# 운영 서버에서 개발 PC의 열쇠로 할 수 있는 일을 정해 둔 문 (docs/DEPLOY.md "배포용 열쇠").
+#
+# /usr/local/bin/mmo-ops 에 root 소유로 설치하고, 배포용 열쇠 줄에 command="/usr/local/bin/mmo-ops" 를 붙임.
+# 그러면 그 열쇠로 무엇을 시켜도 이 스크립트만 돌고, 시킨 말은 SSH_ORIGINAL_COMMAND 로 들어옴.
+# 저장소(/opt/mmo) 안의 것을 쓰지 않는 까닭: 배포용 열쇠로 밀어 넣은 코드가 이 문을 바꾸지 못하게.
+#
+# 할 수 있는 일
+#   git push prod main        : 코드 보내기 (git-receive-pack, /opt/mmo 만)
+#   deploy <커밋 40자>        : 보낸 커밋으로 다시 만들어 켜기 (아래 "틀"이 바뀌었으면 거절)
+#   status · accounts · logs  : 보기만
+#   confirm <확인값>          : 잠그는 중에 이 열쇠로 들어올 수 있는지 (ops-install.sh lock)
+#   pc-put · pc-publish       : PC 운영판 올리기
+# 비상 길(Proxmox 본체)로 들어온 사람만
+#   approve <커밋 40자>       : 바뀐 "틀"을 받아들임
+#   admin <할 일> …           : 운영자 지정·목록 (받아들인 틀일 때만)
+#   restore-db                : 표준 입력의 덤프로 DB 되살리기 (ops-install.sh open 의 임시 열쇠가 부름)
+#
+# 틀 = 컨테이너 밖(이 서버 자체)에 영향을 줄 수 있는 파일. 이것이 그대로면 배포한 코드는 컨테이너 안에서만 돌아서,
+# 열쇠를 훔쳐도 이 서버의 셸·관리자 권한으로 바로 이어지지 않음. 게임 서버 코드 자체는 바꿀 수 있으므로 열쇠가 새면
+# 게임 DB와, 컨테이너가 닿는 집 안 네트워크는 여전히 위험함 — 열쇠를 잘 지키는 것이 먼저
+set -uo pipefail
+umask 022
+export PATH=/usr/local/bin:/usr/bin:/bin LC_ALL=C.UTF-8
+
+# git 이 코드를 받아들이기 직전에 부름 (HOOKS/pre-receive → 이 파일로 가는 링크).
+# 경로는 -z 로 (표시용 출력은 특이한 이름을 따옴표로 바꿔 적어서 검사를 비켜 갈 수 있음), 바이트 그대로(LC_ALL=C) 견줌.
+# 받는 순간 작업 폴더가 바뀌므로, 저장소에 없어야 할 것이 들어 있으면 여기서 막음:
+# .env(비밀값)와 pc-release 안의 파일은 이 서버에만 있는 것이라 덮이면 되살릴 수 없음
+HOOKS=/usr/local/lib/mmo-ops
+FRAME='^(docker-compose[.].*|compose[.].*|Dockerfile|Dockerfile[.].*|[.]dockerignore|[.]gitattributes|[.]gitmodules|[.]env|deploy|deploy/.*|pc-release|pc-release/.*)$'
+if [ "${0##*/}" = pre-receive ]; then
+  zero='^0+$'
+  while read -r _ new ref; do
+    [ "$ref" = refs/heads/main ] || { echo "[mmo-ops] main 으로만 보낼 수 있어요." >&2; exit 1; }
+    [[ ! $new =~ $zero ]] || { echo "[mmo-ops] main 은 지울 수 없어요." >&2; exit 1; }
+    export LC_ALL=C
+    n=0
+    while IFS= read -r -d '' rec; do
+      meta=${rec%%$'\t'*} path=${rec#*$'\t'}
+      n=$((n + 1))
+      case "$meta" in
+      100644\ * | 100755\ *) ;;
+      *) echo "[mmo-ops] 링크나 다른 저장소는 보낼 수 없어요: $(printf %q "$path")" >&2; exit 1 ;;
+      esac
+      if [[ $path == *[[:cntrl:]\"\\]* ]]; then
+        echo "[mmo-ops] 이름에 쓸 수 없는 글자가 있어요: $(printf %q "$path")" >&2
+        exit 1
+      fi
+      case "$path" in
+      pc-release/.gitkeep) ;;
+      .env | .env/* | pc-release | pc-release/*)
+        echo "[mmo-ops] .env 나 pc-release 안의 파일은 보낼 수 없어요." >&2
+        exit 1
+        ;;
+      esac
+    done < <(git ls-tree -rz "$new" || printf '?\t읽지 못함\0')
+    [ "$n" -gt 0 ] || { echo "[mmo-ops] 빈 커밋이에요." >&2; exit 1; }
+  done
+  exit 0
+fi
+unset GIT_DIR GIT_WORK_TREE COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES DOCKER_HOST
+
+ROOT=/opt/mmo
+STATE=$HOME/.mmo-ops
+PC=$ROOT/pc-release
+PC_MAX=$((200 * 1024 * 1024))
+
+mkdir -p "$STATE" && chmod 700 "$STATE"
+die() { echo "[mmo-ops] $*" >&2; exit 1; }
+note() { printf '%s %s %s\n' "$(date -u +%FT%TZ)" "${SSH_CONNECTION%% *}" "$*" >>"$STATE/log"; }
+# 보기만 하는 일은 컨테이너를 이름으로 바로 부름: 보내기만 하고 아직 받아들이지 않은 docker-compose.yml 을 읽지 않게
+box() { echo "mmo-prod-$1-1"; }
+sql() { docker exec "$(box postgres)" psql -U mmo -d mmo -At -F ' | ' -c "$1" </dev/null; }
+errors() { docker logs --since 10m "$(box server)" 2>&1 </dev/null | grep -ciE 'error|exception|못함|실패'; }
+# 틀의 지문: 파일마다 종류(보통·실행·링크)와 내용
+frame_list() {
+  local LC_ALL=C rec
+  while IFS= read -r -d '' rec; do
+    [[ ${rec#*$'\t'} =~ $FRAME ]] && printf '%s\0' "$rec"
+  done < <(git -C "$ROOT" ls-tree -rz "$1" || printf 'x\tdeploy/읽지 못함 %s\0' "$RANDOM$RANDOM")
+  return 0
+}
+frame() { frame_list "$1" | sha256sum | cut -c1-64; }
+clean() { [ -z "$(git -C "$ROOT" status --porcelain --untracked-files=no)" ]; }
+# 판 정보의 글 칸 (한 줄로 적힌 JSON)
+field() { grep -oE "\"$1\":\"[^\"]*\"" "$2/version.json" 2>/dev/null | head -1 | cut -d'"' -f4; }
+num() { grep -oE "\"$1\":[0-9]+" "$2/version.json" 2>/dev/null | head -1 | cut -d: -f2; }
+# 판 정보의 서명 (글은 meadow-godot launcher/main.gd 의 signed_text 와 같음, 공개 열쇠는 files 가 설치)
+signed() {
+  local sig rc
+  sig=$(mktemp "$STATE/sig.XXXXXX") || return 1
+  field sig "$1" | base64 -d >"$sig" 2>/dev/null
+  printf 'meadow-pc-live|%s|%s|%s|%s|%s|%s' "$(field pck "$1")" "$(num size "$1")" "$(field sha256 "$1")" "$(num engine "$1")" "$(field stamp "$1")" "$(num protocol "$1")" |
+    openssl dgst -sha256 -verify "$HOOKS/pc_sign.pub" -signature "$sig" >/dev/null 2>&1
+  rc=$?
+  rm -f "$sig"
+  return $rc
+}
+protocol() { docker exec "$(box server)" grep -oE 'PROTOCOL_VERSION = [0-9]+' /app/packages/server/dist/index.js </dev/null | grep -oE '[0-9]+$' | head -1; }
+only_here() { [ "$VIA_KEY" = 0 ] || die "이 열쇠로는 할 수 없어요 (비상 길로)."; }
+frame_ok() { [ -s "$STATE/frame" ] && [ "$(frame "$1")" = "$(cat "$STATE/frame")" ]; }
+full_sha() { [[ $1 =~ ^[0-9a-f]{40}$ ]] || die "커밋은 40자로 적어 주세요."; }
+
+: "${SSH_CONNECTION:=여기}"
+VIA_KEY=0
+# 복구 전용 임시 열쇠(ops-install.sh open): 강제 명령이 restore-db 로 정해져 있음. 다른 말을 붙여 오면 아무것도 안 함
+if [ "${1:-}" = restore-db ] && [ -n "${SSH_ORIGINAL_COMMAND+x}" ]; then
+  note "거절 복구 열쇠"
+  die "이 열쇠로는 DB 복구만 할 수 있어요 (명령 없이 덤프만 보내 주세요)."
+fi
+if [ -n "${SSH_ORIGINAL_COMMAND+x}" ]; then
+  VIA_KEY=1
+  line=$SSH_ORIGINAL_COMMAND
+  # git push 가 보내는 말 그대로만
+  if [ "$line" = "git-receive-pack '$ROOT'" ]; then
+    [ -x "$HOOKS/pre-receive" ] || die "$HOOKS/pre-receive 가 없어요."
+    # 배포가 틀을 확인하고 만드는 사이에 파일이 바뀌지 않게 배포와 같은 잠금 (받는 동안 git 이 이어서 쥠)
+    exec 9>"$STATE/lock"
+    flock -n 9 || die "배포가 돌고 있어요. 끝난 뒤에 보내 주세요."
+    note push
+    exec git -c core.hooksPath="$HOOKS" -c receive.denyNonFastForwards=true -c receive.denyDeletes=true \
+      -c receive.fsckObjects=true -c receive.denyCurrentBranch=updateInstead receive-pack "$ROOT"
+  fi
+  [[ $line =~ ^[A-Za-z0-9\ ._-]{1,200}$ ]] || die "할 수 없는 일이에요."
+  read -ra args <<<"$line"
+  [ "${args[0]:-}" = mmo-ops ] && args=("${args[@]:1}")
+  set -- "${args[@]}"
+fi
+cmd=${1:-}
+[ $# -gt 0 ] && shift
+
+case "$cmd" in
+status)
+  note status
+  # 새 PC 운영판을 올려도 되는지 (tools/publish_live.sh)
+  sudo -n true 2>/dev/null && echo "암호 없는 sudo 가 켜져 있음"
+  echo "protocol $(protocol)"
+  echo "commit $(git -C "$ROOT" log --oneline -1)"
+  grep '^APP_VERSION=' "$ROOT/.env"
+  frame_ok HEAD && echo "frame ok" || echo "frame 바뀜 (approve 필요)"
+  docker ps -a --filter label=com.docker.compose.project=mmo-prod --format '{{.Names}} {{.Status}}'
+  for c in caddy postgres server; do docker inspect -f '{{.Name}} restarts={{.RestartCount}}' "$(box "$c")"; done
+  sql "select 'lastBackup ' || (value #>> '{}') from \"ServerState\" where key='lastBackup'"
+  echo "errors(10m) $(errors)"
+  curl -s -m 5 http://localhost/health
+  echo
+  # 바꿔 끼우는 중이면 끝난 뒤의 판을 보여 줌
+  (exec 9>"$STATE/pc.lock" && flock -w 20 9) || echo "pc-busy"
+  [ -s "$PC/current/version.json" ] && echo "pc $(field stamp "$PC/current") $(field pck "$PC/current")"
+  exit 0
+  ;;
+accounts)
+  sql 'select a.username, a.role, (select count(*) from "Character" c where c."accountId"=a.id) from "Account" a order by a."createdAt"'
+  ;;
+logs)
+  svc=${1:-server} n=${2:-100}
+  [[ $svc =~ ^(server|caddy|migrate|postgres)$ && $n =~ ^[0-9]{1,4}$ ]] || die "logs <server|caddy|migrate|postgres> <줄 수>"
+  docker logs --tail "$n" "$(box "$svc")" 2>&1 </dev/null
+  ;;
+deploy)
+  sha=${1:-}
+  full_sha "$sha"
+  exec 9>"$STATE/lock"
+  flock -n 9 || die "다른 배포가 돌고 있어요."
+  [ "$(git -C "$ROOT" rev-parse HEAD)" = "$sha" ] || die "보낸 커밋과 달라요: $(git -C "$ROOT" log --oneline -1)"
+  clean || die "작업 폴더가 커밋과 달라요."
+  if ! frame_ok "$sha"; then
+    note "deploy $sha 거절(틀)"
+    frame_list "$sha" | cut -z -f2 | tr '\0' ' ' >&2
+    die "
+서버의 틀(위 파일 가운데)이 바뀌었어요. 확인한 뒤 비상 길에서 mmo-ops approve $sha 를 해야 배포돼요."
+  fi
+  note "deploy $sha"
+  sed -i "s/^APP_VERSION=.*/APP_VERSION=${sha:0:7}/" "$ROOT/.env"
+  # -f 로 하나만: docker-compose.override.yml 은 읽지 않음
+  if ! docker compose -f "$ROOT/docker-compose.yml" --project-directory "$ROOT" up -d --build </dev/null >"$STATE/deploy.log" 2>&1; then
+    tail -30 "$STATE/deploy.log" >&2
+    die "배포하지 못했어요."
+  fi
+  for _ in $(seq 30); do
+    curl -sf -m 3 http://localhost/health >/dev/null && break
+    sleep 1
+  done
+  curl -sf -m 3 http://localhost/health >/dev/null || die "켜졌는데 /health 가 대답하지 않아요."
+  echo "배포됨 ${sha:0:7}"
+  ;;
+pc-put)
+  id=${1:-} name=${2:-}
+  [[ $id =~ ^[0-9a-f]{16}$ ]] || die "올리기 번호가 달라요."
+  [[ $name =~ ^(meadow-[0-9a-f]{12}\.pck|Meadow\.zip|Meadow\.zip\.sha256|version\.json|index\.html|THIRD_PARTY_LICENSES\.txt)$ ]] || die "올릴 수 없는 이름이에요."
+  # 올리기와 바꿔 끼우기가 겹치면 확인한 것과 다른 것이 나갈 수 있음
+  exec 9>"$STATE/pc.lock"
+  flock -n 9 || die "다른 올리기가 돌고 있어요."
+  frame_ok HEAD || die "서버의 틀이 바뀐 채예요. 먼저 배포를 마쳐 주세요."
+  # 올리기마다 폴더가 따로. 하다 만 것은 한 시간 뒤에 치움
+  mkdir -p "$PC/.new" && find "$PC/.new" -mindepth 1 -maxdepth 1 -type d ! -name "$id" -mmin +60 -exec rm -rf {} +
+  dir=$PC/.new/$id
+  mkdir -p "$dir"
+  # 하나 더 읽어 보고 넘치면 거절
+  head -c $((PC_MAX + 1)) >"$dir/$name" || die "받지 못했어요."
+  [ "$(stat -c %s "$dir/$name")" -le "$PC_MAX" ] || { rm -f "$dir/$name"; die "너무 커요."; }
+  sha256sum "$dir/$name" | cut -c1-64
+  ;;
+pc-publish)
+  id=${1:-} want=${2:-}
+  [[ $id =~ ^[0-9a-f]{16}$ && $want =~ ^[0-9a-f]{64}$ ]] || die "pc-publish <올리기 번호> <판 정보 지문>"
+  exec 9>"$STATE/pc.lock"
+  flock -n 9 || die "다른 올리기가 돌고 있어요."
+  frame_ok HEAD || die "서버의 틀이 바뀐 채예요. 먼저 배포를 마쳐 주세요."
+  new=$PC/.new/$id
+  for f in version.json index.html Meadow.zip Meadow.zip.sha256 THIRD_PARTY_LICENSES.txt; do
+    [ -s "$new/$f" ] || die "$f 가 없어요."
+  done
+  [ "$(sha256sum "$new/version.json" | cut -c1-64)" = "$want" ] || die "판 정보가 올리려던 것과 달라요."
+  pck=$(field pck "$new") sha=$(field sha256 "$new") stamp=$(field stamp "$new")
+  [[ $pck =~ ^meadow-[0-9a-f]{12}\.pck$ ]] && [ -s "$new/$pck" ] || die "게임 데이터가 없어요."
+  [ "$(sha256sum "$new/$pck" | cut -c1-64)" = "$sha" ] || die "게임 데이터의 지문이 달라요."
+  [ "$(sha256sum "$new/Meadow.zip" | cut -c1-64)" = "$(tr -d '\r\n' <"$new/Meadow.zip.sha256")" ] || die "런처의 지문이 달라요."
+  # 더 오래된 판을 올리면 새 판을 받은 런처가 모두 켜지지 않음 (판 도장의 시각으로 견줌)
+  [ "$(field channel "$new")" = live ] && signed "$new" || die "서명이 맞지 않아요."
+  [ "$(num protocol "$new")" = "$(protocol)" ] || die "서버와 통신 번호가 달라요."
+  # 앞날의 도장이 한 번 올라가면 그 뒤의 바른 판이 모두 "오래된 판"이 됨 (시계 차이로 10분까지는 봐줌)
+  [[ $stamp =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z ]] && at=$(date -u -d "${stamp%%Z*}Z" +%s 2>/dev/null) || die "판 도장이 이상해요."
+  [ "$at" -le $(($(date +%s) + 600)) ] || die "판 도장이 앞날이에요 ($stamp)."
+  was=$(field stamp "$PC/current") old=$(field pck "$PC/current")
+  [[ -z $was || ! ${stamp%%Z*} < ${was%%Z*} ]] || die "지금 판($was)보다 오래된 판이에요."
+  [[ ${stamp%%Z*} != "${was%%Z*}" || $pck = "$old" ]] || die "같은 때에 만든 다른 판이 이미 있어요."
+  # 바로 앞 판의 데이터는 받는 중인 사람이 있을 수 있어서 새 폴더에도 둠
+  if [[ $old =~ ^meadow-[0-9a-f]{12}\.pck$ && $old != "$pck" ]]; then ln -f "$PC/current/$old" "$new/$old" || die "앞 판을 남기지 못했어요."; fi
+  # 폴더째로 한 번에 바꿈: current 는 지금 판의 폴더로 가는 링크 (Caddy 는 이것만 봄)
+  [ ! -e "$PC/r-$id" ] || die "이미 쓴 올리기 번호예요. 처음부터 다시 올려 주세요."
+  mv -T "$new" "$PC/r-$id" && ln -sfn "r-$id" "$PC/.current" && mv -T "$PC/.current" "$PC/current" || die "바꿔 끼우지 못했어요."
+  [ "$(sha256sum "$PC/current/version.json" | cut -c1-64)" = "$want" ] || die "바꿔 끼운 판이 올리려던 것과 달라요."
+  find "$PC" -maxdepth 1 -type d -name 'r-*' ! -name "r-$id" -exec rm -rf {} +
+  note "pc-publish $pck"
+  echo "올림 $pck"
+  ;;
+confirm)
+  # 강제 명령을 거친 새 접속에서만, 그리고 배포에 필요한 것이 정말 되는지 본 뒤에만
+  [ "$VIA_KEY" = 1 ] || die "배포 열쇠로 들어와서 해 주세요."
+  wait=/run/mmo-ops-lock.token
+  [[ ${1:-} =~ ^[0-9a-f]{16}$ ]] && [ "$(sha256sum <<<"$1" | cut -c1-64)" = "$(cat "$wait" 2>/dev/null)" ] || die "확인값이 다르거나, 잠그는 중이 아니에요."
+  [ -x "$HOOKS/pre-receive" ] && git -C "$ROOT" rev-parse -q --verify HEAD >/dev/null || die "저장소를 읽지 못해요."
+  docker inspect "$(box server)" >/dev/null 2>&1 </dev/null || die "docker 를 쓰지 못해요."
+  printf '%s\n' "$1" >"$STATE/confirm" || die "확인값을 적지 못했어요."
+  # 잠그는 쪽이 정말 받아들일 때까지 기다림 (되돌리면 파일이 사라짐)
+  for _ in $(seq 20); do
+    [ "$(cat "$wait" 2>/dev/null)" = ok ] && { echo "확인됨: 잠겼어요."; exit 0; }
+    [ -e "$wait" ] || break
+    sleep 0.5
+  done
+  die "잠그는 쪽이 받아들이지 않았어요 (되돌아갔을 수 있음)."
+  ;;
+admin)
+  only_here
+  # 확인하고 돌리는 사이에 새 코드가 들어오지 않게 (배포·보내기와 같은 잠금)
+  exec 9>"$STATE/lock"
+  flock -n 9 || die "배포나 보내기가 돌고 있어요."
+  frame_ok HEAD && clean || die "받아들이지 않은 틀이라 돌리지 않아요 (approve 먼저)."
+  note "admin ${1:-}"
+  docker compose -f "$ROOT/docker-compose.yml" --project-directory "$ROOT" run --rm -T migrate pnpm --silent --filter @mmo/server admin "$@" </dev/null
+  ;;
+restore-db)
+  only_here
+  exec 9>"$STATE/lock"
+  flock -n 9 || die "배포가 돌고 있어요."
+  tmp=$(mktemp "$STATE/restore.XXXXXX")
+  trap 'rm -f "$tmp"' EXIT
+  cat >"$tmp"
+  # 지우기 전에 끝까지 읽히는 덤프인지 먼저 봄
+  [ "$(head -c5 "$tmp")" = PGDMP ] && docker exec -i "$(box postgres)" pg_restore -f /dev/null <"$tmp" || die "DB 덤프가 아니거나 깨졌어요. 아무것도 바꾸지 않았어요."
+  note restore-db
+  docker stop "$(box server)" >/dev/null || die "서버를 멈추지 못했어요. 아무것도 바꾸지 않았어요."
+  # 한 묶음으로: 도중에 잘못되면 DB는 그대로
+  docker exec -i "$(box postgres)" pg_restore -U mmo -d mmo --clean --if-exists --no-owner --single-transaction <"$tmp"
+  rc=$?
+  docker start "$(box server)" >/dev/null || die "서버를 다시 켜지 못했어요."
+  [ "$rc" = 0 ] || die "되살리지 못했어요. DB는 그대로예요."
+  echo "DB를 되살렸어요."
+  ;;
+approve)
+  only_here
+  sha=${1:-}
+  full_sha "$sha"
+  frame "$sha" >"$STATE/frame"
+  note "approve $sha"
+  echo "틀을 받아들임 ${sha:0:7}"
+  ;;
+*)
+  note "거절 ${cmd:0:40}"
+  die "할 수 있는 일: status · accounts · logs · deploy <커밋> · pc-put · pc-publish"
+  ;;
+esac
