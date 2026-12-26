@@ -835,3 +835,11 @@ M8 이후: 꾸미기·보관 상자 (구현)
 - 대시보드 맨 위에 네 칸(접속·서버 상태·골드 균형·백업)과 급한 차례의 "먼저 볼 것" (`src/admin/inbox.ts`)
 - 캐릭터마다 하루를 시각 차례로 (`src/admin/timeline.ts`), 접속·맵 이동 기록 새로 남김 (`src/admin/visitLog.ts`, 14일)
 - DB 스키마 바뀜 없음 (`ServerState`의 `visitLog`·`adminFeedbackSeen`)
+
+접속자 지도·달력·하루 기록 메시지 (구현, 2026-12-26, 프로토콜 바뀜 없음)
+
+- 운영자 페이지 "접속자": 맵 그림 위에 사람을 점으로, 가만히 있은 시간, 그 자리에서 구출 (`src/admin/mapView.ts`)
+- 운영자 페이지 "달력": 이벤트·축제·예약 공지·점검을 끌어다 옮기기 (`eventMove`·`festivalMove`·`noticeMove`, 운영자 기록에 남음). 예약 공지는 31일 안까지로 늘림 (점검은 7일 그대로)
+- 운영자 도감 그림을 게임과 같은 그림으로 (`admin/items.png`, Godot `tools/export_item_icons.gd`로 뽑음)
+- 서버 → 화면 `dayLog`: 오늘 한 일이 늘 때마다 (Godot 정보 판의 「오늘 하루」)
+- DB 스키마 바뀜 없음

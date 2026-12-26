@@ -75,7 +75,22 @@ export class EventBoard {
     };
   }
 
-  async create(e: Omit<GameEvent, 'id'>): Promise<GameEvent> {
+  /** 만들기·옮기기·끝내기는 한 줄로: 저장하는 사이 옛 목록으로 덮어써 끝낸 이벤트가 되살아나지 않게 */
+  private queue: Promise<void> = Promise.resolve();
+  private serial<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(fn);
+    this.queue = run.then(
+      () => {},
+      () => {},
+    );
+    return run;
+  }
+
+  create(e: Omit<GameEvent, 'id'>): Promise<GameEvent> {
+    return this.serial(() => this.createNow(e));
+  }
+
+  private async createNow(e: Omit<GameEvent, 'id'>): Promise<GameEvent> {
     if (!this.loaded) throw new Error('저장된 이벤트를 불러오지 못했어요');
     const ev: GameEvent = { ...e, id: randomUUID().slice(0, 8) };
     const now = this.now();
@@ -87,8 +102,37 @@ export class EventBoard {
     return ev;
   }
 
+  /** 아직 시작하지 않은 이벤트의 기간 바꾸기 (없거나 이미 시작했으면 null) */
+  move(
+    id: string,
+    startsAt: number,
+    endsAt: number,
+  ): Promise<{ before: GameEvent; after: GameEvent } | null> {
+    return this.serial(() => this.moveNow(id, startsAt, endsAt));
+  }
+
+  private async moveNow(
+    id: string,
+    startsAt: number,
+    endsAt: number,
+  ): Promise<{ before: GameEvent; after: GameEvent } | null> {
+    if (!this.loaded) throw new Error('저장된 이벤트를 불러오지 못했어요');
+    const before = this.events.find((e) => e.id === id);
+    if (!before || before.endedAt || before.startsAt <= this.now()) return null;
+    const after = { ...before, startsAt, endsAt };
+    const next = this.events.map((e) => (e.id === id ? after : e));
+    await this.save(next);
+    this.events = next;
+    this.check();
+    return { before, after };
+  }
+
   /** 일찍 끝냄 (없거나 이미 끝났으면 null) */
-  async end(id: string): Promise<GameEvent | null> {
+  end(id: string): Promise<GameEvent | null> {
+    return this.serial(() => this.endNow(id));
+  }
+
+  private async endNow(id: string): Promise<GameEvent | null> {
     const now = this.now();
     if (!this.loaded) throw new Error('저장된 이벤트를 불러오지 못했어요');
     const ev = this.events.find((e) => e.id === id);

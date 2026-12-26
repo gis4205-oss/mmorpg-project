@@ -108,6 +108,9 @@ export function createGameServer(options: AppOptions) {
   void visitLog.load().catch((err) => console.error('[visits] 접속 기록을 읽지 못함', err));
   visitLog.start();
   const adminHub = new AdminHub(visitLog);
+  /** 접속자 지도의 "가만히 있은 시간" (admin/hub.ts watch) */
+  const watchTimer = setInterval(() => adminHub.watch(), 5_000);
+  watchTimer.unref();
   const schedule = new ScheduleBoard(options.store, social, adminHub);
   const golden = new GoldenBoard();
   const visits = new IslandVisits();
@@ -248,6 +251,7 @@ export function createGameServer(options: AppOptions) {
   });
   // 룸이 모두 닫힌 뒤: 맡아 둔 것을 마지막으로 한 번 더
   server.onShutdown(async () => {
+    clearInterval(watchTimer);
     await leftovers.flushAll();
     await visitLog.stop();
   });

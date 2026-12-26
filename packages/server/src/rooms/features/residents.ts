@@ -134,7 +134,14 @@ import {
 import { Player, Spawn } from '../schema.ts';
 import { isLive, type Sim } from '../roomTypes.ts';
 import { grantTickets } from './bag.ts';
-import { dayLog, queueEconomySave, refreshTitle, sendCollection, noteDid } from './collection.ts';
+import {
+  dayLog,
+  queueDayLog,
+  queueEconomySave,
+  refreshTitle,
+  sendCollection,
+  noteDid,
+} from './collection.ts';
 import { treeNightOf } from './leafLantern.ts';
 import { offerWalkTogether } from './walkTogether.ts';
 import { deliverErrand } from './keeperStories.ts';
@@ -174,6 +181,7 @@ export function addResidentPoints(room: RoomCore, sim: Sim, residentId: string, 
   const before = residentHearts(had);
   bonds[residentId] = addPoints(bonds[residentId], n);
   logNear(dayLog(room, sim), residentId, bonds[residentId].points - had);
+  queueDayLog(room, sim);
   const after = residentHearts(bonds[residentId].points);
   sim.ecoDirty = true;
   if (after > before)

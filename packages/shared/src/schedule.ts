@@ -2,8 +2,10 @@
 
 /** 점검 전 미리 알리는 때 (분) */
 export const MAINTENANCE_WARN_MIN = [10, 5, 1] as const;
-/** 예약은 이만큼 앞까지만 (실수로 먼 날짜를 적지 않게) */
+/** 점검은 이만큼 앞까지만 (모두에게 카운트다운이 보이므로 — 실수로 먼 날짜를 적지 않게) */
 export const SCHEDULE_MAX_MS = 7 * 86_400_000;
+/** 예약 공지는 한 달 앞까지 (운영자 달력) */
+export const NOTICE_MAX_MS = 31 * 86_400_000;
 /** 공지·점검 안내 글 길이 */
 export const SCHEDULE_TEXT_MAX = 200;
 

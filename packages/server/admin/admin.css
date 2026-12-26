@@ -609,3 +609,227 @@ code {
   display: flex;
   justify-content: space-between;
 }
+
+/* ── 접속자 지도 ── */
+.live {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+  gap: 12px;
+  align-items: start;
+}
+.live-map {
+  position: relative;
+  overflow: hidden;
+  border-radius: 6px;
+}
+.live-map canvas {
+  display: block;
+  width: 100%;
+  image-rendering: pixelated;
+}
+.live-map .exit {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 0 5px;
+  border-radius: 8px;
+  background: rgba(40, 34, 28, 0.62);
+  color: #fff;
+  font-size: 11px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.live-map .exit.at-left {
+  transform: translate(0, -50%);
+}
+.live-map .exit.at-right {
+  transform: translate(-100%, -50%);
+}
+.live-map .exit.at-top {
+  transform: translate(-50%, 0);
+}
+.live-map .exit.at-bottom {
+  transform: translate(-50%, -100%);
+}
+.live-map .dot {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #2f9e55;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+}
+/* 손가락으로도 누르기 쉽게 보이는 것보다 넓게 */
+.live-map .dot::before {
+  content: '';
+  position: absolute;
+  inset: -9px;
+}
+.live-map .dot.still {
+  background: #d0392b;
+  border-radius: 3px;
+}
+.live-map .dot.on {
+  z-index: 1;
+  width: 22px;
+  height: 22px;
+  box-shadow: 0 0 0 3px #ffd34d;
+}
+.live-people {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 560px;
+  overflow-y: auto;
+}
+.live-people > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.live-people > li.on {
+  background: #fff6da;
+}
+.live-people .what {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.live-people .mark {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #2f9e55;
+}
+.live-people .mark.still {
+  background: #d0392b;
+  border-radius: 2px;
+}
+
+/* ── 달력 ── */
+.cal {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.cal-head {
+  padding: 4px 6px;
+  font-size: 12px;
+  color: var(--muted);
+  background: #fafaf8;
+}
+.cal-week {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-top: 1px solid var(--line);
+}
+.cal-day {
+  grid-row: 1 / -1;
+  display: flex;
+  justify-content: flex-start;
+  align-items: flex-start;
+  padding: 4px 6px;
+  min-height: 72px;
+  border: none;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+  background: #fff;
+  color: var(--text);
+  font-size: 13px;
+}
+.cal-day:first-child {
+  border-left: none;
+}
+.cal-day:not(:disabled):hover {
+  background: #f3f8f4;
+}
+.cal-day.out {
+  color: #aaa;
+}
+.cal-day.gone {
+  background: #fafaf8;
+  opacity: 1;
+  color: #aaa;
+  cursor: default;
+}
+.cal-day.today {
+  background: #fff6da;
+  font-weight: 700;
+}
+.cal-day.drop {
+  background: #dff0e4;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.cal-bar {
+  z-index: 1;
+  overflow: hidden;
+  margin: 1px 3px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 4px;
+  color: #fff;
+  font-size: 12px;
+  line-height: 22px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cal-bar.can {
+  cursor: grab;
+}
+.cal-bar.past {
+  opacity: 0.45;
+}
+.cal-bar .small {
+  opacity: 0.85;
+}
+/* 끄는 동안에는 띠가 아래 날짜 칸을 가리지 않게 */
+.cal.dragging .cal-bar {
+  opacity: 0.55;
+}
+.cal-chips .cal-bar {
+  margin: 0;
+  padding: 2px 12px;
+}
+.cal-tag {
+  padding: 1px 8px;
+  border-radius: 4px;
+  color: #fff;
+  font-size: 12px;
+}
+.c-event {
+  background: #2f7a4a;
+}
+.c-festival {
+  background: #b8457c;
+}
+.c-maintenance {
+  background: #2f63a8;
+}
+.c-notice {
+  background: #8a6410;
+}
+
+@media (max-width: 700px) {
+  .live {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cal-bar {
+    padding: 0 3px;
+    font-size: 11px;
+  }
+  .cal-week .cal-bar .small {
+    display: none;
+  }
+}

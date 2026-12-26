@@ -60,10 +60,11 @@ describe('예약 공지·점검 (보드)', () => {
     expect(f.board.notices()).toEqual([]);
   });
 
-  it('지난 시각·7일 넘게·빈 내용은 안 됨', async () => {
+  it('지난 시각·너무 먼 때(공지 31일, 점검 7일)·빈 내용은 안 됨', async () => {
     const f = await fakeBoard();
     expect((await f.board.addNotice(f.at() - 1, 'x', 'g')).ok).toBe(false);
-    expect((await f.board.addNotice(f.at() + 8 * 86_400_000, 'x', 'g')).ok).toBe(false);
+    expect((await f.board.addNotice(f.at() + 32 * 86_400_000, 'x', 'g')).ok).toBe(false);
+    expect((await f.board.setMaintenance(f.at() + 8 * 86_400_000, '', 'g')).ok).toBe(false);
     expect((await f.board.addNotice(f.at() + 1000, '  ', 'g')).ok).toBe(false);
     expect((await f.board.cancelNotice(99)).ok).toBe(false);
   });

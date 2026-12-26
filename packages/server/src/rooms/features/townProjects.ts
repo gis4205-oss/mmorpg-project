@@ -3,7 +3,7 @@ import { type Client } from 'colyseus';
 import { isSlotIndex, itemById, removeAt, type ContributeMessage, logGold } from '@mmo/shared';
 import type { ContributionSave, GoldLogEntry } from '../../store.ts';
 import { isQty, isReq } from '../roomTypes.ts';
-import { returnLogs, takeLogs, dayLog } from './collection.ts';
+import { queueDayLog, returnLogs, takeLogs, dayLog } from './collection.ts';
 import { notice } from './guestbook.ts';
 import { sendUpdate } from './safety.ts';
 import type { RoomCore } from '../MapRoom.ts';
@@ -36,6 +36,7 @@ export function handleContribute(room: RoomCore, client: Client, msg: unknown) {
     },
   ];
   logGold(dayLog(room, sim), 'project', plan.reward);
+  queueDayLog(room, sim);
   // 기여 합계·골드·가방·달성 기록(+ 감사 편지)을 한 트랜잭션으로 (이 플레이어의 이전 저장 뒤에)
   const economy = {
     characterId: sim.characterId,

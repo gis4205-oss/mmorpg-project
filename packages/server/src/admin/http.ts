@@ -2,7 +2,7 @@
 // - 게임과 같은 로그인 토큰(Authorization: Bearer)을 쓰고, 요청마다 DB에서 운영자 역할을 다시 확인
 // - 바꾸는 일은 모두 AdminService.run으로만 (기록·같은 요청 번호 한 번만 처리는 거기서)
 // - CF_ACCESS_TEAM_DOMAIN·CF_ACCESS_AUD가 있으면 Cloudflare Access 토큰도 요구
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +18,6 @@ import {
   GM_COMMANDS,
   GM_GROUPS,
   ITEMS,
-  ICON_SHEETS,
   GRADES,
   GRADE_COLOR,
   GRADE_LABEL,
@@ -29,6 +28,7 @@ import {
   WEATHERS,
   WEATHER_LABEL,
   formatGameTime,
+  isMapId,
   itemById,
   type AdminActionKind,
   type Weather,
@@ -57,6 +57,7 @@ import { describeAction, type AdminRequest, type AdminService } from './service.
 import { errorCounter, statsHistory } from '../stats.ts';
 import { buildEconomyReport } from '../economyReport.ts';
 import { buildInbox, serverHealth } from './inbox.ts';
+import { mapView } from './mapView.ts';
 import { buildTimeline, kstDayRange } from './timeline.ts';
 import type { VisitLog } from './visitLog.ts';
 
@@ -159,7 +160,11 @@ export const WEB_ACTIONS = [
   'restore',
   'scheduleNotice',
   'cancelNotice',
+  'noticeMove',
+  'eventMove',
+  'festivalMove',
   'maintenance',
+  'maintenanceMove',
   'maintenanceCancel',
   'residentPoints',
   'smeltFinish',
@@ -276,8 +281,10 @@ export function parseWebRequest(raw: unknown): AdminRequest | string {
       };
     }
     case 'festivalEnd':
-      if (!onlyKeys(r, [])) return bad;
-      return { action: 'festivalEnd' };
+      if (!onlyKeys(r, ['id'])) return bad;
+      if (r.id === undefined) return { action: 'festivalEnd' };
+      if (typeof r.id !== 'string' || !/^[A-Za-z0-9-]{1,40}$/.test(r.id)) return bad;
+      return { action: 'festivalEnd', id: r.id };
     case 'scheduleNotice':
     case 'maintenance': {
       if (!onlyKeys(r, ['at', 'text'])) return bad;
@@ -291,6 +298,22 @@ export function parseWebRequest(raw: unknown): AdminRequest | string {
       if (!onlyKeys(r, ['id'])) return bad;
       if (!isInt(r.id) || r.id < 1) return '예약 번호가 이상해요.';
       return { action: 'cancelNotice', id: r.id };
+    case 'noticeMove':
+      if (!onlyKeys(r, ['id', 'at'])) return bad;
+      if (!isInt(r.id) || r.id < 1) return '예약 번호가 이상해요.';
+      if (!isInt(r.at) || r.at <= 0) return '시각이 이상해요.';
+      return { action: 'noticeMove', id: r.id, at: r.at };
+    case 'eventMove':
+    case 'festivalMove':
+      if (!onlyKeys(r, ['id', 'startsAt', 'endsAt'])) return bad;
+      if (typeof r.id !== 'string' || !/^[A-Za-z0-9-]{1,40}$/.test(r.id)) return bad;
+      if (!isInt(r.startsAt) || !isInt(r.endsAt)) return '기간을 골라 주세요.';
+      return {
+        action: action as 'eventMove' | 'festivalMove',
+        id: r.id,
+        startsAt: r.startsAt,
+        endsAt: r.endsAt,
+      };
     case 'residentPoints':
       if (!onlyKeys(r, ['target', 'residentId', 'delta'])) return bad;
       if (!isName(r.target)) return '캐릭터 이름을 적어 주세요.';
@@ -312,8 +335,14 @@ export function parseWebRequest(raw: unknown): AdminRequest | string {
       if (!isName(r.target)) return '캐릭터 이름을 적어 주세요.';
       return { action: 'golden', target: r.target.trim() };
     case 'maintenanceCancel':
-      if (!onlyKeys(r, [])) return bad;
-      return { action: 'maintenanceCancel' };
+      if (!onlyKeys(r, ['seen'])) return bad;
+      if (r.seen === undefined) return { action: 'maintenanceCancel' };
+      if (!isInt(r.seen) || r.seen <= 0) return '시각이 이상해요.';
+      return { action: 'maintenanceCancel', seen: r.seen };
+    case 'maintenanceMove':
+      if (!onlyKeys(r, ['from', 'at'])) return bad;
+      if (!isInt(r.from) || r.from <= 0 || !isInt(r.at) || r.at <= 0) return '시각이 이상해요.';
+      return { action: 'maintenanceMove', from: r.from, at: r.at };
     case 'snapshot':
       if (!onlyKeys(r, ['target', 'note'])) return bad;
       if (!isName(r.target)) return '캐릭터 이름을 적어 주세요.';
@@ -405,7 +434,17 @@ export function adminRouter(deps: AdminHttpDeps) {
     res.json({ maintenance: schedule.maintenance(), notices: schedule.notices() });
   });
 
+  /** 접속자 지도 한 장: 농장은 owner(계정 id)의 섬 */
+  router.get('/map/:id', async (req, res) => {
+    const { id } = req.params;
+    if (!isMapId(id)) return fail(res, 404, '없는 맵이에요.');
+    const owner = typeof req.query.owner === 'string' ? req.query.owner : '';
+    const c = id === 'farm' && owner ? await store.findCharacterByAccount(owner) : null;
+    res.json({ view: mapView(id, c?.island) });
+  });
+
   router.get('/status', async (_req, res) => {
+    adminHub.watch();
     await board.ready;
     const t = clock.time();
     const active = board.active();
@@ -431,7 +470,10 @@ export function adminRouter(deps: AdminHttpDeps) {
         const { x, y } = p.position();
         return {
           name: p.name,
+          map: p.mapId,
+          owner: p.owner,
           where: p.where,
+          stillMs: adminHub.stillMs(p.accountId),
           tileX: Math.floor(x / TILE_SIZE),
           tileY: Math.floor(y / TILE_SIZE),
         };
@@ -711,22 +753,17 @@ export function adminRouter(deps: AdminHttpDeps) {
         name: i.name,
         kind: i.kind,
         grade: itemGrade(i),
-        icon: i.icon,
+        icon: iconFrame(i.id),
       })),
     );
   });
 
-  // 아이템 도감 (읽기 전용): 등급·가격·아이콘·얻는 곳·확률. 아이콘 그림은 게임과 같은 /assets
+  // 아이템 도감 (읽기 전용): 등급·가격·아이콘·얻는 곳·확률. 그림은 게임 화면(Godot)이 그린 것을 뽑아 둔 /admin/items.png
   router.get('/items/catalog', (_req, res) => {
     res.json({
-      sheets: Object.fromEntries(
-        Object.entries(ICON_SHEETS).map(([k, s]) => [
-          k,
-          { url: `/assets/${s.file}`, cols: s.cols, rows: s.rows },
-        ]),
-      ),
+      sheet: ICONS && { cols: ICONS.cols, rows: Math.ceil(ICONS.ids.length / ICONS.cols) },
       grades: GRADES.map((g) => ({ id: g, label: GRADE_LABEL[g], color: GRADE_COLOR[g] })),
-      items: itemCatalog(),
+      items: itemCatalog().map((i) => ({ ...i, icon: iconFrame(i.id) })),
     });
   });
 
@@ -823,10 +860,30 @@ const PAGE_CSP = [
   "form-action 'none'",
 ].join('; ');
 
+/** 물건 그림판(admin/items.png)의 칸 차례 — meadow-godot tools/export_item_icons.gd가 그림과 함께 만듦 */
+function readIcons(): { cols: number; ids: string[] } | null {
+  const dir = findAdminDir();
+  if (!dir) return null;
+  try {
+    return JSON.parse(readFileSync(join(dir, 'items.json'), 'utf8')) as {
+      cols: number;
+      ids: string[];
+    };
+  } catch (err) {
+    console.warn('[admin-web] 물건 그림 목록을 읽지 못함', err);
+    return null;
+  }
+}
+const ICONS = readIcons();
+const ICON_AT = new Map(ICONS?.ids.map((id, i) => [id, i]));
+/** 그림판의 칸 번호 (없으면 null) */
+export const iconFrame = (id: string): number | null => ICON_AT.get(id) ?? null;
+
 const PAGE_FILES: Record<string, string> = {
   'index.html': 'text/html; charset=utf-8',
   'admin.js': 'text/javascript; charset=utf-8',
   'admin.css': 'text/css; charset=utf-8',
+  'items.png': 'image/png',
 };
 
 /** admin/ 폴더 찾기: src/admin/http.ts(tsx) → ../../admin, dist/index.js(번들) → ../admin */
@@ -841,7 +898,7 @@ export function findAdminDir(): string | null {
   return candidates.find((c) => existsSync(join(c, 'index.html'))) ?? null;
 }
 
-/** /admin 에 붙이는 라우터: index.html·admin.js·admin.css 세 파일만 */
+/** /admin 에 붙이는 라우터: index.html·admin.js·admin.css·items.png 네 파일만 */
 export function adminPage(cfAccess?: CfAccessConfig) {
   const router = express.Router();
   const dir = findAdminDir();
@@ -866,6 +923,7 @@ export function adminPage(cfAccess?: CfAccessConfig) {
   router.get('/', send('index.html'));
   router.get('/admin.js', send('admin.js'));
   router.get('/admin.css', send('admin.css'));
+  router.get('/items.png', send('items.png'));
   router.use((_req, res) => {
     res.status(404).type('text/plain; charset=utf-8').send('없는 주소예요.');
   });

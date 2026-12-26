@@ -8,6 +8,7 @@ const KIND_LABEL = {
   crop: '작물',
   forage: '채집물',
   fish: '물고기',
+  bug: '곤충',
   food: '음식',
   craft: '재료',
   decor: '장식',
@@ -272,6 +273,7 @@ const TABS = [
   ['dashboard', '대시보드', renderDashboard],
   ['online', '접속자', renderOnline],
   ['characters', '캐릭터', renderCharacters],
+  ['calendar', '달력', renderCalendar],
   ['world', '월드', renderWorld],
   ['economy', '경제', renderEconomy],
   ['reports', '신고', renderReports],
@@ -921,52 +923,724 @@ function reportRow(r, reload) {
 
 // ── 접속자 ──────────────────────────────────────────
 
+/** 지도 칸 색 (서버 admin/mapView.ts 글자 — 섬 미리보기 색 + 광장·벽·그 밖에 막힌 것) */
+const mapColors = () => ({ ...ISLAND_COLORS, z: '#c9bfae', r: '#6d655c', x: '#86603f' });
+/** 이만큼 그대로면 빨간 점 */
+const STILL_MS = 5 * 60_000;
+const stillText = (ms) =>
+  ms < 60_000
+    ? '방금 움직임'
+    : ms < 3_600_000
+      ? `${Math.floor(ms / 60_000)}분째 그대로`
+      : `${Math.floor(ms / 3_600_000)}시간 ${Math.floor((ms % 3_600_000) / 60_000)}분째 그대로`;
+
+/** 접속자 지도: 맵을 고르면 그 맵 사람이 점으로. 5초마다 자리를 새로 */
 function renderOnline(view) {
-  const box = el('div', { class: 'card' }, '불러오는 중…');
+  const head = el('div', { class: 'row' });
+  const stage = el('div', { class: 'live-map' });
+  const people = el('ul', { class: 'live-people' });
+  const box = el('div', { class: 'card' }, el('h2', {}, '접속자'), '불러오는 중…');
   view.append(box);
-  api('/api/admin/status')
-    .then((s) => {
-      clear(box);
-      box.append(el('h2', {}, `접속 ${s.online.length}명`));
-      if (!s.online.length) return box.append(el('p', { class: 'muted' }, '접속한 사람이 없어요.'));
-      box.append(
+  let list = [];
+  let place = null;
+  let picked = null;
+  /** 맵 그림은 한 번만 (맵|주인 → {view} 또는 null) */
+  const views = new Map();
+  let drawn = null;
+  let shown = false;
+
+  const placeOf = (p) => `${p.map}|${p.owner ?? ''}`;
+  const pick = (name) => {
+    picked = picked === name ? null : name;
+    draw();
+  };
+  const rescue = async (btn, p) => {
+    if (
+      await sendAction(
+        btn,
+        { action: 'unstuck', target: p.name },
+        `접속자 지도에서 구출 (${p.where} ${p.tileX}, ${p.tileY} · ${stillText(p.stillMs)})`,
+        `${p.name}님을 마을 광장으로 옮길까요?`,
+      )
+    )
+      load();
+  };
+
+  async function mapFor(key) {
+    if (views.has(key)) return views.get(key);
+    const [map, owner] = key.split('|');
+    const r = await api(
+      `/api/admin/map/${encodeURIComponent(map)}${owner ? `?owner=${encodeURIComponent(owner)}` : ''}`,
+    );
+    views.set(key, r.view);
+    return r.view;
+  }
+
+  function paint(v) {
+    const px = 8;
+    const canvas = el('canvas', { width: String(v.width * px), height: String(v.height * px) });
+    const g = canvas.getContext('2d');
+    const colors = mapColors();
+    if (g)
+      for (let k = 0; k < v.codes.length; k++) {
+        const x = (k % v.width) * px;
+        const y = Math.floor(k / v.width) * px;
+        g.fillStyle = colors[v.codes[k]] ?? colors.g;
+        g.fillRect(x, y, px, px);
+        // 막힌 칸은 아래를 조금 어둡게 → 걸을 수 있는 땅과 구분
+        if ('thkbfcrx'.includes(v.codes[k])) {
+          g.fillStyle = 'rgba(0, 0, 0, 0.18)';
+          g.fillRect(x, y + px - 2, px, 2);
+        }
+      }
+    return canvas;
+  }
+
+  function draw() {
+    const places = new Map();
+    for (const p of list) places.set(placeOf(p), { where: p.where, n: 0 });
+    for (const p of list) places.get(placeOf(p)).n++;
+    if (!place || !places.has(place))
+      place = [...places].sort((a, b) => b[1].n - a[1].n)[0]?.[0] ?? null;
+    clear(head);
+    for (const [key, v] of [...places].sort((a, b) => b[1].n - a[1].n))
+      head.append(
         el(
-          'div',
-          { class: 'table-wrap' },
+          'button',
+          {
+            type: 'button',
+            class: key === place ? 'small' : 'small ghost',
+            'aria-pressed': String(key === place),
+            onclick: () => {
+              place = key;
+              picked = null;
+              draw();
+            },
+          },
+          `${v.where} ${v.n}명`,
+        ),
+      );
+    const here = list.filter((p) => placeOf(p) === place);
+    const v = views.get(place);
+    if (place && v === undefined) {
+      const want = place;
+      mapFor(want)
+        .then(() => want === place && draw())
+        .catch((err) => loadError(stage, err));
+    }
+    // 땅 그림은 맵이 바뀔 때만, 점은 매번
+    if (drawn !== place || !stage.firstChild || (v && !stage.querySelector('canvas'))) {
+      clear(stage);
+      drawn = place;
+      if (v) stage.append(paint(v));
+      else if (v === null)
+        stage.append(
+          el('p', { class: 'muted' }, '집 안은 집마다 방 모양이 달라서 목록으로만 보여요.'),
+        );
+      for (const e of v?.exits ?? []) {
+        const mark = el('span', { class: 'exit' }, `→ ${e.name}`);
+        mark.style.left = `${((e.x + e.w / 2) / v.width) * 100}%`;
+        mark.style.top = `${((e.y + e.h / 2) / v.height) * 100}%`;
+        if (e.x > v.width * 0.8) mark.classList.add('at-right');
+        else if (e.x < v.width * 0.2) mark.classList.add('at-left');
+        else if (e.y < v.height * 0.1) mark.classList.add('at-top');
+        else if (e.y > v.height * 0.9) mark.classList.add('at-bottom');
+        stage.append(mark);
+      }
+    }
+    const focus = document.activeElement?.closest?.('.dot')?.dataset.name;
+    for (const old of stage.querySelectorAll('.dot')) old.remove();
+    // 같은 칸에 여럿이면 옆으로 조금씩
+    const at = new Map();
+    if (v)
+      for (const p of here) {
+        const k = `${p.tileX},${p.tileY}`;
+        const n = at.get(k) ?? 0;
+        at.set(k, n + 1);
+        const dot = el('button', {
+          type: 'button',
+          class: `dot${p.stillMs >= STILL_MS ? ' still' : ''}${p.name === picked ? ' on' : ''}`,
+          'data-name': p.name,
+          title: `${p.name} · ${stillText(p.stillMs)}`,
+          'aria-label': `${p.name}, ${stillText(p.stillMs)}`,
+          onclick: () => pick(p.name),
+        });
+        dot.style.left = `${((p.tileX + 0.5) / v.width) * 100}%`;
+        dot.style.top = `${((p.tileY + 0.5) / v.height) * 100}%`;
+        dot.style.marginLeft = `${(n % 5) * 6}px`;
+        stage.append(dot);
+        if (focus === p.name) dot.focus();
+      }
+    const keep = document.activeElement?.closest?.('.live-people button')?.dataset.key;
+    clear(people);
+    for (const p of [...here].sort((a, b) => b.stillMs - a.stillMs)) {
+      const li = el(
+        'li',
+        { class: p.name === picked ? 'on' : '' },
+        el('span', { class: `mark${p.stillMs >= STILL_MS ? ' still' : ''}` }),
+        el(
+          'span',
+          { class: 'what' },
           el(
-            'table',
-            {},
-            el('tr', {}, el('th', {}, '이름'), el('th', {}, '있는 곳'), el('th', {}, '칸')),
-            s.online.map((p) =>
-              el(
-                'tr',
-                {},
-                el('td', {}, nameLink(p.name)),
-                el('td', {}, p.where),
-                el('td', {}, `${p.tileX}, ${p.tileY}`),
-              ),
-            ),
+            'button',
+            {
+              type: 'button',
+              class: 'link',
+              'data-key': `${p.name}|pick`,
+              onclick: () => pick(p.name),
+            },
+            p.name,
+          ),
+          el(
+            'span',
+            { class: 'muted small' },
+            `${p.tileX}, ${p.tileY}칸 · ${stillText(p.stillMs)}`,
           ),
         ),
       );
-    })
-    .catch((err) => loadError(box, err));
+      const save = el(
+        'button',
+        { type: 'button', class: 'small', 'data-key': `${p.name}|save` },
+        '구출',
+      );
+      save.addEventListener('click', () => rescue(save, p));
+      const see = el(
+        'button',
+        {
+          type: 'button',
+          class: 'small ghost',
+          'data-key': `${p.name}|see`,
+          onclick: () => {
+            pendingCharacter = p.name;
+            showTab('characters');
+          },
+        },
+        '보기',
+      );
+      li.append(el('span', { class: 'row-actions' }, save, see));
+      people.append(li);
+    }
+    if (keep)
+      for (const b of people.querySelectorAll('button')) if (b.dataset.key === keep) b.focus();
+    const on = people.querySelector('li.on');
+    if (on && picked !== draw.last) on.scrollIntoView({ block: 'nearest' });
+    draw.last = picked;
+  }
+
+  async function load() {
+    try {
+      const s = await api('/api/admin/status');
+      list = s.online;
+      if (!shown || !list.length) {
+        clear(box);
+        shown = list.length > 0;
+        box.append(el('h2', {}, `접속 ${list.length}명`));
+        if (!list.length) return box.append(el('p', { class: 'muted' }, '접속한 사람이 없어요.'));
+        box.append(
+          head,
+          el('div', { class: 'live' }, stage, people),
+          el(
+            'p',
+            { class: 'muted small' },
+            '초록 점 = 움직이는 사람, 빨간 점 = 5분 넘게 그대로인 사람이에요. 그냥 쉬거나 채팅하는 중일 수도 있어요. 자리는 5초마다 새로 와요.',
+          ),
+        );
+      }
+      box.querySelector('h2').textContent = `접속 ${list.length}명`;
+      draw();
+    } catch (err) {
+      shown = false;
+      loadError(box, err);
+    }
+  }
+  load();
+  timer = setInterval(load, 5_000);
 }
 
-/** 이름을 누르면 캐릭터 탭에서 열기 */
-function nameLink(name) {
-  return el(
-    'button',
-    {
-      type: 'button',
-      class: 'link',
-      onclick: () => {
-        pendingCharacter = name;
-        showTab('characters');
+// ── 달력 (이벤트·축제·점검·예약 공지) ─────────────────
+
+const CAL_KIND = { event: '이벤트', festival: '축제', maintenance: '점검', notice: '공지' };
+const dayStart = (t) => {
+  const d = new Date(t);
+  d.setHours(0, 0, 0, 0);
+  return d;
+};
+const addDays = (t, n) => {
+  const d = new Date(t);
+  d.setDate(d.getDate() + n);
+  return d;
+};
+/** 두 날짜 사이 날 수 (시각은 버림) */
+const daysBetween = (a, b) => Math.round((dayStart(b) - dayStart(a)) / 86_400_000);
+const fmtWhen = (t) =>
+  new Date(t).toLocaleString('ko-KR', {
+    month: 'numeric',
+    day: 'numeric',
+    weekday: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
+function renderCalendar(view) {
+  const card = el('div', { class: 'card' });
+  const side = el('div', { class: 'card', hidden: true });
+  view.append(card, side);
+  const month = dayStart(Date.now());
+  month.setDate(1);
+  const title = el('h2', { class: 'grow' });
+  const grid = el('div', { class: 'cal' });
+  let list = [];
+  let drag = null;
+
+  /** 서버의 네 가지를 한 모양으로: {kind, id, name, start, end, fixed(못 옮김), note} */
+  async function load() {
+    try {
+      const [ev, fe, sc] = await Promise.all([
+        api('/api/admin/events'),
+        api('/api/admin/festival'),
+        api('/api/admin/schedule'),
+      ]);
+      const now = Date.now();
+      list = [];
+      for (const e of ev.events)
+        list.push({
+          kind: 'event',
+          id: e.id,
+          name: e.name,
+          start: e.startsAt,
+          end: e.endedAt ?? e.endsAt,
+          fixed: e.status !== 'scheduled',
+          past: e.status === 'done' || e.status === 'ended',
+          note: `${e.effect} · ${EVENT_STATUS[e.status]}`,
+        });
+      const f = fe.festival;
+      if (f)
+        list.push({
+          kind: 'festival',
+          id: f.id,
+          name: f.name,
+          start: f.startsAt,
+          end: f.endedAt ?? f.endsAt,
+          fixed: f.status !== 'scheduled',
+          past: f.status === 'settled',
+          note: FESTIVAL_STATUS[f.status],
+        });
+      const m = sc.maintenance;
+      if (m)
+        list.push({
+          kind: 'maintenance',
+          id: 'maintenance',
+          name: m.closed ? '하는 중' : m.text || '서버 점검',
+          start: m.closed ? m.since : m.at,
+          end: m.closed ? now : m.at,
+          fixed: !!m.closed,
+          note: m.closed
+            ? '운영자만 접속할 수 있어요'
+            : m.text || '시각이 되면 모두 저장하고 내보내요',
+        });
+      for (const n of sc.notices)
+        list.push({
+          kind: 'notice',
+          id: n.id,
+          name: n.text,
+          start: n.at,
+          end: n.at,
+          note: `${n.by}이(가) 예약`,
+        });
+      draw();
+    } catch (err) {
+      loadError(grid, err);
+    }
+  }
+
+  /** 시작을 이때로 (길이는 그대로) */
+  async function move(item, start, end, why, btn) {
+    const what = `${CAL_KIND[item.kind]} "${item.name}"`;
+    const request =
+      item.kind === 'notice'
+        ? { action: 'noticeMove', id: item.id, at: start }
+        : item.kind === 'maintenance'
+          ? { action: 'maintenanceMove', from: item.start, at: start }
+          : { action: `${item.kind}Move`, id: item.id, startsAt: start, endsAt: end };
+    const range = item.end > item.start ? `${fmtWhen(start)} ~ ${fmtWhen(end)}` : fmtWhen(start);
+    if (
+      await sendAction(btn, request, why || '달력에서 옮김', `${what}을(를) 옮길까요?\n${range}`)
+    ) {
+      side.hidden = true;
+      await load();
+    }
+  }
+
+  const moveDays = (item, n) => {
+    if (!n) return;
+    const start = addDays(item.start, n).getTime();
+    return move(item, start, start + (item.end - item.start));
+  };
+
+  function open(...children) {
+    clear(side);
+    side.append(
+      ...children,
+      el(
+        'button',
+        { type: 'button', class: 'small ghost', onclick: () => (side.hidden = true) },
+        '닫기',
+      ),
+    );
+    side.hidden = false;
+    side.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  /** 띠를 누르면: 때 바꾸기·취소 (끌어 놓기가 어려운 휴대폰·키보드에서도) */
+  function openItem(item) {
+    const start = el('input', { type: 'datetime-local', value: localInput(item.start) });
+    const end = el('input', { type: 'datetime-local', value: localInput(item.end) });
+    const reason = el('input', {
+      type: 'text',
+      maxlength: '200',
+      placeholder: '이유 (비워도 돼요)',
+    });
+    const long = item.kind === 'event' || item.kind === 'festival';
+    const moveBtn = el('button', { type: 'button', class: 'small' }, '이때로 옮기기');
+    moveBtn.addEventListener('click', () => {
+      const s = new Date(start.value).getTime();
+      const e = long ? new Date(end.value).getTime() : s;
+      if (!Number.isFinite(s) || !Number.isFinite(e)) return banner(false, '시각을 골라 주세요.');
+      move(item, s, e, reason.value.trim(), moveBtn);
+    });
+    const stop = {
+      event: ['eventEnd', { id: item.id }],
+      festival: ['festivalEnd', { id: item.id }],
+      maintenance: ['maintenanceCancel', { seen: item.start }],
+      notice: ['cancelNotice', { id: item.id }],
+    }[item.kind];
+    const stopText = item.kind === 'maintenance' && item.fixed ? '점검 끝내기' : '없애기';
+    const running = long && item.fixed;
+    const stopBtn = el(
+      'button',
+      { type: 'button', class: 'small danger' },
+      running ? '지금 끝내기' : stopText,
+    );
+    stopBtn.addEventListener('click', async () => {
+      if (
+        await sendAction(
+          stopBtn,
+          { action: stop[0], ...stop[1] },
+          reason.value.trim() || '달력에서 끝냄',
+          `${CAL_KIND[item.kind]} "${item.name}"을(를) ${running ? '지금 끝낼까요?' : `${stopText.replace('기', '')}까요?`}`,
+        )
+      ) {
+        side.hidden = true;
+        load();
+      }
+    });
+    open(
+      el(
+        'h3',
+        {},
+        el('span', { class: `cal-tag c-${item.kind}` }, CAL_KIND[item.kind]),
+        ` ${item.name}`,
+      ),
+      el(
+        'p',
+        { class: 'muted' },
+        item.end > item.start
+          ? `${fmtWhen(item.start)} ~ ${fmtWhen(item.end)}`
+          : fmtWhen(item.start),
+        ` · ${item.note}`,
+      ),
+      item.past
+        ? null
+        : el('div', { class: 'row' }, el('span', { class: 'label' }, '이유'), reason, stopBtn),
+      item.fixed
+        ? el('p', { class: 'muted small' }, '이미 시작한 것은 옮길 수 없어요.')
+        : el(
+            'div',
+            { class: 'row' },
+            el('span', { class: 'label' }, '때'),
+            start,
+            long ? '~' : null,
+            long ? end : null,
+            moveBtn,
+          ),
+    );
+  }
+
+  /** 날짜를 누르거나 색 띠를 날짜에 놓으면: 새로 만들기 */
+  function openNew(day, kind = 'event') {
+    const now = Date.now();
+    const at = new Date(day);
+    at.setHours(20, 0, 0, 0);
+    if (at.getTime() < now + 5 * 60_000 && daysBetween(now, day) === 0)
+      at.setTime(Math.ceil((now + 10 * 60_000) / 600_000) * 600_000);
+    const kindIn = select(Object.entries(CAL_KIND).map(([k, v]) => [v, k]));
+    kindIn.value = kind;
+    const name = el('input', { type: 'text', size: '30' });
+    const luck = select([1, 1.5, 2, 3, 5].map((n) => [`행운 ×${n}`, n]));
+    luck.value = '2';
+    const xp = select([1, 1.5, 2, 3].map((n) => [`XP ×${n}`, n]));
+    const theme = select([
+      ['작물', 'crop'],
+      ['물고기', 'fish'],
+      ['무엇이든', 'any'],
+    ]);
+    const start = el('input', { type: 'datetime-local', value: localInput(at.getTime()) });
+    const end = el('input', {
+      type: 'datetime-local',
+      value: localInput(at.getTime() + 86_400_000),
+    });
+    const tilde = el('span', {}, '~');
+    const reason = el('input', {
+      type: 'text',
+      maxlength: '200',
+      placeholder: '이유 (비워도 돼요)',
+    });
+    const make = el('button', { type: 'button' }, '만들기');
+    const sync = () => {
+      const k = kindIn.value;
+      const long = k === 'event' || k === 'festival';
+      luck.hidden = xp.hidden = k !== 'event';
+      theme.hidden = k !== 'festival';
+      end.hidden = tilde.hidden = !long;
+      name.maxLength = { event: 30, festival: 20 }[k] ?? 200;
+      name.placeholder = {
+        event: '이름 (예: 주말 행운 이벤트)',
+        festival: '이름 (예: 봄 수확 축제)',
+        maintenance: '안내 (비워도 돼요)',
+        notice: '공지 내용',
+      }[k];
+    };
+    kindIn.addEventListener('change', sync);
+    sync();
+    make.addEventListener('click', async () => {
+      const k = kindIn.value;
+      const text = name.value.trim();
+      const s = new Date(start.value).getTime();
+      const e = new Date(end.value).getTime();
+      if (!Number.isFinite(s) || !Number.isFinite(e)) return banner(false, '시각을 골라 주세요.');
+      if (!text && k !== 'maintenance') return banner(false, '이름이나 내용을 적어 주세요.');
+      const request = {
+        event: {
+          action: 'eventStart',
+          name: text,
+          luck: Number(luck.value),
+          xp: Number(xp.value),
+          startsAt: s,
+          endsAt: e,
+        },
+        festival: {
+          action: 'festivalStart',
+          name: text,
+          theme: theme.value,
+          startsAt: s,
+          endsAt: e,
+        },
+        maintenance: { action: 'maintenance', at: s, text },
+        notice: { action: 'scheduleNotice', at: s, text },
+      }[k];
+      const range =
+        k === 'event' || k === 'festival' ? `${fmtWhen(s)} ~ ${fmtWhen(e)}` : fmtWhen(s);
+      const warn =
+        k === 'maintenance'
+          ? '\n모두에게 카운트다운이 보이고, 그 시각에 모두 저장하고 내보내요.' +
+            (list.some((i) => i.kind === 'maintenance')
+              ? '\n이미 정한 점검은 이것으로 바뀌어요.'
+              : '')
+          : '';
+      if (
+        await sendAction(
+          make,
+          request,
+          reason.value.trim() || '달력에서 만듦',
+          `${CAL_KIND[k]}${text ? ` "${text}"` : ''} 만들까요?\n${range}${warn}`,
+        )
+      ) {
+        side.hidden = true;
+        load();
+      }
+    });
+    open(
+      el('h3', {}, `${new Date(day).getMonth() + 1}월 ${new Date(day).getDate()}일에 만들기`),
+      el('div', { class: 'row' }, el('span', { class: 'label' }, '종류'), kindIn, luck, xp, theme),
+      el('div', { class: 'row' }, el('span', { class: 'label' }, '글'), name),
+      el('div', { class: 'row' }, el('span', { class: 'label' }, '때'), start, tilde, end),
+      el('div', { class: 'row' }, el('span', { class: 'label' }, '이유'), reason, make),
+    );
+    name.focus({ preventScroll: true });
+  }
+
+  function draw() {
+    title.textContent = `${month.getFullYear()}년 ${month.getMonth() + 1}월`;
+    clear(grid);
+    for (const w of ['월', '화', '수', '목', '금', '토', '일'])
+      grid.append(el('div', { class: 'cal-head' }, w));
+    const first = addDays(month, -((month.getDay() + 6) % 7));
+    const last = addDays(
+      month,
+      new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate() - 1,
+    );
+    const weeks = Math.ceil((daysBetween(first, last) + 1) / 7);
+    const items = [...list].sort((a, b) => a.start - b.start || b.end - a.end);
+    for (let w = 0; w < weeks; w++) {
+      const from = addDays(first, w * 7);
+      const row = el('div', { class: 'cal-week' });
+      // 띠 자리: 겹치지 않는 첫 줄
+      const lanes = [];
+      const bars = [];
+      for (const i of items) {
+        const a = Math.max(0, daysBetween(from, i.start));
+        // 자정에 딱 끝나는 것은 앞날까지
+        const b = Math.min(6, daysBetween(from, Math.max(i.start, i.end - 1)));
+        if (b < 0 || a > 6 || b < a) continue;
+        let lane = lanes.findIndex((e) => e < a);
+        if (lane < 0) lane = lanes.push(-1) - 1;
+        lanes[lane] = b;
+        const bar = el(
+          'button',
+          {
+            type: 'button',
+            class: `cal-bar c-${i.kind}${i.past ? ' past' : ''}${i.fixed ? '' : ' can'}`,
+            draggable: !i.fixed,
+            title: `${CAL_KIND[i.kind]} · ${i.name} · ${fmtWhen(i.start)}`,
+            onclick: () => openItem(i),
+          },
+          el('span', { class: 'small' }, `${CAL_KIND[i.kind]} `),
+          i.name,
+        );
+        bar.style.gridColumn = `${a + 1} / ${b + 2}`;
+        bar.style.gridRow = String(lane + 2);
+        bar.addEventListener('dragstart', (e) => {
+          // 여러 날 띠는 잡은 날을 기준으로 옮김
+          const r = bar.getBoundingClientRect();
+          const col = a + Math.floor(((e.clientX - r.left) / r.width) * (b - a + 1));
+          drag = { item: i, day: addDays(from, Math.min(b, Math.max(a, col))) };
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', i.name);
+          grid.classList.add('dragging');
+        });
+        bar.addEventListener('dragend', endDrag);
+        bars.push(bar);
+      }
+      const rows = Math.max(2, lanes.length);
+      row.style.gridTemplateRows = `26px repeat(${rows}, 24px) 6px`;
+      for (let d = 0; d < 7; d++) {
+        const day = addDays(from, d);
+        const n = daysBetween(Date.now(), day);
+        const cell = el(
+          'button',
+          {
+            type: 'button',
+            class: `cal-day${n === 0 ? ' today' : ''}${n < 0 ? ' gone' : ''}${day.getMonth() === month.getMonth() ? '' : ' out'}`,
+            'aria-label': `${day.getMonth() + 1}월 ${day.getDate()}일${n < 0 ? '' : '에 만들기'}`,
+            disabled: n < 0,
+            onclick: () => openNew(day),
+          },
+          String(day.getDate()),
+        );
+        cell.style.gridColumn = String(d + 1);
+        row.append(cell);
+      }
+      row.append(...bars);
+      const dayAt = (e) => {
+        const r = row.getBoundingClientRect();
+        return addDays(
+          from,
+          Math.min(6, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * 7))),
+        );
+      };
+      const mark = (day) => {
+        for (const c of grid.querySelectorAll('.cal-day.drop')) c.classList.remove('drop');
+        if (day) row.children[daysBetween(from, day)].classList.add('drop');
+      };
+      row.addEventListener('dragover', (e) => {
+        if (!drag) return;
+        const day = dayAt(e);
+        if (daysBetween(Date.now(), day) < 0) return mark(null);
+        e.preventDefault();
+        mark(day);
+      });
+      row.addEventListener('drop', (e) => {
+        if (!drag) return;
+        e.preventDefault();
+        const { item, kind, day: grabbed } = drag;
+        const day = dayAt(e);
+        endDrag();
+        if (item) moveDays(item, daysBetween(grabbed, day));
+        else openNew(day, kind);
+      });
+      grid.append(row);
+    }
+  }
+
+  function endDrag() {
+    drag = null;
+    grid.classList.remove('dragging');
+    for (const c of grid.querySelectorAll('.cal-day.drop')) c.classList.remove('drop');
+  }
+
+  const step = (n) => () => {
+    month.setMonth(month.getMonth() + n);
+    draw();
+  };
+  const chips = Object.entries(CAL_KIND).map(([k, v]) => {
+    const chip = el(
+      'button',
+      {
+        type: 'button',
+        class: `cal-bar can c-${k}`,
+        draggable: true,
+        title: '날짜에 끌어다 놓거나, 눌러서 오늘 날짜로 만들어요',
+        onclick: () => openNew(dayStart(Date.now()), k),
       },
-    },
-    name,
+      `+ ${v}`,
+    );
+    chip.addEventListener('dragstart', (e) => {
+      drag = { kind: k };
+      e.dataTransfer.effectAllowed = 'copyMove';
+      e.dataTransfer.setData('text/plain', v);
+      grid.classList.add('dragging');
+    });
+    chip.addEventListener('dragend', endDrag);
+    return chip;
+  });
+  card.append(
+    el(
+      'div',
+      { class: 'row' },
+      title,
+      el(
+        'button',
+        { type: 'button', class: 'small ghost', 'aria-label': '지난달', onclick: step(-1) },
+        '◀',
+      ),
+      el(
+        'button',
+        {
+          type: 'button',
+          class: 'small ghost',
+          onclick: () => {
+            const t = dayStart(Date.now());
+            month.setFullYear(t.getFullYear(), t.getMonth(), 1);
+            draw();
+          },
+        },
+        '이번 달',
+      ),
+      el(
+        'button',
+        { type: 'button', class: 'small ghost', 'aria-label': '다음 달', onclick: step(1) },
+        '▶',
+      ),
+    ),
+    el('div', { class: 'row cal-chips' }, chips),
+    grid,
+    el(
+      'p',
+      { class: 'muted small' },
+      '색 띠를 날짜에 끌어다 놓으면 만들고, 이미 있는 띠를 끌면 다른 날로 옮겨요 (시각은 그대로). 휴대폰에서는 날짜나 띠를 눌러 주세요. 점검은 7일 안, 공지는 31일 안까지 정할 수 있어요.',
+    ),
   );
+  load();
 }
 
 // ── 캐릭터 ──────────────────────────────────────────
@@ -1963,7 +2637,7 @@ function scheduleCard(reason) {
       cancel.addEventListener('click', () =>
         run(
           cancel,
-          { action: 'maintenanceCancel' },
+          { action: 'maintenanceCancel', seen: m?.closed ? m.since : m?.at },
           m?.closed ? '점검을 끝내고 모두 들어올 수 있게 할까요?' : '예정한 점검을 취소할까요?',
         ),
       );
@@ -2184,16 +2858,15 @@ function renderFeedback(view) {
 
 // ── 아이템 도감 (읽기 전용) ───────────────────────────
 
-/** 아이템 아이콘: 게임 그림판(/assets)의 한 칸 (스타일은 CSSOM으로만 → CSP에 걸리지 않음) */
-function itemIconEl(sheets, icon, size = 32) {
+/** 물건 그림: 게임 화면에서 뽑은 그림판(/admin/items.png)의 한 칸 (스타일은 CSSOM으로만 → CSP에 걸리지 않음) */
+function itemIconEl(s, frame, size = 32) {
   const box = el('span', { class: 'item-icon' });
-  const s = sheets[icon.sheet];
-  if (!s) return box;
-  const col = icon.frame % s.cols;
-  const row = Math.floor(icon.frame / s.cols);
+  if (!s || frame === null || frame === undefined) return box;
+  const col = frame % s.cols;
+  const row = Math.floor(frame / s.cols);
   box.style.width = `${size}px`;
   box.style.height = `${size}px`;
-  box.style.backgroundImage = `url(${s.url})`;
+  box.style.backgroundImage = 'url(/admin/items.png)';
   box.style.backgroundSize = `${s.cols * size}px ${s.rows * size}px`;
   box.style.backgroundPosition = `-${col * size}px -${row * size}px`;
   return box;
@@ -2409,7 +3082,7 @@ function festivalCard(reason) {
         if (
           await sendAction(
             endBtn,
-            { action: 'festivalEnd' },
+            { action: 'festivalEnd', id: f.id },
             reason.value,
             `축제 "${f.name}"을(를) 지금 끝내고 순위대로 상을 보낼까요?`,
           )
@@ -2493,7 +3166,7 @@ function renderItems(view) {
     box,
   );
   api('/api/admin/items/catalog')
-    .then(({ sheets, grades, items: list }) => {
+    .then(({ sheet, grades, items: list }) => {
       clear(box);
       const q = el('input', { type: 'search', placeholder: '이름이나 id로 찾기', class: 'grow' });
       const kind = select(
@@ -2540,7 +3213,7 @@ function renderItems(view) {
             el(
               'tr',
               { 'data-grade': i.grade },
-              el('td', {}, itemIconEl(sheets, i.icon)),
+              el('td', {}, itemIconEl(sheet, i.icon)),
               el('td', {}, name, el('div', { class: 'muted' }, el('code', {}, i.id))),
               el('td', {}, KIND_LABEL[i.kind] ?? i.kind),
               el('td', {}, el('span', { class: `grade grade-${i.grade}` }, GRADE_NAME[i.grade])),
