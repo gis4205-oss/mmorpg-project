@@ -2,6 +2,7 @@
 // - 게임과 다른 전용 토큰(Authorization: Bearer)만 받고, 요청마다 DB에서 운영자 역할을 다시 확인
 // - 바꾸는 일은 모두 AdminService.run으로만 (기록·같은 요청 번호 한 번만 처리는 거기서)
 // - CF_ACCESS_TEAM_DOMAIN·CF_ACCESS_AUD가 있으면 Cloudflare Access 토큰도 요구
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -399,6 +400,8 @@ export function adminRouter(deps: AdminHttpDeps) {
 
   router.use((_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
+    // 화면이 옛 버전인지 스스로 알아채게 (admin.js refreshIfStale)
+    res.setHeader('X-Admin-Page', PAGE_VERSION);
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     next();
@@ -1007,6 +1010,21 @@ const PAGE_FILES: Record<string, string> = {
   'items.png': 'image/png',
 };
 
+/** 화면 파일들의 지문. 파일이 바뀐 서버로 새로 켜면 달라짐. 못 읽으면 '' (알아채기만 쉼, 게임 서버는 그대로 켜짐) */
+function pageVersion(): string {
+  const dir = findAdminDir();
+  if (!dir) return '';
+  try {
+    const h = createHash('sha256');
+    for (const f of Object.keys(PAGE_FILES)) h.update(readFileSync(join(dir, f)));
+    return h.digest('hex').slice(0, 12);
+  } catch (err) {
+    console.warn('[admin-web] 화면 파일의 지문을 만들지 못함', err);
+    return '';
+  }
+}
+const PAGE_VERSION = pageVersion();
+
 /** admin/ 폴더 찾기: src/admin/http.ts(tsx) → ../../admin, dist/index.js(번들) → ../admin */
 export function findAdminDir(): string | null {
   const here = dirname(fileURLToPath(import.meta.url));
@@ -1038,7 +1056,9 @@ export function adminPage(cfAccess?: CfAccessConfig) {
   const send = (file: string) => async (_req: Request, res: Response) => {
     if (!dir)
       return res.status(404).type('text/plain; charset=utf-8').send('관리 페이지 파일이 없어요.');
-    const body = await readFile(join(dir, file));
+    const raw = await readFile(join(dir, file));
+    const body =
+      file === 'index.html' ? raw.toString('utf8').replace('__PAGE_VERSION__', PAGE_VERSION) : raw;
     res.type(PAGE_FILES[file] ?? 'application/octet-stream').send(body);
   };
   router.get('/', send('index.html'));

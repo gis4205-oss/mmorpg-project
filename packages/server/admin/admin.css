@@ -164,6 +164,9 @@ main {
   white-space: pre-line;
   max-width: 1000px;
 }
+#stale {
+  white-space: normal;
+}
 .banner.ok {
   background: var(--ok-bg);
   border-color: var(--ok-line);

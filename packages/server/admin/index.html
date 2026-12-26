@@ -4,11 +4,17 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
+    <!-- 화면 파일의 지문 (서버가 채움): 서버와 다르면 옛 화면이라 새로 고침 -->
+    <meta name="page-version" content="__PAGE_VERSION__" />
     <title>운영자 페이지</title>
     <link rel="stylesheet" href="/admin/admin.css" />
     <script type="module" src="/admin/admin.js"></script>
   </head>
   <body>
+    <div id="stale" class="banner bad" role="status" hidden>
+      운영자 페이지가 새 버전으로 바뀌었어요. 쓰던 글을 마치면 새로 고쳐 주세요.
+      <button type="button" id="stale-reload" class="small">새로 고침</button>
+    </div>
     <section id="login" class="login" hidden>
       <h1>운영자 페이지</h1>
       <p class="muted">게임을 하지 않는 운영자 페이지 전용 계정으로 들어와요.</p>

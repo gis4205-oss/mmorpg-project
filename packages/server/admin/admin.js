@@ -152,11 +152,60 @@ class ApiError extends Error {
   }
 }
 
+// ── 새 버전 알아채기 ──────────────────────────────────
+// 서버를 새로 배포했는데 전에 열어 둔 화면을 그대로 쓰면 서버 답을 잘못 읽음 → 답마다 오는 지문을 보고 새로 고침
+
+const PAGE_VERSION = document.querySelector('meta[name="page-version"]')?.content ?? '';
+const RELOAD_KEY = 'mmo-admin-reloaded';
+const TAB_KEY = 'mmo-admin-tab';
+
+function reloadPage() {
+  try {
+    sessionStorage.setItem(TAB_KEY, currentTab);
+  } catch {
+    /* 저장 못 하면 첫 화면으로 */
+  }
+  location.reload();
+}
+
+/** 쓰던 글이 있는지 (화면이 채운 기본값은 빼고, 사람이 고친 칸만) */
+$('app').addEventListener('input', (e) => {
+  e.target.dataset.edited = '1';
+});
+const typing = () =>
+  [...document.querySelectorAll('#app input[data-edited], #app textarea[data-edited]')].some(
+    (i) => i.value !== '',
+  );
+/** 답을 기다리는 바꾸는 요청 수: 그동안은 새로 고치지 않음 (결과를 못 보거나 로그아웃이 덜 됨) */
+let writing = 0;
+
+/** 옛 화면이면 새로 고치고 true. 쓰던 글이 있거나, 새로 고쳐도 그대로면 안내만 */
+function refreshIfStale(version, canReload) {
+  if (!version || !PAGE_VERSION || version === PAGE_VERSION) return false;
+  try {
+    const tried = sessionStorage.getItem(RELOAD_KEY) === version;
+    if (canReload && !tried && !writing && !typing()) {
+      sessionStorage.setItem(RELOAD_KEY, version);
+      reloadPage();
+      return true;
+    }
+  } catch {
+    /* 저장이 막힌 브라우저: 되풀이해서 새로 고칠 수 있어 안내만 */
+  }
+  const notice = $('stale');
+  if (notice) notice.hidden = false;
+  return false;
+}
+// 배포하는 순간에 옛 index.html과 새 admin.js를 받으면 단추가 없을 수 있음
+$('stale-reload')?.addEventListener('click', reloadPage);
+
 async function api(path, { method = 'GET', body } = {}) {
   const headers = { Accept: 'application/json' };
   if (memToken) headers.Authorization = `Bearer ${memToken}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   let res;
+  const write = method !== 'GET';
+  if (write) writing++;
   try {
     res = await fetch(path, {
       method,
@@ -166,7 +215,11 @@ async function api(path, { method = 'GET', body } = {}) {
     });
   } catch {
     throw new ApiError(0, '서버에 연결하지 못했어요.');
+  } finally {
+    if (write) writing--;
   }
+  // 새로 고치는 중이면 끝나지 않는 약속: 옛 화면이 새 답을 읽다 오류를 띄우지 않게
+  if (refreshIfStale(res.headers.get('X-Admin-Page'), !write)) return new Promise(() => {});
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     const msg = (data && typeof data.error === 'string' && data.error) || `오류 (${res.status})`;
@@ -324,6 +377,14 @@ const TABS = [
   ['commands', '명령어 안내', renderCommands],
 ];
 let currentTab = 'dashboard';
+try {
+  // 새 버전으로 새로 고치기 전에 보던 탭
+  const was = sessionStorage.getItem(TAB_KEY);
+  sessionStorage.removeItem(TAB_KEY);
+  if (TABS.some((t) => t[0] === was)) currentTab = was;
+} catch {
+  /* 첫 화면으로 */
+}
 let timer = null;
 const stopTimer = () => {
   if (timer) clearInterval(timer);

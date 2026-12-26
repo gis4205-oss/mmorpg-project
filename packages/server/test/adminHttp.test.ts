@@ -317,7 +317,12 @@ describe('웹 관리 페이지 (/admin, /api/admin)', () => {
     expect(r.headers.get('content-security-policy')).toContain("script-src 'self'");
     expect(r.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
     expect(r.headers.get('x-frame-options')).toBe('DENY');
-    expect(await r.text()).toContain('/admin/admin.js');
+    const html = await r.text();
+    expect(html).toContain('/admin/admin.js');
+    // 화면의 지문 = 관리 API가 답마다 알려 주는 지문 (다르면 옛 화면이 스스로 새로 고침)
+    const version = /name="page-version" content="([0-9a-f]{12})"/.exec(html)?.[1];
+    expect(version).toBeTruthy();
+    expect((await get('/api/admin/status')).headers.get('x-admin-page')).toBe(version);
     const js = await get('/admin/admin.js');
     expect(js.status).toBe(200);
     expect(js.headers.get('content-type')).toContain('javascript');
