@@ -322,10 +322,111 @@ const itemName = (id) => itemsCache?.find((i) => i.id === id)?.name ?? id;
 
 // ── 대시보드 ────────────────────────────────────────
 
+const LEVEL_LABEL = { bad: '급함', warn: '살펴보기', info: '알림' };
+const HEALTH_LABEL = { good: '좋음', watch: '살펴볼 것 있음', bad: '문제 있음' };
+
+/** 맨 위 네 칸과 "먼저 볼 것" (급한 차례로 서버가 골라 줌 — src/admin/inbox.ts) */
+function inboxSection(d) {
+  const tile = (label, value, note, level = '') =>
+    el(
+      'div',
+      { class: `card tile ${level}` },
+      el('span', { class: 'muted small' }, label),
+      el('strong', {}, value),
+      el('span', { class: 'muted small' }, note),
+    );
+  const late = d.items.some((i) => i.kind === 'backup');
+  const g = d.gold;
+  const go = (i) => {
+    if (i.target) return openDay(i.target);
+    if (i.kind === 'feedback') feedbackDays = '30';
+    showTab(i.tab);
+  };
+  return [
+    el(
+      'div',
+      { class: 'tiles' },
+      tile('지금 접속', `${d.online}명`, `최근 1시간 최대 ${d.onlinePeak}명`),
+      tile(
+        '서버 상태',
+        HEALTH_LABEL[d.health],
+        d.health === 'good' ? '오류·느려짐 없음' : '아래 목록을 봐 주세요',
+        d.health === 'good' ? 'ok' : d.health === 'bad' ? 'bad' : 'warn',
+      ),
+      tile(
+        '골드 균형 (7일)',
+        g.created > 0 ? `${pct(g.recovery)} 다시 씀` : '기록 없음',
+        `번 ${gold(g.created)} · 쓴 ${gold(g.removed)}`,
+        d.items.some((i) => i.kind === 'economy') ? 'warn' : '',
+      ),
+      tile(
+        '마지막 백업',
+        backupAgo(d.lastBackupAt) ?? '기록 없음',
+        d.lastBackupAt ? fmtTime(d.lastBackupAt) : '매일 새벽에 해요',
+        late ? (d.lastBackupAt ? 'bad' : 'warn') : 'ok',
+      ),
+    ),
+    el(
+      'div',
+      { class: 'card' },
+      el('h2', {}, d.items.length ? `먼저 볼 것 ${d.items.length}` : '먼저 볼 것'),
+      d.items.length
+        ? el(
+            'ul',
+            { class: 'inbox' },
+            d.items.map((i) =>
+              el(
+                'li',
+                { class: i.level },
+                el('span', { class: 'level' }, LEVEL_LABEL[i.level]),
+                el(
+                  'div',
+                  { class: 'what' },
+                  el('strong', {}, i.title),
+                  el(
+                    'span',
+                    { class: 'muted small' },
+                    i.reason
+                      ? `${i.text} · 가장 많이 번 곳: ${GOLD_REASON_LABEL[i.reason] ?? i.reason}`
+                      : i.text,
+                  ),
+                ),
+                i.tab || i.target
+                  ? el(
+                      'button',
+                      { type: 'button', class: 'small ghost', onclick: () => go(i) },
+                      i.target ? '하루 보기' : '보기',
+                    )
+                  : '',
+              ),
+            ),
+          )
+        : el('p', { class: 'muted' }, '지금 급한 일이 없어요.'),
+    ),
+  ];
+}
+
 function renderDashboard(view) {
+  const first = el('div', {}, el('p', { class: 'muted' }, '불러오는 중…'));
   const box = el('div', { class: 'grid' });
   const note = el('p', { class: 'muted' }, '10초마다 새로 고침');
-  view.append(box, note);
+  view.append(first, box, note);
+  let shown = '';
+  const loadFirst = async () => {
+    try {
+      const d = await api('/api/admin/inbox');
+      // 달라진 것이 없으면 그대로 둠 (누르려던 단추가 바뀌지 않게)
+      const now = JSON.stringify([d, backupAgo(d.lastBackupAt)]);
+      if (now === shown) return;
+      shown = now;
+      clear(first);
+      first.append(...inboxSection(d));
+    } catch (err) {
+      shown = '';
+      loadError(first, err);
+    }
+  };
+  loadFirst();
   const load = async () => {
     try {
       const [s, eco] = await Promise.all([api('/api/admin/status'), api('/api/admin/economy')]);
@@ -393,7 +494,10 @@ function renderDashboard(view) {
     }
   };
   load();
-  timer = setInterval(load, 10_000);
+  timer = setInterval(() => {
+    loadFirst();
+    load();
+  }, 10_000);
 }
 
 /** 최근 1시간 상태 그래프 (30초마다 한 점). 아직 모은 게 없으면 안내 */
@@ -444,12 +548,19 @@ function sparkRow(label, values, unit) {
   );
 }
 
+const hoursSince = (iso) => Math.floor((Date.now() - new Date(iso).getTime()) / 3_600_000);
+
+function backupAgo(iso) {
+  if (!iso) return null;
+  const hours = hoursSince(iso);
+  return hours < 1 ? '방금' : hours < 48 ? `${hours}시간 전` : `${Math.floor(hours / 24)}일 전`;
+}
+
 /** 마지막 DB 백업: 시각과 몇 시간 전. 매일 새벽에 하므로 26시간이 넘으면 경고 */
 function backupText(iso) {
   if (!iso) return '기록 없음';
-  const hours = Math.floor((Date.now() - new Date(iso).getTime()) / 3_600_000);
-  const ago =
-    hours < 1 ? '방금' : hours < 48 ? `${hours}시간 전` : `${Math.floor(hours / 24)}일 전`;
+  const hours = hoursSince(iso);
+  const ago = backupAgo(iso);
   return `${fmtTime(iso)} (${ago})${hours >= 26 ? ' ⚠ 하루 넘게 백업 없음' : ''}`;
 }
 
@@ -791,6 +902,7 @@ function reportRow(r, reload) {
     reload();
   };
   const acts = el('span', { class: 'row-actions' });
+  acts.append(btn(`${r.targetName}님의 하루`, () => openDay(r.targetName, kstDay(r.createdAt))));
   if (r.status === 'open')
     acts.append(
       btn('채팅 금지 30분', punish('mute', 30 * 60_000, '채팅 금지 30분')),
@@ -856,6 +968,210 @@ function nameLink(name) {
 // ── 캐릭터 ──────────────────────────────────────────
 
 let pendingCharacter = null;
+/** 캐릭터를 열 때 볼 날짜 ("한 사람의 하루"로 바로 갈 때) */
+let pendingDay = null;
+
+/** 한국 날짜 "2026-12-26" */
+const kstDay = (t = Date.now()) =>
+  new Date(new Date(t).getTime() + 9 * 3_600_000).toISOString().slice(0, 10);
+
+/** 이 사람의 하루를 엶 (신고·먼저 볼 것에서) */
+function openDay(name, day = kstDay()) {
+  pendingCharacter = name;
+  pendingDay = day;
+  showTab('characters');
+}
+
+const DAY_KIND = {
+  visit: '접속',
+  gold: '골드',
+  mail: '편지',
+  report: '신고',
+  admin: '운영',
+  snapshot: '스냅샷',
+  feedback: '의견',
+  server: '서버',
+};
+
+const fmtClock = (ms) =>
+  new Date(ms).toLocaleTimeString('ko-KR', {
+    timeZone: 'Asia/Seoul',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+
+/** 하루 동안 가진 골드 (계단 선) */
+function goldLine(rows, from) {
+  const pts = rows.filter((r) => r.gold);
+  if (pts.length < 2) return null;
+  const W = 720;
+  const H = 90;
+  const first = pts[0].gold;
+  let at = first.balance - first.delta;
+  const values = [at, ...pts.map((p) => p.gold.balance)];
+  const low = Math.min(...values);
+  const span = Math.max(1, Math.max(...values) - low);
+  const x = (ms) => (((ms - from) / 86_400_000) * W).toFixed(1);
+  const y = (v) => (H - 4 - ((v - low) / span) * (H - 8)).toFixed(1);
+  let path = `M${x(pts[0].at)} ${y(at)}`;
+  for (const p of pts) {
+    path += `H${x(p.at)}V${y(p.gold.balance)}`;
+    at = p.gold.balance;
+  }
+  // 마지막 값은 하루 끝(오늘이면 지금)까지 이어짐
+  path += `H${x(Math.max(pts.at(-1).at, Math.min(Date.now(), from + 86_400_000)))}`;
+  const NS = 'http://www.w3.org/2000/svg';
+  const make = (tag, attrs) => {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    return n;
+  };
+  const svg = make('svg', {
+    viewBox: `0 0 ${W} ${H}`,
+    class: 'day-gold',
+    role: 'img',
+    'aria-label': `가진 골드 ${gold(values[0])}에서 ${gold(at)}`,
+    preserveAspectRatio: 'none',
+  });
+  for (const h of [6, 12, 18])
+    svg.append(make('line', { x1: (W * h) / 24, x2: (W * h) / 24, y1: 0, y2: H }));
+  svg.append(make('path', { d: path }));
+  return el(
+    'div',
+    { class: 'day-chart' },
+    el(
+      'div',
+      { class: 'muted small' },
+      `가진 골드: ${gold(values[0])} → ${gold(at)} (가장 적을 때 ${gold(low)}, 가장 많을 때 ${gold(low + span)})`,
+    ),
+    svg,
+    el(
+      'div',
+      { class: 'day-hours muted small' },
+      ['0시', '6시', '12시', '18시', '24시'].map((t) => el('span', {}, t)),
+    ),
+  );
+}
+
+/** 한 사람의 하루: 접속·골드·편지·신고·운영 기록을 시각 차례로 (한국 시각) */
+function daySection(name, startDay) {
+  const today = kstDay();
+  const day = el('input', { type: 'date', max: today, 'aria-label': '볼 날짜' });
+  day.value = startDay ?? today;
+  const prev = el('button', { type: 'button', class: 'small ghost' }, '◀ 전날');
+  const next = el('button', { type: 'button', class: 'small ghost' }, '다음 날 ▶');
+  const chips = el('div', { class: 'row chips' });
+  const out = el('div', {});
+  const card = el(
+    'div',
+    { class: 'card' },
+    el('h2', {}, `${name}님의 하루`),
+    el('div', { class: 'row' }, prev, day, next),
+    chips,
+    out,
+  );
+  /** 끈 갈래 (날짜를 바꿔도 그대로) */
+  const off = new Set();
+  let asked = 0;
+  const line = (r) => {
+    const g = r.gold;
+    const text = g
+      ? [GOLD_REASON_LABEL[g.reason] ?? g.reason, g.count > 1 ? `${g.count}번` : '', g.detail]
+          .filter(Boolean)
+          .join(' · ')
+      : r.text;
+    return el(
+      'li',
+      { class: `k-${r.kind}${r.alert ? ' alert' : ''}` },
+      el('time', {}, fmtClock(r.at)),
+      el('span', { class: 'kind' }, DAY_KIND[r.kind] ?? r.kind),
+      el('span', { class: 'what' }, text),
+      g
+        ? el(
+            'span',
+            {
+              class: `num ${g.delta < 0 ? 'minus' : 'plus'}`,
+              title: `남은 골드 ${gold(g.balance)}`,
+            },
+            signed(g.delta),
+          )
+        : '',
+      r.kind === 'snapshot'
+        ? el(
+            'button',
+            {
+              type: 'button',
+              class: 'small ghost',
+              onclick: () => $('snapshots')?.scrollIntoView({ block: 'start', behavior: 'smooth' }),
+            },
+            '되돌리는 곳으로',
+          )
+        : '',
+    );
+  };
+  const load = async () => {
+    const mine = ++asked;
+    next.disabled = day.value >= today;
+    clear(chips);
+    clear(out);
+    if (!day.value) return out.append(el('p', { class: 'muted' }, '날짜를 골라 주세요.'));
+    out.append(el('p', { class: 'muted' }, '불러오는 중…'));
+    try {
+      const d = await api(
+        `/api/admin/characters/${encodeURIComponent(name)}/timeline?day=${day.value}`,
+      );
+      if (mine !== asked) return;
+      const list = el('ul', { class: 'timeline' });
+      const draw = () => {
+        clear(list);
+        const rows = d.rows.filter((r) => !off.has(r.kind));
+        if (rows.length) list.append(...rows.map(line));
+        else list.append(el('li', { class: 'muted' }, '보여 줄 기록이 없어요.'));
+      };
+      for (const [kind, label] of Object.entries(DAY_KIND)) {
+        const n = d.rows.filter((r) => r.kind === kind).length;
+        if (!n) continue;
+        const b = el(
+          'button',
+          { type: 'button', class: 'small ghost chip', 'aria-pressed': String(!off.has(kind)) },
+          `${label} ${n}`,
+        );
+        b.addEventListener('click', () => {
+          if (!off.delete(kind)) off.add(kind);
+          b.setAttribute('aria-pressed', String(!off.has(kind)));
+          draw();
+        });
+        chips.append(b);
+      }
+      clear(out);
+      const notes = [];
+      if (d.from < d.visitsSince)
+        notes.push(
+          `접속 기록은 ${fmtTime(new Date(d.visitsSince).toISOString())}부터 있어요. 그 앞은 골드·편지만 보여요.`,
+        );
+      if (d.goldCut) notes.push('골드 기록이 아주 많아서 앞쪽 2,000개까지만 모았어요.');
+      out.append(
+        ...notes.map((t) => el('p', { class: 'muted small' }, t)),
+        goldLine(d.rows, d.from) ?? '',
+        d.rows.length ? list : el('p', { class: 'muted' }, '이날은 기록이 없어요.'),
+      );
+      draw();
+    } catch (err) {
+      if (mine === asked) loadError(out, err);
+    }
+  };
+  const move = (n) => {
+    const t = Date.parse(`${day.value || today}T00:00:00+09:00`) + n * 86_400_000;
+    day.value = kstDay(t);
+    load();
+  };
+  prev.addEventListener('click', () => move(-1));
+  next.addEventListener('click', () => move(1));
+  day.addEventListener('change', load);
+  load();
+  return card;
+}
 
 function renderCharacters(view) {
   const input = el('input', { type: 'search', placeholder: '이름 일부', maxlength: '40' });
@@ -923,14 +1239,17 @@ function renderCharacters(view) {
     }
   }
 
-  async function open(name) {
+  async function open(name, day = null) {
     clear(detail);
     detail.append(el('p', { class: 'muted' }, '불러오는 중…'));
     try {
       await items();
       const d = await api(`/api/admin/characters/${encodeURIComponent(name)}`);
       clear(detail);
-      detail.append(characterDetail(d, () => open(d.name)));
+      detail.append(
+        daySection(d.name, day),
+        characterDetail(d, () => open(d.name, day)),
+      );
     } catch (err) {
       loadError(detail, err);
     }
@@ -938,8 +1257,9 @@ function renderCharacters(view) {
 
   if (pendingCharacter) {
     input.value = pendingCharacter;
-    open(pendingCharacter);
+    open(pendingCharacter, pendingDay);
     pendingCharacter = null;
+    pendingDay = null;
   } else {
     search('');
   }
@@ -1193,7 +1513,7 @@ function snapshotSection(d, reload) {
   });
   const list = el('div', {}, el('p', { class: 'muted' }, '불러오는 중…'));
   box.append(
-    el('h3', {}, '스냅샷 (하루 첫 접속마다 자동 · 최근 30개)'),
+    el('h3', { id: 'snapshots' }, '스냅샷 (하루 첫 접속마다 자동 · 최근 30개)'),
     el('div', { class: 'row' }, reason, save),
     list,
   );
@@ -1777,13 +2097,16 @@ function renderLog(view) {
 
 // ── 의견함 ──────────────────────────────────────────
 
+let feedbackDays = '7';
+
 function renderFeedback(view) {
   const range = select([
     ['최근 1일', 1],
     ['최근 7일', 7],
     ['최근 30일', 30],
   ]);
-  range.value = '7';
+  range.value = feedbackDays;
+  feedbackDays = '7';
   const list = el('div', { class: 'card' }, '불러오는 중…');
   view.append(
     el('div', { class: 'card row' }, el('span', { class: 'label' }, '의견함'), range),
@@ -1795,6 +2118,12 @@ function renderFeedback(view) {
       const rows = await api(`/api/admin/feedback?since=${encodeURIComponent(since)}`);
       clear(list);
       if (!rows.length) return list.append(el('p', { class: 'muted' }, '의견이 없어요.'));
+      // "먼저 볼 것"은 30일 치를 세므로, 30일을 펼쳐 봤을 때만 본 것으로 (사이의 것을 놓치지 않게)
+      if (range.value === '30')
+        api('/api/admin/feedback/seen', {
+          method: 'POST',
+          body: { id: Math.max(...rows.map((f) => f.id)) },
+        }).catch((err) => banner(false, err.message));
       list.append(
         el(
           'ul',

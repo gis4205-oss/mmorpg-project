@@ -33,6 +33,8 @@ import {
 } from '@mmo/shared';
 import type { Db } from './db.ts';
 import { PRETTY_MAIL_PREFIX, SAPLING_IDS, type EconomyRaw } from './economyReport.ts';
+import { NOT_EARNED, type GoldGain } from './admin/inbox.ts';
+import { DAY_GOLD_MAX, type DayRecords } from './admin/timeline.ts';
 import { upgradeEconomy } from './saveMigrate.ts';
 import {
   SNAPSHOT_KEEP,
@@ -1505,6 +1507,89 @@ export class PrismaStore implements Store {
       select pg_database_size(current_database()) as size`;
     const pingMs = Math.round((performance.now() - t) * 10) / 10;
     return { pingMs, sizeMb: Math.round(Number(rows[0]?.size ?? 0) / 1024 / 1024) };
+  }
+
+  async dayRecords(
+    who: { characterId: string; accountId: string },
+    from: Date,
+    to: Date,
+  ): Promise<DayRecords> {
+    const at = { gte: from, lt: to };
+    const [gold, mails, reports, actions, snapshots, feedback] = await Promise.all([
+      this.db.goldLog.findMany({
+        where: { characterId: who.characterId, createdAt: at },
+        orderBy: { id: 'asc' },
+        take: DAY_GOLD_MAX + 1,
+      }),
+      this.db.mail.findMany({
+        where: { toCharacterId: who.characterId, OR: [{ createdAt: at }, { claimedAt: at }] },
+        orderBy: { id: 'asc' },
+      }),
+      this.db.report.findMany({
+        where: {
+          createdAt: at,
+          OR: [{ reporterId: who.characterId }, { targetId: who.characterId }],
+        },
+        orderBy: { id: 'asc' },
+        include: { reporter: { select: { name: true } }, target: { select: { name: true } } },
+      }),
+      this.db.adminAction.findMany({
+        where: { targetAccountId: who.accountId, createdAt: at },
+        orderBy: { id: 'asc' },
+      }),
+      this.db.characterSnapshot.findMany({
+        where: { characterId: who.characterId, createdAt: at },
+        orderBy: { id: 'asc' },
+        omit: { data: true },
+      }),
+      this.db.feedback.findMany({
+        where: { accountId: who.accountId, createdAt: at },
+        orderBy: { id: 'asc' },
+      }),
+    ]);
+    return {
+      gold: gold.slice(0, DAY_GOLD_MAX).map((r) => ({
+        id: r.id,
+        at: r.createdAt,
+        reason: r.reason as GoldLogEntry['reason'],
+        delta: r.delta,
+        balance: r.balance,
+        detail: r.detail ?? undefined,
+      })),
+      goldCut: gold.length > DAY_GOLD_MAX,
+      mails: mails.map(toMail),
+      reports: reports.map(toReport),
+      actions: actions.map(toAdminAction),
+      snapshots: snapshots.map((r) => ({ ...r, kind: r.kind as SnapshotKind })),
+      feedback: feedback.map((r) => ({ ...r, client: r.client ?? undefined })),
+    };
+  }
+
+  async goldGains(since: Date, split: Date): Promise<GoldGain[]> {
+    const rows = await this.db.$queryRaw<
+      { id: string; name: string; reason: string; recent: bigint; before: bigint }[]
+    >`
+      select g."characterId" as id, c.name, g.reason,
+        coalesce(sum(case when g."createdAt" >= ${split} then g.delta else 0 end), 0) as recent,
+        coalesce(sum(case when g."createdAt" < ${split} then g.delta else 0 end), 0) as before
+      from "GoldLog" g join "Character" c on c.id = g."characterId"
+      where g."createdAt" >= ${since} and g.delta > 0
+        and g.reason not in (${Prisma.join([...NOT_EARNED])})
+      group by 1, 2, 3`;
+    const by = new Map<string, GoldGain & { top: number }>();
+    for (const r of rows) {
+      const x =
+        by.get(r.id) ??
+        by.set(r.id, { name: r.name, recent: 0, before: 0, topReason: '', top: 0 }).get(r.id)!;
+      const recent = Number(r.recent);
+      x.recent += recent;
+      x.before += Number(r.before);
+      if (recent > x.top) {
+        x.top = recent;
+        x.topReason = r.reason;
+      }
+    }
+    return [...by.values()].map(({ top: _top, ...x }) => x);
   }
 
   async economySummary(since: Date): Promise<EconomySummary> {

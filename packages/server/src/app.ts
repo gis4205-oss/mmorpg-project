@@ -25,6 +25,7 @@ import { DerbyBoard } from './derby.ts';
 import { LanternTree, TOWN3_MARK_PREFIX } from './lanternTree.ts';
 import type { Store } from './store.ts';
 import { AdminHub } from './admin/hub.ts';
+import { VisitLog } from './admin/visitLog.ts';
 import { AdminService } from './admin/service.ts';
 import { adminPage, adminRouter } from './admin/http.ts';
 import { config } from './config.ts';
@@ -102,7 +103,11 @@ export function createGameServer(options: AppOptions) {
   const seaside = new SeasideBoard(options.store, social, () => clock.today());
   /** 마을 낚시 대회 (여름·가을 16일) */
   const derby = new DerbyBoard(options.store, social, clock);
-  const adminHub = new AdminHub();
+  /** 누가 언제 어디에 들어오고 나갔는지 (운영자 "한 사람의 하루") */
+  const visitLog = new VisitLog(options.store);
+  void visitLog.load().catch((err) => console.error('[visits] 접속 기록을 읽지 못함', err));
+  visitLog.start();
+  const adminHub = new AdminHub(visitLog);
   const schedule = new ScheduleBoard(options.store, social, adminHub);
   const golden = new GoldenBoard();
   const visits = new IslandVisits();
@@ -226,7 +231,7 @@ export function createGameServer(options: AppOptions) {
       const cfAccess = { teamDomain: config.cfAccessTeamDomain, aud: config.cfAccessAud };
       app.use(
         '/api/admin',
-        adminRouter({ ...ctx, adminHub, cfAccess, guard, version: ctx.version }),
+        adminRouter({ ...ctx, adminHub, visitLog, cfAccess, guard, version: ctx.version }),
       );
       app.use('/admin', adminPage(cfAccess));
       // 개발: 운영자 페이지의 아이템 아이콘용 그림 (운영에서는 Caddy가 /assets를 줌)
@@ -242,7 +247,10 @@ export function createGameServer(options: AppOptions) {
     },
   });
   // 룸이 모두 닫힌 뒤: 맡아 둔 것을 마지막으로 한 번 더
-  server.onShutdown(() => leftovers.flushAll());
+  server.onShutdown(async () => {
+    await leftovers.flushAll();
+    await visitLog.stop();
+  });
   return {
     server,
     tokens,
@@ -259,6 +267,7 @@ export function createGameServer(options: AppOptions) {
     derby,
     schedule,
     adminHub,
+    visitLog,
     adminService,
     golden,
     islandState,

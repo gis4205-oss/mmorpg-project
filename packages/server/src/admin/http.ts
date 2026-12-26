@@ -56,6 +56,9 @@ import type { AdminHub } from './hub.ts';
 import { describeAction, type AdminRequest, type AdminService } from './service.ts';
 import { errorCounter, statsHistory } from '../stats.ts';
 import { buildEconomyReport } from '../economyReport.ts';
+import { buildInbox, serverHealth } from './inbox.ts';
+import { buildTimeline, kstDayRange } from './timeline.ts';
+import type { VisitLog } from './visitLog.ts';
 
 export interface CfAccessConfig {
   /** 예: myteam.cloudflareaccess.com */
@@ -68,6 +71,7 @@ export interface AdminHttpDeps {
   tokens: TokenService;
   adminService: AdminService;
   adminHub: AdminHub;
+  visitLog: VisitLog;
   clock: WorldClock;
   board: TownBoard;
   events: EventBoard;
@@ -82,6 +86,10 @@ export interface AdminHttpDeps {
 const startedAt = Date.now();
 /** 마지막 DB 백업 시각 (ISO). Proxmox 본체가 백업 키로 부르는 deploy/pg-dump-backup.sh가 덤프에 성공하면 기록 */
 export const BACKUP_STATE_KEY = 'lastBackup';
+/** 운영자마다 마지막으로 본 의견 번호 {계정 id: 번호} */
+const FEEDBACK_SEEN_KEY = 'adminFeedbackSeen';
+/** 골드·경제는 무거워서 이만큼은 다시 세지 않음 (첫 화면을 여럿이 열어 두어도) */
+const INBOX_GOLD_MS = 60_000;
 const DAY_MS = 24 * 60 * 60_000;
 const MAX_REASON = 200;
 const MAX_NAME = 40;
@@ -433,6 +441,93 @@ export function adminRouter(deps: AdminHttpDeps) {
     });
   });
 
+  const seenFeedback = async (accountId: string) => {
+    const v = await store.getServerState(FEEDBACK_SEEN_KEY);
+    const n = isObj(v) ? v[accountId] : 0;
+    return isInt(n) ? n : 0;
+  };
+
+  let goldCache: { at: number; value: ReturnType<typeof readGold> } | null = null;
+  const readGold = async () => {
+    const now = Date.now();
+    const [gains, raw] = await Promise.all([
+      store.goldGains(new Date(now - 8 * DAY_MS), new Date(now - DAY_MS)),
+      store.economyRaw(new Date(now - 7 * DAY_MS)),
+    ]);
+    return { gains, report: buildEconomyReport(raw) };
+  };
+  const goldNow = () => {
+    if (!goldCache || Date.now() - goldCache.at > INBOX_GOLD_MS) {
+      const mine = { at: Date.now(), value: readGold() };
+      goldCache = mine;
+      // 실패한 것은 다음에 다시
+      mine.value.catch(() => {
+        if (goldCache === mine) goldCache = null;
+      });
+    }
+    return goldCache.value;
+  };
+
+  /** 첫 화면 "먼저 볼 것"과 맨 위 카드 */
+  router.get('/inbox', async (_req, res) => {
+    await schedule.ready;
+    const claims = res.locals.claims as TokenClaims;
+    const now = Date.now();
+    const [reports, gold, feedback, seen, backup, db] = await Promise.all([
+      store.listReports(500, 'open'),
+      goldNow(),
+      store.listFeedback(new Date(now - 30 * DAY_MS)),
+      seenFeedback(claims.sub),
+      store.getServerState(BACKUP_STATE_KEY),
+      store.health().catch(() => null),
+    ]);
+    const m = schedule.maintenance();
+    const lastBackupAt = typeof backup === 'string' ? backup : null;
+    const items = buildInbox({
+      now,
+      reports,
+      lastBackupAt,
+      db,
+      errors: errorCounter,
+      stats: statsHistory.samples(),
+      gains: gold.gains,
+      economyWarnings: gold.report.warnings,
+      feedback: feedback.filter((f) => f.id > seen),
+      maintenanceAt: m && !m.closed ? m.at : null,
+    });
+    res.json({
+      items,
+      health: serverHealth(items),
+      online: adminHub.list().length,
+      onlinePeak: Math.max(adminHub.list().length, ...statsHistory.samples().map((s) => s.online)),
+      lastBackupAt,
+      gold: {
+        days: 7,
+        created: gold.report.flow.created,
+        removed: gold.report.flow.removed,
+        recovery: gold.report.flow.recovery,
+      },
+    });
+  });
+
+  /** 의견함을 봄: 이 번호까지는 "새 의견"으로 세지 않음 */
+  router.post('/feedback/seen', async (req, res) => {
+    const id = (req.body as { id?: unknown } | undefined)?.id;
+    if (!isInt(id) || id < 0) return fail(res, 400, '요청 형식이 잘못되었어요.');
+    const claims = res.locals.claims as TokenClaims;
+    // 있는 의견까지만 (큰 번호를 보내 앞으로 올 의견까지 본 것으로 되지 않게)
+    const last = (await store.listFeedback(new Date(Date.now() - 30 * DAY_MS))).at(-1)?.id ?? 0;
+    const next = Math.min(id, last);
+    if (next > (await seenFeedback(claims.sub))) {
+      const old = await store.getServerState(FEEDBACK_SEEN_KEY);
+      await store.setServerState(FEEDBACK_SEEN_KEY, {
+        ...(isObj(old) ? old : {}),
+        [claims.sub]: next,
+      });
+    }
+    res.json({ ok: true });
+  });
+
   /** 신고 목록 (?status=open|resolved|dismissed, 없으면 모두). 새 신고 수와 많이 신고된 사람 */
   router.get('/reports', async (req, res) => {
     const q = req.query.status;
@@ -496,6 +591,25 @@ export function adminRouter(deps: AdminHttpDeps) {
         50,
       ),
     );
+  });
+
+  /** 한 사람의 하루 (?day=2026-12-26, 한국 시각): 접속·골드·편지·신고·운영 기록을 시각 차례로 */
+  router.get('/characters/:name/timeline', async (req, res) => {
+    const name = String(req.params.name ?? '').slice(0, MAX_NAME);
+    const c = await store.characterSummary(name);
+    if (!c) return fail(res, 404, `'${name}' 이름의 캐릭터가 없어요.`);
+    const range = kstDayRange(String(req.query.day ?? ''));
+    if (!range) return fail(res, 400, '날짜가 잘못되었어요.');
+    const r = await store.dayRecords(c, new Date(range.from), new Date(range.to));
+    res.json({
+      name: c.name,
+      day: req.query.day,
+      from: range.from,
+      rows: buildTimeline(c.name, range, r, deps.visitLog.of(c.accountId), describeAction),
+      goldCut: r.goldCut,
+      // 이 시각 앞의 접속 기록은 남아 있지 않음
+      visitsSince: deps.visitLog.since(),
+    });
   });
 
   /** 스냅샷 목록 (최근 30개) */

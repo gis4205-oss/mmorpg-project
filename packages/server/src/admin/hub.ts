@@ -67,13 +67,24 @@ export class AdminHub {
   /** 다른 맵으로 옮겨 갈 자리 (at: 명령 시각 — PENDING_MOVE_MS가 지나면 버림) */
   readonly pendingMoves = new Map<string, Location & { at?: number }>();
 
+  /** 들어오고 나가는 것을 적는 곳 (visitLog.ts — 운영자 "한 사람의 하루") */
+  constructor(
+    private visits?: {
+      enter(accountId: string, where: string): void;
+      leave(accountId: string): void;
+    },
+  ) {}
+
   register(p: LivePlayer) {
     this.live.set(p.accountId, p);
+    this.visits?.enter(p.accountId, p.where);
   }
 
   /** 이 접속이 아직 등록된 것일 때만 지움 (맵 이동 중 새 룸이 먼저 등록했을 수 있음) */
   unregister(accountId: string, sessionId: string) {
-    if (this.live.get(accountId)?.sessionId === sessionId) this.live.delete(accountId);
+    if (this.live.get(accountId)?.sessionId !== sessionId) return;
+    this.live.delete(accountId);
+    this.visits?.leave(accountId);
   }
 
   get(accountId: string): LivePlayer | undefined {

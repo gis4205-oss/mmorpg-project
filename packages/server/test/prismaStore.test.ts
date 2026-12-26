@@ -45,6 +45,81 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
     await db!.$disconnect();
   });
 
+  it('운영자 하루 기록·번 골드: 그날 것만, 벌지 않은 골드는 빼고', async () => {
+    const make = async (n: string) => {
+      const a = await store.createAccount(`t${tag}${n}`, 'x');
+      created.push(a.id);
+      return store.createCharacter({
+        accountId: a.id,
+        name: `${n}${tag}`,
+        look: 0,
+        currentMap: 'town',
+        x: 0,
+        y: 0,
+        facing: 'down',
+        energy: 150,
+        energyDay: -1,
+        water: 40,
+      });
+    };
+    const c = await make('dy');
+    const other = await make('dz');
+    const day = 86_400_000;
+    const now = Date.now();
+    const log = (reason: string, delta: number, ago: number) => ({
+      characterId: c.id,
+      reason,
+      delta,
+      balance: 0,
+      createdAt: new Date(now - ago),
+    });
+    await db!.goldLog.createMany({
+      data: [
+        log('sell', 700, 3 * day),
+        log('start', 500, 1000),
+        log('admin', 9000, 1000),
+        log('houseFund', 400, 1000),
+        log('buy', -50, 1000),
+        log('sell', 100, 1000),
+        log('ship', 300, 1000),
+      ],
+    });
+    await store.saveReport({ reporterId: other.id, targetId: c.id, reason: '도배' });
+    await store.sendSystemMail({
+      toCharacterId: c.id,
+      fromCharacterId: other.id,
+      fromName: '새벽',
+      text: 'x',
+      quantity: 0,
+      gold: 10,
+    });
+    const r = await store.dayRecords(
+      { characterId: c.id, accountId: c.accountId },
+      new Date(now - day),
+      new Date(now + day),
+    );
+    expect(r.gold.map((g) => g.reason)).toEqual([
+      'start',
+      'admin',
+      'houseFund',
+      'buy',
+      'sell',
+      'ship',
+    ]);
+    expect(r.goldCut).toBe(false);
+    expect(r.reports).toMatchObject([{ targetName: c.name, reporterName: other.name }]);
+    expect(r.mails).toMatchObject([{ fromName: '새벽', gold: 10, claimedAt: null }]);
+    expect([r.actions, r.snapshots, r.feedback]).toEqual([[], [], []]);
+    const gains = await store.goldGains(new Date(now - 8 * day), new Date(now - day));
+    expect(gains.find((g) => g.name === c.name)).toEqual({
+      name: c.name,
+      recent: 400,
+      before: 700,
+      topReason: 'ship',
+    });
+    expect(gains.some((g) => g.name === other.name)).toBe(false);
+  });
+
   it('주민 사이: 모든 칸이 그대로 왕복 (저장 목록에 빠진 칸이 없게)', async () => {
     const a = await store.createAccount(`t${tag}rb`, 'x');
     created.push(a.id);

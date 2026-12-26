@@ -442,3 +442,170 @@ code {
   border: 1px solid var(--line, #ccc);
   margin: 4px 0;
 }
+
+/* ── 첫 화면: 네 칸과 먼저 볼 것 ── */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  border-left: 5px solid var(--line);
+}
+.tile strong {
+  font-size: 1.3rem;
+}
+.tile.ok {
+  border-left-color: var(--ok-line);
+}
+.tile.warn {
+  border-left-color: #e0a93a;
+}
+.tile.bad {
+  border-left-color: var(--bad-line);
+}
+
+.inbox {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.inbox > li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border-left: 5px solid var(--line);
+  border-radius: 4px;
+  background: #fafaf8;
+}
+.inbox .what {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+.inbox .level {
+  flex: none;
+  width: 4.5em;
+  font-size: 12px;
+  font-weight: 600;
+}
+.inbox > li.bad {
+  border-left-color: var(--bad-line);
+  background: var(--bad-bg);
+}
+.inbox > li.warn {
+  border-left-color: #e0a93a;
+  background: #fdf5e2;
+}
+.inbox > li.info {
+  border-left-color: var(--ok-line);
+}
+
+/* ── 한 사람의 하루 ── */
+.chip[aria-pressed='false'] {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+.timeline {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0 0 0 8px;
+}
+.timeline > li {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 3px 0 3px 16px;
+  border-left: 2px solid var(--line);
+}
+.timeline > li::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  top: 10px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--dot, #999);
+}
+.timeline time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.timeline .kind {
+  flex: none;
+  width: 3.6em;
+  font-size: 12px;
+  color: var(--muted);
+}
+.timeline .what {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.timeline .num {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.timeline .plus {
+  color: #2f7a4a;
+}
+.timeline .minus {
+  color: #a8482f;
+}
+.timeline .alert .what {
+  font-weight: 600;
+}
+.k-visit {
+  --dot: #3f78b8;
+}
+.k-gold {
+  --dot: #d99f2b;
+}
+.k-mail {
+  --dot: #8a63b5;
+}
+.k-report {
+  --dot: #c8453b;
+}
+.k-admin {
+  --dot: #2f6f4f;
+}
+.k-snapshot {
+  --dot: #6aa7a0;
+}
+.k-feedback {
+  --dot: #d27aa0;
+}
+
+.day-chart {
+  margin: 8px 0;
+}
+.day-gold {
+  display: block;
+  width: 100%;
+  height: 90px;
+  border: 1px solid var(--line);
+  background: #fafaf8;
+}
+.day-gold path {
+  fill: none;
+  stroke: #c98a17;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.day-gold line {
+  stroke: var(--line);
+  vector-effect: non-scaling-stroke;
+}
+.day-hours {
+  display: flex;
+  justify-content: space-between;
+}

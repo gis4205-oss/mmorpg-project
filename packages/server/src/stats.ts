@@ -37,7 +37,7 @@ export const STATS_SAMPLE_SEC = 30;
 export const statsHistory = new StatsHistory(120);
 
 /** 서버를 켠 뒤 console.error 수 (운영자 대시보드) */
-export const errorCounter = { count: 0, since: Date.now(), last: '' };
+export const errorCounter = { count: 0, since: Date.now(), last: '', lastAt: 0 };
 
 /** console.error를 세도록 감쌈 (한 번만) */
 export function countErrors() {
@@ -45,6 +45,7 @@ export function countErrors() {
   if ((console.error as { counted?: boolean }).counted) return;
   const wrapped = (...args: unknown[]) => {
     errorCounter.count++;
+    errorCounter.lastAt = Date.now();
     errorCounter.last = String(args[0] ?? '').slice(0, 200);
     orig(...args);
   };

@@ -1,0 +1,210 @@
+// 운영자 첫 화면 "먼저 볼 것": 지금 손볼 일을 급한 차례로 몇 줄. 판단만 하고 아무것도 바꾸지 않음
+import type { StatsSample } from '../stats.ts';
+import type { FeedbackEntry, ReportRecord } from '../store.ts';
+
+const HOUR_MS = 3_600_000;
+/** 매일 새벽에 백업하므로 이만큼 지나면 하루를 거른 것 */
+export const BACKUP_LATE_HOURS = 26;
+/** 최근 24시간에 이만큼 넘게 벌고, 앞선 7일 하루 평균의 SURGE_TIMES배를 넘으면 알림 */
+export const SURGE_MIN = 30_000;
+export const SURGE_TIMES = 5;
+/** 서버가 밀림: 최근 5분 틱 지연 p99의 가운데 값 */
+export const LAG_WARN_MS = 60;
+const LAG_SAMPLES = 10;
+export const DB_SLOW_MS = 200;
+/** 마지막 오류가 이보다 오래됐으면 더 알리지 않음 (서버를 오래 켜 두면 한 번의 오류가 계속 남지 않게) */
+export const ERROR_SHOW_HOURS = 24;
+
+/** 벌었다고 보지 않는 골드 (첫 선물, 제 저금통에서 꺼냄, 운영자가 줌) */
+export const NOT_EARNED = ['start', 'houseFund', 'admin'] as const;
+
+/** 한 사람이 번 골드: 최근 24시간, 그 앞 7일 */
+export interface GoldGain {
+  name: string;
+  recent: number;
+  before: number;
+  /** 최근 24시간에 가장 많이 번 이유 */
+  topReason: string;
+}
+
+export interface InboxItem {
+  level: 'bad' | 'warn' | 'info';
+  kind:
+    'report' | 'backup' | 'db' | 'error' | 'lag' | 'gold' | 'economy' | 'feedback' | 'maintenance';
+  title: string;
+  text: string;
+  /** 누르면 여는 탭 */
+  tab?: string;
+  /** 누르면 이 사람의 하루를 엶 */
+  target?: string;
+  /** 가장 많이 번 이유 (이름은 화면이 붙임) */
+  reason?: string;
+}
+
+export interface InboxInput {
+  now: number;
+  /** 아직 처리하지 않은 신고 */
+  reports: readonly ReportRecord[];
+  /** 마지막 DB 백업 시각 (ISO), 없으면 null */
+  lastBackupAt: string | null;
+  db: { pingMs: number } | null;
+  errors: { count: number; last: string; lastAt: number };
+  stats: readonly Pick<StatsSample, 'lagP99Ms'>[];
+  gains: readonly GoldGain[];
+  /** 경제 보고서의 경고 글 */
+  economyWarnings: readonly string[];
+  /** 이 운영자가 아직 안 본 의견 */
+  feedback: readonly FeedbackEntry[];
+  /** 점검이 시작할 시각 (없으면 null) */
+  maintenanceAt: number | null;
+}
+
+const FEEDBACK_LABEL: Record<string, string> = {
+  bug: '버그',
+  hard: '어려움',
+  idea: '아이디어',
+  good: '좋음',
+};
+
+const ago = (ms: number) => {
+  const h = Math.floor(ms / HOUR_MS);
+  if (h < 1) return '1시간 안';
+  return h < 48 ? `${h}시간 전` : `${Math.floor(h / 24)}일 전`;
+};
+
+const g = (n: number) => `${Math.round(n).toLocaleString('ko-KR')}G`;
+
+/** 갑자기 많이 번 사람 (많이 번 차례) */
+export function goldSurges(gains: readonly GoldGain[]): (GoldGain & { times: number | null })[] {
+  return gains
+    .map((x) => {
+      const daily = x.before / 7;
+      return { ...x, times: daily > 0 ? x.recent / daily : null };
+    })
+    .filter((x) => x.recent >= SURGE_MIN && (x.times === null || x.times >= SURGE_TIMES))
+    .sort((a, b) => b.recent - a.recent);
+}
+
+export function buildInbox(i: InboxInput): InboxItem[] {
+  const out: InboxItem[] = [];
+  if (!i.db)
+    out.push({ level: 'bad', kind: 'db', title: 'DB가 대답하지 않아요', text: '서버 기록 확인' });
+  else if (i.db.pingMs >= DB_SLOW_MS)
+    out.push({
+      level: 'warn',
+      kind: 'db',
+      title: 'DB가 느려요',
+      text: `응답 ${i.db.pingMs}ms`,
+    });
+
+  if (i.reports.length) {
+    const by = new Map<string, number>();
+    for (const r of i.reports) by.set(r.targetName, (by.get(r.targetName) ?? 0) + 1);
+    const repeat = [...by].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]);
+    const oldest = Math.min(...i.reports.map((r) => r.createdAt.getTime()));
+    out.push({
+      level: 'bad',
+      kind: 'report',
+      title: `새 신고 ${i.reports.length}건`,
+      text: repeat.length
+        ? `여러 번 신고된 사람: ${repeat
+            .slice(0, 3)
+            .map(([n, c]) => `${n} ${c}건`)
+            .join(', ')}`
+        : `가장 오래된 것 ${ago(i.now - oldest)}`,
+      tab: 'reports',
+    });
+  }
+
+  const backup = i.lastBackupAt ? Date.parse(i.lastBackupAt) : NaN;
+  if (Number.isNaN(backup))
+    out.push({
+      level: 'warn',
+      kind: 'backup',
+      title: 'DB 백업 기록이 없어요',
+      text: '개발 서버는 백업하지 않아서 늘 이렇게 보여요',
+    });
+  else if (i.now - backup >= BACKUP_LATE_HOURS * HOUR_MS)
+    out.push({
+      level: 'bad',
+      kind: 'backup',
+      title: 'DB 백업이 하루 넘게 없어요',
+      text: `마지막 백업 ${ago(i.now - backup)}`,
+    });
+
+  if (i.errors.count && i.now - i.errors.lastAt < ERROR_SHOW_HOURS * HOUR_MS)
+    out.push({
+      level: 'warn',
+      kind: 'error',
+      title: `서버를 켠 뒤 오류 ${i.errors.count}번`,
+      text: `마지막 ${ago(i.now - i.errors.lastAt)}: ${i.errors.last}`,
+    });
+
+  const lag = i.stats
+    .slice(-LAG_SAMPLES)
+    .map((s) => s.lagP99Ms)
+    .sort((a, b) => a - b);
+  const mid = lag.length >= 4 ? lag[Math.floor((lag.length - 1) / 2)]! : 0;
+  if (mid >= LAG_WARN_MS)
+    out.push({
+      level: 'warn',
+      kind: 'lag',
+      title: '서버가 밀리고 있어요',
+      text: `최근 5분 틱 지연 ${Math.round(mid)}ms (보통 20ms 안팎)`,
+    });
+
+  for (const x of goldSurges(i.gains).slice(0, 3))
+    out.push({
+      level: 'warn',
+      kind: 'gold',
+      title: `${x.name} — 하루에 ${g(x.recent)} 벌었어요`,
+      text:
+        x.times === null
+          ? '앞선 7일에는 번 골드가 없어요'
+          : `앞선 7일 하루 평균의 ${Math.round(x.times)}배`,
+      target: x.name,
+      reason: x.topReason,
+    });
+
+  for (const w of i.economyWarnings)
+    out.push({ level: 'warn', kind: 'economy', title: '골드 균형', text: w, tab: 'economy' });
+
+  if (i.maintenanceAt !== null && i.maintenanceAt > i.now)
+    out.push({
+      level: 'info',
+      kind: 'maintenance',
+      title: '점검이 예약돼 있어요',
+      text: new Date(i.maintenanceAt).toLocaleString('ko-KR', {
+        timeZone: 'Asia/Seoul',
+        month: 'numeric',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      tab: 'world',
+    });
+
+  if (i.feedback.length) {
+    const kinds = new Map<string, number>();
+    for (const f of i.feedback) kinds.set(f.kind, (kinds.get(f.kind) ?? 0) + 1);
+    out.push({
+      level: 'info',
+      kind: 'feedback',
+      title: `새 의견 ${i.feedback.length}건`,
+      text: [...kinds]
+        .sort((a, b) => b[1] - a[1])
+        .map(([k, n]) => `${FEEDBACK_LABEL[k] ?? k} ${n}`)
+        .join(' · '),
+      tab: 'feedback',
+    });
+  }
+  const order = { bad: 0, warn: 1, info: 2 };
+  return out.sort((a, b) => order[a.level] - order[b.level]);
+}
+
+/** 서버 상태 한마디: 서버 자체의 문제만 봄 (신고·골드는 빼고) */
+export function serverHealth(items: readonly InboxItem[]): 'good' | 'watch' | 'bad' {
+  const own = items.filter((x) => ['db', 'error', 'lag'].includes(x.kind));
+  if (own.some((x) => x.level === 'bad')) return 'bad';
+  return own.length ? 'watch' : 'good';
+}
