@@ -27,7 +27,7 @@ import {
   canReply,
   letterResident,
 } from '@mmo/shared';
-import type { EconomySave, GoldLogEntry } from '../../store.ts';
+import { ADMIN_MAIL_FROM, type EconomySave, type GoldLogEntry } from '../../store.ts';
 import { type Sim, isLive, isQty, isReq } from '../roomTypes.ts';
 import { holdFor, noteFurniture, sendCollection } from './collection.ts';
 import { notice } from './guestbook.ts';
@@ -277,7 +277,9 @@ async function claimNow(room: RoomCore, client: Client, sim: Sim, id: number) {
     const what = describeAttachment(mail);
     const logs: GoldLogEntry[] = [
       {
-        reason: 'mail',
+        // 접속하지 않은 사람에게 준 운영자 지급은 접속 중 지급과 같은 이유로 (번 골드·선물로 세지 않게)
+        reason:
+          mail.fromCharacterId === 'system' && mail.fromName === ADMIN_MAIL_FROM ? 'admin' : 'mail',
         delta: mail.gold,
         balance: sim.eco.gold,
         detail: `${mail.fromName}의 편지: ${what}`,

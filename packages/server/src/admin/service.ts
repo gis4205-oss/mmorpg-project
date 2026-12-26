@@ -56,7 +56,7 @@ import {
   undressPet,
 } from '@mmo/shared';
 import type { AdminActionEntry, CharacterSummary, Economy, Store } from '../store.ts';
-import { DuplicateError } from '../store.ts';
+import { ADMIN_MAIL_FROM, DuplicateError } from '../store.ts';
 import { forgetShipReport } from '../shipReports.ts';
 import type { SocialHub } from '../social.ts';
 import type { EventBoard } from '../events.ts';
@@ -533,7 +533,7 @@ export class AdminService {
         await this.deps.store.sendSystemMail({
           toCharacterId: t.characterId,
           fromCharacterId: 'system',
-          fromName: '운영자',
+          fromName: ADMIN_MAIL_FROM,
           text: reason,
           itemId: item.id,
           quantity: Math.min(STACK_MAX, left),
@@ -603,7 +603,7 @@ export class AdminService {
     const mailId = await this.deps.store.sendSystemMail({
       toCharacterId: t.characterId,
       fromCharacterId: 'system',
-      fromName: '운영자',
+      fromName: ADMIN_MAIL_FROM,
       text: reason,
       quantity: 0,
       gold: delta,
@@ -865,7 +865,7 @@ export class AdminService {
         await this.deps.store.sendSystemMail({
           toCharacterId: t.characterId,
           fromCharacterId: 'system',
-          fromName: '운영자',
+          fromName: ADMIN_MAIL_FROM,
           text: why,
           ...(a.action === 'take' ? { itemId: p.itemId, quantity: p.quantity! } : { quantity: 0 }),
           gold: a.action === 'gold' ? -p.delta! : 0,

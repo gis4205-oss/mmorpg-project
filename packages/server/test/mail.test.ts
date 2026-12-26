@@ -327,6 +327,31 @@ describe('우편함', () => {
     await sa.room.leave();
     await sb.room.leave();
   });
+  it('운영자 지급 편지의 골드는 "운영자" 이유로 남아 번 골드로 세지 않음', async () => {
+    const b = await user([], 0);
+    // 이름만 같은 플레이어의 편지는 그대로 편지
+    for (const fromCharacterId of ['system', b.character.id])
+      await t.store.sendSystemMail({
+        toCharacterId: b.character.id,
+        fromCharacterId,
+        fromName: '운영자',
+        text: '보상',
+        quantity: 0,
+        gold: 40_000,
+      });
+    const sb = await join(b);
+    sb.room.send(MESSAGE.mailOpen);
+    await vi.waitFor(() => expect(sb.letters).toHaveLength(2));
+    for (const l of sb.letters!) {
+      sb.room.send(MESSAGE.mailClaim, { req: `m${++req}`, id: l.id });
+      await vi.waitFor(async () =>
+        expect((await t.store.getMail(l.id, b.character.id))?.claimedAt).toBeTruthy(),
+      );
+    }
+    const reasons = (await t.store.goldLogs(b.character.id)).slice(-2).map((l) => l.reason);
+    expect(reasons.sort()).toEqual(['admin', 'mail']);
+    await sb.room.leave();
+  });
   it('편지 두 통을 한꺼번에 받다가 첫 통 저장이 실패하면, 둘째 통 저장에 첫 통 골드가 실리지 않음', async () => {
     const b = await user([], 0);
     for (const gold of [100, 20])

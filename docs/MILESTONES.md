@@ -829,3 +829,9 @@ M8 이후: 꾸미기·보관 상자 (구현)
 - 반려동물·닭장·소·양·온실·통발·전시실이 생기면 주민들이 다음 대화에 한 번 알아보고, 그 뒤로 가끔 이야기함 (`residentNews.ts`)
 - 동물을 기르는 사람에게 달걀·우유·양털 부탁
 - DB 바뀜 없음 (`Character.residents` JSON의 `news`·`newsDay`)
+
+운영자 첫 화면과 한 사람의 하루 (구현, 2026-12-26, 프로토콜 바뀜 없음)
+
+- 대시보드 맨 위에 네 칸(접속·서버 상태·골드 균형·백업)과 급한 차례의 "먼저 볼 것" (`src/admin/inbox.ts`)
+- 캐릭터마다 하루를 시각 차례로 (`src/admin/timeline.ts`), 접속·맵 이동 기록 새로 남김 (`src/admin/visitLog.ts`, 14일)
+- DB 스키마 바뀜 없음 (`ServerState`의 `visitLog`·`adminFeedbackSeen`)

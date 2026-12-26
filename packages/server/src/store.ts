@@ -32,6 +32,8 @@ import {
   type EconomyRaw,
   type ItemLogRow,
 } from './economyReport.ts';
+import { NOT_EARNED, type GoldGain } from './admin/inbox.ts';
+import { DAY_GOLD_MAX, type DayRecords } from './admin/timeline.ts';
 import {
   SNAPSHOT_KEEP,
   economyToJson,
@@ -362,6 +364,9 @@ export interface ReportRecord {
   note: string | null;
 }
 
+/** 운영자 지급 편지의 보낸 이 (fromCharacterId는 'system' — 플레이어는 가질 수 없음) */
+export const ADMIN_MAIL_FROM = '운영자';
+
 export interface MailNew {
   toCharacterId: string;
   fromCharacterId: string;
@@ -630,6 +635,14 @@ export interface Store {
   economySummary(since: Date): Promise<EconomySummary>;
   /** 운영자 경제 모니터링 원자료 (economyReport.ts buildEconomyReport) */
   economyRaw(since: Date): Promise<EconomyRaw>;
+  /** 운영자 "한 사람의 하루": from~to 사이 이 사람의 기록 (골드는 DAY_GOLD_MAX개까지) */
+  dayRecords(
+    who: { characterId: string; accountId: string },
+    from: Date,
+    to: Date,
+  ): Promise<DayRecords>;
+  /** 사람마다 번 골드: split 뒤(최근)와 since~split(앞) — 운영자 "먼저 볼 것" */
+  goldGains(since: Date, split: Date): Promise<GoldGain[]>;
   /** DB 응답 시간·크기 (운영자 대시보드). 메모리 저장소는 0·null */
   health(): Promise<{ pingMs: number; sizeMb: number | null }>;
   /** 이 시각 이후 의견 (오래된 것부터) */
@@ -1064,6 +1077,59 @@ export class MemoryStore implements Store {
         return [...m.values()];
       })(),
     };
+  }
+
+  /** 메모리 저장소의 골드 기록은 시각이 없어서 모두 지금 것으로 */
+  async dayRecords(who: { characterId: string; accountId: string }, from: Date, to: Date) {
+    const inDay = (d: Date | null) => !!d && d >= from && d < to;
+    const now = new Date();
+    const gold = inDay(now)
+      ? (this.logs.get(who.characterId) ?? []).map((l, i) => ({ ...l, id: i + 1, at: now }))
+      : [];
+    return {
+      gold: gold.slice(0, DAY_GOLD_MAX),
+      goldCut: gold.length > DAY_GOLD_MAX,
+      mails: this.mail.filter(
+        (m) =>
+          m.toCharacterId === who.characterId && (inDay(m.createdAt) || inDay(m.claimedAt ?? null)),
+      ),
+      reports: this.reports
+        .filter(
+          (r) =>
+            (r.reporterId === who.characterId || r.targetId === who.characterId) &&
+            inDay(r.createdAt),
+        )
+        .map((r) => this.reportRecord(r)),
+      actions: this.adminActions.filter(
+        (a) => a.targetAccountId === who.accountId && inDay(a.createdAt),
+      ),
+      snapshots: this.snapshots
+        .filter((s) => s.characterId === who.characterId && inDay(s.createdAt))
+        .map(({ data: _data, ...row }) => row),
+      feedback: this.feedback.filter((f) => f.accountId === who.accountId && inDay(f.createdAt)),
+    };
+  }
+
+  /** 메모리 저장소는 모두 최근 것으로 */
+  async goldGains(_since: Date, _split: Date): Promise<GoldGain[]> {
+    return [...this.logs].flatMap(([id, logs]) => {
+      const by = new Map<string, number>();
+      for (const l of logs)
+        if (l.delta > 0 && !(NOT_EARNED as readonly string[]).includes(l.reason))
+          by.set(l.reason, (by.get(l.reason) ?? 0) + l.delta);
+      const top = [...by].sort((a, b) => b[1] - a[1])[0];
+      const name = this.characters.get(id)?.name;
+      return top && name
+        ? [
+            {
+              name,
+              recent: [...by.values()].reduce((a, b) => a + b, 0),
+              before: 0,
+              topReason: top[0],
+            },
+          ]
+        : [];
+    });
   }
 
   async economySummary(since: Date) {
