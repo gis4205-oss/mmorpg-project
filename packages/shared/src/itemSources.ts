@@ -74,6 +74,7 @@ import { TEA_STAMP_REWARD } from './teaStall.ts';
 import { SECRETS, SECRET_PRIZE } from './secrets.ts';
 import { RESIDENT_TALES } from './residentTales.ts';
 import { RESIDENT_TALES2 } from './residentTales2.ts';
+import { RESIDENT_PALS } from './residentPal.ts';
 
 /** 확률을 "1/1,000 (0.1%)"처럼 */
 export function oddsText(p: number): string {
@@ -313,6 +314,13 @@ export function itemSources(itemId: string): string[] {
       out.push(
         `${residentById(rid)?.name ?? '주민'}의 둘째 이야기 「${tale.title}」를 마치면 (첫 이야기 다음 날부터 조각 셋과 부탁)`,
       );
+  for (const [rid, pal] of Object.entries(RESIDENT_PALS))
+    if (itemId === pal.gift) {
+      const who = residentById(rid)?.name ?? '주민';
+      out.push(
+        `${who}${josa(who, '와')} 단짝 이웃이 되면 (하트 5의 대화와 첫 이야기를 마친 뒤, 약속을 지키는 하루)`,
+      );
+    }
   if (itemId === TOWN4_GIFT) out.push(`마을 이야기 4부 「${TOWN4_STORY_NAME}」를 마치면`);
   if (itemId === TOWN3_GIFT) out.push(`마을 이야기 3부 「${TOWN3_STORY_NAME}」를 마치면`);
   if (itemId === LEAF_GARLAND) out.push(`잎등을 ${LEAF_GARLAND_AT}번 띄우면 너울의 편지로`);

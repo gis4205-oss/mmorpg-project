@@ -161,6 +161,7 @@ import {
   fishById,
   isTank,
   isFavVase,
+  PAL_WALK_STEP_MS,
   isBouquet,
   actPose,
   sellerOf,
@@ -406,6 +407,7 @@ import { handleGreenhouse, handleGreenhouseAct, tickGreenhouse } from './feature
 import { handlePlateText } from './features/houseStyle.ts';
 import { atKeeper } from './features/shopKeepers.ts';
 import { cancelWalk, tickWalkTogether } from './features/walkTogether.ts';
+import { cancelPalWalk, tickPalLight, tickPalWalks } from './features/bestie.ts';
 import {
   closeTrade,
   handleGift,
@@ -612,7 +614,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         this.clock.setInterval(() => {
           updateSpawns(this);
           if (this.mapId === 'town') tickWalkTogether(this);
+          if (this.mapId === 'beach') tickPalLight(this);
         }, 1000);
+        if (this.mapId === 'town')
+          this.clock.setInterval(() => tickPalWalks(this), PAL_WALK_STEP_MS);
         // 모닥불 옆에 앉은 사람에게 온기 (features/campfireSit.ts)
         if (this.info.points.campfire) this.clock.setInterval(() => warmSitters(this), 1000);
         if (this.mapId === 'town') {
@@ -1552,6 +1557,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       if (sim) ctx.gmMode.leave(sim.accountId, client.sessionId);
       // 떠나면 함께 걷기 약속은 끝 (저장을 기다리는 동안 마지막 자리로 보상받지 않게)
       if (sim) cancelWalk(this, sim);
+      if (sim) cancelPalWalk(this, sim);
       if (sim) cancelMorningHi(sim);
       // 저장을 기다리는 사이 06시가 지나면 정산 소식은 다음 접속에 (이 화면은 이미 떠남)
       if (sim) sim.helloed = false;

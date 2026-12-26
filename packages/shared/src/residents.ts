@@ -11,6 +11,7 @@ import { residentPeriod, type ResidentPeriod } from './residentSchedule.ts';
 import { cleanErrands, type Errand } from './keeperStories.ts';
 import { cleanTale, type TaleProgress } from './residentTales.ts';
 import { cleanTale2 } from './residentTales2.ts';
+import { cleanPal, type PalProgress } from './residentPal.ts';
 import type { ShopKeeperId } from './shops.ts';
 
 /** 평소 선물 반응 (giftTaste) */
@@ -556,6 +557,8 @@ export interface ResidentBond {
   tale?: TaleProgress;
   /** 주민 이야기 둘째 장 진행 (residentTales2.ts — 조각 셋) */
   tale2?: TaleProgress;
+  /** 단짝 이웃 진행 (residentPal.ts — 약속·준비 둘·약속의 하루) */
+  pal?: PalProgress;
   /** 이 주민이 자기 별자리를 알려 준 날 (residentStars.ts) */
   starTold?: number;
   /** 별자리를 본 뒤 반가운 말을 했음 */
@@ -783,6 +786,7 @@ export function cleanResidentBonds(raw: unknown): ResidentBonds {
       ...(errands ? { errands } : {}),
       ...(cleanTale(o.tale) ? { tale: cleanTale(o.tale)! } : {}),
       ...(cleanTale2(o.tale2) ? { tale2: cleanTale2(o.tale2)! } : {}),
+      ...(cleanPal(o.pal) ? { pal: cleanPal(o.pal)! } : {}),
       ...(Number.isInteger(o.starTold) ? { starTold: o.starTold as number } : {}),
       ...(o.starSaid === true ? { starSaid: true } : {}),
       ...(o.lightSaid === true ? { lightSaid: true } : {}),

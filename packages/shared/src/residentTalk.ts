@@ -11,6 +11,7 @@ import {
 } from './residents.ts';
 import type { Season } from './gameClock.ts';
 import { josa } from './josa.ts';
+import { palAfterLine } from './residentPal.ts';
 import { HELPED_WITH } from './residentNews.ts';
 import type { Weather } from './weather.ts';
 import type { SkyEvent } from './sky.ts';
@@ -207,7 +208,12 @@ export function residentLineFor(
   // 이틀에 하루라 날짜 그대로 나누면 짝수 번째(또는 홀수 번째)만 나와서, 두 날씩 셈
   if (extra.length && (day + def.id.length) % 2 === 0)
     return extra[Math.floor(day / 2) % extra.length]!;
-  return residentLine(def, bond, day, season, weather, ctx.hour, ctx.sky);
+  // 단짝 이웃이면 지난 약속의 말은 다녀온 뒤의 말로 (residentPal.ts)
+  return palAfterLine(
+    def.id,
+    bond,
+    residentLine(def, bond, day, season, weather, ctx.hour, ctx.sky),
+  );
 }
 
 export interface ResidentChat {

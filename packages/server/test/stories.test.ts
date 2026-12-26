@@ -283,6 +283,8 @@ describe('이야기', () => {
     const day = requestDay(Date.now());
     const tale = RESIDENT_TALES2.bori!;
     const first = { n: 4, f: 2 as const, g: 1 as const, day: day - 2 };
+    // 단짝 이웃의 약속은 오늘 할 것을 마침 (bestie.ts — 이야기보다 먼저 나오지 않게)
+    const pal = { n: 1 as const, day: 999_999 };
     // 다른 넷은 둘째 장을 마침 (보리를 마치면 칭호)
     const others = Object.fromEntries(
       Object.keys(RESIDENT_TALES2)
@@ -294,7 +296,7 @@ describe('이야기', () => {
     );
     // 마을 이야기는 시작 전 (1부 첫 장은 너울 — 보리 대화를 가로채지 않고, 더 앞선 칭호도 없음)
     const town = {};
-    await setup(u.character.id, { ...others, bori: { ...full(5), tale: first } }, town);
+    await setup(u.character.id, { ...others, bori: { ...full(5), tale: first, pal } }, town);
     const s = await join(u.token);
     // 아침 8시 → 첫 조각 (아침)
     expect(await talkTo(s, 'bori')).toContain(tale.pieces[0].line);
@@ -303,7 +305,7 @@ describe('이야기', () => {
     // 셋째 조각: 산딸기잼을 가지고 (보기만, 쓰지 않음)
     await setup(
       u.character.id,
-      { ...others, bori: { ...full(5), tale: first, tale2: { n: 2, day: day - 1 } } },
+      { ...others, bori: { ...full(5), tale: first, pal, tale2: { n: 2, day: day - 1 } } },
       { ...town, items: [['berry_jam', 1]] },
     );
     const s2 = await join(u.token);
@@ -316,7 +318,7 @@ describe('이야기', () => {
       {
         ...others,
         mulgyeol: { ...others.mulgyeol!, points: 300 },
-        bori: { ...full(5), tale: first, tale2: { n: 3, f: 1, day } },
+        bori: { ...full(5), tale: first, pal, tale2: { n: 3, f: 1, day } },
       },
       {
         ...town,

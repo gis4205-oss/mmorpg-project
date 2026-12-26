@@ -246,6 +246,7 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
       errands: { grocer: { ch: 1, day: 3 } },
       tale: { n: 4, f: 2, g: 1, day: 9 },
       tale2: { n: 1, day: 9 },
+      pal: { n: 4, day: 9, pick: 'potato', c: 1, g: 1, said: 12, i: 2, walk: 13 },
       starTold: 5,
       starSaid: true,
       lightSaid: true,

@@ -131,6 +131,11 @@ const FRAME: Partial<Record<DecorKind, number>> = {
   tale2_bundle: 65,
   tale2_brazier: 66,
   tale2_signal: 67,
+  pal_page: 72,
+  pal_plate: 72,
+  pal_mold: 72,
+  pal_bowl: 72,
+  pal_switch: 72,
   // 68~71 계절 등불 (봄·여름·가을·겨울 — 게임 계절을 따름, seasonLanternFrame)
   season_lantern: 68,
   // 잎등 줄 (leafLantern.ts LEAF_GARLAND, 밤에 빛)

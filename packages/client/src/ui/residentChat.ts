@@ -8,7 +8,9 @@ export class ResidentChatPanel {
   /** 창 목록(panelStack) 등록 풀기 — destroy에서 */
   private offPanel: () => void = () => {};
 
-  constructor(private choose: (residentId: string, heart: number, choice: number) => void) {
+  constructor(
+    private choose: (residentId: string, heart: number, choice: number, q?: number) => void,
+  ) {
     this.root = document.createElement('div');
     this.root.className = 'rchat';
     this.root.setAttribute('role', 'dialog');
@@ -18,7 +20,7 @@ export class ResidentChatPanel {
   }
 
   /** text = "이름: 질문" */
-  open(text: string, chat: { residentId: string; heart: number; options: string[] }) {
+  open(text: string, chat: { residentId: string; heart: number; options: string[]; q?: number }) {
     const title = document.createElement('strong');
     title.textContent = text;
     const buttons = chat.options.map((label, i) => {
@@ -27,7 +29,7 @@ export class ResidentChatPanel {
       b.textContent = `${i + 1}. ${label}`;
       b.addEventListener('click', () => {
         this.close();
-        this.choose(chat.residentId, chat.heart, i);
+        this.choose(chat.residentId, chat.heart, i, chat.q);
       });
       return b;
     });

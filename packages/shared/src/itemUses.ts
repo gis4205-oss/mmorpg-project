@@ -23,6 +23,7 @@ import {
 import { SEASON_NAMES } from './gameClock.ts';
 import { baseItemId, cookItemId, itemById, type ItemDef } from './items.ts';
 import { isExhibit } from './museum.ts';
+import { PAL_COLORS } from './residentPal.ts';
 import { kingName } from './kingCrop.ts';
 import { BARN_LEVELS, FODDER, FODDER_PORTIONS, STOCK, STOCK_KEEP } from './barn.ts';
 import { COOP_LEVELS, EGG_DAYS, FEED_PORTIONS, HEN_FEED } from './coop.ts';
@@ -176,6 +177,9 @@ export function itemUses(itemId: string): string[] {
       if (p > 0) out.push(`섬 별점 +${p}점 (처음 놓는 종류면 +4점 더)`);
     }
     if (item.id === 'chest') out.push('물건 36칸 보관');
+    if (item.id === 'pal_plate')
+      out.push(`바라보고 돌리면 글씨 색이 바뀌어요 (${PAL_COLORS.join('·')})`);
+    if (item.id === 'pal_switch') out.push('바라보고 누르면 켜지고 꺼져요 (켜면 밤에 환해요)');
     if (isFavVase(item.id))
       out.push(
         `색 꽃다발을 들고 바라보고 사용하면 꽂아요 — 다른 색은 섞어 두 색까지 (${VASE_FRESH_DAYS}일 싱싱, 집 안이면 온기 초록)`,

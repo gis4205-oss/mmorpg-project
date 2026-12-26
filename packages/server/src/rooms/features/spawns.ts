@@ -45,6 +45,7 @@ import { notice } from './guestbook.ts';
 import { careForPet } from './pet.ts';
 import { brushSpawn } from './barn.ts';
 import { petHen } from './coop.ts';
+import { palWalking } from './bestie.ts';
 import {
   callResident,
   dig,
@@ -175,6 +176,8 @@ export function wanderCritters(room: RoomCore) {
   for (const [id, start] of room.critterHomes) {
     const s = room.state.spawns.get(id);
     if (!s) continue;
+    // 단짝과 함께 걷는 주민은 그 사람 곁으로 (bestie.ts tickPalWalks)
+    if (s.kind === 'resident' && palWalking(room, s.item)) continue;
     const taken = new Set<string>();
     room.state.spawns.forEach((o, oid) => {
       if (oid !== id) taken.add(`${o.x},${o.y}`);

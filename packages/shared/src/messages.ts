@@ -1,5 +1,7 @@
 import type { TownStoryProgress } from './townStory.ts';
 import type { TaleProgress } from './residentTales.ts';
+import type { PalProgress } from './residentPal.ts';
+import type { Weather } from './weather.ts';
 import type { FestProgress } from './festStories.ts';
 import type { LeafProgress } from './leafLantern.ts';
 import type { PicnicProgress } from './picnic.ts';
@@ -158,6 +160,10 @@ export const MESSAGE = {
   residentGift: 'residentGift',
   /** S→C: 말을 건 뒤 든 물건을 평소 선물로 줄 수 있음 — 화면이 "선물할까요?"를 물음 (ResidentGiftMessage) */
   residentGiftAsk: 'residentGiftAsk',
+  /** S→C: 단짝 이웃 약속의 하루를 엶 (PalSceneMessage, residentPal.ts) — 고른 말은 residentChoice(heart 0) */
+  palScene: 'palScene',
+  /** S→C: 고른 뒤의 이야기 (PalSceneEndMessage) — 이때 이미 저장에 실림 */
+  palSceneEnd: 'palSceneEnd',
   /** C→S: 문패에 글 새기기 (PlateTextMessage, houseStyle.ts — 마을 상점 목공방에서, 빈 글이면 지움) */
   plateText: 'plateText',
   /** C→S: 가게 주인 심부름 맡기·마치기 (ErrandMessage, keeperStories.ts) — 진행은 residents 메시지의 errands */
@@ -832,6 +838,8 @@ export interface ResidentsMessage {
       tale?: TaleProgress;
       /** 주민 이야기 둘째 장 (residentTales2.ts) */
       tale2?: TaleProgress;
+      /** 단짝 이웃 진행 (residentPal.ts) */
+      pal?: PalProgress;
       /** 자기 별자리를 알려 준 날·본 뒤 반가운 말 (residentStars.ts) */
       starTold?: number;
       starSaid?: boolean;
@@ -847,8 +855,38 @@ export interface ResidentTalkMessage {
   /** spawn id (말풍선 위치) */
   id: string;
   text: string;
-  /** 하트 1~5 고르기 대화: 질문은 text, 대답 중 하나를 골라 residentChoice로 */
-  chat?: { residentId: string; heart: number; options: string[] };
+  /**
+   * 하트 1~5 고르기 대화: 질문은 text, 대답 중 하나를 골라 residentChoice로.
+   * heart 0 = 단짝 이웃의 준비·함께 걷기 (residentPal.ts) — 닫으면 다음에 말을 걸 때 다시
+   */
+  chat?: {
+    residentId: string;
+    heart: number;
+    options: string[];
+    /** heart 0 질문의 번호 — 대답에 그대로 */ q?: number;
+  };
+}
+
+/** 약속의 하루: 그림 한 장(주민마다)과 이야기, 가운데에 고르는 말 하나 */
+export interface PalSceneMessage {
+  /** spawn id */
+  id: string;
+  residentId: string;
+  /** 질문의 번호 — 대답(residentChoice)에 그대로 */
+  q: number;
+  place: string;
+  lines: string[];
+  question: string;
+  options: string[];
+  /** 준비에서 고른 것 (그림에 같이 — 풀·작물·요리 id, 글씨 색 번호) */
+  pick: string;
+  /** 지금 날씨 (창밖·하늘 그림) */
+  weather: Weather;
+}
+
+export interface PalSceneEndMessage {
+  residentId: string;
+  lines: string[];
 }
 
 /** 문패 글 (houseStyle.ts cleanPlateText로 정리) */
@@ -876,6 +914,8 @@ export interface ResidentChoiceMessage {
   heart: number;
   /** options 번호 */
   choice: number;
+  /** heart 0(단짝 이웃)이면 받은 질문의 번호: 뒤이어 다른 질문이 열렸으면 앞 질문의 대답은 버림 */
+  q?: number;
 }
 
 /** 오늘의 부탁 (게임 날짜, 3개와 들어줬는지) */

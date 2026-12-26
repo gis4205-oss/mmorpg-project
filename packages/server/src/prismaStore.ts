@@ -601,6 +601,8 @@ export class PrismaStore implements Store {
                             },
                           }
                         : {}),
+                      // 단짝 이웃: 빠지면 다시 접속해 약속을 처음부터 또 하고 꾸미기를 또 받음
+                      ...(v.pal ? { pal: { ...v.pal } } : {}),
                       // 주민 별자리: 빠지면 알려 준 별자리를 잊거나 반가운 말을 또 함
                       ...(v.starTold !== undefined ? { starTold: v.starTold } : {}),
                       ...(v.starSaid ? { starSaid: true } : {}),
