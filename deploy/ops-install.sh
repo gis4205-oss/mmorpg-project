@@ -16,6 +16,7 @@ SUDO=/etc/sudoers.d/90-cloud-init-users
 WAIT=${OPS_WAIT:-180}
 GATE='restrict,command="/usr/local/bin/mmo-ops"'
 DUMP='command="/usr/local/bin/mmo-pg-dump"'
+TOKEN=/run/mmo-ops-lock.token
 RESTORE='restrict,command="/usr/local/bin/mmo-ops restore-db"'
 die() { echo "[ops-install] $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "root 로 해 주세요."
@@ -37,14 +38,17 @@ files)
   [[ $sha =~ ^[0-9a-f]{40}$ ]] || die "확인한 커밋을 40자로 적어 주세요."
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
-  for f in mmo-ops pg-dump-backup.sh ops-install.sh; do
+  command -v openssl >/dev/null || die "openssl 이 없어요 (PC 운영판의 서명 확인에 씀)."
+  for f in mmo-ops pg-dump-backup.sh ops-install.sh pc_sign.pub; do
     runuser -u "$U" -- git -C "$ROOT" show "$sha:deploy/$f" >"$tmp/$f"
-    [ -s "$tmp/$f" ] && bash -n "$tmp/$f" || die "$f 를 읽지 못했어요."
+    [ -s "$tmp/$f" ] || die "$f 를 읽지 못했어요."
+    if [ "$f" = pc_sign.pub ]; then openssl pkey -pubin -in "$tmp/$f" -noout; else bash -n "$tmp/$f"; fi || die "$f 가 이상해요."
   done
   install -o root -g root -m 755 "$tmp/mmo-ops" /usr/local/bin/mmo-ops
   install -o root -g root -m 755 "$tmp/pg-dump-backup.sh" /usr/local/bin/mmo-pg-dump
   install -o root -g root -m 755 "$tmp/ops-install.sh" /usr/local/sbin/mmo-ops-install
   install -d -o root -g root -m 755 /usr/local/lib/mmo-ops
+  install -o root -g root -m 644 "$tmp/pc_sign.pub" /usr/local/lib/mmo-ops/pc_sign.pub
   ln -sfn /usr/local/bin/mmo-ops /usr/local/lib/mmo-ops/pre-receive
   echo "[ops-install] 설치함 ${sha:0:7}"
   ;;
@@ -89,6 +93,7 @@ lock)
   ok=0
   revert() {
     [ "$ok" = 1 ] && return
+    rm -f "$TOKEN"
     put_keys "$KEEP/authorized_keys"
     if [ -f "$KEEP/sudoers" ]; then install -o root -g root -m 440 "$KEEP/sudoers" "$SUDO"; fi
     rm -rf "$KEEP"
@@ -98,12 +103,16 @@ lock)
   trap 'exit 1' HUP INT TERM PIPE
   rm -f "$H/.mmo-ops/confirm"
   token=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+  # 문이 견줄 지문만 적음 (확인값 자체는 이 화면에만)
+  sha256sum <<<"$token" | cut -c1-64 >"$TOKEN"
+  chmod 644 "$TOKEN"
   put_keys "$new"
   rm -f "$new" "$SUDO"
   echo "[ops-install] 잠갔어요. ${WAIT}초 안에 배포 열쇠로: mmo-ops confirm $token"
   for _ in $(seq "$WAIT"); do
     if [ "$(cat "$H/.mmo-ops/confirm" 2>/dev/null)" = "$token" ]; then
       ok=1
+      echo ok >"$TOKEN"
       echo "[ops-install] 확인됐어요. 끝."
       exit 0
     fi

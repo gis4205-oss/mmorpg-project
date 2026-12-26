@@ -1,10 +1,11 @@
 # deploy/mmo-ops 시험용 일회용 컨테이너 준비 (README.md)
 set -e
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq && apt-get install -y -qq openssh-server git curl python3-minimal gawk mawk >/dev/null
+apt-get update -qq && apt-get install -y -qq openssh-server git curl python3-minimal openssl >/dev/null
 useradd -m -s /bin/bash mmo
 install -m 755 /src/deploy/mmo-ops /usr/local/bin/mmo-ops
 mkdir -p /usr/local/lib/mmo-ops && ln -s /usr/local/bin/mmo-ops /usr/local/lib/mmo-ops/pre-receive
+openssl genrsa -out /root/sign.key 2048 2>/dev/null; openssl rsa -in /root/sign.key -pubout -out /usr/local/lib/mmo-ops/pc_sign.pub 2>/dev/null; cp /usr/local/lib/mmo-ops/pc_sign.pub /root/sign.pub
 # 가짜 docker: 부른 말을 적기만
 cat >/usr/bin/docker <<'E'
 #!/bin/bash

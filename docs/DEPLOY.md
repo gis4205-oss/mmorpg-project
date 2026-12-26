@@ -124,7 +124,7 @@ sudo mmo-ops-install lock <배포 열쇠 지문> <백업 열쇠 지문>   # 지�
 
 ### PC 운영판 (런처와 게임 데이터)
 
-`http://192.168.0.60/pc/`. 파일은 이미지에 넣지 않고 VM의 `/opt/mmo/pc-release/`에 둡니다 (저장소에는 빈 폴더만). 판마다 폴더(`r-…`)가 따로고, 지금 판을 가리키는 링크 `current`를 한 번에 바꿉니다. Caddy는 `current`만 읽기 전용으로 보여 줍니다. 서버를 먼저 배포한 뒤 `C:\meadow-godot`에서 `bash tools/export.sh live` → `bash tools/publish_live.sh` (그 저장소의 `docs/BUILD.md`). 통신 번호·서명이 맞지 않거나 지금보다 오래된 판이면 올라가지 않습니다.
+`http://192.168.0.60/pc/`. 파일은 이미지에 넣지 않고 VM의 `/opt/mmo/pc-release/`에 둡니다 (저장소에는 빈 폴더만). 판마다 폴더(`r-…`)가 따로고, 지금 판을 가리키는 링크 `current`를 한 번에 바꿉니다. Caddy는 `current`만 읽기 전용으로 보여 줍니다. 서버를 먼저 배포한 뒤 `C:\meadow-godot`에서 `bash tools/export.sh live` → `bash tools/publish_live.sh` (그 저장소의 `docs/BUILD.md`). 통신 번호·서명(`deploy/pc_sign.pub`, 문을 설치할 때 함께 설치)이 맞지 않거나 지금보다 오래된 판이면 문이 받지 않습니다.
 
 ### 업데이트 (개발 PC에서)
 

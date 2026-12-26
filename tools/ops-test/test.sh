@@ -61,17 +61,21 @@ out=$(g "deploy $(git rev-parse HEAD)"); ok "되돌리면 다시 배포됨" 'has
 P=/opt/mmo/pc-release; A=aaaaaaaaaaaaaaaa; B=bbbbbbbbbbbbbbbb
 (ssh $O -i /root/gate mmo@localhost "pc-put $A index.html" < <(sleep 3) >/dev/null 2>&1) & sleep 1; out=$(g "pc-publish $A $(printf 0%.0s $(seq 64))"); ok "막힘: 올리는 중에 바꿔 끼우기" 'has "다른 올리기"'; wait
 D=/root/pc; mkdir -p $D; cd $D
-mk() { rm -f meadow-*; head -c 5000 /dev/urandom >d; h=$(sha256sum d | cut -c1-64); p=meadow-${h:0:12}.pck; mv d $p; echo "zip $1" >Meadow.zip; sha256sum Meadow.zip | cut -c1-64 >Meadow.zip.sha256; echo i >index.html; echo l >THIRD_PARTY_LICENSES.txt; echo "{\"pck\":\"$p\",\"sha256\":\"$h\",\"stamp\":\"$1\"}" >version.json; v=$(sha256sum version.json | cut -c1-64); }
+mk() { rm -f meadow-*; head -c 5000 /dev/urandom >d; h=$(sha256sum d | cut -c1-64); p=meadow-${h:0:12}.pck; mv d $p; echo "zip $1" >Meadow.zip; sha256sum Meadow.zip | cut -c1-64 >Meadow.zip.sha256; echo i >index.html; echo l >THIRD_PARTY_LICENSES.txt; n=${2:-172}; sig=$(printf 'meadow-pc-live|%s|5000|%s|264192|%s|%s' $p $h "$1" $n | openssl dgst -sha256 -sign /root/sign.key | base64 -w0); echo "{\"channel\":\"live\",\"engine\":264192,\"pck\":\"$p\",\"protocol\":$n,\"sha256\":\"$h\",\"sig\":\"$sig\",\"size\":5000,\"stamp\":\"$1\"}" >version.json; v=$(sha256sum version.json | cut -c1-64); }
 up() { for f in $p Meadow.zip Meadow.zip.sha256 index.html THIRD_PARTY_LICENSES.txt version.json; do out=$(g "pc-put $1 $f" <$f); [ "$out" = "$(sha256sum $f | cut -c1-64)" ] || { echo "실패: 올리기 $f $out"; bad=1; }; done; }
-mk 2026-12-26T10:00:00Z-a
+mk 2026-12-20T10:00:00Z-a
 out=$(g "pc-publish $A $v"); ok "덜 올리면 안 바꿈" 'has "없어요"'
 up $A; out=$(g "pc-publish $A $(printf 0%.0s $(seq 64))"); ok "다른 판 정보면 안 바꿈" 'has "올리려던 것과" && [ ! -e $P/current ]'
 out=$(g "pc-publish $A $v"); ok "PC판 올리기" 'has "올림 $p" && cmp -s $D/$p $P/current/$p'; p1=$p
-mk 2026-12-26T11:00:00Z-b; up $B; echo broken >$P/.new/$B/$p; out=$(g "pc-publish $B $v"); ok "깨진 데이터는 안 바꿈" 'has "지문이 달라요" && grep -q $p1 $P/current/version.json'
+mk 2026-12-20T11:00:00Z-b; up $B; echo broken >$P/.new/$B/$p; out=$(g "pc-publish $B $v"); ok "깨진 데이터는 안 바꿈" 'has "지문이 달라요" && grep -q $p1 $P/current/version.json'
 up $B; out=$(g "pc-publish $B $v"); ok "다음 판, 앞 판의 데이터도 남음" 'has "올림 $p" && [ -s $P/current/$p1 ] && [ -s $P/current/$p ] && [ "$(ls -d $P/r-* | wc -l)" = 1 ]'; p2=$p
-out=$(g status); ok "상태에 PC판" 'has "pc 2026-12-26T11:00:00Z-b $p2"'
-mk 2026-12-26T10:30:00Z-c; up $A; out=$(g "pc-publish $A $v"); ok "막힘: 더 오래된 판" 'has "오래된 판" && grep -q $p2 $P/current/version.json'
-mk 2026-12-26T11:00:00Z-d; up $A; out=$(g "pc-publish $A $v"); ok "막힘: 같은 때의 다른 판" 'has "다른 판이 이미"'
+out=$(g status); ok "상태에 PC판" 'has "pc 2026-12-20T11:00:00Z-b $p2"'
+mk 2026-12-20T10:30:00Z-c; up $A; out=$(g "pc-publish $A $v"); ok "막힘: 더 오래된 판" 'has "오래된 판" && grep -q $p2 $P/current/version.json'
+mk 2026-12-20T11:00:00Z-d; up $A; out=$(g "pc-publish $A $v"); ok "막힘: 같은 때의 다른 판" 'has "다른 판이 이미"'
+mk "$(date -u -d '+2 hours' +%FT%TZ)-e"; up $A; out=$(g "pc-publish $A $v"); ok "막힘: 앞날의 도장" 'has "앞날"'
+mk 2026-12-20T12:00:00Z-f 173; up $A; out=$(g "pc-publish $A $v"); ok "막힘: 서버와 다른 통신 번호" 'has "통신 번호가 달라요"'
+mk 2026-12-20T12:00:00Z-g; sed -i 's/T12:00/T13:00/' version.json; v=$(sha256sum version.json | cut -c1-64); up $A; out=$(g "pc-publish $A $v"); ok "막힘: 서명과 다른 판 정보" 'has "서명이 맞지"'
+mk 2026-12-20T12:00:00Z-h; mkdir $P/r-$A; up $A; out=$(g "pc-publish $A $v"); ok "막힘: 이미 쓴 번호" 'has "이미 쓴" && grep -q $p2 $P/current/version.json'; rm -rf $P/r-$A $P/.new
 out=$(own "git -C /opt/mmo status --porcelain"); ok "올린 뒤에도 작업 폴더 깨끗" '[ -z "$out" ]'
 out=$(own 'cat ~/.mmo-ops/log'); ok "한 일이 기록에 남음" 'has "deploy $s2" && has "pc-publish" && has "approve $sha"'
 [ $bad = 0 ] && echo "== 모두 통과" || echo "== 실패 있음"

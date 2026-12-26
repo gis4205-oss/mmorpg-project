@@ -85,12 +85,30 @@ frame() { frame_list "$1" | sha256sum | cut -c1-64; }
 clean() { [ -z "$(git -C "$ROOT" status --porcelain --untracked-files=no)" ]; }
 # 판 정보의 글 칸 (한 줄로 적힌 JSON)
 field() { grep -oE "\"$1\":\"[^\"]*\"" "$2/version.json" 2>/dev/null | head -1 | cut -d'"' -f4; }
+num() { grep -oE "\"$1\":[0-9]+" "$2/version.json" 2>/dev/null | head -1 | cut -d: -f2; }
+# 판 정보의 서명 (글은 meadow-godot launcher/main.gd 의 signed_text 와 같음, 공개 열쇠는 files 가 설치)
+signed() {
+  local sig rc
+  sig=$(mktemp "$STATE/sig.XXXXXX") || return 1
+  field sig "$1" | base64 -d >"$sig" 2>/dev/null
+  printf 'meadow-pc-live|%s|%s|%s|%s|%s|%s' "$(field pck "$1")" "$(num size "$1")" "$(field sha256 "$1")" "$(num engine "$1")" "$(field stamp "$1")" "$(num protocol "$1")" |
+    openssl dgst -sha256 -verify "$HOOKS/pc_sign.pub" -signature "$sig" >/dev/null 2>&1
+  rc=$?
+  rm -f "$sig"
+  return $rc
+}
+protocol() { docker exec "$(box server)" grep -oE 'PROTOCOL_VERSION = [0-9]+' /app/packages/server/dist/index.js </dev/null | grep -oE '[0-9]+$' | head -1; }
 only_here() { [ "$VIA_KEY" = 0 ] || die "이 열쇠로는 할 수 없어요 (비상 길로)."; }
 frame_ok() { [ -s "$STATE/frame" ] && [ "$(frame "$1")" = "$(cat "$STATE/frame")" ]; }
 full_sha() { [[ $1 =~ ^[0-9a-f]{40}$ ]] || die "커밋은 40자로 적어 주세요."; }
 
 : "${SSH_CONNECTION:=여기}"
 VIA_KEY=0
+# 복구 전용 임시 열쇠(ops-install.sh open): 강제 명령이 restore-db 로 정해져 있음. 다른 말을 붙여 오면 아무것도 안 함
+if [ "${1:-}" = restore-db ] && [ -n "${SSH_ORIGINAL_COMMAND+x}" ]; then
+  note "거절 복구 열쇠"
+  die "이 열쇠로는 DB 복구만 할 수 있어요 (명령 없이 덤프만 보내 주세요)."
+fi
 if [ -n "${SSH_ORIGINAL_COMMAND+x}" ]; then
   VIA_KEY=1
   line=$SSH_ORIGINAL_COMMAND
@@ -117,7 +135,7 @@ status)
   note status
   # 새 PC 운영판을 올려도 되는지 (tools/publish_live.sh)
   sudo -n true 2>/dev/null && echo "암호 없는 sudo 가 켜져 있음"
-  echo "protocol $(docker exec "$(box server)" grep -oE 'PROTOCOL_VERSION = [0-9]+' /app/packages/server/dist/index.js </dev/null | grep -oE '[0-9]+$' | head -1)"
+  echo "protocol $(protocol)"
   echo "commit $(git -C "$ROOT" log --oneline -1)"
   grep '^APP_VERSION=' "$ROOT/.env"
   frame_ok HEAD && echo "frame ok" || echo "frame 바뀜 (approve 필요)"
@@ -127,6 +145,8 @@ status)
   echo "errors(10m) $(errors)"
   curl -s -m 5 http://localhost/health
   echo
+  # 바꿔 끼우는 중이면 끝난 뒤의 판을 보여 줌
+  (exec 9>"$STATE/pc.lock" && flock -w 20 9) || echo "pc-busy"
   [ -s "$PC/current/version.json" ] && echo "pc $(field stamp "$PC/current") $(field pck "$PC/current")"
   exit 0
   ;;
@@ -198,14 +218,20 @@ pc-publish)
   [ "$(sha256sum "$new/$pck" | cut -c1-64)" = "$sha" ] || die "게임 데이터의 지문이 달라요."
   [ "$(sha256sum "$new/Meadow.zip" | cut -c1-64)" = "$(tr -d '\r\n' <"$new/Meadow.zip.sha256")" ] || die "런처의 지문이 달라요."
   # 더 오래된 판을 올리면 새 판을 받은 런처가 모두 켜지지 않음 (판 도장의 시각으로 견줌)
-  [[ $stamp =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z ]] || die "판 도장이 이상해요."
+  [ "$(field channel "$new")" = live ] && signed "$new" || die "서명이 맞지 않아요."
+  [ "$(num protocol "$new")" = "$(protocol)" ] || die "서버와 통신 번호가 달라요."
+  # 앞날의 도장이 한 번 올라가면 그 뒤의 바른 판이 모두 "오래된 판"이 됨 (시계 차이로 10분까지는 봐줌)
+  [[ $stamp =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z ]] && at=$(date -u -d "${stamp%%Z*}Z" +%s 2>/dev/null) || die "판 도장이 이상해요."
+  [ "$at" -le $(($(date +%s) + 600)) ] || die "판 도장이 앞날이에요 ($stamp)."
   was=$(field stamp "$PC/current") old=$(field pck "$PC/current")
   [[ -z $was || ! ${stamp%%Z*} < ${was%%Z*} ]] || die "지금 판($was)보다 오래된 판이에요."
   [[ ${stamp%%Z*} != "${was%%Z*}" || $pck = "$old" ]] || die "같은 때에 만든 다른 판이 이미 있어요."
   # 바로 앞 판의 데이터는 받는 중인 사람이 있을 수 있어서 새 폴더에도 둠
   if [[ $old =~ ^meadow-[0-9a-f]{12}\.pck$ && $old != "$pck" ]]; then ln -f "$PC/current/$old" "$new/$old" || die "앞 판을 남기지 못했어요."; fi
   # 폴더째로 한 번에 바꿈: current 는 지금 판의 폴더로 가는 링크 (Caddy 는 이것만 봄)
-  mv "$new" "$PC/r-$id" && ln -sfn "r-$id" "$PC/.current" && mv -T "$PC/.current" "$PC/current" || die "바꿔 끼우지 못했어요."
+  [ ! -e "$PC/r-$id" ] || die "이미 쓴 올리기 번호예요. 처음부터 다시 올려 주세요."
+  mv -T "$new" "$PC/r-$id" && ln -sfn "r-$id" "$PC/.current" && mv -T "$PC/.current" "$PC/current" || die "바꿔 끼우지 못했어요."
+  [ "$(sha256sum "$PC/current/version.json" | cut -c1-64)" = "$want" ] || die "바꿔 끼운 판이 올리려던 것과 달라요."
   find "$PC" -maxdepth 1 -type d -name 'r-*' ! -name "r-$id" -exec rm -rf {} +
   note "pc-publish $pck"
   echo "올림 $pck"
@@ -213,14 +239,24 @@ pc-publish)
 confirm)
   # 강제 명령을 거친 새 접속에서만, 그리고 배포에 필요한 것이 정말 되는지 본 뒤에만
   [ "$VIA_KEY" = 1 ] || die "배포 열쇠로 들어와서 해 주세요."
-  [[ ${1:-} =~ ^[0-9a-f]{16}$ ]] || die "확인값이 달라요."
+  wait=/run/mmo-ops-lock.token
+  [[ ${1:-} =~ ^[0-9a-f]{16}$ ]] && [ "$(sha256sum <<<"$1" | cut -c1-64)" = "$(cat "$wait" 2>/dev/null)" ] || die "확인값이 다르거나, 잠그는 중이 아니에요."
   [ -x "$HOOKS/pre-receive" ] && git -C "$ROOT" rev-parse -q --verify HEAD >/dev/null || die "저장소를 읽지 못해요."
   docker inspect "$(box server)" >/dev/null 2>&1 </dev/null || die "docker 를 쓰지 못해요."
-  printf '%s\n' "$1" >"$STATE/confirm"
-  echo "확인함"
+  printf '%s\n' "$1" >"$STATE/confirm" || die "확인값을 적지 못했어요."
+  # 잠그는 쪽이 정말 받아들일 때까지 기다림 (되돌리면 파일이 사라짐)
+  for _ in $(seq 20); do
+    [ "$(cat "$wait" 2>/dev/null)" = ok ] && { echo "확인됨: 잠겼어요."; exit 0; }
+    [ -e "$wait" ] || break
+    sleep 0.5
+  done
+  die "잠그는 쪽이 받아들이지 않았어요 (되돌아갔을 수 있음)."
   ;;
 admin)
   only_here
+  # 확인하고 돌리는 사이에 새 코드가 들어오지 않게 (배포·보내기와 같은 잠금)
+  exec 9>"$STATE/lock"
+  flock -n 9 || die "배포나 보내기가 돌고 있어요."
   frame_ok HEAD && clean || die "받아들이지 않은 틀이라 돌리지 않아요 (approve 먼저)."
   note "admin ${1:-}"
   docker compose -f "$ROOT/docker-compose.yml" --project-directory "$ROOT" run --rm -T migrate pnpm --silent --filter @mmo/server admin "$@" </dev/null
