@@ -8,6 +8,7 @@ import { allPaintsTried, PAINT_TITLE } from './furniturePaint.ts';
 import { allLettersFrom, LETTER_TITLE, type LetterNote } from './residentLetters.ts';
 import { allTalesDone, TALE_TITLE } from './residentTales.ts';
 import { allTales2Done, TALE2_TITLE } from './residentTales2.ts';
+import { anyPal, PAL_TITLE } from './residentPal.ts';
 import { town3Done, TOWN3_TITLE } from './townStory3.ts';
 import { town4Done, TOWN4_TITLE } from './townStory4.ts';
 import { allFestErrandsDone, FEST_HELPER_TITLE, type FestProgress } from './festStories.ts';
@@ -67,6 +68,7 @@ const titleRules = (
   [TOWN_TITLE, townDone(town)],
   [TALE2_TITLE, allTales2Done(bonds)],
   [TALE_TITLE, allTalesDone(bonds)],
+  [PAL_TITLE, anyPal(bonds)],
   [FURNITURE_TITLE, allSetsRecorded(book)],
   [STORY_TITLE, allStoriesDone(bonds)],
   [FEST_HELPER_TITLE, allFestErrandsDone(fest)],

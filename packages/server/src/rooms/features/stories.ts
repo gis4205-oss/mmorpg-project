@@ -40,6 +40,7 @@ import {
   townBoxDue,
   townLetterDue,
   townStep,
+  palKeeps,
   pendingChat,
   TOWN2_CHAPTERS,
   TOWN2_GIFT,
@@ -351,6 +352,8 @@ export function storyKeeps(room: RoomCore, sim: Sim, residentId: string, itemId:
   const day = requestDay(Date.now());
   const facts = townFacts(room, sim);
   const have = (needs: readonly TaleNeed[]) => hasNeeds(sim, needs);
+  // 단짝 이웃의 준비에 드는 물건 (residentPal.ts)
+  if (palKeeps(residentId, bond, itemId)) return true;
   const deliver = (s: { kind: string } | null, needs: readonly TaleNeed[] | undefined) =>
     s?.kind === 'deliver' && !!needs?.some((n) => n.itemId === itemId);
   if (

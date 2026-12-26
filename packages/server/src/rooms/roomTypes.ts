@@ -143,6 +143,13 @@ export const SAVE_INTERVAL_MS = 30_000;
 /** 골드·가방이 바뀐 플레이어는 이 안에 저장 (서버가 갑자기 꺼져도 잃는 진행이 짧게) */
 export const ECO_FLUSH_MS = 5_000;
 
+/** 열어 둔 단짝 이웃 고르기 (features/bestie.ts). n = 열 때의 걸음 (그사이 나아갔으면 대답을 버림) */
+export type PalOpen =
+  | { kind: 'pick'; n: number; picks: readonly string[]; replies: readonly string[] }
+  | { kind: 'bring'; n: number; slot: number; itemId: string; replies: readonly [string, string] }
+  | { kind: 'scene'; n: number }
+  | { kind: 'walk'; n: number };
+
 export interface Sim {
   /**
    * 같은 계정이 새로 접속해서 밀려난 접속 (마지막 저장 뒤 끊기는 중). 이 뒤로는 저장하지 않음 —
@@ -186,7 +193,7 @@ export interface Sim {
   /** 섬 주인이 내보냄: 마지막 위치를 마을 시작 자리로 저장 (다시 접속하면 마을에서). 그동안 이동만 받음 */
   evicted?: boolean;
   /** 가까이서 말을 걸어 연 고르기 대화 (대답은 이것에만, 한 번) */
-  openChat?: { residentId: string; heart: number } | null;
+  openChat?: { residentId: string; heart: number; pal?: PalOpen } | null;
   /** 저장에 실패한 골드 기록 → 다음 경제 저장에 다시 실음 (GoldLog 합계 = 골드가 깨지지 않게) */
   pendingLogs: GoldLogEntry[];
   /** 저장에 실패한 마을 의뢰 기여 → 다음 경제 저장에 다시 실음 (기여량·달성이 사라지지 않게) */

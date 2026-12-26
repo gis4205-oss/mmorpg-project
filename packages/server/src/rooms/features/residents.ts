@@ -144,6 +144,7 @@ import {
 } from './collection.ts';
 import { treeNightOf } from './leafLantern.ts';
 import { offerWalkTogether } from './walkTogether.ts';
+import { handlePalChoice, offerPalWalk, palHint, tellPal } from './bestie.ts';
 import { deliverErrand } from './keeperStories.ts';
 import {
   askFestErrand,
@@ -432,6 +433,8 @@ export function handleResidentChoice(room: RoomCore, client: Client, msg: unknow
   if (typeof m.choice !== 'number' || !Number.isInteger(m.choice)) return;
   const def = residentById(m.residentId);
   if (!def) return;
+  // 단짝 이웃의 준비·약속의 하루·함께 걷기 (bestie.ts)
+  if (m.heart === 0) return handlePalChoice(room, sim, def.id, m.choice);
   // 이 룸에서 가까이 가서 말을 걸어 연 대화에만 (어디서나 대답만 보내 친밀도를 올리지 못하게)
   const open = sim.openChat;
   if (!open || open.residentId !== def.id || open.heart !== m.heart) return;
@@ -525,8 +528,13 @@ export function callResident(sim: Sim, id: string, spawn: Spawn): boolean {
 export function talkResident(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slot = -1) {
   // 말 걸기 전에 든 물건 (대화로 받은 답례가 그 칸에 들어와도 선물로 묻지 않게)
   const before = isSlotIndex(slot) ? sim.eco.inventory[slot]?.itemId : undefined;
+  // 앞서 열어 두고 대답하지 않은 대화는 닫음
+  sim.openChat = null;
+  const palN = () => sim.eco.residents?.[spawn.item]?.pal?.n;
+  const n = palN();
   talkResidentNow(room, sim, id, spawn, slot);
-  if (before) offerGift(room, sim, id, spawn, slot, before);
+  // 단짝 이웃의 고르기가 열렸거나 약속이 방금 한 걸음 나아갔으면 선물은 다음에 (창이 겹치거나, 재료를 받자마자 남은 것을 또 달라지 않게)
+  if (before && !sim.openChat && palN() === n) offerGift(room, sim, id, spawn, slot, before);
   // 가방이 차서 못 받은 이웃별 병은 어느 주민에게 말을 걸든 — 대화(이야기 묘목·선물)가 가방을 쓴 뒤에
   giveResidentStarReward(room, sim);
 }
@@ -608,11 +616,14 @@ function talkResidentNow(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slo
   // 가게 주인 심부름(keeperStories.ts)을 전하러 왔으면 그 대답부터, 고르기 대화가 남았으면 그것, 아니면 그날의 말
   const errandReply = deliverErrand(room, sim, def.id) ?? deliverRelay(room, sim, def.id, day);
   const pending = errandReply ? null : pendingChat(def.id, bonds[def.id]);
+  // 단짝 이웃 (bestie.ts): 약속·준비·약속의 하루·단짝의 말 — 'open'이면 고르기나 그림을 이미 보냄
+  const pal = errandReply || pending ? null : tellPal(room, sim, id, def.id, slot, forStory);
   // 이야기 (stories.ts): 마을 이야기 장이 먼저, 아니면 이 주민의 이야기 조각·부탁 (고르기 대화가 끝난 뒤)
   const story =
-    errandReply || pending
+    errandReply || pending || pal === 'open'
       ? null
-      : (deliverFestErrand(room, sim, def.id) ??
+      : (pal ??
+        deliverFestErrand(room, sim, def.id) ??
         tellTownStory(room, sim, def.id, day) ??
         tellTale(room, sim, def.id, day) ??
         tellSecretTale(room, sim, def.id, day) ??
@@ -636,7 +647,7 @@ function talkResidentNow(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slo
     void sendTown3Mark(room, sim, sim.client.sessionId);
   } else if (pending) {
     askHeartChat(sim, id, def, pending);
-  } else {
+  } else if (pal !== 'open') {
     const ctx = {
       ...talkContext(room, sim, def.requestKind, day, def.id, spawn),
       birthday: isBirthday(def, gameDay) && bonds[def.id]?.bday !== gameDay,
@@ -652,7 +663,9 @@ function talkResidentNow(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slo
     const ask =
       walk ??
       (!ctx.birthday && !ctx.partyFor
-        ? (askFestErrand(room, sim, def.id) ?? offerRelay(room, sim, def.id, day))
+        ? (askFestErrand(room, sim, def.id) ??
+          offerRelay(room, sim, def.id, day) ??
+          palHint(room, sim, def.id))
         : null);
     const line =
       ask ??
@@ -664,10 +677,12 @@ function talkResidentNow(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slo
         room.state.weather as Weather,
         ctx,
       );
-    sim.client.send(MESSAGE.residentTalk, {
-      id,
-      text: `${def.name}: ${line}`,
-    } satisfies ResidentTalkMessage);
+    // 단짝이면 그날의 말 뒤에 함께 걷자고 (하루 한 번, 마을에서)
+    if (ask || !offerPalWalk(room, sim, id, def.id, line))
+      sim.client.send(MESSAGE.residentTalk, {
+        id,
+        text: `${def.name}: ${line}`,
+      } satisfies ResidentTalkMessage);
   }
   const firstToday = (bonds[def.id]?.talkDay ?? -1) !== day;
   if (firstToday) {

@@ -598,6 +598,12 @@ const DECOR_ITEMS: ItemDef[] = (
     ['tale2_bundle', '매듭 빵 보따리', 0, 201],
     ['tale2_brazier', '불씨 화로', 0, 202],
     ['tale2_signal', '불빛 편지 등', 0, 203],
+    // 단짝 이웃이 되면 (residentPal.ts gift). 주민마다 하나라 귀속
+    ['pal_page', '둘이 채운 수첩 한 장', 0, 205],
+    ['pal_plate', '파도소리호 이름판', 0, 205],
+    ['pal_mold', '두 사람 빵틀', 0, 205],
+    ['pal_bowl', '짝꿍 국그릇', 0, 205],
+    ['pal_switch', '작은 등대 스위치', 0, 205],
     // 마을 이야기 3부를 마치면 (townStory3.ts TOWN3_GIFT). 팔 수 없음
     ['season_lantern', '계절 등불', 0, 204],
     // 마을 이야기 4부를 마치면 (townStory4.ts TOWN4_GIFT). 팔 수 없음, 옛 화면에는 그림이 없어 잎등 줄 칸을 같이 씀
@@ -635,6 +641,11 @@ const DECOR_ITEMS: ItemDef[] = (
     'cow_bell',
     'sheep_doll',
     'wish_cairn',
+    'pal_page',
+    'pal_plate',
+    'pal_mold',
+    'pal_bowl',
+    'pal_switch',
   ].includes(id)
     ? { bound: true }
     : {}),

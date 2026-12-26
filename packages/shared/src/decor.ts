@@ -71,6 +71,12 @@ export const DECOR_KINDS = [
   'tale2_bundle',
   'tale2_brazier',
   'tale2_signal',
+  // 단짝 이웃이 되면 (residentPal.ts gift). 이름판은 돌리면 글씨 색, 스위치는 돌리면 켜지고 꺼짐
+  'pal_page',
+  'pal_plate',
+  'pal_mold',
+  'pal_bowl',
+  'pal_switch',
   // 마을 이야기 3부를 마치면 (townStory3.ts TOWN3_GIFT) — 등 빛이 게임 계절을 따름
   'season_lantern',
   // 마을 이야기 4부를 마치면 (townStory4.ts TOWN4_GIFT)
@@ -198,6 +204,11 @@ export const DECOR_BLOCKS: Record<DecorKind, boolean> = {
   tale2_bundle: true,
   tale2_brazier: true,
   tale2_signal: true,
+  pal_page: true,
+  pal_plate: true,
+  pal_mold: true,
+  pal_bowl: true,
+  pal_switch: true,
   season_lantern: true,
   song_chime: true,
   leaf_garland: true,
@@ -433,6 +444,10 @@ export const DECOR_TURNS: Partial<Record<DecorKind, 2 | 3>> = {
   fireplace: 3,
   // 눈사람: 돌리면 꾸밈이 바뀜 (0 모자, 1 목도리, 2 양동이)
   snowman: 3,
+  // 파도소리호 이름판: 돌리면 글씨 색이 바뀜 (0 노을색, 1 바다색, 2 등불색 — residentPal.ts PAL_COLORS)
+  pal_plate: 3,
+  // 작은 등대 스위치: 돌리면 켜짐(1)·꺼짐(0)
+  pal_switch: 2,
 };
 export const canTurn = (kind: DecorKind) => DECOR_TURNS[kind] !== undefined;
 /** 한 번 돌린 다음 방향 */
