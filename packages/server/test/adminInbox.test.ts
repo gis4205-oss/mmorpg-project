@@ -34,6 +34,7 @@ const calm = (over: Partial<InboxInput> = {}): InboxInput => ({
   economyWarnings: [],
   feedback: [],
   maintenanceAt: null,
+  failed: [],
   ...over,
 });
 const report = (id: number, targetName: string): ReportRecord => ({
@@ -73,6 +74,13 @@ describe('먼저 볼 것', () => {
     const items = buildInbox(calm({ db: null }));
     expect(items[0]!.kind).toBe('db');
     expect(serverHealth(items)).toBe('bad');
+  });
+
+  it('읽지 못한 것은 "없음"이 아니라 확인하지 못했다고 알림', () => {
+    const items = buildInbox(calm({ lastBackupAt: undefined, failed: ['백업', '골드'] }));
+    expect(items.map((i) => i.kind)).toEqual(['unknown']);
+    expect(items[0]!.text).toContain('백업·골드');
+    expect(serverHealth(items)).toBe('watch');
   });
 
   it('하루가 지난 오류와 지나간 점검은 알리지 않음', () => {
@@ -141,6 +149,40 @@ describe('접속 기록', () => {
     expect(await store.getServerState(VISIT_STATE_KEY)).toHaveLength(1);
     await log.stop();
     expect(await store.getServerState(VISIT_STATE_KEY)).toHaveLength(3);
+  });
+
+  it('읽는 중에 겹쳐 불러도 옛 기록을 한 번만 붙이고, 실패하면 다시 읽음', async () => {
+    const store = new MemoryStore();
+    await store.setServerState(VISIT_STATE_KEY, [{ t: NOW - 1, k: 'in', a: 'acc', w: '마을' }]);
+    const log = new VisitLog(store, () => NOW);
+    await Promise.all([log.load(), log.stop(), log.load()]);
+    expect(log.of('acc').map((r) => r.k)).toEqual(['in', 'boot']);
+    expect(await store.getServerState(VISIT_STATE_KEY)).toHaveLength(2);
+    let broken = true;
+    const flaky = new VisitLog(
+      {
+        getServerState: (k) => (broken ? Promise.reject(new Error('x')) : store.getServerState(k)),
+        setServerState: (k, v) => store.setServerState(k, v),
+      },
+      () => NOW,
+    );
+    await expect(flaky.load()).rejects.toThrow('x');
+    broken = false;
+    await flaky.load();
+    expect(flaky.of('acc')).toHaveLength(3);
+  });
+
+  it('새 접속이 없어도 14일이 지나면 DB에서도 지움', async () => {
+    const store = new MemoryStore();
+    let now = NOW;
+    const log = new VisitLog(store, () => now);
+    await log.load();
+    log.enter('acc', '마을');
+    await log.flush();
+    now += VISIT_KEEP_MS + 1;
+    expect(log.of('acc')).toEqual([]);
+    await log.flush();
+    expect(await store.getServerState(VISIT_STATE_KEY)).toEqual([]);
   });
 
   it('망가진 값은 버리고, 오래된 것·너무 많은 것은 앞부터 지움', async () => {
@@ -229,6 +271,36 @@ describe('한 사람의 하루', () => {
       ['sell', 2, 1],
     ]);
     expect(rows[0]).toMatchObject({ at: at(0), gold: { balance: 102 } });
+  });
+
+  it('사이에 다른 일(신고)이 있으면 그 앞뒤를 묶지 않음', () => {
+    const log = (id: number, min: number): GoldLogRow => ({
+      id,
+      at: new Date(at(min)),
+      reason: 'sell',
+      delta: 6000,
+      balance: 6000 * id,
+    });
+    const rows = buildTimeline(
+      '도토리',
+      day,
+      {
+        gold: [log(1, 0), log(2, 4), log(3, 8), log(4, 12)],
+        goldCut: false,
+        mails: [],
+        reports: [{ ...report(1, '도토리'), createdAt: new Date(at(6)) }],
+        actions: [],
+        snapshots: [],
+        feedback: [],
+      },
+      [],
+      () => '',
+    );
+    expect(rows.map((r) => [r.kind, r.gold?.delta, r.gold?.until])).toEqual([
+      ['gold', 12000, at(4)],
+      ['report', undefined, undefined],
+      ['gold', 12000, at(12)],
+    ]);
   });
 
   it('판 물건은 이름으로 더하고, 거래 글은 이름만 바꿔 그대로', () => {
@@ -357,8 +429,45 @@ describe('운영자 API: 먼저 볼 것·하루', () => {
     expect(await kinds()).toEqual(['report', 'backup']);
     await say('또 이상해요');
     expect(await kinds()).toContain('feedback');
+    // 겹친 요청이 번호를 되돌리지 않고, 다른 운영자 것도 지우지 않음
+    const gm2 = await t.makeUser('daygm2');
+    await t.store.setRole(gm2.account.id, 'gm');
+    await Promise.all([
+      call('/feedback/seen', gm.adminToken, { id: 2 }),
+      call('/feedback/seen', gm2.adminToken, { id: 2 }),
+      call('/feedback/seen', gm.adminToken, { id: 1 }),
+    ]);
+    expect(await kinds()).not.toContain('feedback');
+    expect(await t.store.getServerState(`adminFeedbackSeen:${gm2.account.id}`)).toBe(2);
+    // 더 보기
+    const list = async (q: string) =>
+      ((await (await call(`/feedback${q}`, gm.adminToken)).json()) as { id: number }[]).map(
+        (f) => f.id,
+      );
+    expect(await list('')).toEqual([2, 1]);
+    expect(await list('?before=2')).toEqual([1]);
     for (const bad of [{ id: -1 }, { id: 1.5 }, { id: '1' }, {}])
       expect((await call('/feedback/seen', gm.adminToken, bad)).status).toBe(400);
+  });
+
+  it('한 가지를 읽지 못해도 나머지는 보임', async () => {
+    const old = [t.store.health, t.store.getServerState] as const;
+    t.store.health = () => Promise.reject(new Error('db'));
+    t.store.getServerState = () => Promise.reject(new Error('db'));
+    try {
+      const r = await call('/inbox', gm.adminToken);
+      expect(r.status).toBe(200);
+      const d = (await r.json()) as {
+        items: { kind: string; text: string }[];
+        health: string;
+        backupKnown: boolean;
+      };
+      expect(d.items.map((i) => i.kind)).toEqual(['db', 'report', 'unknown']);
+      expect(d.items[2]!.text).toContain('의견·백업');
+      expect([d.health, d.backupKnown]).toEqual(['bad', false]);
+    } finally {
+      [t.store.health, t.store.getServerState] = old;
+    }
   });
 
   it('들어왔다 나간 것이 그날에 남음', async () => {

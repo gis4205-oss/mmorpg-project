@@ -31,6 +31,7 @@ export class VisitLog {
   private dirty = true;
   /** 저장된 것을 읽기 전에는 저장하지 않음 (옛 기록을 덮어쓰지 않게) */
   private loaded = false;
+  private loading: Promise<void> | null = null;
   private saving: Promise<void> = Promise.resolve();
   private timer: ReturnType<typeof setInterval> | null = null;
 
@@ -42,8 +43,16 @@ export class VisitLog {
   }
 
   /** 저장된 기록을 읽어 앞에 붙임 (읽는 사이 들어온 것은 뒤에 그대로) */
-  async load() {
-    if (this.loaded) return;
+  load(): Promise<void> {
+    // 겹쳐 불러도 한 번만 붙임. 실패하면 다음에 다시
+    this.loading ??= this.read().catch((err: unknown) => {
+      this.loading = null;
+      throw err;
+    });
+    return this.loading;
+  }
+
+  private async read() {
     const saved = await this.store.getServerState(VISIT_STATE_KEY);
     const old = Array.isArray(saved) ? saved.filter(isRow) : [];
     this.rows = [...old, ...this.rows];
@@ -85,16 +94,20 @@ export class VisitLog {
     const from = this.now() - VISIT_KEEP_MS;
     let cut = Math.max(0, this.rows.length - VISIT_MAX);
     while (cut < this.rows.length && this.rows[cut]!.t < from) cut++;
-    if (cut) this.rows.splice(0, cut);
+    if (!cut) return;
+    this.rows.splice(0, cut);
+    this.dirty = true;
   }
 
   /** 이 사람의 기록과 서버를 켠 때 (오래된 것부터) */
   of(accountId: string): VisitRow[] {
+    this.trim();
     return this.rows.filter((r) => r.k === 'boot' || r.a === accountId);
   }
 
   /** 남아 있는 가장 오래된 기록 시각 (그 앞은 "기록 없음"으로 알림) */
   since(): number {
+    this.trim();
     return this.rows[0]?.t ?? this.now();
   }
 
@@ -103,7 +116,10 @@ export class VisitLog {
     this.saving = this.saving
       .catch(() => undefined)
       .then(async () => {
-        if (!this.loaded || !this.dirty) return;
+        if (!this.loaded) return;
+        // 새 접속이 없어도 보관 기한이 지난 것은 DB에서도 지움
+        this.trim();
+        if (!this.dirty) return;
         this.dirty = false;
         try {
           await this.store.setServerState(VISIT_STATE_KEY, this.rows);

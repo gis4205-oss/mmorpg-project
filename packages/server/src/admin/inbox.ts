@@ -30,7 +30,16 @@ export interface GoldGain {
 export interface InboxItem {
   level: 'bad' | 'warn' | 'info';
   kind:
-    'report' | 'backup' | 'db' | 'error' | 'lag' | 'gold' | 'economy' | 'feedback' | 'maintenance';
+    | 'report'
+    | 'backup'
+    | 'db'
+    | 'unknown'
+    | 'error'
+    | 'lag'
+    | 'gold'
+    | 'economy'
+    | 'feedback'
+    | 'maintenance';
   title: string;
   text: string;
   /** 누르면 여는 탭 */
@@ -45,8 +54,8 @@ export interface InboxInput {
   now: number;
   /** 아직 처리하지 않은 신고 */
   reports: readonly ReportRecord[];
-  /** 마지막 DB 백업 시각 (ISO), 없으면 null */
-  lastBackupAt: string | null;
+  /** 마지막 DB 백업 시각 (ISO), 없으면 null, 읽지 못했으면 undefined */
+  lastBackupAt: string | null | undefined;
   db: { pingMs: number } | null;
   errors: { count: number; last: string; lastAt: number };
   stats: readonly Pick<StatsSample, 'lagP99Ms'>[];
@@ -57,6 +66,8 @@ export interface InboxInput {
   feedback: readonly FeedbackEntry[];
   /** 점검이 시작할 시각 (없으면 null) */
   maintenanceAt: number | null;
+  /** 읽지 못한 것의 이름 */
+  failed: readonly string[];
 }
 
 const FEEDBACK_LABEL: Record<string, string> = {
@@ -97,6 +108,14 @@ export function buildInbox(i: InboxInput): InboxItem[] {
       text: `응답 ${i.db.pingMs}ms`,
     });
 
+  if (i.failed.length)
+    out.push({
+      level: 'warn',
+      kind: 'unknown',
+      title: '확인하지 못한 것이 있어요',
+      text: `${i.failed.join('·')} — 잠시 뒤 다시 읽어요`,
+    });
+
   if (i.reports.length) {
     const by = new Map<string, number>();
     for (const r of i.reports) by.set(r.targetName, (by.get(r.targetName) ?? 0) + 1);
@@ -117,7 +136,9 @@ export function buildInbox(i: InboxInput): InboxItem[] {
   }
 
   const backup = i.lastBackupAt ? Date.parse(i.lastBackupAt) : NaN;
-  if (Number.isNaN(backup))
+  if (i.lastBackupAt === undefined) {
+    // 위의 "확인하지 못한 것"으로 알림
+  } else if (Number.isNaN(backup))
     out.push({
       level: 'warn',
       kind: 'backup',
@@ -204,7 +225,7 @@ export function buildInbox(i: InboxInput): InboxItem[] {
 
 /** 서버 상태 한마디: 서버 자체의 문제만 봄 (신고·골드는 빼고) */
 export function serverHealth(items: readonly InboxItem[]): 'good' | 'watch' | 'bad' {
-  const own = items.filter((x) => ['db', 'error', 'lag'].includes(x.kind));
+  const own = items.filter((x) => ['db', 'unknown', 'error', 'lag'].includes(x.kind));
   if (own.some((x) => x.level === 'bad')) return 'bad';
   return own.length ? 'watch' : 'good';
 }

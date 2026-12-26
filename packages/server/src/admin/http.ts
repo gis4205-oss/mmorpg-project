@@ -87,7 +87,10 @@ const startedAt = Date.now();
 /** 마지막 DB 백업 시각 (ISO). Proxmox 본체가 백업 키로 부르는 deploy/pg-dump-backup.sh가 덤프에 성공하면 기록 */
 export const BACKUP_STATE_KEY = 'lastBackup';
 /** 운영자마다 마지막으로 본 의견 번호 {계정 id: 번호} */
-const FEEDBACK_SEEN_KEY = 'adminFeedbackSeen';
+/** 운영자마다 한 칸 (뒤에 계정 번호) */
+const FEEDBACK_SEEN_KEY = 'adminFeedbackSeen:';
+/** 의견함 한 번에 보내는 수 */
+const FEEDBACK_PAGE = 300;
 /** 골드·경제는 무거워서 이만큼은 다시 세지 않음 (첫 화면을 여럿이 열어 두어도) */
 const INBOX_GOLD_MS = 60_000;
 const DAY_MS = 24 * 60 * 60_000;
@@ -442,10 +445,11 @@ export function adminRouter(deps: AdminHttpDeps) {
   });
 
   const seenFeedback = async (accountId: string) => {
-    const v = await store.getServerState(FEEDBACK_SEEN_KEY);
-    const n = isObj(v) ? v[accountId] : 0;
+    const n = await store.getServerState(FEEDBACK_SEEN_KEY + accountId);
     return isInt(n) ? n : 0;
   };
+  /** 겹친 요청이 번호를 되돌리지 않게 하나씩 (서버는 하나뿐) */
+  let seenChain: Promise<void> = Promise.resolve();
 
   let goldCache: { at: number; value: ReturnType<typeof readGold> } | null = null;
   const readGold = async () => {
@@ -470,29 +474,51 @@ export function adminRouter(deps: AdminHttpDeps) {
 
   /** 첫 화면 "먼저 볼 것"과 맨 위 카드 */
   router.get('/inbox', async (_req, res) => {
-    await schedule.ready;
     const claims = res.locals.claims as TokenClaims;
     const now = Date.now();
-    const [reports, gold, feedback, seen, backup, db] = await Promise.all([
-      store.listReports(500, 'open'),
-      goldNow(),
-      store.listFeedback(new Date(now - 30 * DAY_MS)),
-      seenFeedback(claims.sub),
-      store.getServerState(BACKUP_STATE_KEY),
+    const failed: string[] = [];
+    /** 한 가지를 못 읽어도 나머지는 보여 줌 (못 읽은 것은 이름을 알림) */
+    const part = <T>(label: string, p: Promise<T>): Promise<T | null> =>
+      p.catch((err: unknown) => {
+        console.error(`[admin] 먼저 볼 것: ${label}을(를) 읽지 못함`, err);
+        failed.push(label);
+        return null;
+      });
+    const [reports, gold, feedback, backup, db] = await Promise.all([
+      part('신고', store.listReports(500, 'open')),
+      part('골드', goldNow()),
+      part(
+        '의견',
+        Promise.all([
+          store.listFeedback(new Date(now - 30 * DAY_MS)),
+          seenFeedback(claims.sub),
+        ]).then(([list, seen]) => list.filter((f) => f.id > seen)),
+      ),
+      part(
+        '백업',
+        store.getServerState(BACKUP_STATE_KEY).then((v) => ({
+          at: typeof v === 'string' ? v : null,
+        })),
+      ),
       store.health().catch(() => null),
+      part(
+        '점검',
+        schedule.ready.then(() => true),
+      ),
     ]);
     const m = schedule.maintenance();
-    const lastBackupAt = typeof backup === 'string' ? backup : null;
+    const lastBackupAt = backup?.at ?? null;
     const items = buildInbox({
       now,
-      reports,
-      lastBackupAt,
+      reports: reports ?? [],
+      lastBackupAt: backup ? lastBackupAt : undefined,
       db,
       errors: errorCounter,
       stats: statsHistory.samples(),
-      gains: gold.gains,
-      economyWarnings: gold.report.warnings,
-      feedback: feedback.filter((f) => f.id > seen),
+      gains: gold?.gains ?? [],
+      economyWarnings: gold?.report.warnings ?? [],
+      feedback: feedback ?? [],
+      failed: ['신고', '골드', '의견', '백업', '점검'].filter((x) => failed.includes(x)),
       maintenanceAt: m && !m.closed ? m.at : null,
     });
     res.json({
@@ -501,7 +527,8 @@ export function adminRouter(deps: AdminHttpDeps) {
       online: adminHub.list().length,
       onlinePeak: Math.max(adminHub.list().length, ...statsHistory.samples().map((s) => s.online)),
       lastBackupAt,
-      gold: {
+      backupKnown: !!backup,
+      gold: gold && {
         days: 7,
         created: gold.report.flow.created,
         removed: gold.report.flow.removed,
@@ -518,13 +545,12 @@ export function adminRouter(deps: AdminHttpDeps) {
     // 있는 의견까지만 (큰 번호를 보내 앞으로 올 의견까지 본 것으로 되지 않게)
     const last = (await store.listFeedback(new Date(Date.now() - 30 * DAY_MS))).at(-1)?.id ?? 0;
     const next = Math.min(id, last);
-    if (next > (await seenFeedback(claims.sub))) {
-      const old = await store.getServerState(FEEDBACK_SEEN_KEY);
-      await store.setServerState(FEEDBACK_SEEN_KEY, {
-        ...(isObj(old) ? old : {}),
-        [claims.sub]: next,
-      });
-    }
+    const mine = seenChain.then(async () => {
+      if (next > (await seenFeedback(claims.sub)))
+        await store.setServerState(FEEDBACK_SEEN_KEY + claims.sub, next);
+    });
+    seenChain = mine.catch(() => undefined);
+    await mine;
     res.json({ ok: true });
   });
 
@@ -607,6 +633,8 @@ export function adminRouter(deps: AdminHttpDeps) {
       from: range.from,
       rows: buildTimeline(c.name, range, r, deps.visitLog.of(c.accountId), describeAction),
       goldCut: r.goldCut,
+      // 선 그림은 묶지 않은 시각 그대로 [시각, 바뀐 뒤 골드, 바뀐 양]
+      goldLine: r.gold.flatMap((x) => (x.at ? [[x.at.getTime(), x.balance, x.delta]] : [])),
       // 이 시각 앞의 접속 기록은 남아 있지 않음
       visitsSince: deps.visitLog.since(),
     });
@@ -666,8 +694,10 @@ export function adminRouter(deps: AdminHttpDeps) {
   router.get('/feedback', async (req, res) => {
     const raw = typeof req.query.since === 'string' ? Date.parse(req.query.since) : NaN;
     const since = Number.isNaN(raw) ? new Date(Date.now() - 7 * DAY_MS) : new Date(raw);
-    const rows = await store.listFeedback(since);
-    res.json(rows.reverse().slice(0, 300));
+    // ?before=번호: 그보다 앞의 것 ("더 보기")
+    const before = Number(req.query.before) || Infinity;
+    const rows = (await store.listFeedback(since)).filter((f) => f.id < before);
+    res.json(rows.reverse().slice(0, FEEDBACK_PAGE));
   });
 
   router.get('/commands', (_req, res) => {

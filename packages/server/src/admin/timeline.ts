@@ -120,9 +120,15 @@ const named = (detail: string) =>
     return name ? `${name} ×${n}` : all;
   });
 
-/** 골드 기록 → 같은 이유로 이어진 것은 한 줄로 (물건은 이름과 수를 더해서) */
-export function goldRows(logs: readonly GoldLogRow[]): TimelineRow[] {
+/** 골드 기록 → 같은 이유로 이어진 것은 한 줄로 (물건은 이름과 수를 더해서).
+ *  others = 다른 일(신고·이동 …)이 있던 시각: 그 앞뒤는 한 줄로 묶지 않음 */
+export function goldRows(
+  logs: readonly GoldLogRow[],
+  others: readonly number[] = [],
+): TimelineRow[] {
   const out: TimelineRow[] = [];
+  const cuts = [...others].sort((a, b) => a - b);
+  let k = 0;
   let items = new Map<string, number>();
   let plain: string[] = [];
   let cur: NonNullable<TimelineRow['gold']> | null = null;
@@ -136,8 +142,12 @@ export function goldRows(logs: readonly GoldLogRow[]): TimelineRow[] {
     const at = l.at.getTime();
     const found = l.detail && ITEM_REASONS.includes(l.reason) ? parseItemDetail(l.detail) : [];
     const sign = (n: number) => (n < 0 ? -1 : 1);
+    // 앞 기록 뒤로 이 기록까지 다른 일이 있었는지
+    while (k < cuts.length && cur && cuts[k]! < cur.until) k++;
+    const between = k < cuts.length && cuts[k]! <= at;
     if (
       !cur ||
+      between ||
       cur.reason !== l.reason ||
       sign(cur.delta) !== sign(l.delta) ||
       at - cur.until > GROUP_MS
@@ -182,7 +192,7 @@ export function buildTimeline(
 ): TimelineRow[] {
   const inDay = (d: Date | null): d is Date =>
     !!d && d.getTime() >= range.from && d.getTime() < range.to;
-  const rows: TimelineRow[] = [...visitRows(visits, range.from, range.to), ...goldRows(r.gold)];
+  const rows: TimelineRow[] = visitRows(visits, range.from, range.to);
   for (const m of r.mails) {
     const what = attached(m);
     if (inDay(m.createdAt))
@@ -227,6 +237,12 @@ export function buildTimeline(
   for (const f of r.feedback)
     if (inDay(f.createdAt))
       rows.push({ at: f.createdAt.getTime(), kind: 'feedback', text: `의견을 보냄 #${f.id}` });
-  // 같은 때면 넣은 차례 그대로 (접속이 먼저)
+  rows.push(
+    ...goldRows(
+      r.gold,
+      rows.map((x) => x.at),
+    ),
+  );
+  // 같은 때면 넣은 차례 그대로 (골드가 나중)
   return rows.sort((a, b) => a.at - b.at);
 }

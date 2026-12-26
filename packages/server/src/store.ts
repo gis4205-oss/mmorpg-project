@@ -364,6 +364,9 @@ export interface ReportRecord {
   note: string | null;
 }
 
+/** 운영자 지급 편지의 보낸 이 (fromCharacterId는 'system' — 플레이어는 가질 수 없음) */
+export const ADMIN_MAIL_FROM = '운영자';
+
 export interface MailNew {
   toCharacterId: string;
   fromCharacterId: string;
