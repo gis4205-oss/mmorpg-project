@@ -798,6 +798,8 @@ export function handleResidentGift(room: RoomCore, client: Client, msg: unknown)
   const spawn = room.state.spawns.get(m.id);
   const def = spawn?.kind === 'resident' ? residentById(spawn.item) : undefined;
   if (!spawn || !def) return answer('선물할 주민이 벌써 다른 데로 갔어요.', 'error');
+  // 섬에 놀러 온 단짝 (palVisit.ts): 빈손으로 놀러 온 것이라 선물은 마을에서
+  if (room.mapId === 'farm') return refuse('놀러 온 이웃에게는 마을에서 선물해 주세요.');
   const px = Math.floor(player.x / TILE_SIZE);
   const py = Math.floor(player.y / TILE_SIZE);
   // 주민은 움직이므로 말 걸기와 같은 한 칸 더

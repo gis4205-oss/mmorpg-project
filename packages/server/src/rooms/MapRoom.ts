@@ -408,6 +408,7 @@ import { handlePlateText } from './features/houseStyle.ts';
 import { atKeeper } from './features/shopKeepers.ts';
 import { cancelWalk, tickWalkTogether } from './features/walkTogether.ts';
 import { cancelPalWalk, tickPalLight, tickPalWalks } from './features/bestie.ts';
+import { cancelPalVisit, sendPalLetters, tickPalVisit } from './features/palVisit.ts';
 import {
   closeTrade,
   handleGift,
@@ -693,6 +694,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
             tickBarn(this);
           }, 1000);
         if (mapId === 'farm') this.clock.setInterval(() => tickBarnWalk(this), PET_STEP_MS);
+        if (mapId === 'farm') this.clock.setInterval(() => tickPalVisit(this), PAL_WALK_STEP_MS);
       }
       // 황금섬: 나만의 룸, 시간이 끝나면 내 섬으로
       if (isPrivateMap(mapId) && typeof options.owner === 'string') {
@@ -752,8 +754,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (sim) void sendFlowerThanks(this, sim, client.sessionId);
         // 새해 첫날 인사 (봄 1~3일, 한 해에 한 번)
         if (sim) void sendNewYear(this, sim, client.sessionId);
-        // 친한 주민의 안부 편지 (사흘에 한 번)
-        if (sim) void sendResidentLetter(this, sim, client.sessionId);
+        // 단짝이 된 지 한 해마다 기념일 편지, 친한 주민의 안부 편지 (사흘에 한 번)
+        if (sim) void this.sendLetters(sim, client.sessionId);
         // 오늘의 귀한 것 (market.ts) — 팔기 창·게시판이 쓸 값
         if (sim) sendMarket(this, sim);
         // 이 맵의 곤충 (bugs.ts)
@@ -1558,6 +1560,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 떠나면 함께 걷기 약속은 끝 (저장을 기다리는 동안 마지막 자리로 보상받지 않게)
       if (sim) cancelWalk(this, sim);
       if (sim) cancelPalWalk(this, sim);
+      if (sim) cancelPalVisit(this, sim);
       if (sim) cancelMorningHi(sim);
       // 저장을 기다리는 사이 06시가 지나면 정산 소식은 다음 접속에 (이 화면은 이미 떠남)
       if (sim) sim.helloed = false;
@@ -1759,6 +1762,12 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       });
     }
 
+    /** 주민 편지: 하나씩 차례로 (둘이 같이 우편함 빈칸을 세어 남겨 둘 칸까지 채우지 않게) */
+    async sendLetters(sim: Sim, sessionId: string) {
+      await sendPalLetters(this, sim, sessionId);
+      if (isLive(this.ctx, sim, sessionId)) await sendResidentLetter(this, sim, sessionId);
+    }
+
     /** 06:00에 날짜가 바뀌면: 기력 회복, 농장 성장 계산. force면 날씨·물 표시도 다시 */
     checkDay(force = false) {
       const today = clock.today();
@@ -1789,7 +1798,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
           void sendBirthdayThanks(this, sim, id);
           void sendFlowerThanks(this, sim, id);
           void sendNewYear(this, sim, id);
-          void sendResidentLetter(this, sim, id);
+          void this.sendLetters(sim, id);
           // 계절 첫날: 이번 계절 작물·시든 작물 안내 (seasonChange.ts)
           if (isSeasonStart(today))
             notice(this, sim.client, seasonNotice(clock.time().season), 'town');

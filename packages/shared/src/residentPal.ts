@@ -34,6 +34,10 @@ export type PalProgress = {
   i?: number;
   /** 마지막으로 함께 걸은 게임 날짜 */
   walk?: number;
+  /** 마지막으로 내 섬에 놀러 온 게임 날짜 (residentVisit.ts) */
+  visit?: number;
+  /** 기념일 편지를 보낸 마지막 해 (단짝이 된 지 몇 해째) */
+  year?: number;
 };
 
 /** 지금 형편 (서버가 채움) */
@@ -457,7 +461,7 @@ export const RESIDENT_PALS: Readonly<Record<string, PalDef>> = {
         () =>
           '조개랑 해초를 넣고, 끓기 전에 해초만 먼저 건져요. 이제 불을 줄이고요. 보글보글 말고 보글… 보글… 이 소리요. 들려요?',
         (p) =>
-          `그날 ${nameOf(p)} 먹어 보고 알았어요. 불 앞에서 딴생각 안 하는 사람이구나. 그래서 알려 주는 거예요.`,
+          `그날 ${nameOf(p)} 먹어 보고 알았어요. 음식 앞에서 딴생각 안 하는 사람이구나. 그래서 알려 주는 거예요.`,
       ],
       question: '자, 이제 하나만 더 넣으면 끝이에요. 뭘 것 같아요?',
       options: [
@@ -792,5 +796,7 @@ export function cleanPal(raw: unknown): PalProgress | undefined {
     ...(done && int(r.said) ? { said: r.said } : {}),
     ...(done && int(r.i) && r.i >= 0 ? { i: r.i } : {}),
     ...(done && int(r.walk) ? { walk: r.walk } : {}),
+    ...(done && int(r.visit) ? { visit: r.visit } : {}),
+    ...(done && int(r.year) && r.year > 0 ? { year: r.year } : {}),
   };
 }

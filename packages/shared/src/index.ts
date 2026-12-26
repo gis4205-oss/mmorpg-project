@@ -93,6 +93,7 @@ export * from './residentLetters.ts';
 export * from './residentTales.ts';
 export * from './residentTales2.ts';
 export * from './residentPal.ts';
+export * from './residentVisit.ts';
 export * from './residentStars.ts';
 export * from './lighthouseTalk.ts';
 export * from './residentNews.ts';
