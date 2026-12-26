@@ -50,6 +50,8 @@ import {
   type InventoryMessage,
   type InventoryUpdateMessage,
   type NoticeMessage,
+  type PalSceneEndMessage,
+  type PalSceneMessage,
   sizeLabel,
   iceMask,
   isFrozenWater,
@@ -454,6 +456,22 @@ export function attach(scene: WorldScene, { room, welcome }: MapConnection, gene
     scene.spawnView.say(m.id, m.text, () => scene.curr);
     if (m.chat) scene.residentChat.open(m.text, m.chat);
   });
+  // 단짝 이웃 약속의 하루: 그림 창은 새 화면(Godot)에만 — 여기서는 고르기 창과 알림으로 이어감
+  on(MESSAGE.palScene, (m: PalSceneMessage) =>
+    scene.residentChat.open(`${m.place} — ${[...m.lines, m.question].join(' ')}`, {
+      residentId: m.residentId,
+      heart: 0,
+      options: m.options,
+      q: m.q,
+    }),
+  );
+  on(MESSAGE.palSceneEnd, (m: PalSceneEndMessage) =>
+    scene.game.events.emit('notice', {
+      text: m.lines.join(' '),
+      kind: 'town',
+      logged: true,
+    } satisfies HudNotice),
+  );
   on(MESSAGE.residents, (m: ResidentsMessage) => {
     scene.collection.setResidents(m);
     scene.trade.setResidents(m);

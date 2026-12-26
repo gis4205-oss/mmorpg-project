@@ -80,6 +80,7 @@ import {
   rollDig,
   giantDamage,
   rollGiantLoot,
+  isPal,
   type ResidentChoiceMessage,
   type TalkContext,
   type RequestKind,
@@ -434,7 +435,7 @@ export function handleResidentChoice(room: RoomCore, client: Client, msg: unknow
   const def = residentById(m.residentId);
   if (!def) return;
   // 단짝 이웃의 준비·약속의 하루·함께 걷기 (bestie.ts)
-  if (m.heart === 0) return handlePalChoice(room, sim, def.id, m.choice);
+  if (m.heart === 0) return handlePalChoice(room, sim, def.id, m.choice, m.q);
   // 이 룸에서 가까이 가서 말을 걸어 연 대화에만 (어디서나 대답만 보내 친밀도를 올리지 못하게)
   const open = sim.openChat;
   if (!open || open.residentId !== def.id || open.heart !== m.heart) return;
@@ -616,6 +617,10 @@ function talkResidentNow(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slo
   // 가게 주인 심부름(keeperStories.ts)을 전하러 왔으면 그 대답부터, 고르기 대화가 남았으면 그것, 아니면 그날의 말
   const errandReply = deliverErrand(room, sim, def.id) ?? deliverRelay(room, sim, def.id, day);
   const pending = errandReply ? null : pendingChat(def.id, bonds[def.id]);
+  // 단짝이면 이야기가 정말 나아갔는지 봄 (날씨를 기다리는 귀띔만 되풀이되는 날에도 함께 걷기를 물으려고)
+  const progress = () =>
+    isPal(bonds[def.id]) ? JSON.stringify([bonds, sim.eco.collection ?? null]) : '';
+  const was = progress();
   // 단짝 이웃 (bestie.ts): 약속·준비·약속의 하루·단짝의 말 — 'open'이면 고르기나 그림을 이미 보냄
   const pal = errandReply || pending ? null : tellPal(room, sim, id, def.id, slot, forStory);
   // 이야기 (stories.ts): 마을 이야기 장이 먼저, 아니면 이 주민의 이야기 조각·부탁 (고르기 대화가 끝난 뒤)
@@ -636,10 +641,12 @@ function talkResidentNow(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slo
       text: `${def.name}: ${errandReply}`,
     } satisfies ResidentTalkMessage);
   } else if (story) {
-    sim.client.send(MESSAGE.residentTalk, {
-      id,
-      text: `${def.name}: ${story}`,
-    } satisfies ResidentTalkMessage);
+    const hintOnly = !!was && progress() === was;
+    if (!hintOnly || !offerPalWalk(room, sim, id, def.id, story))
+      sim.client.send(MESSAGE.residentTalk, {
+        id,
+        text: `${def.name}: ${story}`,
+      } satisfies ResidentTalkMessage);
     // 마을 이야기를 방금 마쳤으면 옛 편지 (stories.ts — 아래 친밀도·선물까지 저장된 뒤에 청구)
     if (townLetterDue(sim.eco.collection?.town))
       void sendTownLetter(room, sim, sim.client.sessionId);

@@ -178,11 +178,12 @@ export function createUi(scene: WorldScene) {
     () => scene.room?.send(MESSAGE.sitFire, {}),
   );
   scene.skills = new SkillsPanel();
-  scene.residentChat = new ResidentChatPanel((residentId, heart, choice) =>
+  scene.residentChat = new ResidentChatPanel((residentId, heart, choice, q) =>
     scene.room?.send(MESSAGE.residentChoice, {
       residentId,
       heart,
       choice,
+      ...(q !== undefined ? { q } : {}),
     } satisfies ResidentChoiceMessage),
   );
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.residentChat.destroy());

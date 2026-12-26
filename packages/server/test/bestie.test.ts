@@ -1,5 +1,5 @@
 // 단짝 이웃 (server features/bestie.ts, shared residentPal.ts)
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
   MESSAGE,
@@ -25,7 +25,12 @@ import type { RoomCore } from '../src/rooms/MapRoom.ts';
 import type { Spawn } from '../src/rooms/schema.ts';
 import { talkResident } from '../src/rooms/features/residents.ts';
 import { wanderCritters } from '../src/rooms/features/spawns.ts';
-import { palWalking, tickPalLight, tickPalWalks } from '../src/rooms/features/bestie.ts';
+import {
+  cancelPalWalk,
+  palWalking,
+  tickPalLight,
+  tickPalWalks,
+} from '../src/rooms/features/bestie.ts';
 import { bootTestServer } from './helpers.ts';
 
 const PORT = 2753;
@@ -109,12 +114,14 @@ describe('단짝 이웃', () => {
       );
       await wait();
     };
-    const choose = async (residentId: string, choice: number) => {
-      room.send(MESSAGE.residentChoice, { residentId, heart: 0, choice });
+    /** 마지막에 받은 질문의 번호 */
+    const q = () => sim.openChat?.q;
+    const choose = async (residentId: string, choice: number, at = q()) => {
+      room.send(MESSAGE.residentChoice, { residentId, heart: 0, choice, q: at });
       await wait();
     };
     const pal = (residentId: string) => sim.eco.residents?.[residentId]?.pal;
-    return { u, room, notices, talk, scenes, ends, me, sim, server, say, choose, pal };
+    return { u, room, notices, talk, scenes, ends, me, sim, server, say, choose, pal, q };
   }
 
   function resident(server: RoomCore, residentId: string) {
@@ -176,6 +183,14 @@ describe('단짝 이웃', () => {
     await s.choose('bori', 0);
     expect(s.pal('bori')!.n).toBe(1);
     s.sim.eco.inventory[0] = kept;
+    // 감자를 보여 준 뒤 옥수수를 또 보여 줬으면, 앞 질문의 늦은 대답으로 옥수수가 나가지 않음
+    await s.say('bori', 0);
+    const first = s.talk.at(-1)!.chat!.q;
+    s.sim.eco.inventory[2] = { itemId: 'corn', quantity: 1 };
+    await s.say('bori', 2);
+    expect(s.talk.at(-1)!.chat!.q).not.toBe(first);
+    await s.choose('bori', 0, first);
+    expect([s.pal('bori')!.n, countAny(s.sim.eco.inventory, 'corn')]).toEqual([1, 1]);
     await s.say('bori', 0);
     await s.choose('bori', 0);
     expect(s.pal('bori')).toEqual({ n: 2, day: clock.today(), pick: 'potato' });
@@ -284,6 +299,35 @@ describe('단짝 이웃', () => {
     await wait();
     expect(s.notices.some((x) => x.includes('등대 불빛'))).toBe(true);
     await s.room.leave();
+  });
+
+  it('귀띔만 되풀이되는 날에도 함께 걷기를 묻고(실제 날짜의 홀짝), 떠나는 중의 대답은 받지 않음', async () => {
+    await nextDay(13);
+    const day = clock.today();
+    const real = Date.now;
+    for (const shift of [0, 86_400_000]) {
+      const s = await join({ solip: ready({ n: 4, day, c: 0, g: 1, pick: 'reed' }) });
+      let asked = false;
+      for (let i = 0; i < 6 && !asked; i++) {
+        const spy = vi.spyOn(Date, 'now').mockImplementation(() => real() + shift);
+        const r = resident(s.server, 'solip')!;
+        talkResident(s.server, s.sim, r.id, r.s as Spawn, -1);
+        spy.mockRestore();
+        await wait(60);
+        asked = !!s.talk.at(-1)?.chat;
+      }
+      expect(asked, `${shift}`).toBe(true);
+      // 저장을 기다리며 떠나는 중: 열린 질문은 버리고 뒤늦은 대답도 무시
+      const q = s.q();
+      const open = s.sim.openChat;
+      cancelPalWalk(s.server, s.sim);
+      expect(s.sim.openChat).toBeNull();
+      s.sim.openChat = open;
+      await s.choose('solip', 0, q);
+      expect(palWalking(s.server, 'solip')).toBe(false);
+      expect(s.pal('solip')!.walk).toBeUndefined();
+      await s.room.leave();
+    }
   });
 
   it('함께 걷기: 묻고, 곁을 따라오고, 시간이 되면 인사 (하루 한 번)', async () => {

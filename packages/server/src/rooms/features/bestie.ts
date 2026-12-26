@@ -113,6 +113,11 @@ function noticeGift(room: RoomCore, sim: Sim, residentId: string) {
   notice(room, sim.client, `${who}에게서 ${name}${josa(name, '을')} 받았어요!`, 'harvest');
 }
 
+/** 단짝 질문의 번호 (서버에서 하나씩 — 늦게 온 앞 질문의 대답을 가려냄) */
+let lastQ = 0;
+/** 맵을 떠나는 중인 접속 (onLeave가 저장을 기다리는 동안 — 새로 묻거나 대답을 받지 않음) */
+const leaving = new WeakSet<Sim>();
+
 function openPal(
   sim: Sim,
   id: string,
@@ -121,11 +126,12 @@ function openPal(
   options: readonly string[],
   pal: PalOpen,
 ) {
-  sim.openChat = { residentId, heart: 0, pal };
+  const q = ++lastQ;
+  sim.openChat = { residentId, heart: 0, pal, q };
   sim.client.send(MESSAGE.residentTalk, {
     id,
     text: `${residentById(residentId)?.name ?? ''}: ${text}`,
-    chat: { residentId, heart: 0, options: [...options] },
+    chat: { residentId, heart: 0, options: [...options], q },
   } satisfies ResidentTalkMessage);
 }
 
@@ -185,10 +191,12 @@ export function tellPal(
       return 'open';
     case 'scene': {
       const def = RESIDENT_PALS[residentId]!;
-      sim.openChat = { residentId, heart: 0, pal: { kind: 'scene', n: 3 } };
+      const q = ++lastQ;
+      sim.openChat = { residentId, heart: 0, pal: { kind: 'scene', n: 3 }, q };
       sim.client.send(MESSAGE.palScene, {
         id,
         residentId,
+        q,
         place: def.scene.place,
         lines: palSceneLines(def, pal!, step.anyway),
         question: def.scene.question,
@@ -249,10 +257,17 @@ export function palHint(room: RoomCore, sim: Sim, residentId: string): string | 
 }
 
 /** 고르기의 대답 (residentChoice, heart 0) — 서버가 연 대화에만, 한 번 */
-export function handlePalChoice(room: RoomCore, sim: Sim, residentId: string, choice: number) {
+export function handlePalChoice(
+  room: RoomCore,
+  sim: Sim,
+  residentId: string,
+  choice: number,
+  q: unknown,
+) {
   const open = sim.openChat;
   const def = RESIDENT_PALS[residentId];
-  if (!open?.pal || open.residentId !== residentId || !def) return;
+  if (!open?.pal || open.residentId !== residentId || open.q !== q || !def) return;
+  if (leaving.has(sim)) return;
   const o = open.pal;
   const count = o.kind === 'pick' ? o.picks.length : o.kind === 'scene' ? 3 : 2;
   if (choice < 0 || choice >= count) return;
@@ -381,7 +396,12 @@ export function offerPalWalk(
   const now = room.worldClock.now();
   const def = RESIDENT_PALS[residentId];
   const day = room.worldClock.today();
-  if (!def || room.mapId !== 'town' || !palWalkLeft(sim.eco.residents?.[residentId], day))
+  if (
+    !def ||
+    leaving.has(sim) ||
+    room.mapId !== 'town' ||
+    !palWalkLeft(sim.eco.residents?.[residentId], day)
+  )
     return false;
   const hour = room.worldClock.time().hour;
   if (palWalking(room, residentId) || walkOfSim(room, sim)) return false;
@@ -505,8 +525,10 @@ function follow(
   }
 }
 
-/** 맵을 떠날 때: 걷던 주민은 일과로 */
+/** 맵을 떠날 때 (MapRoom.onLeave — 저장을 기다리기 전에): 걷던 주민은 일과로, 열린 질문은 버림 */
 export function cancelPalWalk(room: RoomCore, sim: Sim) {
+  leaving.add(sim);
+  if (sim.openChat?.pal) sim.openChat = null;
   const walks = walksOf.get(room);
   for (const [id, w] of walks ?? []) if (w.sim === sim) walks!.delete(id);
 }

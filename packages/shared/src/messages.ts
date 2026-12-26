@@ -859,7 +859,12 @@ export interface ResidentTalkMessage {
    * 하트 1~5 고르기 대화: 질문은 text, 대답 중 하나를 골라 residentChoice로.
    * heart 0 = 단짝 이웃의 준비·함께 걷기 (residentPal.ts) — 닫으면 다음에 말을 걸 때 다시
    */
-  chat?: { residentId: string; heart: number; options: string[] };
+  chat?: {
+    residentId: string;
+    heart: number;
+    options: string[];
+    /** heart 0 질문의 번호 — 대답에 그대로 */ q?: number;
+  };
 }
 
 /** 약속의 하루: 그림 한 장(주민마다)과 이야기, 가운데에 고르는 말 하나 */
@@ -867,6 +872,8 @@ export interface PalSceneMessage {
   /** spawn id */
   id: string;
   residentId: string;
+  /** 질문의 번호 — 대답(residentChoice)에 그대로 */
+  q: number;
   place: string;
   lines: string[];
   question: string;
@@ -907,6 +914,8 @@ export interface ResidentChoiceMessage {
   heart: number;
   /** options 번호 */
   choice: number;
+  /** heart 0(단짝 이웃)이면 받은 질문의 번호: 뒤이어 다른 질문이 열렸으면 앞 질문의 대답은 버림 */
+  q?: number;
 }
 
 /** 오늘의 부탁 (게임 날짜, 3개와 들어줬는지) */
