@@ -283,7 +283,8 @@ export function handleSpawnHit(room: RoomCore, client: Client, msg: unknown) {
     (['critter', 'resident', 'pet', 'hen', 'livestock'].includes(spawn.kind) ? 1 : 0);
   const far = Math.max(Math.abs(px - spawn.x), Math.abs(py - spawn.y));
   // 하트 고르기 대화가 남은 주민은 몇 칸 밖에서도 부름 (화면에서 걸어옴)
-  const call = m.call === true && spawn.kind === 'resident';
+  // (섬에 놀러 온 단짝은 부르지 않음 — 손님이 섬에서 하트 대화를 열지 않게)
+  const call = m.call === true && spawn.kind === 'resident' && room.mapId !== 'farm';
   if (call && far <= HEART_CALL_RANGE && callResident(sim, m.id, spawn)) {
     sim.lastToolAt = now;
     return;

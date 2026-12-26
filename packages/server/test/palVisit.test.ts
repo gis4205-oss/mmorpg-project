@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import {
   DAYS_PER_YEAR,
+  LETTER_ROOM,
+  MAIL_INBOX_MAX,
   MESSAGE,
   PAL_VISIT_DAYS,
   PAL_VISIT_MS,
@@ -159,6 +161,17 @@ describe('단짝이 놀러 오기', () => {
     g.room.send(MESSAGE.spawnHit, { id: at.id, slot: 0 });
     await wait();
     expect(g.talk.at(-1)!.text).toContain(VISIT_LINES.solip!.guest);
+    // 손님이 섬에서 하트 대화를 열거나 선물해서 친밀도를 올리지 못함
+    g.sim.eco.residents = { solip: { points: 100, talkDay: 0, gifted: 1 } };
+    g.sim.eco.inventory[0] = { itemId: 'mushroom', quantity: 2 };
+    await wait(400);
+    g.room.send(MESSAGE.spawnHit, { id: at.id, slot: 0, call: true });
+    g.room.send(MESSAGE.residentGift, { id: at.id, slot: 0, itemId: 'mushroom' });
+    await wait();
+    expect(g.sim.openChat).toBeFalsy();
+    expect(g.talk.every((m) => !m.chat)).toBe(true);
+    expect(g.sim.eco.inventory[0]).toEqual({ itemId: 'mushroom', quantity: 2 });
+    expect(g.sim.eco.residents!.solip!.points).toBe(100);
 
     // 떠나는 중에는 새로 오지 않음
     cancelPalVisit(s.core, s.sim, c.now());
@@ -177,6 +190,25 @@ describe('단짝이 놀러 오기', () => {
     expect(back.notices.some((x) => x.includes('놀러 왔어요'))).toBe(false);
     await back.room.leave();
     await g.room.leave();
+  });
+
+  it('머무는 동안 꾸미기를 바꿔도 같은 말을 되풀이하지 않고 다음으로 감', async () => {
+    clock.setTime(10, 0);
+    const s = await join(await user(pal()));
+    const c = clockwork(s.core);
+    // 늘 곁에 있는 주인: 한 걸음마다 갈 수 있는 칸을 새로 만듦
+    const me = s.core.state.players.get(s.room.sessionId)!;
+    for (let i = 0; i < 260; i++) {
+      const at = guestOf(s.core);
+      if (at) Object.assign(me, tileCenter({ tileX: at.x, tileY: at.y }));
+      if (i > 40) s.core.grid = { ...s.core.grid };
+      c.run(PAL_WALK_STEP_MS);
+    }
+    await wait();
+    const said = s.talk.map((m) => m.text);
+    expect(said.length).toBeGreaterThan(1);
+    expect(new Set(said).size).toBe(said.length);
+    await s.room.leave();
   });
 
   it('비 오는 날·밤에는 오지 않음', async () => {
@@ -209,6 +241,29 @@ describe('단짝이 놀러 오기', () => {
     s.room.send(MESSAGE.hello);
     await wait(200);
     expect(await letters()).toHaveLength(1);
+    await s.room.leave();
+  });
+
+  it('기념일 편지와 안부 편지가 같은 날이어도 우편함에 남겨 둘 칸은 지킴', async () => {
+    // 안부 편지가 오는 날 (사흘에 한 번)
+    while (clock.today() % 3) clock.addDays(1);
+    const u = await user(pal({ day: clock.today() - DAYS_PER_YEAR }));
+    const full = MAIL_INBOX_MAX - LETTER_ROOM;
+    await t.store.claimServerState(
+      'test-fill',
+      true,
+      Array.from({ length: full - 1 }, () => ({
+        toCharacterId: u.character.id,
+        fromCharacterId: 'system',
+        fromName: '시험',
+        text: '채움',
+        quantity: 0,
+        gold: 0,
+      })),
+    );
+    const s = await join(u);
+    await wait(300);
+    expect((await t.store.countMail(u.character.id)).total).toBe(full);
     await s.room.leave();
   });
 });

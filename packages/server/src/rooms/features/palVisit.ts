@@ -37,7 +37,6 @@ import {
 import type { RoomCore } from '../MapRoom.ts';
 import { isLive, type Sim } from '../roomTypes.ts';
 import { Spawn } from '../schema.ts';
-import { queueEconomySave } from './collection.ts';
 import { ownerHere } from './coop.ts';
 import { notice } from './guestbook.ts';
 import { walkPlaces } from './pet.ts';
@@ -185,15 +184,28 @@ function landOf(room: RoomCore): Land | null {
   return gate ? { grid: room.grid, tiles: p.tiles, spots, gate, home: p.home } : null;
 }
 
+/** 지금 자리는 끝: 다음 것으로 */
+function nextThing(v: Visit) {
+  v.things.shift();
+  v.at = null;
+  v.arrived = 0;
+  v.said = 0;
+}
+
+/** 이어서 둘러볼 남은 방문 (너무 오래된 것은 지움) */
+function pausedVisit(characterId: string, now: number) {
+  const left = paused.get(characterId);
+  if (left && now - left.start >= PAL_VISIT_MS) paused.delete(characterId);
+  return paused.get(characterId);
+}
+
 function end(room: RoomCore, v: Visit) {
   room.state.spawns.delete(v.id);
   visits.delete(room);
 }
 
 function begin(room: RoomCore, sim: Sim, now: number) {
-  const left = paused.get(sim.characterId);
-  const again = left && now - left.start < PAL_VISIT_MS ? left : undefined;
-  if (left && !again) paused.delete(sim.characterId);
+  const again = pausedVisit(sim.characterId, now);
   const day = room.worldClock.today();
   const residentId =
     again?.residentId ??
@@ -271,6 +283,8 @@ function refit(room: RoomCore, v: Visit): boolean {
   if (v.grid === room.grid) return true;
   const land = landOf(room);
   if (!land) return false;
+  // 이미 말한 자리는 다시 들르지 않음
+  if (v.said) nextThing(v);
   Object.assign(v, land, { goal: null, at: null });
   if (!v.tiles.has(key(v.spawn))) {
     const near = nearestSpot(v.spots, v.spawn)!;
@@ -290,7 +304,7 @@ export function tickPalVisit(room: RoomCore, now = Date.now()) {
     const first = seenAt.get(owner);
     if (first === undefined) seenAt.set(owner, now);
     // 둘러보던 중이었으면 기다리지 않고 이어서
-    if (paused.has(owner.characterId) || now - (first ?? now) >= VISIT_WAIT_MS)
+    if (pausedVisit(owner.characterId, now) || now - (first ?? now) >= VISIT_WAIT_MS)
       begin(room, owner, now);
     return;
   }
@@ -327,16 +341,13 @@ function look(room: RoomCore, v: Visit, me: Tile | null, now: number) {
     v.arrived = 0;
     v.said = 0;
     // 그사이 치웠거나 갈 수 없는 자리
-    if (!v.at) v.things.shift();
+    if (!v.at) nextThing(v);
     return;
   }
   if (walk(v, v.at)) return;
   v.arrived ||= now;
   if (!v.said && me && far(me, v.spawn) <= HEAR) return sayHere(room, v, now);
-  if (v.said ? now - v.said >= LINGER_MS : now - v.arrived >= HOLD_MS) {
-    v.things.shift();
-    v.at = null;
-  }
+  if (v.said ? now - v.said >= LINGER_MS : now - v.arrived >= HOLD_MS) nextThing(v);
 }
 
 /** 놀러 온 단짝에게 말 걸기 (handleSpawnHit): 주인이면 이어서 이야기, 손님이면 인사 */

@@ -56,6 +56,9 @@ describe('단짝이 섬에 놀러 오기', () => {
     expect(visitThing('bori', 'pal_page')).toBeNull();
     expect(visitThing('bori', 'apple_tree')).toBe('tree');
     expect(visitThing('bori', 'fence')).toBeNull();
+    // 건조대와 벌통은 다른 말
+    expect(visitThing('bori', 'drying_rack')).toBe('works');
+    expect(visitThing('bori', 'beehive')).toBe('hive');
     const all = pickVisitThings(['coop', 'mine', 'crop', 'tree', 'coop'], () => 0.3);
     expect(all).toHaveLength(PAL_VISIT_STOPS);
     expect(all[0]).toBe('mine');
@@ -68,7 +71,7 @@ describe('단짝이 섬에 놀러 오기', () => {
     for (const r of RESIDENTS) {
       const l = VISIT_LINES[r.id]!;
       const lines = [l.hello, l.bye, l.guest, ...l.chat, ...Object.values(l.about)];
-      expect(lines).toHaveLength(17);
+      expect(lines).toHaveLength(18);
       for (const x of lines) {
         expect(x.length, x).toBeGreaterThan(5);
         expect(x.length, x).toBeLessThanOrEqual(90);
