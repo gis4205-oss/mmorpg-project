@@ -1,0 +1,182 @@
+#!/bin/bash
+# 운영 서버에서 개발 PC의 열쇠로 할 수 있는 일을 정해 둔 문 (docs/DEPLOY.md "배포용 열쇠").
+#
+# /usr/local/bin/mmo-ops 에 root 소유로 설치하고, 배포용 열쇠 줄에 command="/usr/local/bin/mmo-ops" 를 붙임.
+# 그러면 그 열쇠로 무엇을 시켜도 이 스크립트만 돌고, 시킨 말은 SSH_ORIGINAL_COMMAND 로 들어옴.
+# 저장소(/opt/mmo) 안의 것을 쓰지 않는 까닭: 배포용 열쇠로 밀어 넣은 코드가 이 문을 바꾸지 못하게.
+#
+# 할 수 있는 일
+#   git push prod main        : 코드 보내기 (git-receive-pack, /opt/mmo 만)
+#   deploy <커밋 40자>        : 보낸 커밋으로 다시 만들어 켜기 (아래 "틀"이 바뀌었으면 거절)
+#   status · accounts · logs  : 보기만
+#   pc-put <파일> · pc-publish: PC 운영판 올리기
+# 셸에 직접 들어온 사람(비상용 열쇠)만
+#   approve <커밋 40자>       : 바뀐 "틀"을 받아들임
+#
+# 틀 = 컨테이너 밖(이 서버 자체)에 영향을 줄 수 있는 파일. 이것이 그대로면 배포한 코드는 컨테이너 안에서만 돌아서,
+# 열쇠를 훔쳐도 이 서버의 관리자 권한이나 .env 파일로는 이어지지 않음. (게임 서버 코드 자체는 바꿀 수 있으므로
+# 열쇠가 새면 게임 DB는 여전히 위험함 — 열쇠를 잘 지키는 것이 먼저)
+set -uo pipefail
+umask 022
+export PATH=/usr/local/bin:/usr/bin:/bin LC_ALL=C.UTF-8
+
+# git 이 코드를 받아들이기 직전에 부름 (HOOKS/pre-receive → 이 파일로 가는 링크).
+# 받는 순간 작업 폴더가 바뀌므로, 저장소에 없어야 할 것이 들어 있으면 여기서 막음:
+# .env(비밀값)와 pc-release 안의 파일은 이 서버에만 있는 것이라 덮이면 되살릴 수 없음
+HOOKS=/usr/local/lib/mmo-ops
+if [ "${0##*/}" = pre-receive ]; then
+  while read -r _ new ref; do
+    [ "$ref" = refs/heads/main ] || { echo "[mmo-ops] main 으로만 보낼 수 있어요." >&2; exit 1; }
+    list=$(git -c core.quotePath=false ls-tree -r "$new") || exit 1
+    if awk -F'\t' '$2 == ".env" || $2 ~ /^[.]env\// || $2 ~ /^pc-release(\/|$)/ && !($2 == "pc-release/.gitkeep" && $1 ~ /^100644 /) { f = 1 } END { exit !f }' <<<"$list"; then
+      echo "[mmo-ops] .env 나 pc-release 안의 파일은 보낼 수 없어요." >&2
+      exit 1
+    fi
+  done
+  exit 0
+fi
+unset GIT_DIR GIT_WORK_TREE COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES DOCKER_HOST
+
+ROOT=/opt/mmo
+STATE=$HOME/.mmo-ops
+PC=$ROOT/pc-release
+FRAME='docker-compose[.].*|compose[.].*|Dockerfile|Dockerfile[.].*|[.]dockerignore|[.]gitattributes|[.]gitmodules|[.]env|deploy|deploy/.*|pc-release|pc-release/.*'
+PC_MAX=$((200 * 1024 * 1024))
+
+mkdir -p "$STATE" && chmod 700 "$STATE"
+die() { echo "[mmo-ops] $*" >&2; exit 1; }
+note() { printf '%s %s %s\n' "$(date -u +%FT%TZ)" "${SSH_CONNECTION%% *}" "$*" >>"$STATE/log"; }
+# 보기만 하는 일은 컨테이너를 이름으로 바로 부름: 보내기만 하고 아직 받아들이지 않은 docker-compose.yml 을 읽지 않게
+box() { echo "mmo-prod-$1-1"; }
+sql() { docker exec "$(box postgres)" psql -U mmo -d mmo -At -F ' | ' -c "$1" </dev/null; }
+errors() { docker logs --since 10m "$(box server)" 2>&1 </dev/null | grep -ciE 'error|exception|못함|실패'; }
+# 틀의 지문: 파일마다 종류(보통·실행·링크)와 내용
+frame() { git -C "$ROOT" -c core.quotePath=false ls-tree -r "$1" | awk -F'\t' -v re="^($FRAME)\$" '$2 ~ re' | sha256sum | cut -c1-64; }
+frame_ok() { [ -s "$STATE/frame" ] && [ "$(frame "$1")" = "$(cat "$STATE/frame")" ]; }
+full_sha() { [[ $1 =~ ^[0-9a-f]{40}$ ]] || die "커밋은 40자로 적어 주세요."; }
+
+: "${SSH_CONNECTION:=여기}"
+VIA_KEY=0
+if [ -n "${SSH_ORIGINAL_COMMAND+x}" ]; then
+  VIA_KEY=1
+  line=$SSH_ORIGINAL_COMMAND
+  # git push 가 보내는 말 그대로만
+  if [ "$line" = "git-receive-pack '$ROOT'" ]; then
+    [ -x "$HOOKS/pre-receive" ] || die "$HOOKS/pre-receive 가 없어요."
+    # 배포가 틀을 확인하고 만드는 사이에 파일이 바뀌지 않게 배포와 같은 잠금 (받는 동안 git 이 이어서 쥠)
+    exec 9>"$STATE/lock"
+    flock -n 9 || die "배포가 돌고 있어요. 끝난 뒤에 보내 주세요."
+    note push
+    exec git -c core.hooksPath="$HOOKS" -c receive.denyNonFastForwards=true -c receive.denyDeletes=true \
+      -c receive.fsckObjects=true -c receive.denyCurrentBranch=updateInstead receive-pack "$ROOT"
+  fi
+  [[ $line =~ ^[A-Za-z0-9\ ._-]{1,200}$ ]] || die "할 수 없는 일이에요."
+  read -ra args <<<"$line"
+  [ "${args[0]:-}" = mmo-ops ] && args=("${args[@]:1}")
+  set -- "${args[@]}"
+fi
+cmd=${1:-}
+[ $# -gt 0 ] && shift
+
+case "$cmd" in
+status)
+  note status
+  # 새 PC 운영판을 올려도 되는지 (tools/publish_live.sh)
+  sudo -n true 2>/dev/null && echo "암호 없는 sudo 가 켜져 있음"
+  echo "protocol $(docker exec "$(box server)" grep -oE 'PROTOCOL_VERSION = [0-9]+' /app/packages/server/dist/index.js </dev/null | grep -oE '[0-9]+$' | head -1)"
+  echo "commit $(git -C "$ROOT" log --oneline -1)"
+  grep '^APP_VERSION=' "$ROOT/.env"
+  frame_ok HEAD && echo "frame ok" || echo "frame 바뀜 (approve 필요)"
+  docker ps -a --filter label=com.docker.compose.project=mmo-prod --format '{{.Names}} {{.Status}}'
+  for c in caddy postgres server; do docker inspect -f '{{.Name}} restarts={{.RestartCount}}' "$(box "$c")"; done
+  sql "select 'lastBackup ' || (value #>> '{}') from \"ServerState\" where key='lastBackup'"
+  echo "errors(10m) $(errors)"
+  curl -s -m 5 http://localhost/health
+  echo
+  [ -f "$PC/version.json" ] && grep -oE '"(stamp|pck)":"[^"]*"' "$PC/version.json"
+  exit 0
+  ;;
+accounts)
+  sql 'select a.username, a.role, (select count(*) from "Character" c where c."accountId"=a.id) from "Account" a order by a."createdAt"'
+  ;;
+logs)
+  svc=${1:-server} n=${2:-100}
+  [[ $svc =~ ^(server|caddy|migrate|postgres)$ && $n =~ ^[0-9]{1,4}$ ]] || die "logs <server|caddy|migrate|postgres> <줄 수>"
+  docker logs --tail "$n" "$(box "$svc")" 2>&1 </dev/null
+  ;;
+deploy)
+  sha=${1:-}
+  full_sha "$sha"
+  exec 9>"$STATE/lock"
+  flock -n 9 || die "다른 배포가 돌고 있어요."
+  [ "$(git -C "$ROOT" rev-parse HEAD)" = "$sha" ] || die "보낸 커밋과 달라요: $(git -C "$ROOT" log --oneline -1)"
+  [ -z "$(git -C "$ROOT" status --porcelain --untracked-files=no)" ] || die "작업 폴더가 커밋과 달라요."
+  if ! frame_ok "$sha"; then
+    note "deploy $sha 거절(틀)"
+    git -C "$ROOT" ls-tree -r --name-only "$sha" | grep -xE "$FRAME" | tr '\n' ' ' >&2
+    die "
+서버의 틀(위 파일 가운데)이 바뀌었어요. 비상용 열쇠로 확인하고 mmo-ops approve $sha 를 해야 배포돼요."
+  fi
+  note "deploy $sha"
+  sed -i "s/^APP_VERSION=.*/APP_VERSION=${sha:0:7}/" "$ROOT/.env"
+  # -f 로 하나만: docker-compose.override.yml 은 읽지 않음
+  if ! docker compose -f "$ROOT/docker-compose.yml" --project-directory "$ROOT" up -d --build </dev/null >"$STATE/deploy.log" 2>&1; then
+    tail -30 "$STATE/deploy.log" >&2
+    die "배포하지 못했어요."
+  fi
+  for _ in $(seq 30); do
+    curl -sf -m 3 http://localhost/health >/dev/null && break
+    sleep 1
+  done
+  curl -sf -m 3 http://localhost/health >/dev/null || die "켜졌는데 /health 가 대답하지 않아요."
+  echo "배포됨 ${sha:0:7}"
+  ;;
+pc-put)
+  name=${1:-}
+  [[ $name =~ ^(meadow-[0-9a-f]{12}\.pck|Meadow\.zip|Meadow\.zip\.sha256|version\.json|index\.html|THIRD_PARTY_LICENSES\.txt)$ ]] || die "올릴 수 없는 이름이에요."
+  # 보낸 커밋이 이 폴더를 다른 곳으로 가는 링크로 바꿔 놓았을 수 있음
+  frame_ok HEAD || die "서버의 틀이 바뀐 채예요. 먼저 배포를 마쳐 주세요."
+  [ ! -L "$PC" ] && [ ! -L "$PC/.new" ] || die "pc-release 가 폴더가 아니에요."
+  mkdir -p "$PC/.new"
+  # 하나 더 읽어 보고 넘치면 거절
+  head -c $((PC_MAX + 1)) >"$PC/.new/$name" || die "받지 못했어요."
+  [ "$(stat -c %s "$PC/.new/$name")" -le "$PC_MAX" ] || { rm -f "$PC/.new/$name"; die "너무 커요."; }
+  sha256sum "$PC/.new/$name" | cut -c1-64
+  ;;
+pc-publish)
+  exec 9>"$STATE/pc.lock"
+  flock -n 9 || die "다른 올리기가 돌고 있어요."
+  frame_ok HEAD || die "서버의 틀이 바뀐 채예요. 먼저 배포를 마쳐 주세요."
+  new=$PC/.new
+  for f in version.json index.html Meadow.zip Meadow.zip.sha256 THIRD_PARTY_LICENSES.txt; do
+    [ -s "$new/$f" ] || die "$f 가 없어요."
+  done
+  pck=$(grep -oE '"pck":"meadow-[0-9a-f]{12}\.pck"' "$new/version.json" | cut -d'"' -f4)
+  sha=$(grep -oE '"sha256":"[0-9a-f]{64}"' "$new/version.json" | cut -d'"' -f4)
+  [ -n "$pck" ] && [ -s "$new/$pck" ] || die "게임 데이터가 없어요."
+  [ "$(sha256sum "$new/$pck" | cut -c1-64)" = "$sha" ] || die "게임 데이터의 지문이 달라요."
+  [ "$(sha256sum "$new/Meadow.zip" | cut -c1-64)" = "$(tr -d '\r\n' <"$new/Meadow.zip.sha256")" ] || die "런처의 지문이 달라요."
+  old=$(grep -oE '"pck":"[^"]*"' "$PC/version.json" 2>/dev/null | cut -d'"' -f4)
+  # version.json 을 맨 나중에: 그 전까지 런처는 옛 판을 그대로 받음
+  for f in "$pck" Meadow.zip Meadow.zip.sha256 THIRD_PARTY_LICENSES.txt index.html version.json; do
+    mv -f "$new/$f" "$PC/$f" || die "$f 를 옮기지 못했어요."
+  done
+  # 바로 앞 판은 받는 중인 사람이 있을 수 있어서 하나 남김
+  find "$PC" -maxdepth 1 -name 'meadow-*.pck' ! -name "$pck" ! -name "${old:-$pck}" -delete
+  rm -rf "$new"
+  note "pc-publish $pck"
+  echo "올림 $pck"
+  ;;
+approve)
+  [ "$VIA_KEY" = 0 ] || die "이 열쇠로는 할 수 없어요 (비상용 열쇠로)."
+  sha=${1:-}
+  full_sha "$sha"
+  frame "$sha" >"$STATE/frame"
+  note "approve $sha"
+  echo "틀을 받아들임 ${sha:0:7}"
+  ;;
+*)
+  note "거절 ${cmd:0:40}"
+  die "할 수 있는 일: status · accounts · logs · deploy <커밋> · pc-put <파일> · pc-publish"
+  ;;
+esac

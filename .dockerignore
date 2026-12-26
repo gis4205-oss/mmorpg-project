@@ -5,6 +5,7 @@ packages/server/src/generated
 .env
 .env.*
 .git
+pc-release
 .github
 .claude
 *.log

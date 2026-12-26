@@ -3,6 +3,9 @@ dist/
 coverage/
 *.log
 .env
+# PC 운영판 파일은 운영 서버에 따로 올림 (deploy/mmo-ops). 폴더만 둠
+pc-release/*
+!pc-release/.gitkeep
 .env.*
 !.env.example
 packages/server/src/generated/
