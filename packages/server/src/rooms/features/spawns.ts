@@ -55,6 +55,7 @@ import {
   hitGiant,
   talkResident,
 } from './residents.ts';
+import { talkVisitor } from './palVisit.ts';
 import { sendUpdate } from './safety.ts';
 import type { RoomCore } from '../MapRoom.ts';
 
@@ -295,6 +296,8 @@ export function handleSpawnHit(room: RoomCore, client: Client, msg: unknown) {
   if (spawn.kind === 'rare') pickRare(room, sim, m.id, spawn);
   else if (spawn.kind === 'dig') dig(room, sim, player, m.slot, m.id);
   else if (spawn.kind === 'critter') feedCritter(room, sim, m.slot, m.id, spawn);
+  // 섬에 있는 주민은 놀러 온 단짝 (palVisit.ts)
+  else if (spawn.kind === 'resident' && room.mapId === 'farm') talkVisitor(room, sim, m.id);
   else if (spawn.kind === 'resident') talkResident(room, sim, m.id, spawn, call ? -1 : m.slot);
   else if (spawn.kind === 'pet') careForPet(room, sim, m.slot, m.id);
   else if (spawn.kind === 'hen') petHen(room, sim, m.id);

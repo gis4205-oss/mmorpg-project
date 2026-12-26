@@ -115,8 +115,8 @@ const tileOf = (room: RoomCore, sim: Sim): Tile | null => {
   return p ? { x: Math.floor(p.x / TILE_SIZE), y: Math.floor(p.y / TILE_SIZE) } : null;
 };
 
-/** 문 앞에서 걸어서 닿는 칸과 쉬는 자리. 문(포털) 칸은 막아서지 않음 */
-function places(room: RoomCore): { tiles: Set<string>; home: Tile } | null {
+/** 문 앞에서 걸어서 닿는 칸과 쉬는 자리. 문(포털) 칸은 막아서지 않음 (놀러 온 단짝도 이 칸으로 — palVisit.ts) */
+export function walkPlaces(room: RoomCore): { tiles: Set<string>; home: Tile } | null {
   const door = room.info.portals.find((p) =>
     room.mapId === 'farm' ? p.targetMap === 'house' : p.targetMap === 'farm',
   );
@@ -189,7 +189,7 @@ function sync(room: RoomCore, owner: Sim | null): PetRun | null {
     return null;
   }
   if (!run || run.grid !== room.grid) {
-    const p = places(room);
+    const p = walkPlaces(room);
     if (!p) {
       if (run) remove(room, run);
       return null;
