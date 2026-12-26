@@ -33,6 +33,7 @@ import type { SocialHub } from '../social.ts';
 import type { EventBoard } from '../events.ts';
 import type { FestivalBoard } from '../festival.ts';
 import type { BlossomBoard, HarvestBoard, SeasideBoard, StarlightBoard } from '../harvest.ts';
+import type { CookoffBoard } from '../cookoff.ts';
 import type { DerbyBoard } from '../derby.ts';
 import type { TownBoard } from '../townBoard.ts';
 import type { FarmEvents } from '../farms.ts';
@@ -70,6 +71,8 @@ export interface ServerContext {
   seaside: SeasideBoard;
   /** 마을 낚시 대회 (derby.ts) */
   derby: DerbyBoard;
+  /** 마을 요리 대회 (cookoff.ts) */
+  cookoff: CookoffBoard;
   /** 예약 공지·점검 */
   schedule: ScheduleBoard;
   farms: FarmEvents;
@@ -81,6 +84,8 @@ export interface ServerContext {
   fishRest: FishRestBoard;
   /** 곤충 채집: 이 시간대에 잡은 것 (bugs.ts) */
   bugs: BugBoard;
+  /** 새 관찰: 이 시간대에 날아간 것 (birds.ts) */
+  birds: BugBoard;
   /** 오늘 합주 기력을 받은 사람 (features/instruments.ts) */
   ensemble: EnsembleDay;
   /** 떠날 때 저장하지 못해 맡아 둔 것 */

@@ -38,6 +38,7 @@ describe('아이템', () => {
       'pickaxe',
       'fishing_rod',
       'bug_net',
+      'binoculars',
       'fertilizer',
       'fertilizer_fine',
       'fertilizer_quick',
@@ -50,6 +51,11 @@ describe('아이템', () => {
       'ocarina',
       'kalimba',
       'ukulele',
+      'shield_kite',
+      'ray_kite',
+      'butterfly_kite',
+      'fish_kite',
+      'moon_kite',
     ]);
     expect(shopStock('spring', 100).map((i) => i.id)).toEqual([
       'spinach_seed',
@@ -59,6 +65,7 @@ describe('아이템', () => {
       'pickaxe',
       'fishing_rod',
       'bug_net',
+      'binoculars',
       'fertilizer',
       'fertilizer_fine',
       'fertilizer_quick',
@@ -71,6 +78,11 @@ describe('아이템', () => {
       'ocarina',
       'kalimba',
       'ukulele',
+      'shield_kite',
+      'ray_kite',
+      'butterfly_kite',
+      'fish_kite',
+      'moon_kite',
     ]);
     expect(lockedSeeds('spring', 0).map((i) => i.id)).toEqual(['strawberry_seed']);
     expect(lockedSeeds('spring', 100)).toEqual([]);

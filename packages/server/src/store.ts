@@ -22,6 +22,7 @@ import {
   type Greenhouse,
   type Pet,
   CLASSIC_ISLAND,
+  type CookoffRecord,
   type DerbyRecord,
   type MuseumRecord,
 } from '@mmo/shared';
@@ -416,6 +417,8 @@ export class DuplicateError extends Error {
 
 /** 낚시 대회 정산용 한 줄 (shared derby.ts DerbyRecord + 캐릭터) */
 export type DerbyRow = DerbyRecord & { characterId: string; name: string };
+/** 요리 대회 정산용 한 줄 (shared cookoff.ts CookoffRecord + 캐릭터) */
+export type CookoffRow = CookoffRecord & { characterId: string; name: string };
 
 /** 마을 전시실에 맡긴 한 캐릭터의 기록 (museumRows) */
 export interface MuseumRow {
@@ -647,6 +650,8 @@ export interface Store {
   countServerState(prefix: string): Promise<number>;
   /** 이 날 낚시 대회 기록이 저장된 캐릭터 (도감 JSON derby.day = day — derby.ts 정산) */
   derbyEntries(day: number): Promise<DerbyRow[]>;
+  /** 이 날 요리 대회 기록이 저장된 캐릭터 (도감 JSON cookoff.day = day — cookoff.ts 정산) */
+  cookoffEntries(day: number): Promise<CookoffRow[]>;
   /** 마을 전시실에 맡긴 기록이 있는 캐릭터 모두 (도감 JSON museum — museumBoard.ts, 서버가 켜질 때 한 번) */
   museumRows(): Promise<MuseumRow[]>;
   /** 마을 의뢰 달성 기록 (운영자 /의뢰완료) */
@@ -1032,6 +1037,16 @@ export class MemoryStore implements Store {
     const out: DerbyRow[] = [];
     for (const [id, e] of this.economies) {
       const d = e.collection?.derby;
+      const c = this.characters.get(id);
+      if (d && c && d.day === day) out.push({ characterId: id, name: c.name, ...d });
+    }
+    return out;
+  }
+
+  async cookoffEntries(day: number) {
+    const out: CookoffRow[] = [];
+    for (const [id, e] of this.economies) {
+      const d = e.collection?.cookoff;
       const c = this.characters.get(id);
       if (d && c && d.day === day) out.push({ characterId: id, name: c.name, ...d });
     }

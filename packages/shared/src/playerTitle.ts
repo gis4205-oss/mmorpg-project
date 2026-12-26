@@ -16,6 +16,9 @@ import { leafTitleDone, LEAF_TITLE, type LeafProgress } from './leafLantern.ts';
 import { picnicTitleDone, PICNIC_TITLE, type PicnicProgress } from './picnic.ts';
 import { petTitleDone, petTricksDone, PET_TITLE, PET_TRICK_TITLE, type Pet } from './pet.ts';
 import { henTitleDone, HEN_TITLE, type Coop } from './coop.ts';
+import { allBirds, BIRD_TITLE, type BirdRecord } from './birds.ts';
+import { HIDE_TITLE, hideTitleDone, type HideRecord } from './hideSeek.ts';
+import { KITE_TITLE, kiteTitleDone, type KiteRecord } from './kite.ts';
 import { BARN_TITLE, barnTitleDone, type Barn } from './barn.ts';
 import { greenhouseTitleDone, GREENHOUSE_TITLE, type Greenhouse } from './greenhouse.ts';
 import {
@@ -36,6 +39,13 @@ import { allFavKnown, allVasesSent, FLOWER_HEART_TITLE, VASE_OWNER_TITLE } from 
 
 /** 칭호를 보이지 않기로 고름 (Collection.title) */
 export const TITLE_NONE = 'none';
+
+/** 바깥 놀이의 기록 (Collection의 칸 — 새로 생기는 놀이는 여기에 이름으로) */
+export interface PlayRecords {
+  birds?: BirdRecord;
+  kite?: KiteRecord;
+  hide?: HideRecord;
+}
 
 /** 숙련도 말고 칭호들: 앞의 것이 먼저 보임 */
 const titleRules = (
@@ -60,6 +70,7 @@ const titleRules = (
   festLantern?: FestLanternRecord,
   barn?: Barn | null,
   town4?: TownStoryProgress,
+  play?: PlayRecords,
 ): readonly (readonly [title: string, done: boolean])[] => [
   [STORYTELLER_TITLE, storytellerDone(town, town2, bonds)],
   [TOWN4_TITLE, town4Done(town4)],
@@ -82,6 +93,9 @@ const titleRules = (
   [GREENHOUSE_TITLE, greenhouseTitleDone(greenhouse)],
   [MUSEUM_TITLE, museumDone(museum)],
   [KING_TITLE, kingsDone(kings)],
+  [BIRD_TITLE, allBirds(play?.birds)],
+  [KITE_TITLE, kiteTitleDone(play?.kite)],
+  [HIDE_TITLE, hideTitleDone(play?.hide)],
   [SECRET_TALE_TITLE, secretTaleDone(secretTale)],
   [SECRET_TITLE, secretsDone(secrets)],
   [VASE_OWNER_TITLE, allVasesSent(bonds)],

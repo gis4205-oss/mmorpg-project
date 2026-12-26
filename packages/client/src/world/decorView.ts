@@ -143,12 +143,15 @@ const FRAME: Partial<Record<DecorKind, number>> = {
   // 소풍 바구니 (picnic.ts PICNIC_BASKET, 서로 다른 계절 소풍 넷)
   picnic_basket: 73,
   derby_trophy: 74,
+  golden_ladle: 74,
   pet_house: 75,
   feather_stand: 72,
   cow_bell: 72,
   song_chime: 72,
   sheep_doll: 72,
   wish_cairn: 72,
+  bird_feeder: 72,
+  wooden_duck: 72,
   // 섬 설비 (islandWorks.ts)
   drying_rack: 76,
   beehive: 77,

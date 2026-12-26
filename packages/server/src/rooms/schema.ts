@@ -29,6 +29,8 @@ export const Player = schema(
     seated: t.boolean(),
     /** 걸음 덤 % (마실 것을 먹은 20분 — shared walkSpeedFor, 화면 예측도 이 값으로) */
     pace: t.uint8(),
+    /** 남에게 보이는 몸짓: 'kite:연:높이' (kite.ts) · 'hide:물건' (hideSeek.ts) · 없으면 빈 글 */
+    act: t.string(),
   },
   'Player',
 );

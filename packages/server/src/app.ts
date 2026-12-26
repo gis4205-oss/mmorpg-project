@@ -27,6 +27,7 @@ import { EnsembleDay } from './rooms/features/instruments.ts';
 import { LeftoverSaves } from './leftoverSaves.ts';
 import { OwnedRooms } from './ownedRooms.ts';
 import { MuseumBoard } from './museumBoard.ts';
+import { CookoffBoard } from './cookoff.ts';
 import { DerbyBoard } from './derby.ts';
 import { LanternTree, TOWN3_MARK_PREFIX } from './lanternTree.ts';
 import type { Store } from './store.ts';
@@ -135,6 +136,8 @@ export function createGameServer(options: AppOptions) {
   const seaside = new SeasideBoard(options.store, social, () => clock.today());
   /** 마을 낚시 대회 (여름·가을 16일) */
   const derby = new DerbyBoard(options.store, social, clock);
+  /** 마을 요리 대회 (봄·겨울 17일) */
+  const cookoff = new CookoffBoard(options.store, social, clock);
   /** 누가 언제 어디에 들어오고 나갔는지 (운영자 "한 사람의 하루") */
   const visitLog = new VisitLog(options.store);
   void visitLog.load().catch((err) => console.error('[visits] 접속 기록을 읽지 못함', err));
@@ -159,6 +162,8 @@ export function createGameServer(options: AppOptions) {
   /** 낚시 쉬엄쉬엄 (물가마다 이어 낚은 수) */
   const fishRest = new FishRestBoard();
   const bugs = new BugBoard();
+  /** 새 관찰: 이 시간대에 누구에게서 어느 새가 날아갔는지 */
+  const birds = new BugBoard();
   const ensemble = new EnsembleDay();
   /** 떠날 때 저장하지 못해 맡아 둔 것 */
   const leftovers = new LeftoverSaves(options.store);
@@ -210,12 +215,14 @@ export function createGameServer(options: AppOptions) {
     blossom,
     seaside,
     derby,
+    cookoff,
     schedule,
     farms,
     market,
     meals,
     fishRest,
     bugs,
+    birds,
     ensemble,
     leftovers,
     ownedRooms: new OwnedRooms(),
@@ -312,6 +319,7 @@ export function createGameServer(options: AppOptions) {
     blossom,
     seaside,
     derby,
+    cookoff,
     schedule,
     adminHub,
     visitLog,
@@ -324,6 +332,7 @@ export function createGameServer(options: AppOptions) {
     meals,
     fishRest,
     bugs,
+    birds,
     ensemble,
     leftovers,
     visits,

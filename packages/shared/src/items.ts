@@ -7,6 +7,7 @@ import recipeData from '../data/recipes.json' with { type: 'json' };
 import type { Tool } from './farm.ts';
 import type { Season } from './gameClock.ts';
 import type { InstrumentId } from './instruments.ts';
+import type { KiteId } from './kite.ts';
 import type { GatherTool } from './gathering.ts';
 import { josa } from './josa.ts';
 import { PREMIUM_FARMING_LEVEL, PREMIUM_GROW_DAYS, levelOf } from './skills.ts';
@@ -36,8 +37,12 @@ export interface ItemDef {
   rod?: boolean;
   /** 잠자리채 (bugs.ts) */
   net?: boolean;
+  /** 쌍안경 (birds.ts) */
+  binoculars?: boolean;
   /** 악기 (instruments.ts) */
   instrument?: InstrumentId;
+  /** 연 (kite.ts) */
+  kite?: KiteId;
   /** 구리·철 도구: 괭이·물뿌리개가 한 번에 닿는 칸 수 (앞으로) */
   area?: number;
   /** 구리·철 물뿌리개 용량 */
@@ -139,6 +144,15 @@ const GATHER_TOOL_ITEMS: ItemDef[] = [
     stack: 1,
     icon: { sheet: 'items', frame: 15 },
   },
+  {
+    id: 'binoculars',
+    name: '쌍안경',
+    kind: 'tool',
+    binoculars: true,
+    buyPrice: 300,
+    stack: 1,
+    icon: { sheet: 'items', frame: 157 },
+  },
 ];
 
 /** 칠 붓 (목공방, 가구 칠하기 — furniturePaint.ts). items.png 176 */
@@ -167,6 +181,26 @@ const INSTRUMENT_ITEMS: ItemDef[] = (
   kind: 'tool',
   instrument: id,
   buyPrice,
+  stack: 1,
+  icon: { sheet: 'items', frame: 176 },
+}));
+
+/** 연 (목공방, GAME_DATA.md 51장). 별연은 팔지 않음 (100m를 처음 넘으면) */
+const KITE_ITEMS: ItemDef[] = (
+  [
+    ['shield_kite', '방패연', 200],
+    ['ray_kite', '가오리연', 200],
+    ['butterfly_kite', '나비연', 250],
+    ['fish_kite', '물고기연', 250],
+    ['moon_kite', '반달연', 300],
+    ['star_kite', '별연', 0],
+  ] as const
+).map(([id, name, buyPrice]) => ({
+  id,
+  name,
+  kind: 'tool',
+  kite: id,
+  ...(buyPrice ? { buyPrice } : { bound: true }),
   stack: 1,
   icon: { sheet: 'items', frame: 176 },
 }));
@@ -614,6 +648,8 @@ const DECOR_ITEMS: ItemDef[] = (
     ['picnic_basket', '소풍 바구니', 0, 206],
     // 마을 낚시 대회 1등 (derby.ts DERBY_TROPHY). 팔 수 없음
     ['derby_trophy', '낚시 대회 트로피', 0, 207],
+    // 마을 요리 대회 1등 (cookoff.ts COOKOFF_TROPHY). 팔 수 없음
+    ['golden_ladle', '금빛 국자', 0, 205],
     // 반려동물과 하트 10이 되면 (pet.ts PET_HOUSE_ITEM). 한 사람에 하나라 귀속 (팔기·거래·선물·버리기 불가)
     ['pet_house', '반려동물 집', 0, 214],
     // 처음으로 하트 10이 된 닭이 주는 깃털 (coop.ts HEN_GIFT_ITEM). 한 사람에 하나라 귀속
@@ -623,6 +659,9 @@ const DECOR_ITEMS: ItemDef[] = (
     ['sheep_doll', '양 인형', 0, 205],
     // 숨은 길 넷을 다 찾으면 (secrets.ts SECRET_PRIZE). 한 사람에 하나라 귀속
     ['wish_cairn', '소원 돌탑', 0, 205],
+    // 새를 여덟·열여섯 종 보면 (birds.ts BIRD_GIFTS). 한 사람에 하나라 귀속
+    ['bird_feeder', '새 모이대', 0, 205],
+    ['wooden_duck', '나무 오리', 0, 205],
   ] as const
 ).map(([id, name, sellPrice, frame, buy]: readonly [string, string, number, number, number?]) => ({
   id,
@@ -646,6 +685,8 @@ const DECOR_ITEMS: ItemDef[] = (
     'pal_mold',
     'pal_bowl',
     'pal_switch',
+    'bird_feeder',
+    'wooden_duck',
   ].includes(id)
     ? { bound: true }
     : {}),
@@ -883,6 +924,7 @@ export const ITEMS: readonly ItemDef[] = [
   ...GATHER_TOOL_ITEMS,
   ...PAINT_TOOLS,
   ...INSTRUMENT_ITEMS,
+  ...KITE_ITEMS,
   ...SEED_ITEMS,
   ...CROP_ITEMS,
   ...STAR_ITEMS,
@@ -966,6 +1008,7 @@ export const shopStock = (season: Season, farmingXp = 0): ItemDef[] => [
   ...TOOL_ITEMS,
   ...PAINT_TOOLS,
   ...INSTRUMENT_ITEMS,
+  ...KITE_ITEMS.filter((k) => k.buyPrice),
 ];
 
 /** 이번 계절 씨앗 중 아직 잠긴 고급 씨앗 (상점에 "농사 Lv2" 안내) */

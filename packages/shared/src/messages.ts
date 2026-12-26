@@ -307,6 +307,12 @@ export const MESSAGE = {
   bugCatch: 'bugCatch',
   /** S→C: 잡았는지 (BugResultMessage) */
   bugResult: 'bugResult',
+  /** S→C: 이 맵에 지금 있는 새 가운데 내게서 아직 안 날아간 것 (BirdsMessage, birds.ts) — 들어올 때와 시간대가 바뀔 때 */
+  birds: 'birds',
+  /** C→S: 쌍안경으로 지켜보기 시작 (BirdWatchMessage) */
+  birdWatch: 'birdWatch',
+  /** S→C: 보았는지·날아갔는지 (BirdResultMessage) */
+  birdResult: 'birdResult',
   /** 양방향: 악기 한 음. C→S NoteSendMessage, S→C NoteMessage (근처 사람에게, instruments.ts) */
   note: 'note',
   /** C→S: 화덕·작업대에서 요리·제작 (CraftMessage) */
@@ -413,6 +419,22 @@ export const MESSAGE = {
   snowball: 'snowball',
   /** 양방향: C→S 낚시 대회 상황 요청 (내용 없음), S→C 대회 날 순위 (DerbyMessage — 접속한 모두에게, 기록이 바뀌거나 시작·끝날 때) — derby.ts */
   derby: 'derby',
+  /** C→S: 연 띄우기·감기 (KiteMessage) — 높이는 Player.act로 모두에게 (kite.ts) */
+  kite: 'kite',
+  /** S→C: 바람 신호 (KiteGustMessage) — in 뒤에 바람이 닿음 */
+  kiteGust: 'kiteGust',
+  /** C→S: 줄 당기기 (KitePullMessage) */
+  kitePull: 'kitePull',
+  /** S→C: 당긴 결과 (KiteResultMessage) */
+  kiteResult: 'kiteResult',
+  /** 양방향: C→S 요리 대회 상황 요청 (내용 없음), S→C 대회 날 순위 (CookoffMessage — 접속한 모두에게) — cookoff.ts */
+  cookoff: 'cookoff',
+  /** C→S: 심사 상에 든 요리 내기 (CookoffEnterMessage) */
+  cookoffEnter: 'cookoffEnter',
+  /** 양방향: C→S 팻말에서 숨바꼭질 끼기·빠지기 (내용 없음), S→C 지금 판 (HideMessage — 마을에 있는 모두에게) — hideSeek.ts */
+  hide: 'hide',
+  /** C→S: 술래가 들춰 보기 (HideFindMessage) */
+  hideFind: 'hideFind',
 } as const;
 
 /** C→S: 들고 있는 눈덩이(툴바 칸)를 바라보는 쪽으로. facing = 누른 순간 바라본 쪽 (돌자마자 던져도 서버가 아직 옛 방향일 수 있어서 — 위치는 서버 것) */
@@ -450,6 +472,57 @@ export interface DerbyMessage {
   day: boolean;
   on: boolean;
   entries: { name: string; score: number; at: number }[];
+}
+
+/** 연날리기 (kite.ts): slot = 연이 있는 툴바 칸, stop = 줄 감기 */
+export interface KiteMessage {
+  slot?: number;
+  stop?: boolean;
+}
+export interface KiteGustMessage {
+  n: number;
+  /** 바람이 닿기까지 (ms) */
+  in: number;
+}
+export interface KitePullMessage {
+  n: number;
+  /** 바람이 닿은 때와의 차이 (ms, 먼저 당기면 음수) */
+  off: number;
+}
+export interface KiteResultMessage {
+  n: number;
+  /** 0 빗나감 · 1 괜찮음 · 2 딱 맞음, 당기지 않고 보냈으면 null */
+  grade: 0 | 1 | 2 | null;
+  h: number;
+  /** 내 가장 높은 기록 */
+  best?: boolean;
+  /** 바로 뒤에 별연이 든 가방 갱신이 옴 */
+  gift?: boolean;
+}
+
+/** S→C: 마을 요리 대회 (cookoff.ts) — DerbyMessage와 같은 모양, 주제·심사는 날짜로 앎 */
+export type CookoffMessage = DerbyMessage;
+export interface CookoffEnterMessage {
+  slot: number;
+}
+
+/** S→C: 숨바꼭질 한 판 (hideSeek.ts). 사람은 session 번호 */
+export interface HideMessage {
+  phase: 'gather' | 'hide' | 'seek' | 'end';
+  /** 이 단계가 끝나기까지 (ms) */
+  ms: number;
+  joined: string[];
+  seekers: string[];
+  /** 아직 안 들킨 사람 */
+  hiders: string[];
+  total: number;
+  found: number;
+  /** 놓인 물건 (고양이가 들었는지는 모름) */
+  props: { i: number; x: number; y: number; kind: string }[];
+}
+export interface HideFindMessage {
+  i?: number;
+  session?: string;
 }
 
 /** S→C: 눈덩이를 뭉친 칸 */
@@ -1106,6 +1179,14 @@ export interface CollectionMessage {
   picnic?: PicnicProgress;
   /** 내가 마을 전시실에 맡긴 것 (museum.ts) */
   museum?: MuseumRecord;
+  /** 새 도감: 새 id → 처음 본 시각 (ms, birds.ts) */
+  birds?: Record<string, number>;
+  /** 연날리기 기록 (kite.ts), gift = 별연을 받았음 */
+  kite?: { best: number; gift?: boolean };
+  /** 요리 대회: 가장 최근에 나간 날 가장 좋은 접시 (cookoff.ts) */
+  cookoff?: { day: number; score: number; dish: string };
+  /** 숨바꼭질 기록 (hideSeek.ts) */
+  hide?: { games: number; found: number; escaped: number };
   /** 거둔 왕 작물: 작물 id → 거둔 수 (kingCrop.ts) */
   kings?: KingRecord;
   /** 처음 거둔 반짝 작물: 원래 작물 id → 시각 (ms) */
@@ -1453,6 +1534,33 @@ export interface BugCatchMessage {
   /** 시간대 번호와 곤충 번호 (BugsMessage) */
   at: number;
   i: number;
+}
+
+export interface BirdsMessage {
+  /** 시간대 번호 (birdWatch의 at으로 돌려줌) */
+  slot: number;
+  list: { i: number; id: string; x: number; y: number }[];
+}
+
+export interface BirdWatchMessage {
+  /** 쌍안경이 있는 툴바 칸 */
+  slot: number;
+  /** 시간대 번호와 새 번호 (BirdsMessage) */
+  at: number;
+  i: number;
+}
+
+export interface BirdResultMessage {
+  i: number;
+  /** 끝까지 지켜봄 */
+  seen: boolean;
+  /** 이제 없음 (다 보여 주고 떠났거나, 놀라 날아감) */
+  gone: boolean;
+  /** seen이면: 새 id와 처음 본 것인지 */
+  id?: string;
+  isNew?: boolean;
+  /** 바로 뒤에 선물이 든 가방 갱신이 옴 */
+  gift?: boolean;
 }
 
 export interface NoteSendMessage {

@@ -7,6 +7,9 @@ import { RECIPES, UPGRADES } from './crafting.ts';
 import { CROPS, cropById } from './data/crops.ts';
 import { FISH } from './fishing.ts';
 import { BUG_MAPS, bugById } from './bugs.ts';
+import { BIRD_GIFTS } from './birds.ts';
+import { COOKOFF_NAME, COOKOFF_TROPHY } from './cookoff.ts';
+import { KITE_GIFT, KITE_GIFT_AT } from './kite.ts';
 import { GATHER_KINDS } from './gathering.ts';
 import {
   ITEMS,
@@ -324,6 +327,10 @@ export function itemSources(itemId: string): string[] {
   if (itemId === TOWN4_GIFT) out.push(`마을 이야기 4부 「${TOWN4_STORY_NAME}」를 마치면`);
   if (itemId === TOWN3_GIFT) out.push(`마을 이야기 3부 「${TOWN3_STORY_NAME}」를 마치면`);
   if (itemId === LEAF_GARLAND) out.push(`잎등을 ${LEAF_GARLAND_AT}번 띄우면 너울의 편지로`);
+  const seen = BIRD_GIFTS.find((g) => g.item === itemId);
+  if (seen) out.push(`새 도감 ${seen.count}종 기념 선물`);
+  if (itemId === COOKOFF_TROPHY) out.push(`${COOKOFF_NAME} 1등 (봄·겨울 17일)`);
+  if (itemId === KITE_GIFT) out.push(`연을 ${KITE_GIFT_AT}m 넘게 처음 띄웠을 때`);
   if (itemId === DERBY_TROPHY)
     out.push('여름·가을 16일 마을 낚시 대회에서 1등을 하면 물결의 편지로');
   // 닭장 (coop.ts)·유리 온실 (greenhouse.ts)·외양간 (barn.ts)

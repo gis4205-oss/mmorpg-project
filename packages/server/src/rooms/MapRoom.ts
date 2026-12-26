@@ -158,6 +158,8 @@ import {
   type WelcomeMessage,
   marketGrid,
   BUG_MAPS,
+  BIRD_MAPS,
+  kiteCap,
   fishById,
   isTank,
   isFavVase,
@@ -294,6 +296,13 @@ import { handleHouseStyle, handleOutfitWear, setHouseStyle } from './features/ho
 import { applyOwnerHouse, handleHouseFund, settleHouseBuild } from './features/houseGrow.ts';
 import { handleNote } from './features/instruments.ts';
 import { handleBugCatch, sendBugs, tickBugs, type RoomBugs } from './features/bugs.ts';
+import {
+  giveBirdGift,
+  handleBirdWatch,
+  sendBirds,
+  tickBirds,
+  type RoomBirds,
+} from './features/birds.ts';
 import { checkMarketDay, handleMarket, handleMarketFav, sendMarket } from './features/market.ts';
 import { boostFor, sendBoosts, syncPace, tellLuck } from './features/boosts.ts';
 import {
@@ -318,6 +327,15 @@ import {
 } from './features/picnic.ts';
 import { cancelMorningHi, greetMorningWalker } from './features/morningWalk.ts';
 import { handleSnowball } from './features/snowball.ts';
+import { handleCookoffEnter } from './features/cookoff.ts';
+import {
+  handleHide,
+  handleHideFind,
+  sendHide,
+  tickHide,
+  type HideGame,
+} from './features/hideSeek.ts';
+import { handleKite, handleKitePull, tickKites } from './features/kite.ts';
 import { handleStargaze } from './features/stargaze.ts';
 import {
   checkLeafNotice,
@@ -554,6 +572,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     bugs: RoomBugs | null = null;
     /** 방 모두에게 마지막으로 알린 곤충 목록 (tickBugs — 누가 먼저 새 시간대를 읽어도 나머지에게 알리게) */
     bugsTold: RoomBugs | null = null;
+    /** 지금 시간대의 새·마지막으로 알린 것 (features/birds.ts) */
+    birds: RoomBirds | null = null;
+    birdsTold: RoomBirds | null = null;
+    /** 지금 벌어진 숨바꼭질 (마을, features/hideSeek.ts) */
+    hide: HideGame | null = null;
     /** 동물이 설 수 있는 칸 (spawnSpots, 처음 쓸 때 만듦) */
     walkable: Set<string> | null = null;
     /** 주민 일과 자리 → 실제 칸, 그 칸까지 걸음 수 (자리마다 한 번만 계산) */
@@ -597,6 +620,9 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       );
       // 곤충: 시간대가 바뀌면 새로 (features/bugs.ts)
       if (BUG_MAPS.has(mapId)) this.clock.setInterval(() => tickBugs(this), 1000);
+      if (BIRD_MAPS.has(mapId)) this.clock.setInterval(() => tickBirds(this), 500);
+      if (kiteCap(mapId, 'sunny')) this.clock.setInterval(() => tickKites(this), 200);
+      if (mapId === 'town') this.clock.setInterval(() => tickHide(this), 500);
       // 함께 채집물: 1초마다 사라짐·다시 나타남·큰 나무 체력 회복
       if (
         RARE_SPAWNS[mapId] ||
@@ -646,6 +672,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
             () => {
               showRestored(this, eco, tiles);
               this.bugs = null;
+              this.birds = null;
             },
             () => {},
           );
@@ -760,6 +787,10 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         if (sim) sendMarket(this, sim);
         // 이 맵의 곤충 (bugs.ts)
         if (sim) sendBugs(this, sim);
+        // 이 맵의 새, 가방이 차서 못 받은 새 도감 선물 (birds.ts)
+        if (sim) sendBirds(this, sim);
+        if (sim) giveBirdGift(this, sim);
+        if (this.hide) sendHide(this, client);
         // 오늘의 작은 운·먹은 요리의 덤 (boosts.ts)
         if (sim) sendBoosts(this, sim);
         if (sim) sim.helloed = true;
@@ -911,6 +942,17 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.onLive(MESSAGE.derby, (client) => client.send(MESSAGE.derby, this.ctx.derby.message()));
       this.onLive(MESSAGE.seaside, (client, msg: unknown) => void handleSeaside(this, client, msg));
       this.onLive(MESSAGE.snowball, (client, msg: unknown) => handleSnowball(this, client, msg));
+      // 연날리기·요리 대회·숨바꼭질
+      this.onLive(MESSAGE.kite, (client, msg: unknown) => handleKite(this, client, msg));
+      this.onLive(MESSAGE.kitePull, (client, msg: unknown) => handleKitePull(this, client, msg));
+      this.onLive(MESSAGE.cookoff, (client) =>
+        client.send(MESSAGE.cookoff, this.ctx.cookoff.message()),
+      );
+      this.onLive(MESSAGE.cookoffEnter, (client, msg: unknown) =>
+        handleCookoffEnter(this, client, msg),
+      );
+      this.onLive(MESSAGE.hide, (client) => handleHide(this, client));
+      this.onLive(MESSAGE.hideFind, (client, msg: unknown) => handleHideFind(this, client, msg));
       this.onLive(MESSAGE.residents, (client) => {
         const sim = this.sims.get(client.sessionId);
         if (sim) sendResidents(this, sim);
@@ -1106,6 +1148,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       });
       this.onLive(MESSAGE.note, (client, msg: unknown) => handleNote(this, client, msg));
       this.onLive(MESSAGE.bugCatch, (client, msg: unknown) => handleBugCatch(this, client, msg));
+      this.onLive(MESSAGE.birdWatch, (client, msg: unknown) => handleBirdWatch(this, client, msg));
       this.onLive(MESSAGE.fishCast, (client, msg: unknown) => handleFishCast(this, client, msg));
       this.onLive(MESSAGE.fishResult, (client, msg: unknown) =>
         handleFishResult(this, client, msg),
@@ -1417,6 +1460,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       player.moving = false;
       player.seated = false;
       player.pace = 0;
+      player.act = '';
       player.seq = 0;
       // 날이 바뀌었으면 기력 전부 회복
       const restored = fresh.energyDay < today;
@@ -1862,6 +1906,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       // 다 읽기 전에(기본 지도로) 정한 곤충은 버리고 이 섬의 땅·꾸미기로 다시
       this.farmReady = this.loadFarm(owner).then(() => {
         this.bugs = null;
+        this.birds = null;
       });
       // 들어오려던 사람에게는 onJoin이 까닭을 알림 (기다리는 사람이 없어도 서버가 멈추지 않게)
       this.farmReady.catch((err) => {

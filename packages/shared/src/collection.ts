@@ -23,6 +23,10 @@ import { cleanFestProgress, type FestProgress } from './festStories.ts';
 import { cleanLeafProgress, type LeafProgress } from './leafLantern.ts';
 import { cleanPicnicProgress, type PicnicProgress } from './picnic.ts';
 import { cleanDerbyRecord, type DerbyRecord } from './derby.ts';
+import { BIRD_GIFTS, cleanBirds, type BirdRecord } from './birds.ts';
+import { cleanCookoff, type CookoffRecord } from './cookoff.ts';
+import { cleanHide, type HideRecord } from './hideSeek.ts';
+import { cleanKite, type KiteRecord } from './kite.ts';
 import { cleanMuseum, type MuseumRecord } from './museum.ts';
 import { cleanSecrets, type SecretRecord } from './secrets.ts';
 import { SECRET_TALE_CHAPTERS } from './secretTale.ts';
@@ -157,6 +161,16 @@ export interface Collection {
   festLantern?: FestLanternRecord;
   /** 오늘의 귀한 것 가운데 찜한 것 (market.ts — 시세 메시지로만 알림) */
   marketFav?: MarketFav;
+  /** 새 도감: 새 id → 처음 본 시각 (ms, birds.ts) */
+  birds?: BirdRecord;
+  /** 새 도감 선물을 받은 수 (birds.ts BIRD_GIFTS 앞에서부터) */
+  birdGifts?: number;
+  /** 연날리기: 가장 높은 기록·기력 받은 날·별연 (kite.ts) */
+  kite?: KiteRecord;
+  /** 요리 대회: 그날 가장 좋은 한 접시 (cookoff.ts) */
+  cookoff?: CookoffRecord;
+  /** 숨바꼭질: 판·찾은 수·끝까지 숨은 판 (hideSeek.ts) */
+  hide?: HideRecord;
   /** 이름 아래에 보이기로 고른 칭호 (playerTitle.ts — 없으면 맨 앞 칭호, TITLE_NONE이면 안 보임) */
   title?: string;
   /** 「오늘 하루」 카드: 오늘 한 일 (dayLog.ts — 하루치만, 잘 때 sleep 메시지로만 알림) */
@@ -277,6 +291,17 @@ export function cleanCollection(raw: unknown): Collection {
   if (festLantern) out.festLantern = festLantern;
   const marketFav = cleanMarketFav((raw as { marketFav?: unknown }).marketFav);
   if (marketFav) out.marketFav = marketFav;
+  const birds = cleanBirds((raw as { birds?: unknown }).birds);
+  if (birds) out.birds = birds;
+  const birdGifts = (raw as { birdGifts?: unknown }).birdGifts;
+  if (typeof birdGifts === 'number' && Number.isInteger(birdGifts) && birdGifts > 0)
+    out.birdGifts = Math.min(BIRD_GIFTS.length, birdGifts);
+  const kite = cleanKite((raw as { kite?: unknown }).kite);
+  if (kite) out.kite = kite;
+  const cookoff = cleanCookoff((raw as { cookoff?: unknown }).cookoff);
+  if (cookoff) out.cookoff = cookoff;
+  const hide = cleanHide((raw as { hide?: unknown }).hide);
+  if (hide) out.hide = hide;
   const title = cleanTitlePick((raw as { title?: unknown }).title);
   if (title) out.title = title;
   const day = cleanDayLog((raw as { day?: unknown }).day);
