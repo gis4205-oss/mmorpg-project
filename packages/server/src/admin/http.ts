@@ -1010,13 +1010,18 @@ const PAGE_FILES: Record<string, string> = {
   'items.png': 'image/png',
 };
 
-/** 화면 파일들의 지문. 파일이 바뀐 서버로 새로 켜면 달라짐 */
+/** 화면 파일들의 지문. 파일이 바뀐 서버로 새로 켜면 달라짐. 못 읽으면 '' (알아채기만 쉼, 게임 서버는 그대로 켜짐) */
 function pageVersion(): string {
   const dir = findAdminDir();
   if (!dir) return '';
-  const h = createHash('sha256');
-  for (const f of Object.keys(PAGE_FILES)) h.update(readFileSync(join(dir, f)));
-  return h.digest('hex').slice(0, 12);
+  try {
+    const h = createHash('sha256');
+    for (const f of Object.keys(PAGE_FILES)) h.update(readFileSync(join(dir, f)));
+    return h.digest('hex').slice(0, 12);
+  } catch (err) {
+    console.warn('[admin-web] 화면 파일의 지문을 만들지 못함', err);
+    return '';
+  }
 }
 const PAGE_VERSION = pageVersion();
 
