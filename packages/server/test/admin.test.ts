@@ -47,7 +47,8 @@ describe('운영자 명령 (채팅)', () => {
 
   beforeAll(async () => {
     clock = new WorldClock(Date.now() - 60 * 5000);
-    t = await bootTestServer(PORT, { clock, saveIntervalMs: 60_000 });
+    // 모든 채팅 명령을 시험하려고 개발 모드 (운영에서 쓸 수 있는 범위는 gmMode.test.ts)
+    t = await bootTestServer(PORT, { clock, saveIntervalMs: 60_000, devCommands: true });
   });
   afterAll(async () => {
     await t.colyseus.shutdown();
@@ -138,23 +139,12 @@ describe('운영자 명령 (채팅)', () => {
     return cmd(s, `/확인 ${code}`);
   }
 
-  it('운영자가 아니면 쓸 수 없고, 운영자는 /도움으로 목록을 봄', async () => {
-    const p = await join(await user());
-    // 일반 플레이어: 운영자 명령은 없는 명령처럼, /도움은 플레이어 도움말 (운영자 명령을 알리지 않음)
-    const denied = await cmd(p, '/지급 아무개 산딸기 1');
-    expect(said(denied)).toContain('모르는 명령');
-    expect(said(denied)).not.toContain('운영자');
-    const playerHelp = await cmd(p, '/도움');
-    expect(playerHelp.kind).toBe('info');
-    expect(said(playerHelp)).toContain('/귓 이름 내용');
-    expect(said(playerHelp)).not.toMatch(/운영자|\/지급/);
-    expect(said(await cmd(p, '/help'))).toContain('채팅 도움말');
+  it('/도움으로 목록을 봄', async () => {
     const g = await join(await gm());
     const help = said(await cmd(g, '/도움'));
     expect(help).toContain('[지급] /지급 /회수 /골드');
     expect(said(await cmd(g, '/help give'))).toContain('/지급 이름 아이템 개수');
     expect(said(await cmd(g, '/없는명령'))).toContain('모르는 명령');
-    await p.room.leave();
     await g.room.leave();
   });
 

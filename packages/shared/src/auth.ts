@@ -5,6 +5,8 @@ import { isMapId, type MapId } from './constants.ts';
 export const USERNAME_PATTERN = /^[a-z0-9]{4,16}$/;
 export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 128;
+/** 운영자 페이지 계정의 비밀번호는 이만큼 길게 */
+export const ADMIN_PASSWORD_MIN = 20;
 /** 캐릭터 이름: 2~12자 한글·영문·숫자 */
 export const CHARACTER_NAME_PATTERN = /^[가-힣a-zA-Z0-9]{2,12}$/;
 /** 외형 프리셋 수 (player.png 세로 4묶음) */

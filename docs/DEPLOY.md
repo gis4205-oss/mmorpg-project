@@ -248,11 +248,12 @@ docker compose run --rm -T migrate pnpm --silent --filter @mmo/server feedback 2
 운영자 지정·해제와 목록 ([GM_GUIDE.md](GM_GUIDE.md)):
 
 ```sh
-docker compose run --rm -T migrate pnpm --silent --filter @mmo/server admin 운영자 <아이디>   # 해제: admin 해제 <아이디>
+docker compose run --rm -T migrate pnpm --silent --filter @mmo/server admin 운영자 <아이디>      # 웹 관리 페이지용 (캐릭터 없는 계정). 해제: admin 해제 <아이디>
+docker compose run --rm -T migrate pnpm --silent --filter @mmo/server admin 게임운영자 <아이디>  # 게임 안 운영자 (운영 모드)
 docker compose run --rm -T migrate pnpm --silent --filter @mmo/server admin 목록
 ```
 
-웹 관리 페이지는 `http://192.168.0.60/admin` (운영자 계정으로 로그인). Caddy가 `/admin*`을 서버로 넘깁니다.
+웹 관리 페이지는 `http://192.168.0.60/admin` (운영자 페이지용 계정으로 로그인, 게임 캐릭터가 있는 계정은 못 들어감). Caddy가 `/admin*`을 서버로 넘깁니다.
 
 서버가 종료 신호를 받으면 접속자 위치를 저장하고 꺼집니다. 갑자기 꺼져도 잃는 진행은 최대 30초입니다 (30초마다 자동 저장).
 

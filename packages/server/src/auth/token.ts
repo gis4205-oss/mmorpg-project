@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { SignJWT, jwtVerify } from 'jose';
 
 export interface TokenClaims {
@@ -13,7 +14,7 @@ export type TokenAudience = 'game' | 'admin';
 
 const ISSUER = 'mmo';
 export const TOKEN_TTL = '7d';
-export const ADMIN_TOKEN_TTL = '12h';
+export const ADMIN_TOKEN_TTL = '2h';
 
 export class TokenService {
   private key: Uint8Array;
@@ -24,14 +25,18 @@ export class TokenService {
   }
 
   sign(claims: TokenClaims, audience: TokenAudience = 'game'): Promise<string> {
-    return new SignJWT({ username: claims.username, tv: claims.tv ?? 0 })
-      .setProtectedHeader({ alg: 'HS256' })
-      .setSubject(claims.sub)
-      .setIssuer(ISSUER)
-      .setAudience(audience)
-      .setIssuedAt()
-      .setExpirationTime(audience === 'admin' ? ADMIN_TOKEN_TTL : TOKEN_TTL)
-      .sign(this.key);
+    return (
+      new SignJWT({ username: claims.username, tv: claims.tv ?? 0 })
+        .setProtectedHeader({ alg: 'HS256' })
+        .setSubject(claims.sub)
+        .setIssuer(ISSUER)
+        .setAudience(audience)
+        // 로그인마다 다른 토큰 (같은 초에 두 번 로그인해도) — 운영 모드가 토큰으로 기기를 구분함
+        .setJti(randomUUID())
+        .setIssuedAt()
+        .setExpirationTime(audience === 'admin' ? ADMIN_TOKEN_TTL : TOKEN_TTL)
+        .sign(this.key)
+    );
   }
 
   /**

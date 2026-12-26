@@ -1,5 +1,5 @@
 // 웹 관리 페이지: /admin (화면 파일 3개) + /api/admin/* (조회·운영 요청)
-// - 게임과 같은 로그인 토큰(Authorization: Bearer)을 쓰고, 요청마다 DB에서 운영자 역할을 다시 확인
+// - 게임과 다른 전용 토큰(Authorization: Bearer)만 받고, 요청마다 DB에서 운영자 역할을 다시 확인
 // - 바꾸는 일은 모두 AdminService.run으로만 (기록·같은 요청 번호 한 번만 처리는 거기서)
 // - CF_ACCESS_TEAM_DOMAIN·CF_ACCESS_AUD가 있으면 Cloudflare Access 토큰도 요구
 import { existsSync, readFileSync } from 'node:fs';
@@ -15,6 +15,10 @@ import express, {
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import {
   ADMIN_ACTION_LABEL,
+  ADMIN_PASSWORD_MIN,
+  FIELD_COMMANDS,
+  GM_MODE_MS,
+  passwordError,
   GM_COMMANDS,
   GM_GROUPS,
   ITEMS,
@@ -46,6 +50,9 @@ import { bearerToken } from '../api.ts';
 import type { ScheduleBoard } from '../schedule.ts';
 import { tokenCurrent, type TokenClaims, type TokenService } from '../auth/token.ts';
 import type { LoginGuard } from '../auth/loginGuard.ts';
+import { hashPassword } from '../auth/password.ts';
+import type { GmModeBoard } from './gmMode.ts';
+import type { LoginWatch } from './loginWatch.ts';
 import { banMessage } from './ban.ts';
 import type { Store } from '../store.ts';
 import type { TownBoard } from '../townBoard.ts';
@@ -56,7 +63,7 @@ import type { AdminHub } from './hub.ts';
 import { describeAction, type AdminRequest, type AdminService } from './service.ts';
 import { errorCounter, statsHistory } from '../stats.ts';
 import { buildEconomyReport } from '../economyReport.ts';
-import { buildInbox, serverHealth } from './inbox.ts';
+import { LOGIN_SHOW_MS, buildInbox, serverHealth } from './inbox.ts';
 import { mapView } from './mapView.ts';
 import { buildTimeline, kstDayRange } from './timeline.ts';
 import type { VisitLog } from './visitLog.ts';
@@ -80,8 +87,14 @@ export interface AdminHttpDeps {
   schedule: ScheduleBoard;
   version: string;
   cfAccess?: CfAccessConfig;
-  /** 로그인 시도 제한 (게임 로그인과 같은 것) */
-  guard: LoginGuard;
+  /** 관리 페이지 전용 로그인 제한 (운영자 역할만 받음) */
+  adminGuard: LoginGuard;
+  loginWatch: LoginWatch;
+  gmMode: GmModeBoard;
+  /** 개발 서버: 모두가 채팅 명령을 쓸 수 있음 (화면 안내용) */
+  devCommands: boolean;
+  /** 게임 캐릭터가 있는 운영자 계정도 들어올 수 있음 (개발 서버) */
+  adminPlays: boolean;
 }
 
 const startedAt = Date.now();
@@ -393,27 +406,38 @@ export function adminRouter(deps: AdminHttpDeps) {
   router.use(cfAccessGuard(deps.cfAccess, true));
   router.use(express.json({ limit: '8kb' }));
 
+  const { adminGuard, gmMode, loginWatch } = deps;
+  const signAdmin = (a: { id: string; username: string }, tv: number) =>
+    tokens.sign({ sub: a.id, username: a.username, tv }, 'admin');
+
+  /** 게임도 하는 계정이면 막음: 게임 비밀번호가 새면 관리 페이지까지 열리므로 */
+  const playsGame = async (accountId: string) =>
+    !deps.adminPlays && !!(await store.findCharacterByAccount(accountId));
+  const PLAYS_GAME =
+    '게임 캐릭터가 있는 계정으로는 들어올 수 없어요. 운영자 페이지 전용 계정을 써 주세요 (GM_GUIDE 1장).';
+
   /**
-   * 관리 페이지 로그인: 게임과 같은 아이디·비밀번호, 같은 시도 제한.
-   * 운영자이고 차단되지 않았을 때만 관리 페이지 전용 토큰(12시간, 관리 API에서만 받음)을 줌.
-   * → 게임 화면의 7일짜리 토큰이 새어도 관리 API는 못 씀
+   * 관리 페이지 로그인: 운영자 페이지 전용 계정(역할 gm)만. 시도 제한은 게임과 따로, 더 엄하게.
+   * 다른 역할이면 비밀번호가 맞아도 틀린 것과 똑같이 답함 (여기서 플레이어 비밀번호를 맞춰 보지 못하게).
+   * 차단되지 않았을 때만 관리 페이지 전용 토큰(2시간, 관리 API에서만 받음)을 줌.
    */
   router.post('/login', async (req, res) => {
     const { username, password } = (req.body ?? {}) as Record<string, unknown>;
-    const r = await deps.guard.login(req, username, password);
+    const r = await adminGuard.login(req, username, password);
     if (!r.ok) {
       if (r.retryAfterSec) res.setHeader('Retry-After', String(r.retryAfterSec));
       return fail(res, r.status, r.error);
     }
     const ban = banMessage(r.account);
     if (ban) return fail(res, 403, ban);
-    if (r.account.role !== 'gm') return fail(res, 403, '운영자 계정이 아니에요.');
-    const token = await tokens.sign(
-      { sub: r.account.id, username: r.account.username, tv: r.account.tokenVersion ?? 0 },
-      'admin',
-    );
-    console.log(`[admin] 관리 페이지 로그인: ${r.account.username} (${deps.guard.ip(req)})`);
-    res.json({ token });
+    if (await playsGame(r.account.id)) return fail(res, 403, PLAYS_GAME);
+    const me = { accountId: r.account.id, name: r.account.username, source: 'web' as const };
+    await adminService.note(me, 'webLogin', null, `접속한 곳 ${adminGuard.ip(req)}`);
+    console.log(`[admin] 관리 페이지 로그인: ${r.account.username} (${adminGuard.ip(req)})`);
+    res.json({
+      token: await signAdmin(r.account, r.account.tokenVersion ?? 0),
+      weakPassword: String(password).length < ADMIN_PASSWORD_MIN,
+    });
   });
 
   /** 관리 페이지 토큰 + 지금 토큰 버전 + 운영자 역할 + 차단 아님 (요청마다 DB에서 다시 읽음) */
@@ -423,10 +447,105 @@ export function adminRouter(deps: AdminHttpDeps) {
     const account = await store.findAccount(claims.sub);
     if (!account || !tokenCurrent(claims, account)) return fail(res, 401, '다시 로그인해 주세요.');
     if (!(await adminService.isGm(claims.sub))) return fail(res, 403, '운영자 계정이 아니에요.');
+    if (await playsGame(claims.sub)) return fail(res, 403, PLAYS_GAME);
     res.locals.claims = claims;
     next();
   };
   router.use(requireGm);
+
+  /** 로그아웃: 이 계정의 관리 페이지 로그인을 모두 무효로 (복사된 토큰도 못 쓰게) */
+  router.post('/logout', async (_req, res) => {
+    const { sub } = res.locals.claims as TokenClaims;
+    // 개발 서버에서 게임도 하는 계정이면 게임 로그인까지 끊기므로 화면에서만 나감
+    if (!(await store.findCharacterByAccount(sub))) await store.bumpTokenVersion(sub);
+    res.json({ ok: true });
+  });
+
+  /** 운영자 비밀번호 바꾸기 (전용 계정은 게임에 로그인할 수 없어서 여기서) */
+  router.post('/password', async (req, res) => {
+    const claims = res.locals.claims as TokenClaims;
+    const { current, next } = (req.body ?? {}) as Record<string, unknown>;
+    if (typeof next !== 'string' || next.length < ADMIN_PASSWORD_MIN)
+      return fail(res, 400, `새 비밀번호는 ${ADMIN_PASSWORD_MIN}자 이상으로 해 주세요.`);
+    const err = passwordError(next);
+    if (err) return fail(res, 400, err);
+    if (next === current) return fail(res, 400, '지금 비밀번호와 다른 비밀번호로 정해 주세요.');
+    const r = await adminGuard.login(req, claims.username, current);
+    if (!r.ok) {
+      if (r.retryAfterSec) res.setHeader('Retry-After', String(r.retryAfterSec));
+      return fail(
+        res,
+        r.status === 429 ? 429 : 400,
+        r.status === 429 ? r.error : '지금 비밀번호가 맞지 않아요.',
+      );
+    }
+    if (r.account.id !== claims.sub) return fail(res, 400, '지금 비밀번호가 맞지 않아요.');
+    const tv = await store.changePassword(claims.sub, await hashPassword(next), claims.tv ?? 0);
+    if (tv === null) return fail(res, 409, '방금 계정이 바뀌었어요. 다시 로그인해 주세요.');
+    await adminService.note(
+      { accountId: claims.sub, name: claims.username, source: 'web' },
+      'webPassword',
+      null,
+      `접속한 곳 ${adminGuard.ip(req)}`,
+    );
+    res.json({ token: await signAdmin(r.account, tv) });
+  });
+
+  /** 게임 안 운영자들과 운영 모드 */
+  router.get('/gm-mode', async (_req, res) => {
+    const list = await store.listAccountsByRole('gmplay');
+    res.json({
+      dev: deps.devCommands,
+      minutes: GM_MODE_MS / 60_000,
+      players: list.map((a) => {
+        const live = adminHub.get(a.id);
+        return {
+          accountId: a.id,
+          name: a.characterName ?? a.username,
+          where: live?.where ?? null,
+          /** 켤 때 돌려보내는 접속 표시: 화면에서 본 그 접속에만 켜지게 */
+          conn: gmMode.connected(a.id),
+          until: gmMode.until(a.id),
+        };
+      }),
+    });
+  });
+
+  router.post('/gm-mode', async (req, res) => {
+    const { accountId, on, conn } = (req.body ?? {}) as Record<string, unknown>;
+    if (typeof accountId !== 'string' || typeof on !== 'boolean')
+      return fail(res, 400, '요청 형식이 잘못되었어요.');
+    const claims = res.locals.claims as TokenClaims;
+    const actor = { accountId: claims.sub, name: claims.username, source: 'web' as const };
+    const character = await store.findCharacterByAccount(accountId);
+    if (!character) return fail(res, 404, '없는 캐릭터예요.');
+    const target = { accountId, name: character.name };
+    if (!on) {
+      if (gmMode.turnOff(accountId)) {
+        await adminService.note(actor, 'gmModeOff', target, '운영자 페이지에서 끔');
+        adminService.tell(accountId, '운영 모드를 껐어요.');
+      }
+      return res.json({ until: null });
+    }
+    if (!(await adminService.gamePlayGm(accountId)))
+      return fail(res, 403, '게임 안 운영자로 지정한 계정이 아니에요.');
+    const now = gmMode.connected(accountId);
+    if (!now) return fail(res, 409, '게임에 접속한 뒤에 켜 주세요.');
+    const CHANGED = '그사이 접속이 바뀌었어요. 게임에 다시 접속한 뒤에 켜 주세요.';
+    if (now !== conn) return fail(res, 409, CHANGED);
+    // 기록을 먼저: 기록하지 못하면 켜지지 않음
+    const id = await adminService.note(actor, 'gmModeOn', target, `${GM_MODE_MS / 60_000}분`, true);
+    // 기록하는 사이 역할이 빠졌거나 로그인이 끊겼을 수 있어 다시 읽고, 그 뒤로는 기다리지 않고 켬
+    const gm = await adminService.gamePlayGm(accountId).catch(() => null);
+    const until = gm && gmMode.turnOn(accountId, now, gm.tokenVersion ?? 0);
+    await adminService.noteDone(id, until ? null : '켜기 전에 접속이 바뀌어 켜지 않음');
+    if (!until) return fail(res, 409, CHANGED);
+    adminService.tell(
+      accountId,
+      `운영 모드를 켰어요 (${GM_MODE_MS / 60_000}분). /도움 으로 쓸 수 있는 명령을 볼 수 있어요.`,
+    );
+    res.json({ until });
+  });
 
   /** 예약 공지·점검 */
   router.get('/schedule', async (_req, res) => {
@@ -449,6 +568,7 @@ export function adminRouter(deps: AdminHttpDeps) {
     const t = clock.time();
     const active = board.active();
     res.json({
+      me: (res.locals.claims as TokenClaims).username,
       version: deps.version,
       uptimeSec: Math.floor((Date.now() - startedAt) / 1000),
       memoryMb: Math.round(process.memoryUsage().rss / 1024 / 1024),
@@ -560,6 +680,7 @@ export function adminRouter(deps: AdminHttpDeps) {
       gains: gold?.gains ?? [],
       economyWarnings: gold?.report.warnings ?? [],
       feedback: feedback ?? [],
+      logins: loginWatch.since(LOGIN_SHOW_MS),
       failed: ['신고', '골드', '의견', '백업', '점검'].filter((x) => failed.includes(x)),
       maintenanceAt: m && !m.closed ? m.at : null,
     });
@@ -743,7 +864,7 @@ export function adminRouter(deps: AdminHttpDeps) {
   });
 
   router.get('/commands', (_req, res) => {
-    res.json({ groups: GM_GROUPS, commands: GM_COMMANDS });
+    res.json({ groups: GM_GROUPS, commands: GM_COMMANDS, field: FIELD_COMMANDS });
   });
 
   router.get('/items', (_req, res) => {

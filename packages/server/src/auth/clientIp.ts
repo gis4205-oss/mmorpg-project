@@ -6,11 +6,24 @@
 import type { Request } from 'express';
 
 export function clientIp(req: Request, behindProxy: boolean): string {
-  const socket = req.socket.remoteAddress ?? 'unknown';
+  return addressFrom(
+    (name) => {
+      const v = req.headers[name];
+      return Array.isArray(v) ? v.join(',') : (v ?? null);
+    },
+    req.socket.remoteAddress ?? 'unknown',
+    behindProxy,
+  );
+}
+
+/** 헤더를 읽는 법만 다른 곳(게임 접속)에서도 같은 규칙으로 */
+export function addressFrom(
+  header: (name: string) => string | null | undefined,
+  socket: string,
+  behindProxy: boolean,
+): string {
   if (!behindProxy) return socket;
-  const cf = req.headers['cf-connecting-ip'];
-  if (typeof cf === 'string' && cf.trim()) return cf.trim();
-  const xff = req.headers['x-forwarded-for'];
-  const last = (Array.isArray(xff) ? xff.join(',') : (xff ?? '')).split(',').pop()?.trim();
-  return last || socket;
+  const cf = header('cf-connecting-ip')?.trim();
+  if (cf) return cf;
+  return header('x-forwarded-for')?.split(',').pop()?.trim() || socket;
 }

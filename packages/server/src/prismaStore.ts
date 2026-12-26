@@ -73,6 +73,7 @@ import {
   type ReportRecord,
   type FeedbackRecord,
   type AdminActionEntry,
+  type AdminActionOutcome,
   type AdminActionRecord,
   type CharacterSummary,
   type EconomySummary,
@@ -1210,8 +1211,24 @@ export class PrismaStore implements Store {
 
   // ── 운영자 도구 ──
 
-  async setRole(accountId: string, role: string) {
-    await this.db.account.update({ where: { id: accountId }, data: { role } });
+  async setRole(accountId: string, role: string, logout = false) {
+    await this.db.account.update({
+      where: { id: accountId },
+      data: { role, ...(logout ? { tokenVersion: { increment: 1 } } : {}) },
+    });
+  }
+
+  async listAccountsByRole(role: string) {
+    const rows = await this.db.account.findMany({
+      where: { role },
+      orderBy: { username: 'asc' },
+      select: { id: true, username: true, character: { select: { name: true } } },
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      username: r.username,
+      characterName: r.character?.name ?? null,
+    }));
   }
 
   async bumpTokenVersion(accountId: string) {
@@ -1221,13 +1238,12 @@ export class PrismaStore implements Store {
     });
   }
 
-  async changePassword(accountId: string, passwordHash: string) {
-    const a = await this.db.account.update({
-      where: { id: accountId },
-      data: { passwordHash, tokenVersion: { increment: 1 } },
-      select: { tokenVersion: true },
+  async changePassword(accountId: string, passwordHash: string, from: number) {
+    const r = await this.db.account.updateMany({
+      where: { id: accountId, tokenVersion: from },
+      data: { passwordHash, tokenVersion: from + 1 },
     });
-    return a.tokenVersion;
+    return r.count === 1 ? from + 1 : null;
   }
 
   async setMute(accountId: string, until: Date | null) {
@@ -1269,14 +1285,21 @@ export class PrismaStore implements Store {
     return r.id;
   }
 
+  async sendSystemMails(mails: MailNew[]) {
+    const rows = await this.db.$transaction(
+      mails.map((m) => this.db.mail.create({ data: { ...m, itemId: m.itemId ?? null } })),
+    );
+    return rows.map((r) => r.id);
+  }
+
   async getMailById(id: number) {
     const r = await this.db.mail.findUnique({ where: { id } });
     return r ? toMail(r) : null;
   }
 
-  async deleteUnclaimedMail(id: number) {
-    const r = await this.db.mail.deleteMany({ where: { id, claimedAt: null } });
-    return r.count === 1;
+  async deleteUnclaimedMails(ids: readonly number[]) {
+    const r = await this.db.mail.deleteMany({ where: { id: { in: [...ids] }, claimedAt: null } });
+    return r.count;
   }
 
   async addAdminAction(a: AdminActionRecord) {
@@ -1298,6 +1321,19 @@ export class PrismaStore implements Store {
     }
   }
 
+  async finishAdminAction(id: number, o: AdminActionOutcome) {
+    await this.db.adminAction.update({
+      where: { id },
+      data: {
+        result: o.result,
+        error: o.error ?? null,
+        ...(o.params === undefined ? {} : { params: o.params as Prisma.InputJsonValue }),
+        ...(o.before === undefined ? {} : { before: o.before as Prisma.InputJsonValue }),
+        ...(o.after === undefined ? {} : { after: o.after as Prisma.InputJsonValue }),
+      },
+    });
+  }
+
   async findAdminActionByRequest(requestId: string) {
     const r = await this.db.adminAction.findUnique({ where: { requestId } });
     return r ? toAdminAction(r) : null;
@@ -1317,8 +1353,19 @@ export class PrismaStore implements Store {
     return rows.map(toAdminAction);
   }
 
-  async setAdminActionReverted(id: number, by: number) {
-    await this.db.adminAction.update({ where: { id }, data: { revertedBy: by } });
+  async claimRevert(id: number, by: number) {
+    const r = await this.db.adminAction.updateMany({
+      where: { id, revertedBy: null },
+      data: { revertedBy: by },
+    });
+    return r.count === 1;
+  }
+
+  async releaseRevert(id: number, by: number) {
+    await this.db.adminAction.updateMany({
+      where: { id, revertedBy: by },
+      data: { revertedBy: null },
+    });
   }
 
   async getServerState(key: string) {

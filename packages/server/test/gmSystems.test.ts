@@ -114,7 +114,7 @@ describe('새 시스템 운영자 명령', () => {
     const ctx = {
       actor: { accountId: 'a', name: 'gm', source: 'chat' as const },
       here: { map: 'town' as const, x: 0, y: 0 },
-      devMode: false,
+      scope: 'all' as const,
     };
     await runGmCommand(service, '/친밀도 바다 솔잎 +100 보상 누락', ctx);
     await runGmCommand(service, '/화로완료 바다', ctx);

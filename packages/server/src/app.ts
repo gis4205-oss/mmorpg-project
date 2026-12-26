@@ -2,7 +2,13 @@ import { defineRoom, defineServer } from 'colyseus';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { apiRouter } from './api.ts';
 import { LoginLimiter } from './auth/limiter.ts';
-import { LoginGuard, defaultAccountLimiter, defaultSignupLimiter } from './auth/loginGuard.ts';
+import {
+  LoginGuard,
+  adminAccountLimiter,
+  adminIpLimiter,
+  defaultAccountLimiter,
+  defaultSignupLimiter,
+} from './auth/loginGuard.ts';
 import { TokenService } from './auth/token.ts';
 import { createMapRoom } from './rooms/MapRoom.ts';
 import { SessionRegistry } from './sessions.ts';
@@ -27,6 +33,8 @@ import type { Store } from './store.ts';
 import { AdminHub } from './admin/hub.ts';
 import { VisitLog } from './admin/visitLog.ts';
 import { AdminService } from './admin/service.ts';
+import { GmModeBoard } from './admin/gmMode.ts';
+import { LoginWatch } from './admin/loginWatch.ts';
 import { adminPage, adminRouter } from './admin/http.ts';
 import { config } from './config.ts';
 import express from 'express';
@@ -58,7 +66,11 @@ export interface AppOptions {
   /** 계정별 로그인 실패 제한, 가입 제한 (테스트에서 바꿀 수 있게) */
   accountLimiter?: LoginLimiter;
   signupLimiter?: LoginLimiter;
+  /** 운영자 페이지 로그인 제한 (테스트에서 바꿀 수 있게) */
+  adminLimiter?: LoginLimiter;
   saveIntervalMs?: number;
+  /** 운영자 페이지 계정이 게임도 할 수 있음 (기본: 개발 명령과 같이) */
+  adminPlays?: boolean;
   /** /time 등 개발 명령 허용 (운영 false) */
   devCommands?: boolean;
   /** 테스트에서 시계를 직접 넘길 때 */
@@ -88,13 +100,33 @@ export function createGameServer(options: AppOptions) {
     scale === 1 ? TOWN_PROJECTS : scaleProjects(TOWN_PROJECTS, scale),
     { today: () => clock.today(), scale },
   );
+  const devCommands = options.devCommands ?? false;
+  const adminPlays = options.adminPlays ?? devCommands;
+  const behindProxy = options.trustCloudflare ?? false;
+  const loginWatch = new LoginWatch(options.store);
+  const signup = options.signupLimiter ?? defaultSignupLimiter();
   const guard = new LoginGuard({
     store: options.store,
     ip: options.limiter ?? defaultLimiter(),
     account: options.accountLimiter ?? defaultAccountLimiter(),
-    signup: options.signupLimiter ?? defaultSignupLimiter(),
-    behindProxy: options.trustCloudflare ?? false,
+    signup,
+    behindProxy,
+    // 운영자 페이지 전용 계정은 게임 로그인으로 받지 않음 (제한이 느슨한 쪽에서 비밀번호를 맞춰 보지 못하게)
+    accepts: (a) => a.role !== 'gm' || adminPlays,
+    onTrouble: (t) => loginWatch.note('game', t),
   });
+  /** 운영자 페이지 로그인: 제한을 따로 가지고, 운영자 역할만 받음 */
+  const adminGuard = new LoginGuard({
+    store: options.store,
+    ip: options.adminLimiter ?? adminIpLimiter(),
+    account: adminAccountLimiter(),
+    signup,
+    behindProxy,
+    accepts: (a) => a.role === 'gm',
+    onTrouble: (t) => loginWatch.note('web', t),
+  });
+  /** 게임 안 운영 모드 (admin/gmMode.ts) */
+  const gmMode = new GmModeBoard(behindProxy);
   const events = new EventBoard(options.store, social);
   const festival = new FestivalBoard(options.store, social);
   const harvest = new HarvestBoard(options.store, social, () => clock.today());
@@ -162,7 +194,9 @@ export function createGameServer(options: AppOptions) {
   };
   const ctx = {
     clock,
-    devCommands: options.devCommands ?? false,
+    devCommands,
+    adminPlays,
+    gmMode,
     dbStatus: options.dbStatus,
     store: options.store,
     tokens,
@@ -234,7 +268,15 @@ export function createGameServer(options: AppOptions) {
       const cfAccess = { teamDomain: config.cfAccessTeamDomain, aud: config.cfAccessAud };
       app.use(
         '/api/admin',
-        adminRouter({ ...ctx, adminHub, visitLog, cfAccess, guard, version: ctx.version }),
+        adminRouter({
+          ...ctx,
+          adminHub,
+          visitLog,
+          cfAccess,
+          adminGuard,
+          loginWatch,
+          version: ctx.version,
+        }),
       );
       app.use('/admin', adminPage(cfAccess));
       // 개발: 운영자 페이지의 아이템 아이콘용 그림 (운영에서는 Caddy가 /assets를 줌)
@@ -245,7 +287,7 @@ export function createGameServer(options: AppOptions) {
         );
       app.use(
         '/api',
-        apiRouter({ store: options.store, tokens, guard, today: () => clock.today() }),
+        apiRouter({ store: options.store, tokens, guard, today: () => clock.today(), adminPlays }),
       );
     },
   });
@@ -254,6 +296,7 @@ export function createGameServer(options: AppOptions) {
     clearInterval(watchTimer);
     await leftovers.flushAll();
     await visitLog.stop();
+    await loginWatch.flush();
   });
   return {
     server,
@@ -273,6 +316,8 @@ export function createGameServer(options: AppOptions) {
     adminHub,
     visitLog,
     adminService,
+    gmMode,
+    loginWatch,
     golden,
     islandState,
     market,

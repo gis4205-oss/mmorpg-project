@@ -414,6 +414,9 @@ import {
   handleTradeOffer,
   handleTradeRequest,
 } from './features/trade.ts';
+
+/** 룸 입장 자격: 로그인 토큰 내용 + 접속한 기기 표시 (운영 모드가 다른 기기로 이어지지 않게, admin/gmMode.ts) */
+type RoomAuth = TokenClaims & { device?: string };
 // 바깥(테스트·app.ts)에서 MapRoom.ts로 가져오던 것
 export { Decor, FarmTile, MapState, Player, Spawn } from './schema.ts';
 export { ECO_FLUSH_MS, SAVE_INTERVAL_MS, startPosition, type ServerContext } from './roomTypes.ts';
@@ -1207,8 +1210,14 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       const ban = banMessage(account);
       if (ban) throw new ServerError(403, ban);
       if (!tokenCurrent(claims, account)) throw new ServerError(401, '다시 로그인해 주세요.');
+      // 운영자 페이지 전용 계정은 게임을 하지 않음 (옛 게임 토큰이 남아 있어도)
+      if (account.role === 'gm' && !ctx.adminPlays)
+        throw new ServerError(
+          403,
+          '운영자 페이지 전용 계정이에요. 게임은 다른 계정으로 해 주세요.',
+        );
       // 점검 중: 운영자만
-      if (ctx.schedule.closed && account.role !== 'gm')
+      if (ctx.schedule.closed && account.role !== 'gm' && account.role !== 'gmplay')
         throw new ServerError(503, '점검 중이에요. 잠시 뒤에 다시 접속해 주세요.');
       if (mapId === 'deep_forest') {
         await ctx.board.ready;
@@ -1252,11 +1261,11 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
             '나를 친구로 추가했거나 초대장을 보낸 사람의 섬에만 갈 수 있어요.',
           );
       }
-      return claims;
+      return { ...claims, device: ctx.gmMode.deviceOf(context) } satisfies RoomAuth;
     }
 
-    override async onJoin(client: Client, options: Partial<JoinOptions> = {}, auth?: TokenClaims) {
-      const claims = auth ?? (client.auth as TokenClaims);
+    override async onJoin(client: Client, options: Partial<JoinOptions> = {}, auth?: RoomAuth) {
+      const claims = auth ?? (client.auth as RoomAuth);
       try {
         // 있던 곳의 접속을 넘겨받기 전에 (거절되면 이전 접속은 그대로)
         if (isOwnedMap(mapId) && this.guestsFull(client, claims.sub))
@@ -1295,7 +1304,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
     /** 아직 끝나지 않은 입장. 등록한 뒤 첫 저장이 멈춰 거절했으면 onLeave가 이것을 기다림 */
     entering = new Map<string, Promise<void>>();
 
-    async enter(client: Client, options: Partial<JoinOptions>, claims: TokenClaims) {
+    async enter(client: Client, options: Partial<JoinOptions>, claims: RoomAuth) {
       const character = await ctx.store.findCharacterByAccount(claims.sub);
       if (!character) throw new ServerError(400, '캐릭터를 먼저 만들어 주세요.');
       // 이미 거절한 입장이 늦게 이어졌으면 여기서 멈춤 (그사이 다시 들어온 접속을 밀어내지 않게)
@@ -1475,6 +1484,8 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
         where: this.where(),
         send: (type, message) => client.send(type, message),
       });
+      if (ctx.gmMode.enter(claims.sub, client.sessionId, claims.device ?? '', claims.tv))
+        void ctx.adminService.gmModeLost(claims.sub, fresh.name);
       ctx.admin.register({
         accountId: claims.sub,
         characterId: fresh.id,
@@ -1538,6 +1549,7 @@ export function createMapRoom(mapId: MapId, ctx: ServerContext) {
       this.noteExit(client.sessionId);
       if (sim) ctx.social.unregister(sim.accountId, client.sessionId);
       if (sim) ctx.admin.unregister(sim.accountId, client.sessionId);
+      if (sim) ctx.gmMode.leave(sim.accountId, client.sessionId);
       // 떠나면 함께 걷기 약속은 끝 (저장을 기다리는 동안 마지막 자리로 보상받지 않게)
       if (sim) cancelWalk(this, sim);
       if (sim) cancelMorningHi(sim);

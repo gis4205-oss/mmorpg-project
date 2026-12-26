@@ -344,6 +344,32 @@ export const GM_COMMANDS: readonly GmCommandDef[] = [
   },
 ];
 
+/**
+ * 게임 안 "운영 모드"에서 쓸 수 있는 명령: 보기와, 그 자리에서 사람을 돕거나 말리는 일만.
+ * 아이템·골드·차단·복원·날짜처럼 크게 바꾸는 일은 운영자 페이지(/admin)에서만 (게임 계정이 새어도 만들어 내지 못하게)
+ */
+export const FIELD_COMMANDS: readonly string[] = [
+  '도움',
+  '접속자',
+  '정보',
+  '기록',
+  '신고목록',
+  '주민',
+  '화로',
+  '기여',
+  '스냅샷목록',
+  '예약목록',
+  '소환',
+  '가기',
+  '구출',
+  '추방',
+  '채팅금지',
+];
+/** 게임 안에서 할 수 있는 가장 긴 채팅 금지 (더 길게는 운영자 페이지에서) */
+export const FIELD_MUTE_MAX_MS = 24 * 60 * 60_000;
+/** 운영 모드가 열려 있는 시간 */
+export const GM_MODE_MS = 30 * 60_000;
+
 /** 한 번 더 확인받는 큰 지급 기준 */
 export const CONFIRM_ITEMS = 100;
 export const CONFIRM_GOLD = 10_000;
@@ -475,6 +501,10 @@ export const ADMIN_ACTIONS = [
   'maintenanceMove',
   'eventMove',
   'festivalMove',
+  'webLogin',
+  'webPassword',
+  'gmModeOn',
+  'gmModeOff',
 ] as const;
 export type AdminActionKind = (typeof ADMIN_ACTIONS)[number];
 
@@ -518,6 +548,10 @@ export const ADMIN_ACTION_LABEL: Record<AdminActionKind, string> = {
   maintenanceMove: '점검 옮기기',
   eventMove: '이벤트 옮기기',
   festivalMove: '축제 옮기기',
+  webLogin: '운영자 페이지 로그인',
+  webPassword: '운영자 비밀번호 바꾸기',
+  gmModeOn: '운영 모드 켜기',
+  gmModeOff: '운영 모드 끄기',
 };
 
 /** 신고 상태: 새 신고 · 처리함 · 무시 */
@@ -540,6 +574,15 @@ export const REVERTIBLE: readonly AdminActionKind[] = [
   'unban',
 ];
 
-/** 운영자 계정 역할 */
-export const ROLES = ['player', 'gm'] as const;
+/**
+ * 계정 역할
+ * - gm: 운영자 페이지 전용. 게임에는 로그인하지 못함 (운영 서버)
+ * - gmplay: 게임 안 운영자. 평소에는 보통 플레이어이고, 운영자 페이지에서 운영 모드를 켜 준 동안만 FIELD_COMMANDS
+ */
+export const ROLES = ['player', 'gm', 'gmplay'] as const;
 export type Role = (typeof ROLES)[number];
+export const ROLE_LABEL: Record<Role, string> = {
+  player: '플레이어',
+  gm: '운영자 (페이지 전용)',
+  gmplay: '게임 안 운영자',
+};
