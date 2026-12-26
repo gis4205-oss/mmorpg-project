@@ -629,7 +629,7 @@ function talkResidentNow(room: RoomCore, sim: Sim, id: string, spawn: Spawn, slo
       ? null
       : (pal ??
         deliverFestErrand(room, sim, def.id) ??
-        tellTownStory(room, sim, def.id, day) ??
+        tellTownStory(room, sim, def.id, day, slot) ??
         tellTale(room, sim, def.id, day) ??
         tellSecretTale(room, sim, def.id, day) ??
         tellResidentStar(room, sim, def.id, day) ??

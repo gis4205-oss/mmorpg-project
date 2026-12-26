@@ -58,6 +58,7 @@ import { RESIDENT_STAR_HEARTS, RESIDENT_STAR_REWARD } from './residentStars.ts';
 import { TOWN2_GIFT, TOWN2_STORY_NAME } from './townStory2.ts';
 import { TOWN3_GIFT, TOWN3_STORY_NAME } from './townStory3.ts';
 import { TOWN4_GIFT, TOWN4_STORY_NAME } from './townStory4.ts';
+import { TOWN5_GIFT, TOWN5_STORY_NAME } from './townStory5.ts';
 import { LEAF_GARLAND, LEAF_GARLAND_AT } from './leafLantern.ts';
 import { PICNIC_BASKET, PICNIC_BASKET_AT } from './picnic.ts';
 import { DERBY_TROPHY } from './derby.ts';
@@ -324,6 +325,7 @@ export function itemSources(itemId: string): string[] {
         `${who}${josa(who, '와')} 단짝 이웃이 되면 (하트 5의 대화와 첫 이야기를 마친 뒤, 약속을 지키는 하루)`,
       );
     }
+  if (itemId === TOWN5_GIFT) out.push(`마을 이야기 5부 「${TOWN5_STORY_NAME}」를 마치면`);
   if (itemId === TOWN4_GIFT) out.push(`마을 이야기 4부 「${TOWN4_STORY_NAME}」를 마치면`);
   if (itemId === TOWN3_GIFT) out.push(`마을 이야기 3부 「${TOWN3_STORY_NAME}」를 마치면`);
   if (itemId === LEAF_GARLAND) out.push(`잎등을 ${LEAF_GARLAND_AT}번 띄우면 너울의 편지로`);

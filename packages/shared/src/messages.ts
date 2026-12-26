@@ -1174,6 +1174,8 @@ export interface CollectionMessage {
   town3?: TownStoryProgress;
   /** 마을 이야기 4부 진행 (townStory4.ts) */
   town4?: TownStoryProgress;
+  /** 마을 이야기 5부 진행 (townStory5.ts) */
+  town5?: TownStoryProgress;
   fest?: FestProgress;
   leaf?: LeafProgress;
   picnic?: PicnicProgress;

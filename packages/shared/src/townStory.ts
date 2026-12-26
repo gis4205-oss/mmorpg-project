@@ -38,6 +38,12 @@ export interface TownFacts {
   season?: Season;
   /** 주민 이야기 둘째 장: 오늘 하늘 일 (무지개·안개) */
   sky?: SkyEvent;
+  /** 5부: 연을 띄워 본 가장 높은 기록 (m) */
+  kite?: number;
+  /** 5부: 말을 건 맵 */
+  place?: string;
+  /** 5부: 가방에 요리가 있는지 */
+  dish?: boolean;
 }
 
 export interface TownChapter {

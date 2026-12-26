@@ -32,6 +32,9 @@ import {
   TOWN4_POINTS,
   TOWN4_SHELL,
   TOWN4_TITLE,
+  TOWN5_GIFT,
+  TOWN5_POINTS,
+  TOWN5_TITLE,
   addChick,
   addItem,
   addStock,
@@ -62,6 +65,7 @@ import { bootTestServer } from './helpers.ts';
 
 const PORT = 2668;
 const town = mapInfo('town');
+const hill = mapInfo('hill');
 
 describe('이야기', () => {
   let t: Awaited<ReturnType<typeof bootTestServer>>;
@@ -92,6 +96,8 @@ describe('이야기', () => {
       town2?: TownStoryProgress;
       town3?: TownStoryProgress;
       town4?: TownStoryProgress;
+      town5?: TownStoryProgress;
+      kite?: number;
       stars?: string[];
     } = {},
   ) {
@@ -118,6 +124,8 @@ describe('이야기', () => {
           ...(opts.town2 ? { town2: opts.town2 } : {}),
           ...(opts.town3 ? { town3: opts.town3 } : {}),
           ...(opts.town4 ? { town4: opts.town4 } : {}),
+          ...(opts.town5 ? { town5: opts.town5 } : {}),
+          ...(opts.kite ? { kite: { best: opts.kite } } : {}),
           ...(opts.stars ? { stars: Object.fromEntries(opts.stars.map((s) => [s, 1])) } : {}),
         },
       },
@@ -169,8 +177,9 @@ describe('이야기', () => {
       server.state.spawns.forEach((sp, id) => {
         if (sp.kind === 'resident' && sp.item === resident) {
           spawnId = id;
-          sp.x = town.spawn.tileX;
-          sp.y = town.spawn.tileY - 1;
+          const at = (s.room.name === 'hill' ? hill : town).spawn;
+          sp.x = at.tileX;
+          sp.y = at.tileY - 1;
         }
       });
       expect(spawnId).not.toBe('');
@@ -676,6 +685,135 @@ describe('이야기', () => {
     await vi.waitFor(async () => {
       const eco = await t.store.loadEconomy(u.character.id);
       expect(eco.collection?.town4).toEqual({ ch: 8, day });
+    });
+  }, 40_000);
+
+  it('마을 이야기 5부: 연 기록·구리·집들이 요리(든 것 먼저, 없으면 싼 것), 끝 장 밤 너울 → 새싹 등·칭호·친밀도', async () => {
+    const u = await t.makeUser('t5a');
+    const day = requestDay(Date.now());
+    const bonds = Object.fromEntries(TOWN_RESIDENTS.map((id) => [id, full(4)])) as ResidentBonds;
+    const before = {
+      town: { ch: 8, day: day - 20, sent: true as const },
+      town2: { ch: 8, day: day - 15 },
+      town3: { ch: 8, day: day - 9, sent: true as const },
+      town4: { ch: 8, day: day - 1 },
+    };
+    // 1장: 4부를 마친 다음 날 너울
+    await setup(u.character.id, bonds, before);
+    const s = await join(u.token);
+    expect(await talkTo(s, 'neoul')).toContain('홈은 여섯이에요');
+    await vi.waitFor(() => expect(s.col?.town5).toEqual({ ch: 1, day }));
+    // 같은 날은 다음 장이 없음
+    expect(await talkTo(s, 'morak')).not.toContain('홈 여섯');
+    await s.room.leave();
+    // 4장: 연 기록이 있으면
+    await setup(u.character.id, bonds, { ...before, town5: { ch: 3, day: day - 1 }, kite: 42 });
+    const s4 = await join(u.token);
+    expect(await talkTo(s4, 'mulgyeol')).toContain('새싹!');
+    await vi.waitFor(() => expect(s4.col?.town5?.ch).toBe(4));
+    await s4.room.leave();
+    // 6장: 구리 하나만 씀
+    await setup(u.character.id, bonds, {
+      ...before,
+      town5: { ch: 5, day: day - 1 },
+      items: [['copper_bar', 2]],
+    });
+    const s6 = await join(u.token);
+    expect(await talkTo(s6, 'neoul', 0)).toContain('빈 데를 채우네요');
+    await vi.waitFor(() => expect(s6.col?.town5?.ch).toBe(6));
+    expect(countItem(s6.slots, 'copper_bar')).toBe(1);
+    await s6.room.leave();
+    // 7장: 들고 있는 요리를 내고, 다른 요리는 그대로
+    const dishes: [string, number][] = [
+      ['wood', 1],
+      ['winter_hotpot', 1],
+      ['seaweed_soup', 2],
+    ];
+    const seven = { ...before, town5: { ch: 6, day: day - 1 }, items: dishes };
+    await setup(u.character.id, bonds, seven);
+    const s7 = await join(u.token);
+    expect(await talkTo(s7, 'morak', 1)).toContain('꼭 맞네요');
+    await vi.waitFor(() => expect(s7.col?.town5?.ch).toBe(7));
+    expect(countItem(s7.slots, 'winter_hotpot')).toBe(0);
+    expect(countItem(s7.slots, 'seaweed_soup')).toBe(2);
+    expect(s7.notices.some((n) => n.includes('집들이에'))).toBe(true);
+    await s7.room.leave();
+    // 빈 칸을 들고 가면 싼 요리 하나 (비싼 것은 그대로)
+    await setup(u.character.id, bonds, seven);
+    const c7 = await join(u.token);
+    expect(await talkTo(c7, 'morak')).toContain('꼭 맞네요');
+    await vi.waitFor(() => expect(c7.col?.town5?.ch).toBe(7));
+    expect(countItem(c7.slots, 'winter_hotpot')).toBe(1);
+    expect(countItem(c7.slots, 'seaweed_soup')).toBe(1);
+    await c7.room.leave();
+    // 떡국(귀속)은 들고 있어도 남고 다른 요리를 냄, 떡국뿐이면 넘어가지 않음
+    const rare: [string, number][] = [
+      ['tteokguk', 1],
+      ['seaweed_soup', 1],
+    ];
+    await setup(u.character.id, bonds, { ...seven, items: rare });
+    const r7 = await join(u.token);
+    expect(await talkTo(r7, 'morak', 0)).toContain('꼭 맞네요');
+    await vi.waitFor(() => expect(r7.col?.town5?.ch).toBe(7));
+    expect(countItem(r7.slots, 'tteokguk')).toBe(1);
+    expect(countItem(r7.slots, 'seaweed_soup')).toBe(0);
+    await r7.room.leave();
+    await setup(u.character.id, bonds, { ...seven, items: rare.slice(0, 1) });
+    const o7 = await join(u.token);
+    expect(await talkTo(o7, 'morak', 0)).not.toContain('꼭 맞네요');
+    expect(countItem(o7.slots, 'tteokguk')).toBe(1);
+    await o7.room.leave();
+    // 요리가 없으면 넘어가지 않음
+    await setup(u.character.id, bonds, { ...before, town5: { ch: 6, day: day - 1 } });
+    const n7 = await join(u.token);
+    expect(await talkTo(n7, 'morak')).not.toContain('꼭 맞네요');
+    expect(n7.col?.town5?.ch).toBe(6);
+    await n7.room.leave();
+  }, 40_000);
+
+  it('마을 이야기 5부 끝 장: 가방이 차면 그대로, 비우면 새싹 등을 한 번만', async () => {
+    const u = await t.makeUser('t5b', { ...tileCenter(hill.spawn), map: 'hill' });
+    const day = requestDay(Date.now());
+    const bonds = Object.fromEntries(TOWN_RESIDENTS.map((id) => [id, full(4)])) as ResidentBonds;
+    const last = {
+      town: { ch: 8, day: day - 20, sent: true as const },
+      town2: { ch: 8, day: day - 15 },
+      town3: { ch: 8, day: day - 12, sent: true as const },
+      town4: { ch: 8, day: day - 9 },
+      town5: { ch: 7, day: day - 1 },
+    };
+    // 밤에는 너울이 등대언덕에 있음
+    clock.setTime(20, 30);
+    try {
+      const packed = Array.from(
+        { length: emptyInventory().length },
+        () => ['axe', 1] as [string, number],
+      );
+      await setup(u.character.id, bonds, { ...last, items: packed });
+      const f = await join(u.token, 'hill');
+      await talkTo(f, 'neoul');
+      expect(f.notices.some((n) => n.includes('가방이 가득'))).toBe(true);
+      expect(f.col?.town5?.ch).toBe(7);
+      await f.room.leave();
+      await setup(u.character.id, bonds, last);
+      const e = await join(u.token, 'hill');
+      expect(await talkTo(e, 'neoul')).toContain('여섯째 집 옴');
+      await vi.waitFor(() => expect(e.col?.town5?.ch).toBe(8));
+      expect(countItem(e.slots, TOWN5_GIFT)).toBe(1);
+      await vi.waitFor(() =>
+        expect(e.notices.some((n) => n.includes(`새 칭호: "${TOWN5_TITLE}"`))).toBe(true),
+      );
+      for (const id of TOWN_RESIDENTS)
+        expect(e.bonds!.bonds[id]!.points).toBeGreaterThanOrEqual(400 + TOWN5_POINTS);
+      await talkTo(e, 'neoul');
+      expect(countItem(e.slots, TOWN5_GIFT)).toBe(1);
+      await e.room.leave();
+    } finally {
+      clock.setTime(8, 0);
+    }
+    await vi.waitFor(async () => {
+      const eco = await t.store.loadEconomy(u.character.id);
+      expect(eco.collection?.town5).toEqual({ ch: 8, day });
     });
   }, 40_000);
 

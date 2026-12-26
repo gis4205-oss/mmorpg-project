@@ -5,6 +5,7 @@ import { cleanTownStory, type TownStoryProgress } from './townStory.ts';
 import { TOWN2_CHAPTERS } from './townStory2.ts';
 import { TOWN3_CHAPTERS } from './townStory3.ts';
 import { TOWN4_CHAPTERS } from './townStory4.ts';
+import { TOWN5_CHAPTERS } from './townStory5.ts';
 import {
   cleanLetterNotes,
   cleanStickers,
@@ -135,6 +136,8 @@ export interface Collection {
   town3?: TownStoryProgress;
   /** 마을 이야기 4부 진행 (townStory4.ts) */
   town4?: TownStoryProgress;
+  /** 마을 이야기 5부 진행 (townStory5.ts) */
+  town5?: TownStoryProgress;
   /** 축제 부탁 진행 (festStories.ts) */
   fest?: FestProgress;
   /** 잎등 띄운 기록 (leafLantern.ts) */
@@ -259,6 +262,8 @@ export function cleanCollection(raw: unknown): Collection {
   if (town3) out.town3 = town3;
   const town4 = cleanTownStory((raw as { town4?: unknown }).town4, TOWN4_CHAPTERS);
   if (town4) out.town4 = town4;
+  const town5 = cleanTownStory((raw as { town5?: unknown }).town5, TOWN5_CHAPTERS);
+  if (town5) out.town5 = town5;
   const fest = cleanFestProgress((raw as { fest?: unknown }).fest);
   if (fest) out.fest = fest;
   const leaf = cleanLeafProgress((raw as { leaf?: unknown }).leaf);

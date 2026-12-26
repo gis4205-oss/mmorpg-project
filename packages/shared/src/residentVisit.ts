@@ -58,6 +58,7 @@ const THINGS: Partial<Record<DecorKind, VisitThing>> = {
   lantern: 'light',
   stone_lantern: 'light',
   season_lantern: 'light',
+  sprout_lamp: 'light',
   moon_lamp: 'light',
   bench: 'rest',
   tea_table: 'rest',
