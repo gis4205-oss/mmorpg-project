@@ -165,7 +165,7 @@ export async function runGmCommand(
     case '기록':
       return service.log(args[0] ? Number(args[0]) || 10 : 10, c.scope === 'field');
     case '신고목록':
-      return service.reports(args[0] ? Number(args[0]) || 10 : 10);
+      return service.reports(args[0] ? Number(args[0]) || 10 : 10, c.scope === 'field');
     case '주민':
       return name ? service.residentsInfo(name) : usage('주민');
     case '화로':
@@ -188,7 +188,7 @@ export async function runGmCommand(
     case '황금섬':
       return name ? run({ action: 'golden', target: name }, rest(1)) : usage('황금섬');
     case '예약목록':
-      return service.schedules();
+      return service.schedules(c.scope === 'field');
     case '예약공지': {
       const at = parseWhen(args[0], Date.now());
       if (at === null || args.length < 2) return usage('예약공지');
@@ -207,7 +207,7 @@ export async function runGmCommand(
     case '점검취소':
       return run({ action: 'maintenanceCancel' }, rest(0));
     case '스냅샷목록':
-      return name ? service.snapshots(name) : usage('스냅샷목록');
+      return name ? service.snapshots(name, 10, c.scope === 'field') : usage('스냅샷목록');
     case '스냅샷':
       return name
         ? run({ action: 'snapshot', target: name, note: rest(1) }, rest(1))

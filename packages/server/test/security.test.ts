@@ -1,5 +1,5 @@
 // 보안 검토 후 고친 것: 관리 페이지 전용 토큰, 토큰 무효화, 로그인 제한(IP·계정), 차단된 운영자, 운영자 보호, 속도 제한
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Request } from 'express';
 import { clientIp } from '../src/auth/clientIp.ts';
 import { BUSY_MS, LoginLimiter } from '../src/auth/limiter.ts';
@@ -126,6 +126,16 @@ describe('관리 페이지 보안', () => {
       post('/api/admin/password', { current, next }, b.token);
     expect((await change('correct-horse-battery', 'only-nineteen-chars')).status).toBe(400);
     expect((await change('wrong-password', 'a-much-longer-new-password')).status).toBe(400);
+    // 확인하는 사이 로그인이 끊기면 (다른 곳에서 로그아웃·차단) 바꾸지 않음
+    const find = t.store.findAccountByUsername.bind(t.store);
+    const cut = vi.spyOn(t.store, 'findAccountByUsername').mockImplementationOnce(async (name) => {
+      const a = (await find(name))!;
+      await t.store.bumpTokenVersion(a.id);
+      return find(name);
+    });
+    expect((await change('correct-horse-battery', 'a-much-longer-new-password')).status).toBe(409);
+    cut.mockRestore();
+    b.token = (await login('correct-horse-battery')).token;
     const done = await change('correct-horse-battery', 'a-much-longer-new-password');
     expect(done.status).toBe(200);
     const { token } = (await done.json()) as { token: string };

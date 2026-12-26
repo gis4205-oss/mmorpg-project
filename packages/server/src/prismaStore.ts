@@ -1297,9 +1297,9 @@ export class PrismaStore implements Store {
     return r ? toMail(r) : null;
   }
 
-  async deleteUnclaimedMail(id: number) {
-    const r = await this.db.mail.deleteMany({ where: { id, claimedAt: null } });
-    return r.count === 1;
+  async deleteUnclaimedMails(ids: readonly number[]) {
+    const r = await this.db.mail.deleteMany({ where: { id: { in: [...ids] }, claimedAt: null } });
+    return r.count;
   }
 
   async addAdminAction(a: AdminActionRecord) {

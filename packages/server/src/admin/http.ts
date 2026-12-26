@@ -480,11 +480,7 @@ export function adminRouter(deps: AdminHttpDeps) {
       );
     }
     if (r.account.id !== claims.sub) return fail(res, 400, '지금 비밀번호가 맞지 않아요.');
-    const tv = await store.changePassword(
-      claims.sub,
-      await hashPassword(next),
-      r.account.tokenVersion ?? 0,
-    );
+    const tv = await store.changePassword(claims.sub, await hashPassword(next), claims.tv ?? 0);
     if (tv === null) return fail(res, 409, '방금 계정이 바뀌었어요. 다시 로그인해 주세요.');
     await adminService.note(
       { accountId: claims.sub, name: claims.username, source: 'web' },
@@ -538,14 +534,12 @@ export function adminRouter(deps: AdminHttpDeps) {
     const CHANGED = '그사이 접속이 바뀌었어요. 게임에 다시 접속한 뒤에 켜 주세요.';
     if (now !== conn) return fail(res, 409, CHANGED);
     // 기록을 먼저: 기록하지 못하면 켜지지 않음
-    const id = await adminService.note(actor, 'gmModeOn', target, `${GM_MODE_MS / 60_000}분`);
+    const id = await adminService.note(actor, 'gmModeOn', target, `${GM_MODE_MS / 60_000}분`, true);
     // 기록하는 사이 역할이 빠졌거나 로그인이 끊겼을 수 있어 다시 읽고, 그 뒤로는 기다리지 않고 켬
-    const gm = await adminService.gamePlayGm(accountId);
+    const gm = await adminService.gamePlayGm(accountId).catch(() => null);
     const until = gm && gmMode.turnOn(accountId, now, gm.tokenVersion ?? 0);
-    if (!until) {
-      await adminService.noteFailed(id, '켜기 전에 접속이 바뀜');
-      return fail(res, 409, CHANGED);
-    }
+    await adminService.noteDone(id, until ? null : '켜기 전에 접속이 바뀌어 켜지 않음');
+    if (!until) return fail(res, 409, CHANGED);
     adminService.tell(
       accountId,
       `운영 모드를 켰어요 (${GM_MODE_MS / 60_000}분). /도움 으로 쓸 수 있는 명령을 볼 수 있어요.`,

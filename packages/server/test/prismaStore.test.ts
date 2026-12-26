@@ -124,9 +124,14 @@ describe.skipIf(!reachable)('PrismaStore (PostgreSQL)', () => {
       quantity: 1,
       gold: 0,
     });
-    expect(await store.sendSystemMails([mail(c.id), mail(c.id)])).toHaveLength(2);
+    const ids = await store.sendSystemMails([mail(c.id), mail(c.id)]);
+    expect(ids).toHaveLength(2);
     await expect(store.sendSystemMails([mail(c.id), mail('no-such')])).rejects.toThrow();
     expect(await db!.mail.count({ where: { toCharacterId: c.id } })).toBe(2);
+    // 받지 않은 것만 한 번에 지움
+    await db!.mail.update({ where: { id: ids[0]! }, data: { claimedAt: new Date() } });
+    expect(await store.deleteUnclaimedMails(ids)).toBe(1);
+    expect(await db!.mail.count({ where: { toCharacterId: c.id } })).toBe(1);
   });
 
   it('운영자 하루 기록·번 골드: 그날 것만, 벌지 않은 골드는 빼고', async () => {

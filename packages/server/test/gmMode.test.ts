@@ -16,7 +16,7 @@ import { UNFINISHED } from '../src/admin/service.ts';
 import { MemoryStore } from '../src/store.ts';
 import { bootTestServer } from './helpers.ts';
 
-const PORT = 2694;
+const PORT = 2752;
 
 describe('운영 모드 (기기에 묶임)', () => {
   let now = 0;
@@ -236,6 +236,17 @@ describe('운영 서버의 채팅 명령과 지급 기록', () => {
       '접속한 곳 10.9.8.7',
     );
     await mode(true);
+    const at = Date.now() + 3_600_000;
+    expect((await act({ action: 'scheduleNotice', at, text: '알림 시험' })).ok).toBe(true);
+    expect((await act({ action: 'snapshot', target: 'modepc', note: '시험' })).ok).toBe(true);
+    for (const [c, has] of [
+      ['/예약목록', '알림 시험'],
+      ['/스냅샷목록 modepc', '운영자 페이지'],
+    ] as const) {
+      const text = await g.cmd(c);
+      expect(text).toContain(has);
+      expect(text).not.toContain('modeweb');
+    }
     const log = await g.cmd('/기록 20');
     expect(log).toContain('운영자 페이지 → modegm 운영 모드 켜기');
     expect(log).not.toMatch(/modeweb|10\.9\.8\.7/);
@@ -252,6 +263,17 @@ describe('운영 서버의 채팅 명령과 지급 기록', () => {
     });
     expect((await mode(true)).status).toBe(409);
     slow.mockRestore();
+    expect(last('gmModeOn')).toMatchObject({ result: 'failed' });
+    // 마지막 확인을 읽지 못해도 켰다고 남지 않음
+    t.store.accounts.get(gm.account.id)!.tokenVersion = 0;
+    const real = t.store.findAccount.bind(t.store);
+    let reads = 0;
+    const broken = vi.spyOn(t.store, 'findAccount').mockImplementation(async (id) => {
+      if (id === gm.account.id && ++reads === 2) throw new Error('db 끊김');
+      return real(id);
+    });
+    expect((await mode(true)).status).toBe(409);
+    broken.mockRestore();
     expect(last('gmModeOn')).toMatchObject({ result: 'failed' });
     expect(await g.cmd('/접속자')).toContain('운영 모드가 꺼져 있어요');
     t.store.accounts.get(gm.account.id)!.tokenVersion = 0;
@@ -359,6 +381,9 @@ describe('운영 서버의 채팅 명령과 지급 기록', () => {
     expect((await act(give)).ok).toBe(true);
     expect(count()).toBe(before + 2);
     expect((last('give').params as { mailIds: number[] }).mailIds).toHaveLength(2);
+    // 받지 않은 편지는 한 번에 거둠
+    expect((await act({ action: 'revert', id: last('give').id })).ok).toBe(true);
+    expect(count()).toBe(before);
   });
 
   it('운영자 페이지 로그인을 틀리면 첫 화면에 나옴', async () => {

@@ -159,7 +159,8 @@ export function apiRouter(deps: ApiDeps) {
     const tv = await store.changePassword(
       claims.sub,
       await hashPassword(next as string),
-      r.account.tokenVersion ?? 0,
+      // 이 요청의 토큰 버전: 확인하는 사이 로그아웃·차단으로 토큰이 무효가 됐으면 바꾸지 않음
+      claims.tv ?? 0,
     );
     if (tv === null) return fail(res, 409, '방금 계정이 바뀌었어요. 다시 로그인해 주세요.');
     res.json(await session({ sub: claims.sub, username: claims.username, tv }));

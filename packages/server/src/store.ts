@@ -618,8 +618,8 @@ export interface Store {
   /** 여러 통을 한 번에 (모두 보내거나 하나도 안 보냄) → 편지 번호들 */
   sendSystemMails(mails: MailNew[]): Promise<number[]>;
   getMailById(id: number): Promise<MailRecord | null>;
-  /** 아직 받지 않은 편지만 지움 (되돌리기) */
-  deleteUnclaimedMail(id: number): Promise<boolean>;
+  /** 아직 받지 않은 편지만 한 번에 지움 (되돌리기) → 지운 수 */
+  deleteUnclaimedMails(ids: readonly number[]): Promise<number>;
   addAdminAction(a: AdminActionRecord): Promise<number>;
   /** 하기 전에 적어 둔 기록에 결과를 적음 */
   finishAdminAction(id: number, outcome: AdminActionOutcome): Promise<void>;
@@ -951,11 +951,10 @@ export class MemoryStore implements Store {
     return m ? { ...m } : null;
   }
 
-  async deleteUnclaimedMail(id: number) {
-    const i = this.mail.findIndex((x) => x.id === id && !x.claimedAt);
-    if (i < 0) return false;
-    this.mail.splice(i, 1);
-    return true;
+  async deleteUnclaimedMails(ids: readonly number[]) {
+    const before = this.mail.length;
+    this.mail = this.mail.filter((x) => x.claimedAt || !ids.includes(x.id));
+    return before - this.mail.length;
   }
 
   async addAdminAction(a: AdminActionRecord) {

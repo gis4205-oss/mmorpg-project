@@ -100,6 +100,8 @@ export const ACTIONS_PER_MINUTE = 30;
 export const UNFINISHED = '끝났는지 확인하지 못했어요 (적용됐을 수 있음)';
 /** 계정에 관한 기록 (웹 운영자의 아이디·접속 주소가 들어 있음 → 게임 안에서는 보여 주지 않음) */
 const ACCOUNT_ACTIONS: readonly string[] = ['webLogin', 'webPassword', 'role', 'logout'];
+/** 게임 안에서 웹 운영자를 부르는 말 (로그인 아이디 대신) */
+const WEB_NAME = '운영자 페이지';
 /** 적어 두고 하던 중에 오류가 나서, 됐는지 알 수 없음 */
 class UnfinishedError extends Error {
   constructor(
@@ -229,6 +231,8 @@ export class AdminService {
     action: 'webLogin' | 'webPassword' | 'gmModeOn' | 'gmModeOff',
     target: { accountId: string; name: string } | null,
     reason: string,
+    /** 아직 하지 않음: 끝나면 noteDone으로 결과를 적음 */
+    pending = false,
   ): Promise<number> {
     return this.deps.store.addAdminAction({
       actorAccountId: actor.accountId,
@@ -240,14 +244,16 @@ export class AdminService {
       params: {},
       reason,
       requestId: randomUUID(),
-      result: 'ok',
-      error: null,
+      result: pending ? 'failed' : 'ok',
+      error: pending ? UNFINISHED : null,
     });
   }
 
-  /** 먼저 적어 둔 일을 결국 하지 못함 */
-  async noteFailed(id: number, error: string): Promise<void> {
-    await this.deps.store.finishAdminAction(id, { result: 'failed', error });
+  /** 먼저 적어 둔 일의 결과 (error가 null이면 함). 적지 못하면 "확인하지 못했어요"로 남음 */
+  async noteDone(id: number, error: string | null): Promise<void> {
+    await this.deps.store
+      .finishAdminAction(id, { result: error === null ? 'ok' : 'failed', error })
+      .catch((err: unknown) => console.error(`[admin] #${id} 결과를 적지 못함`, err));
   }
 
   /** 접속해 있으면 화면에 한 줄 알림 */
@@ -363,13 +369,14 @@ export class AdminService {
     return ok(lines);
   }
 
-  async reports(limit = 10): Promise<AdminResult> {
+  /** field: 게임 안 운영 모드에서 볼 때 (웹 운영자의 로그인 아이디를 가림) — 아래 schedules·snapshots·log도 */
+  async reports(limit = 10, field = false): Promise<AdminResult> {
     const rows = await this.deps.store.listReports(Math.min(Math.max(limit, 1), 50));
     if (rows.length === 0) return ok('신고가 없어요.');
     return ok(
       rows.map(
         (r) =>
-          `#${r.id} [${REPORT_STATUS_LABEL[r.status]}] ${r.createdAt.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} ${r.reporterName} → ${r.targetName}: ${r.reason}${r.handledBy ? ` (${r.handledBy}${r.note ? `: ${r.note}` : ''})` : ''}`,
+          `#${r.id} [${REPORT_STATUS_LABEL[r.status]}] ${r.createdAt.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} ${r.reporterName} → ${r.targetName}: ${r.reason}${r.handledBy ? ` (${field ? WEB_NAME : r.handledBy}${r.note ? `: ${r.note}` : ''})` : ''}`,
       ),
     );
   }
@@ -428,7 +435,7 @@ export class AdminService {
   }
 
   /** 예약 공지·점검 예정 */
-  async schedules(): Promise<AdminResult> {
+  async schedules(field = false): Promise<AdminResult> {
     const { schedule } = this.deps;
     await schedule.ready;
     const m = schedule.maintenance();
@@ -437,18 +444,19 @@ export class AdminService {
         ? '점검: 예정 없음'
         : m.closed
           ? `점검: 지금 점검 중 (${formatKst(m.since)}부터, 운영자만 접속. 끝내려면 /점검취소)`
-          : `점검: ${formatKst(m.at)} (${m.by})${m.text ? ` — ${m.text}` : ''}`,
+          : `점검: ${formatKst(m.at)} (${field ? WEB_NAME : m.by})${m.text ? ` — ${m.text}` : ''}`,
     ];
     const list = schedule.notices();
     lines.push(
       list.length ? `예약 공지 ${list.length}개 (취소: /예약취소 번호)` : '예약 공지: 없음',
     );
-    for (const n of list) lines.push(`#${n.id} ${formatKst(n.at)} (${n.by}) ${n.text}`);
+    for (const n of list)
+      lines.push(`#${n.id} ${formatKst(n.at)} (${field ? WEB_NAME : n.by}) ${n.text}`);
     return ok(lines);
   }
 
   /** 캐릭터 스냅샷 목록 (최근 것부터) */
-  async snapshots(name: string, limit = 10): Promise<AdminResult> {
+  async snapshots(name: string, limit = 10, field = false): Promise<AdminResult> {
     const t = await this.target(name);
     if (!t) return this.notFound(name);
     const rows = await this.deps.store.listSnapshots(
@@ -460,7 +468,7 @@ export class AdminService {
       `${t.name}의 스냅샷 (복원: /복원 번호)`,
       ...rows.map(
         (r) =>
-          `#${r.id} ${fmtDate(r.createdAt)} [${SNAPSHOT_KIND_LABEL[r.kind]}${r.takenBy ? ` ${r.takenBy}` : ''}] 골드 ${r.gold.toLocaleString()}G · 아이템 ${r.items}개${r.note ? ` — ${r.note}` : ''}`,
+          `#${r.id} ${fmtDate(r.createdAt)} [${SNAPSHOT_KIND_LABEL[r.kind]}${r.takenBy ? ` ${field ? WEB_NAME : r.takenBy}` : ''}] 골드 ${r.gold.toLocaleString()}G · 아이템 ${r.items}개${r.note ? ` — ${r.note}` : ''}`,
       ),
     ]);
   }
@@ -475,7 +483,7 @@ export class AdminService {
         .slice(0, n)
         .map((a) => ({
           ...a,
-          actorName: a.source === 'web' ? '운영자 페이지' : a.actorName,
+          actorName: a.source === 'web' ? WEB_NAME : a.actorName,
           error: null,
         }));
     if (rows.length === 0) return ok('운영자 기록이 없어요.');
@@ -964,8 +972,7 @@ export class AdminService {
     if (a.action === 'give' || (a.action === 'gold' && (p.delta ?? 0) > 0)) {
       // 편지로 보냈고 아직 안 받았으면 편지를 지움, 아니면 가방·골드에서 빼기
       const mails = p.mailIds ?? [];
-      let unclaimed = 0;
-      for (const id of mails) if (await this.deps.store.deleteUnclaimedMail(id)) unclaimed++;
+      const unclaimed = mails.length ? await this.deps.store.deleteUnclaimedMails(mails) : 0;
       if (mails.length && unclaimed === mails.length) done = '받지 않은 운영자 편지를 지웠어요';
       else if (mails.length && unclaimed > 0)
         return fail(
